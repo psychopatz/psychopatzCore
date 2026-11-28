@@ -1,0 +1,23 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue question.activity.dataset.keep_moving
+  say [default] as neutral:
+    "We should keep moving. It's not safe to linger."
+  say [topic=guarded] as guarded:
+    "We need to keep moving. Sitting still will get us killed."
+  say [topic=terse] as terse:
+    "Keep moving."
+  say [topic=warm] as warm:
+    "Let's keep moving together, friend. We'll find safety."
+
+dialogue question.activity.fishing
+  say [default] as neutral:
+    "Fishing is a solid way to secure fresh food."
+  say [topic=guarded] as guarded:
+    "Fishing leaves you exposed by the water. Watch your back."
+  say [topic=terse] as terse:
+    "Fishing."
+  say [topic=warm] as warm:
+    "Fishing by the water sounds peaceful right now."

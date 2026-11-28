@@ -1,0 +1,11 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue death.report
+  say [default] as neutral:
+    "I heard {target.name} did not make it back."
+
+dialogue death.sacrifice
+  say [default] as neutral:
+    "They say {target.name} stayed behind so others could escape."

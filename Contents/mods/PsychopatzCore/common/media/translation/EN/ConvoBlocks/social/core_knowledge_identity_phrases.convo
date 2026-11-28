@@ -1,0 +1,23 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue question.identity
+  say [default] as neutral:
+    "I'm just a survivor trying to make it through."
+  say [topic=guarded] as guarded:
+    "Who's asking? Names can be dangerous out here."
+  say [topic=terse] as terse:
+    "A survivor."
+  say [topic=warm] as warm:
+    "I'm glad to share this road with you, friend."
+
+dialogue question.identity.known
+  say [default] as neutral:
+    "I'm {speaker.name}. We already know each other."
+  say [topic=guarded] as guarded:
+    "I'm {speaker.name}. You should already know that."
+  say [topic=terse] as terse:
+    "You know me. I'm {speaker.name}."
+  say [topic=warm] as warm:
+    "I'm {speaker.name}. Good to see you again."

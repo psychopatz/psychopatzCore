@@ -1,8 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.clause_relations.cause",
-  "owner": "PsychopatzCore",
-  "type": "construction",
-  "strategy": "RELATION_CAUSE",
-  "dialogueAct": "COMPOSE"
-}

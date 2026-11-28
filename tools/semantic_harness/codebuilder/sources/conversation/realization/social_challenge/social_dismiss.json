@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.dismiss",
-  "dialogueAct": "DISMISS",
-  "strategy": "DISMISS",
-  "type": "construction"
-}

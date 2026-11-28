@@ -1,0 +1,11 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue choice.goodbye
+  say [default] as neutral:
+    "That's all. Stay safe."
+
+dialogue response.goodbye
+  say [default] as neutral:
+    "You too."

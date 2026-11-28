@@ -1,0 +1,15 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue corpse.revenge.comrade
+  say [default] as neutral:
+    "Damn {slot.killer.name}. {target.name} stood with {slot.faction.name}; we will answer for this."
+
+dialogue corpse.revenge.friend
+  say [default] as neutral:
+    "Damn {slot.killer.name}. {target.name} was my friend, and this will cost you."
+
+dialogue corpse.revenge.relative
+  say [default] as neutral:
+    "Damn it, {slot.killer.name}. You took {target.name} from their family. This will not go unanswered."

@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.refuse_identity",
-  "dialogueAct": "REFUSE",
-  "strategy": "REFUSE_IDENTITY",
-  "type": "construction"
-}

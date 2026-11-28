@@ -1,0 +1,15 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue departure.confirmed
+  say [default] as neutral:
+    "Understood. I will take my chances elsewhere. Remember what you chose."
+
+dialogue departure.rejected
+  say [default] as neutral:
+    "I am not leaving with you. That decision is not yours to make right now."
+
+dialogue departure.warning
+  say [default] as neutral:
+    "If you cast me out, I will leave this group and make my own way. You cannot take that back."

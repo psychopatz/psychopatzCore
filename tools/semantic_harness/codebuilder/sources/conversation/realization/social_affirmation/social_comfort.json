@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.comfort",
-  "dialogueAct": "QUESTION",
-  "strategy": "COMFORT",
-  "type": "construction"
-}

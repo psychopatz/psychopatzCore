@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.claim_joke",
-  "dialogueAct": "APOLOGIZE",
-  "strategy": "CLAIM_JOKE",
-  "type": "construction"
-}

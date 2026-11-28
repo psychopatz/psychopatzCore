@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.wellbeing_negative",
-  "dialogueAct": "INFORM",
-  "strategy": "WELLBEING_NEGATIVE",
-  "type": "construction"
-}

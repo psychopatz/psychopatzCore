@@ -145,8 +145,34 @@ local function selectedVariant(variants, options)
     return variants[((index - 1) % #variants) + 1]
 end
 
+local function selectConvoDSLVariant(poolID, style, options)
+    local dsl = ConvoEngine.ConvoDSL
+    if dsl and type(dsl.EnsurePoolLoaded) == "function" then
+        pcall(dsl.EnsurePoolLoaded, poolID)
+    end
+    local catalog = ConvoEngine.ResponseCatalog
+    if type(catalog) ~= "table" then return nil end
+    local pool = (type(catalog.GetRaw) == "function" and catalog.GetRaw(poolID))
+        or (type(catalog.POOLS) == "table" and catalog.POOLS[poolID])
+        or nil
+    if type(pool) ~= "table" or type(pool.variants) ~= "table" or #pool.variants == 0 then
+        return nil
+    end
+    if style and style ~= "" then
+        local wanted = tostring(style)
+        for _, v in ipairs(pool.variants) do
+            if type(v) == "table" and tostring(v.id or "") == wanted then
+                return clone(v)
+            end
+        end
+    end
+    return clone(selectedVariant(pool.variants, options))
+end
+
 function Foundation.GetResponse(poolID, options)
     poolID = tostring(poolID or "")
+    local dslVariant = selectConvoDSLVariant(poolID, nil, options)
+    if dslVariant then return dslVariant end
     for _, pool in ipairs(Registry.RESPONSE_POOLS or {}) do
         if type(pool) == "table" and tostring(pool.id or "") == poolID then
             return clone(selectedVariant(pool.variants, options))
@@ -255,8 +281,19 @@ local function selectPlanPhrase(templateID, style, options)
 end
 
 function Foundation.GetPhrase(templateID, style, options)
+    local id = tostring(templateID or "")
+    local dslVariant = selectConvoDSLVariant(id, style, options)
+    if dslVariant then
+        return {
+            id = dslVariant.id,
+            templateID = dslVariant.templateID or id,
+            style = tostring(dslVariant.id or style or "neutral"),
+            familyID = id,
+            fallback = dslVariant.fallback,
+        }
+    end
     local family, phrases, selectedStyle = Registry.FamilyFor(
-        tostring(templateID or ""),
+        id,
         style
     )
     if type(phrases) ~= "table" then

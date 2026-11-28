@@ -1,0 +1,7 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue response.ambient_visit.accepted
+  say [default] as neutral:
+    "Thank you. I could use somewhere safe to rest for a while."

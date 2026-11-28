@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.contextual_thank",
-  "dialogueAct": "THANK",
-  "strategy": "THANK",
-  "type": "construction"
-}

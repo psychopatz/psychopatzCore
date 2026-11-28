@@ -105,9 +105,16 @@ end
 function Loader.RegisterModSource(modID, packSubdir)
     modID = tostring(modID or "")
     if modID == "" then return false end
+    local subdir = tostring(packSubdir or Loader.PACK_SUBDIR)
+    for i = 1, #Loader._extraModSources do
+        local existing = Loader._extraModSources[i]
+        if existing and existing.modID == modID and existing.packSubdir == subdir then
+            return true
+        end
+    end
     Loader._extraModSources[#Loader._extraModSources + 1] = {
         modID = modID,
-        packSubdir = tostring(packSubdir or Loader.PACK_SUBDIR),
+        packSubdir = subdir,
     }
     return true
 end

@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.mirror_retort_challenge",
-  "dialogueAct": "RETORT",
-  "strategy": "MIRROR",
-  "type": "construction"
-}

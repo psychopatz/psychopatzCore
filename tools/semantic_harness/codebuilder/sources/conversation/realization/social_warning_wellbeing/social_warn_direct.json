@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.warn_direct",
-  "dialogueAct": "BOUNDARY_WARNING",
-  "strategy": "WARN",
-  "type": "construction"
-}

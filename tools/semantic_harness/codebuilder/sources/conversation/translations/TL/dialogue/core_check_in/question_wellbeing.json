@@ -1,9 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.translation.v1",
-  "family": "offer.question.wellbeing",
-  "locale": "TL",
-  "entries": {
-    "affordance.label": "Itanong ang kalagayan",
-    "say.variants.default": "Kumusta ang pakiramdam mo?"
-  }
-}

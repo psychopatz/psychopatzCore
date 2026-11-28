@@ -1,0 +1,19 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue gift.preference.dislike
+  say [default] as neutral:
+    "I don't like that."
+
+dialogue gift.preference.like
+  say [default] as neutral:
+    "I like that."
+
+dialogue gift.preference.neutral
+  say [default] as neutral:
+    "I don't have a strong preference."
+
+dialogue gift.preference.unknown
+  say [default] as neutral:
+    "I'm not sure which item you mean."

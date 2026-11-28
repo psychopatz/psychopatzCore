@@ -1,0 +1,23 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue corpse.comrade
+  say [default] as neutral:
+    "One less of us, {target.name}. Damn."
+
+dialogue corpse.friend
+  say [default] as neutral:
+    "We were supposed to get through this together, {target.name}."
+
+dialogue corpse.hostile
+  say [default] as neutral:
+    "So this is how it ends for you, {target.name}."
+
+dialogue corpse.neutral
+  say [default] as neutral:
+    "I didn't know you, {target.name}. You deserved better."
+
+dialogue corpse.relative
+  say [default] as neutral:
+    "No, {target.name}. You were family."

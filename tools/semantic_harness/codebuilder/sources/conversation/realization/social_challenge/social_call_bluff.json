@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.call_bluff",
-  "dialogueAct": "HOSTILE_REMARK",
-  "strategy": "CALL_BLUFF",
-  "type": "construction"
-}

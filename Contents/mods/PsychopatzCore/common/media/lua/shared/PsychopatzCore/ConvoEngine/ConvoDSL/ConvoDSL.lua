@@ -26,10 +26,63 @@ ConvoDSL.OfferRealizer = OfferRealizer
 ConvoDSL.BASE_ROOT = Loader.BASE_ROOT
 ConvoDSL.PACK_SUBDIR = Loader.PACK_SUBDIR
 
+local function createDefaultCatalog()
+    local catalog = { POOLS = {} }
+    function catalog.GetRaw(poolID)
+        return catalog.POOLS[tostring(poolID or "")]
+    end
+    function catalog.Get(poolID)
+        return catalog.POOLS[tostring(poolID or "")]
+    end
+    function catalog.Register(poolID, pool)
+        poolID = tostring(poolID or "")
+        if poolID == "" or type(pool) ~= "table" then return false end
+        catalog.POOLS[poolID] = pool
+        return true
+    end
+    function catalog.Select(poolID, ctx)
+        local pool = catalog.POOLS[tostring(poolID or "")]
+        if type(pool) ~= "table" or type(pool.variants) ~= "table" or #pool.variants == 0 then
+            return nil
+        end
+        ctx = type(ctx) == "table" and ctx or {}
+        local wantedTopic = ctx.topic and tostring(ctx.topic) or nil
+        local fallbackVar = nil
+        for _, v in ipairs(pool.variants) do
+            if type(v) == "table" then
+                local cond = type(v.when) == "table" and v.when or nil
+                if wantedTopic and cond and tostring(cond.topic or "") == wantedTopic then
+                    return v
+                end
+                if not cond and not fallbackVar then
+                    fallbackVar = v
+                end
+            end
+        end
+        return fallbackVar or pool.variants[1]
+    end
+    return catalog
+end
+
 function ConvoDSL.BindTargets(targets)
     Loader.BindTargets(targets)
     OfferRealizer.BindStores(targets)
+    if type(targets) == "table" and type(targets.Catalog) == "table" then
+        PsychopatzCore.ConvoEngine.ResponseCatalog = targets.Catalog
+    end
 end
+
+if type(PsychopatzCore.ConvoEngine.ResponseCatalog) ~= "table" then
+    local defaultCatalog = createDefaultCatalog()
+    PsychopatzCore.ConvoEngine.ResponseCatalog = defaultCatalog
+    ConvoDSL.BindTargets({
+        Catalog = defaultCatalog,
+        OfferBlueprints = {},
+        GeneratedOffers = {},
+        GeneratedOfferUses = {},
+    })
+end
+Loader.RegisterModSource("PsychopatzCore")
 
 function ConvoDSL.RegisterFields(fields)
     return Schema.RegisterFields(fields)

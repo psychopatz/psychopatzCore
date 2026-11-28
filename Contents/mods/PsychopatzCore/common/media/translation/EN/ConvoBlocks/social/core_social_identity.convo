@@ -1,0 +1,7 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue identity.introduction
+  say [default] as neutral:
+    "They introduce themselves."

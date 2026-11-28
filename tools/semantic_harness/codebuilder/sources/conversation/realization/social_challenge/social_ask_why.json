@@ -1,7 +1,0 @@
-{
-  "schema": "psychopatz.convo-engine.v1",
-  "id": "construction.social.ask_why",
-  "dialogueAct": "QUESTION",
-  "strategy": "ASK_WHY",
-  "type": "construction"
-}

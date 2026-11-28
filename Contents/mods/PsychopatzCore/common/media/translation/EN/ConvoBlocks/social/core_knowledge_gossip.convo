@@ -1,0 +1,21 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue gossip.unknown
+  say [default] as neutral:
+    "I haven't heard any news lately."
+  say [topic=bond_guarded] as bond_guarded:
+    "{addressee.name}, I don't have anything to share."
+  say [topic=bond_neutral] as bond_neutral:
+    "{addressee.name}, I haven't heard any news lately."
+  say [topic=bond_terse] as bond_terse:
+    "{addressee.name}, no news."
+  say [topic=bond_warm] as bond_warm:
+    "{addressee.name}, I haven't heard any news, sorry."
+  say [topic=guarded] as guarded:
+    "I don't have anything to share."
+  say [topic=terse] as terse:
+    "No news."
+  say [topic=warm] as warm:
+    "I haven't heard any news, sorry."

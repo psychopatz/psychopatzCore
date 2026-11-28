@@ -1,0 +1,39 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue recruitment.admire
+  say [default] as neutral:
+    "All right. I can see the sense in following someone who has earned my trust."
+
+dialogue recruitment.fear
+  say [default] as neutral:
+    "I do not like being cornered, but I know when I am outmatched. I will come with you."
+
+dialogue recruitment.reject.cooldown
+  say [default] as neutral:
+    "We already had this conversation today. Give me time to think before you press me again."
+
+dialogue recruitment.reject.general
+  say [default] as neutral:
+    "I cannot make that decision right now. There is too much working against it."
+
+dialogue recruitment.reject.hostile
+  say [default] as neutral:
+    "You want me to join you? Keep your distance."
+
+dialogue recruitment.reject.leader
+  say [default] as neutral:
+    "I already have people depending on me. I cannot walk away from them for your group."
+
+dialogue recruitment.reject.member
+  say [default] as neutral:
+    "You are already with us. Ask me about orders instead of recruiting me again."
+
+dialogue recruitment.reject.relationship
+  say [default] as neutral:
+    "I am not ready to put my life in your hands. We need more time before you ask that again."
+
+dialogue recruitment.reject.unavailable
+  say [default] as neutral:
+    "I cannot make that decision while I am unavailable."

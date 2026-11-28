@@ -1,0 +1,23 @@
+# ConvoDSL dialogue pools.
+language EN
+namespace core
+
+dialogue question.knowledge.known
+  say [default] as neutral:
+    "I know about {target.name}."
+  say [topic=guarded] as guarded:
+    "I know enough about {target.name}."
+  say [topic=terse] as terse:
+    "I know {target.name}."
+  say [topic=warm] as warm:
+    "I know about {target.name}."
+
+dialogue question.knowledge.unknown
+  say [default] as neutral:
+    "I don't have reliable information about that."
+  say [topic=guarded] as guarded:
+    "I don't know anything about that."
+  say [topic=terse] as terse:
+    "Don't know."
+  say [topic=warm] as warm:
+    "I wish I knew, but I don't know anything about that."
