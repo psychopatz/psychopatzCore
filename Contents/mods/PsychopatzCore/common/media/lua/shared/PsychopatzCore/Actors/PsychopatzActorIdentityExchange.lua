@@ -23,7 +23,7 @@ Exchange.FACET_TOPICS = {
 Exchange.FAMILIARITY_THRESHOLDS = {
     identity_name = 0,
     identity_nickname = 0,
-    faction = 10,
+    faction = 0,
     identity_surname = 20,
     identity_full_name = 25,
 }

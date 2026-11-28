@@ -8,6 +8,7 @@ local WKG = PsychopatzCore.WorldKnowledge or {}
 PsychopatzCore.WorldKnowledge = WKG
 
 WKG.VERSION = 1
+WKG.MODDATA_KEY = "PsychopatzCore.WorldKnowledge"
 WKG.Fact = Fact
 WKG.Ledger = Ledger
 WKG.ActorKnowledge = ActorKnowledge
@@ -112,6 +113,80 @@ function WKG.FromPayload(payload, options)
     WKG.LedgerState = ledger
     WKG.KnowledgeState = knowledge
     return true
+end
+
+local function currentWorldAgeHours()
+    local gameTime = getGameTime and getGameTime() or nil
+    if gameTime and type(gameTime.getWorldAgeHours) == "function" then
+        return tonumber(gameTime:getWorldAgeHours()) or 0
+    end
+    return nil
+end
+
+local function allowsServerPersistence()
+    if PsychopatzCore and PsychopatzCore.RuntimeRole
+        and type(PsychopatzCore.RuntimeRole.AllowsServerCode) == "function"
+    then
+        return PsychopatzCore.RuntimeRole.AllowsServerCode() == true
+    end
+    return not (type(isClient) == "function" and isClient() == true)
+end
+
+-- Single-owner persistence in PsychopatzCore ModData. Prunes expired facts
+-- before serializing so neither ProjectHoomans nor DynamicTrading duplicates
+-- WorldKnowledge payloads in their own ModData containers.
+function WKG.Save(options)
+    if not allowsServerPersistence() then
+        return nil, "server_authority_required"
+    end
+    if not ModData or type(ModData.getOrCreate) ~= "function" then
+        return nil, "moddata_unavailable"
+    end
+    local now = (type(options) == "table" and tonumber(options.now))
+        or currentWorldAgeHours()
+    if now ~= nil then
+        WKG.PruneExpired(now)
+    end
+    local payload = WKG.ToPayload(options)
+    local store = ModData.getOrCreate(WKG.MODDATA_KEY)
+    store.schema = payload.schema
+    store.schemaVersion = payload.schemaVersion
+    store.ledger = payload.ledger
+    store.actors = payload.actors
+    return payload
+end
+
+function WKG.Load(options)
+    if not ModData or type(ModData.get) ~= "function" then
+        return false, "moddata_unavailable"
+    end
+    local store = ModData.get(WKG.MODDATA_KEY)
+    if type(store) ~= "table" or store.ledger == nil then
+        -- One-time read fallback for saves written before Core owned persistence.
+        local legacy = ModData.get("PNC.WorldKnowledge")
+        if type(legacy) == "table" and legacy.ledger ~= nil then
+            store = legacy
+        else
+            return false, "world_knowledge_empty"
+        end
+    end
+    return WKG.FromPayload({
+        schema = "PsychopatzCore.WorldKnowledge",
+        schemaVersion = store.schemaVersion,
+        ledger = store.ledger,
+        actors = store.actors,
+    }, options)
+end
+
+if Events and Events.OnSave and type(Events.OnSave.Add) == "function"
+    and not WKG._coreSaveHooked
+then
+    WKG._coreSaveHooked = true
+    Events.OnSave.Add(function()
+        if allowsServerPersistence() then
+            WKG.Save()
+        end
+    end)
 end
 
 return WKG

@@ -384,7 +384,7 @@ function Server.HandleDiscloseTopic(player, args)
             accepted = true
             reply = "I don't really use a nickname."
         end
-    elseif topicID == "identity_full_name" then
+    elseif topicID == "identity_full_name" or topicID == "identity_surname" then
         local minFam = Exchange.FAMILIARITY_THRESHOLDS.identity_surname or 20
         if familiarity < minFam then
             reason = "insufficient_familiarity"
@@ -400,13 +400,21 @@ function Server.HandleDiscloseTopic(player, args)
             reply = "I don't have much more to add to my name."
         end
     elseif topicID == "faction" then
-        local minFam = Exchange.FAMILIARITY_THRESHOLDS.faction or 10
+        local minFam = tonumber(Exchange.FAMILIARITY_THRESHOLDS.faction) or 0
         if familiarity < minFam then
             reason = "insufficient_familiarity"
             reply = "We haven't known each other long enough for me to get into who I'm with."
         else
             local fname = actor.factionName or (actor.affiliation and actor.affiliation.factionName)
             local fid = actor.factionID or (actor.affiliation and actor.affiliation.factionID)
+            if (not fname or tostring(fname) == "") and fid and tostring(fid) ~= "" then
+                local factionReg = PsychopatzCore and PsychopatzCore.WorldFactionRegistry or nil
+                local factionRec = factionReg and type(factionReg.GetFaction) == "function"
+                    and factionReg:GetFaction(tostring(fid)) or nil
+                if type(factionRec) == "table" and factionRec.name and tostring(factionRec.name) ~= "" then
+                    fname = tostring(factionRec.name)
+                end
+            end
             if fname and tostring(fname) ~= "" then
                 recordFact(actor, playerKey, "faction.identity", {
                     factionID = tostring(fid or ""),
@@ -435,6 +443,11 @@ function Server.HandleDiscloseTopic(player, args)
         responseText = reply,
         knowledge = snapshot,
     }
+    local providerID = tostring(args.provider or actor.provider or "Core")
+    local hook = Server.AuthorityHooks[providerID]
+    if hook and type(hook.onDiscloseTopic) == "function" then
+        pcall(hook.onDiscloseTopic, player, actor, result)
+    end
     if accepted then
         sendToPlayer(player, Server.COMMAND_SNAPSHOT, {
             actorID = actorID,
@@ -444,6 +457,68 @@ function Server.HandleDiscloseTopic(player, args)
     end
     sendToPlayer(player, Server.COMMAND_DISCLOSE_RESULT, result)
     return accepted, result
+end
+
+-- Mirrors authoritative disclosures from provider mods (e.g. ProjectHoomans)
+-- back into the unified Core actor knowledge store and pushes a fresh Core
+-- snapshot so DynamicTrading and all other consumers stay in sync.
+function Server.SyncDisclosedFacts(player, actorID, snapshot, options)
+    actorID = tostring(actorID or "")
+    if actorID == "" or type(snapshot) ~= "table" then return false end
+    options = type(options) == "table" and options or {}
+    local actor, registry = resolveActor(actorID)
+    if not actor then
+        actor = {
+            actorId = actorID,
+            id = actorID,
+            provider = tostring(options.provider or "Core"),
+        }
+        Server.FallbackActors[actorID] = actor
+    end
+    local playerKey = playerKeyFor(player)
+    local reqID = tostring(options.requestID or ("sync:" .. actorID))
+    local identity = type(snapshot.identity) == "table" and snapshot.identity or {}
+    local changed = false
+    if type(identity.displayName) == "string" and identity.displayName ~= "" then
+        recordFact(actor, playerKey, "identity.name", identity.displayName, "provider_sync", reqID)
+        if string.find(identity.displayName, "%s") then
+            recordFact(actor, playerKey, "identity.full_name", identity.displayName, "provider_sync", reqID)
+        end
+        changed = true
+    end
+    if type(identity.nickname) == "string" and identity.nickname ~= "" then
+        recordFact(actor, playerKey, "identity.nickname", identity.nickname, "provider_sync", reqID)
+        changed = true
+    end
+    if type(identity.forename) == "string" and identity.forename ~= ""
+        and type(identity.surname) == "string" and identity.surname ~= ""
+    then
+        recordFact(
+            actor,
+            playerKey,
+            "identity.full_name",
+            identity.forename .. " " .. identity.surname,
+            "provider_sync",
+            reqID
+        )
+        changed = true
+    end
+    if type(identity.factionName) == "string" and identity.factionName ~= "" then
+        recordFact(actor, playerKey, "faction.identity", {
+            factionID = tostring(identity.factionID or ""),
+            factionName = identity.factionName,
+        }, "provider_sync", reqID)
+        changed = true
+    end
+    if not changed then return false end
+    persistActor(actor, registry)
+    local coreSnapshot = projectForPlayer(actor, playerKey)
+    sendToPlayer(player, Server.COMMAND_SNAPSHOT, {
+        actorID = actorID,
+        sourceActorID = options.sourceActorID or actorID,
+        knowledge = coreSnapshot,
+    })
+    return true, coreSnapshot
 end
 
 local function onClientCommand(module, command, player, args)

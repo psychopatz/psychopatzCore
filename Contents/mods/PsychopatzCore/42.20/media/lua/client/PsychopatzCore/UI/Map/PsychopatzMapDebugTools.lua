@@ -120,17 +120,26 @@ registerDebug(
     "Show routes and undiscovered overlays. Portraits require learned identity.",
     10,
     function()
-        return Client.SetDebugPresentationEnabled(
-            not Client.IsDebugPresentationEnabled())
+        local enabled = not Client.IsDebugPresentationEnabled()
+        local res = Client.SetDebugPresentationEnabled(enabled)
+        if enabled and PNC and PNC.Client then
+            if type(PNC.Client.RequestCommunityDebug) == "function" then
+                pcall(PNC.Client.RequestCommunityDebug)
+            end
+            if type(PNC.Client.RequestDirectorDebug) == "function" then
+                pcall(PNC.Client.RequestDirectorDebug)
+            end
+        end
+        return res
     end,
     function()
         local state = Client.IsDebugPresentationEnabled()
-        return tr("UI_PsychopatzMapTools_DebugLabel", "SURVIVOR OVERLAYS")
+        return tr("UI_PsychopatzMapTools_DebugLabel", "BYPASS KNOWLEDGE (REVEAL ALL)")
             .. (state and ": ON" or ": OFF")
     end,
     function()
         return tr("UI_PsychopatzMapTools_ActorDebugHelp",
-            "Toggle survivor routes and undiscovered overlays.")
+            "Debug bypass: reveal all undiscovered settlements, base radii, routes, and hidden survivor groups.")
     end
 )
 
@@ -156,6 +165,31 @@ registerDebug(
     function()
         return tr("UI_PsychopatzMapTools_CorridorGraph_Help",
             "Toggle MetaGrid street nodes, edges, settlement hubs, and aftermath markers.")
+    end
+)
+
+registerDebug(
+    "building_resources",
+    "UI_PsychopatzMapTools_BuildingResources_Title",
+    "Toggle building & settlement resources overlay",
+    "UI_PsychopatzMapTools_BuildingResources_Help",
+    "Show building POI scavenge depletion (fresh/partial/empty) and settlement food/shortage levels on the map.",
+    12,
+    function()
+        CorridorMap = CorridorMap or require
+            "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldCorridorMap"
+        return CorridorMap.SetResourcesEnabled(not CorridorMap.IsResourcesEnabled())
+    end,
+    function()
+        CorridorMap = CorridorMap or require
+            "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldCorridorMap"
+        local state = CorridorMap.IsResourcesEnabled()
+        return tr("UI_PsychopatzMapTools_BuildingResources_Label", "BUILDING RESOURCES")
+            .. (state and ": ON" or ": OFF")
+    end,
+    function()
+        return tr("UI_PsychopatzMapTools_BuildingResources_Help",
+            "Toggle building POI scavenge depletion and settlement food/demand badges.")
     end
 )
 
@@ -212,8 +246,7 @@ registerDebug(
     end,
     function()
         return tr("UI_PsychopatzMapTools_MarkerDiagnostics_Label",
-            "MARKER DIAGNOSTICS")
-            .. (MarkerDiagnostics.IsEnabled() and ": ON" or ": OFF")
+            "Open Marker Diagnostics")
     end,
     function()
         return tr("UI_PsychopatzMapTools_MarkerDiagnostics_Help",
@@ -305,11 +338,11 @@ Menu.Register("PsychopatzCore:map_debug", {
     visible = canUseDebug,
     enabled = canUseDebug,
     title = function()
-        return tr("UI_PsychopatzMapTools_DebugHub_Title", "Map Tools")
+        return tr("UI_PsychopatzMapTools_DebugHub_Title", "Debug Overlays & Tools")
     end,
     tooltip = function()
         return tr("UI_PsychopatzMapTools_DebugHub_Help",
-            "Open map tools.")
+            "Open map debug overlays, knowledge bypass, and diagnostics.")
     end,
     onActivate = function(map)
         closeMapToolsMenu()

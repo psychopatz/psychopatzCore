@@ -29,6 +29,9 @@ ActorMap.LastMarkers = ActorMap.LastMarkers or {}
 ActorMap.EntryCache = ActorMap.EntryCache or nil
 ActorMap.EntryCacheAt = ActorMap.EntryCacheAt or nil
 ActorMap.MarkerCache = ActorMap.MarkerCache or nil
+ActorMap.DisplayPos = ActorMap.DisplayPos or {}
+ActorMap.INTERP_SNAP_DISTANCE_SQ = 600 * 600
+ActorMap.INTERP_RATE = 7.5
 ActorMap.DotTexture = ActorMap.DotTexture
     or (getTexture and getTexture("media/ui/circle.png") or nil)
 
@@ -572,6 +575,38 @@ function ActorMap.FindMarkerAt(x, y, padding)
     return best
 end
 
+local function interpolatedDisplayPosition(actorID, targetX, targetY, frameMs)
+    if not actorID or not targetX or not targetY then
+        return targetX, targetY
+    end
+    local state = ActorMap.DisplayPos[actorID]
+    if not state then
+        ActorMap.DisplayPos[actorID] = {
+            x = targetX,
+            y = targetY,
+            lastMs = frameMs,
+        }
+        return targetX, targetY
+    end
+    local dx = targetX - state.x
+    local dy = targetY - state.y
+    local distSq = dx * dx + dy * dy
+    if distSq <= 0.04 or distSq > ActorMap.INTERP_SNAP_DISTANCE_SQ or not frameMs or not state.lastMs then
+        state.x = targetX
+        state.y = targetY
+        state.lastMs = frameMs
+        return targetX, targetY
+    end
+    local dt = math.max(0, math.min(0.25, (frameMs - state.lastMs) / 1000.0))
+    state.lastMs = frameMs
+    if dt > 0 then
+        local alpha = 1.0 - math.exp(-dt * ActorMap.INTERP_RATE)
+        state.x = state.x + dx * alpha
+        state.y = state.y + dy * alpha
+    end
+    return state.x, state.y
+end
+
 function ActorMap.Render(map)
     if not ActorMap.Enabled or not map or not map.mapAPI then
         if Hover and Hover.Hide then
@@ -582,14 +617,16 @@ function ActorMap.Render(map)
 
     local markers = ActorMap.BuildMarkers()
     ActorMap.LastMarkers = {}
+    local frameMs = nowMs()
     local mouseX = map.getMouseX and map:getMouseX() or -10000
     local mouseY = map.getMouseY and map:getMouseY() or -10000
     local hovered
 
     for _, marker in ipairs(markers) do
-        local x = tonumber(marker.position.x)
-        local y = tonumber(marker.position.y)
-        if x and y then
+        local rawX = tonumber(marker.position.x)
+        local rawY = tonumber(marker.position.y)
+        if rawX and rawY then
+            local x, y = interpolatedDisplayPosition(marker.actorID, rawX, rawY, frameMs)
             local sx = map.mapAPI:worldToUIX(x, y)
             local sy = map.mapAPI:worldToUIY(x, y)
             local half = marker.size / 2

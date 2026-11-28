@@ -130,9 +130,9 @@
  "UI_PsychopatzMapTools_DiscoveryCommunities_Help": "Reveal every survivor-world community.",
  "UI_PsychopatzMapTools_DiscoveryReset_Title": "Reset Survivor Discovery",
  "UI_PsychopatzMapTools_DiscoveryReset_Help": "Clear this player's survivor-world discovery state.",
- "UI_PsychopatzMapTools_DebugHub_Title": "Map Tools",
+ "UI_PsychopatzMapTools_DebugHub_Title": "Debug Overlays & Tools",
  "UI_PsychopatzMapTools_DebugHub_Help": "Open map tools.",
  "UI_PsychopatzDebugHub_Teleport_Title": "Teleport to Coordinates",
  "UI_PsychopatzDebugHub_Teleport_Description": "Teleport to exact world coordinates and resolve a safe level. The world map also offers Teleport Here on right click.",
- "UI_PsychopatzMapTools_DebugLabel": "SURVIVOR OVERLAYS"
+ "UI_PsychopatzMapTools_DebugLabel": "BYPASS KNOWLEDGE (REVEAL ALL)"
 }

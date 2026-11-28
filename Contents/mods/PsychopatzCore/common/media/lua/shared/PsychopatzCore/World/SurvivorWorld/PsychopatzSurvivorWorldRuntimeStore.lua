@@ -142,34 +142,43 @@ function Store.SanitizeLoadedRegistry(registry)
     end
     local repaired = 0
     local groups = type(registry.snapshot.groups) == "table" and registry.snapshot.groups or {}
-    for _, group in pairs(groups) do
+    local emptyGhostIDs = {}
+    for groupID, group in pairs(groups) do
         if type(group) == "table" then
-            if type(group.journey) == "table" then
-                local j = group.journey
-                local bad = not isFiniteNumber(j.startAt)
-                    or not isFiniteNumber(j.eta)
-                    or not isFiniteNumber(j.speed) or tonumber(j.speed) <= 0
-                    or not isFiniteNumber(j.x)
-                    or not isFiniteNumber(j.y)
-                if bad then
-                    group.journey = nil
-                    if group.state == "TRAVELING" then
-                        group.state = "IDLE"
+            if type(group.memberActorIDs) == "table" and #group.memberActorIDs == 0 then
+                emptyGhostIDs[#emptyGhostIDs + 1] = groupID
+            else
+                if type(group.journey) == "table" then
+                    local j = group.journey
+                    local bad = not isFiniteNumber(j.startAt)
+                        or not isFiniteNumber(j.eta)
+                        or not isFiniteNumber(j.speed) or tonumber(j.speed) <= 0
+                        or not isFiniteNumber(j.x)
+                        or not isFiniteNumber(j.y)
+                    if bad then
+                        group.journey = nil
+                        if group.state == "TRAVELING" then
+                            group.state = "IDLE"
+                        end
+                        repaired = repaired + 1
                     end
-                    repaired = repaired + 1
                 end
-            end
-            if type(group.location) == "table" then
-                if not isFiniteNumber(group.location.x) then
-                    group.location.x = 0
-                    repaired = repaired + 1
-                end
-                if not isFiniteNumber(group.location.y) then
-                    group.location.y = 0
-                    repaired = repaired + 1
+                if type(group.location) == "table" then
+                    if not isFiniteNumber(group.location.x) then
+                        group.location.x = 0
+                        repaired = repaired + 1
+                    end
+                    if not isFiniteNumber(group.location.y) then
+                        group.location.y = 0
+                        repaired = repaired + 1
+                    end
                 end
             end
         end
+    end
+    for i = 1, #emptyGhostIDs do
+        groups[emptyGhostIDs[i]] = nil
+        repaired = repaired + 1
     end
     return repaired
 end

@@ -170,10 +170,10 @@ assert(pitRoute.totalWaitHours >= 0, "route should normalize waitHours cleanly")
 
 -- 5. Tier-1 Player & AI Settlement 800-tile spatial hash check.
 CorridorGraph.RegisterSettlementNode("player_base_1", 1000, 1000, 0, { owner = "player" })
-assert(CorridorGraph.HasSettlementWithin(1400, 1000, 800), "400 tiles should be within 800-tile spacing")
-assert(not CorridorGraph.HasSettlementWithin(2000, 1000, 800), "1000 tiles should be outside 800-tile spacing")
+assert(CorridorGraph.HasSettlementWithin(1300, 1000, 400), "300 tiles should be within 400-tile hard spacing")
+assert(not CorridorGraph.HasSettlementWithin(1500, 1000, 400), "500 tiles should be outside 400-tile hard spacing")
 
--- 6. Bootstrap starter settlements respect 800-tile minimum spacing.
+-- 6. Bootstrap starter settlements respect 450-tile minimum spacing.
 local plan, err = Bootstrap.BuildPlan({
     worldSeed = 12345,
     anchor = { x = 10000, y = 10000, z = 0 },
@@ -186,7 +186,7 @@ for i = 1, #plan.communities do
         local b = plan.communities[j].location and (plan.communities[j].location.position or plan.communities[j].location)
         local dx, dy = a.x - b.x, a.y - b.y
         local d = math.sqrt(dx * dx + dy * dy)
-        assert(d >= 799, "starter settlements must be >= 800 tiles apart, got " .. tostring(d))
+        assert(d >= 449, "starter settlements must be >= 450 tiles apart, got " .. tostring(d))
     end
 end
 
@@ -215,5 +215,24 @@ assert(midWait.x == 145 and midWait.y == 135,
 local afterDawn = assert(GroupJourney.Advance(midWait, 15.0))
 assert(afterDawn.state == "en_route" and afterDawn.shelterAnchor == nil,
     "shelterAnchor must clear when wait ends and journey resumes")
+
+-- 8. Actor-agnostic StepTowardCorridor: follows corridor waypoints & diverges off-trail.
+local sx, sy, _, stepCache, stepReason = RoutePlanner.StepTowardCorridor(
+    nil,
+    { x = 65, y = 125, z = 0 },
+    { x = 215, y = 175, z = 0 },
+    { archetype = "COLONIST", minCorridorDistance = 40 }
+)
+assert(stepReason == "corridor_waypoint" and stepCache ~= nil,
+    "expected corridor_waypoint when far on road, got " .. tostring(stepReason))
+-- When close (< 40 tiles), seamlessly diverges straight to destination.
+local dx, dy, _, closeCache, closeReason = RoutePlanner.StepTowardCorridor(
+    stepCache,
+    { x = 195, y = 170, z = 0 },
+    { x = 215, y = 175, z = 0 },
+    { archetype = "COLONIST", minCorridorDistance = 40 }
+)
+assert(closeReason == "direct_close" and dx == 215 and dy == 175 and closeCache == nil,
+    "expected direct_close divergence near target")
 
 print("PASS psychopatz_survivor_world_3tier_and_ledger_smoke")

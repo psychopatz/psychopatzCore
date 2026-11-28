@@ -6,6 +6,8 @@ local Client = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldClient"
 local CorridorGraph = require
     "PsychopatzCore/World/SurvivorWorld/Traversal/PsychopatzSurvivorWorldCorridorGraph"
+local ScavengeLedger = require
+    "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldScavengeLedger"
 local WorldEvents = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldEvents"
 local Host = require "PsychopatzCore/UI/Map/PsychopatzMapHost"
@@ -18,6 +20,7 @@ local CorridorMap = PsychopatzCore.SurvivorWorldCorridorMap
 -- Opt-in via Map Tools ("CORRIDOR GRAPH") so the MetaGrid node web never
 -- clutters normal debug actor/route inspection unless explicitly toggled ON.
 CorridorMap.Enabled = CorridorMap.Enabled == true
+CorridorMap.ResourcesEnabled = CorridorMap.ResourcesEnabled == true
 
 function CorridorMap.IsEnabled()
     return CorridorMap.Enabled == true
@@ -28,8 +31,24 @@ function CorridorMap.SetEnabled(enabled)
     return CorridorMap.Enabled
 end
 
+function CorridorMap.IsResourcesEnabled()
+    return CorridorMap.ResourcesEnabled == true
+end
+
+function CorridorMap.SetResourcesEnabled(enabled)
+    CorridorMap.ResourcesEnabled = enabled == true
+    return CorridorMap.ResourcesEnabled
+end
+
 local function isDebugVisible()
     return CorridorMap.Enabled == true
+        and Client
+        and type(Client.IsDebugPresentationEnabled) == "function"
+        and Client.IsDebugPresentationEnabled() == true
+end
+
+local function isResourcesVisible()
+    return CorridorMap.ResourcesEnabled == true
         and Client
         and type(Client.IsDebugPresentationEnabled) == "function"
         and Client.IsDebugPresentationEnabled() == true
@@ -49,7 +68,9 @@ function CorridorMap.ListDiagnostics()
                     kind = "corridor_settlement",
                     x = n.x,
                     y = n.y,
-                    detail = "sector=" .. tostring(n.sectorKey or "")
+                    detail = "owner=" .. tostring(n.owner or "ai")
+                        .. " demand=" .. tostring(n.demandLevel or "normal")
+                        .. " food=" .. string.format("%.0f%%", (tonumber(n.foodRatio) or 1) * 100)
                         .. " nodes=" .. tostring(#nodes)
                         .. " edges=" .. tostring(#(snapshot.edges or {})),
                 }
@@ -158,6 +179,75 @@ Host.Overlays.Register("PsychopatzCore:SurvivorWorldCorridors", {
     order = 82,
     render = CorridorMap.Render,
     enabled = isDebugVisible,
+    owner = "PsychopatzCore",
+})
+
+function CorridorMap.RenderBuildingResources(map)
+    if not isResourcesVisible() or not map or not map.mapAPI then
+        return
+    end
+    local snapshot = CorridorGraph.GetDebugSnapshot()
+    if type(snapshot) ~= "table" then return end
+    local width = tonumber(map.width) or 0
+    local height = tonumber(map.height) or 0
+    local nodes = snapshot.nodes or {}
+
+    for i = 1, #nodes do
+        local n = nodes[i]
+        if n.kind == "poi" or n.kind == "wilderness" or n.kind == "settlement" then
+            local sx = map.mapAPI:worldToUIX(n.x, n.y)
+            local sy = map.mapAPI:worldToUIY(n.x, n.y)
+            if sx >= -24 and sy >= -24 and sx <= width + 24 and sy <= height + 24 then
+                if n.kind == "settlement" then
+                    local foodPct = math.floor(((tonumber(n.foodRatio) or 1) * 100) + 0.5)
+                    local demand = tostring(n.demandLevel or "normal")
+                    local r, g, b = 0.25, 0.92, 0.45
+                    if demand == "critical" then
+                        r, g, b = 0.96, 0.20, 0.20
+                    elseif demand == "shortage" then
+                        r, g, b = 1.0, 0.65, 0.15
+                    end
+                    if map.drawRect then
+                        map:drawRect(sx - 5, sy - 5, 10, 10, 0.92, r, g, b)
+                    end
+                    if map.drawText then
+                        local tag = demand == "normal"
+                            and ("F:" .. tostring(foodPct) .. "%")
+                            or (string.upper(demand) .. " " .. tostring(foodPct) .. "%")
+                        map:drawText(tag, sx + 7, sy - 6, r, g, b, 0.95, UIFont.Small)
+                    end
+                else
+                    local dep = (n.poiKey and ScavengeLedger and ScavengeLedger.GetDepletionByKey)
+                        and ScavengeLedger.GetDepletionByKey(n.poiKey) or 0
+                    local remPct = math.max(0, math.min(100, math.floor((1 - dep) * 100 + 0.5)))
+                    local r, g, b = 0.28, 0.92, 0.42 -- fresh >= 70%
+                    if dep >= ScavengeLedger.EXHAUSTED_THRESHOLD then
+                        r, g, b = 0.95, 0.22, 0.22 -- exhausted
+                    elseif remPct < 70 then
+                        r, g, b = 1.0, 0.72, 0.20 -- partially looted
+                    end
+                    if map.drawRect then
+                        map:drawRect(sx - 3, sy - 3, 6, 6, 0.92, r, g, b)
+                    end
+                    if map.drawRectBorder then
+                        map:drawRectBorder(sx - 4, sy - 4, 8, 8, 0.9, 0.05, 0.05, 0.05)
+                    end
+                    if map.drawText and (dep > 0.01 or n.kind == "poi") then
+                        local label = dep >= ScavengeLedger.EXHAUSTED_THRESHOLD
+                            and "EMPTY"
+                            or (tostring(remPct) .. "%")
+                        map:drawText(label, sx + 5, sy - 6, r, g, b, 0.92, UIFont.Small)
+                    end
+                end
+            end
+        end
+    end
+end
+
+Host.Overlays.Register("PsychopatzCore:SurvivorWorldBuildingResources", {
+    order = 83,
+    render = CorridorMap.RenderBuildingResources,
+    enabled = isResourcesVisible,
     owner = "PsychopatzCore",
 })
 

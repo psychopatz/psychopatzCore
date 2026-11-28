@@ -482,4 +482,79 @@ function Planner.PlanRoute(origin, destination, options)
     return Route.Normalize(points, startPt, endPt), "corridor_planned"
 end
 
+-- Actor-agnostic corridor steering helper with seamless off-trail divergence.
+-- Any actor (colonist follower, scout, courier, solo trader, or future mod actor)
+-- can call this to walk along the 3-tier corridor mesh while automatically
+-- switching to direct movement when close, off-trail, or when a corridor node
+-- would backtrack away from the destination.
+function Planner.StepTowardCorridor(cache, fromPt, destPt, options)
+    options = type(options) == "table" and options or {}
+    local fx = finite(fromPt and fromPt.x, 0)
+    local fy = finite(fromPt and fromPt.y, 0)
+    local fz = finite(fromPt and fromPt.z, 0)
+    local tx = finite(destPt and destPt.x, fx)
+    local ty = finite(destPt and destPt.y, fy)
+    local tz = finite(destPt and destPt.z, fz)
+
+    local minCorridorDist = math.max(16, finite(options.minCorridorDistance, 40))
+    local directDist = dist(fx, fy, tx, ty)
+    if directDist < minCorridorDist then
+        return tx, ty, tz, nil, "direct_close"
+    end
+
+    local replanDist = math.max(20, finite(options.replanDistance, 60))
+    local waypointRadius = math.max(6, finite(options.waypointRadius, 14))
+    local needsPlan = type(cache) ~= "table"
+        or type(cache.points) ~= "table"
+        or #cache.points < 2
+        or dist(cache.destX or 0, cache.destY or 0, tx, ty) > replanDist
+
+    if needsPlan then
+        local planned, reason = Planner.PlanRoute(
+            { x = fx, y = fy, z = fz },
+            { x = tx, y = ty, z = tz },
+            {
+                archetype = options.archetype or "DEFAULT",
+                includePitStops = options.includePitStops == true,
+                maxPitStops = options.maxPitStops,
+                worldAgeHours = options.worldAgeHours,
+            }
+        )
+        if type(planned) == "table" and reason == "corridor_planned"
+            and type(planned.points) == "table" and #planned.points >= 2
+        then
+            cache = {
+                points = planned.points,
+                index = 2,
+                destX = tx,
+                destY = ty,
+            }
+        else
+            return tx, ty, tz, nil, "direct_fallback"
+        end
+    end
+
+    local pts = cache.points
+    local idx = math.max(2, math.min(#pts, math.floor(tonumber(cache.index) or 2)))
+    while idx < #pts and dist(fx, fy, pts[idx].x, pts[idx].y) <= waypointRadius do
+        idx = idx + 1
+    end
+    cache.index = idx
+
+    if idx >= #pts then
+        return tx, ty, tz, cache, "direct_final_leg"
+    end
+
+    local wp = pts[idx]
+    -- Off-trail divergence: if the actor is already closer directly to the
+    -- destination than the next corridor waypoint is (or the waypoint pulls
+    -- them backward), diverge directly to the destination instead of backtracking.
+    local wpToDest = dist(wp.x, wp.y, tx, ty)
+    if directDist <= wpToDest then
+        return tx, ty, tz, nil, "direct_off_trail"
+    end
+
+    return wp.x, wp.y, wp.z or tz, cache, "corridor_waypoint"
+end
+
 return Planner

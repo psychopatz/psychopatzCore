@@ -8,6 +8,7 @@ local WorldEvents = SurvivorWorld.Events
 local Materializer = SurvivorWorld.EventMaterializer
 local CorridorGraph = SurvivorWorld.CorridorGraph
 local Diplomacy = SurvivorWorld.Diplomacy
+local SettlementOps = SurvivorWorld.SettlementOps
 
 -- Mock PZ cell & player for materializer verification.
 local spawnedLog = {}
@@ -116,5 +117,74 @@ assert(s3 == "HOSTILE" and h3 == true and r3 == "faction_hostility",
 local s4, h4, r4 = Diplomacy.EvaluateEncounterStance(looter, settlement, 0)
 assert(s4 == "RAID_HOSTILE" and h4 == true and r4 == "looter_predation",
     "looter encountering settlement must trigger RAID_HOSTILE")
+
+-- 4. Core SettlementOps: grounded raid outcomes, 24h cooldown, player-base protection & trader barter.
+local playerBase = { id = "pbase_1", owner = "player", resources = { food = 50, water = 50 } }
+local pRaid, pReason = SettlementOps.ResolveRaid({
+    attacker = looter,
+    community = playerBase,
+    attackerPower = 999,
+    defenderPower = 10,
+    nowHours = 10,
+})
+assert(pRaid and pRaid.outcome == "PLAYER_BASE_PERIMETER_WARNING" and pRaid.autoResolved == false,
+    "player base must never be auto-wiped off-camera: " .. tostring(pReason))
+assert(playerBase.resources.food == 50, "player base supplies must be untouched off-camera")
+
+-- Strong fortified AI settlement repels weak looter squad.
+local strongAI = {
+    id = "ai_fort",
+    population = 7,
+    fortificationLevel = 1.0,
+    resources = { food = 40, water = 40, supplies = 30 },
+}
+local repelled = assert(SettlementOps.ResolveRaid({
+    attacker = { id = "g_weak", resources = { food = 0, water = 0, supplies = 0 } },
+    community = strongAI,
+    attackerPower = 20,
+    defenderPower = 40,
+    nowHours = 10,
+}))
+assert(repelled.outcome == "REPELLED" and repelled.attackerShouldFlee == true and repelled.stolen.food == 0,
+    "fortified settlement must repel weak raiders")
+-- 24h cooldown blocks immediate repeat raid.
+local blocked, cdReason = SettlementOps.ResolveRaid({
+    attacker = { id = "g_weak2" },
+    community = strongAI,
+    attackerPower = 100,
+    defenderPower = 10,
+    nowHours = 12,
+})
+assert(blocked == nil and cdReason == "raid_cooldown_active", "24h raid cooldown must block chain raids")
+
+-- Overwhelming looter force scores DECISIVE_RAID and steals ~30% supplies.
+local weakAI = {
+    id = "ai_weak",
+    population = 3,
+    resources = { food = 40, water = 40, supplies = 20 },
+}
+local decisive = assert(SettlementOps.ResolveRaid({
+    attacker = { id = "g_strong", resources = { food = 0, water = 0, supplies = 0 } },
+    community = weakAI,
+    attackerPower = 90,
+    defenderPower = 20,
+    nowHours = 50,
+}))
+assert(decisive.outcome == "DECISIVE_RAID" and decisive.stolen.food >= 10,
+    "overwhelming raiders should steal supplies on DECISIVE_RAID")
+
+-- Trader barter saves a starving AI settlement from collapse!
+local starvingAI = {
+    id = "ai_starving",
+    population = 4,
+    starvationHours = 30,
+    resources = { food = 2, water = 3, supplies = 20 },
+}
+local traderGrp = { id = "g_caravan", groupType = "TRADER", resources = { supplies = 10 } }
+local barter = assert(SettlementOps.ResolveTraderBarter(traderGrp, starvingAI, 60))
+assert(barter.traded == true and barter.savedFromStarvation == true,
+    "caravan barter must rescue starving settlement")
+assert(starvingAI.resources.food >= 20 and starvingAI.starvationHours == 0,
+    "settlement food must recover and starvationHours reset after caravan delivery")
 
 print("PASS psychopatz_survivor_world_emergent_materializer_smoke")

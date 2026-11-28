@@ -143,12 +143,29 @@ assertEqual(PsychopatzCore.Conversation.instance.spec.context.npcName, learned.k
 assertTruthy(string.find(queuedReplies[#queuedReplies].text, "Okay Alec, nice to meet you. I'm ", 1, true),
     "truthful claim delivers mutual introduction reply")
 
--- 2c) Facet disclosure respects familiarity gate and persists when allowed
-local deniedFaction = Client.RequestDisclosure(actor.actorId, "faction")
-assertFalsy(deniedFaction, "faction denied at familiarity 0")
-actor.social.relationships["player:online_4"] = { familiarity = 15 }
+-- 2c) Faction & nickname are exposed from the start (fam=0), while surname stays relationship-gated (fam>=20)
 local okFaction = Client.RequestDisclosure(actor.actorId, "faction")
-assertTruthy(okFaction, "faction disclosed at familiarity 15")
+assertTruthy(okFaction, "faction disclosed from the start (familiarity 0)")
 assertEqual(Client.Get(actor.actorId).factionName, "Caravan Guild", "faction persisted in Core knowledge")
+
+local deniedSurname = Client.RequestDisclosure(actor.actorId, "identity_surname")
+assertFalsy(deniedSurname, "surname denied at familiarity 0")
+actor.social.relationships["player:online_4"] = { familiarity = 20 }
+local okSurname = Client.RequestDisclosure(actor.actorId, "identity_surname")
+assertTruthy(okSurname, "surname disclosed at familiarity 20")
+assertEqual(Client.Get(actor.actorId).knownSurname, "Masters", "surname persisted in Core knowledge")
+
+-- 2d) Bidirectional provider sync (e.g. ProjectHoomans -> Core -> Client)
+local synced, syncedSnap = Server.SyncDisclosedFacts(playerProxy, "npc:hooman:99", {
+    identity = {
+        displayName = "Jordan Bennett",
+        factionID = "faction_ashwood",
+        factionName = "Ashwood",
+    },
+}, { provider = "ProjectHoomans", requestID = "sync:99" })
+assertTruthy(synced, "provider sync persists into Core")
+assertEqual(syncedSnap.knownName, "Jordan Bennett", "synced name projected by Core")
+assertEqual(syncedSnap.factionName, "Ashwood", "synced faction projected by Core")
+assertEqual(Client.Get("npc:hooman:99").factionName, "Ashwood", "Core client receives synced faction snapshot")
 
 print("psychopatz_actor_knowledge_sync_smoke: PASS")

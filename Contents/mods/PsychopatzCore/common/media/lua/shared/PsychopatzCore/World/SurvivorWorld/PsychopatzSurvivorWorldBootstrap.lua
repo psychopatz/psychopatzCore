@@ -12,7 +12,7 @@ Bootstrap.DEFAULT_COMMUNITIES = 5
 Bootstrap.DEFAULT_GROUPS = 4
 Bootstrap.MAX_COMMUNITIES = 12
 Bootstrap.MAX_GROUPS = 20
-Bootstrap.MIN_SETTLEMENT_SPACING = 800
+Bootstrap.MIN_SETTLEMENT_SPACING = 450
 Bootstrap.AFFILIATION_EXTENSION =
     "PsychopatzCore.SurvivorWorld"
 
@@ -149,6 +149,63 @@ local function siteList(spec, worldSeed)
         if not isSpaced(px, py) then
             px = center.x
             py = center.y
+        end
+        -- Snap starter settlement to a valid residential housing MetaGrid building
+        -- (preferring houses with bedroom/kitchen/livingroom rooms & >= 6x6 footprint)
+        -- instead of industrial sheds or empty fields.
+        local world = type(getWorld) == "function" and getWorld() or nil
+        local metaGrid = world and type(world.getMetaGrid) == "function"
+            and world:getMetaGrid() or nil
+        if metaGrid and type(metaGrid.getBuildingsIntersecting) == "function" then
+            local okB, bldgs = pcall(metaGrid.getBuildingsIntersecting, metaGrid, px - 240, py - 240, 480, 480)
+            if okB and bldgs and type(bldgs.size) == "function" then
+                local totalB = math.min(32, tonumber(bldgs:size()) or 0)
+                local bestX, bestY, bestScore = nil, nil, -1
+                for bi = 0, totalB - 1 do
+                    local b = bldgs:get(bi)
+                    if b and type(b.getX) == "function" and type(b.getY) == "function" then
+                        local bx = tonumber(b:getX())
+                        local by = tonumber(b:getY())
+                        local bw = type(b.getW) == "function" and (tonumber(b:getW()) or 0) or 0
+                        local bh = type(b.getH) == "function" and (tonumber(b:getH()) or 0) or 0
+                        if bx and by and bw >= 5 and bh >= 5 then
+                            local cx, cy = bx + bw * 0.5, by + bh * 0.5
+                            if isSpaced(cx, cy) then
+                                local score = (bw >= 6 and bh >= 6) and 10 or 2
+                                if type(b.getRooms) == "function" then
+                                    local okR, rooms = pcall(b.getRooms, b)
+                                    if okR and rooms and type(rooms.size) == "function" then
+                                        local rc = math.min(12, tonumber(rooms:size()) or 0)
+                                        for ri = 0, rc - 1 do
+                                            local rm = rooms:get(ri)
+                                            local rName = rm and type(rm.getName) == "function"
+                                                and string.lower(tostring(rm:getName() or "")) or ""
+                                            if rName == "bedroom" or rName == "kitchen"
+                                                or rName == "livingroom" or rName == "diningroom"
+                                            then
+                                                score = score + 20
+                                            elseif rName == "warehouse" or rName == "garage"
+                                                or rName == "storage" or rName == "factory"
+                                            then
+                                                score = score - 15
+                                            end
+                                        end
+                                    end
+                                end
+                                if score > bestScore then
+                                    bestScore = score
+                                    bestX = math.floor(cx)
+                                    bestY = math.floor(cy)
+                                end
+                            end
+                        end
+                    end
+                end
+                if bestX and bestY then
+                    px = bestX
+                    py = bestY
+                end
+            end
         end
         output[#output + 1] = {
             id = Generation.EntityID(
@@ -534,6 +591,57 @@ function Bootstrap.CommitGroupPlan(registry, item, actorRegistry)
     if not recorded then return nil, reason end
 
     return group
+end
+
+-- Canonical Core-first group creation facade shared by Starter Bootstrap,
+-- Ongoing Population Director, Debug Spawning, and DynamicTrading Caravans.
+-- Guarantees every group starts in PsychopatzCore.SurvivorWorld with valid
+-- canonical memberActorIDs before any mod projects or materializes it.
+function Bootstrap.CreateUnifiedGroup(registry, spec, actorRegistry)
+    if type(registry) ~= "table" or type(spec) ~= "table" then
+        return nil, "unified_group_spec_required"
+    end
+    local pos = point(spec.location or spec.position or spec)
+    if not pos then
+        return nil, "unified_group_location_required"
+    end
+    local worldSeed = tonumber(spec.worldSeed)
+        or (type(registry.WorldSeed) == "function" and registry:WorldSeed())
+        or 1
+    local sectorSize = math.max(
+        1,
+        math.floor(tonumber(spec.sectorSize) or Generation.DEFAULT_SECTOR_SIZE)
+    )
+    local sectorID = tostring(spec.sectorID or Generation.SectorID(pos.x, pos.y, sectorSize))
+    local serial = math.floor(tonumber(spec.serial)
+        or (Util.hash(tostring(spec.source or "UNIFIED") .. ":" .. tostring(pos.x) .. ":" .. tostring(pos.y) .. ":" .. tostring(spec.createdAt or 0)) % 900000) + 10000)
+    local request = {
+        worldSeed = worldSeed,
+        sectorID = sectorID,
+        serial = serial,
+        source = tostring(spec.source or "UNIFIED_GROUP_SPAWN"),
+        locationID = spec.locationID,
+        location = pos,
+        locationKind = tostring(spec.locationKind or "camp"),
+        factionID = spec.factionID,
+        factionName = spec.factionName,
+        factionArchetypeID = tostring(spec.factionArchetypeID or spec.archetypeID or "refugee"),
+        groupType = spec.groupType,
+        memberCount = math.max(1, math.min(Types.MAX_GROUP_MEMBERS or 8, math.floor(tonumber(spec.memberCount or spec.groupSize) or 3))),
+        initialMission = tostring(spec.initialMission or spec.mission or "SCAVENGE"),
+        createdAt = tonumber(spec.createdAt) or 0,
+    }
+    local plan, reason = Generation.BuildGroupPlan(request)
+    if not plan then return nil, reason end
+    if spec.homeCommunityID then
+        plan.homeCommunityID = tostring(spec.homeCommunityID)
+    end
+    if type(spec.memberSpecs) == "table" then
+        plan.memberSpecs = spec.memberSpecs
+    end
+    local group, commitErr = Bootstrap.CommitGroupPlan(registry, plan, actorRegistry)
+    if not group then return nil, commitErr end
+    return group, plan
 end
 
 -- Commit one generic community generation plan without changing the global

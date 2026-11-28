@@ -20,6 +20,8 @@ local ScavengeLedger =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldScavengeLedger"
 local Diplomacy =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldDiplomacy"
+local SettlementOps =
+    require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldSettlementOps"
 local Hazards =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldHazards"
 local Events =
@@ -51,6 +53,7 @@ local SurvivorWorld = {
     RoutePlanner = RoutePlanner,
     ScavengeLedger = ScavengeLedger,
     Diplomacy = Diplomacy,
+    SettlementOps = SettlementOps,
     Hazards = Hazards,
     Events = Events,
     EventMaterializer = EventMaterializer,
