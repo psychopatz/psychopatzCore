@@ -219,6 +219,20 @@ function Topics.BuildFromFact(fact, observer)
     local locApi = getLocation()
     local rawHeadline = payload.headline or payload.storyLabel or payload.summary or payload.label or payload.text or ""
     local subjectLabel = humanizeSubject(payload.storyLabel or payload.headline or payload.summary or payload.label, topicID, fact.kind)
+    local isBroadcast = fact.provenance == "radio"
+        or (type(payload.channelName) == "string" and payload.channelName ~= "")
+        or (type(payload.showName) == "string" and payload.showName ~= "")
+        or string.sub(topicID, 1, 5) == "news_"
+        or string.sub(topicID, 1, 6) == "radio_"
+        or string.sub(topicID, 1, 5) == "aebs_"
+        or string.sub(topicID, 1, 10) == "open_band_"
+        or topicID == "survivor_radio"
+        or topicID == "military_comms"
+    local locationLabel = ""
+    if not isBroadcast then
+        locationLabel = (locApi and type(locApi.DescribeSpatial) == "function")
+            and locApi.DescribeSpatial(spatialLoc, observer) or "nearby"
+    end
     return {
         id = tostring(fact.id or topicID),
         factID = fact.id,
@@ -227,8 +241,7 @@ function Topics.BuildFromFact(fact, observer)
         subjectLabel = subjectLabel,
         timeLabel = (locApi and type(locApi.RelativeTime) == "function")
             and locApi.RelativeTime(evHour, nowHour) or "recently",
-        locationLabel = (locApi and type(locApi.DescribeSpatial) == "function")
-            and locApi.DescribeSpatial(spatialLoc, observer) or "nearby",
+        locationLabel = locationLabel,
         headline = type(rawHeadline) == "string" and rawHeadline or "",
         raidCount = tonumber(payload.raidCount) or 0,
         chopperLinked = payload.chopperLinked == true,
