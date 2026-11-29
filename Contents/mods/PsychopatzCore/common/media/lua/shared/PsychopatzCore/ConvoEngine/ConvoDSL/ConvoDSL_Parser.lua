@@ -453,12 +453,21 @@ function Parser.NewStream(sourcePath, defaultLang)
         blueprints = {},
         pools = {},
         stories = {},
+        realizations = {},
+        lexemes = {},
+        plans = {},
         lineNo = 0,
         err = nil,
         _currentLex = nil,
         _currentBlueprint = nil,
         _currentPool = nil,
         _currentStory = nil,
+        _currentRealization = nil,
+        _currentLexeme = nil,
+        _currentPlan = nil,
+        _currentPlanTurn = nil,
+        _currentPlanOffer = nil,
+        _activePlanSay = nil,
         _storyStack = {},
         _currentOffer = nil,
         _activeSay = nil,
@@ -466,6 +475,47 @@ function Parser.NewStream(sourcePath, defaultLang)
         _activeSayCount = 0,
         _activeReaction = nil,
     }
+
+    local function parseHeaderAttrs(raw)
+        local attrs = {}
+        if type(raw) ~= "string" then return attrs end
+        for pair in string.gmatch(raw, "[^,]+") do
+            local k, v = string.match(trim(pair), "^([%w_]+)%s*=%s*(.+)$")
+            if k and v then
+                attrs[k] = stripQuotes(trim(v))
+            end
+        end
+        return attrs
+    end
+
+    local function parsePipeQuoted(raw)
+        local items = {}
+        local pos = 1
+        local len = #raw
+        while pos <= len do
+            local q1 = string.find(raw, '"', pos, true)
+            if not q1 then break end
+            local p = q1 + 1
+            local escaped = false
+            local q2 = nil
+            while p <= len do
+                local ch = string.sub(raw, p, p)
+                if escaped then
+                    escaped = false
+                elseif ch == "\\" then
+                    escaped = true
+                elseif ch == '"' then
+                    q2 = p
+                    break
+                end
+                p = p + 1
+            end
+            if not q2 then return nil end
+            items[#items + 1] = unescapeQuoted(string.sub(raw, q1 + 1, q2 - 1))
+            pos = q2 + 1
+        end
+        return items
+    end
 
     local function closeActiveSay()
         if stream._activeSay ~= nil and stream._activeSayCount == 0 then
@@ -485,6 +535,12 @@ function Parser.NewStream(sourcePath, defaultLang)
         stream._currentBlueprint = nil
         stream._currentPool = nil
         stream._currentStory = nil
+        stream._currentRealization = nil
+        stream._currentLexeme = nil
+        stream._currentPlan = nil
+        stream._currentPlanTurn = nil
+        stream._currentPlanOffer = nil
+        stream._activePlanSay = nil
         stream._storyStack = {}
         stream._currentOffer = nil
     end
@@ -656,6 +712,77 @@ function Parser.NewStream(sourcePath, defaultLang)
                 resetContext()
                 self._currentBlueprint = { blueprintID = bpID, mode = "replace", offers = {}, lineNo = idx }
                 self.blueprints[#self.blueprints + 1] = self._currentBlueprint
+                return true, nil
+            end
+
+            local realID, realAttrsRaw = string.match(stripped, "^realization%s+([%w_%.%-]+)%s*%(([^%)]*)%)$")
+            if realID then
+                resetContext()
+                local attrs = parseHeaderAttrs(realAttrsRaw)
+                self._currentRealization = {
+                    id = realID,
+                    strategy = attrs.strategy or "",
+                    dialogueAct = attrs.act or attrs.dialogueAct or "INFORM",
+                    domain = attrs.domain or "general",
+                    owner = attrs.owner,
+                    locale = attrs.locale,
+                    translationKey = attrs.key or attrs.translationKey,
+                    pattern = nil,
+                    lineNo = idx,
+                }
+                self.realizations[#self.realizations + 1] = self._currentRealization
+                return true, nil
+            end
+
+            local lexemeID, lexemeAttrsRaw = string.match(stripped, "^lexeme%s+([%w_%.%-]+)%s*%(([^%)]*)%)$")
+            if lexemeID then
+                resetContext()
+                local attrs = parseHeaderAttrs(lexemeAttrsRaw)
+                self._currentLexeme = {
+                    id = lexemeID,
+                    concept = attrs.concept or "",
+                    domain = attrs.domain or "general",
+                    owner = attrs.owner,
+                    translationKey = attrs.key or attrs.translationKey,
+                    fallback = nil,
+                    aliases = nil,
+                    lineNo = idx,
+                }
+                self.lexemes[#self.lexemes + 1] = self._currentLexeme
+                return true, nil
+            end
+
+            local planKind, planID, planAttrsRaw = string.match(stripped, "^(block)%s+([%w_%.%-:]+)%s*%(([^%)]*)%)$")
+            if not planKind then
+                planKind, planID = string.match(stripped, "^(block)%s+([%w_%.%-:]+)$")
+            end
+            if not planKind then
+                planKind, planID, planAttrsRaw = string.match(stripped, "^(exchange)%s+([%w_%.%-:]+)%s*%(([^%)]*)%)$")
+            end
+            if not planKind then
+                planKind, planID = string.match(stripped, "^(exchange)%s+([%w_%.%-:]+)$")
+            end
+            if planKind and planID then
+                resetContext()
+                self._currentPlan = {
+                    kind = planKind,
+                    id = planID,
+                    attrs = parseHeaderAttrs(planAttrsRaw),
+                    whenExpr = nil,
+                    slots = {},
+                    invokeAttrs = nil,
+                    executeAttrs = nil,
+                    bindings = {},
+                    recommends = {},
+                    policies = {},
+                    textRows = {},
+                    turns = {},
+                    says = {},
+                    replies = {},
+                    affordance = nil,
+                    lineNo = idx,
+                }
+                self.plans[#self.plans + 1] = self._currentPlan
                 return true, nil
             end
 
@@ -956,9 +1083,185 @@ function Parser.NewStream(sourcePath, defaultLang)
             return true, nil
         end
 
+        if self._currentRealization ~= nil then
+            local slen = #stripped
+            if slen >= 2 and string.sub(stripped, 1, 1) == '"' and string.sub(stripped, slen, slen) == '"' then
+                self._currentRealization.pattern = unescapeQuoted(string.sub(stripped, 2, slen - 1))
+                return true, nil
+            end
+            self.err = src .. ":" .. tostring(idx) .. ": realization expects a quoted pattern string"
+            return false, self.err
+        end
+
+        if self._currentLexeme ~= nil then
+            local items = parsePipeQuoted(stripped)
+            if not items or #items == 0 then
+                self.err = src .. ":" .. tostring(idx) .. ": lexeme expects quoted fallback (and optional '|'-separated aliases)"
+                return false, self.err
+            end
+            self._currentLexeme.fallback = items[1]
+            if #items > 1 then
+                self._currentLexeme.aliases = items
+            end
+            return true, nil
+        end
+
+        if self._currentPlan ~= nil then
+            local p = self._currentPlan
+            local slen = #stripped
+            if self._activePlanSay ~= nil then
+                if slen >= 2 and string.sub(stripped, 1, 1) == '"' and string.sub(stripped, slen, slen) == '"' then
+                    local txt = unescapeQuoted(string.sub(stripped, 2, slen - 1))
+                    if self._activePlanSay.target == "turn" and self._currentPlanTurn then
+                        self._currentPlanTurn.text = txt
+                    else
+                        local list = self._activePlanSay.list
+                        list[#list + 1] = {
+                            variantID = self._activePlanSay.variantID,
+                            key = self._activePlanSay.key,
+                            count = self._activePlanSay.count,
+                            text = txt,
+                        }
+                    end
+                    self._activePlanSay = nil
+                    return true, nil
+                end
+                self._activePlanSay = nil
+            end
+            local whenInner = string.match(stripped, "^when%s+%[(.+)%]$")
+            if whenInner then
+                if self._currentPlanOffer and lineIndent >= 6 then
+                    self._currentPlanOffer.whenExpr = whenInner
+                else
+                    p.whenExpr = whenInner
+                end
+                return true, nil
+            end
+            local slotName, slotAttrs = string.match(stripped, "^slot%s+([%w_%.%-]+)%s*%(([^%)]*)%)$")
+            if slotName then
+                p.slots[#p.slots + 1] = { name = slotName, attrs = parseHeaderAttrs(slotAttrs) }
+                return true, nil
+            end
+            local invAttrs = string.match(stripped, "^invoke%s*%(([^%)]*)%)$")
+            if invAttrs then
+                p.invokeAttrs = parseHeaderAttrs(invAttrs)
+                return true, nil
+            end
+            local execAttrs = string.match(stripped, "^execute%s*%(([^%)]*)%)$")
+            if execAttrs then
+                p.executeAttrs = parseHeaderAttrs(execAttrs)
+                return true, nil
+            end
+            local actAttrs = string.match(stripped, "^action%s*%(([^%)]*)%)$")
+            if actAttrs then
+                p.actionAttrs = parseHeaderAttrs(actAttrs)
+                return true, nil
+            end
+            local bindName, bindAttrs = string.match(stripped, "^bind%s+([%w_%.%-]+)%s*%(([^%)]*)%)$")
+            if bindName then
+                p.bindings[#p.bindings + 1] = { name = bindName, attrs = parseHeaderAttrs(bindAttrs) }
+                return true, nil
+            end
+            local recID = string.match(stripped, "^recommend%s+([%w_%.%-]+)$")
+            if recID then
+                p.recommends[#p.recommends + 1] = recID
+                return true, nil
+            end
+            local polID, polWhen, polAttrs = string.match(stripped, "^policy%s+([%w_%.%-]+)%s+%[([^%]]+)%]%s*%(([^%)]*)%)$")
+            if not polID then
+                polID, polAttrs = string.match(stripped, "^policy%s+([%w_%.%-]+)%s*%(([^%)]*)%)$")
+            end
+            if polID then
+                p.policies[#p.policies + 1] = { id = polID, whenExpr = polWhen, attrs = parseHeaderAttrs(polAttrs) }
+                return true, nil
+            end
+            local textKey, textVal = string.match(stripped, "^text%s+([%w_%.%-]+)%s*:%s*(.+)$")
+            if textKey and textVal then
+                p.textRows[#p.textRows + 1] = { key = textKey, text = unescapeQuoted(stripQuotes(trim(textVal))) }
+                return true, nil
+            end
+            local affLabel, affAttrs = string.match(stripped, '^affordance%s+"([^"]*)"%s*%(([^%)]*)%)$')
+            if not affLabel then
+                affLabel = string.match(stripped, '^affordance%s+"([^"]*)"$')
+            end
+            if affLabel then
+                p.affordance = { label = affLabel, attrs = parseHeaderAttrs(affAttrs) }
+                return true, nil
+            end
+            local turnID, turnAttrs = string.match(stripped, "^turn%s+([%w_%.%-]+)%s*%(([^%)]*)%)%s*:$")
+            if not turnID then
+                turnID = string.match(stripped, "^turn%s+([%w_%.%-]+)%s*:$")
+            end
+            if turnID then
+                self._currentPlanTurn = { id = turnID, attrs = parseHeaderAttrs(turnAttrs), offers = {}, variants = nil }
+                self._currentPlanOffer = nil
+                p.turns[#p.turns + 1] = self._currentPlanTurn
+                self._activePlanSay = { target = "turn" }
+                return true, nil
+            end
+            local tVarID, tVarKey = string.match(stripped, "^variant%s+([%w_%.%-]+)%s*:%s*(.+)$")
+            if tVarID and tVarKey and self._currentPlanTurn then
+                self._currentPlanTurn.variants = self._currentPlanTurn.variants or {}
+                local tvList = self._currentPlanTurn.variants
+                tvList[#tvList + 1] = { id = tVarID, metadata = { textKey = trim(tVarKey) } }
+                return true, nil
+            end
+            local offID, offAttrs = string.match(stripped, "^offer%s+([%w_%.%-]+)%s*%(([^%)]*)%)%s*:$")
+            if not offID then
+                offID = string.match(stripped, "^offer%s+([%w_%.%-]+)%s*:$")
+            end
+            if offID and self._currentPlanTurn then
+                self._currentPlanOffer = { id = offID, attrs = parseHeaderAttrs(offAttrs), effects = {} }
+                self._currentPlanTurn.offers[#self._currentPlanTurn.offers + 1] = self._currentPlanOffer
+                return true, nil
+            end
+            if self._currentPlanOffer then
+                local effType, effAttrsRaw = string.match(stripped, "^effect%s+([%w_%.%-:]+)%s*%(([^%)]*)%)$")
+                if not effType then
+                    effType = string.match(stripped, "^effect%s+([%w_%.%-:]+)$")
+                end
+                if effType then
+                    local ea = parseHeaderAttrs(effAttrsRaw)
+                    local eff = { type = effType }
+                    for k, v in pairs(ea) do eff[k] = tonumber(v) or v end
+                    self._currentPlanOffer.effects[#self._currentPlanOffer.effects + 1] = eff
+                    return true, nil
+                end
+                local okKey, okVal = string.match(stripped, "^(label)%s*:%s*(.+)$")
+                if not okKey then okKey, okVal = string.match(stripped, "^(say)%s*:%s*(.+)$") end
+                if not okKey then okKey, okVal = string.match(stripped, "^(reply)%s*:%s*(.+)$") end
+                if okKey and okVal then
+                    self._currentPlanOffer[okKey] = unescapeQuoted(stripQuotes(trim(okVal)))
+                    return true, nil
+                end
+            end
+            local repOut, repVar, repAttrs = string.match(stripped, "^reply%s+([%w_%.%-]+)%s+%[([^%]]+)%]%s*%(([^%)]*)%)%s*:$")
+            if not repOut then
+                repOut, repVar = string.match(stripped, "^reply%s+([%w_%.%-]+)%s+%[([^%]]+)%]%s*:$")
+            end
+            if repOut and repVar then
+                local ra = parseHeaderAttrs(repAttrs)
+                p.replies[repOut] = p.replies[repOut] or { variants = {}, whenExpr = nil }
+                if ra.when then p.replies[repOut].whenExpr = ra.when end
+                self._activePlanSay = { list = p.replies[repOut].variants, variantID = trim(repVar), key = ra.key, count = ra.count }
+                return true, nil
+            end
+            local sayVar, sayAttrs = string.match(stripped, "^say%s+%[([^%]]+)%]%s*%(([^%)]*)%)%s*:$")
+            if not sayVar then
+                sayVar = string.match(stripped, "^say%s+%[([^%]]+)%]%s*:$")
+            end
+            if sayVar then
+                local sa = parseHeaderAttrs(sayAttrs)
+                self._activePlanSay = { list = p.says, variantID = trim(sayVar), key = sa.key, count = sa.count }
+                return true, nil
+            end
+            self.err = src .. ":" .. tostring(idx) .. ": unrecognized block/exchange statement '" .. stripped .. "'"
+            return false, self.err
+        end
+
         if self._currentPool == nil and self._currentBlueprint == nil then
             self.err = src .. ":" .. tostring(idx)
-                .. ": expected lexicon/blueprint/pool/beat/flow/extend/story header before '" .. stripped .. "'"
+                .. ": expected lexicon/blueprint/realization/lexeme/pool/beat/flow/extend/story header before '" .. stripped .. "'"
             return false, self.err
         end
 
@@ -1133,6 +1436,9 @@ function Parser.NewStream(sourcePath, defaultLang)
             blueprints = self.blueprints,
             pools = self.pools,
             stories = self.stories,
+            realizations = self.realizations,
+            lexemes = self.lexemes,
+            plans = self.plans,
         }, nil
     end
 

@@ -1,0 +1,29 @@
+# ConvoDSL exchange definitions.
+language EN
+namespace core
+
+exchange offer.question.identity
+  invoke (intent=QUESTION, act=QUESTION, subject=IDENTITY, topic=identity, pattern=pnc.question.identity)
+  policy already_known [addressee.identityState=known] (outcome=already_satisfied, admission=no_op, reason=identity_already_known)
+  policy first_contact_question (outcome=actionable, admission=dispatch, reason=identity_unknown)
+  affordance "Ask who they are" (key=convo.offer.question.identity.affordance.label, consumers=player, groups=identity)
+  say [default] (key=convo.offer.question.identity.say.1.default):
+    "Who are you?"
+
+exchange question.identity_faction
+  invoke (intent=QUESTION, act=QUESTION, subject=IDENTITY_FACTION, topic=identity_faction, pattern=pnc.question.identity.faction)
+  affordance "Ask who they are with" (key=convo.question.identity_faction.affordance.label, consumers=player, groups=identity_faction)
+  say [default] (key=convo.question.identity_faction.say.1.default):
+    "Who are you with?"
+
+exchange question.identity_nickname
+  invoke (intent=QUESTION, act=QUESTION, subject=IDENTITY_NICKNAME, topic=identity_nickname, pattern=pnc.question.identity.nickname)
+  affordance "Ask what people call them" (key=convo.question.identity_nickname.affordance.label, consumers=player, groups=identity_nickname)
+  say [default] (key=convo.question.identity_nickname.say.1.default):
+    "What do people call you?"
+
+exchange question.identity_surname
+  invoke (intent=QUESTION, act=QUESTION, subject=IDENTITY_SURNAME, topic=identity_surname, pattern=pnc.question.identity.surname)
+  affordance "Ask their surname" (key=convo.question.identity_surname.affordance.label, consumers=player, groups=identity_surname)
+  say [default] (key=convo.question.identity_surname.say.1.default):
+    "What's your surname?"

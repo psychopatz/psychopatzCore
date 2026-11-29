@@ -1,0 +1,40 @@
+# ConvoDSL exchange definitions.
+language EN
+namespace core
+
+exchange offer.question.activity
+  invoke (intent=QUESTION, act=QUESTION, subject=ACTIVITY, topic=activity, pattern=pnc.question.activity)
+  affordance "Ask what they've been doing" (key=convo.offer.question.activity.affordance.label, consumers=player|npc, groups=activity)
+  say [default] (key=convo.offer.question.activity.say.1.default):
+    "What have you been doing?"
+
+exchange offer.question.wellbeing
+  invoke (intent=QUESTION, act=QUESTION, subject=WELLBEING, topic=wellbeing, pattern=pnc.question.wellbeing_feeling)
+  recommend question.wellbeing_detail
+  affordance "Ask about wellbeing" (key=convo.offer.question.wellbeing.affordance.label, consumers=player|npc, groups=wellbeing)
+  say [default] (key=convo.offer.question.wellbeing.say.1.default):
+    "How are you feeling?"
+
+exchange question.date
+  invoke (intent=QUESTION, act=QUESTION, subject=DATE, topic=date, pattern=pnc.question.date)
+  affordance "Ask about the date" (key=convo.question.date.affordance.label, consumers=player|npc, groups=date)
+  say [default] (key=convo.question.date.say.1.default):
+    "What's today's date?"
+
+exchange question.time
+  invoke (intent=QUESTION, act=QUESTION, subject=TIME, topic=time, pattern=pnc.question.time)
+  affordance "Ask about the time" (key=convo.question.time.affordance.label, consumers=player|npc, groups=time)
+  say [default] (key=convo.question.time.say.1.default):
+    "What time is it?"
+
+exchange question.weather
+  invoke (intent=QUESTION, act=QUESTION, subject=WEATHER, topic=weather, pattern=pnc.question.weather)
+  affordance "Ask about the weather" (key=convo.question.weather.affordance.label, consumers=player|npc, groups=weather)
+  say [default] (key=convo.question.weather.say.1.default):
+    "How is the weather?"
+
+exchange question.wellbeing_detail
+  invoke (intent=QUESTION, act=QUESTION, subject=WELLBEING, topic=wellbeing, pattern=pnc.question.wellbeing_follow_up_what_is_wrong)
+  affordance "Ask what is wrong" (key=convo.question.wellbeing_detail.affordance.label, consumers=player|npc, groups=wellbeing)
+  say [default] (key=convo.question.wellbeing_detail.say.1.default):
+    "What's wrong?"

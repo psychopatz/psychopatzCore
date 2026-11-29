@@ -405,6 +405,9 @@ function Affordance.Collect(consumer, context, options)
     if type(registry) ~= "table" or type(registry.CONVO_PLANS) ~= "table" then
         return {}
     end
+    if type(registry.EnsurePlansLoaded) == "function" then
+        registry.EnsurePlansLoaded()
+    end
 
     local wantedGroups = type(options.groups) == "table" and options.groups or nil
     local candidates = {}

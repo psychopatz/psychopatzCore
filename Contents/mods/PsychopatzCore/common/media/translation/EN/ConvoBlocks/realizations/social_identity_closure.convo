@@ -1,0 +1,21 @@
+# ConvoDSL realization & lexeme definitions.
+language EN
+namespace core
+
+realization construction.en.social.disclose_name (strategy=DISCLOSE_NAME, act=INFORM, key=convo.construction.social.disclose_name)
+  "I'm {slot:name}."
+
+realization construction.en.social.end_conversation_done (strategy=END_CONVERSATION, act=END_CONVERSATION, key=convo.construction.social.end_conversation_done)
+  "We're done here."
+
+realization construction.en.social.end_conversation_withdraw (strategy=END_CONVERSATION, act=END_CONVERSATION, key=convo.construction.social.end_conversation_withdraw)
+  "I'm done with this."
+
+realization construction.en.social.mirror_retort (strategy=MIRROR, act=RETORT, key=convo.construction.social.mirror_retort)
+  "{lexeme:primary} you too."
+
+realization construction.en.social.mirror_retort_challenge (strategy=MIRROR, act=RETORT, key=convo.construction.social.mirror_retort_challenge)
+  "Yeah? {lexeme:primary} you too."
+
+realization construction.en.social.refuse_identity (strategy=REFUSE_IDENTITY, act=REFUSE, key=convo.construction.social.refuse_identity)
+  "I'd rather not say."

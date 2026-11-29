@@ -1,0 +1,23 @@
+# ConvoDSL exchange definitions.
+language EN
+namespace core
+
+exchange interaction.world_event.warning (category=psychopatzcore:world_event, act=WORLD_WARNING)
+  say [neutral] (key=convo.interaction.world_event.warning.say.1.neutral, count=10):
+    "Heads up. Something's wrong out there."
+  say [guarded] (key=convo.interaction.world_event.warning.say.1.guarded, count=10):
+    "Stay sharp. We've got trouble."
+  say [terse] (key=convo.interaction.world_event.warning.say.1.terse, count=10):
+    "Heads up!"
+  say [warm] (key=convo.interaction.world_event.warning.say.1.warm, count=10):
+    "Stay close. Something's wrong out there."
+
+exchange interaction.world_event.warning_flavor (category=psychopatzcore:world_event, act=AMBIENT_FLAVOR)
+  say [neutral] (key=convo.interaction.world_event.warning_flavor.say.1.neutral, count=10):
+    "The NPC snaps to attention and scans the area."
+  say [guarded] (key=convo.interaction.world_event.warning_flavor.say.1.guarded, count=10):
+    "The NPC stiffens and watches the approaches."
+  say [terse] (key=convo.interaction.world_event.warning_flavor.say.1.terse, count=10):
+    "The NPC jerks a warning gesture."
+  say [warm] (key=convo.interaction.world_event.warning_flavor.say.1.warm, count=10):
+    "The NPC motions for the others to stay close."

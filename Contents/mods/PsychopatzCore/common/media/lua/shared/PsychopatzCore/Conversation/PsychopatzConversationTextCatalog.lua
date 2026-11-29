@@ -40,7 +40,16 @@ function Loader.EnsureSource(source, requiredKeys)
         end
         if allCore then return true end
     end
-    local english, reason = Loader.Load(source, "EN")
+    local english, reason
+    if type(source) == "table" and type(source.entries) == "table" then
+        for _ in pairs(source.entries) do
+            english = source.entries
+            break
+        end
+    end
+    if not english then
+        english, reason = Loader.Load(source, "EN")
+    end
     if not english then
         Loader.diagnostics[source and source.domain or "unknown"] = {
             valid = false, errors = { reason },

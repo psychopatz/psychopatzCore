@@ -1,0 +1,30 @@
+# ConvoDSL realization & lexeme definitions.
+language EN
+namespace core
+
+realization construction.en.social.ask_followup (strategy=ASK_FOLLOWUP, act=QUESTION, key=convo.construction.social.ask_followup)
+  "What do you mean?"
+
+realization construction.en.social.ask_why (strategy=ASK_WHY, act=QUESTION, key=convo.construction.social.ask_why)
+  "Why would you say that?"
+
+realization construction.en.social.call_bluff (strategy=CALL_BLUFF, act=HOSTILE_REMARK, key=convo.construction.social.call_bluff)
+  "You're all talk."
+
+realization construction.en.social.challenge (strategy=CHALLENGE, act=CHALLENGE, key=convo.construction.social.challenge)
+  "Say that again."
+
+realization construction.en.social.claim_joke (strategy=CLAIM_JOKE, act=APOLOGIZE, key=convo.construction.social.claim_joke)
+  "I was joking."
+
+realization construction.en.social.dismiss (strategy=DISMISS, act=DISMISS, key=convo.construction.social.dismiss)
+  "Whatever."
+
+realization construction.en.social.double_down (strategy=DOUBLE_DOWN, act=HOSTILE_REMARK, key=convo.construction.social.double_down)
+  "Yeah, I meant it."
+
+realization construction.en.social.double_down_direct (strategy=DOUBLE_DOWN, act=HOSTILE_REMARK, key=convo.construction.social.double_down_direct)
+  "I meant what I said."
+
+realization construction.en.social.double_down_stand (strategy=DOUBLE_DOWN, act=HOSTILE_REMARK, key=convo.construction.social.double_down_stand)
+  "I stand by it."

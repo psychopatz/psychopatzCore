@@ -1,0 +1,24 @@
+# ConvoDSL realization & lexeme definitions.
+language EN
+namespace core
+
+realization construction.en.clause_relations.add (strategy=RELATION_ADD, act=COMPOSE, key=convo.construction.clause_relations.add)
+  "{slot:clause_left}, and {slot:clause_right}"
+
+realization construction.en.clause_relations.cause (strategy=RELATION_CAUSE, act=COMPOSE, key=convo.construction.clause_relations.cause)
+  "{slot:clause_left} because {slot:clause_right}"
+
+realization construction.en.clause_relations.condition (strategy=RELATION_CONDITION, act=COMPOSE, key=convo.construction.clause_relations.condition)
+  "{slot:clause_left} if {slot:clause_right}"
+
+realization construction.en.clause_relations.consequence (strategy=RELATION_CONSEQUENCE, act=COMPOSE, key=convo.construction.clause_relations.consequence)
+  "{slot:clause_left}, so {slot:clause_right}"
+
+realization construction.en.clause_relations.contrast (strategy=RELATION_CONTRAST, act=COMPOSE, key=convo.construction.clause_relations.contrast)
+  "{slot:clause_left}, but {slot:clause_right}"
+
+realization construction.en.clause_relations.explanation (strategy=RELATION_EXPLANATION, act=COMPOSE, key=convo.construction.clause_relations.explanation)
+  "{slot:clause_left}. That means {slot:clause_right}"
+
+realization construction.en.clause_relations.sequence (strategy=RELATION_SEQUENCE, act=COMPOSE, key=convo.construction.clause_relations.sequence)
+  "{slot:clause_left}, then {slot:clause_right}"

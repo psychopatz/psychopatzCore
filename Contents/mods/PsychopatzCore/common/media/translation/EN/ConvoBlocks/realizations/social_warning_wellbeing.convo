@@ -1,0 +1,33 @@
+# ConvoDSL realization & lexeme definitions.
+language EN
+namespace core
+
+realization construction.en.social.contextual_accept (strategy=ACCEPT, act=ACCEPT, key=convo.construction.social.contextual_accept)
+  "Yes, I accept."
+
+realization construction.en.social.contextual_refuse (strategy=REFUSE, act=REFUSE, key=convo.construction.social.contextual_refuse)
+  "No, I'll pass."
+
+realization construction.en.social.contextual_thank (strategy=THANK, act=THANK, key=convo.construction.social.contextual_thank)
+  "Thank you."
+
+realization construction.en.social.warn_consequence (strategy=WARN, act=BOUNDARY_WARNING, key=convo.construction.social.warn_consequence)
+  "Keep talking like that and we're going to have a problem."
+
+realization construction.en.social.warn_direct (strategy=WARN, act=BOUNDARY_WARNING, key=convo.construction.social.warn_direct)
+  "Don't talk to me like that."
+
+realization construction.en.social.warn_mouth (strategy=WARN, act=BOUNDARY_WARNING, key=convo.construction.social.warn_mouth)
+  "Watch your mouth."
+
+realization construction.en.social.warn_stop (strategy=WARN, act=BOUNDARY_WARNING, key=convo.construction.social.warn_stop)
+  "Cut that out."
+
+realization construction.en.social.wellbeing_negative (strategy=WELLBEING_NEGATIVE, act=INFORM, key=convo.construction.social.wellbeing_negative)
+  "I've had better days."
+
+realization construction.en.social.wellbeing_neutral (strategy=WELLBEING_NEUTRAL, act=INFORM, key=convo.construction.social.wellbeing_neutral)
+  "I'm doing okay."
+
+realization construction.en.social.wellbeing_positive (strategy=WELLBEING_POSITIVE, act=INFORM, key=convo.construction.social.wellbeing_positive)
+  "I'm doing pretty good."

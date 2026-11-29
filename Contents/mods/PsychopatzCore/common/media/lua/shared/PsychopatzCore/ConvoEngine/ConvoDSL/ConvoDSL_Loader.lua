@@ -22,6 +22,8 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
 local Parser = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_Parser"
 local StoryCompiler = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_StoryCompiler"
+local RealizationCompiler = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_RealizationCompiler"
+local PlanCompiler = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_PlanCompiler"
 local Lexicon = nil
 
 local Loader = PsychopatzCore.ConvoEngine.ConvoDSLLoader or {}
@@ -36,7 +38,7 @@ Loader.MAX_FILES_PER_DIR = 256
 Loader.TICK_BUDGET_MS = 1.5
 Loader.MAX_FILES_PER_TICK = 3
 
-Loader.TIER0_CATEGORIES = { "lexicons", "blueprints" }
+Loader.TIER0_CATEGORIES = { "lexicons", "blueprints", "realizations", "blocks", "exchanges" }
 Loader.TIER1_CATEGORIES = { "world", "combat", "beats", "social", "commands", "questions", "needs", "themes", "branches", "" }
 
 Loader._extraModSources = {}
@@ -515,6 +517,8 @@ function Loader.ApplyScripts(scripts, langOverride)
                                 },
                             }
                         end
+                        local trArgs = (pool.poolID == "question.backstory.known" or pool.poolID == "semantic.question.backstory.known")
+                            and { content = "fact_content" } or nil
                         variants[vIdx] = {
                             id = vid,
                             templateID = tid,
@@ -523,6 +527,7 @@ function Loader.ApplyScripts(scripts, langOverride)
                             priority = var.priority or 6,
                             hasTokens = hasTokens,
                             theme = var.theme,
+                            translationArgs = trArgs,
                             plan = plan,
                         }
                     end
@@ -596,6 +601,12 @@ function Loader.ApplyScripts(scripts, langOverride)
         Loader.Diagnostics.errors[#Loader.Diagnostics.errors + 1] = storyErrs[eIdx]
         logWarn(storyErrs[eIdx])
     end
+
+    -- Pass 5: Compile `realization` and `lexeme` blocks into PsychopatzCore.ConvoEngine.Realizations.
+    RealizationCompiler.Apply(scripts, langOverride, nil)
+
+    -- Pass 6: Compile `block` and `exchange` declarations into CONVO_PLANS.
+    PlanCompiler.Apply(scripts)
 
     return lexCount, bpCount, poolCount, extendedCount, storyCount
 end
@@ -760,6 +771,7 @@ function Loader.LoadLanguage(language, opts)
     Loader._streamCursor = 1
     Loader._inStep = false
     StoryCompiler.Reset()
+    RealizationCompiler.Reset()
 
     local modSources = collectModSources()
     local diag = {

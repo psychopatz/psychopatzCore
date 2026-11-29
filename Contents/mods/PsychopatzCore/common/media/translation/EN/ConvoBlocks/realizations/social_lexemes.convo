@@ -1,0 +1,15 @@
+# ConvoDSL realization & lexeme definitions.
+language EN
+namespace core
+
+lexeme lexeme.social.agreement.yes (concept=AGREEMENT_YES, key=convo.lexeme.social.agreement.yes)
+  "yeah"
+
+lexeme lexeme.social.apology.sorry (concept=APOLOGY_SORRY, key=convo.lexeme.social.apology.sorry)
+  "sorry"
+
+lexeme lexeme.social.disagreement.no (concept=DISAGREEMENT_NO, key=convo.lexeme.social.disagreement.no)
+  "no"
+
+lexeme lexeme.social.profanity.fuck (concept=PROFANITY_FUCK, key=convo.lexeme.social.profanity.fuck)
+  "fuck" | "fuck you" | "fuck u" | "f*ck you" | "f**k you" | "f*** you"

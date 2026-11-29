@@ -1,0 +1,21 @@
+# ConvoDSL realization & lexeme definitions.
+language EN
+namespace core
+
+realization construction.en.social.acknowledge (strategy=ACKNOWLEDGE, act=ACKNOWLEDGE, key=convo.construction.social.acknowledge)
+  "I hear you."
+
+realization construction.en.social.agree (strategy=AGREE, act=AGREE, key=convo.construction.social.agree)
+  "Yeah, I agree."
+
+realization construction.en.social.apologize (strategy=APOLOGIZE, act=APOLOGIZE, key=convo.construction.social.apologize)
+  "I'm {lexeme:primary}."
+
+realization construction.en.social.comfort (strategy=COMFORT, act=QUESTION, key=convo.construction.social.comfort)
+  "What's really bothering you?"
+
+realization construction.en.social.deescalate (strategy=DEESCALATE, act=DEESCALATE, key=convo.construction.social.deescalate)
+  "Let's calm down."
+
+realization construction.en.social.disagree (strategy=DISAGREE, act=DISAGREE, key=convo.construction.social.disagree)
+  "No, I don't agree."
