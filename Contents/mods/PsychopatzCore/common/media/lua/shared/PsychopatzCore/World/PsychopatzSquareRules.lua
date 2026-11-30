@@ -261,18 +261,21 @@ local function spriteGrid(object)
 end
 
 local function furnitureFacing(object, fallback)
-    local manager
-    local value
-    if SeatingManager and type(SeatingManager.getInstance) == "function" then
-        manager = SeatingManager.getInstance()
-    end
-    if manager and type(manager.getFacingDirection) == "function" then
-        local ok, candidate = pcall(manager.getFacingDirection, manager, object)
-        if ok and candidate ~= nil and tostring(candidate) ~= "" then
-            value = tostring(candidate)
+    -- Authoritative tileset Facing property comes first so lying/bed orientation
+    -- is never confused with SeatingManager's sitting-edge entry 0.
+    local value = string.upper(tostring(fallback or ""))
+    if value ~= "N" and value ~= "S" and value ~= "E" and value ~= "W" then
+        local manager
+        if SeatingManager and type(SeatingManager.getInstance) == "function" then
+            manager = SeatingManager.getInstance()
+        end
+        if manager and type(manager.getFacingDirection) == "function" then
+            local ok, candidate = pcall(manager.getFacingDirection, manager, object)
+            if ok and candidate ~= nil and tostring(candidate) ~= "" then
+                value = string.upper(tostring(candidate))
+            end
         end
     end
-    value = string.upper(tostring(value or fallback or ""))
     if value == "N" or value == "S" or value == "E" or value == "W" then
         return value
     end

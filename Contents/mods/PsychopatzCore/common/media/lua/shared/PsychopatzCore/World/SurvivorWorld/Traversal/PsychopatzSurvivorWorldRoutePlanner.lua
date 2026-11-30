@@ -459,8 +459,39 @@ function Planner.PlanRoute(origin, destination, options)
     local pitStopWait = finite(options.pitStopWaitHours, Planner.DEFAULT_PIT_STOP_WAIT_HOURS)
     local assignedPitStops = 0
 
+    -- Prune leading corridor nodes that backtrack away from endPt and trailing
+    -- corridor nodes that overshoot past endPt (caused by coarse SNAP_RADIUS).
+    local firstIdx = 1
+    local lastIdx = #nodePath
+    while firstIdx <= lastIdx do
+        local n = nodePath[firstIdx]
+        local nextPt = (firstIdx < lastIdx) and nodePath[firstIdx + 1] or endPt
+        local directFromStart = dist(startPt.x, startPt.y, nextPt.x, nextPt.y)
+        local viaNode = dist(startPt.x, startPt.y, n.x, n.y) + dist(n.x, n.y, nextPt.x, nextPt.y)
+        local dot = ((n.x - startPt.x) * (endPt.x - startPt.x))
+            + ((n.y - startPt.y) * (endPt.y - startPt.y))
+        if dot < 0 and viaNode > directFromStart * 1.15 then
+            firstIdx = firstIdx + 1
+        else
+            break
+        end
+    end
+    while lastIdx >= firstIdx do
+        local n = nodePath[lastIdx]
+        local prevPt = (lastIdx > firstIdx) and nodePath[lastIdx - 1] or startPt
+        local directToEnd = dist(prevPt.x, prevPt.y, endPt.x, endPt.y)
+        local viaNode = dist(prevPt.x, prevPt.y, n.x, n.y) + dist(n.x, n.y, endPt.x, endPt.y)
+        local dot = ((n.x - endPt.x) * (startPt.x - endPt.x))
+            + ((n.y - endPt.y) * (startPt.y - endPt.y))
+        if dot < 0 and viaNode > directToEnd * 1.15 then
+            lastIdx = lastIdx - 1
+        else
+            break
+        end
+    end
+
     local points = { startPt }
-    for i = 1, #nodePath do
+    for i = firstIdx, lastIdx do
         local n = nodePath[i]
         local isPitStop = false
         if assignedPitStops < maxPitStops
@@ -479,6 +510,24 @@ function Planner.PlanRoute(origin, destination, options)
         }
     end
     points[#points + 1] = endPt
+
+    -- Detour-ratio guard for short/medium trips (< 200 tiles): if snapping to
+    -- the coarse corridor graph loops far off-axis (> 1.45x direct distance),
+    -- return a clean direct polyline instead of detouring across unrelated blocks.
+    local directDist = dist(startPt.x, startPt.y, endPt.x, endPt.y)
+    if directDist > 0 and directDist < 200 and #points > 2 then
+        local polyDist = 0
+        for i = 2, #points do
+            polyDist = polyDist + dist(
+                points[i - 1].x, points[i - 1].y,
+                points[i].x, points[i].y
+            )
+        end
+        if polyDist > directDist * 1.45 then
+            return Route.Normalize(nil, startPt, endPt), "direct_detour_pruned"
+        end
+    end
+
     return Route.Normalize(points, startPt, endPt), "corridor_planned"
 end
 

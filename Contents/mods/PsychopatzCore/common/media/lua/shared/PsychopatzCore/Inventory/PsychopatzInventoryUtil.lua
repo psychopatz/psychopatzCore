@@ -53,6 +53,41 @@ function Util.copy(value, depth, seen)
     return output
 end
 
+-- Non-recursive heapsort safe for Kahlua's shallow coroutine stack (avoids
+-- table.sort's recursive quicksort_comp overflowing on sequential/sorted IDs).
+function Util.sort(list, comp)
+    if type(list) ~= "table" then return list end
+    local n = #list
+    if n <= 1 then return list end
+    local lt = comp or function(a, b) return a < b end
+    local function siftDown(startIdx, endIdx)
+        local root = startIdx
+        while root * 2 <= endIdx do
+            local child = root * 2
+            local swap = root
+            if lt(list[swap], list[child]) then
+                swap = child
+            end
+            if child + 1 <= endIdx and lt(list[swap], list[child + 1]) then
+                swap = child + 1
+            end
+            if swap == root then
+                return
+            end
+            list[root], list[swap] = list[swap], list[root]
+            root = swap
+        end
+    end
+    for startIdx = math.floor(n / 2), 1, -1 do
+        siftDown(startIdx, n)
+    end
+    for endIdx = n, 2, -1 do
+        list[endIdx], list[1] = list[1], list[endIdx]
+        siftDown(1, endIdx - 1)
+    end
+    return list
+end
+
 function Util.hasEntries(value)
     if type(value) ~= "table" then return false end
     for _, _ in pairs(value) do return true end
@@ -72,7 +107,7 @@ local function canonical(value, output, seen, depth)
         seen[value] = true
         keys = {}
         for key, _ in pairs(value) do keys[#keys + 1] = key end
-        table.sort(keys, function(a, b)
+        Util.sort(keys, function(a, b)
             local ta, tb = type(a), type(b)
             if ta == tb then return tostring(a) < tostring(b) end
             return ta < tb
