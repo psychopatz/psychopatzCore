@@ -340,9 +340,15 @@ function Sidebar.OnTick()
     Sidebar.Refresh(ISEquippedItem and ISEquippedItem.instance or nil)
 end
 
-if Events and Events.OnTick and not Sidebar.tickHooked then
-    Events.OnTick.Add(Sidebar.OnTick)
-    Sidebar.tickHooked = true
+if not Sidebar.tickHooked then
+    local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if tickBus and type(tickBus.Subscribe) == "function" then
+        tickBus.Subscribe("pc.sidebar", Sidebar.OnTick, { priority = 60 })
+        Sidebar.tickHooked = true
+    elseif Events and Events.OnTick then
+        Events.OnTick.Add(Sidebar.OnTick)
+        Sidebar.tickHooked = true
+    end
 end
 
 return Sidebar

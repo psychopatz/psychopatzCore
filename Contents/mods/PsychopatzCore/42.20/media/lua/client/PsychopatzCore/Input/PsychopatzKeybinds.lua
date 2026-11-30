@@ -419,9 +419,15 @@ end
 
 function Keybinds.Install()
     ensureModOptionsLoadHook()
-    if Events and Events.OnTick and not Keybinds._tickHookRegistered then
-        Events.OnTick.Add(Keybinds.OnTick)
-        Keybinds._tickHookRegistered = true
+    if not Keybinds._tickHookRegistered then
+        local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+        if tickBus and type(tickBus.Subscribe) == "function" then
+            tickBus.Subscribe("pc.keybinds", Keybinds.OnTick, { priority = 20 })
+            Keybinds._tickHookRegistered = true
+        elseif Events and Events.OnTick then
+            Events.OnTick.Add(Keybinds.OnTick)
+            Keybinds._tickHookRegistered = true
+        end
     end
     if Events and Events.OnGameBoot and not Keybinds._optionsLoadHookRegistered then
         Events.OnGameBoot.Add(loadOptions)
@@ -430,8 +436,13 @@ function Keybinds.Install()
 end
 
 function Keybinds.Uninstall()
-    if Events and Events.OnTick and Keybinds._tickHookRegistered then
-        if Events.OnTick.Remove then
+    if Keybinds._tickHookRegistered then
+        local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+        if tickBus and type(tickBus.Unsubscribe) == "function"
+            and tickBus.Has and tickBus.Has("pc.keybinds")
+        then
+            tickBus.Unsubscribe("pc.keybinds")
+        elseif Events and Events.OnTick and Events.OnTick.Remove then
             Events.OnTick.Remove(Keybinds.OnTick)
         end
         Keybinds._tickHookRegistered = false

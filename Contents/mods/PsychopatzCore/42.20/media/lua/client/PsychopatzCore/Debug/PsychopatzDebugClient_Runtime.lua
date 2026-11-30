@@ -127,6 +127,11 @@ local function updateNightVision()
     end
 end
 
-Events.OnTick.Add(updateNightVision)
+local _tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+if _tickBus and type(_tickBus.Subscribe) == "function" then
+    _tickBus.Subscribe("pc.debug_night_vision", updateNightVision, { priority = 90 })
+elseif Events and Events.OnTick and Events.OnTick.Add then
+    Events.OnTick.Add(updateNightVision)
+end
 
 return Core

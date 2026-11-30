@@ -11,6 +11,8 @@ end
 -- 1. Essential Core identity & Runtime role
 require "PsychopatzCore/Composition/PC_CoreIdentity"
 require "PsychopatzCore/Runtime/PC_RuntimeRole"
+require "PsychopatzCore/Collections/PC_Util"
+require "PsychopatzCore/Events/PC_TickBus"
 
 -- 2. Minimal Capability Kernel initialization
 local Kernel = require "PsychopatzCore/Kernel/PC_Kernel"

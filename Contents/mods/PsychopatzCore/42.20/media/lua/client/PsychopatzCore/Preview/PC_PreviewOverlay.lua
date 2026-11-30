@@ -148,11 +148,19 @@ end
 function Overlay.Install()
     if Overlay.eventsInstalled then return true end
     if not needsHook() then return true end
-    if not Events or not Events.OnPreUIDraw
-        or type(Events.OnPreUIDraw.Add) ~= "function"
-    then return false end
-    local ok = pcall(Events.OnPreUIDraw.Add, Overlay.Render)
-    if not ok then return false end
+    local renderBus = PsychopatzCore and PsychopatzCore.RenderBus or nil
+    if renderBus and type(renderBus.Subscribe) == "function" then
+        if not Events or not Events.OnPreUIDraw
+            or type(Events.OnPreUIDraw.Add) ~= "function"
+        then return false end
+        renderBus.Subscribe("pc.preview_overlay", Overlay.Render, { priority = 40 })
+    else
+        if not Events or not Events.OnPreUIDraw
+            or type(Events.OnPreUIDraw.Add) ~= "function"
+        then return false end
+        local ok = pcall(Events.OnPreUIDraw.Add, Overlay.Render)
+        if not ok then return false end
+    end
     if Events.OnMainMenuEnter
         and type(Events.OnMainMenuEnter.Add) == "function"
     then
@@ -164,11 +172,18 @@ end
 
 function Overlay.Uninstall()
     if not Overlay.eventsInstalled then return true end
-    if not Events or not Events.OnPreUIDraw
-        or type(Events.OnPreUIDraw.Remove) ~= "function"
-    then return false end
-    local ok = pcall(Events.OnPreUIDraw.Remove, Overlay.Render)
-    if not ok then return false end
+    local renderBus = PsychopatzCore and PsychopatzCore.RenderBus or nil
+    if renderBus and type(renderBus.Unsubscribe) == "function"
+        and renderBus.Has and renderBus.Has("pc.preview_overlay")
+    then
+        renderBus.Unsubscribe("pc.preview_overlay")
+    else
+        if not Events or not Events.OnPreUIDraw
+            or type(Events.OnPreUIDraw.Remove) ~= "function"
+        then return false end
+        local ok = pcall(Events.OnPreUIDraw.Remove, Overlay.Render)
+        if not ok then return false end
+    end
     if Events.OnMainMenuEnter
         and type(Events.OnMainMenuEnter.Remove) == "function"
     then

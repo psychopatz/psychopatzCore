@@ -446,9 +446,18 @@ local function onTick()
     Player.Maintain()
 end
 
-if Events and Events.OnTick and Events.OnTick.Add and not Player._tickHook then
-    Events.OnTick.Add(onTick)
-    Player._tickHook = true
+if not Player._tickHook then
+    local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if tickBus and type(tickBus.Subscribe) == "function" then
+        tickBus.Subscribe("pc.player_animation", onTick, {
+            priority = 30,
+            isActive = function() return Player.active ~= nil end,
+        })
+        Player._tickHook = true
+    elseif Events and Events.OnTick and Events.OnTick.Add then
+        Events.OnTick.Add(onTick)
+        Player._tickHook = true
+    end
 end
 
 local function onResetLua()

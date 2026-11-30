@@ -177,9 +177,15 @@ function Lifecycle.OnTick()
     Lifecycle.ReconcilePlayer(currentPlayer())
 end
 
-if Events and Events.OnTick and not Lifecycle._tickHookRegistered then
-    Events.OnTick.Add(Lifecycle.OnTick)
-    Lifecycle._tickHookRegistered = true
+if not Lifecycle._tickHookRegistered then
+    local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if tickBus and type(tickBus.Subscribe) == "function" then
+        tickBus.Subscribe("pc.radio_os_lifecycle", Lifecycle.OnTick, { priority = 70 })
+        Lifecycle._tickHookRegistered = true
+    elseif Events and Events.OnTick then
+        Events.OnTick.Add(Lifecycle.OnTick)
+        Lifecycle._tickHookRegistered = true
+    end
 end
 
 return Lifecycle

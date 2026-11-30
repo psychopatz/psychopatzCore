@@ -928,9 +928,15 @@ EventBus.clearOwner(OWNER_TOKEN)
 local gw = PsychopatzCore and PsychopatzCore.VoiceGateway or nil
 local lifecycleEvent = (gw and gw.LIFECYCLE_EVENT_TYPE) or Client.VOICE_LIFECYCLE_EVENT
 EventBus.subscribe(lifecycleEvent, onVoiceLifecycle, OWNER_TOKEN)
-if Events and Events.OnTick and not Client.TickRegistered then
-    Events.OnTick.Add(function() Client.Pump() end)
-    Client.TickRegistered = true
+if not Client.TickRegistered then
+    local _tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if _tickBus and type(_tickBus.Subscribe) == "function" then
+        _tickBus.Subscribe("pc.social_flavor_client", Client.Pump, { priority = 85 })
+        Client.TickRegistered = true
+    elseif Events and Events.OnTick then
+        Events.OnTick.Add(function() Client.Pump() end)
+        Client.TickRegistered = true
+    end
 end
 
 return Client

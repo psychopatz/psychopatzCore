@@ -151,7 +151,10 @@ if Events and Events.OnServerCommand and Events.OnServerCommand.Add then
     Events.OnServerCommand.Add(onServerCommand)
 end
 
-if Events and Events.OnTick and Events.OnTick.Add then
+local _tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+if _tickBus and type(_tickBus.Subscribe) == "function" then
+    _tickBus.Subscribe("pc.teleport_client", onTick, { priority = 80 })
+elseif Events and Events.OnTick and Events.OnTick.Add then
     Events.OnTick.Add(onTick)
 end
 

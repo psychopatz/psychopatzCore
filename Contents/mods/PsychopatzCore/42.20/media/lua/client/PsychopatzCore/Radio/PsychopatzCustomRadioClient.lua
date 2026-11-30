@@ -102,6 +102,11 @@ local function onTick()
     end
 end
 
-Events.OnTick.Add(onTick)
+local _tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+if _tickBus and type(_tickBus.Subscribe) == "function" then
+    _tickBus.Subscribe("pc.custom_radio_client", onTick, { priority = 75 })
+elseif Events and Events.OnTick and Events.OnTick.Add then
+    Events.OnTick.Add(onTick)
+end
 
 return Radio
