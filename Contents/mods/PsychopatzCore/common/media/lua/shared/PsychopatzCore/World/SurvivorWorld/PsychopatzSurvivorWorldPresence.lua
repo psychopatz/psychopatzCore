@@ -5,7 +5,15 @@
 -- physical representation and may add provider-specific rollback work.
 
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Settings = require "PsychopatzCore/Debug/PsychopatzDebugSettings"
+
+local function compareProviderDesc(left, right)
+    if left.priority == right.priority then
+        return left.id < right.id
+    end
+    return left.priority > right.priority
+end
 
 PsychopatzCore = PsychopatzCore or {}
 
@@ -82,12 +90,7 @@ local function sortedProviders()
             definition = definition,
         }
     end
-    table.sort(output, function(left, right)
-        if left.priority == right.priority then
-            return left.id < right.id
-        end
-        return left.priority > right.priority
-    end)
+    PCUtil.sort(output, compareProviderDesc)
     return output
 end
 

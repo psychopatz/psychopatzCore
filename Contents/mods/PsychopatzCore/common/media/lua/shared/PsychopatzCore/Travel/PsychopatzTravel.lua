@@ -10,6 +10,8 @@ local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Traversal = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTraversal"
 local GroupJourney = Traversal.GroupJourney
+local GroupCorridorCoordinator = require
+    "PsychopatzCore/Travel/PsychopatzGroupCorridorCoordinator"
 local Events = require "PsychopatzCore/Events/PC_EventBus"
 
 local Travel = PsychopatzCore.Travel or {}
@@ -247,6 +249,7 @@ Travel.API_VERSION = 1
 Travel.EventTypes = EventTypes
 Travel.Group = Group
 Travel.GroupJourney = Journey
+Travel.GroupCorridorCoordinator = GroupCorridorCoordinator
 Travel.Registry = Registry
 Travel.Subscribe = Events.subscribe
 Travel.Unsubscribe = Events.unsubscribe

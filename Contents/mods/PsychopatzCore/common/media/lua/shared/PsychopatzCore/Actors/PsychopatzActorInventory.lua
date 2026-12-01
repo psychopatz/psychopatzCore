@@ -3,6 +3,7 @@ local C = Inventory.Constants
 local ItemRecord = Inventory.ItemRecord
 local Types = Inventory.ItemTypeRegistry
 local ItemUtil = require "PsychopatzCore/Inventory/PsychopatzInventoryUtil"
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 
 local ActorInventory = {}
 local Ledger = {}
@@ -204,10 +205,14 @@ function ActorInventory.new(options)
     return self
 end
 
+local function compareEntriesByItemId(left, right)
+    return left.itemId < right.itemId
+end
+
 function Ledger:List()
     local output = {}
     for index = 1, #self.items do output[index] = cloneEntry(self.items[index]) end
-    table.sort(output, function(left, right) return left.itemId < right.itemId end)
+    PCUtil.sort(output, compareEntriesByItemId)
     return output
 end
 

@@ -108,23 +108,24 @@ function Hazards.SampleMetaZombieIntensity(x, y)
     x = tonumber(x)
     y = tonumber(y)
     if x == nil or y == nil then return 0 end
-    local world = getWorld and getWorld() or nil
-    local metaGrid = world and world.getMetaGrid and world:getMetaGrid() or nil
-    if not metaGrid or type(metaGrid.getChunkData) ~= "function" then
+    local world = type(getWorld) == "function" and getWorld() or nil
+    local metaGrid = world and type(world.getMetaGrid) == "function"
+        and world:getMetaGrid() or nil
+    if not metaGrid then
         return 0
     end
-    local ok, chunkData = pcall(
-        metaGrid.getChunkData,
-        metaGrid,
-        math.floor(x / 10),
-        math.floor(y / 10)
-    )
-    if not ok or not chunkData or type(chunkData.getZombieIntensity) ~= "function" then
+    local chunkData = nil
+    if type(metaGrid.getChunkDataFromTile) == "function" then
+        chunkData = metaGrid:getChunkDataFromTile(math.floor(x), math.floor(y))
+    elseif type(metaGrid.getChunkData) == "function" then
+        chunkData = metaGrid:getChunkData(math.floor(x / 8), math.floor(y / 8))
+    end
+    if not chunkData or type(chunkData.getZombieIntensity) ~= "function" then
         return 0
     end
-    local okVal, val = pcall(chunkData.getZombieIntensity, chunkData)
-    if okVal and tonumber(val) then
-        return math.max(0, tonumber(val))
+    local val = tonumber(chunkData:getZombieIntensity(false))
+    if val then
+        return math.max(0, val)
     end
     return 0
 end

@@ -9,13 +9,16 @@
 -- and LRU-bounded per-sector cache.
 
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
+local Hazards = require
+    "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldHazards"
 local ScavengeLedger = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldScavengeLedger"
 
 local Graph = {}
 
-Graph.SCHEMA_VERSION = 2
-Graph.SECTOR_SIZE = 300
+Graph.SCHEMA_VERSION = 3
+Graph.SECTOR_SIZE = 256
 Graph.MAX_SECTORS = 32
 Graph.MAX_NAV_NODES_PER_SECTOR = 16
 Graph.MAX_POI_NODES_PER_SECTOR = 8
@@ -33,6 +36,7 @@ Graph.BUILDING_INSPECTION_CAP = 128
 Graph.HEAT_CELL_SIZE = 150
 Graph.HEAT_DECAY_HOURS = 48
 Graph.MAX_HEAT_ENTRIES = 64
+Graph.MAX_DYNAMIC_STAMPS = 64
 
 local COORD_OFFSET = 32768
 local COORD_STRIDE = 65536
@@ -45,6 +49,8 @@ Graph.State = Graph.State or {
     settlementGrid = {},
     trafficHeat = {},
     trafficHeatCount = 0,
+    dynamicStamps = {},
+    hazardRevision = 1,
     revision = 1,
 }
 
@@ -80,6 +86,10 @@ function Graph.GetTopologyRevision()
     return tonumber(Graph.State.revision) or 1
 end
 
+function Graph.GetHazardRevision()
+    return tonumber(Graph.State.hazardRevision) or 1
+end
+
 function Graph.SetWorldSeed(seed)
     local normalized = tonumber(seed) or Util.hash(tostring(seed or "default"))
     if Graph.State.worldSeed ~= normalized then
@@ -103,6 +113,8 @@ function Graph.Reset()
     Graph.State.settlementGrid = {}
     Graph.State.trafficHeat = {}
     Graph.State.trafficHeatCount = 0
+    Graph.State.dynamicStamps = {}
+    Graph.State.hazardRevision = (tonumber(Graph.State.hazardRevision) or 0) + 1
     Graph.State.revision = (tonumber(Graph.State.revision) or 0) + 1
     return true
 end
@@ -162,22 +174,72 @@ local function getMetaGrid()
     return world:getMetaGrid()
 end
 
-local function extractBuildingPOIs(metaGrid, sx, sy, worldSeed, nodes, minSpacingSq)
-    if not metaGrid or type(metaGrid.getBuildingsIntersecting) ~= "function" then
-        return 0
+local reusableBuildingList = nil
+
+local function getReusableBuildingList()
+    if reusableBuildingList ~= nil then
+        if type(reusableBuildingList.clear) == "function" then
+            reusableBuildingList:clear()
+        else
+            PCUtil.clearArray(reusableBuildingList, 1)
+        end
+        return reusableBuildingList
     end
+    if type(ArrayList) == "table" and type(ArrayList.new) == "function" then
+        reusableBuildingList = ArrayList.new()
+    elseif type(luajava) == "table" and type(luajava.newInstance) == "function" then
+        reusableBuildingList = luajava.newInstance("java.util.ArrayList")
+    else
+        reusableBuildingList = {}
+    end
+    return reusableBuildingList
+end
+
+local function compareBySortHashAndPoiKey(a, b)
+    if a.sortHash == b.sortHash then return a.poiKey < b.poiKey end
+    return a.sortHash < b.sortHash
+end
+
+local function compareBySortHashAndCoords(a, b)
+    if a.sortHash == b.sortHash then
+        if a.x == b.x then return a.y < b.y end
+        return a.x < b.x
+    end
+    return a.sortHash < b.sortHash
+end
+
+local function compareNearestEdge(left, right)
+    if left.distSq == right.distSq then
+        return left.node.id < right.node.id
+    end
+    return left.distSq < right.distSq
+end
+
+local function compareSettlementDemand(a, b)
+    local fa = tonumber(a.foodRatio) or 1
+    local fb = tonumber(b.foodRatio) or 1
+    if fa ~= fb then return fa < fb end
+    return tostring(a.id) < tostring(b.id)
+end
+
+local function extractBuildingPOIs(metaGrid, sx, sy, worldSeed, nodes, minSpacingSq)
+    if not metaGrid then return 0 end
     local size = Graph.SECTOR_SIZE
     local minX = sx * size
     local minY = sy * size
-    local ok, buildings = pcall(
-        metaGrid.getBuildingsIntersecting,
-        metaGrid,
-        minX,
-        minY,
-        size,
-        size
-    )
-    if not ok or not buildings then return 0 end
+    local buildings = nil
+    local metaCell = nil
+    if type(metaGrid.getCellData) == "function" then
+        metaCell = metaGrid:getCellData(sx, sy)
+    elseif type(metaGrid.getMetaGridFromTile) == "function" then
+        metaCell = metaGrid:getMetaGridFromTile(minX, minY)
+    end
+    if metaCell and type(metaCell.getBuildingsIntersecting) == "function" then
+        local list = getReusableBuildingList()
+        metaCell:getBuildingsIntersecting(minX, minY, size, size, list)
+        buildings = list
+    end
+    if not buildings then return 0 end
 
     local isJavaList = type(buildings.size) == "function" and type(buildings.get) == "function"
     local total = isJavaList and (tonumber(buildings:size()) or 0) or (type(buildings) == "table" and #buildings or 0)
@@ -229,15 +291,11 @@ local function extractBuildingPOIs(metaGrid, sx, sy, worldSeed, nodes, minSpacin
             z = 0,
             poiKey = bucket.key,
             buildings = bucket.count,
+            sortHash = Graph.MixSeed(worldSeed, "poi", bucket.key),
         }
     end
 
-    table.sort(candidates, function(a, b)
-        local ha = Graph.MixSeed(worldSeed, "poi", a.poiKey)
-        local hb = Graph.MixSeed(worldSeed, "poi", b.poiKey)
-        if ha == hb then return a.poiKey < b.poiKey end
-        return ha < hb
-    end)
+    PCUtil.sort(candidates, compareBySortHashAndPoiKey)
 
     local added = 0
     local sKey = sectorKey(sx, sy)
@@ -264,11 +322,50 @@ local function extractBuildingPOIs(metaGrid, sx, sy, worldSeed, nodes, minSpacin
     return added
 end
 
+local function emitNavCandidates(navCandidates, zx, zy, zw, zh, minX, minY, size, worldSeed)
+    local cx = zx + zw * 0.5
+    local cy = zy + zh * 0.5
+    local function push(px, py)
+        navCandidates[#navCandidates + 1] = {
+            x = px,
+            y = py,
+            z = 0,
+            sortHash = Graph.MixSeed(worldSeed, "nav", math.floor(px), math.floor(py)),
+        }
+    end
+    if zw >= 48 or zh >= 48 then
+        if zw >= zh then
+            push(zx + 6, cy)
+            push(cx, cy)
+            push(zx + zw - 6, cy)
+        else
+            push(cx, zy + 6)
+            push(cx, cy)
+            push(cx, zy + zh - 6)
+        end
+    else
+        push(cx, cy)
+    end
+    -- HPA* anti-dogleg dual endpoint portals on wide or boundary-crossing roads.
+    local touchesBorder = zx <= minX + 4 or (zx + zw) >= minX + size - 4
+        or zy <= minY + 4 or (zy + zh) >= minY + size - 4
+    if (zw >= 24 and zh >= 24) or (touchesBorder and math.min(zw, zh) >= 20) then
+        if zw >= zh then
+            push(cx, zy + 4)
+            push(cx, zy + zh - 4)
+        else
+            push(zx + 4, cy)
+            push(zx + zw - 4, cy)
+        end
+    end
+end
+
 local function extractSectorNodes(sx, sy, worldSeed, options)
     local nodes = {}
+    local waterZones = {}
     local metaGrid = getMetaGrid()
     if not metaGrid then
-        return nodes
+        return nodes, waterZones
     end
 
     local size = Graph.SECTOR_SIZE
@@ -282,16 +379,8 @@ local function extractSectorNodes(sx, sy, worldSeed, options)
     local wildZoneCandidates = {}
 
     if type(metaGrid.getZonesIntersecting) == "function" then
-        local ok, zones = pcall(
-            metaGrid.getZonesIntersecting,
-            metaGrid,
-            minX,
-            minY,
-            0,
-            size,
-            size
-        )
-        if ok and zones and type(zones.size) == "function" then
+        local zones = metaGrid:getZonesIntersecting(minX, minY, 0, size, size)
+        if zones and type(zones.size) == "function" then
             local total = tonumber(zones:size()) or 0
             local inspectCount = math.min(total, Graph.ZONE_INSPECTION_CAP)
             for i = 0, inspectCount - 1 do
@@ -306,25 +395,30 @@ local function extractSectorNodes(sx, sy, worldSeed, options)
                         local cx = zx + zw * 0.5
                         local cy = zy + zh * 0.5
                         if zType == "Nav" then
-                            if zw >= 48 or zh >= 48 then
-                                if zw >= zh then
-                                    navCandidates[#navCandidates + 1] = { x = zx + 6, y = cy, z = 0 }
-                                    navCandidates[#navCandidates + 1] = { x = cx, y = cy, z = 0 }
-                                    navCandidates[#navCandidates + 1] = { x = zx + zw - 6, y = cy, z = 0 }
-                                else
-                                    navCandidates[#navCandidates + 1] = { x = cx, y = zy + 6, z = 0 }
-                                    navCandidates[#navCandidates + 1] = { x = cx, y = cy, z = 0 }
-                                    navCandidates[#navCandidates + 1] = { x = cx, y = zy + zh - 6, z = 0 }
-                                end
-                            else
-                                navCandidates[#navCandidates + 1] = { x = cx, y = cy, z = 0 }
-                            end
+                            emitNavCandidates(navCandidates, zx, zy, zw, zh, minX, minY, size, worldSeed)
+                        elseif zType == "Water" then
+                            waterZones[#waterZones + 1] = {
+                                minX = zx,
+                                minY = zy,
+                                maxX = zx + zw,
+                                maxY = zy + zh,
+                            }
                         elseif zType == "TownZone" or zType == "TrailerPark" then
-                            poiZoneCandidates[#poiZoneCandidates + 1] = { x = cx, y = cy, z = 0 }
+                            poiZoneCandidates[#poiZoneCandidates + 1] = {
+                                x = cx,
+                                y = cy,
+                                z = 0,
+                                sortHash = Graph.MixSeed(worldSeed, "poizone", math.floor(cx), math.floor(cy)),
+                            }
                         elseif zType == "Forest" or zType == "DeepForest"
-                            or zType == "Farm" or zType == "Water"
+                            or zType == "Farm"
                         then
-                            wildZoneCandidates[#wildZoneCandidates + 1] = { x = cx, y = cy, z = 0 }
+                            wildZoneCandidates[#wildZoneCandidates + 1] = {
+                                x = cx,
+                                y = cy,
+                                z = 0,
+                                sortHash = Graph.MixSeed(worldSeed, "wild", math.floor(cx), math.floor(cy)),
+                            }
                         end
                     end
                 end
@@ -333,15 +427,7 @@ local function extractSectorNodes(sx, sy, worldSeed, options)
     end
 
     -- Tier 2a: MetaGrid "Nav" road nodes.
-    table.sort(navCandidates, function(a, b)
-        local ha = Graph.MixSeed(worldSeed, "nav", math.floor(a.x), math.floor(a.y))
-        local hb = Graph.MixSeed(worldSeed, "nav", math.floor(b.x), math.floor(b.y))
-        if ha == hb then
-            if a.x == b.x then return a.y < b.y end
-            return a.x < b.x
-        end
-        return ha < hb
-    end)
+    PCUtil.sort(navCandidates, compareBySortHashAndCoords)
     local navCount = 0
     for i = 1, #navCandidates do
         if navCount >= Graph.MAX_NAV_NODES_PER_SECTOR then break end
@@ -363,12 +449,7 @@ local function extractSectorNodes(sx, sy, worldSeed, options)
     -- Tier 2b: Building-cluster POI nodes (houses/commercial blocks).
     local poiCount = extractBuildingPOIs(metaGrid, sx, sy, worldSeed, nodes, minSpacingSq)
     if poiCount == 0 and #poiZoneCandidates > 0 then
-        table.sort(poiZoneCandidates, function(a, b)
-            local ha = Graph.MixSeed(worldSeed, "poizone", math.floor(a.x), math.floor(a.y))
-            local hb = Graph.MixSeed(worldSeed, "poizone", math.floor(b.x), math.floor(b.y))
-            if ha == hb then return a.x < b.x end
-            return ha < hb
-        end)
+        PCUtil.sort(poiZoneCandidates, compareBySortHashAndCoords)
         for i = 1, #poiZoneCandidates do
             if poiCount >= Graph.MAX_POI_NODES_PER_SECTOR or #nodes >= Graph.MAX_NODES_PER_SECTOR then
                 break
@@ -394,12 +475,7 @@ local function extractSectorNodes(sx, sy, worldSeed, options)
     if navCount == 0 and poiCount == 0 and (not options or options.allowWildernessFallback ~= false) then
         local wildCount = 0
         if #wildZoneCandidates > 0 then
-            table.sort(wildZoneCandidates, function(a, b)
-                local ha = Graph.MixSeed(worldSeed, "wild", math.floor(a.x), math.floor(a.y))
-                local hb = Graph.MixSeed(worldSeed, "wild", math.floor(b.x), math.floor(b.y))
-                if ha == hb then return a.x < b.x end
-                return ha < hb
-            end)
+            PCUtil.sort(wildZoneCandidates, compareBySortHashAndCoords)
             for i = 1, #wildZoneCandidates do
                 if wildCount >= Graph.MAX_WILDERNESS_NODES_PER_SECTOR then break end
                 local pt = wildZoneCandidates[i]
@@ -448,7 +524,48 @@ local function extractSectorNodes(sx, sy, worldSeed, options)
         end
     end
 
-    return nodes
+    return nodes, waterZones
+end
+
+local function segmentIntersectsRect(ax, ay, bx, by, r)
+    if math.max(ax, bx) < r.minX or math.min(ax, bx) > r.maxX
+        or math.max(ay, by) < r.minY or math.min(ay, by) > r.maxY
+    then
+        return false
+    end
+    local dx, dy = bx - ax, by - ay
+    local tMin, tMax = 0, 1
+    if math.abs(dx) < 1e-6 then
+        if ax < r.minX or ax > r.maxX then return false end
+    else
+        local t1 = (r.minX - ax) / dx
+        local t2 = (r.maxX - ax) / dx
+        if t1 > t2 then t1, t2 = t2, t1 end
+        if t1 > tMin then tMin = t1 end
+        if t2 < tMax then tMax = t2 end
+        if tMin > tMax then return false end
+    end
+    if math.abs(dy) < 1e-6 then
+        if ay < r.minY or ay > r.maxY then return false end
+    else
+        local t1 = (r.minY - ay) / dy
+        local t2 = (r.maxY - ay) / dy
+        if t1 > t2 then t1, t2 = t2, t1 end
+        if t1 > tMin then tMin = t1 end
+        if t2 < tMax then tMax = t2 end
+        if tMin > tMax then return false end
+    end
+    return true
+end
+
+function Graph.SegmentCrossesWater(ax, ay, bx, by, waterZones)
+    if type(waterZones) ~= "table" or #waterZones == 0 then return false end
+    for i = 1, #waterZones do
+        if segmentIntersectsRect(ax, ay, bx, by, waterZones[i]) then
+            return true
+        end
+    end
+    return false
 end
 
 local function classifyEdgeKind(a, b)
@@ -464,7 +581,7 @@ local function classifyEdgeKind(a, b)
     return "wilderness"
 end
 
-local function buildSectorEdges(nodes)
+local function buildSectorEdges(nodes, waterZones)
     local edges = {}
     local adj = {}
     local maxDistSq = Graph.MAX_EDGE_DISTANCE * Graph.MAX_EDGE_DISTANCE
@@ -484,32 +601,31 @@ local function buildSectorEdges(nodes)
                 end
             end
         end
-        table.sort(nearest, function(left, right)
-            if left.distSq == right.distSq then
-                return left.node.id < right.node.id
-            end
-            return left.distSq < right.distSq
-        end)
+        PCUtil.sort(nearest, compareNearestEdge)
         local limit = math.min(#nearest, Graph.MAX_NEIGHBORS)
         for k = 1, limit do
             local b = nearest[k].node
             local pairKey = a.id < b.id and (a.id .. "|" .. b.id) or (b.id .. "|" .. a.id)
             if not seenPairs[pairKey] then
                 seenPairs[pairKey] = true
-                local d = math.sqrt(nearest[k].distSq)
                 local eKind = classifyEdgeKind(a, b)
-                edges[#edges + 1] = {
-                    from = a.id,
-                    to = b.id,
-                    fromX = a.x,
-                    fromY = a.y,
-                    toX = b.x,
-                    toY = b.y,
-                    weight = d,
-                    edgeKind = eKind,
-                }
-                adj[a.id][#adj[a.id] + 1] = { id = b.id, weight = d, edgeKind = eKind }
-                adj[b.id][#adj[b.id] + 1] = { id = a.id, weight = d, edgeKind = eKind }
+                if eKind == "road"
+                    or not Graph.SegmentCrossesWater(a.x, a.y, b.x, b.y, waterZones)
+                then
+                    local d = math.sqrt(nearest[k].distSq)
+                    edges[#edges + 1] = {
+                        from = a.id,
+                        to = b.id,
+                        fromX = a.x,
+                        fromY = a.y,
+                        toX = b.x,
+                        toY = b.y,
+                        weight = d,
+                        edgeKind = eKind,
+                    }
+                    adj[a.id][#adj[a.id] + 1] = { id = b.id, weight = d, edgeKind = eKind }
+                    adj[b.id][#adj[b.id] + 1] = { id = a.id, weight = d, edgeKind = eKind }
+                end
             end
         end
     end
@@ -657,13 +773,102 @@ function Graph.FindSettlementsByDemand(x, y, maxRadius, onlyShortage)
             out[#out + 1] = n
         end
     end
-    table.sort(out, function(a, b)
-        local fa = tonumber(a.foodRatio) or 1
-        local fb = tonumber(b.foodRatio) or 1
-        if fa ~= fb then return fa < fb end
-        return tostring(a.id) < tostring(b.id)
-    end)
+    PCUtil.sort(out, compareSettlementDemand)
     return out
+end
+
+function Graph.EvaluateZombieHazardMultiplier(x, y)
+    local intensity = Hazards and type(Hazards.SampleMetaZombieIntensity) == "function"
+        and Hazards.SampleMetaZombieIntensity(x, y) or 0
+    if intensity <= 0 then return 1.0 end
+    local norm = math.min(1.0, intensity / 128.0)
+    return 1.0 + (norm * 0.65)
+end
+
+function Graph.StampBlockedArea(x, y, radius, ttlMs, multiplierOrBlocked, nowMs)
+    local nx = finite(x, nil)
+    local ny = finite(y, nil)
+    if not nx or not ny then return nil end
+    local now = finite(nowMs, (type(getTimestampMs) == "function" and getTimestampMs()) or 0)
+    local ttl = math.max(100, finite(ttlMs, 30000))
+    local r = math.max(4, finite(radius, 24))
+    local blocked = multiplierOrBlocked == true or multiplierOrBlocked == "blocked"
+        or multiplierOrBlocked == nil
+    local mult = blocked and math.huge or math.max(1.0, finite(multiplierOrBlocked, 4.0))
+
+    local stamps = Graph.State.dynamicStamps
+    local write = 0
+    for i = 1, #stamps do
+        local s = stamps[i]
+        if s and now < s.expiresAt then
+            write = write + 1
+            stamps[write] = s
+        end
+    end
+    PCUtil.clearArray(stamps, write + 1)
+
+    if #stamps >= Graph.MAX_DYNAMIC_STAMPS then
+        local oldestIdx = 1
+        for i = 2, #stamps do
+            if stamps[i].expiresAt < stamps[oldestIdx].expiresAt then
+                oldestIdx = i
+            end
+        end
+        table.remove(stamps, oldestIdx)
+    end
+
+    local stamp = {
+        x = nx,
+        y = ny,
+        radius = r,
+        radiusSq = r * r,
+        blocked = blocked,
+        multiplier = mult,
+        expiresAt = now + ttl,
+    }
+    stamps[#stamps + 1] = stamp
+    Graph.State.hazardRevision = (tonumber(Graph.State.hazardRevision) or 0) + 1
+    Graph.State.revision = (tonumber(Graph.State.revision) or 0) + 1
+    return stamp
+end
+
+function Graph.EvaluateDynamicCost(x, y, nowMs)
+    local stamps = Graph.State.dynamicStamps
+    if type(stamps) ~= "table" or #stamps == 0 then
+        return 1.0, false
+    end
+    local nx = tonumber(x)
+    local ny = tonumber(y)
+    if not nx or not ny then return 1.0, false end
+    local now = finite(nowMs, (type(getTimestampMs) == "function" and getTimestampMs()) or 0)
+    local mult = 1.0
+    local blocked = false
+    local removed = false
+    local i = 1
+    while i <= #stamps do
+        local s = stamps[i]
+        if not s or now >= s.expiresAt then
+            table.remove(stamps, i)
+            removed = true
+        else
+            local dx = nx - s.x
+            local dy = ny - s.y
+            if ((dx * dx) + (dy * dy)) <= s.radiusSq then
+                if s.blocked then
+                    blocked = true
+                    break
+                end
+                mult = mult * s.multiplier
+            end
+            i = i + 1
+        end
+    end
+    if removed then
+        Graph.State.hazardRevision = (tonumber(Graph.State.hazardRevision) or 0) + 1
+        Graph.State.revision = (tonumber(Graph.State.revision) or 0) + 1
+    end
+    if blocked then return math.huge, true end
+    return mult, false
 end
 
 -- Lazy-decaying supply-line traffic heat (integer-packed 150-tile buckets, max 64).
@@ -760,7 +965,7 @@ function Graph.EnsureSector(sx, sy, options)
         return existing
     end
     local seed = tonumber(options.seed) or Graph.State.worldSeed or 0
-    local nodes = extractSectorNodes(sx, sy, seed, options)
+    local nodes, waterZones = extractSectorNodes(sx, sy, seed, options)
     for _, anchor in pairs(Graph.State.anchors) do
         if anchor.sectorKey == key then
             nodes[#nodes + 1] = {
@@ -776,7 +981,7 @@ function Graph.EnsureSector(sx, sy, options)
             }
         end
     end
-    local edges, adj = buildSectorEdges(nodes)
+    local edges, adj = buildSectorEdges(nodes, waterZones)
     local nodesByID = {}
     for i = 1, #nodes do
         nodesByID[nodes[i].id] = nodes[i]
@@ -789,6 +994,7 @@ function Graph.EnsureSector(sx, sy, options)
         nodesByID = nodesByID,
         edges = edges,
         adj = adj,
+        waterZones = waterZones,
     }
     Graph.State.sectors[key] = sector
     touchSector(key)

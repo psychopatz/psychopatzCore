@@ -1,8 +1,23 @@
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Types = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTypes"
 
 local Discovery = {}
+
+local function compareProviderDesc(left, right)
+    if left.priority == right.priority then
+        return left.id < right.id
+    end
+    return left.priority > right.priority
+end
+
+local function compareEntityByKindAndId(left, right)
+    if left.kind ~= right.kind then
+        return left.kind < right.kind
+    end
+    return left.entityID < right.entityID
+end
 
 Discovery.PHASE_UNKNOWN = 0
 Discovery.PHASE_RUMORED = 1
@@ -190,12 +205,7 @@ local function providerList()
             list = definition.list,
         }
     end
-    table.sort(output, function(left, right)
-        if left.priority == right.priority then
-            return left.id < right.id
-        end
-        return left.priority > right.priority
-    end)
+    PCUtil.sort(output, compareProviderDesc)
     return output
 end
 
@@ -286,12 +296,7 @@ function Discovery.ListWorldEntities(registry, now)
         end
     end
 
-    table.sort(output, function(left, right)
-        if left.kind ~= right.kind then
-            return left.kind < right.kind
-        end
-        return left.entityID < right.entityID
-    end)
+    PCUtil.sort(output, compareEntityByKindAndId)
     return output
 end
 
@@ -819,12 +824,7 @@ function Discovery.BuildSnapshot(registry, key, now)
             }
         end
     end
-    table.sort(entities, function(left, right)
-        if left.kind ~= right.kind then
-            return left.kind < right.kind
-        end
-        return left.entityID < right.entityID
-    end)
+    PCUtil.sort(entities, compareEntityByKindAndId)
     return {
         state = "known",
         playerKey = key,

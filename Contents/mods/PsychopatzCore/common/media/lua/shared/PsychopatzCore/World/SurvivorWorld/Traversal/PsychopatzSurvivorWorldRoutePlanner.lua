@@ -182,8 +182,14 @@ local function collectCombinedGraph(origin, destination, options)
     local nodes = {}
     local nodesByID = {}
     local adj = {}
+    local waterZones = {}
     for i = 1, #sectors do
         local sec = sectors[i]
+        if type(sec.waterZones) == "table" then
+            for w = 1, #sec.waterZones do
+                waterZones[#waterZones + 1] = sec.waterZones[w]
+            end
+        end
         for j = 1, #sec.nodes do
             local n = sec.nodes[j]
             if not nodesByID[n.id] then
@@ -215,12 +221,17 @@ local function collectCombinedGraph(origin, destination, options)
                 if a.sectorKey ~= b.sectorKey then
                     local d2 = distSq(a.x, a.y, b.x, b.y)
                     if d2 <= bridgeMaxSq then
-                        local w = math.sqrt(d2)
                         local eKind = (a.kind == "nav" and b.kind == "nav") and "road"
                             or ((a.kind == "settlement" or b.kind == "settlement") and "settlement"
                             or ((a.kind == "poi" or b.kind == "poi") and "feeder" or "wilderness"))
-                        adj[a.id][#adj[a.id] + 1] = { id = b.id, weight = w, edgeKind = eKind }
-                        adj[b.id][#adj[b.id] + 1] = { id = a.id, weight = w, edgeKind = eKind }
+                        if eKind == "road"
+                            or not CorridorGraph.SegmentCrossesWater
+                            or not CorridorGraph.SegmentCrossesWater(a.x, a.y, b.x, b.y, waterZones)
+                        then
+                            local w = math.sqrt(d2)
+                            adj[a.id][#adj[a.id] + 1] = { id = b.id, weight = w, edgeKind = eKind }
+                            adj[b.id][#adj[b.id] + 1] = { id = a.id, weight = w, edgeKind = eKind }
+                        end
                     end
                 end
             end
@@ -244,7 +255,7 @@ local function findNearestNode(nodes, x, y, maxRadius)
     return best
 end
 
-local function runAStar(startNode, goalNode, nodesByID, adj, archetype, nowHours)
+local function runAStar(startNode, goalNode, nodesByID, adj, archetype, nowHours, nowMs)
     if startNode.id == goalNode.id then
         return { startNode }
     end
@@ -285,14 +296,26 @@ local function runAStar(startNode, goalNode, nodesByID, adj, archetype, nowHours
                 local nid = edge.id
                 local toNode = nodesByID[nid]
                 if not closed[nid] and toNode then
+                    local midX = (fromNode.x + toNode.x) * 0.5
+                    local midY = (fromNode.y + toNode.y) * 0.5
                     local hazMult, blocked = 1.0, false
                     if fromNode and Hazards and type(Hazards.EvaluateCorridorCost) == "function" then
-                        hazMult, blocked = Hazards.EvaluateCorridorCost(
-                            (fromNode.x + toNode.x) * 0.5,
-                            (fromNode.y + toNode.y) * 0.5
+                        hazMult, blocked = Hazards.EvaluateCorridorCost(midX, midY)
+                    end
+                    if not blocked and CorridorGraph.EvaluateDynamicCost then
+                        local dynMult, dynBlocked = CorridorGraph.EvaluateDynamicCost(
+                            midX, midY, nowMs
                         )
+                        if dynBlocked then
+                            blocked = true
+                        else
+                            hazMult = hazMult * dynMult
+                        end
                     end
                     if not blocked then
+                        if CorridorGraph.EvaluateZombieHazardMultiplier then
+                            hazMult = hazMult * CorridorGraph.EvaluateZombieHazardMultiplier(midX, midY)
+                        end
                         if archetype == "REFUGEE" and hazMult > 1.0 then
                             hazMult = 1.0 + (hazMult - 1.0) * 1.35
                         end
@@ -418,14 +441,22 @@ function Planner.PlanRoute(origin, destination, options)
 
     local archetype = normalizeArchetype(options)
     local nowHours = options.worldAgeHours
+    local nowMs = finite(options.nowMs, (type(getTimestampMs) == "function" and getTimestampMs()) or 0)
+    if CorridorGraph.EvaluateDynamicCost then
+        -- Lazily expire TTL stamps before reading revisions so expired stamps
+        -- immediately bump hazardRevision and invalidate stale cached paths.
+        CorridorGraph.EvaluateDynamicCost(startPt.x, startPt.y, nowMs)
+    end
     local topoRev = CorridorGraph.GetTopologyRevision and CorridorGraph.GetTopologyRevision() or 1
+    local graphHazRev = CorridorGraph.GetHazardRevision and CorridorGraph.GetHazardRevision() or 1
     local hazRev = Hazards and Hazards.GetRevision and Hazards.GetRevision() or 1
     local scavRev = ScavengeLedger and ScavengeLedger.GetRevision and ScavengeLedger.GetRevision() or 1
     local worldSeed = CorridorGraph.GetWorldSeed and CorridorGraph.GetWorldSeed() or 0
-    local cacheKey = tostring(startNode.id) .. "->" .. tostring(goalNode.id)
-        .. "|" .. archetype
-        .. "@" .. tostring(topoRev) .. ":" .. tostring(hazRev) .. ":" .. tostring(scavRev)
+    local suffix = "|" .. archetype
+        .. "@" .. tostring(topoRev) .. ":" .. tostring(hazRev)
+        .. ":" .. tostring(graphHazRev) .. ":" .. tostring(scavRev)
         .. "#" .. tostring(worldSeed)
+    local cacheKey = tostring(startNode.id) .. "->" .. tostring(goalNode.id) .. suffix
 
     local cachedPath = Planner._routeCache[cacheKey]
     local nodePath
@@ -436,7 +467,7 @@ function Planner.PlanRoute(origin, destination, options)
         if not consumeColdPlanBudget(options) then
             return Route.Normalize(nil, startPt, endPt), "direct_budget_deferred"
         end
-        nodePath = runAStar(startNode, goalNode, nodesByID, adj, archetype, nowHours)
+        nodePath = runAStar(startNode, goalNode, nodesByID, adj, archetype, nowHours, nowMs)
         Planner._routeCache[cacheKey] = nodePath or false
         Planner._routeCacheOrder[#Planner._routeCacheOrder + 1] = cacheKey
         while #Planner._routeCacheOrder > Planner.MAX_ROUTE_CACHE do
@@ -529,6 +560,108 @@ function Planner.PlanRoute(origin, destination, options)
     end
 
     return Route.Normalize(points, startPt, endPt), "corridor_planned"
+end
+
+local function tryMergeOntoPoints(startPt, endPt, pts, mergeRadiusSq, destTolSq, isNodeList)
+    if type(pts) ~= "table" or #pts < 2 then return nil end
+    local last = pts[#pts]
+    if distSq(last.x, last.y, endPt.x, endPt.y) > destTolSq then
+        return nil
+    end
+    local originToDestSq = distSq(startPt.x, startPt.y, endPt.x, endPt.y)
+    local bestIdx = nil
+    local bestMergeDistSq = mergeRadiusSq
+    local firstCandidate = isNodeList and 1 or 2
+    local lastCandidate = isNodeList and #pts or (#pts - 1)
+    for i = firstCandidate, lastCandidate do
+        local pt = pts[i]
+        local dSq = distSq(startPt.x, startPt.y, pt.x, pt.y)
+        if dSq <= bestMergeDistSq then
+            local remSq = distSq(pt.x, pt.y, endPt.x, endPt.y)
+            if remSq < originToDestSq then
+                bestMergeDistSq = dSq
+                bestIdx = i
+            end
+        end
+    end
+    if not bestIdx then return nil end
+    local merged = { startPt }
+    for i = bestIdx, #pts do
+        local pt = pts[i]
+        merged[#merged + 1] = {
+            x = pt.x,
+            y = pt.y,
+            z = pt.z or 0,
+            tag = isNodeList and nodeTag(pt, false) or pt.tag,
+            waitHours = pt.waitHours or 0,
+        }
+    end
+    merged[#merged + 1] = endPt
+    return Route.Normalize(merged, startPt, endPt)
+end
+
+-- Merging A*: allows stragglers or late-joining members to merge onto a cached
+-- corridor waypoint ahead of them without running cold A* expansions.
+function Planner.PlanOrMergeRoute(origin, destination, options)
+    options = type(options) == "table" and options or {}
+    local startPt = {
+        x = finite(origin and origin.x, 0),
+        y = finite(origin and origin.y, 0),
+        z = finite(origin and origin.z, 0),
+    }
+    local endPt = {
+        x = finite(destination and destination.x, startPt.x),
+        y = finite(destination and destination.y, startPt.y),
+        z = finite(destination and destination.z, startPt.z),
+    }
+    local directDist = dist(startPt.x, startPt.y, endPt.x, endPt.y)
+    if directDist < Planner.MIN_CORRIDOR_DISTANCE then
+        return Route.Normalize(nil, startPt, endPt), "direct_short"
+    end
+    local mergeRadius = tonumber(options.mergeRadius) or 190
+    local destTol = tonumber(options.destTolerance) or 48
+    local mergeRadiusSq = mergeRadius * mergeRadius
+    local destTolSq = destTol * destTol
+
+    local existing = options.existingRoute
+    if type(existing) == "table" then
+        local pts = type(existing.points) == "table" and existing.points or existing
+        local merged = tryMergeOntoPoints(startPt, endPt, pts, mergeRadiusSq, destTolSq, false)
+        if merged then
+            Planner._cacheHits = (Planner._cacheHits or 0) + 1
+            return merged, "corridor_merged"
+        end
+    end
+
+    if options.allowCacheMerge ~= false then
+        local archetype = normalizeArchetype(options)
+        local topoRev = CorridorGraph.GetTopologyRevision and CorridorGraph.GetTopologyRevision() or 1
+        local graphHazRev = CorridorGraph.GetHazardRevision and CorridorGraph.GetHazardRevision() or 1
+        local hazRev = Hazards and Hazards.GetRevision and Hazards.GetRevision() or 1
+        local scavRev = ScavengeLedger and ScavengeLedger.GetRevision and ScavengeLedger.GetRevision() or 1
+        local worldSeed = CorridorGraph.GetWorldSeed and CorridorGraph.GetWorldSeed() or 0
+        local expectedSuffix = "|" .. archetype
+            .. "@" .. tostring(topoRev) .. ":" .. tostring(hazRev)
+            .. ":" .. tostring(graphHazRev) .. ":" .. tostring(scavRev)
+            .. "#" .. tostring(worldSeed)
+        for i = #Planner._routeCacheOrder, 1, -1 do
+            local key = Planner._routeCacheOrder[i]
+            if string.sub(key, -#expectedSuffix) == expectedSuffix then
+                local nodePath = Planner._routeCache[key]
+                if type(nodePath) == "table" and #nodePath >= 2 then
+                    local merged = tryMergeOntoPoints(
+                        startPt, endPt, nodePath, mergeRadiusSq, destTolSq, true
+                    )
+                    if merged then
+                        Planner._cacheHits = (Planner._cacheHits or 0) + 1
+                        return merged, "corridor_merged"
+                    end
+                end
+            end
+        end
+    end
+
+    return Planner.PlanRoute(startPt, endPt, options)
 end
 
 -- Actor-agnostic corridor steering helper with seamless off-trail divergence.

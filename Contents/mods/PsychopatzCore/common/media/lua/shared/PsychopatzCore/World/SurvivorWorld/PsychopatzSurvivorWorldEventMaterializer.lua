@@ -10,10 +10,20 @@
 -- bounded per-tick pump budget, and automatic cleanup hook dispatch on expiry/cancel.
 
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local WorldEvents = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldEvents"
 
 local Materializer = {}
+
+local function compareMaterializerId(a, b)
+    local ra = Materializer.Registry[a]
+    local rb = Materializer.Registry[b]
+    local pa = tonumber(ra and ra.priority) or 50
+    local pb = tonumber(rb and rb.priority) or 50
+    if pa ~= pb then return pa > pb end
+    return tostring(a) < tostring(b)
+end
 
 Materializer.Handlers = Materializer.Handlers or {}
 Materializer.Registry = Materializer.Registry or {}
@@ -33,14 +43,7 @@ local function sortRegistry()
     for id in pairs(Materializer.Registry) do
         ids[#ids + 1] = id
     end
-    table.sort(ids, function(a, b)
-        local ra = Materializer.Registry[a]
-        local rb = Materializer.Registry[b]
-        local pa = tonumber(ra and ra.priority) or 50
-        local pb = tonumber(rb and rb.priority) or 50
-        if pa ~= pb then return pa > pb end
-        return tostring(a) < tostring(b)
-    end)
+    PCUtil.sort(ids, compareMaterializerId)
     Materializer.OrderedIDs = ids
 end
 

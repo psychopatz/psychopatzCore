@@ -87,9 +87,11 @@ function Route.Normalize(raw, origin, destination)
 
     local totalDistance = 0
     local totalWaitHours = 0
+    local cumulative = { 0 }
     for index = 1, #points - 1 do
         totalDistance = totalDistance
             + distance(points[index], points[index + 1])
+        cumulative[index + 1] = totalDistance
         totalWaitHours = totalWaitHours
             + math.max(
                 0,
@@ -100,6 +102,7 @@ function Route.Normalize(raw, origin, destination)
     return {
         schemaVersion = Route.SCHEMA_VERSION,
         points = points,
+        cumulative = cumulative,
         totalDistance = totalDistance,
         totalWaitHours = totalWaitHours,
     }

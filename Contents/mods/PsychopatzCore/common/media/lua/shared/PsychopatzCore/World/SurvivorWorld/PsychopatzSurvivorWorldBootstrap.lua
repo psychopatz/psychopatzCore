@@ -1,4 +1,5 @@
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Generation = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldGeneration"
 local Identity = require "PsychopatzCore/Actors/PsychopatzActorIdentity"
@@ -6,6 +7,32 @@ local Types = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTypes"
 
 local Bootstrap = {}
+
+local META_CELL_SIZE = 256
+local reusableBuildingList = nil
+
+local function getReusableBuildingList()
+    if reusableBuildingList ~= nil then
+        if type(reusableBuildingList.clear) == "function" then
+            reusableBuildingList:clear()
+        else
+            PCUtil.clearArray(reusableBuildingList, 1)
+        end
+        return reusableBuildingList
+    end
+    if type(ArrayList) == "table" and type(ArrayList.new) == "function" then
+        reusableBuildingList = ArrayList.new()
+    elseif type(luajava) == "table" and type(luajava.newInstance) == "function" then
+        reusableBuildingList = luajava.newInstance("java.util.ArrayList")
+    else
+        reusableBuildingList = {}
+    end
+    return reusableBuildingList
+end
+
+local function compareSiteById(left, right)
+    return left.id < right.id
+end
 
 Bootstrap.SCHEMA_VERSION = 1
 Bootstrap.DEFAULT_COMMUNITIES = 5
@@ -72,9 +99,7 @@ local function siteList(spec, worldSeed)
                 }
             end
         end
-        table.sort(output, function(left, right)
-            return left.id < right.id
-        end)
+        PCUtil.sort(output, compareSiteById)
         if #output > 0 then return output end
     end
 
@@ -156,55 +181,82 @@ local function siteList(spec, worldSeed)
         local world = type(getWorld) == "function" and getWorld() or nil
         local metaGrid = world and type(world.getMetaGrid) == "function"
             and world:getMetaGrid() or nil
-        if metaGrid and type(metaGrid.getBuildingsIntersecting) == "function" then
-            local okB, bldgs = pcall(metaGrid.getBuildingsIntersecting, metaGrid, px - 240, py - 240, 480, 480)
-            if okB and bldgs and type(bldgs.size) == "function" then
-                local totalB = math.min(32, tonumber(bldgs:size()) or 0)
-                local bestX, bestY, bestScore = nil, nil, -1
-                for bi = 0, totalB - 1 do
-                    local b = bldgs:get(bi)
-                    if b and type(b.getX) == "function" and type(b.getY) == "function" then
-                        local bx = tonumber(b:getX())
-                        local by = tonumber(b:getY())
-                        local bw = type(b.getW) == "function" and (tonumber(b:getW()) or 0) or 0
-                        local bh = type(b.getH) == "function" and (tonumber(b:getH()) or 0) or 0
-                        if bx and by and bw >= 5 and bh >= 5 then
-                            local cx, cy = bx + bw * 0.5, by + bh * 0.5
-                            if isSpaced(cx, cy) then
-                                local score = (bw >= 6 and bh >= 6) and 10 or 2
-                                if type(b.getRooms) == "function" then
-                                    local okR, rooms = pcall(b.getRooms, b)
-                                    if okR and rooms and type(rooms.size) == "function" then
-                                        local rc = math.min(12, tonumber(rooms:size()) or 0)
-                                        for ri = 0, rc - 1 do
-                                            local rm = rooms:get(ri)
-                                            local rName = rm and type(rm.getName) == "function"
-                                                and string.lower(tostring(rm:getName() or "")) or ""
-                                            if rName == "bedroom" or rName == "kitchen"
-                                                or rName == "livingroom" or rName == "diningroom"
-                                            then
-                                                score = score + 20
-                                            elseif rName == "warehouse" or rName == "garage"
-                                                or rName == "storage" or rName == "factory"
-                                            then
-                                                score = score - 15
+        if metaGrid then
+            local qx, qy = px - 240, py - 240
+            local qSize = 480
+            local minCx = math.floor(qx / META_CELL_SIZE)
+            local maxCx = math.floor((qx + qSize) / META_CELL_SIZE)
+            local minCy = math.floor(qy / META_CELL_SIZE)
+            local maxCy = math.floor((qy + qSize) / META_CELL_SIZE)
+            local bestX, bestY, bestScore = nil, nil, -1
+            local list = getReusableBuildingList()
+            for cx = minCx, maxCx do
+                for cy = minCy, maxCy do
+                    local metaCell = nil
+                    if type(metaGrid.getCellData) == "function" then
+                        metaCell = metaGrid:getCellData(cx, cy)
+                    elseif type(metaGrid.getMetaGridFromTile) == "function" then
+                        metaCell = metaGrid:getMetaGridFromTile(
+                            cx * META_CELL_SIZE, cy * META_CELL_SIZE
+                        )
+                    end
+                    if metaCell and type(metaCell.getBuildingsIntersecting) == "function" then
+                        if type(list.clear) == "function" then
+                            list:clear()
+                        else
+                            PCUtil.clearArray(list, 1)
+                        end
+                        metaCell:getBuildingsIntersecting(qx, qy, qSize, qSize, list)
+                        local isJavaList = type(list.size) == "function"
+                            and type(list.get) == "function"
+                        local countB = isJavaList
+                            and (tonumber(list:size()) or 0)
+                            or #list
+                        local totalB = math.min(32, countB)
+                        for bi = 0, totalB - 1 do
+                            local b = isJavaList and list:get(bi) or list[bi + 1]
+                            if b and type(b.getX) == "function" and type(b.getY) == "function" then
+                                local bx = tonumber(b:getX())
+                                local by = tonumber(b:getY())
+                                local bw = type(b.getW) == "function" and (tonumber(b:getW()) or 0) or 0
+                                local bh = type(b.getH) == "function" and (tonumber(b:getH()) or 0) or 0
+                                if bx and by and bw >= 5 and bh >= 5 then
+                                    local rcx, rcy = bx + bw * 0.5, by + bh * 0.5
+                                    if isSpaced(rcx, rcy) then
+                                        local score = (bw >= 6 and bh >= 6) and 10 or 2
+                                        local rooms = type(b.getRooms) == "function" and b:getRooms() or nil
+                                        if rooms and type(rooms.size) == "function" then
+                                            local rc = math.min(12, tonumber(rooms:size()) or 0)
+                                            for ri = 0, rc - 1 do
+                                                local rm = rooms:get(ri)
+                                                local rName = rm and type(rm.getName) == "function"
+                                                    and string.lower(tostring(rm:getName() or "")) or ""
+                                                if rName == "bedroom" or rName == "kitchen"
+                                                    or rName == "livingroom" or rName == "diningroom"
+                                                then
+                                                    score = score + 20
+                                                elseif rName == "warehouse" or rName == "garage"
+                                                    or rName == "storage" or rName == "factory"
+                                                then
+                                                    score = score - 15
+                                                end
                                             end
                                         end
+                                        if score > bestScore then
+                                            bestScore = score
+                                            bestX = math.floor(rcx)
+                                            bestY = math.floor(rcy)
+                                        end
                                     end
-                                end
-                                if score > bestScore then
-                                    bestScore = score
-                                    bestX = math.floor(cx)
-                                    bestY = math.floor(cy)
                                 end
                             end
                         end
                     end
                 end
-                if bestX and bestY then
-                    px = bestX
-                    py = bestY
-                end
+            end
+            if bestX and bestY then
+                px = bestX
+                py = bestY
             end
         end
         output[#output + 1] = {

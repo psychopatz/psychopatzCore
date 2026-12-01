@@ -1,10 +1,22 @@
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local ActorPresentation = require
     "PsychopatzCore/Actors/PsychopatzActorPresentation"
 local ActorProjection = require
     "PsychopatzCore/Actors/PsychopatzActorProjection"
 
 local Presentation = {}
+
+local function comparePositionProviderDesc(left, right)
+    if left.priority == right.priority then
+        return left.id < right.id
+    end
+    return left.priority > right.priority
+end
+
+local function compareByActorId(left, right)
+    return tostring(left.actorID) < tostring(right.actorID)
+end
 
 Presentation.SOURCE_ID = "SurvivorWorld"
 Presentation.AFFILIATION_EXTENSION =
@@ -65,12 +77,7 @@ local function providerList()
             resolve = definition.resolve,
         }
     end
-    table.sort(output, function(left, right)
-        if left.priority == right.priority then
-            return left.id < right.id
-        end
-        return left.priority > right.priority
-    end)
+    PCUtil.sort(output, comparePositionProviderDesc)
     return output
 end
 
@@ -362,9 +369,7 @@ function Presentation.BuildActorEntries(
             end
         end
     end
-    table.sort(output, function(left, right)
-        return tostring(left.actorID) < tostring(right.actorID)
-    end)
+    PCUtil.sort(output, compareByActorId)
     return output
 end
 
@@ -427,9 +432,7 @@ function Presentation.SpreadOverlaps(entries, spec)
     end
 
     for _, bucket in pairs(groups) do
-        table.sort(bucket, function(left, right)
-            return tostring(left.actorID) < tostring(right.actorID)
-        end)
+        PCUtil.sort(bucket, compareByActorId)
         local count = #bucket
         for index, entry in ipairs(bucket) do
             entry.overlapIndex = index
@@ -448,9 +451,7 @@ function Presentation.SpreadOverlaps(entries, spec)
         end
     end
 
-    table.sort(output, function(left, right)
-        return tostring(left.actorID) < tostring(right.actorID)
-    end)
+    PCUtil.sort(output, compareByActorId)
     return output
 end
 

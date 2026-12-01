@@ -102,19 +102,25 @@ _G.getWorld = function()
                         get = function(_, idx) return hits[idx + 1] end,
                     }
                 end,
-                getBuildingsIntersecting = function(_, minX, minY, w, h)
-                    local hits = {}
-                    for i = 1, #buildings do
-                        local b = buildings[i]
-                        if b:getX() >= minX and b:getX() < minX + w
-                            and b:getY() >= minY and b:getY() < minY + h
-                        then
-                            hits[#hits + 1] = b
-                        end
-                    end
+                getCellData = function(_, cx, cy)
                     return {
-                        size = function() return #hits end,
-                        get = function(_, idx) return hits[idx + 1] end,
+                        getBuildingsIntersecting = function(_, minX, minY, w, h, outList)
+                            for i = 1, #buildings do
+                                local b = buildings[i]
+                                local bqx = math.floor(b:getX() / 256)
+                                local bqy = math.floor(b:getY() / 256)
+                                if bqx == cx and bqy == cy
+                                    and b:getX() >= minX and b:getX() < minX + w
+                                    and b:getY() >= minY and b:getY() < minY + h
+                                then
+                                    if type(outList.add) == "function" then
+                                        outList:add(b)
+                                    else
+                                        outList[#outList + 1] = b
+                                    end
+                                end
+                            end
+                        end,
                     }
                 end,
             }
