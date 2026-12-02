@@ -1,5 +1,6 @@
 local T = require "tests/support/test"
 T.addPackagePaths()
+local mem = T.installMemoryStorage()
 
 local SHARED_ROOT = T.layerRoot("common_shared")
 local VERSIONED_ROOT = T.layerRoot("runtime_shared")
@@ -131,7 +132,14 @@ assert(Observer.Observe({
 -- 2. Trigger OnSave hook and save WorldKnowledge payload
 for i = 1, #hookHandlers.OnSave do hookHandlers.OnSave[i]() end
 local savedWkgPayload = WorldKnowledge.ToPayload()
-truthy(mockModDataStore[ScopedEvents.MODDATA_KEY] ~= nil, "ModData root populated")
+local shardWritten = false
+for path in pairs(mem.files) do
+    if string.find(path, "/core/scoped_world_events", 1, true) then
+        shardWritten = true
+        break
+    end
+end
+truthy(shardWritten, "ModStorage scoped_world_events shard populated")
 
 -- 3. Simulate full server/session restart at t = 60 hours
 mockClockHours = 60

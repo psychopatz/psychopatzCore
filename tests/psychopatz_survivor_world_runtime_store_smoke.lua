@@ -33,6 +33,8 @@ Events = {
     },
 }
 
+local mem = T.installMemoryStorage()
+
 local World = require
     "PsychopatzCore/SurvivorWorld/PsychopatzSurvivorWorld"
 local Store = assert(World.RuntimeStore)
@@ -73,16 +75,23 @@ assert(registry:AddGroup({
 }))
 assert(Store.MarkDirty("runtime_fixture"))
 
+local function countCoreShards()
+    local n = 0
+    for path in pairs(mem.files) do
+        if string.find(path, "/core/survivor_world_", 1, true) then
+            n = n + 1
+        end
+    end
+    return n
+end
+
 for _, callback in ipairs(initCallbacks) do callback() end
-local root = assert(roots[Store.STORAGE_KEY])
-assert(root.registry == nil,
+assert(countCoreShards() == 0,
     "initialization must not write before save")
 
 for _, callback in ipairs(saveCallbacks) do callback() end
-assert(type(root.registry) == "string" and root.registry ~= "",
-    "OnSave must persist the Core SurvivorWorld")
-assert(root.registryRevision == registry:Revision(),
-    "persisted revision must match registry")
+assert(countCoreShards() == 3,
+    "OnSave must persist static, dynamic, and discovery binary shards")
 
 Store.ResetForTests()
 local fresh, freshReason = World.ActivateRuntime({ worldSeed = 1 })
@@ -90,18 +99,18 @@ assert(fresh, freshReason)
 assert(fresh:WorldSeed() == 4242,
     "existing persisted world must win over activation seed")
 assert(fresh:GetFaction("faction_runtime"),
-    "faction must restore from Core ModData")
+    "faction must restore from ModStorage")
 assert(fresh:GetCommunity("community_runtime"),
-    "community must restore from Core ModData")
+    "community must restore from ModStorage")
 assert(fresh:GetGroup("agroup_runtime"),
-    "group must restore from Core ModData")
+    "group must restore from ModStorage")
 
-local before = root.registry
+local writesBeforeCleanSave = mem.writeCount
 local unchanged, unchangedReason = Store.Save()
 assert(unchanged == false and unchangedReason == "not_dirty",
-    "clean runtime world must not rewrite ModData")
-assert(root.registry == before,
-    "clean save must leave payload unchanged")
+    "clean runtime world must not rewrite ModStorage")
+assert(mem.writeCount == writesBeforeCleanSave,
+    "clean save must leave storage untouched")
 
 local faction = assert(fresh:GetFaction("faction_runtime"))
 faction.name = "Unsaved faction promotion"
@@ -111,12 +120,11 @@ local activated = assert(World.ActivateRuntime())
 assert(activated == fresh, "repeated activation reuses the live registry")
 assert(activated:GetFaction(faction.id).name == faction.name,
     "activation must preserve unsaved canonical mutations")
-assert(root.registry == before,
+assert(mem.writeCount == writesBeforeCleanSave,
     "activation must not save synchronously")
 
--- Large SurvivorWorld payloads (>30,000 bytes) must split into UTF-8-safe
--- registryChunks so Project Zomboid's signed 16-bit GlobalModData string
--- reader never overflows on reload.
+-- Large SurvivorWorld payloads (>64KB) must round-trip cleanly through
+-- ModStorage binary framing without legacy GlobalModData string chunking.
 for i = 1, 250 do
     assert(fresh:UpsertFaction({
         id = "faction_chunk_" .. tostring(i),
@@ -126,21 +134,13 @@ end
 assert(Store.MarkDirty("large_chunk_test"))
 local savedLarge, saveLargeReason = Store.Save()
 assert(savedLarge, saveLargeReason)
-assert(root.registry == nil,
-    "large SurvivorWorld must clear unchunked registry string")
-assert(type(root.registryChunks) == "table" and #root.registryChunks >= 2,
-    "large SurvivorWorld must persist across >= 2 registryChunks")
-for i = 1, #root.registryChunks do
-    assert(#root.registryChunks[i] <= Store.MAX_STRING_BYTES,
-        "every SurvivorWorld chunk must stay <= MAX_STRING_BYTES")
-end
 Store.ResetForTests()
 local reloadedLarge, reloadLargeReason = World.ActivateRuntime({ worldSeed = 1 })
 assert(reloadedLarge, reloadLargeReason)
 assert(reloadedLarge:GetFaction("faction_chunk_250") ~= nil,
-    "chunked SurvivorWorld must restore all persisted factions")
+    "large SurvivorWorld must restore all persisted factions")
 assert(reloadedLarge:Counts().factions == 251,
-    "chunked SurvivorWorld must restore exact O(1) faction count")
+    "large SurvivorWorld must restore exact O(1) faction count")
 
 -- Regression: OnInitGlobalModData must NOT overwrite an already-loaded/dirty
 -- live registry with an earlier provisional snapshot saved during startup

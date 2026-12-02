@@ -12,9 +12,11 @@ from typing import Any, Mapping, Optional
 
 from profiler_config import read_capture_config, runtime_application_state
 from profiler_core import (SNAPSHOT_FILENAME, ProcessMonitor, build_llm_report,
-                           default_game_config_path, default_llm_report_path,
-                           snapshot_npc_data)
+                           default_core_storage_dir, default_game_config_path,
+                           default_llm_report_path, snapshot_npc_data)
 from moddata_reader import GlobalModDataReader
+from modstorage_reader import (default_modstorage_root, inspect_world_shard,
+                               list_world_shards, list_worlds)
 from bridge import BridgeClient, FileBridgeTransport, read_bridge_config
 from app_settings import (default_app_settings_path, read_app_settings,
                           select_preferred_candidate)
@@ -32,7 +34,7 @@ NPC_VIEW_TERMS = {
 
 
 def default_snapshot_path() -> Path:
-    return Path.home() / "Zomboid" / "Lua" / SNAPSHOT_FILENAME
+    return default_core_storage_dir() / SNAPSHOT_FILENAME
 
 
 def read_snapshot(path: Path) -> dict[str, Any]:
@@ -253,7 +255,8 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--process-report", type=Path, default=default_llm_report_path(),
                         help="optional GUI-generated report used for the latest process sample")
     result.add_argument("--bridge-root", type=Path,
-                        default=Path.home() / "Zomboid" / "Lua" / "PsychopatzBridge")
+                        default=default_core_storage_dir() / "bridge")
+    result.add_argument("--storage-root", type=Path, default=default_modstorage_root())
     result.add_argument("--app-settings", type=Path, default=default_app_settings_path())
     sub = result.add_subparsers(dest="command", required=True)
     sub.add_parser("status")
@@ -300,6 +303,17 @@ def parser() -> argparse.ArgumentParser:
     persisted.add_argument("--max-string", type=int, default=160,
                            help="maximum returned string length")
     persisted.add_argument("--token-budget", type=int, default=3000)
+    storage = sub.add_parser(
+        "storage",
+        help="bounded read-only inspection of ModStorage worlds and PZS1 binary shards",
+    )
+    storage.add_argument("storage_command", choices=("worlds", "shards", "inspect"))
+    storage.add_argument("--world", help="world UUID under worlds/")
+    storage.add_argument("--shard", help="relative shard base path (e.g. core/actors_hot_b00)")
+    storage.add_argument("--limit", type=int, default=64)
+    storage.add_argument("--max-items", type=int, default=32)
+    storage.add_argument("--max-string", type=int, default=160)
+    storage.add_argument("--token-budget", type=int, default=3000)
     return result
 
 
@@ -364,6 +378,22 @@ def main(argv: Optional[list[str]] = None) -> int:
             # Keep this path compact by default: it is intended as a bounded
             # machine/LLM interface and the report already carries its limits.
             print(json.dumps(output, ensure_ascii=True, separators=(",", ":")))
+            return 0
+        if args.command == "storage":
+            if args.storage_command == "worlds":
+                report = list_worlds(args.storage_root)
+            elif args.storage_command == "shards":
+                if not args.world:
+                    raise ValueError("--world is required for storage shards")
+                report = list_world_shards(args.world, args.storage_root, limit=args.limit)
+            else:
+                if not args.world or not args.shard:
+                    raise ValueError("--world and --shard are required for storage inspect")
+                report = inspect_world_shard(
+                    args.world, args.shard, args.storage_root,
+                    max_items=args.max_items, max_string=args.max_string,
+                )
+            print(json.dumps(enforce_budget(report, args.token_budget), ensure_ascii=True, separators=(",", ":")))
             return 0
         saved_process = sample_saved_process(args.app_settings)
         if args.command == "process":

@@ -16,19 +16,24 @@ function BinaryReader.new(codec, stream)
         crc = P.crc32UpdateBytes(crc, canonical)
     end
 
+    local function trackByte(b)
+        bytesRead = bytesRead + 1
+        crc = P.crc32UpdateByte(crc, b)
+    end
+
     function r:readBool()
         local v = stream:readBoolean()
-        track(v and "\1" or "\0")
+        trackByte(v and 1 or 0)
         return v
     end
     function r:readU8()
         local v = stream:readUnsignedByte()
-        track(string.char(v))
+        trackByte(v)
         return v
     end
     function r:readI8()
         local v = stream:readByte()
-        track(string.char(v < 0 and (v + 256) or v))
+        trackByte(v < 0 and (v + 256) or v)
         return v
     end
     function r:readU16()

@@ -11,14 +11,16 @@ package.path = table.concat({
     (T.layerRoot("runtime_shared") .. "?.lua"), package.path,
 }, ";")
 
-local bridgeEnabled = false
-getFileReader = function(name)
-    if name ~= "PsychopatzCore_Bridge.txt" then return nil end
-    local lines = { "config_version=1", "bridge_enabled=" .. tostring(bridgeEnabled) }
-    local index = 0
-    return { readLine = function() index = index + 1 return lines[index] end,
-        close = function() end }
+local mem = T.installMemoryStorage()
+local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
+
+local function setBridgeEnabled(flag)
+    mem.files["local/core/bridge_config.json"] = assert(Json.Encode({
+        config_version = 1,
+        enabled = flag == true,
+    }))
 end
+setBridgeEnabled(false)
 getTimeInMillis = function() return 5000 end
 Events = {
     OnTick = { Add = function() end, Remove = function() end },
@@ -54,7 +56,7 @@ local Bootstrap = require "PsychopatzCore/Bridge/PsychopatzBridgeBootstrap"
 equal(Bootstrap.Initialize(), false, "disabled bridge activated")
 equal(type(activationCallback), "function", "active profiler did not install bridge probe")
 
-bridgeEnabled = true
+setBridgeEnabled(true)
 activationCallback()
 equal(Bootstrap.IsEnabled(), true, "bridge did not activate after config change")
 equal(unregistered, "PsychopatzCore.bridgeActivation", "activation probe remained registered")

@@ -170,4 +170,27 @@ if DebugHub and DebugHub.RegisterTool then
     })
 end
 
+if DebugHub and DebugHub.RegisterTool then
+    DebugHub.RegisterTool({
+        id = "psychopatz.storageMaintenance",
+        source = "Psychopatz Core",
+        order = 35,
+        title = tr("UI_PsychopatzStorage_Title", "Storage & Orphan Worlds"),
+        description = tr("UI_PsychopatzStorage_Description",
+            "Inspect unified ModStorage worlds and manually prune orphaned save data."),
+        available = function()
+            return Debug.CanUse(getPlayer and getPlayer() or nil)
+        end,
+        action = function()
+            local loaded, win = pcall(require,
+                "PsychopatzCore/UI/PsychopatzStorageMaintenanceWindow")
+            if not loaded then
+                if print then print("[PsychopatzCore.Storage] " .. tostring(win)) end
+                return nil
+            end
+            return win.Open()
+        end,
+    })
+end
+
 return Core

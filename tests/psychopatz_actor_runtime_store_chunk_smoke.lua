@@ -24,43 +24,43 @@ Events = {
     OnSave = { Add = function() end },
 }
 
+local mem = T.installMemoryStorage()
+
 local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
 local Store = Actors.RuntimeStore
 
-local serialized = string.rep("x", Store.MAX_STRING_BYTES + 17)
-local restored
-local fakeRegistry = {
-    revision = 7,
-    Save = function()
-        return serialized
-    end,
-    Load = function(_, value)
-        restored = value
-        return value == serialized
-    end,
-}
+local reg = Actors.NewRegistry()
+local longNote = string.rep("Utf8-\xc3\xa9-note-", 6000) -- >70KB string payload
+for i = 1, 24 do
+    local actor = assert(reg:Create({
+        actorId = "actor:large:" .. tostring(i),
+        identitySeed = "large-" .. tostring(i),
+    }))
+    if i == 1 then
+        assert(reg:Commit(actor.actorId, {
+            extensions = { largePayload = longNote },
+        }, actor.revision))
+    end
+end
 
-Store.Registry = fakeRegistry
+Store.Registry = reg
 local saved, saveReason = Store.Save()
 assert(saved == true, saveReason)
 
-local root = assert(roots[Store.STORAGE_KEY])
-assert(root.registry == nil,
-    "oversized actor registry must not be written as one PZ string")
-assert(type(root.registryChunks) == "table",
-    "oversized actor registry did not use chunked persistence")
-assert(#root.registryChunks >= 2,
-    "oversized actor registry was not split into multiple chunks")
-for index = 1, #root.registryChunks do
-    assert(#root.registryChunks[index] <= Store.MAX_STRING_BYTES,
-        "actor registry chunk exceeds the PZ StringUTF boundary")
+local shardCount = 0
+for path in pairs(mem.files) do
+    if string.find(path, "/core/actors_", 1, true) then
+        shardCount = shardCount + 1
+    end
 end
-assert(table.concat(root.registryChunks) == serialized,
-    "actor registry chunks changed serialized bytes")
+assert(shardCount >= 4, "sharded actor store must write bucketed cold/hot binary shards")
 
+local restored = Actors.NewRegistry()
+Store.Registry = restored
 local loaded, loadReason = Store.Load()
 assert(loaded == true, loadReason)
-assert(restored == serialized,
-    "chunked actor registry did not reassemble before decode")
+assert(restored:Count() == 24, "sharded reload must restore all 24 actors")
+assert(restored:Get("actor:large:1").extensions.largePayload == longNote,
+    "binary codec must round-trip >65KB UTF-8 strings transparently")
 
 print("psychopatz_actor_runtime_store_chunk_smoke: PASS")

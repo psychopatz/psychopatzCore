@@ -36,7 +36,11 @@ class FileBridgeTransport(BridgeTransport):
     """Fixed slots prevent unbounded directory growth and scanning."""
 
     def __init__(self, root: Path | None = None) -> None:
-        self.root = Path(root) if root else Path.home() / "Zomboid" / "Lua" / "PsychopatzBridge"
+        self.root = (
+            Path(root)
+            if root
+            else Path.home() / "Zomboid" / "mod_storage" / "psychopatzcore" / "local" / "core" / "bridge"
+        )
         self.requests = self.root / "requests"
         self.responses = self.root / "responses"
         self.state = self.root / "state"

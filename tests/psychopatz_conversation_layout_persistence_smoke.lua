@@ -14,31 +14,8 @@ local function assertEqual(actual, expected, label)
     end
 end
 
-local persistedText
-
-getFileWriter = function()
-    local chunks = {}
-    return {
-        write = function(_, value) chunks[#chunks + 1] = tostring(value) end,
-        close = function() persistedText = table.concat(chunks) end,
-    }
-end
-
-getFileReader = function()
-    if not persistedText then return nil end
-    local lines = {}
-    for line in string.gmatch(persistedText, "([^\r\n]+)") do
-        lines[#lines + 1] = line
-    end
-    local index = 0
-    return {
-        readLine = function()
-            index = index + 1
-            return lines[index]
-        end,
-        close = function() end,
-    }
-end
+local mem = T.installMemoryStorage()
+local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 
 PsychopatzCore = { Conversation = {} }
 Events = nil
@@ -76,8 +53,12 @@ Layout.Save("portrait", {
     width = 300,
     height = 240,
 }, 1000, 800, true)
-assert(persistedText:find("layout_portrait_x=0.15", 1, true),
-    "portrait position is written to the client file")
+local persistedText = mem.files["local/core/" .. store.storagePath]
+assert(type(persistedText) == "string" and persistedText ~= "",
+    "portrait position is written to the client ModStorage JSON file")
+local decoded = assert(Json.Decode(persistedText))
+assertEqual(decoded.values.layout_portrait_x, 0.15,
+    "portrait position x is persisted in JSON values")
 
 -- Reload the same store to model a fresh game session. The layout keys must
 -- survive Store:Reset and be accepted by Store:Load, just like other settings.

@@ -1,5 +1,6 @@
 local T = require "tests/support/test"
 T.addPackagePaths()
+T.installMemoryStorage()
 
 local SHARED_ROOT = T.layerRoot("common_shared")
 local VERSIONED_ROOT = T.layerRoot("runtime_shared")
@@ -160,10 +161,11 @@ T.truthy(obStats.discoveryCount <= 256, "Observer discovery cache bounded <= 256
 -- 4. Save / Reload persistence preserves caps, deduplicates utility cutoffs, and prunes expired entries.
 PZAdapter.ObserveUtilities(mockHours + 17, { powerOn = true, waterOn = true })
 PZAdapter.ObserveUtilities(mockHours + 18, { powerOn = false, waterOn = false })
-local okSave = ScopedEvents.SaveToModData({ nowHours = mockHours + 18 })
-local persistedRoot = modData[ScopedEvents.MODDATA_KEY]
-T.truthy(okSave and type(persistedRoot) == "table" and #(persistedRoot.activeEvents or {}) <= 32,
-    "serialized ModData activeEvents payload bounded <= 32")
+local okSave, persistedPayload = ScopedEvents.SaveToModData({ nowHours = mockHours + 18 })
+local scopedEvents = type(persistedPayload) == "table" and type(persistedPayload.scopedPayload) == "table"
+    and persistedPayload.scopedPayload.events or nil
+T.truthy(okSave and type(scopedEvents) == "table" and #scopedEvents <= 32,
+    "serialized scoped events payload bounded <= 32")
 
 local reloadAt = mockHours + 200
 mockHours = reloadAt

@@ -454,7 +454,7 @@ local sandboxSession = Session.New({
 })
 sandboxSession:append("npc", { fallback = "Sandbox only" })
 assertEqual(#sandboxMessages, 1, "sandbox still renders conversation messages")
-assertEqual(modData[History.STORAGE_KEY], nil,
+assertEqual(History.memoryRoot.threads["unbound:SandboxTest:debug-npc"], nil,
     "non-persistent sandbox does not create conversation history")
 
 History.Append("Test", "npc-1", "npc", {
@@ -471,7 +471,7 @@ local records = History.Get("Test", "npc-1")
 assertEqual(#records, 2, "same-day history")
 assertEqual(records[1].speaker, "npc", "NPC speaker")
 assertEqual(records[2].speaker, "player", "player speaker")
-local compact = modData[History.STORAGE_KEY].threads["unbound:Test:npc-1"][1]
+local compact = History.memoryRoot.threads["unbound:Test:npc-1"][1]
 assertEqual(compact.k, "PNC_Test_Domain", "translation key serialized")
 assertEqual(compact.d, "TestDomain", "translation domain serialized")
 assertEqual(compact.a[1], "Alex", "translation argument serialized")

@@ -153,43 +153,36 @@ function StoreManager.loadShard(storeId, tier, bucketIdx, decodeFn)
     return data, status
 end
 
-function StoreManager.markDirty(storeId, tier, bucketIdx)
-    local desc = StoreManager._stores[storeId]
-    if not desc then return false, "unknown_store" end
-    local okAuth, aErr = canWrite(desc)
-    if not okAuth then return false, aErr end
-    return Scheduler.markDirty(StoreManager._dirtyQueue, desc, tier, bucketIdx)
+function StoreManager.markDirty(id, tier, b)
+    local d = StoreManager._stores[id]
+    if not d then return false, "unknown_store" end
+    local ok, err = canWrite(d)
+    if not ok then return false, err end
+    return Scheduler.markDirty(StoreManager._dirtyQueue, d, tier, b)
 end
 
-function StoreManager.getDirtyCount()
-    return Scheduler.getDirtyCount(StoreManager._dirtyQueue, state.mountedUuid)
-end
-
-function StoreManager.pump(budgetMs)
-    return Scheduler.pump(state, StoreManager._dirtyQueue, StoreManager.commitShard, nowMs,
-        tonumber(budgetMs) or StoreManager.DEFAULT_PUMP_BUDGET_MS)
-end
+function StoreManager.getDirtyCount() return Scheduler.getDirtyCount(StoreManager._dirtyQueue, state.mountedUuid) end
+function StoreManager.pump(ms) return Scheduler.pump(state, StoreManager._dirtyQueue, StoreManager.commitShard, nowMs, tonumber(ms) or StoreManager.DEFAULT_PUMP_BUDGET_MS) end
 
 function StoreManager.flushAll()
-    local start = nowMs()
-    local flushed = StoreManager.pump(0)
+    local t0 = nowMs()
+    local n = StoreManager.pump(0)
     WorldIndex.writeManifestAndIndex(state, nowMs)
-    state.diag.lastFlushMs = nowMs() - start
-    return flushed
+    state.diag.lastFlushMs = nowMs() - t0
+    return n
 end
 
-function StoreManager.mountWorld(worldUuid, meta)
-    if not WorldAnchor.isValidUuid(worldUuid) then return false, "invalid_world_uuid" end
-    state.mountedUuid = worldUuid
-    state.mountedMeta = meta or { saveName = WorldAnchor.getSaveName() }
-    state.shardGen, state.knownShards = {}, {}
-    StoreManager._dirtyQueue = {}
+function StoreManager.mountWorld(uuid, meta)
+    if not WorldAnchor.isValidUuid(uuid) then return false, "invalid_world_uuid" end
+    state.mountedUuid, state.mountedMeta = uuid, meta or { saveName = WorldAnchor.getSaveName() }
+    state.shardGen, state.knownShards, StoreManager._dirtyQueue = {}, {}, {}
     WorldCatalog.reset()
-    WorldIndex.loadWorldMeta(state, worldUuid)
+    WorldIndex.loadWorldMeta(state, uuid)
     return true
 end
 
 function StoreManager.getMountedWorldUuid() return state.mountedUuid end
+function StoreManager.ensureWorldMounted() return WorldIndex.ensureMounted(state, StoreManager.mountWorld) end
 function StoreManager.listWorlds() return WorldIndex.listWorlds() end
 function StoreManager.pruneWorld(worldUuid) return WorldIndex.pruneWorld(state, worldUuid) end
 

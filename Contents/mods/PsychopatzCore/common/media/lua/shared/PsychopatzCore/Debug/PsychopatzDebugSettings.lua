@@ -7,7 +7,10 @@ local Core = PsychopatzCore
 local Settings = Core.DebugSettings or {}
 Core.DebugSettings = Settings
 
-Settings.CONFIG_FILE = Settings.CONFIG_FILE or "PsychopatzCore_Debug.txt"
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+
+Settings.CONFIG_FILE = "debug_settings.json"
 Settings.COMMAND = Settings.COMMAND or "SetDebugSetting"
 Settings.APPLY_COMMAND = Settings.APPLY_COMMAND or "ApplyDebugSettings"
 Settings.VERSION = 1
@@ -51,20 +54,22 @@ end
 
 local function readConfigured()
     local values = {}
-    if not getFileReader then return values, "file_reader_unavailable" end
-    local reader = getFileReader(Settings.CONFIG_FILE, false)
-    if not reader or not reader.readLine then return values, "file_not_found" end
-
-    local line = reader:readLine()
-    while line do
-        local key, value = string.match(line, "^%s*(.-)%s*=%s*(.-)%s*$")
-        if key and string.sub(key, 1, 8) == "setting." then
-            local id = string.sub(key, 9)
-            if validID(id) then values[id] = parseBoolean(value) end
-        end
-        line = reader:readLine()
+    if not Backend.isAvailable() then return values, "storage_unavailable" end
+    local payload, err = StoreManager.loadLocalJson("core", Settings.CONFIG_FILE)
+    if type(payload) ~= "table" then
+        return values, err or "file_not_found"
     end
-    if reader.close then reader:close() end
+    if tonumber(payload.schemaVersion) ~= Settings.VERSION
+        or type(payload.settings) ~= "table"
+    then
+        return values, "schema_version_mismatch"
+    end
+    for id, raw in pairs(payload.settings) do
+        local cleanId = trim(id)
+        if validID(cleanId) then
+            values[cleanId] = type(raw) == "boolean" and raw or parseBoolean(raw)
+        end
+    end
     return values
 end
 
@@ -85,7 +90,7 @@ end
 function Settings.Reload()
     Settings.Load()
     local values, reason = readConfigured()
-    if reason == "file_reader_unavailable" then return false, reason end
+    if reason == "storage_unavailable" then return false, reason end
     values = values or {}
     for id, definition in pairs(Settings.definitions) do
         if values[id] == nil then values[id] = definition.defaultEnabled == true end
@@ -176,27 +181,16 @@ function Settings.IsPendingApply(id)
 end
 
 function Settings.Save()
-    if not getFileWriter then return false, "file_writer_unavailable" end
-    local writer = getFileWriter(Settings.CONFIG_FILE, true, false)
-    if not writer or not writer.write then
-        return false, "file_writer_unavailable"
-    end
-
-    local lines = { "config_version=" .. tostring(Settings.VERSION) }
+    if not Backend.isAvailable() then return false, "storage_unavailable" end
+    local serialized = {}
     for _, id in ipairs(sortedIDs(Settings.configured)) do
-        lines[#lines + 1] = "setting." .. id .. "="
-            .. (Settings.configured[id] == true and "true" or "false")
+        serialized[id] = Settings.configured[id] == true
     end
-    lines[#lines + 1] = ""
-
-    local ok, reason = pcall(function()
-        writer:write(table.concat(lines, "\n"))
-        if writer.close then writer:close() end
-    end)
-    if not ok then
-        if writer.close then pcall(function() writer:close() end) end
-        return false, tostring(reason)
-    end
+    local ok, reason = StoreManager.saveLocalJson("core", Settings.CONFIG_FILE, {
+        schemaVersion = Settings.VERSION,
+        settings = serialized,
+    })
+    if not ok then return false, tostring(reason or "write_failed") end
     return true
 end
 

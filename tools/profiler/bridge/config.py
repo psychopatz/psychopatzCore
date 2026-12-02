@@ -1,16 +1,25 @@
-"""Independent startup configuration for the Psychopatz bridge."""
+"""Independent startup configuration for the Psychopatz bridge (JSON)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from pathlib import Path
 
 
-BRIDGE_CONFIG_FILENAME = "PsychopatzCore_Bridge.txt"
+BRIDGE_CONFIG_FILENAME = "bridge_config.json"
 
 
 def default_bridge_config_path() -> Path:
-    return Path.home() / "Zomboid" / "Lua" / BRIDGE_CONFIG_FILENAME
+    return (
+        Path.home()
+        / "Zomboid"
+        / "mod_storage"
+        / "psychopatzcore"
+        / "local"
+        / "core"
+        / BRIDGE_CONFIG_FILENAME
+    )
 
 
 @dataclass(frozen=True)
@@ -25,29 +34,37 @@ class BridgeConfig:
         return f"v{self.version}|{str(self.enabled).lower()}|{self.transport}|{self.poll_interval_ms}"
 
     def serialize(self) -> str:
-        return (f"config_version={self.version}\n"
-                f"bridge_enabled={str(self.enabled).lower()}\n"
-                f"bridge_transport={self.transport}\n"
-                f"bridge_poll_interval_ms={self.poll_interval_ms}\n")
+        return json.dumps({
+            "version": self.version,
+            "enabled": self.enabled,
+            "transport": self.transport,
+            "poll_interval_ms": self.poll_interval_ms,
+        }, indent=2, sort_keys=True) + "\n"
 
 
 def parse_bridge_config(text: str) -> BridgeConfig:
-    values: dict[str, str] = {}
-    for line in text.splitlines():
-        content = line.split("#", 1)[0].split(";", 1)[0].strip()
-        key, separator, value = content.partition("=")
-        if separator:
-            values[key.strip().lower()] = value.strip()
-    enabled = values.get("bridge_enabled", "false").casefold() in {"1", "true", "yes", "on"}
-    transport = values.get("bridge_transport", "file").casefold()
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError:
+        raw = None
+    values = raw if isinstance(raw, dict) else {}
+    raw_enabled = values.get("enabled", values.get("bridge_enabled", False))
+    if isinstance(raw_enabled, bool):
+        enabled = raw_enabled
+    else:
+        enabled = str(raw_enabled).casefold() in {"1", "true", "yes", "on"}
+    transport = str(values.get("transport", values.get("bridge_transport", "file"))).casefold()
     if transport != "file":
         transport = "file"
     try:
-        interval = int(values.get("bridge_poll_interval_ms", "250"))
-    except ValueError:
+        interval = int(values.get("poll_interval_ms", values.get("bridge_poll_interval_ms", 250)))
+    except (TypeError, ValueError):
         interval = 250
-    return BridgeConfig(enabled=enabled, transport=transport,
-                        poll_interval_ms=max(100, min(5000, interval)))
+    return BridgeConfig(
+        enabled=enabled,
+        transport=transport,
+        poll_interval_ms=max(100, min(5000, interval)),
+    )
 
 
 def read_bridge_config(path: Path | None = None) -> BridgeConfig:

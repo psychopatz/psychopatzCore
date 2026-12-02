@@ -3,31 +3,40 @@ PsychopatzCore = PsychopatzCore or {}
 local Bootstrap = PsychopatzCore.BridgeBootstrap or {}
 PsychopatzCore.BridgeBootstrap = Bootstrap
 
-Bootstrap.CONFIG_FILE = "PsychopatzCore_Bridge.txt"
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+
+Bootstrap.CONFIG_FILE = "bridge_config.json"
 Bootstrap.enabled = false
 Bootstrap.ACTIVATION_SAMPLER = "PsychopatzCore.bridgeActivation"
 
 local function truthy(value)
+    if type(value) == "boolean" then return value end
     value = string.lower(tostring(value or "false"))
     return value == "true" or value == "1" or value == "yes" or value == "on"
 end
 
 local function readConfig()
-    if not getFileReader then return { enabled = false, transport = "file", pollIntervalMs = 250 } end
-    local reader = getFileReader(Bootstrap.CONFIG_FILE, false)
-    if not reader then return { enabled = false, transport = "file", pollIntervalMs = 250 } end
-    local values, line = {}, reader:readLine()
-    while line do
-        local key, value = string.match(line, "^%s*([%w_]+)%s*=%s*([^#;]+)")
-        if key then values[string.lower(key)] = string.match(value, "^%s*(.-)%s*$") end
-        line = reader:readLine()
+    if not Backend.isAvailable() then
+        return { enabled = false, transport = "file", pollIntervalMs = 250 }
     end
-    reader:close()
+    local values = StoreManager.loadLocalJson("core", Bootstrap.CONFIG_FILE)
+    if type(values) ~= "table" then
+        return { enabled = false, transport = "file", pollIntervalMs = 250 }
+    end
+    local rawInterval = values.poll_interval_ms or values.bridge_poll_interval_ms
     local interval = math.max(100, math.min(5000,
-        math.floor(tonumber(values.bridge_poll_interval_ms) or 250)))
-    local enabled = truthy(values.bridge_enabled)
-    return { version = 1, enabled = enabled, transport = "file", pollIntervalMs = interval,
-        fingerprint = table.concat({ "v1", tostring(enabled), "file", tostring(interval) }, "|") }
+        math.floor(tonumber(rawInterval) or 250)))
+    local rawEnabled = values.enabled
+    if rawEnabled == nil then rawEnabled = values.bridge_enabled end
+    local enabled = truthy(rawEnabled)
+    return {
+        version = 1,
+        enabled = enabled,
+        transport = "file",
+        pollIntervalMs = interval,
+        fingerprint = table.concat({ "v1", tostring(enabled), "file", tostring(interval) }, "|"),
+    }
 end
 
 -- The file bridge is a local client integration point, not a gameplay

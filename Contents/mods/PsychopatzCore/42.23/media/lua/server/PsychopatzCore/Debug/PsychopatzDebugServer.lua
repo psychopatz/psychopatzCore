@@ -2,6 +2,7 @@ require "PsychopatzCore/00_PsychopatzCore_Init"
 require "PsychopatzCore/Inventory/PsychopatzItemTransfer"
 local SurvivorWorldPresence = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldPresence"
+local Storage = require "PsychopatzCore/Storage/PsychopatzStorage"
 
 if PsychopatzCore._specialCommandHandlerInstalled then
     return PsychopatzCore
@@ -82,6 +83,47 @@ local function onPsychopatzCommand(module, command, player, args)
                     .. tostring(args.actorID or "")
                     .. " reason=" .. tostring(reason)
             )
+        end
+        return
+    end
+
+    if command == "WorldAnchorRequest" then
+        Storage.WorldAnchor.sendToPlayer(player)
+        return
+    end
+
+    if command == "StorageListWorlds" then
+        if not PsychopatzCore.Debug.CanUse(player) then return end
+        local payload = {
+            activeWorldUuid = Storage.StoreManager.getMountedWorldUuid(),
+            index = Storage.StoreManager.listWorlds(),
+            diagnostics = Storage.StoreManager.getDiagnostics(),
+        }
+        if isServer and isServer() and type(sendServerCommand) == "function" then
+            sendServerCommand(player, PsychopatzCore.COMMAND_MODULE, "StorageWorldsList", payload)
+        elseif type(triggerEvent) == "function" then
+            triggerEvent("OnServerCommand", PsychopatzCore.COMMAND_MODULE, "StorageWorldsList", payload)
+        end
+        return
+    end
+
+    if command == "StoragePruneWorld" then
+        if not PsychopatzCore.Debug.CanUse(player) then return end
+        local targetUuid = tostring(args.worldUuid or "")
+        local ok, resultOrErr = Storage.StoreManager.pruneWorld(targetUuid)
+        local payload = {
+            accepted = ok == true,
+            worldUuid = targetUuid,
+            deletedCount = ok and resultOrErr or 0,
+            reason = not ok and tostring(resultOrErr) or nil,
+            activeWorldUuid = Storage.StoreManager.getMountedWorldUuid(),
+            index = Storage.StoreManager.listWorlds(),
+            diagnostics = Storage.StoreManager.getDiagnostics(),
+        }
+        if isServer and isServer() and type(sendServerCommand) == "function" then
+            sendServerCommand(player, PsychopatzCore.COMMAND_MODULE, "StorageWorldsList", payload)
+        elseif type(triggerEvent) == "function" then
+            triggerEvent("OnServerCommand", PsychopatzCore.COMMAND_MODULE, "StorageWorldsList", payload)
         end
         return
     end

@@ -22,13 +22,18 @@ except ImportError:  # The GUI turns this into a concise installation message.
 
 
 SNAPSHOT_VERSION = 1
-SNAPSHOT_FILENAME = "PsychopatzCore_Profiler_latest.json"
-GAME_CONFIG_FILENAME = "PsychopatzCore_Profiler.txt"
-LLM_REPORT_FILENAME = "PsychopatzCore_Profiler_LLM_latest.json"
+MODSTORAGE_CORE_DIR = Path("mod_storage") / "psychopatzcore" / "local" / "core"
+SNAPSHOT_FILENAME = "profiler_latest.json"
+GAME_CONFIG_FILENAME = "profiler_config.json"
+LLM_REPORT_FILENAME = "profiler_llm_latest.json"
+
+
+def default_core_storage_dir() -> Path:
+    return Path.home() / "Zomboid" / MODSTORAGE_CORE_DIR
 
 
 def default_game_config_path() -> Path:
-    return Path.home() / "Zomboid" / "Lua" / GAME_CONFIG_FILENAME
+    return default_core_storage_dir() / GAME_CONFIG_FILENAME
 
 
 def read_game_profiler_mode(path: Optional[Path] = None) -> str:
@@ -52,7 +57,7 @@ def write_game_profiler_mode(mode: str, path: Optional[Path] = None) -> Path:
 
 
 def default_llm_report_path() -> Path:
-    return Path.home() / "Zomboid" / "Lua" / LLM_REPORT_FILENAME
+    return default_core_storage_dir() / LLM_REPORT_FILENAME
 
 
 def snapshot_npc_data(snapshot: Optional[Mapping[str, Any]]) -> Mapping[str, Any]:

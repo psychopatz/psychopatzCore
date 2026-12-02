@@ -9,7 +9,7 @@ Core.WorldMetadataExtractor = Extractor
 -- Coordinates and bounds are used internally to associate records, but never
 -- leave this module. They are runtime facts, not stable NLP features.
 Extractor.OUTPUT_ROOT = Extractor.OUTPUT_ROOT
-    or "Debugs/WorldPlaceMetadata"
+    or "local/core/world_metadata"
 Extractor.INDEX_FILE = Extractor.INDEX_FILE
     or (Extractor.OUTPUT_ROOT .. "/Index.json")
 Extractor.SCHEMA_VERSION = Extractor.SCHEMA_VERSION or 2

@@ -10,31 +10,10 @@ local function assertEqual(actual, expected, label)
     end
 end
 
-local files = {}
 Events = {
     OnGameBoot = { Add = function(callback) Events.boot = callback end },
 }
-getFileWriter = function(name)
-    local chunks = {}
-    return {
-        write = function(_, value) chunks[#chunks + 1] = value end,
-        close = function() files[name] = table.concat(chunks) end,
-    }
-end
-getFileReader = function(name)
-    local content = files[name]
-    if not content then return nil end
-    local lines = {}
-    for line in string.gmatch(content, "([^\r\n]+)") do lines[#lines + 1] = line end
-    local index = 0
-    return {
-        readLine = function()
-            index = index + 1
-            return lines[index]
-        end,
-        close = function() end,
-    }
-end
+T.installMemoryStorage()
 
 PsychopatzCore = {}
 dofile(ROOT .. "Settings/PsychopatzSettings.lua")

@@ -4,6 +4,9 @@ PsychopatzCore = PsychopatzCore or {}
 local Bootstrap = PsychopatzCore.ProfilerBootstrap or {}
 PsychopatzCore.ProfilerBootstrap = Bootstrap
 
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+
 Bootstrap.MODE_OFF = "OFF"
 Bootstrap.MODE_BASIC = "BASIC"
 Bootstrap.MODE_DETAILED = "DETAILED"
@@ -12,7 +15,7 @@ Bootstrap.DEPTH_DEEP = "deep"
 Bootstrap.DEFAULT_DEEP_DURATION_MS = 60000
 Bootstrap.MIN_DEEP_DURATION_MS = 5000
 Bootstrap.MAX_DEEP_DURATION_MS = 300000
-Bootstrap.CONFIG_FILE = "PsychopatzCore_Profiler.txt"
+Bootstrap.CONFIG_FILE = "profiler_config.json"
 Bootstrap.mode = Bootstrap.mode or Bootstrap.MODE_OFF
 Bootstrap.captureConfig = Bootstrap.captureConfig or nil
 Bootstrap.captureControllers = Bootstrap.captureControllers or {}
@@ -44,6 +47,13 @@ end
 
 local function parseList(value)
     local output, seen = {}, {}
+    if type(value) == "table" then
+        for i = 1, #value do
+            local item = tostring(value[i] or "")
+            if item ~= "" and not seen[item] then output[#output + 1], seen[item] = item, true end
+        end
+        return output
+    end
     for item in string.gmatch(tostring(value or ""), "[^,%s]+") do
         if not seen[item] then output[#output + 1], seen[item] = item, true end
     end
@@ -114,35 +124,23 @@ local function readConfiguredConfig()
             deep_duration_ms = rawget(_G, "PSYCHOPATZ_PROFILER_DEEP_DURATION_MS"),
         })
     end
-    if not getFileReader then return buildConfig({ mode = "OFF" }) end
-
-    local reader = getFileReader(Bootstrap.CONFIG_FILE, false)
-    if not reader then return buildConfig({ mode = "OFF" }) end
-    local values = {}
-    local line = reader:readLine()
-    while line do
-        local key, value = string.match(line, "^%s*([%w_]+)%s*=%s*([^#;]+)")
-        if key then values[string.lower(key)] = string.match(value, "^%s*(.-)%s*$") end
-        line = reader:readLine()
-    end
-    reader:close()
+    if not Backend.isAvailable() then return buildConfig({ mode = "OFF" }) end
+    local values = StoreManager.loadLocalJson("core", Bootstrap.CONFIG_FILE)
+    if type(values) ~= "table" then return buildConfig({ mode = "OFF" }) end
     return buildConfig(values, { fromPersistedFile = true })
 end
 
-local function serializeConfig(config)
-    local sections = table.concat(config.sections or {}, ",")
-    local npcIDs = table.concat(config.npcIDs or {}, ",")
-    return table.concat({
-        "config_version=2",
-        "mode=" .. tostring(config.mode or Bootstrap.MODE_OFF),
-        "capture=" .. sections,
-        "performance_interval_ms=" .. tostring(config.performanceIntervalMs or 1000),
-        "moddata_interval_ms=" .. tostring(config.modDataIntervalMs or 60000),
-        "npc_interval_ms=" .. tostring(config.npcIntervalMs or 5000),
-        "npc_scope=" .. tostring(config.npcScope or "selected"),
-        "npc_ids=" .. npcIDs,
-        "",
-    }, "\n")
+local function serializeConfigTable(config)
+    return {
+        config_version = 2,
+        mode = tostring(config.mode or Bootstrap.MODE_OFF),
+        capture = config.sections or {},
+        performance_interval_ms = config.performanceIntervalMs or 1000,
+        moddata_interval_ms = config.modDataIntervalMs or 60000,
+        npc_interval_ms = config.npcIntervalMs or 5000,
+        npc_scope = tostring(config.npcScope or "selected"),
+        npc_ids = config.npcIDs or {},
+    }
 end
 
 function Bootstrap.IsEnabled()
@@ -158,18 +156,10 @@ function Bootstrap.GetCaptureConfig()
 end
 
 function Bootstrap.WriteConfiguredConfig(config)
-    if not getFileWriter then return false, "file_writer_unavailable" end
+    if not Backend.isAvailable() then return false, "storage_unavailable" end
     config = config or Bootstrap.GetCaptureConfig()
-    local writer = getFileWriter(Bootstrap.CONFIG_FILE, true, false)
-    if not writer or not writer.write then return false, "file_writer_unavailable" end
-    local ok, reason = pcall(function()
-        writer:write(serializeConfig(config))
-        if writer.close then writer:close() end
-    end)
-    if not ok then
-        if writer.close then pcall(function() writer:close() end) end
-        return false, tostring(reason)
-    end
+    local ok, reason = StoreManager.saveLocalJson("core", Bootstrap.CONFIG_FILE, serializeConfigTable(config))
+    if not ok then return false, tostring(reason or "write_failed") end
     return true
 end
 

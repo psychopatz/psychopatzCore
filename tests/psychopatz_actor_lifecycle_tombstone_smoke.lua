@@ -1,5 +1,6 @@
 local T = require "tests/support/test"
 T.addPackagePaths()
+T.installMemoryStorage()
 
 local ROOT = T.layerRoot("common_shared")
 package.path = ROOT .. "?.lua;" .. package.path

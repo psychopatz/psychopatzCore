@@ -1,5 +1,6 @@
 local T = require "tests/support/test"
 T.addPackagePaths()
+local mem = T.installMemoryStorage()
 
 local ROOT = T.layerRoot("common_shared")
 local ROOT_42 = T.layerRoot("runtime_shared")
@@ -303,22 +304,24 @@ local hearsayProj = assert(Social.QueryCandidateProjection(hearsayState, targetP
 truthy(hearsayProj.grievanceScore < directProj.grievanceScore, "hearsay attenuates grievanceScore relative to direct witness")
 equal(hearsayProj.hearsayEvidenceCount, 1, "hearsay provenance counted explicitly")
 
--- 6. RuntimeStore 30KB chunked save/load round-trip across all 1000 actors
+-- 6. RuntimeStore bucketed binary save/load round-trip across all 1000 actors
 RuntimeStore.Attach(reg)
 local savedOk, savedErr = RuntimeStore.Save()
 truthy(savedOk, savedErr)
-local rootData = assert(ModData.get(RuntimeStore.STORAGE_KEY))
-truthy(type(rootData.registryChunks) == "table" and #rootData.registryChunks >= 2,
-    "1000-actor registry splits into multiple 30KB ModData chunks")
-for idx, chunk in ipairs(rootData.registryChunks) do
-    truthy(#chunk <= RuntimeStore.MAX_STRING_BYTES, "chunk " .. idx .. " obeys 30KB UTF byte margin")
+local shardCount = 0
+for path in pairs(mem.files) do
+    if string.find(path, "/core/actors_", 1, true) then
+        shardCount = shardCount + 1
+    end
 end
+truthy(shardCount >= 16,
+    "1000-actor registry distributes across sharded cold/hot binary buckets")
 
 local freshReg = Actors.NewRegistry()
 RuntimeStore.Attach(freshReg)
 local loadedOk, loadedErr = RuntimeStore.Load(false)
 truthy(loadedOk, loadedErr)
-equal(freshReg:Count(), totalExpected, "chunked Load restores all 1000 actors")
+equal(freshReg:Count(), totalExpected, "sharded Load restores all 1000 actors")
 local sampleTrader = assert(freshReg:Get("actor:scale:trader:120"))
 equal(sampleTrader.providerLease.provider, "DTAbstract", "reloaded abstract trader keeps DTAbstract lease")
 local sampleProj = assert(Social.QueryCandidateProjection(sampleTrader.social, targetPlayer, { worldAgeHours = 320 }))
@@ -326,6 +329,6 @@ equal(sampleProj.exists, true, "reloaded abstract trader preserves social projec
 
 local elapsedSec = os.clock() - startClock
 print(string.format(
-    "PASS psychopatz_social_scale_stress_smoke actors=%d chunks=%d elapsed=%.3fs",
-    totalExpected, #rootData.registryChunks, elapsedSec
+    "PASS psychopatz_social_scale_stress_smoke actors=%d shards=%d elapsed=%.3fs",
+    totalExpected, shardCount, elapsedSec
 ))

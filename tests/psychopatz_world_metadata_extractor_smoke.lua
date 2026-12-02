@@ -115,14 +115,8 @@ local world = {
     getMetaGrid = function() return metaGrid end,
 }
 
-local files = {}
-getFileWriter = function(name)
-    local chunks = {}
-    return {
-        write = function(_, value) chunks[#chunks + 1] = value end,
-        close = function() files[name] = table.concat(chunks) end,
-    }
-end
+local mem = T.installMemoryStorage()
+local files = mem.files
 
 local Extractor = require
     "PsychopatzCore/World/PsychopatzWorldMetadataExtractor"
@@ -194,7 +188,7 @@ assert(decoded.stats.roomCount == 2,
     "metadata JSON did not preserve normalized counts")
 assert(decoded.place.name == "Rosewood", "place name was not exported")
 
-files = {}
+for k in pairs(files) do files[k] = nil end
 local navSession = Extractor.CreateSession({
     world = world,
     writeOutput = true,

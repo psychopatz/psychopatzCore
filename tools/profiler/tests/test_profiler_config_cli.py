@@ -28,19 +28,24 @@ class CaptureConfigTests(unittest.TestCase):
         self.assertEqual(state, "restart_required")
 
     def test_default_capture_is_performance_only(self):
-        config = parse_capture_config("mode=DETAILED\n")
+        config = parse_capture_config(json.dumps({"mode": "DETAILED"}))
         self.assertEqual(config.sections, ("performance",))
         self.assertFalse(config.enabled("moddata"))
         self.assertFalse(config.enabled("npc"))
         self.assertEqual(config.performance_depth, "coarse")
 
     def test_persisted_deep_downgrades_to_coarse_and_never_serializes_deep(self):
-        config = parse_capture_config("mode=DETAILED\ncapture=performance\nperformance_depth=deep\ndeep_duration_ms=100\n")
+        config = parse_capture_config(json.dumps({
+            "mode": "DETAILED",
+            "capture": ["performance"],
+            "performance_depth": "deep",
+            "deep_duration_ms": 100,
+        }))
         self.assertEqual(config.performance_depth, "coarse")
         self.assertEqual(config.deep_duration_ms, 5000)
         deep_cfg = CaptureConfig(mode="DETAILED", sections=("performance",), performance_depth="deep", deep_duration_ms=15000)
         self.assertTrue(deep_cfg.fingerprint.endswith("|deep|15000"))
-        self.assertNotIn("performance_depth=deep", deep_cfg.serialize())
+        self.assertNotIn('"deep"', deep_cfg.serialize())
 
 
 class ProfilerCliTests(unittest.TestCase):
@@ -49,7 +54,7 @@ class ProfilerCliTests(unittest.TestCase):
             root = Path(directory)
             config = CaptureConfig(mode="DETAILED", sections=("performance", "npc"),
                                    npc_ids=("npc_1",))
-            config_path = write_capture_config(config, root / "config.txt")
+            config_path = write_capture_config(config, root / "config.json")
             snapshot = {
                 "profilerVersion": 1, "timestamp": 42, "mode": "DETAILED",
                 "runtime": {"id": "boot-42", "configFingerprint": config.fingerprint,

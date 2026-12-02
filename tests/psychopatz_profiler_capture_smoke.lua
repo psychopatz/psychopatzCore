@@ -14,30 +14,19 @@ package.path = table.concat({
     package.path,
 }, ";")
 
-local lines = {
-    "config_version=2", "mode=DETAILED", "capture=performance,npc",
-    "performance_interval_ms=750", "moddata_interval_ms=60000",
-    "npc_interval_ms=5000", "npc_scope=selected", "npc_ids=npc_b,npc_a",
-}
-getFileReader = function()
-    local index = 0
-    return {
-        readLine = function()
-            index = index + 1
-            return lines[index]
-        end,
-        close = function() end,
-    }
-end
-local writtenPath
-local writtenConfig
-getFileWriter = function(path)
-    writtenPath = path
-    return {
-        write = function(_, value) writtenConfig = value end,
-        close = function() end,
-    }
-end
+local mem = T.installMemoryStorage()
+local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
+
+mem.files["local/core/profiler_config.json"] = assert(Json.Encode({
+    config_version = 2,
+    mode = "DETAILED",
+    capture = { "performance", "npc" },
+    performance_interval_ms = 750,
+    moddata_interval_ms = 60000,
+    npc_interval_ms = 5000,
+    npc_scope = "selected",
+    npc_ids = { "npc_b", "npc_a" },
+}))
 
 PsychopatzCore = nil
 local Bootstrap = require "PsychopatzCore/Profiler/PsychopatzProfilerBootstrap"
@@ -47,15 +36,17 @@ equal(config.enabled.moddata, nil, "ModData capture must remain disabled")
 equal(config.enabled.npc, true, "NPC capture")
 equal(config.fingerprint, "v2|DETAILED|performance,npc|750|60000|5000|selected|npc_a,npc_b",
     "canonical config fingerprint")
+mem.files["local/core/profiler_config.json"] = nil
 local saved, saveReason = Bootstrap.WriteConfiguredConfig(config)
 equal(saved, true, "runtime config persistence")
 equal(saveReason, nil, "runtime config persistence reason")
-equal(writtenPath, "PsychopatzCore_Profiler.txt", "shared config path")
-equal(writtenConfig, table.concat({
-    "config_version=2", "mode=DETAILED", "capture=performance,npc",
-    "performance_interval_ms=750", "moddata_interval_ms=60000",
-    "npc_interval_ms=5000", "npc_scope=selected", "npc_ids=npc_b,npc_a", "",
-}, "\n"), "shared config serialization")
+local writtenRaw = mem.files["local/core/profiler_config.json"]
+equal(type(writtenRaw), "string", "shared config JSON written")
+local written = assert(Json.Decode(writtenRaw))
+equal(written.config_version, 2, "config_version serialized")
+equal(written.mode, "DETAILED", "mode serialized")
+equal(written.performance_interval_ms, 750, "performance_interval_ms serialized")
+equal(written.npc_scope, "selected", "npc_scope serialized")
 
 Bootstrap.mode = "DETAILED"
 local Profiler = require "PsychopatzCore/Profiler/PsychopatzProfiler"

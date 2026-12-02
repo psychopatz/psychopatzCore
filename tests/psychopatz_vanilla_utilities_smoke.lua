@@ -1,5 +1,6 @@
 local T = require "tests/support/test"
 T.addPackagePaths()
+T.installMemoryStorage()
 
 local SHARED_ROOT = T.layerRoot("common_shared")
 local VERSIONED_ROOT = T.layerRoot("runtime_shared")

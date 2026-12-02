@@ -53,10 +53,9 @@ local function copyPayload(value)
     }
 end
 
+local WorldAnchor = require "PsychopatzCore/Storage/PsychopatzWorldAnchor"
+
 local function saveIdentity()
-    if ModData and ModData.getOrCreate then
-        return ModData.getOrCreate(Message.SAVE_ID_STORAGE_KEY)
-    end
     Message.memoryRoot.identity = Message.memoryRoot.identity or {}
     return Message.memoryRoot.identity
 end
@@ -74,6 +73,10 @@ function Message.NewID(prefix)
 end
 
 function Message.GetSaveID()
+    local activeUuid = WorldAnchor.getActiveUuid()
+    if type(activeUuid) == "string" and activeUuid ~= "" then
+        return activeUuid
+    end
     local identity = saveIdentity()
     if type(identity.saveUUID) ~= "string" or identity.saveUUID == "" then
         identity.version = Message.VERSION

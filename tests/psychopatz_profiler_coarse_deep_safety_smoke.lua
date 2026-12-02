@@ -21,8 +21,8 @@ package.path = table.concat({
 }, ";")
 
 local now = 1000
-local writtenConfig = nil
-local readerLines = nil
+local mem = T.installMemoryStorage()
+local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 
 getTimeInMillis = function() return now end
 isClient = function() return false end
@@ -31,23 +31,6 @@ Events = {
     EveryOneSecond = { Add = function() end, Remove = function() end },
     OnTick = { Add = function() end, Remove = function() end },
 }
-getFileReader = function()
-    if not readerLines then return nil end
-    local index = 0
-    return {
-        readLine = function()
-            index = index + 1
-            return readerLines[index]
-        end,
-        close = function() end,
-    }
-end
-getFileWriter = function()
-    return {
-        write = function(_, value) writtenConfig = value end,
-        close = function() end,
-    }
-end
 
 -- 1. Verify strict OFF default.
 PsychopatzCore = nil
@@ -61,13 +44,13 @@ equal(package.loaded["PsychopatzCore/Profiler/PsychopatzProfiler"], nil,
 equal(Bootstrap.GetPerformanceDepth(), "off", "OFF performance depth")
 
 -- 2. Verify persisted config with performance_depth=deep downgrades to coarse.
-readerLines = {
-    "config_version=2",
-    "mode=DETAILED",
-    "capture=performance",
-    "performance_depth=deep",
-    "deep_duration_ms=15000",
-}
+mem.files["local/core/profiler_config.json"] = assert(Json.Encode({
+    config_version = 2,
+    mode = "DETAILED",
+    capture = { "performance" },
+    performance_depth = "deep",
+    deep_duration_ms = 15000,
+}))
 local persisted = Bootstrap.ReadConfiguredConfig()
 equal(persisted.mode, "DETAILED", "persisted mode")
 equal(persisted.performanceDepth, "coarse", "persisted deep must downgrade to coarse")
@@ -86,7 +69,8 @@ local wrote, writeReason = Bootstrap.WriteConfiguredConfig({
     deepDurationMs = 15000,
 })
 equal(wrote, true, writeReason)
-equal(string.find(writtenConfig or "", "performance_depth=deep", 1, true), nil,
+local writtenJson = mem.files["local/core/profiler_config.json"]
+equal(string.find(writtenJson or "", "\"deep\"", 1, true), nil,
     "WriteConfiguredConfig must never persist performance_depth=deep")
 
 -- 3. Verify Bootstrap.Disable updates captureConfig and notifies controllers.

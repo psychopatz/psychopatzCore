@@ -15,7 +15,13 @@ package.path = table.concat({
     package.path,
 }, ";")
 
-local lines = { "mode=BASIC", "capture=performance" }
+local mem = T.installMemoryStorage()
+local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
+mem.files["local/core/profiler_config.json"] = assert(Json.Encode({
+    config_version = 2,
+    mode = "BASIC",
+    capture = { "performance" },
+}))
 local sampleAdds = 0
 local commandAdds = 0
 local commandRemoves = 0
@@ -23,16 +29,6 @@ local commandRemoves = 0
 isClient = function() return false end
 isServer = function() return true end
 getTimeInMillis = function() return 200 end
-getFileReader = function()
-    local index = 0
-    return {
-        readLine = function()
-            index = index + 1
-            return lines[index]
-        end,
-        close = function() end,
-    }
-end
 Events = {
     EveryOneSecond = {
         Add = function() sampleAdds = sampleAdds + 1 end,
@@ -60,8 +56,10 @@ package.preload["PsychopatzCore/WorldEvents/PsychopatzVanillaDiscoveryAdapter"] 
     return true
 end
 
-PsychopatzCore = { COMMAND_MODULE = "PsychopatzCore" }
-require "PsychopatzCore/Runtime/PC_RuntimeRole"
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.COMMAND_MODULE = "PsychopatzCore"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+PsychopatzCore.RuntimeRole = RuntimeRole
 local Bootstrap = require "PsychopatzCore/Profiler/PsychopatzProfilerBootstrap"
 
 equal(Bootstrap.Initialize(), true, "configured profiler did not start")

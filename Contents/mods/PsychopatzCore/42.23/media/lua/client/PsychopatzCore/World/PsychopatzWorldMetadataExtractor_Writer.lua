@@ -4,6 +4,7 @@ local Core = PsychopatzCore
 local Extractor = Core.WorldMetadataExtractor
 local Internal = Extractor.Internal
 local Session = Internal.Session
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 
 local Json
 local function jsonCodec()
@@ -52,8 +53,8 @@ end
 function Session:writeUnitStep()
     local unit = self.writeUnit
     if self.writerStage == "open" then
-        local writer = getFileWriter and getFileWriter(unit.path, true, true) or nil
-        if not writer then return false, "file_writer_unavailable" end
+        local writer = Backend.openWriter(unit.path)
+        if not writer then return false, "storage_writer_unavailable" end
         self.writer = writer
         self:writeUnitHeader(unit)
         return true
@@ -167,14 +168,8 @@ end
 
 function Session:writeIndex()
     self:buildIndexDocument()
-    local writer = getFileWriter and getFileWriter(Extractor.INDEX_FILE,
-        true, true) or nil
-    if not writer then return false, "file_writer_unavailable" end
-    local ok, reason = pcall(function()
-        writer:write(encode(self.indexDocument))
-        writer:close()
-    end)
-    if not ok then return false, tostring(reason) end
+    local ok, reason = Backend.writeText(Extractor.INDEX_FILE, encode(self.indexDocument), false)
+    if not ok then return false, tostring(reason or "storage_writer_unavailable") end
     self.state = "complete"
     self.phase = "complete"
     self:log("Completed: " .. tostring(#self.outputUnits) .. " output files")

@@ -1,34 +1,28 @@
 local Protocol = require "PsychopatzCore/Bridge/PsychopatzBridgeProtocol"
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 local Transport = {}
 
 Transport.SLOT_COUNT = 16
-Transport.REQUEST_ROOT = "PsychopatzBridge/requests/"
-Transport.RESPONSE_ROOT = "PsychopatzBridge/responses/"
-Transport.STATE_ROOT = "PsychopatzBridge/state/"
+Transport.REQUEST_ROOT = "bridge/requests/"
+Transport.RESPONSE_ROOT = "bridge/responses/"
+Transport.STATE_ROOT = "bridge/state/"
 
 local function readFile(path, maximum)
-    if not getFileReader then return nil end
-    local reader = getFileReader(path, false)
-    if not reader then return nil end
-    local parts, size = {}, 0
-    local line = reader:readLine()
-    while line do
-        size = size + #line + 1
-        if size > maximum then reader:close(); return nil, "size_limit" end
-        parts[#parts + 1] = line
-        line = reader:readLine()
+    if not Backend.isAvailable() then return nil end
+    local text, err = StoreManager.loadLocalText("core", path, maximum)
+    if not text then
+        if err and string.find(tostring(err), "text_limit_exceeded", 1, true) then
+            return nil, "size_limit"
+        end
+        return nil
     end
-    reader:close()
-    return table.concat(parts, "\n")
+    return text
 end
 
 local function writeFile(path, value)
-    if not getFileWriter then return false end
-    local writer = getFileWriter(path, true, false)
-    if not writer then return false end
-    writer:write(tostring(value or ""))
-    writer:close()
-    return true
+    if not Backend.isAvailable() then return false end
+    return StoreManager.saveLocalText("core", path, tostring(value or ""), false) == true
 end
 
 local function slotName(slot)

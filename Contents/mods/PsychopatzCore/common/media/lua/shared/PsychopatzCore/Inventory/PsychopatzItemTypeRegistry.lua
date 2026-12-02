@@ -244,16 +244,8 @@ function Registry.applyDelta(delta)
 end
 
 function Registry.initializeWorld()
-    local root
-    if ModData and ModData.getOrCreate then
-        root = ModData.getOrCreate("PsychopatzCore.Inventory")
-        Registry.load(root.itemTypeRegistry)
-        Registry.scanScripts()
-        root.itemTypeRegistry = Registry.getData()
-    else
-        Registry.load(nil)
-        Registry.scanScripts()
-    end
+    Registry.syncFromWorldCatalog()
+    Registry.scanScripts()
     Registry.initialized = true
     return Registry.getData()
 end

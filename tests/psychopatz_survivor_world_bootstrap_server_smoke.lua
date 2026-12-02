@@ -1,5 +1,6 @@
 local T = require "tests/support/test"
 T.addPackagePaths()
+T.installMemoryStorage()
 
 local VERSIONED_SERVER =
     T.layerRoot("runtime_server")

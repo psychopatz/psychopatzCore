@@ -906,44 +906,68 @@ local function persistenceAllowed(opts)
     return true
 end
 
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+
+local function ensureScopedStoreRegistered()
+    if not StoreManager.getStore("core.scoped_world_events") then
+        StoreManager.registerStore({
+            storeId = "core.scoped_world_events",
+            namespace = "core",
+            scope = "world",
+            baseName = "scoped_world_events",
+            priority = 35,
+            schemaVersion = ScopedWorldEvents.SCHEMA_VERSION,
+        })
+    end
+end
+
 function ScopedWorldEvents.SaveToModData(opts)
     opts = type(opts) == "table" and opts or {}
     if not persistenceAllowed(opts) then
         return false, "server_authority_required"
     end
-    local store = type(opts.modData) == "table" and opts.modData or nil
-    if not store and type(ModData) == "table" and type(ModData.getOrCreate) == "function" then
-        store = ModData.getOrCreate(ScopedWorldEvents.MODDATA_KEY)
+    if not Backend.isAvailable() then
+        return false, "storage_unavailable"
     end
-    if type(store) ~= "table" then
-        return false, "moddata_unavailable"
-    end
+    ensureScopedStoreRegistered()
+    local uuid, mErr = StoreManager.ensureWorldMounted()
+    if not uuid then return false, mErr end
     local nowHours = currentWorldHours(opts)
     if nowHours ~= nil then
         ScopedWorldEvents.PruneExpired(nowHours, { notify = false })
     end
-    store.schema = ScopedWorldEvents.SCHEMA
-    store.schemaVersion = ScopedWorldEvents.SCHEMA_VERSION
-    store.scopedPayload = ScopedWorldEvents.ToPayload()
+    local payload = {
+        schema = ScopedWorldEvents.SCHEMA,
+        schemaVersion = ScopedWorldEvents.SCHEMA_VERSION,
+        scopedPayload = ScopedWorldEvents.ToPayload(),
+    }
     local observer = opts.observer or (PsychopatzCore and PsychopatzCore.VanillaEventObserver or nil)
     if type(observer) == "table" and type(observer.ToPayload) == "function" then
-        store.observerPayload = observer.ToPayload()
+        payload.observerPayload = observer.ToPayload()
     end
-    return true, store
+    local ok, err = StoreManager.commitShard("core.scoped_world_events", nil, nil, function(w)
+        local sec = w:beginSection(1, 0)
+        sec:writeValue(payload.scopedPayload)
+        sec:writeValue(payload.observerPayload)
+    end)
+    if not ok then return false, err end
+    return true, payload
 end
 
 function ScopedWorldEvents.LoadFromModData(opts)
     opts = type(opts) == "table" and opts or {}
-    local store = type(opts.modData) == "table" and opts.modData or nil
-    if not store and type(ModData) == "table" then
-        if type(ModData.get) == "function" then
-            store = ModData.get(ScopedWorldEvents.MODDATA_KEY)
-        elseif type(ModData.getOrCreate) == "function" then
-            store = ModData.getOrCreate(ScopedWorldEvents.MODDATA_KEY)
-        end
+    if not Backend.isAvailable() then
+        return false, "storage_unavailable"
     end
+    ensureScopedStoreRegistered()
+    local uuid, mErr = StoreManager.ensureWorldMounted()
+    if not uuid then return false, mErr end
+    local store, status = StoreManager.loadShard("core.scoped_world_events", nil, nil, function(r)
+        return { scopedPayload = r:readValue(), observerPayload = r:readValue() }
+    end)
     if type(store) ~= "table" or type(store.scopedPayload) ~= "table" then
-        return false, "scoped_world_events_moddata_empty"
+        return false, status == "missing" and "scoped_world_events_moddata_empty" or status
     end
     local nowHours = currentWorldHours(opts)
     local observer = opts.observer or (PsychopatzCore and PsychopatzCore.VanillaEventObserver or nil)
@@ -958,6 +982,9 @@ function ScopedWorldEvents.LoadFromModData(opts)
         notify = opts.notify,
     })
 end
+
+ScopedWorldEvents.Save = ScopedWorldEvents.SaveToModData
+ScopedWorldEvents.Load = ScopedWorldEvents.LoadFromModData
 
 function ScopedWorldEvents.InstallPersistenceHooks()
     if ScopedWorldEvents._persistenceHooksInstalled then return true end

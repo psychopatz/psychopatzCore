@@ -5,7 +5,7 @@ local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Knowledge = {}
 Knowledge.SCHEMA = "PsychopatzCore.ActorWorldKnowledge"
 Knowledge.SCHEMA_VERSION = 1
-Knowledge.DEFAULT_MAX_ACTORS = 256
+Knowledge.DEFAULT_MAX_ACTORS = 1024
 Knowledge.DEFAULT_MAX_REFS = 64
 Knowledge.DEFAULT_SHARE_LIMIT = 3
 Knowledge.PROVENANCE_WEIGHT = {
@@ -39,6 +39,7 @@ function Knowledge.NewState(source, options)
         maxRefs = math.max(1, math.floor(tonumber(options.maxRefs
             or source.maxRefs) or Knowledge.DEFAULT_MAX_REFS)),
         byActor = {},
+        actorOrder = {},
         metrics = { acquired = 0, deduped = 0, shared = 0, rejected = 0 },
         runtime = { cooldowns = {} },
     }
@@ -55,7 +56,9 @@ function Knowledge.NewState(source, options)
             while #entry.order > state.maxRefs do
                 entry.refs[table.remove(entry.order, 1)] = nil
             end
-            state.byActor[tostring(key)] = entry
+            local normKey = tostring(key)
+            state.byActor[normKey] = entry
+            state.actorOrder[#state.actorOrder + 1] = normKey
         end
     end
     return state
@@ -66,15 +69,24 @@ local function entryFor(state, id)
     if not id then return nil end
     local entry = state.byActor[id]
     if entry then return entry end
+    state.actorOrder = state.actorOrder or {}
     local count = 0
     for _ in pairs(state.byActor) do count = count + 1 end
-    if count >= state.maxActors then
-        local first
-        for key in pairs(state.byActor) do first = key break end
-        if first then state.byActor[first] = nil end
+    while count >= state.maxActors do
+        local victim = table.remove(state.actorOrder, 1)
+        if not victim then
+            for key in pairs(state.byActor) do victim = key break end
+        end
+        if victim and state.byActor[victim] then
+            state.byActor[victim] = nil
+            count = count - 1
+        elseif not victim then
+            break
+        end
     end
     entry = { refs = {}, order = {} }
     state.byActor[id] = entry
+    state.actorOrder[#state.actorOrder + 1] = id
     return entry
 end
 

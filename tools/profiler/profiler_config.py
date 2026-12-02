@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from pathlib import Path
 import time
 from typing import Iterable, Optional
@@ -49,17 +50,16 @@ class CaptureConfig:
         return base
 
     def serialize(self) -> str:
-        return "\n".join((
-            f"config_version={self.version}",
-            f"mode={self.mode}",
-            f"capture={_csv(self.sections)}",
-            f"performance_interval_ms={self.performance_interval_ms}",
-            f"moddata_interval_ms={self.moddata_interval_ms}",
-            f"npc_interval_ms={self.npc_interval_ms}",
-            f"npc_scope={self.npc_scope}",
-            f"npc_ids={','.join(self.npc_ids)}",
-            "",
-        ))
+        return json.dumps({
+            "config_version": self.version,
+            "mode": self.mode,
+            "capture": list(self.sections),
+            "performance_interval_ms": self.performance_interval_ms,
+            "moddata_interval_ms": self.moddata_interval_ms,
+            "npc_interval_ms": self.npc_interval_ms,
+            "npc_scope": self.npc_scope,
+            "npc_ids": list(self.npc_ids),
+        }, indent=2, sort_keys=True) + "\n"
 
 
 def _bounded_int(value: object, default: int, minimum: int, maximum: int) -> int:
@@ -70,32 +70,37 @@ def _bounded_int(value: object, default: int, minimum: int, maximum: int) -> int
 
 
 def parse_capture_config(text: str) -> CaptureConfig:
-    values: dict[str, str] = {}
-    for line in text.splitlines():
-        content = line.split("#", 1)[0].split(";", 1)[0].strip()
-        key, separator, value = content.partition("=")
-        if separator:
-            values[key.strip().lower()] = value.strip()
-    mode = values.get("mode", "OFF").upper()
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError:
+        raw = None
+    values = raw if isinstance(raw, dict) else {}
+    mode = str(values.get("mode", "OFF")).strip().upper()
     if mode not in VALID_MODES:
         mode = "OFF"
-    raw_sections = values.get("capture", "performance")
-    requested = {item.strip().lower() for item in raw_sections.split(",")}
+    raw_sections = values.get("capture", ["performance"])
+    if isinstance(raw_sections, list):
+        requested = {str(item).strip().lower() for item in raw_sections}
+    else:
+        requested = {item.strip().lower() for item in str(raw_sections).split(",")}
     sections = tuple(item for item in VALID_SECTIONS if item in requested)
     if mode != "OFF" and not sections:
         sections = ("performance",)
-    scope = values.get("npc_scope", "selected").strip().lower()
+    scope = str(values.get("npc_scope", "selected")).strip().lower()
     if scope not in ("selected", "all_bounded"):
         scope = "selected"
-    npc_ids = tuple(dict.fromkeys(
-        item.strip() for item in values.get("npc_ids", "").split(",") if item.strip()))
+    raw_ids = values.get("npc_ids", [])
+    if isinstance(raw_ids, list):
+        npc_ids = tuple(dict.fromkeys(str(item).strip() for item in raw_ids if str(item).strip()))
+    else:
+        npc_ids = tuple(dict.fromkeys(
+            item.strip() for item in str(raw_ids).split(",") if item.strip()))
     deep_duration_ms = _bounded_int(
         values.get("deep_duration_ms"),
         DEFAULT_DEEP_DURATION_MS,
         MIN_DEEP_DURATION_MS,
         MAX_DEEP_DURATION_MS,
     )
-    # Persisted config files must not silently force deep instrumentation across restarts.
     performance_depth = "coarse"
     return CaptureConfig(
         mode=mode,

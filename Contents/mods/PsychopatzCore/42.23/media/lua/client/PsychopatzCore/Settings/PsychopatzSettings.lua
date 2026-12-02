@@ -1,12 +1,28 @@
+-- Client-side local settings framework backed by PsychopatzCore ModStorage JSON.
+-- Stores each settings namespace under local/core/settings/<namespace>.json.
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Settings = PsychopatzCore.Settings or {}
 
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+
 local Settings = PsychopatzCore.Settings
+Settings.SCHEMA_VERSION = 1
 Settings.stores = Settings.stores or {}
 
 local Store = Settings.Store or {}
 Store.__index = Store
 Settings.Store = Store
+
+local function normalizeSlug(value)
+    local slug = string.lower(tostring(value or "default"))
+    slug = string.gsub(slug, "^psychopatzcore_", "")
+    slug = string.gsub(slug, "%.txt$", "")
+    slug = string.gsub(slug, "%.json$", "")
+    slug = string.gsub(slug, "[^%w_%-]", "_")
+    return slug ~= "" and slug or "default"
+end
 
 local function copyDefaults(defaults)
     local values = {}
@@ -17,59 +33,32 @@ local function copyDefaults(defaults)
     return values
 end
 
-local function sortedKeys(values)
-    local keys = {}
-    for key, _ in pairs(values or {}) do
-        if key ~= "windows" then
-            keys[#keys + 1] = key
-        end
-    end
-    table.sort(keys, function(left, right) return tostring(left) < tostring(right) end)
-    return keys
-end
-
-local function parseValue(raw, defaultValue)
+local function coerceValue(raw, defaultValue)
     if type(defaultValue) == "boolean" then
-        return raw == "true"
+        if type(raw) == "boolean" then return raw end
+        return raw == "true" or raw == 1
     end
     if type(defaultValue) == "number" then
         return tonumber(raw) or defaultValue
     end
-    return tostring(raw or "")
+    return tostring(raw or defaultValue)
 end
 
-local function parseWindow(store, line)
-    if string.sub(line, 1, 7) ~= "window_" then return false end
-    local separator = string.find(line, "=", 8, true)
-    if not separator then return false end
-    local key = string.sub(line, 8, separator - 1)
-    local rawValues = {}
-    for value in string.gmatch(string.sub(line, separator + 1), "([^,]+)") do
-        rawValues[#rawValues + 1] = value
-    end
-    if #rawValues < 4 or #rawValues > 7 then return false end
-    local values = {}
-    for index = 1, 4 do
-        values[index] = tonumber(rawValues[index])
-        if values[index] == nil then return false end
-    end
+local function sanitizeWindow(raw)
+    if type(raw) ~= "table" then return nil end
+    local x, y = tonumber(raw.x), tonumber(raw.y)
+    local w, h = tonumber(raw.w), tonumber(raw.h)
+    if not x or not y or not w or not h then return nil end
     local state = {
-        x = values[1], y = values[2], w = values[3], h = values[4],
+        x = math.floor(x),
+        y = math.floor(y),
+        w = math.floor(w),
+        h = math.floor(h),
     }
-    if rawValues[5] ~= nil then
-        if rawValues[5] ~= "true" and rawValues[5] ~= "false" then return false end
-        state.pin = rawValues[5] == "true"
-    end
-    if rawValues[6] ~= nil then
-        if rawValues[6] ~= "true" and rawValues[6] ~= "false" then return false end
-        state.collapsed = rawValues[6] == "true"
-    end
-    if rawValues[7] ~= nil then
-        if rawValues[7] ~= "true" and rawValues[7] ~= "false" then return false end
-        state.widgetDetached = rawValues[7] == "true"
-    end
-    store.values.windows[key] = state
-    return true
+    if type(raw.pin) == "boolean" then state.pin = raw.pin end
+    if type(raw.collapsed) == "boolean" then state.collapsed = raw.collapsed end
+    if type(raw.widgetDetached) == "boolean" then state.widgetDetached = raw.widgetDetached end
+    return state
 end
 
 function Store:Reset(save)
@@ -82,8 +71,8 @@ function Store:Reset(save)
 end
 
 function Store:Get(key, fallback)
-    local value
-    if self.values then value = self.values[key] end
+    if not self.values then return fallback end
+    local value = self.values[key]
     if value == nil then return fallback end
     return value
 end
@@ -125,64 +114,46 @@ function Store:ClearWindowState(key, save)
 end
 
 function Store:Save()
-    if not getFileWriter then return false end
-    local writer = getFileWriter(self.fileName, true, false)
-    if not writer then return false end
-    local keys = sortedKeys(self.values)
-    for index = 1, #keys do
-        local key = keys[index]
-        writer:write(tostring(key) .. "=" .. tostring(self.values[key]) .. "\r\n")
+    if not Backend.isAvailable() then return false end
+    local valuesOut = {}
+    for key, value in pairs(self.values or {}) do
+        if key ~= "windows" then valuesOut[key] = value end
     end
-    local windowKeys = sortedKeys(self.values.windows)
-    for index = 1, #windowKeys do
-        local key = windowKeys[index]
-        local state = self.values.windows[key]
-        if state then
-            local flags = ""
-            if state.pin ~= nil or state.collapsed ~= nil
-                or state.widgetDetached ~= nil
-            then
-                flags = "," .. tostring(state.pin == true) .. ","
-                    .. tostring(state.collapsed == true)
-                if state.widgetDetached ~= nil then
-                    flags = flags .. "," .. tostring(state.widgetDetached == true)
-                end
-            end
-            writer:write(string.format("window_%s=%d,%d,%d,%d%s\r\n",
-                tostring(key), tonumber(state.x) or 0, tonumber(state.y) or 0,
-                tonumber(state.w) or 0, tonumber(state.h) or 0, flags))
-        end
-    end
-    writer:close()
-    return true
+    local payload = {
+        schemaVersion = Settings.SCHEMA_VERSION,
+        values = valuesOut,
+        windows = self.values.windows or {},
+    }
+    return StoreManager.saveLocalJson("core", self.storagePath, payload) == true
 end
 
 function Store:Load()
     self:Reset(false)
-    if not getFileReader then
+    if not Backend.isAvailable() then
         self.loaded = true
         return false
     end
-    local reader = getFileReader(self.fileName, false)
-    if not reader then
+    local payload = StoreManager.loadLocalJson("core", self.storagePath)
+    if type(payload) ~= "table"
+        or tonumber(payload.schemaVersion) ~= Settings.SCHEMA_VERSION
+    then
         self.loaded = true
         self:Save()
         return false
     end
-    local line = reader:readLine()
-    while line do
-        if not parseWindow(self, line) then
-            local separator = string.find(line, "=", 1, true)
-            if separator then
-                local key = string.sub(line, 1, separator - 1)
-                if self.defaults[key] ~= nil then
-                    self.values[key] = parseValue(string.sub(line, separator + 1), self.defaults[key])
-                end
+    if type(payload.values) == "table" then
+        for key, defaultValue in pairs(self.defaults) do
+            if payload.values[key] ~= nil then
+                self.values[key] = coerceValue(payload.values[key], defaultValue)
             end
         end
-        line = reader:readLine()
     end
-    reader:close()
+    if type(payload.windows) == "table" then
+        for key, rawWindow in pairs(payload.windows) do
+            local sanitized = sanitizeWindow(rawWindow)
+            if sanitized then self.values.windows[tostring(key)] = sanitized end
+        end
+    end
     self.loaded = true
     return true
 end
@@ -190,13 +161,18 @@ end
 function Settings.Open(namespace, options)
     namespace = tostring(namespace or "default")
     options = options or {}
+    local slug = normalizeSlug(options.fileName or namespace)
+    local storagePath = "settings/" .. slug .. ".json"
     local store = Settings.stores[namespace]
     if store then
         for key, value in pairs(options.defaults or {}) do
             store.defaults[key] = value
             if store.values[key] == nil then store.values[key] = value end
         end
-        if options.fileName ~= nil then store.fileName = tostring(options.fileName) end
+        if options.fileName ~= nil then
+            store.fileName = storagePath
+            store.storagePath = storagePath
+        end
         if options.autoLoad ~= nil then store.autoLoad = options.autoLoad ~= false end
         return store
     end
@@ -204,7 +180,8 @@ function Settings.Open(namespace, options)
     for key, value in pairs(options.defaults or {}) do defaults[key] = value end
     store = setmetatable({
         namespace = namespace,
-        fileName = tostring(options.fileName or ("PsychopatzCore_" .. namespace .. ".txt")),
+        fileName = storagePath,
+        storagePath = storagePath,
         defaults = defaults,
         autoLoad = options.autoLoad ~= false,
         loaded = false,

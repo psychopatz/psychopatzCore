@@ -2,13 +2,15 @@ local Fact = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldFact"
 local Ledger = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldFactLedger"
 local ActorKnowledge = require "PsychopatzCore/WorldKnowledge/PsychopatzActorWorldKnowledge"
 local Topics = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldKnowledgeTopics"
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 
 PsychopatzCore = PsychopatzCore or {}
 local WKG = PsychopatzCore.WorldKnowledge or {}
 PsychopatzCore.WorldKnowledge = WKG
 
 WKG.VERSION = 1
-WKG.MODDATA_KEY = "PsychopatzCore.WorldKnowledge"
+WKG.STORE_ID = "core.world_knowledge"
 WKG.Fact = Fact
 WKG.Ledger = Ledger
 WKG.ActorKnowledge = ActorKnowledge
@@ -132,49 +134,64 @@ local function allowsServerPersistence()
     return not (type(isClient) == "function" and isClient() == true)
 end
 
--- Single-owner persistence in PsychopatzCore ModData. Prunes expired facts
--- before serializing so neither ProjectHoomans nor DynamicTrading duplicates
--- WorldKnowledge payloads in their own ModData containers.
+local function ensureRegistered()
+    if not StoreManager.getStore(WKG.STORE_ID) then
+        StoreManager.registerStore({
+            storeId = WKG.STORE_ID,
+            namespace = "core",
+            scope = "world",
+            baseName = "world_knowledge",
+            priority = 30,
+            schemaVersion = WKG.VERSION,
+        })
+    end
+end
+
+-- Single-owner binary persistence in PsychopatzCore ModStorage. Prunes expired
+-- facts before writing so no downstream mod duplicates WorldKnowledge state.
 function WKG.Save(options)
     if not allowsServerPersistence() then
         return nil, "server_authority_required"
     end
-    if not ModData or type(ModData.getOrCreate) ~= "function" then
-        return nil, "moddata_unavailable"
+    if not Backend.isAvailable() then
+        return nil, "storage_unavailable"
     end
+    ensureRegistered()
+    local uuid, mErr = StoreManager.ensureWorldMounted()
+    if not uuid then return nil, mErr end
     local now = (type(options) == "table" and tonumber(options.now))
         or currentWorldAgeHours()
     if now ~= nil then
         WKG.PruneExpired(now)
     end
     local payload = WKG.ToPayload(options)
-    local store = ModData.getOrCreate(WKG.MODDATA_KEY)
-    store.schema = payload.schema
-    store.schemaVersion = payload.schemaVersion
-    store.ledger = payload.ledger
-    store.actors = payload.actors
+    local ok, err = StoreManager.commitShard(WKG.STORE_ID, nil, nil, function(w)
+        local sec = w:beginSection(1, 0)
+        sec:writeValue(payload.ledger)
+        sec:writeValue(payload.actors)
+    end)
+    if not ok then return nil, err end
     return payload
 end
 
 function WKG.Load(options)
-    if not ModData or type(ModData.get) ~= "function" then
-        return false, "moddata_unavailable"
+    if not Backend.isAvailable() then
+        return false, "storage_unavailable"
     end
-    local store = ModData.get(WKG.MODDATA_KEY)
-    if type(store) ~= "table" or store.ledger == nil then
-        -- One-time read fallback for saves written before Core owned persistence.
-        local legacy = ModData.get("PNC.WorldKnowledge")
-        if type(legacy) == "table" and legacy.ledger ~= nil then
-            store = legacy
-        else
-            return false, "world_knowledge_empty"
-        end
+    ensureRegistered()
+    local uuid, mErr = StoreManager.ensureWorldMounted()
+    if not uuid then return false, mErr end
+    local data, status = StoreManager.loadShard(WKG.STORE_ID, nil, nil, function(r)
+        return { ledger = r:readValue(), actors = r:readValue() }
+    end)
+    if type(data) ~= "table" or data.ledger == nil then
+        return false, status == "missing" and "world_knowledge_empty" or status
     end
     return WKG.FromPayload({
         schema = "PsychopatzCore.WorldKnowledge",
-        schemaVersion = store.schemaVersion,
-        ledger = store.ledger,
-        actors = store.actors,
+        schemaVersion = WKG.VERSION,
+        ledger = data.ledger,
+        actors = data.actors,
     }, options)
 end
 

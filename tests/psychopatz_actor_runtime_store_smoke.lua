@@ -33,6 +33,8 @@ Events = {
     },
 }
 
+local mem = T.installMemoryStorage()
+
 local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
 local Store = Actors.RuntimeStore
 assert(Store and Store.Registry == Actors.DefaultRegistry,
@@ -71,11 +73,16 @@ local journey = assert(Actors.World.StartJourney(current.world, actor.actorId, {
 assert(Actors.DefaultRegistry:Commit(
     actor.actorId, { world = journey }, current.revision))
 
--- Real production OnSave callback writes the canonical registry to GlobalModData.
+-- Real production OnSave callback writes the canonical registry to ModStorage.
 for _, callback in ipairs(saveCallbacks) do callback() end
-local root = assert(roots[Store.STORAGE_KEY])
-assert(type(root.registry) == "string" and root.registry ~= "",
-    "OnSave did not persist actor registry")
+local shardFound = false
+for path in pairs(mem.files) do
+    if string.find(path, "/core/actors_tombstones", 1, true) then
+        shardFound = true
+        break
+    end
+end
+assert(shardFound, "OnSave did not persist actor registry shards")
 
 -- A fresh registry attaches through the production runtime store and loads the
 -- existing GlobalModData payload automatically.

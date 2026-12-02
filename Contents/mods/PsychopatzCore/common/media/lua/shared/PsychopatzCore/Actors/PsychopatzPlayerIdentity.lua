@@ -13,6 +13,8 @@
 
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 
 local PlayerIdentity = {}
 
@@ -87,15 +89,77 @@ local function nextIssuanceSequence(storage)
     return storage.sequence
 end
 
-PlayerIdentity.STORAGE_KEY = "PsychopatzCore.PlayerIdentity"
+PlayerIdentity.STORE_ID = "core.player_identity"
+PlayerIdentity.STORAGE_SCHEMA_VERSION = 1
+PlayerIdentity.MAX_RETIRED = 512
+
+local function ensureIdentityStoreRegistered()
+    if not StoreManager.getStore(PlayerIdentity.STORE_ID) then
+        StoreManager.registerStore({
+            storeId = PlayerIdentity.STORE_ID,
+            namespace = "core",
+            scope = "world",
+            baseName = "player_identity",
+            priority = 15,
+            schemaVersion = PlayerIdentity.STORAGE_SCHEMA_VERSION,
+            onEncode = function(w)
+                local root = PlayerIdentity.GetStorage()
+                local sec = w:beginSection(1, 0)
+                sec:writeU32(root.sequence)
+                sec:writeValue(root.identities)
+            end,
+            onDecode = function(r)
+                return {
+                    sequence = r:readU32(),
+                    identities = r:readValue() or {},
+                }
+            end,
+        })
+    end
+end
+
+local function pruneRetiredIdentities(root)
+    local retired = {}
+    for uuid, rec in pairs(root.identities or {}) do
+        if type(rec) == "table" and rec.lifecycleStatus == "RETIRED" then
+            retired[#retired + 1] = { uuid = uuid, at = tonumber(rec.retiredAt) or tonumber(rec.issuedAt) or 0 }
+        end
+    end
+    if #retired <= PlayerIdentity.MAX_RETIRED then return end
+    table.sort(retired, function(a, b) return a.at < b.at end)
+    local removeCount = #retired - PlayerIdentity.MAX_RETIRED
+    for i = 1, removeCount do
+        root.identities[retired[i].uuid] = nil
+    end
+end
+
+function PlayerIdentity.SaveToStorage()
+    if not RuntimeRole.AllowsServerCode() or not Backend.isAvailable() then return false end
+    ensureIdentityStoreRegistered()
+    local uuid = StoreManager.ensureWorldMounted()
+    if not uuid then return false end
+    local root = PlayerIdentity.GetStorage()
+    pruneRetiredIdentities(root)
+    return StoreManager.commitShard(PlayerIdentity.STORE_ID) == true
+end
+
+function PlayerIdentity.LoadFromStorage()
+    if not RuntimeRole.AllowsServerCode() or not Backend.isAvailable() then return false end
+    ensureIdentityStoreRegistered()
+    local uuid = StoreManager.ensureWorldMounted()
+    if not uuid then return false end
+    local loaded = StoreManager.loadShard(PlayerIdentity.STORE_ID)
+    if type(loaded) == "table" then
+        PlayerIdentity._inMemoryStorage = {
+            sequence = math.max(0, math.floor(tonumber(loaded.sequence) or 0)),
+            identities = type(loaded.identities) == "table" and loaded.identities or {},
+        }
+        return true
+    end
+    return false
+end
 
 function PlayerIdentity.GetStorage()
-    if ModData and type(ModData.getOrCreate) == "function" then
-        local root = ModData.getOrCreate(PlayerIdentity.STORAGE_KEY)
-        root.identities = root.identities or {}
-        root.sequence = math.max(0, math.floor(tonumber(root.sequence) or 0))
-        return root
-    end
     PlayerIdentity._inMemoryStorage = PlayerIdentity._inMemoryStorage
         or { identities = {}, sequence = 0 }
     PlayerIdentity._inMemoryStorage.identities =
@@ -105,6 +169,20 @@ function PlayerIdentity.GetStorage()
         math.floor(tonumber(PlayerIdentity._inMemoryStorage.sequence) or 0)
     )
     return PlayerIdentity._inMemoryStorage
+end
+
+if Events and not PlayerIdentity._storageHooksInstalled then
+    PlayerIdentity._storageHooksInstalled = true
+    if Events.OnInitGlobalModData and type(Events.OnInitGlobalModData.Add) == "function" then
+        Events.OnInitGlobalModData.Add(function()
+            if RuntimeRole.AllowsServerCode() then PlayerIdentity.LoadFromStorage() end
+        end)
+    end
+    if Events.OnSave and type(Events.OnSave.Add) == "function" then
+        Events.OnSave.Add(function()
+            if RuntimeRole.AllowsServerCode() then PlayerIdentity.SaveToStorage() end
+        end)
+    end
 end
 
 local function serverAuthorityAllowed(options)

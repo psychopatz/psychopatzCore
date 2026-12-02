@@ -22,14 +22,8 @@ local function contains(value, fragment, label)
 end
 
 PsychopatzCore = nil
-getFileReader = nil
-local savedText
-getFileWriter = function()
-    return {
-        write = function(_, value) savedText = value end,
-        close = function() end,
-    }
-end
+local mem = T.installMemoryStorage()
+local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 
 local Settings = dofile(
     T.layerRoot("common_shared")
@@ -65,25 +59,19 @@ truthy(appliedAgain, "apply with restart setting pending")
 equal(#reportAgain.pendingRestart, 1, "restart setting remains pending")
 falsy(Settings.IsEnabled("Test.Restart"), "restart value waits")
 truthy(Settings.Save(), "save settings")
-contains(savedText, "setting.Test.Live=true", "saved live value")
-contains(savedText, "setting.Test.Restart=true", "saved restart value")
+local savedText = mem.files["local/core/debug_settings.json"]
+truthy(type(savedText) == "string" and savedText ~= "", "saved JSON file exists")
+local decoded = assert(Json.Decode(savedText))
+equal(decoded.settings["Test.Live"], true, "saved live value")
+equal(decoded.settings["Test.Restart"], true, "saved restart value")
 
-savedText = table.concat({
-    "config_version=1",
-    "setting.Test.Live=false",
-    "setting.Test.Restart=true",
-}, "\n")
-local lines, lineIndex = {}, 0
-for line in string.gmatch(savedText, "[^\n]+") do lines[#lines + 1] = line end
-getFileReader = function()
-    return {
-        readLine = function()
-            lineIndex = lineIndex + 1
-            return lines[lineIndex]
-        end,
-        close = function() end,
-    }
-end
+mem.files["local/core/debug_settings.json"] = assert(Json.Encode({
+    config_version = 1,
+    settings = {
+        ["Test.Live"] = false,
+        ["Test.Restart"] = true,
+    },
+}))
 
 truthy(Settings.Reload(), "reload file")
 truthy(Settings.IsEnabled("Test.Live"), "reload does not live apply")

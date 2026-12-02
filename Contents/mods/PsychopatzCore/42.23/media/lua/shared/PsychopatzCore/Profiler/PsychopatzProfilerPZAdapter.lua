@@ -1,6 +1,9 @@
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+
 local Adapter = {}
 
-Adapter.SNAPSHOT_FILE = "PsychopatzCore_Profiler_latest.json"
+Adapter.SNAPSHOT_FILE = "profiler_latest.json"
 Adapter._callbacks = Adapter._callbacks or {}
 Adapter._engineProfiler = nil
 Adapter._lastNowMs = nil
@@ -150,12 +153,8 @@ function Adapter.removeSampleCallback(callback)
 end
 
 function Adapter.writeSnapshot(json)
-    if not getFileWriter then return false end
-    local writer = getFileWriter(Adapter.SNAPSHOT_FILE, true, false)
-    if not writer then return false end
-    writer:write(tostring(json or ""))
-    writer:close()
-    return true
+    if not Backend.isAvailable() then return false end
+    return StoreManager.saveLocalText("core", Adapter.SNAPSHOT_FILE, tostring(json or ""), false) == true
 end
 
 function Adapter.onStop()

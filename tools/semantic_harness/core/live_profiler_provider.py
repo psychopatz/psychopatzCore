@@ -16,8 +16,8 @@ from .fixture_provider import ENGINE_FIXTURE_FIELDS
 from tools.semantic_harness.core.state import Provenance
 
 
-DEFAULT_SNAPSHOT_NAME = "PsychopatzCore_Profiler_latest.json"
-DEFAULT_CONFIG_NAME = "PsychopatzCore_Profiler.txt"
+DEFAULT_SNAPSHOT_NAME = "profiler_latest.json"
+DEFAULT_CONFIG_NAME = "profiler_config.json"
 LIVE_PROVIDER_SCHEMA = "semantic.live_profiler_provider.v1"
 LIVE_CATALOG_SCHEMA = "semantic.live_profiler_catalog.v1"
 

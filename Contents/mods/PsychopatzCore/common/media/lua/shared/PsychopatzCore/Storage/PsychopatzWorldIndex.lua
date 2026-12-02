@@ -123,4 +123,20 @@ function WorldIndex.pruneWorld(state, worldUuid)
     return true, deleted
 end
 
+function WorldIndex.ensureMounted(state, mountFn)
+    if state.mountedUuid then return state.mountedUuid end
+    if RuntimeRole.IsPureClient() then
+        local cliUuid = WorldAnchor.getActiveUuid()
+        if cliUuid then
+            mountFn(cliUuid, { saveName = "mp-client" })
+            return cliUuid
+        end
+        return nil, "world_not_mounted"
+    end
+    local uuid, err = WorldAnchor.resolveOrCreate()
+    if not uuid then return nil, err end
+    mountFn(uuid, { saveName = WorldAnchor.getSaveName() })
+    return uuid
+end
+
 return WorldIndex
