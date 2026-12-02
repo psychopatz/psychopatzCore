@@ -5,14 +5,11 @@ local COMMON = ROOT .. "common/media/lua/shared/"
 package.path = CLIENT .. "?.lua;" .. COMMON .. "?.lua;" .. package.path
 
 PsychopatzCore = nil
-getFileReader = nil
-local savedText
-getFileWriter = function()
-    return {
-        write = function(_, value) savedText = value end,
-        close = function() end,
-    }
-end
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+local MemoryBackend = require "PsychopatzCore/Storage/PsychopatzStorageMemoryBackend"
+local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
+local mem = MemoryBackend.new()
+Backend.setOverride(mem)
 local clock = 1000
 getTimeInMillis = function()
     clock = clock + 16
@@ -82,9 +79,13 @@ assert(not compositorState, "compositor setting did not disable overlay")
 
 assert(Settings.Set(Diagnostics.PRESENTATION_SETTING, true, true),
     "presentation setting did not persist")
-assert(string.find(savedText,
-    "setting.PsychopatzCore.RadioOS.PresentationDiagnostics=true", 1, true),
-    "presentation setting was not written to the central debug file")
+local savedJson = mem.files["local/core/" .. Settings.CONFIG_FILE]
+assert(type(savedJson) == "string" and savedJson ~= "",
+    "presentation setting was not written to ModStorage debug_settings.json")
+local parsed = Json.Decode(savedJson)
+assert(type(parsed) == "table" and type(parsed.settings) == "table"
+    and parsed.settings[Diagnostics.PRESENTATION_SETTING] == true,
+    "presentation setting was not persisted in ModStorage JSON settings")
 assert(Settings.ApplyConfigured(), "presentation setting did not apply")
 assert(Diagnostics.IsPresentationEnabled(),
     "applied presentation setting did not enable diagnostics")
