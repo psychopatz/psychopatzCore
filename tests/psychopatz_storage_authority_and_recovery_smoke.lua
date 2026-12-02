@@ -380,4 +380,84 @@ do
     sendClientCommand = nil
 end
 
+-- 7. Dedicated Server: atomic WorldCatalog-before-shard flush & EveryTenMinutes/EveryOneMinute checkpointing
+do
+    roleServer, roleClient = true, false
+    StoreManager.reset()
+    local clock = 1000
+    StoreManager.setClock(function() return clock end)
+    Storage._lastServerCheckpointMs = 0
+
+    local uuid = WorldAnchor.resolveOrCreate({ anchorTable = {} })
+    StoreManager.mountWorld(uuid, { saveName = "DedicatedMPCheckpoint" })
+
+    -- 7a. Atomic catalog flush BEFORE dependent shard commit (even if catalog ID minted inside encodeFn)
+    local mintedId
+    StoreManager.registerStore({
+        storeId = "core.ds_dep", namespace = "core", scope = "world",
+        baseName = "ds_dep", schemaVersion = 1, usesCatalog = true,
+        onEncode = function(w)
+            mintedId = WorldCatalog.getId(WorldCatalog.DOMAINS.ITEMS, "Base.ServerOnlyAxe", true)
+            w:beginSection(1, 0):writeU32(mintedId)
+        end,
+        onDecode = function(r) return r:readU32() end,
+    })
+    local okDep = StoreManager.commitShard("core.ds_dep")
+    T.truthy(okDep, "dependent shard commit succeeded on dedicated server")
+    T.falsy(WorldCatalog.isDirty(), "WorldCatalog flushed atomically before dependent shard commit")
+    T.truthy(Backend.exists("worlds/" .. uuid .. "/catalog.b.bin"), "catalog persisted on disk without OnSave")
+
+    -- Simulate abrupt server crash/restart right after commitShard (never ran OnSave/flushAll)
+    WorldCatalog.reset()
+    StoreManager.mountWorld(uuid, { saveName = "DedicatedMPCheckpoint" })
+    T.equal(WorldCatalog.getValue(WorldCatalog.DOMAINS.ITEMS, mintedId), "Base.ServerOnlyAxe",
+        "catalog ID survives abrupt dedicated server restart with zero dangling refs")
+
+    -- 7b. Dedicated Server periodic checkpoint via EveryTenMinutes & EveryOneMinute (no OnSave/OnPostSave)
+    local dsValue = "v1"
+    StoreManager.registerStore({
+        storeId = "core.ds_periodic", namespace = "core", scope = "world",
+        baseName = "ds_periodic", schemaVersion = 1,
+        onEncode = function(w) w:beginSection(1, 0):writeString(dsValue) end,
+        onDecode = function(r) return r:readString() end,
+    })
+    StoreManager.registerSaveCallback("test.ds_periodic", function()
+        StoreManager.commitShard("core.ds_periodic", nil, nil, nil, { skipIfUnchanged = true })
+    end)
+    StoreManager.registerSaveCallback("test.ds_faulty", function()
+        error("simulated_mod_callback_fault")
+    end)
+
+    -- First EveryTenMinutes checkpoints dirty shard + writes manifest/worlds/index.json despite faulty peer
+    fireEvent("EveryTenMinutes")
+    T.equal(StoreManager.loadShard("core.ds_periodic"), "v1", "EveryTenMinutes persisted dedicated server store")
+    T.truthy(StoreManager.listWorlds().worlds[uuid], "EveryTenMinutes updated worlds/index.json on dedicated server")
+    T.truthy(StoreManager.getDiagnostics().errors >= 1, "faulty callback recorded without blocking checkpoint")
+
+    -- Second EveryTenMinutes with zero mutations performs ZERO disk writes (both shard & manifest skipped)
+    local commitsAfterFirst = StoreManager.getDiagnostics().commits
+    fireEvent("EveryTenMinutes")
+    T.equal(StoreManager.getDiagnostics().commits, commitsAfterFirst,
+        "idle dedicated server checkpoint writes zero shards and skips redundant manifest")
+
+    -- Real-time day fallback: mutating state + advancing wall clock >= 60s triggers EveryOneMinute checkpoint
+    dsValue = "v2-realtime"
+    clock = clock + Storage.DEDICATED_CHECKPOINT_INTERVAL_MS
+    fireEvent("EveryOneMinute")
+    T.equal(StoreManager.loadShard("core.ds_periodic"), "v2-realtime",
+        "EveryOneMinute wall-clock gate checkpoints mutated store on dedicated server")
+
+    -- SP (isServer=false) does NOT run dedicated server periodic checkpoints
+    roleServer, roleClient = false, false
+    dsValue = "v3-sp-only"
+    fireEvent("EveryTenMinutes")
+    T.equal(StoreManager.loadShard("core.ds_periodic"), "v2-realtime",
+        "SP does not trigger dedicated-server EveryTenMinutes checkpoint")
+
+    -- Confirm misleading client-only events are NOT registered by PsychopatzStorage
+    T.equal(eventHandlers["OnServerStartSaving"], nil, "OnServerStartSaving must not be hooked")
+    T.equal(eventHandlers["OnServerFinishSaving"], nil, "OnServerFinishSaving must not be hooked")
+    StoreManager.setClock(nil)
+end
+
 T.ok("psychopatz_storage_authority_and_recovery_smoke: ok")

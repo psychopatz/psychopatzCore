@@ -950,7 +950,7 @@ function ScopedWorldEvents.SaveToModData(opts)
         local sec = w:beginSection(1, 0)
         sec:writeValue(payload.scopedPayload)
         sec:writeValue(payload.observerPayload)
-    end)
+    end, { skipIfUnchanged = true })
     if not ok then return false, err end
     return true, payload
 end
@@ -1003,6 +1003,9 @@ function ScopedWorldEvents.InstallPersistenceHooks()
             ScopedWorldEvents.SaveToModData()
         end)
     end
+    StoreManager.registerSaveCallback("core.scoped_world_events", function()
+        if persistenceAllowed() then ScopedWorldEvents.SaveToModData() end
+    end)
     return true
 end
 

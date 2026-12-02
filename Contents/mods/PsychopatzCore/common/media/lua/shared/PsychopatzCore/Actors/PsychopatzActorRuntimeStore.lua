@@ -294,6 +294,9 @@ local function installHooks()
     if Events and Events.OnSave and type(Events.OnSave.Add) == "function" then
         Events.OnSave.Add(function() Store.Save() end)
     end
+    StoreManager.registerSaveCallback(Store.STORE_ID, function()
+        if authority() and Store.Registry then Store.Save() end
+    end)
     if Events and Events.EveryDays and type(Events.EveryDays.Add) == "function" then
         Events.EveryDays.Add(function()
             if not authority() or not Store.Registry then return end

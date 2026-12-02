@@ -68,8 +68,11 @@ function WorldIndex.loadWorldMeta(state, worldUuid)
     return true
 end
 
-function WorldIndex.writeManifestAndIndex(state, nowMsFn)
-    if not state.mountedUuid or RuntimeRole.IsPureClient() then return true end
+function WorldIndex.writeManifestAndIndex(state, nowMsFn, force)
+    if not state.mountedUuid or RuntimeRole.IsPureClient() then return true, false end
+    if force ~= true and state.lastManifestCommits ~= nil and state.lastManifestCommits == state.diag.commits then
+        return true, false
+    end
     local uuid = state.mountedUuid
     local shards = {}
     local prefix = "worlds/" .. uuid .. "/"
@@ -101,7 +104,8 @@ function WorldIndex.writeManifestAndIndex(state, nowMsFn)
         shards = shards,
     }
     Backend.writeText(WorldIndex.WORLDS_INDEX_PATH, Json.Encode(index), false)
-    return true
+    state.lastManifestCommits = state.diag.commits
+    return true, true
 end
 
 function WorldIndex.pruneWorld(state, worldUuid)

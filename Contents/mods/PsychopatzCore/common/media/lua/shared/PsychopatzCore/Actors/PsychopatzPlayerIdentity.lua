@@ -140,7 +140,7 @@ function PlayerIdentity.SaveToStorage()
     if not uuid then return false end
     local root = PlayerIdentity.GetStorage()
     pruneRetiredIdentities(root)
-    return StoreManager.commitShard(PlayerIdentity.STORE_ID) == true
+    return StoreManager.commitShard(PlayerIdentity.STORE_ID, nil, nil, nil, { skipIfUnchanged = true }) == true
 end
 
 function PlayerIdentity.LoadFromStorage()
@@ -183,6 +183,9 @@ if Events and not PlayerIdentity._storageHooksInstalled then
             if RuntimeRole.AllowsServerCode() then PlayerIdentity.SaveToStorage() end
         end)
     end
+    StoreManager.registerSaveCallback(PlayerIdentity.STORE_ID, function()
+        if RuntimeRole.AllowsServerCode() then PlayerIdentity.SaveToStorage() end
+    end)
 end
 
 local function serverAuthorityAllowed(options)

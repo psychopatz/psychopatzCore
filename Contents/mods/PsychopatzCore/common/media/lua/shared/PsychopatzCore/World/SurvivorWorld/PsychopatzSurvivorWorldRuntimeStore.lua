@@ -174,6 +174,7 @@ function Store.Save()
         return false, encErr
     end
     local w = encoded.world
+    local skipOpts = { skipIfUnchanged = true }
     local okS, errS = StoreManager.commitShard(Store.STORE_ID, "static", nil, function(sw)
         sw:beginSection(1, 0):writeValue({
             worldSeed = w.worldSeed,
@@ -183,7 +184,7 @@ function Store.Save()
             locations = w.locations,
             population = w.population,
         })
-    end)
+    end, skipOpts)
     if not okS then return false, errS end
 
     local ledger = ScavengeLedger.ExportSnapshot()
@@ -191,12 +192,12 @@ function Store.Save()
         local sec = sw:beginSection(1, 0)
         sec:writeValue(w.groups)
         sec:writeValue(ledger)
-    end)
+    end, skipOpts)
     if not okD then return false, errD end
 
     local okP, errP = StoreManager.commitShard(Store.STORE_ID, "discovery", nil, function(sw)
         sw:beginSection(1, 0):writeValue(w.discovery)
-    end)
+    end, skipOpts)
     if not okP then return false, errP end
 
     Store.Dirty = false
@@ -218,6 +219,9 @@ local function installHooks()
             if Store.Active then Store.Save() end
         end)
     end
+    StoreManager.registerSaveCallback(Store.STORE_ID, function()
+        if authority() and Store.Active then Store.Save() end
+    end)
 end
 
 function Store.Activate(spec)

@@ -169,7 +169,7 @@ function WKG.Save(options)
         local sec = w:beginSection(1, 0)
         sec:writeValue(payload.ledger)
         sec:writeValue(payload.actors)
-    end)
+    end, { skipIfUnchanged = true })
     if not ok then return nil, err end
     return payload
 end
@@ -205,5 +205,11 @@ then
         end
     end)
 end
+
+StoreManager.registerSaveCallback(WKG.STORE_ID, function()
+    if allowsServerPersistence() then
+        WKG.Save()
+    end
+end)
 
 return WKG

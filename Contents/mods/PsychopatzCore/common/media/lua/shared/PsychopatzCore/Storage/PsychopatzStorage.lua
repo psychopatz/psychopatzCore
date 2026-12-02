@@ -1,7 +1,8 @@
 -- Public facade for PsychopatzCore's unified ModStorage persistence engine.
--- Wires verified PZ 42.23 lifecycle events (OnInitGlobalModData, OnSave,
--- OnPostSave, OnServerStartSaving, OnServerFinishSaving, OnMainMenuEnter,
--- OnCreatePlayer, OnServerCommand).
+-- Wires verified PZ 42.23 lifecycle events:
+--   SP/Host: OnInitGlobalModData, OnSave, OnPostSave, OnMainMenuEnter
+--   Dedicated Server: OnInitGlobalModData, EveryOneMinute, EveryTenMinutes
+--   MP Client: OnCreatePlayer, OnServerCommand, OnMainMenuEnter
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Storage = PsychopatzCore.Storage or {}
@@ -22,6 +23,23 @@ Storage.StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 Storage._hooksInstalled = Storage._hooksInstalled or false
+Storage.DEDICATED_CHECKPOINT_INTERVAL_MS = 60000
+Storage._lastServerCheckpointMs = 0
+
+local function nowMs()
+    if type(Storage.StoreManager._clock) == "function" then
+        return Storage.StoreManager._clock()
+    end
+    if type(getTimeInMillis) == "function" then
+        local ok, v = pcall(getTimeInMillis)
+        if ok and tonumber(v) then return tonumber(v) end
+    end
+    return 0
+end
+
+local function isDedicatedServer()
+    return type(isServer) == "function" and isServer() == true and RuntimeRole.AllowsServerCode()
+end
 
 local function onInitGlobalModData()
     if not RuntimeRole.AllowsServerCode() then return end
@@ -45,7 +63,26 @@ local function onPostSaveFlush()
     end
 end
 
+local function onDedicatedTenMinutes()
+    if not isDedicatedServer() then return end
+    Storage._lastServerCheckpointMs = nowMs()
+    Storage.StoreManager.checkpoint("server_every_ten_minutes")
+end
+
+local function onDedicatedOneMinute()
+    if not isDedicatedServer() then return end
+    if Storage.StoreManager.getMountedWorldUuid() and Storage.StoreManager.getDirtyCount() > 0 then
+        Storage.StoreManager.pump()
+    end
+    local now = nowMs()
+    if now > 0 and (now - Storage._lastServerCheckpointMs) >= Storage.DEDICATED_CHECKPOINT_INTERVAL_MS then
+        Storage._lastServerCheckpointMs = now
+        Storage.StoreManager.checkpoint("server_every_one_minute")
+    end
+end
+
 local function onMainMenuEnter()
+    Storage._lastServerCheckpointMs = 0
     Storage.StoreManager.unmountWorld()
 end
 
@@ -83,11 +120,11 @@ function Storage.installLifecycleHooks()
         if Events.OnPostSave and Events.OnPostSave.Add then
             Events.OnPostSave.Add(onPostSaveFlush)
         end
-        if Events.OnServerStartSaving and Events.OnServerStartSaving.Add then
-            Events.OnServerStartSaving.Add(onSavePump)
+        if Events.EveryOneMinute and Events.EveryOneMinute.Add then
+            Events.EveryOneMinute.Add(onDedicatedOneMinute)
         end
-        if Events.OnServerFinishSaving and Events.OnServerFinishSaving.Add then
-            Events.OnServerFinishSaving.Add(onPostSaveFlush)
+        if Events.EveryTenMinutes and Events.EveryTenMinutes.Add then
+            Events.EveryTenMinutes.Add(onDedicatedTenMinutes)
         end
         if Events.OnMainMenuEnter and Events.OnMainMenuEnter.Add then
             Events.OnMainMenuEnter.Add(onMainMenuEnter)

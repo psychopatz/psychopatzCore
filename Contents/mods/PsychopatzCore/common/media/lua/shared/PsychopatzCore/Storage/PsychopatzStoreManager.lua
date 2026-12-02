@@ -13,14 +13,13 @@ local WorldAnchor = require "PsychopatzCore/Storage/PsychopatzWorldAnchor"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 local StoreManager = {
-    DEFAULT_PUMP_BUDGET_MS = 3, _stores = {}, _dirtyQueue = {}, _clock = nil,
+    DEFAULT_PUMP_BUDGET_MS = 3, _stores = {}, _dirtyQueue = {}, _saveCallbacks = {}, _clock = nil,
     saveLocalJson = LocalStore.saveJson, loadLocalJson = LocalStore.loadJson,
     saveLocalText = LocalStore.saveText, loadLocalText = LocalStore.loadText,
     existsLocal = LocalStore.exists, deleteLocal = LocalStore.delete, listLocal = LocalStore.list,
 }
 
-local VALID_SCOPE = { ["local"] = true, world = true }
-local state = { mountedUuid = nil, mountedMeta = nil, shardGen = {}, shardSig = {}, knownShards = {}, diag = {} }
+local state = { mountedUuid = nil, mountedMeta = nil, shardGen = {}, shardSig = {}, knownShards = {}, lastManifestCommits = nil, diag = {} }
 
 local function storeStats(id)
     local s = state.diag.perStore[id]
@@ -28,6 +27,7 @@ local function storeStats(id)
     return s
 end
 state.storeStats = storeStats
+state.flushCatalog = function() return WorldIndex.flushCatalogIfDirty(state) end
 
 local function resetDiag()
     state.diag = { commits = 0, bytesWritten = 0, lastFlushMs = 0, recoveries = 0, resets = 0, authorityRejects = 0, errors = 0, perStore = {} }
@@ -43,27 +43,18 @@ local function nowMs()
 end
 
 local function clearWorldState()
-    StoreManager._dirtyQueue, state.mountedUuid, state.mountedMeta = {}, nil, nil
+    StoreManager._dirtyQueue, state.mountedUuid, state.mountedMeta, state.lastManifestCommits = {}, nil, nil, nil
     state.shardGen, state.shardSig, state.knownShards = {}, {}, {}
     WorldCatalog.reset(); WorldAnchor.resetState()
 end
 
 function StoreManager.setClock(fn) StoreManager._clock = fn end
-function StoreManager.reset() StoreManager._stores = {}; clearWorldState(); resetDiag() end
+function StoreManager.reset() StoreManager._stores, StoreManager._saveCallbacks = {}, {}; clearWorldState(); resetDiag() end
 
 function StoreManager.registerStore(d)
-    if type(d) ~= "table" or type(d.storeId) ~= "string" or d.storeId == "" then return false, "invalid_store_id" end
-    if not LocalStore.isValidNamespace(d.namespace) then return false, "invalid_namespace" end
-    if not VALID_SCOPE[d.scope] then return false, "invalid_scope" end
-    StoreManager._stores[d.storeId] = {
-        storeId = d.storeId, namespace = d.namespace, scope = d.scope, format = d.format or "binary",
-        baseName = d.baseName or string.gsub(d.storeId, "%.", "_"),
-        schemaVersion = math.max(1, math.floor(tonumber(d.schemaVersion) or 1)),
-        bucketCount = d.bucketCount and math.max(1, math.floor(tonumber(d.bucketCount))) or nil,
-        hotCold = d.hotCold == true, priority = math.floor(tonumber(d.priority) or 100),
-        clientLocal = d.clientLocal == true, usesCatalog = d.usesCatalog ~= false,
-        onEncode = d.onEncode, onDecode = d.onDecode, onReset = d.onReset,
-    }
+    local desc, err = ShardIO.buildDescriptor(d, LocalStore.isValidNamespace)
+    if not desc then return false, err end
+    StoreManager._stores[desc.storeId] = desc
     return true
 end
 
@@ -79,17 +70,7 @@ local function canWrite(desc)
 end
 
 function StoreManager.resolveShardBase(desc, tier, bucketIdx)
-    local root
-    if desc.scope == "local" then
-        root = "local/" .. desc.namespace
-    else
-        local uuid = state.mountedUuid or WorldAnchor.getActiveUuid()
-        if not uuid then return nil, "world_not_mounted" end
-        root = "worlds/" .. uuid .. "/" .. desc.namespace
-    end
-    local name = desc.baseName .. ((tier and tier ~= "") and ("_" .. tier) or "")
-    if bucketIdx ~= nil then name = name .. string.format("_b%02d", bucketIdx) end
-    return root .. "/" .. name
+    return ShardIO.resolveBase(desc, state.mountedUuid, WorldAnchor.getActiveUuid(), tier, bucketIdx)
 end
 
 function StoreManager.bucketForEntity(id, entityId)
@@ -143,18 +124,20 @@ end
 function StoreManager.getDirtyCount() return Scheduler.getDirtyCount(StoreManager._dirtyQueue, state.mountedUuid) end
 function StoreManager.pump(ms) return Scheduler.pump(state, StoreManager._dirtyQueue, StoreManager.commitShard, nowMs, tonumber(ms) or StoreManager.DEFAULT_PUMP_BUDGET_MS) end
 
-function StoreManager.flushAll()
-    local t0 = nowMs()
-    local n = StoreManager.pump(0)
-    WorldIndex.writeManifestAndIndex(state, nowMs)
-    state.diag.lastFlushMs = nowMs() - t0
-    return n
+function StoreManager.registerSaveCallback(id, fn) return Scheduler.registerSaveCallback(StoreManager._saveCallbacks, id, fn) end
+function StoreManager.unregisterSaveCallback(id) return Scheduler.unregisterSaveCallback(StoreManager._saveCallbacks, id) end
+function StoreManager.runSaveCallbacks(reason) return Scheduler.runSaveCallbacks(state, StoreManager._saveCallbacks, reason) end
+
+function StoreManager.flushAll() return Scheduler.flushAll(state, StoreManager._dirtyQueue, StoreManager.commitShard, nowMs) end
+function StoreManager.checkpoint(reason)
+    if RuntimeRole.IsPureClient() then return 0 end
+    return Scheduler.checkpoint(state, StoreManager._dirtyQueue, StoreManager._saveCallbacks, StoreManager.commitShard, StoreManager.ensureWorldMounted, nowMs, reason)
 end
 
 function StoreManager.mountWorld(uuid, meta)
     if not WorldAnchor.isValidUuid(uuid) then return false, "invalid_world_uuid" end
     local switching = state.mountedUuid ~= nil and state.mountedUuid ~= uuid
-    state.mountedUuid, state.mountedMeta = uuid, meta or { saveName = WorldAnchor.getSaveName() }
+    state.mountedUuid, state.mountedMeta, state.lastManifestCommits = uuid, meta or { saveName = WorldAnchor.getSaveName() }, nil
     state.shardGen, state.shardSig, state.knownShards, StoreManager._dirtyQueue = {}, {}, {}, {}
     if switching then WorldCatalog.reset() end
     WorldIndex.loadWorldMeta(state, uuid)
