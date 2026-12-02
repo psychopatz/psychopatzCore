@@ -237,7 +237,7 @@ truthy(priceCtxDT.totalTrades == 1, "DT Pricing.BuildContext sees exact trade co
 local savedDT = DTCommon
 DTCommon = nil
 
-local PNC_SHARED = "../ProjectHoomans/Contents/mods/ProjectHoomans/42.20/media/lua/shared/"
+local PNC_SHARED = "../ProjectHoomans/Contents/mods/ProjectHoomans/42.23/media/lua/shared/"
 local PNC_COMMON = "../ProjectHoomans/Contents/mods/ProjectHoomans/common/media/lua/shared/"
 package.path = PNC_COMMON .. "?.lua;" .. PNC_SHARED .. "?.lua;" .. package.path
 

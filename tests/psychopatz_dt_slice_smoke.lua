@@ -22,10 +22,10 @@ local function run_config_test(configName, setupFn, assertionsFn)
             "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTHoomans/42.23/media/lua/client/?.lua",
             "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTHoomans/42.23/media/lua/server/?.lua",
             "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/common/media/lua/shared/?.lua",
-            "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/42.20/media/lua/shared/?.lua",
+            "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/42.23/media/lua/shared/?.lua",
             "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/common/media/lua/client/?.lua",
-            "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/42.20/media/lua/client/?.lua",
-            "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/42.20/media/lua/server/?.lua",
+            "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/42.23/media/lua/client/?.lua",
+            "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/42.23/media/lua/server/?.lua",
             package.path,
         }, ";")
 

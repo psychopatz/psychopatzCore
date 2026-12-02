@@ -6,9 +6,9 @@ local CORE_42 = T.layerRoot("runtime_shared")
 local HOOMANS_REPO = os.getenv("PZ_TEST_HOOMANS_REPOSITORY") or "../ProjectHoomans"
 local DT_REPO = os.getenv("PZ_TEST_DT_REPOSITORY") or "../DynamicTrading"
 
-local PNC_SHARED = HOOMANS_REPO .. "/Contents/mods/ProjectHoomans/42.20/media/lua/shared/"
+local PNC_SHARED = HOOMANS_REPO .. "/Contents/mods/ProjectHoomans/42.23/media/lua/shared/"
 local PNC_COMMON = HOOMANS_REPO .. "/Contents/mods/ProjectHoomans/common/media/lua/shared/"
-local PNC_SERVER = HOOMANS_REPO .. "/Contents/mods/ProjectHoomans/42.20/media/lua/server/"
+local PNC_SERVER = HOOMANS_REPO .. "/Contents/mods/ProjectHoomans/42.23/media/lua/server/"
 local DT_SHARED = DT_REPO .. "/Contents/mods/DTCommon/42.23/media/lua/shared/"
 local DT_COMMON = DT_REPO .. "/Contents/mods/DTCommon/common/media/lua/shared/"
 local DT_HOOMANS_SERVER = DT_REPO .. "/Contents/mods/DTHoomans/42.23/media/lua/server/"

@@ -174,9 +174,12 @@ end
 
 function StoreManager.mountWorld(uuid, meta)
     if not WorldAnchor.isValidUuid(uuid) then return false, "invalid_world_uuid" end
+    local switchingWorld = state.mountedUuid ~= nil and state.mountedUuid ~= uuid
     state.mountedUuid, state.mountedMeta = uuid, meta or { saveName = WorldAnchor.getSaveName() }
     state.shardGen, state.knownShards, StoreManager._dirtyQueue = {}, {}, {}
-    WorldCatalog.reset()
+    if switchingWorld then
+        WorldCatalog.reset()
+    end
     WorldIndex.loadWorldMeta(state, uuid)
     return true
 end
