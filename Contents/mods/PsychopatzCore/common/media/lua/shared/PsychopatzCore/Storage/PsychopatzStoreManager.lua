@@ -1,5 +1,4 @@
--- Unified store registry, world mount lifecycle, SP/MP authority guard,
--- and delegation to ShardIO, WorldIndex, LocalStore, and FlushScheduler.
+-- Unified store registry, world mount lifecycle, and SP/MP authority guard.
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Storage = PsychopatzCore.Storage or {}
@@ -14,21 +13,14 @@ local WorldAnchor = require "PsychopatzCore/Storage/PsychopatzWorldAnchor"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 local StoreManager = {
-    DEFAULT_PUMP_BUDGET_MS = 3,
-    _stores = {},
-    _dirtyQueue = {},
-    _clock = nil,
-    saveLocalJson = LocalStore.saveJson,
-    loadLocalJson = LocalStore.loadJson,
-    saveLocalText = LocalStore.saveText,
-    loadLocalText = LocalStore.loadText,
-    existsLocal = LocalStore.exists,
-    deleteLocal = LocalStore.delete,
-    listLocal = LocalStore.list,
+    DEFAULT_PUMP_BUDGET_MS = 3, _stores = {}, _dirtyQueue = {}, _clock = nil,
+    saveLocalJson = LocalStore.saveJson, loadLocalJson = LocalStore.loadJson,
+    saveLocalText = LocalStore.saveText, loadLocalText = LocalStore.loadText,
+    existsLocal = LocalStore.exists, deleteLocal = LocalStore.delete, listLocal = LocalStore.list,
 }
 
 local VALID_SCOPE = { ["local"] = true, world = true }
-local state = { mountedUuid = nil, mountedMeta = nil, shardGen = {}, knownShards = {}, diag = {} }
+local state = { mountedUuid = nil, mountedMeta = nil, shardGen = {}, shardSig = {}, knownShards = {}, diag = {} }
 
 local function storeStats(id)
     local s = state.diag.perStore[id]
@@ -50,39 +42,27 @@ local function nowMs()
     return 0
 end
 
-function StoreManager.setClock(fn) StoreManager._clock = fn end
-
-function StoreManager.reset()
-    StoreManager._stores = {}
-    StoreManager._dirtyQueue = {}
-    state.mountedUuid, state.mountedMeta = nil, nil
-    state.shardGen, state.knownShards = {}, {}
-    WorldCatalog.reset()
-    WorldAnchor.resetState()
-    resetDiag()
+local function clearWorldState()
+    StoreManager._dirtyQueue, state.mountedUuid, state.mountedMeta = {}, nil, nil
+    state.shardGen, state.shardSig, state.knownShards = {}, {}, {}
+    WorldCatalog.reset(); WorldAnchor.resetState()
 end
 
+function StoreManager.setClock(fn) StoreManager._clock = fn end
+function StoreManager.reset() StoreManager._stores = {}; clearWorldState(); resetDiag() end
+
 function StoreManager.registerStore(d)
-    if type(d) ~= "table" or type(d.storeId) ~= "string" or d.storeId == "" then
-        return false, "invalid_store_id"
-    end
+    if type(d) ~= "table" or type(d.storeId) ~= "string" or d.storeId == "" then return false, "invalid_store_id" end
     if not LocalStore.isValidNamespace(d.namespace) then return false, "invalid_namespace" end
     if not VALID_SCOPE[d.scope] then return false, "invalid_scope" end
     StoreManager._stores[d.storeId] = {
-        storeId = d.storeId,
-        namespace = d.namespace,
-        scope = d.scope,
-        format = d.format or "binary",
+        storeId = d.storeId, namespace = d.namespace, scope = d.scope, format = d.format or "binary",
         baseName = d.baseName or string.gsub(d.storeId, "%.", "_"),
         schemaVersion = math.max(1, math.floor(tonumber(d.schemaVersion) or 1)),
         bucketCount = d.bucketCount and math.max(1, math.floor(tonumber(d.bucketCount))) or nil,
-        hotCold = d.hotCold == true,
-        priority = math.floor(tonumber(d.priority) or 100),
-        clientLocal = d.clientLocal == true,
-        usesCatalog = d.usesCatalog ~= false,
-        onEncode = d.onEncode,
-        onDecode = d.onDecode,
-        onReset = d.onReset,
+        hotCold = d.hotCold == true, priority = math.floor(tonumber(d.priority) or 100),
+        clientLocal = d.clientLocal == true, usesCatalog = d.usesCatalog ~= false,
+        onEncode = d.onEncode, onDecode = d.onDecode, onReset = d.onReset,
     }
     return true
 end
@@ -112,43 +92,42 @@ function StoreManager.resolveShardBase(desc, tier, bucketIdx)
     return root .. "/" .. name
 end
 
-function StoreManager.bucketForEntity(storeId, entityId)
-    local desc = StoreManager._stores[storeId]
-    return (desc and desc.bucketCount) and P.bucketIndex(entityId, desc.bucketCount) or nil
+function StoreManager.bucketForEntity(id, entityId)
+    local d = StoreManager._stores[id]
+    return (d and d.bucketCount) and P.bucketIndex(entityId, d.bucketCount) or nil
 end
 
-function StoreManager.commitShard(storeId, tier, bucketIdx, encodeFn)
-    local desc = StoreManager._stores[storeId]
-    if not desc then return false, "unknown_store" end
-    local okAuth, aErr = canWrite(desc)
+function StoreManager.commitShard(id, tier, b, encodeFn, opts)
+    local d = StoreManager._stores[id]
+    if not d then return false, "unknown_store" end
+    local okAuth, aErr = canWrite(d)
     if not okAuth then return false, aErr end
-    local basePath, pErr = StoreManager.resolveShardBase(desc, tier, bucketIdx)
+    local basePath, pErr = StoreManager.resolveShardBase(d, tier, b)
     if not basePath then return false, pErr end
     local fn = encodeFn or function(w)
-        if type(desc.onEncode) ~= "function" then error("missing_onEncode") end
-        desc.onEncode(w, tier, bucketIdx)
+        if type(d.onEncode) ~= "function" then error("missing_onEncode") end
+        d.onEncode(w, tier, b)
     end
-    local ok, bytesOrErr, gen = ShardIO.write(state, basePath, desc.schemaVersion, desc.usesCatalog, fn)
-    if ok then
-        local st = storeStats(storeId)
-        st.commits = st.commits + 1
-        st.bytes = st.bytes + (tonumber(bytesOrErr) or 0)
+    local ok, bytesOrErr, gen, skipped = ShardIO.write(state, basePath, d.schemaVersion, d.usesCatalog, fn, opts)
+    if ok and not skipped then
+        local st = storeStats(id)
+        st.commits, st.bytes = st.commits + 1, st.bytes + (tonumber(bytesOrErr) or 0)
     end
-    return ok, bytesOrErr, gen
+    return ok, bytesOrErr, gen, skipped
 end
 
-function StoreManager.loadShard(storeId, tier, bucketIdx, decodeFn)
-    local desc = StoreManager._stores[storeId]
-    if not desc then return nil, "unknown_store" end
-    local basePath, pErr = StoreManager.resolveShardBase(desc, tier, bucketIdx)
+function StoreManager.loadShard(id, tier, b, decodeFn)
+    local d = StoreManager._stores[id]
+    if not d then return nil, "unknown_store" end
+    local basePath, pErr = StoreManager.resolveShardBase(d, tier, b)
     if not basePath then return nil, pErr end
     local fn = decodeFn or function(r)
-        if type(desc.onDecode) ~= "function" then error("missing_onDecode") end
-        return desc.onDecode(r, tier, bucketIdx)
+        if type(d.onDecode) ~= "function" then error("missing_onDecode") end
+        return d.onDecode(r, tier, b)
     end
-    local data, status = ShardIO.readShard(state, basePath, desc.schemaVersion, fn, storeId)
-    if data == nil and status ~= "missing" and type(desc.onReset) == "function" then
-        pcall(desc.onReset, status, tier, bucketIdx)
+    local data, status = ShardIO.readShard(state, basePath, d.schemaVersion, fn, id)
+    if data == nil and status ~= "missing" and type(d.onReset) == "function" then
+        pcall(d.onReset, status, tier, b)
     end
     return data, status
 end
@@ -174,14 +153,17 @@ end
 
 function StoreManager.mountWorld(uuid, meta)
     if not WorldAnchor.isValidUuid(uuid) then return false, "invalid_world_uuid" end
-    local switchingWorld = state.mountedUuid ~= nil and state.mountedUuid ~= uuid
+    local switching = state.mountedUuid ~= nil and state.mountedUuid ~= uuid
     state.mountedUuid, state.mountedMeta = uuid, meta or { saveName = WorldAnchor.getSaveName() }
-    state.shardGen, state.knownShards, StoreManager._dirtyQueue = {}, {}, {}
-    if switchingWorld then
-        WorldCatalog.reset()
-    end
+    state.shardGen, state.shardSig, state.knownShards, StoreManager._dirtyQueue = {}, {}, {}, {}
+    if switching then WorldCatalog.reset() end
     WorldIndex.loadWorldMeta(state, uuid)
     return true
+end
+
+function StoreManager.unmountWorld()
+    if state.mountedUuid then StoreManager.flushAll() end
+    clearWorldState()
 end
 
 function StoreManager.getMountedWorldUuid() return state.mountedUuid end

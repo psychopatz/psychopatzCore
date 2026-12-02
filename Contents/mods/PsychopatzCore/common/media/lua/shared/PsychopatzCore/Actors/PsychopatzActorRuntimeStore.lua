@@ -240,6 +240,7 @@ function Store.Save()
         hotBuckets[b][#hotBuckets[b] + 1] = hot
     end
 
+    local skipOpts = { skipIfUnchanged = true }
     for b = 0, Store.BUCKET_COUNT - 1 do
         if coldBuckets[b] then
             local cList, hList = coldBuckets[b], hotBuckets[b]
@@ -247,7 +248,7 @@ function Store.Save()
                 local sec = w:beginSection(1, 0)
                 sec:writeU16(#cList)
                 for i = 1, #cList do sec:writeValue(cList[i]) end
-            end)
+            end, skipOpts)
             if not okC then return false, errC end
             local okH, errH = StoreManager.commitShard(Store.STORE_ID, "hot", b, function(w)
                 local sec = w:beginSection(1, 0)
@@ -256,7 +257,7 @@ function Store.Save()
                     sec:writeString(hList[i].actorId)
                     sec:writeValue(hList[i])
                 end
-            end)
+            end, skipOpts)
             if not okH then return false, errH end
         end
     end
@@ -275,7 +276,7 @@ function Store.Save()
         sec:writeU16(activeMask)
         sec:writeValue(gcMeta)
         sec:writeValue(#tombstones > 0 and tombstones or nil)
-    end)
+    end, skipOpts)
     if not okM then
         Store.LastResult = { action = "save", accepted = false, reason = errM }
         return false, errM

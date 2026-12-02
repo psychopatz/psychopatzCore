@@ -60,7 +60,7 @@ local function createSectionBuffer(internState)
         local chunks = P.splitUtf8Chunks(tostring(str), P.CHUNK_STRING_LIMIT)
         local count = #chunks
         if count <= 254 then w:writeU8(count) else w:writeU8(255); w:writeU16(count) end
-        for i = 1, count do push(OP_UTF, chunks[i], 2 + #chunks[i]) end
+        for i = 1, count do push(OP_UTF, chunks[i], 2 + P.modifiedUtf8ByteLen(chunks[i])) end
     end
     function w:writeInterned(str)
         if str == nil then w:writeU16(0); return end
@@ -68,6 +68,7 @@ local function createSectionBuffer(internState)
         local idx = internState.map[text]
         if not idx then
             idx = #internState.list + 1
+            if idx > 65535 then error("intern_table_overflow:" .. tostring(idx)) end
             internState.list[idx] = text
             internState.map[text] = idx
         end
@@ -125,7 +126,7 @@ function BinaryWriter.new(codec, options)
         }
         return buf
     end
-    function sw:writeToStream(stream)
+    function sw:finalize()
         local allSections = {}
         local flags = sw.usesCatalog and codec.FLAG_WORLD_CATALOG or 0
         if #internState.list > 0 then
@@ -148,15 +149,24 @@ function BinaryWriter.new(codec, options)
                 P.packU16(sec.id) .. P.packU16(sec.flags) .. P.packU32(sec.offset) .. P.packU32(sec.length))
         end
         for i = 1, #allSections do crc = allSections[i].buf:_crcInto(crc) end
-        local finalCrc = P.crc32Final(crc)
+        return {
+            allSections = allSections,
+            flags = flags,
+            payloadBytes = payloadBytes,
+            finalCrc = P.crc32Final(crc),
+        }
+    end
+    function sw:writePrepared(stream, prep)
+        local allSections = prep.allSections
+        local finalCrc = prep.finalCrc
         local signedCrc = finalCrc >= 2147483648 and (finalCrc - 4294967296) or finalCrc
         stream:writeInt(codec.MAGIC)
         stream:writeShort(codec.FORMAT_VERSION)
         stream:writeShort(sw.schemaVersion)
-        stream:writeShort(flags)
+        stream:writeShort(prep.flags)
         stream:writeShort(#allSections)
         stream:writeLong(sw.generation)
-        stream:writeInt(payloadBytes)
+        stream:writeInt(prep.payloadBytes)
         stream:writeInt(signedCrc)
         for i = 1, #allSections do
             local sec = allSections[i]
@@ -165,7 +175,10 @@ function BinaryWriter.new(codec, options)
         end
         for i = 1, #allSections do allSections[i].buf:_flushTo(stream) end
         stream:flush()
-        return codec.HEADER_BYTES + payloadBytes, finalCrc
+        return codec.HEADER_BYTES + prep.payloadBytes, finalCrc
+    end
+    function sw:writeToStream(stream)
+        return sw:writePrepared(stream, sw:finalize())
     end
     return sw
 end

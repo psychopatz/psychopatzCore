@@ -1,7 +1,7 @@
 local CORE_ROOT = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
 local HOOMANS_ROOT =
     "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/"
-    .. "Contents/mods/ProjectHoomans/42.20/media/lua/shared/"
+    .. "Contents/mods/ProjectHoomans/42.23/media/lua/shared/"
 
 package.path = table.concat({
     CORE_ROOT .. "?.lua",

@@ -13,6 +13,7 @@ local WorldAnchor = {
     SCHEMA_VERSION = 1,
     COMMAND_MODULE = "PsychopatzCore",
     COMMAND_SYNC = "WorldAnchorSync",
+    COMMAND_REQUEST = "WorldAnchorRequest",
     _activeUuid = nil,
     _clientUuid = nil,
     _serial = 0,

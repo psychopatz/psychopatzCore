@@ -1,6 +1,5 @@
 -- Shared world-level append-only integer dictionary across Core, DynamicTrading,
--- and ProjectHoomans. Replaces per-mod string maps (PsychopatzItemTypeRegistry
--- ModData, PNC_RecipeKnowledge_V1, archetypes, traits/skills, tags, interned keys).
+-- and ProjectHoomans (items, recipes, archetypes, traits/skills, tags, keys).
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Storage = PsychopatzCore.Storage or {}
@@ -181,7 +180,8 @@ function WorldCatalog.encodeToSection(writer)
     end
 end
 
-function WorldCatalog.decodeFromSection(reader)
+-- Pure section decoder (safe for A/B speculative probing; never mutates live state).
+function WorldCatalog.decodeSectionData(reader)
     local totalRev = reader:readU32()
     local domainCount = reader:readU8()
     local nextDomains = {}
@@ -207,10 +207,21 @@ function WorldCatalog.decodeFromSection(reader)
         end
         nextDomains[domainId] = state
     end
-    WorldCatalog._domains = nextDomains
-    WorldCatalog._revision = totalRev
+    return { domains = nextDomains, revision = totalRev }
+end
+
+function WorldCatalog.applyDecoded(snapshot)
+    if type(snapshot) ~= "table" or type(snapshot.domains) ~= "table" then
+        return false
+    end
+    WorldCatalog._domains = snapshot.domains
+    WorldCatalog._revision = tonumber(snapshot.revision) or 0
     WorldCatalog._dirty = false
     return true
+end
+
+function WorldCatalog.decodeFromSection(reader)
+    return WorldCatalog.applyDecoded(WorldCatalog.decodeSectionData(reader))
 end
 
 function WorldCatalog.exportDomainSnapshot(domain)

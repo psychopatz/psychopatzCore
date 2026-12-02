@@ -1,6 +1,7 @@
 -- Public facade for PsychopatzCore's unified ModStorage persistence engine.
 -- Wires verified PZ 42.23 lifecycle events (OnInitGlobalModData, OnSave,
--- OnServerStartSaving, OnMainMenuEnter, OnServerCommand).
+-- OnPostSave, OnServerStartSaving, OnServerFinishSaving, OnMainMenuEnter,
+-- OnCreatePlayer, OnServerCommand).
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Storage = PsychopatzCore.Storage or {}
@@ -32,9 +33,28 @@ local function onInitGlobalModData()
     end
 end
 
-local function onFlushLifecycle()
+local function onSavePump()
+    if Storage.StoreManager.getMountedWorldUuid() then
+        Storage.StoreManager.pump(0)
+    end
+end
+
+local function onPostSaveFlush()
     if Storage.StoreManager.getMountedWorldUuid() then
         Storage.StoreManager.flushAll()
+    end
+end
+
+local function onMainMenuEnter()
+    Storage.StoreManager.unmountWorld()
+end
+
+local function onCreatePlayer()
+    if RuntimeRole.IsPureClient()
+        and not Storage.WorldAnchor.getActiveUuid()
+        and type(sendClientCommand) == "function"
+    then
+        sendClientCommand(Storage.WorldAnchor.COMMAND_MODULE, Storage.WorldAnchor.COMMAND_REQUEST, {})
     end
 end
 
@@ -58,13 +78,22 @@ function Storage.installLifecycleHooks()
             Events.OnInitGlobalModData.Add(onInitGlobalModData)
         end
         if Events.OnSave and Events.OnSave.Add then
-            Events.OnSave.Add(onFlushLifecycle)
+            Events.OnSave.Add(onSavePump)
+        end
+        if Events.OnPostSave and Events.OnPostSave.Add then
+            Events.OnPostSave.Add(onPostSaveFlush)
         end
         if Events.OnServerStartSaving and Events.OnServerStartSaving.Add then
-            Events.OnServerStartSaving.Add(onFlushLifecycle)
+            Events.OnServerStartSaving.Add(onSavePump)
+        end
+        if Events.OnServerFinishSaving and Events.OnServerFinishSaving.Add then
+            Events.OnServerFinishSaving.Add(onPostSaveFlush)
         end
         if Events.OnMainMenuEnter and Events.OnMainMenuEnter.Add then
-            Events.OnMainMenuEnter.Add(onFlushLifecycle)
+            Events.OnMainMenuEnter.Add(onMainMenuEnter)
+        end
+        if Events.OnCreatePlayer and Events.OnCreatePlayer.Add then
+            Events.OnCreatePlayer.Add(onCreatePlayer)
         end
         if Events.OnServerCommand and Events.OnServerCommand.Add then
             Events.OnServerCommand.Add(onServerCommand)

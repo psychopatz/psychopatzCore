@@ -349,8 +349,8 @@ class ConvoEngineBackendPortabilityAndTraceEquivalenceTests(unittest.TestCase):
         core_root = Path(__file__).resolve().parents[3]
         hoomans_root = core_root.parent / "ProjectHoomans"
         for rel in (
-            "Contents/mods/ProjectHoomans/42.20/media/lua/client/PNC/ConvoEngine/Dialogue/Input_Actions_Dispatch.lua",
-            "Contents/mods/ProjectHoomans/42.20/media/lua/client/PNC/ConvoEngine/Dialogue/Input_Presentation_Responses_Actions.lua",
+            "Contents/mods/ProjectHoomans/42.23/media/lua/client/PNC/ConvoEngine/Dialogue/Input_Actions_Dispatch.lua",
+            "Contents/mods/ProjectHoomans/42.23/media/lua/client/PNC/ConvoEngine/Dialogue/Input_Presentation_Responses_Actions.lua",
         ):
             src = (hoomans_root / rel).read_text(encoding="utf-8")
             self.assertNotIn("recruitment.reject.", src, rel)

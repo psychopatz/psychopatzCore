@@ -39,24 +39,32 @@ end
 
 function WorldIndex.loadWorldMeta(state, worldUuid)
     if RuntimeRole.IsPureClient() then return true end
-    ShardIO.readShard(state, "worlds/" .. worldUuid .. "/catalog", WorldCatalog.SCHEMA_VERSION, function(reader)
-        return WorldCatalog.decodeFromSection(reader)
+    local catSnap = ShardIO.readShard(state, "worlds/" .. worldUuid .. "/catalog", WorldCatalog.SCHEMA_VERSION, function(reader)
+        return WorldCatalog.decodeSectionData(reader)
     end, "core.catalog")
-    ShardIO.readShard(state, "worlds/" .. worldUuid .. "/manifest", WorldIndex.MANIFEST_SCHEMA, function(reader)
+    if catSnap then
+        WorldCatalog.applyDecoded(catSnap)
+    end
+    local manifest = ShardIO.readShard(state, "worlds/" .. worldUuid .. "/manifest", WorldIndex.MANIFEST_SCHEMA, function(reader)
         local _ = reader:readString()
         local _ = reader:readString()
         local _ = reader:readI64()
         local count = reader:readU16()
-        for _ = 1, count do
+        local entries = {}
+        for i = 1, count do
             local p = reader:readString()
             local g = reader:readI64()
-            if p then
-                state.knownShards[p] = true
-                state.shardGen[p] = g
-            end
+            if p then entries[#entries + 1] = { p = p, g = g } end
         end
-        return true
+        return entries
     end, "core.manifest")
+    if type(manifest) == "table" then
+        for i = 1, #manifest do
+            local entry = manifest[i]
+            state.knownShards[entry.p] = true
+            state.shardGen[entry.p] = entry.g
+        end
+    end
     return true
 end
 

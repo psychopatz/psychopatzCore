@@ -35,6 +35,7 @@ function BinaryValues.write(w, val, depth)
             end
         end
         if isArr and count == maxIdx then
+            if count > 65535 then error("binary_values_array_overflow:" .. tostring(count)) end
             w:writeU8(VAL_ARRAY)
             w:writeU16(count)
             for i = 1, count do BinaryValues.write(w, val[i], depth) end
@@ -46,6 +47,7 @@ function BinaryValues.write(w, val, depth)
                     keys[#keys + 1] = k
                 end
             end
+            if #keys > 65535 then error("binary_values_map_overflow:" .. tostring(#keys)) end
             table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
             w:writeU16(#keys)
             for i = 1, #keys do

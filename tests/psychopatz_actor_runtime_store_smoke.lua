@@ -103,4 +103,22 @@ assert(restored.world.journey
 assert(Actors.World.ProjectPosition(restored.world, 6).x == 200,
     "restored journey projection is incorrect")
 
+-- Bug 3c regression: saving after mutating 1 actor's hot field skips all unchanged cold/hot buckets
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+for i = 1, 20 do
+    assert(fresh:Create({
+        actorId = "actor:dirty-skip:" .. tostring(i),
+        identitySeed = "seed-" .. tostring(i),
+        world = { position = { x = i * 10, y = 20, z = 0 } },
+    }))
+end
+assert(Store.Save())
+local beforeCommits = StoreManager.getDiagnostics().perStore[Store.STORE_ID].commits
+local target = assert(fresh:Get("actor:dirty-skip:7"))
+assert(fresh:Commit(target.actorId, { world = { position = { x = 999, y = 20, z = 0 } } }, target.revision))
+assert(Store.Save())
+local afterCommits = StoreManager.getDiagnostics().perStore[Store.STORE_ID].commits
+assert(afterCommits - beforeCommits == 1,
+    "expected exactly 1 hot bucket commit on single hot mutation, got " .. tostring(afterCommits - beforeCommits))
+
 print("psychopatz_actor_runtime_store_smoke: PASS")

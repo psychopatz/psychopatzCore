@@ -13,7 +13,7 @@ HOOMANS_ROOT = CORE_ROOT.parent / "ProjectHoomans"
 class ConvoEngineDomainAdaptersTests(unittest.TestCase):
     def _run_lua(self, script: str) -> str:
         core_lua = CORE_ROOT / "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua"
-        hoomans_lua = HOOMANS_ROOT / "Contents/mods/ProjectHoomans/42.20/media/lua/shared/?.lua"
+        hoomans_lua = HOOMANS_ROOT / "Contents/mods/ProjectHoomans/42.23/media/lua/shared/?.lua"
         pkg_path = f"{core_lua};{hoomans_lua};;"
         proc = subprocess.run(
             ["lua", "-e", f'package.path = "{pkg_path}" .. package.path\n{script}'],

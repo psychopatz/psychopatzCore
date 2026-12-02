@@ -286,4 +286,98 @@ do
     T.equal(StoreManager.loadShard("core.convo_ui"), "client-chat")
 end
 
+-- 5. Bug 1 regression: A/B even-generation WorldCatalog & manifest must never roll back to stale slot B
+do
+    roleServer, roleClient = false, false
+    StoreManager.reset()
+    local uuid = WorldAnchor.resolveOrCreate({ anchorTable = {} })
+    StoreManager.mountWorld(uuid, { saveName = "ABPureDecode" })
+
+    -- Gen 1 -> catalog.b.bin + manifest.b.bin
+    local id1 = WorldCatalog.getId(WorldCatalog.DOMAINS.ITEMS, "Base.Gen1Item", true)
+    T.truthy(id1)
+    StoreManager.flushAll()
+
+    -- Gen 2 -> catalog.a.bin + manifest.a.bin (higher generation in slot A)
+    local id2 = WorldCatalog.getId(WorldCatalog.DOMAINS.ITEMS, "Base.Gen2Item", true)
+    T.truthy(id2)
+    StoreManager.registerStore({
+        storeId = "core.ab_gen2", namespace = "core", scope = "world",
+        baseName = "ab_gen2", schemaVersion = 1,
+        onEncode = function(w) w:beginSection(1, 0):writeU16(42) end,
+        onDecode = function(r) return r:readU16() end,
+    })
+    StoreManager.commitShard("core.ab_gen2")
+    StoreManager.commitShard("core.ab_gen2")
+    StoreManager.flushAll()
+
+    -- Unmount & remount: slot A (gen 2) is probed first, slot B (gen 1) second.
+    -- Pure decoding must keep gen 2 live state intact.
+    StoreManager.unmountWorld()
+    T.equal(StoreManager.getMountedWorldUuid(), nil, "unmountWorld clears mountedUuid")
+    T.equal(WorldCatalog.getId(WorldCatalog.DOMAINS.ITEMS, "Base.Gen2Item", false), nil, "unmountWorld resets WorldCatalog")
+
+    StoreManager.mountWorld(uuid, { saveName = "ABPureDecode" })
+    T.equal(WorldCatalog.getId(WorldCatalog.DOMAINS.ITEMS, "Base.Gen2Item", false), id2,
+        "remount keeps gen 2 WorldCatalog entry instead of rolling back to slot B gen 1")
+    T.equal(WorldCatalog.getValue(WorldCatalog.DOMAINS.ITEMS, id2), "Base.Gen2Item")
+
+    -- Corrupt slot B payload so CRC fails after decode: gen 2 must remain unpolluted
+    mem:flipByte("worlds/" .. uuid .. "/catalog.b.bin", 36)
+    StoreManager.mountWorld(uuid, { saveName = "ABPureDecode" })
+    T.equal(WorldCatalog.getId(WorldCatalog.DOMAINS.ITEMS, "Base.Gen2Item", false), id2,
+        "corrupt slot B does not pollute live WorldCatalog")
+end
+
+-- 6. Bug 3 regression: OnPostSave manifest ordering, OnMainMenuEnter unmount, MP client WorldAnchorRequest
+do
+    roleServer, roleClient = false, false
+    StoreManager.reset()
+    local uuid = WorldAnchor.resolveOrCreate({ anchorTable = {} })
+    StoreManager.mountWorld(uuid, { saveName = "LifecycleOrder" })
+
+    StoreManager.registerStore({
+        storeId = "core.late_save", namespace = "core", scope = "world",
+        baseName = "late_save", schemaVersion = 1,
+        onEncode = function(w) w:beginSection(1, 0):writeString("saved-in-OnSave") end,
+        onDecode = function(r) return r:readString() end,
+    })
+
+    -- Simulate a feature mod committing during OnSave, followed by OnPostSave
+    fireEvent("OnSave")
+    StoreManager.commitShard("core.late_save")
+    fireEvent("OnPostSave")
+    local entry = StoreManager.listWorlds().worlds[uuid]
+    T.truthy(entry, "world entry written on OnPostSave")
+    local hasLate = false
+    for i = 1, #(entry.shards or {}) do
+        if string.find(entry.shards[i], "late_save", 1, true) then hasLate = true end
+    end
+    T.truthy(hasLate, "OnPostSave captures shards committed during OnSave with zero lag")
+
+    -- OnMainMenuEnter flushes & unmounts cleanly so SP state never leaks into MP
+    fireEvent("OnMainMenuEnter")
+    T.equal(StoreManager.getMountedWorldUuid(), nil, "OnMainMenuEnter unmounts world")
+    T.equal(WorldAnchor.getActiveUuid(), nil, "OnMainMenuEnter clears WorldAnchor")
+
+    -- Pure MP client requests WorldAnchor on OnCreatePlayer until synced
+    roleServer, roleClient = false, true
+    local sentClientCmds = {}
+    sendClientCommand = function(mod, cmd, args)
+        sentClientCmds[#sentClientCmds + 1] = { mod = mod, cmd = cmd, args = args }
+    end
+    fireEvent("OnCreatePlayer", 0, {})
+    T.equal(#sentClientCmds, 1, "pure client requests WorldAnchor on OnCreatePlayer")
+    T.equal(sentClientCmds[1].mod, WorldAnchor.COMMAND_MODULE)
+    T.equal(sentClientCmds[1].cmd, WorldAnchor.COMMAND_REQUEST)
+
+    -- After sync arrives, subsequent OnCreatePlayer does not spam requests
+    fireEvent("OnServerCommand", WorldAnchor.COMMAND_MODULE, WorldAnchor.COMMAND_SYNC, {
+        schemaVersion = 1, worldUuid = uuid,
+    })
+    fireEvent("OnCreatePlayer", 0, {})
+    T.equal(#sentClientCmds, 1, "synced client does not re-request WorldAnchor")
+    sendClientCommand = nil
+end
+
 T.ok("psychopatz_storage_authority_and_recovery_smoke: ok")

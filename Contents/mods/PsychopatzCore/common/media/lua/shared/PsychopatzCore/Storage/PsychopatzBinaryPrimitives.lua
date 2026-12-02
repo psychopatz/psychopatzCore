@@ -1,10 +1,12 @@
 -- Pure Lua 5.1 big-endian integer/IEEE-754 float packers and UTF-8 chunking.
 
 local Hash = require "PsychopatzCore/Storage/PsychopatzBinaryHash"
+local Utf8 = require "PsychopatzCore/Storage/PsychopatzBinaryUtf8"
 
 local Primitives = {
-    CHUNK_STRING_LIMIT = 16384,
-    MAX_JAVA_UTF_BYTES = 65535,
+    CHUNK_STRING_LIMIT = Utf8.CHUNK_STRING_LIMIT,
+    MAX_JAVA_UTF_BYTES = Utf8.MAX_JAVA_UTF_BYTES,
+    IS_UTF16_STRINGS = Utf8.IS_UTF16_STRINGS,
     bxor32 = Hash.bxor32,
     band32 = Hash.band32,
     crc32Init = Hash.crc32Init,
@@ -14,13 +16,17 @@ local Primitives = {
     crc32 = Hash.crc32,
     fnv1a32 = Hash.fnv1a32,
     bucketIndex = Hash.bucketIndex,
+    encodeModifiedUtf8FromCodeUnits = Utf8.encodeModifiedUtf8FromCodeUnits,
+    modifiedUtf8ByteLen = Utf8.modifiedUtf8ByteLen,
+    toModifiedUtf8Bytes = Utf8.toModifiedUtf8Bytes,
+    splitUtf8Chunks = Utf8.splitUtf8Chunks,
+    canonicalStringFrame = Utf8.canonicalStringFrame,
 }
 
 local floor = math.floor
 local log = math.log
 local byte = string.byte
 local char = string.char
-local sub = string.sub
 local huge = math.huge
 local LN2 = log(2)
 
@@ -196,31 +202,6 @@ end
 
 function Primitives.snapF32(x)
     return Primitives.unpackF32(Primitives.packF32(x), 1)
-end
-
-function Primitives.splitUtf8Chunks(str, maxBytes)
-    maxBytes = maxBytes or Primitives.CHUNK_STRING_LIMIT
-    if #str <= maxBytes then return { str } end
-    local chunks, len, pos = {}, #str, 1
-    while pos <= len do
-        local endPos = pos + maxBytes - 1
-        if endPos >= len then
-            chunks[#chunks + 1] = sub(str, pos, len)
-            break
-        end
-        while endPos >= pos do
-            local nb = byte(str, endPos + 1)
-            if nb and nb >= 128 and nb <= 191 then endPos = endPos - 1 else break end
-        end
-        if endPos < pos then endPos = pos + maxBytes - 1 end
-        chunks[#chunks + 1] = sub(str, pos, endPos)
-        pos = endPos + 1
-    end
-    return chunks
-end
-
-function Primitives.canonicalStringFrame(chunk)
-    return Primitives.packU16(#chunk) .. chunk
 end
 
 return Primitives

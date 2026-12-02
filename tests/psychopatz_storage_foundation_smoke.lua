@@ -252,4 +252,35 @@ do
     end
 end
 
+-- 5. Bug 2 regression: exact Java Modified UTF-8 encoding + U16 overflow guards
+do
+    local P = require "PsychopatzCore/Storage/PsychopatzBinaryPrimitives"
+    -- ASCII 'A', NUL (0x0000 -> C0 80), 'é' (0x00E9 -> C3 A9), em-dash (0x2014 -> E2 80 94), '中' (0x4E2D -> E4 B8 AD)
+    local enc = P.encodeModifiedUtf8FromCodeUnits({ 65, 0, 0x00E9, 0x2014, 0x4E2D })
+    local expected = string.char(65, 192, 128, 195, 169, 226, 128, 148, 228, 184, 173)
+    T.equal(enc, expected, "encodeModifiedUtf8FromCodeUnits matches Java DataOutputStream.writeUTF")
+
+    -- Non-ASCII string round-trip & CRC32 integrity
+    local utfText = "José — 中 — Kumusta"
+    local wU = BinaryCodec.newShardWriter({ schemaVersion = 1, generation = 1 })
+    wU:beginSection(1, 0):writeString(utfText)
+    local outU = Backend.openDataOutput("local/core/utf8_smoke.bin")
+    wU:writeToStream(outU)
+    outU:close()
+    local inU = Backend.openDataInput("local/core/utf8_smoke.bin")
+    local rU = BinaryCodec.newShardReader(inU)
+    T.equal(rU:readString(), utfText, "non-ASCII string round-trip")
+    T.truthy(rU:verifyIntegrity(), "non-ASCII shard integrity")
+    inU:close()
+
+    -- U16 overflow guards throw loudly instead of silently wrapping mod 65536
+    local bigArr = {}
+    for i = 1, 65536 do bigArr[i] = 1 end
+    local wArr = BinaryCodec.newShardWriter({ schemaVersion = 1, generation = 1 })
+    local secArr = wArr:beginSection(1, 0)
+    local okArr, errArr = pcall(secArr.writeValue, secArr, bigArr)
+    T.falsy(okArr, "array > 65535 must error instead of wrapping U16")
+    T.contains(tostring(errArr), "binary_values_array_overflow")
+end
+
 T.ok("psychopatz_storage_foundation_smoke: ok")

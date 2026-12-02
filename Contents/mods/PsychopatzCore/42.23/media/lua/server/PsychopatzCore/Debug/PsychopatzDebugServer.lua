@@ -87,7 +87,8 @@ local function onPsychopatzCommand(module, command, player, args)
         return
     end
 
-    if command == "WorldAnchorRequest" then
+    if command == Storage.WorldAnchor.COMMAND_REQUEST then
+        Storage.StoreManager.ensureWorldMounted()
         Storage.WorldAnchor.sendToPlayer(player)
         return
     end

@@ -12,7 +12,7 @@ function ShardIO.slotPaths(basePath)
     return basePath .. ".a.bin", basePath .. ".b.bin"
 end
 
-function ShardIO.write(state, basePath, schemaVersion, usesCatalog, encodeFn)
+function ShardIO.write(state, basePath, schemaVersion, usesCatalog, encodeFn, options)
     local nextGen = (state.shardGen[basePath] or 0) + 1
     local slotA, slotB = ShardIO.slotPaths(basePath)
     local targetPath = (nextGen % 2 == 0) and slotA or slotB
@@ -26,22 +26,35 @@ function ShardIO.write(state, basePath, schemaVersion, usesCatalog, encodeFn)
         state.diag.errors = state.diag.errors + 1
         return false, "encode_error:" .. tostring(encErr)
     end
+    local okPrep, prep = pcall(writer.finalize, writer)
+    if not okPrep then
+        state.diag.errors = state.diag.errors + 1
+        return false, "finalize_error:" .. tostring(prep)
+    end
+    local sig = string.format("%.0f:%.0f", prep.payloadBytes, prep.finalCrc)
+    if options and options.skipIfUnchanged == true
+        and state.shardGen[basePath] ~= nil
+        and state.shardSig and state.shardSig[basePath] == sig
+    then
+        return true, 0, state.shardGen[basePath], true
+    end
     local stream, sErr = Backend.openDataOutput(targetPath)
     if not stream then
         state.diag.errors = state.diag.errors + 1
         return false, sErr
     end
-    local okWrite, bytesWritten = pcall(writer.writeToStream, writer, stream)
+    local okWrite, bytesWritten = pcall(writer.writePrepared, writer, stream, prep)
     pcall(stream.close, stream)
     if not okWrite then
         state.diag.errors = state.diag.errors + 1
         return false, "stream_write_error:" .. tostring(bytesWritten)
     end
     state.shardGen[basePath] = nextGen
+    if state.shardSig then state.shardSig[basePath] = sig end
     state.knownShards[basePath] = true
     state.diag.commits = state.diag.commits + 1
     state.diag.bytesWritten = state.diag.bytesWritten + (tonumber(bytesWritten) or 0)
-    return true, bytesWritten, nextGen
+    return true, bytesWritten, nextGen, false
 end
 
 function ShardIO.probeSlot(path, expectedSchema, decodeFn)
@@ -68,7 +81,11 @@ function ShardIO.probeSlot(path, expectedSchema, decodeFn)
     if not okInt then
         return nil, intErr, reader.header.generation
     end
-    return { generation = reader.header.generation, data = resultOrErr }
+    return {
+        generation = reader.header.generation,
+        data = resultOrErr,
+        sig = string.format("%.0f:%.0f", reader.header.payloadBytes, reader.header.expectedCrc),
+    }
 end
 
 function ShardIO.readShard(state, basePath, expectedSchema, decodeFn, storeId)
@@ -89,6 +106,7 @@ function ShardIO.readShard(state, basePath, expectedSchema, decodeFn, storeId)
 
     if best then
         state.shardGen[basePath] = best.generation
+        if state.shardSig then state.shardSig[basePath] = best.sig end
         state.knownShards[basePath] = true
         if recovered then
             state.diag.recoveries = state.diag.recoveries + 1
