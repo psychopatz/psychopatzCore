@@ -17,12 +17,44 @@ local Primitives = {
 }
 
 local floor = math.floor
-local frexp = math.frexp
-local ldexp = math.ldexp
+local log = math.log
 local byte = string.byte
 local char = string.char
 local sub = string.sub
 local huge = math.huge
+local LN2 = log(2)
+
+-- Kahlua2's MathLib.frexp uses 32-bit `1 << (int)exp`, overflowing for
+-- exp >= 31 (e.g. getTimeInMillis timestamps) and negative exponents (x < 1).
+-- Pure IEEE-754 double frexp/ldexp using exact powers of two avoids it.
+local function safeLdexp(m, e)
+    if m == 0 or m ~= m or m == huge or m == -huge then return m end
+    if e > 1023 then
+        m = m * (2 ^ 1023)
+        e = e - 1023
+        if e > 1023 then return m > 0 and huge or -huge end
+    elseif e < -1022 then
+        m = m * (2 ^ -1022)
+        e = e + 1022
+        if e < -1022 then return 0 end
+    end
+    return m * (2 ^ e)
+end
+
+local function safeFrexp(x)
+    local exp = floor(log(x) / LN2) + 1
+    local mant
+    if exp < -1022 then
+        mant = (x * (2 ^ 54)) * (2 ^ (-exp - 54))
+    elseif exp > 1023 then
+        mant = (x * 0.5) * (2 ^ (1 - exp))
+    else
+        mant = x * (2 ^ -exp)
+    end
+    while mant >= 1 do mant = mant * 0.5; exp = exp + 1 end
+    while mant < 0.5 do mant = mant * 2; exp = exp - 1 end
+    return mant, exp
+end
 
 function Primitives.packU16(v)
     v = floor(v) % 65536
@@ -82,11 +114,11 @@ function Primitives.packF32(x)
     local sign = 0
     if x < 0 then sign = 128; x = -x end
     if x == huge then return char(sign + 127, 128, 0, 0) end
-    local mant, exp = frexp(x)
+    local mant, exp = safeFrexp(x)
     exp = exp + 126
     local sig
     if exp <= 0 then
-        sig = floor(ldexp(mant, 24 + exp) + 0.5)
+        sig = floor(safeLdexp(mant, 23 + exp) + 0.5)
         exp = 0
     else
         sig = floor((mant * 2 - 1) * 8388608 + 0.5)
@@ -108,11 +140,11 @@ function Primitives.unpackF32(s, pos)
     local exp = (b1 % 128) * 2 + floor(b2 / 128)
     local sig = ((b2 % 128) * 256 + b3) * 256 + b4
     if exp == 0 then
-        return sig == 0 and 0 or (sign * ldexp(sig / 8388608, -126))
+        return sig == 0 and 0 or (sign * safeLdexp(sig / 8388608, -126))
     elseif exp == 255 then
         return sig == 0 and (sign * huge) or 0
     end
-    return sign * ldexp(1 + sig / 8388608, exp - 127)
+    return sign * safeLdexp(1 + sig / 8388608, exp - 127)
 end
 
 function Primitives.packF64(x)
@@ -121,11 +153,11 @@ function Primitives.packF64(x)
     local sign = 0
     if x < 0 then sign = 128; x = -x end
     if x == huge then return char(sign + 127, 240, 0, 0, 0, 0, 0, 0) end
-    local mant, exp = frexp(x)
+    local mant, exp = safeFrexp(x)
     exp = exp + 1022
     local sig
     if exp <= 0 then
-        sig = floor(ldexp(mant, 53 + exp) + 0.5)
+        sig = floor(safeLdexp(mant, 52 + exp) + 0.5)
         exp = 0
     else
         sig = floor((mant * 2 - 1) * 4503599627370496 + 0.5)
@@ -155,11 +187,11 @@ function Primitives.unpackF64(s, pos)
     local lo32 = ((b5 * 256 + b6) * 256 + b7) * 256 + b8
     local sig = hi20 * 4294967296 + lo32
     if exp == 0 then
-        return sig == 0 and 0 or (sign * ldexp(sig / 4503599627370496, -1022))
+        return sig == 0 and 0 or (sign * safeLdexp(sig / 4503599627370496, -1022))
     elseif exp == 2047 then
         return sig == 0 and (sign * huge) or 0
     end
-    return sign * ldexp(1 + sig / 4503599627370496, exp - 1023)
+    return sign * safeLdexp(1 + sig / 4503599627370496, exp - 1023)
 end
 
 function Primitives.snapF32(x)

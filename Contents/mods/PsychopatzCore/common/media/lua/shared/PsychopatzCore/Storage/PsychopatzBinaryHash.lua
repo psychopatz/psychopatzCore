@@ -111,6 +111,15 @@ function Hash.crc32UpdateBytes(crc, str)
     local c2 = crc % 256; local c3 = (crc - c2) / 256
     for i = 1, #str do
         local b = byte(str, i)
+        if b > 255 then
+            local lo = b % 256
+            local idx = XOR4[HI16[c0] + HI_NIB[lo]] * 16 + XOR4[LO16[c0] + LO_NIB[lo]]
+            c0 = XOR4[HI16[c1] + T0_H[idx]] * 16 + XOR4[LO16[c1] + T0_L[idx]]
+            c1 = XOR4[HI16[c2] + T1_H[idx]] * 16 + XOR4[LO16[c2] + T1_L[idx]]
+            c2 = XOR4[HI16[c3] + T2_H[idx]] * 16 + XOR4[LO16[c3] + T2_L[idx]]
+            c3 = T3[idx]
+            b = floor(b / 256) % 256
+        end
         local idx = XOR4[HI16[c0] + HI_NIB[b]] * 16 + XOR4[LO16[c0] + LO_NIB[b]]
         c0 = XOR4[HI16[c1] + T0_H[idx]] * 16 + XOR4[LO16[c1] + T0_L[idx]]
         c1 = XOR4[HI16[c2] + T1_H[idx]] * 16 + XOR4[LO16[c2] + T1_L[idx]]
@@ -134,7 +143,7 @@ function Hash.fnv1a32(str)
     local h = 2166136261
     for i = 1, #text do
         local lo8 = h % 256
-        h = (h - lo8) + bxor8(lo8, byte(text, i))
+        h = (h - lo8) + bxor8(lo8, byte(text, i) % 256)
         local lo = h % 65536
         local hi = (h - lo) / 65536
         local pLo = lo * 16777619

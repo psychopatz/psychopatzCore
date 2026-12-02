@@ -223,4 +223,33 @@ do
     T.contains(badErr, "schema_version_mismatch")
 end
 
+-- 4. Kahlua2-safe IEEE-754 float/double packing (timestamps >= 2^31, < 1, subnormals)
+-- and UTF-16 code unit (>255) safety in CRC32 / FNV-1a.
+do
+    local P = require "PsychopatzCore/Storage/PsychopatzBinaryPrimitives"
+    local doubles = {
+        0, 1, -1, 0.5, -0.125, 42.23, 2147483648, 1764672239000,
+        -1764672239000, 1e-308, 1e-315, 5e-324, 1e308, math.huge, -math.huge,
+    }
+    for _, x in ipairs(doubles) do
+        local packed = P.packF64(x)
+        T.equal(#packed, 8, "packF64 8 bytes for " .. tostring(x))
+        for i = 1, 8 do
+            local b = string.byte(packed, i)
+            T.truthy(b >= 0 and b <= 255, "packF64 byte range for " .. tostring(x))
+        end
+        T.equal(P.unpackF64(packed, 1), x, "unpackF64 exact round-trip for " .. tostring(x))
+    end
+    local floats = { 0, 1, -1, 0.5, -0.125, 1e-40, 1e30, math.huge, -math.huge }
+    for _, x in ipairs(floats) do
+        local packed = P.packF32(x)
+        T.equal(#packed, 4, "packF32 4 bytes for " .. tostring(x))
+        for i = 1, 4 do
+            local b = string.byte(packed, i)
+            T.truthy(b >= 0 and b <= 255, "packF32 byte range for " .. tostring(x))
+        end
+        T.near(P.unpackF32(packed, 1), x == math.huge and math.huge or x, math.abs(x) * 1e-6 + 1e-38)
+    end
+end
+
 T.ok("psychopatz_storage_foundation_smoke: ok")
