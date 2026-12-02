@@ -23,6 +23,13 @@ local function markProjectionDirty(reason)
     end
 end
 
+local function notifyMutation(registry, kind, actorId, patch)
+    local listener = registry and registry._mutationListener or nil
+    if type(listener) == "function" then
+        listener(kind, actorId, patch)
+    end
+end
+
 local function extractActorPosition(actor)
     if type(actor) ~= "table" then return nil end
     local world = type(actor.world) == "table" and actor.world or nil
@@ -372,6 +379,7 @@ function Registry:Remove(actorId, spec)
         self._spatialIndex.builtRevision = self.revision
     end
     markProjectionDirty("actor_removed")
+    notifyMutation(self, "remove", actorId)
     return true
 end
 
@@ -404,6 +412,7 @@ function Registry:HardDelete(actorId, spec)
         self._spatialIndex.builtRevision = self.revision
     end
     markProjectionDirty("actor_hard_deleted")
+    notifyMutation(self, "remove", actorId)
     return true
 end
 
@@ -423,6 +432,7 @@ function Registry:Retire(ref, spec)
             spatialReset(self)
         end
     end
+    notifyMutation(self, "retire", retiredID)
     return result, reason
 end
 
@@ -466,6 +476,21 @@ function Registry:Peek(actorId)
     local actor = self.records[actorId]
     if not actor then return nil, "actor_not_found" end
     return actor
+end
+
+function Registry:SetMutationListener(fn)
+    self._mutationListener = type(fn) == "function" and fn or nil
+end
+
+function Registry:GetRecordsMap()
+    return self.records
+end
+
+function Registry:ForEachRaw(fn)
+    if type(fn) ~= "function" then return end
+    for actorId, actor in pairs(self.records) do
+        fn(actorId, actor)
+    end
 end
 
 -- Attach provider-neutral identity metadata without replacing the actor or
@@ -680,6 +705,7 @@ function Registry:Register(actor)
         self._spatialIndex.builtRevision = self.revision
     end
     markProjectionDirty("actor_registered")
+    notifyMutation(self, "create", actor.actorId)
     return Util.clone(self.records[actor.actorId])
 end
 
@@ -812,6 +838,7 @@ function Registry:Commit(actorId, patch, expectedRevision, options)
         self._spatialIndex.builtRevision = self.revision
     end
     markProjectionDirty("actor_committed")
+    notifyMutation(self, "commit", actorId, patch)
     if type(options) == "table" and options.returnClone == false then
         return { actorId = actorId, revision = nextActor.revision }
     end
@@ -931,6 +958,7 @@ function Registry:Load(serialized)
     )
     spatialReset(self)
     markProjectionDirty("actors_loaded")
+    notifyMutation(self, "load")
     return true
 end
 

@@ -1,77 +1,118 @@
--- PZS1 binary shard reader over java.io.DataInputStream with incremental CRC32.
+-- PZS1 v2 bulk-chunked binary shard reader over java.io.DataInputStream.
+-- Reads 28-byte header + 24 KB bulk chunks via readUTF, verifies payloadBytes
+-- and CRC32 BEFORE decoding any tables, then parses primitives in pure Lua.
 
 local P = require "PsychopatzCore/Storage/PsychopatzBinaryPrimitives"
 local Values = require "PsychopatzCore/Storage/PsychopatzBinaryValues"
 
 local BinaryReader = {}
 
+local byte = string.byte
+local sub = string.sub
+local concat = table.concat
+
+function BinaryReader.peekHeader(codec, stream)
+    local ok, headerOrErr = pcall(function()
+        local magic = stream:readInt()
+        if magic ~= codec.MAGIC then error("bad_magic", 0) end
+        local fmt = stream:readUnsignedShort()
+        if fmt ~= codec.FORMAT_VERSION then error("format_version_mismatch:" .. tostring(fmt), 0) end
+        local schemaVersion = stream:readUnsignedShort()
+        local flags = stream:readUnsignedShort()
+        local sectionCount = stream:readUnsignedShort()
+        local generation = stream:readLong()
+        local payloadBytes = stream:readInt()
+        if payloadBytes < 0 then error("negative_payload_bytes") end
+        local rawCrc = stream:readInt()
+        local expectedCrc = rawCrc < 0 and (rawCrc + 4294967296) or rawCrc
+        return {
+            magic = magic,
+            formatVersion = fmt,
+            schemaVersion = schemaVersion,
+            flags = flags,
+            sectionCount = sectionCount,
+            generation = generation,
+            payloadBytes = payloadBytes,
+            expectedCrc = expectedCrc,
+        }
+    end)
+    if not ok then return nil, tostring(headerOrErr) end
+    return headerOrErr
+end
+
 function BinaryReader.new(codec, stream)
-    local crc = P.crc32Init()
-    local bytesRead = 0
+    local header, hErr = BinaryReader.peekHeader(codec, stream)
+    if not header then return nil, hErr end
+
+    local okRead, payloadOrErr = pcall(function()
+        local chunkCount = stream:readUnsignedShort()
+        if chunkCount == 0 then return "" end
+        if chunkCount == 1 then return stream:readUTF() end
+        local chunks = {}
+        for i = 1, chunkCount do
+            chunks[i] = stream:readUTF()
+        end
+        return concat(chunks)
+    end)
+    if not okRead then return nil, tostring(payloadOrErr) end
+
+    local payload = payloadOrErr
+    local payloadLen = #payload
+    if payloadLen ~= header.payloadBytes then
+        return nil, "payload_length_mismatch"
+    end
+    if P.crc32(payload) ~= header.expectedCrc then
+        return nil, "crc32_mismatch"
+    end
+
+    local pos = 1
     local stringTable = {}
     local r = {}
 
-    local function track(canonical)
-        bytesRead = bytesRead + #canonical
-        crc = P.crc32UpdateBytes(crc, canonical)
-    end
-
-    local function trackByte(b)
-        bytesRead = bytesRead + 1
-        crc = P.crc32UpdateByte(crc, b)
+    local function need(n)
+        local start = pos
+        local nextPos = start + n
+        if nextPos - 1 > payloadLen then error("EOFException") end
+        pos = nextPos
+        return start
     end
 
     function r:readBool()
-        local v = stream:readBoolean()
-        trackByte(v and 1 or 0)
-        return v
+        return byte(payload, need(1)) ~= 0
     end
     function r:readU8()
-        local v = stream:readUnsignedByte()
-        trackByte(v)
-        return v
+        return byte(payload, need(1))
     end
     function r:readI8()
-        local v = stream:readByte()
-        trackByte(v < 0 and (v + 256) or v)
-        return v
+        local v = byte(payload, need(1))
+        return v >= 128 and (v - 256) or v
     end
     function r:readU16()
-        local v = stream:readUnsignedShort()
-        track(P.packU16(v))
-        return v
+        local i = need(2)
+        local b1, b2 = byte(payload, i, i + 1)
+        return b1 * 256 + b2
     end
     function r:readI16()
-        local v = stream:readShort()
-        track(P.packI16(v))
-        return v
-    end
-    function r:readI32()
-        local v = stream:readInt()
-        track(P.packI32(v))
-        return v
+        local v = r:readU16()
+        return v >= 32768 and (v - 65536) or v
     end
     function r:readU32()
-        local v = stream:readInt()
-        local u = v < 0 and (v + 4294967296) or v
-        track(P.packU32(u))
-        return u
+        local i = need(4)
+        local b1, b2, b3, b4 = byte(payload, i, i + 3)
+        return ((b1 * 256 + b2) * 256 + b3) * 256 + b4
+    end
+    function r:readI32()
+        local v = r:readU32()
+        return v >= 2147483648 and (v - 4294967296) or v
     end
     function r:readI64()
-        local v = stream:readLong()
-        track(P.packI64(v))
-        return v
+        return P.unpackI64(payload, need(8))
     end
     function r:readF32()
-        local v = P.snapF32(stream:readFloat())
-        track(P.packF32(v))
-        return v
+        return P.unpackF32(payload, need(4))
     end
     function r:readF64()
-        local v = stream:readDouble()
-        if v ~= v then v = 0 end
-        track(P.packF64(v))
-        return v
+        return P.unpackF64(payload, need(8))
     end
     function r:readScaledI16(scale) return r:readI16() / (scale or 1000) end
     function r:readScaledU16(scale) return r:readU16() / (scale or 1000) end
@@ -83,19 +124,17 @@ function BinaryReader.new(codec, stream)
     function r:readString()
         local tag = r:readU8()
         if tag == 0 then return nil end
-        local count = tag == 255 and r:readU16() or tag
-        if count == 1 then
-            local s = stream:readUTF()
-            track(P.canonicalStringFrame(s))
-            return s
+        if tag == 1 then return "" end
+        local len
+        if tag <= 253 then
+            len = tag - 1
+        elseif tag == 254 then
+            len = r:readU16()
+        else
+            len = r:readU32()
         end
-        local parts = {}
-        for i = 1, count do
-            local s = stream:readUTF()
-            track(P.canonicalStringFrame(s))
-            parts[i] = s
-        end
-        return table.concat(parts)
+        local i = need(len)
+        return P.fromUtf8Bytes(sub(payload, i, i + len - 1))
     end
     function r:readInterned()
         local idx = r:readU16()
@@ -103,21 +142,9 @@ function BinaryReader.new(codec, stream)
     end
     function r:readValue(depth) return Values.read(r, depth) end
 
-    local ok, headerOrErr = pcall(function()
-        local magic = stream:readInt()
-        if magic ~= codec.MAGIC then error("bad_magic") end
-        local fmt = stream:readUnsignedShort()
-        if fmt ~= codec.FORMAT_VERSION then error("format_version_mismatch:" .. tostring(fmt)) end
-        local schemaVersion = stream:readUnsignedShort()
-        local flags = stream:readUnsignedShort()
-        local sectionCount = stream:readUnsignedShort()
-        local generation = stream:readLong()
-        local payloadBytes = stream:readInt()
-        if payloadBytes < 0 then error("negative_payload_bytes") end
-        local rawCrc = stream:readInt()
-        local expectedCrc = rawCrc < 0 and (rawCrc + 4294967296) or rawCrc
+    local okDir, dirErr = pcall(function()
         local directory = {}
-        for i = 1, sectionCount do
+        for i = 1, header.sectionCount do
             directory[i] = {
                 id = r:readU16(),
                 flags = r:readU16(),
@@ -125,27 +152,17 @@ function BinaryReader.new(codec, stream)
                 length = r:readU32(),
             }
         end
-        if sectionCount > 0 and directory[1].id == codec.SECTION_STRINGS then
+        header.directory = directory
+        if header.sectionCount > 0 and directory[1].id == codec.SECTION_STRINGS then
             local count = r:readU16()
             for i = 1, count do stringTable[i] = r:readString() or "" end
         end
-        return {
-            magic = magic,
-            formatVersion = fmt,
-            schemaVersion = schemaVersion,
-            flags = flags,
-            sectionCount = sectionCount,
-            generation = generation,
-            payloadBytes = payloadBytes,
-            expectedCrc = expectedCrc,
-            directory = directory,
-        }
     end)
-    if not ok then return nil, tostring(headerOrErr) end
-    r.header = headerOrErr
+    if not okDir then return nil, tostring(dirErr) end
+
+    r.header = header
     function r:verifyIntegrity()
-        if bytesRead ~= r.header.payloadBytes then return false, "payload_length_mismatch" end
-        if P.crc32Final(crc) ~= r.header.expectedCrc then return false, "crc32_mismatch" end
+        if pos > payloadLen + 1 then return false, "payload_overread" end
         return true
     end
     return r

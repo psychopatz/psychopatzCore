@@ -1,4 +1,4 @@
-"""Read-only, token-bounded inspector for PsychopatzCore ModStorage (PZS1) shards.
+"""Read-only, token-bounded inspector for PsychopatzCore ModStorage (PZS1 v2) shards.
 
 Parses `<Zomboid>/mod_storage/psychopatzcore/worlds/index.json` and binary `.a.bin`
 / `.b.bin` shards directly without executing Lua or mutating save files.
@@ -13,14 +13,14 @@ from pathlib import Path
 from typing import Any, Optional
 
 PZS1_MAGIC = 0x505A5331
-PZS1_FORMAT_VERSION = 1
+PZS1_FORMAT_VERSION = 2
 HEADER_FMT = ">IHHHHqII"
 HEADER_SIZE = struct.calcsize(HEADER_FMT)
 SECTION_FMT = ">HHII"
 SECTION_SIZE = struct.calcsize(SECTION_FMT)
 
 VAL_NIL, VAL_FALSE, VAL_TRUE, VAL_INT = 0, 1, 2, 3
-VAL_DOUBLE, VAL_STR, VAL_ARRAY, VAL_MAP = 4, 5, 6, 7
+VAL_DOUBLE, VAL_STR, VAL_ARRAY, VAL_MAP, VAL_INTERNED_STR = 4, 5, 6, 7, 8
 
 
 def default_modstorage_root(zomboid_dir: Optional[Path] = None) -> Path:
@@ -28,12 +28,57 @@ def default_modstorage_root(zomboid_dir: Optional[Path] = None) -> Path:
     return base / "mod_storage" / "psychopatzcore"
 
 
+def _decode_modified_utf8_bytes(encoded: bytes) -> bytes:
+    """Decode Java Modified UTF-8 stream bytes back into exact 0..255 payload bytes."""
+    out = bytearray()
+    i = 0
+    n = len(encoded)
+    while i < n:
+        b1 = encoded[i]
+        if 0x01 <= b1 <= 0x7F:
+            out.append(b1)
+            i += 1
+        elif 0xC0 <= b1 <= 0xDF:
+            if i + 1 >= n:
+                raise ValueError("truncated_modified_utf8")
+            b2 = encoded[i + 1]
+            if (b2 & 0xC0) != 0x80:
+                raise ValueError("invalid_modified_utf8_continuation")
+            val = ((b1 & 0x1F) << 6) | (b2 & 0x3F)
+            if val > 0xFF:
+                raise ValueError(f"modified_utf8_out_of_byte_range:{val}")
+            out.append(val)
+            i += 2
+        else:
+            raise ValueError(f"invalid_modified_utf8_lead:0x{b1:02x}")
+    return bytes(out)
+
+
+def _decode_bulk_payload(raw: bytes, offset: int) -> bytes:
+    """Decode v2 bulk chunk framing (U16 chunkCount + chunkCount x writeUTF frames)."""
+    if offset + 2 > len(raw):
+        raise ValueError("truncated_chunk_count")
+    (chunk_count,) = struct.unpack_from(">H", raw, offset)
+    pos = offset + 2
+    chunks: list[bytes] = []
+    for _ in range(chunk_count):
+        if pos + 2 > len(raw):
+            raise ValueError("truncated_chunk_length")
+        (utf_len,) = struct.unpack_from(">H", raw, pos)
+        pos += 2
+        if pos + utf_len > len(raw):
+            raise ValueError("truncated_chunk_body")
+        chunks.append(_decode_modified_utf8_bytes(raw[pos : pos + utf_len]))
+        pos += utf_len
+    return b"".join(chunks)
+
+
 class _Cursor:
-    def __init__(self, data: bytes, offset: int = 0) -> None:
+    def __init__(self, data: bytes, offset: int = 0, strings: Optional[list[str]] = None) -> None:
         self.data = data
         self.pos = offset
         self.end = len(data)
-        self.strings: list[str] = []
+        self.strings: list[str] = strings if strings is not None else []
 
     def _take(self, n: int) -> bytes:
         if self.pos + n > self.end:
@@ -60,17 +105,27 @@ class _Cursor:
     def read_f64(self) -> float:
         return struct.unpack(">d", self._take(8))[0]
 
-    def read_utf(self) -> str:
-        length = self.read_u16()
-        raw = self._take(length)
-        return raw.decode("utf-8", errors="replace")
-
     def read_string(self) -> Optional[str]:
         tag = self.read_u8()
         if tag == 0:
             return None
-        count = self.read_u16() if tag == 255 else tag
-        return "".join(self.read_utf() for _ in range(count))
+        if tag == 1:
+            return ""
+        if tag <= 253:
+            length = tag - 1
+        elif tag == 254:
+            length = self.read_u16()
+        else:
+            length = self.read_u32()
+        return self._take(length).decode("utf-8", errors="replace")
+
+    def read_interned(self) -> Optional[str]:
+        idx = self.read_u16()
+        if idx == 0:
+            return None
+        if 1 <= idx <= len(self.strings):
+            return self.strings[idx - 1]
+        raise ValueError(f"invalid interned string index: {idx}")
 
     def read_value(self, depth: int = 0, *, max_items: int = 64, max_string: int = 160) -> Any:
         if depth > 16:
@@ -88,6 +143,9 @@ class _Cursor:
             return self.read_f64()
         if tag == VAL_STR:
             text = self.read_string() or ""
+            return text if len(text) <= max_string else text[:max_string] + "..."
+        if tag == VAL_INTERNED_STR:
+            text = self.read_interned() or ""
             return text if len(text) <= max_string else text[:max_string] + "..."
         if tag == VAL_ARRAY:
             count = self.read_u16()
@@ -123,7 +181,9 @@ def inspect_shard_file(path: Path, *, decode_values: bool = False,
     )
     if magic != PZS1_MAGIC:
         raise ValueError(f"bad PZS1 magic: 0x{magic:08x}")
-    payload = raw[HEADER_SIZE:]
+    if fmt != PZS1_FORMAT_VERSION:
+        raise ValueError(f"format_version_mismatch:{fmt}")
+    payload = _decode_bulk_payload(raw, HEADER_SIZE)
     actual_crc = zlib.crc32(payload) & 0xFFFFFFFF
     length_ok = len(payload) == payload_bytes
     crc_ok = length_ok and (actual_crc == expected_crc)
@@ -147,15 +207,25 @@ def inspect_shard_file(path: Path, *, decode_values: bool = False,
         "sections": sections,
     }
     if decode_values and crc_ok:
-        decoded_sections = []
+        strings: list[str] = []
         for sec in sections:
-            scur = _Cursor(payload, sec["offset"])
-            scur.end = min(len(payload), sec["offset"] + sec["length"])
             if sec["id"] == 0:
+                scur = _Cursor(payload, sec["offset"])
+                scur.end = min(len(payload), sec["offset"] + sec["length"])
                 count = scur.read_u16()
                 strings = [scur.read_string() or "" for _ in range(count)]
-                decoded_sections.append({"id": 0, "kind": "string_table", "count": count, "sample": strings[:16]})
+                break
+
+        decoded_sections = []
+        for sec in sections:
+            if sec["id"] == 0:
+                decoded_sections.append({
+                    "id": 0, "kind": "string_table",
+                    "count": len(strings), "sample": strings[:16],
+                })
             else:
+                scur = _Cursor(payload, sec["offset"], strings=strings)
+                scur.end = min(len(payload), sec["offset"] + sec["length"])
                 try:
                     val = scur.read_value(0, max_items=max_items, max_string=max_string)
                     decoded_sections.append({"id": sec["id"], "value": val})

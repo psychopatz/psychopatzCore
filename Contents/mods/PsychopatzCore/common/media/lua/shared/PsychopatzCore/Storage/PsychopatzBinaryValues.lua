@@ -1,11 +1,26 @@
--- Bounded recursive dynamic Lua value encoder/decoder for PZS1 binary streams.
--- Used for sparse/dynamic subtables (modData, extensions, metadata, effects).
+-- Bounded recursive dynamic Lua value encoder/decoder for PZS1 v2 binary streams.
+-- Automatically interns string map keys and repeated short strings (<= 64 bytes)
+-- into SECTION_STRINGS with graceful fallback to VAL_STR when table hits 65,535.
 
 local BinaryValues = {}
 
 local floor = math.floor
 local VAL_NIL, VAL_FALSE, VAL_TRUE, VAL_INT = 0, 1, 2, 3
-local VAL_DOUBLE, VAL_STR, VAL_ARRAY, VAL_MAP = 4, 5, 6, 7
+local VAL_DOUBLE, VAL_STR, VAL_ARRAY, VAL_MAP, VAL_INTERNED_STR = 4, 5, 6, 7, 8
+local AUTO_INTERN_MAX_BYTES = 64
+
+local function writeStringVal(w, str, forceIntern)
+    if (forceIntern or #str <= AUTO_INTERN_MAX_BYTES) and w.tryIntern then
+        local idx = w:tryIntern(str)
+        if idx then
+            w:writeU8(VAL_INTERNED_STR)
+            w:writeU16(idx)
+            return
+        end
+    end
+    w:writeU8(VAL_STR)
+    w:writeString(str)
+end
 
 function BinaryValues.write(w, val, depth)
     depth = (depth or 0) + 1
@@ -14,7 +29,7 @@ function BinaryValues.write(w, val, depth)
     if t == "boolean" then
         w:writeU8(val and VAL_TRUE or VAL_FALSE)
     elseif t == "number" then
-        if val == val and val >= -2147483648 and val <= 2147483647 and floor(val) == val then
+        if val == val and val >= -2147483648 and val <= 2147483647 and floor(val) == val and (val ~= 0 or 1 / val > 0) then
             w:writeU8(VAL_INT)
             w:writeI32(val)
         else
@@ -22,8 +37,7 @@ function BinaryValues.write(w, val, depth)
             w:writeF64(val)
         end
     elseif t == "string" then
-        w:writeU8(VAL_STR)
-        w:writeString(val)
+        writeStringVal(w, val, false)
     elseif t == "table" then
         local count, maxIdx, isArr = 0, 0, true
         for k, _ in pairs(val) do
@@ -51,8 +65,13 @@ function BinaryValues.write(w, val, depth)
             table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
             w:writeU16(#keys)
             for i = 1, #keys do
-                BinaryValues.write(w, keys[i], depth)
-                BinaryValues.write(w, val[keys[i]], depth)
+                local k = keys[i]
+                if type(k) == "string" then
+                    writeStringVal(w, k, true)
+                else
+                    BinaryValues.write(w, k, depth)
+                end
+                BinaryValues.write(w, val[k], depth)
             end
         end
     else
@@ -70,6 +89,7 @@ function BinaryValues.read(r, depth)
     elseif tag == VAL_INT then return r:readI32()
     elseif tag == VAL_DOUBLE then return r:readF64()
     elseif tag == VAL_STR then return r:readString()
+    elseif tag == VAL_INTERNED_STR then return r:readInterned()
     elseif tag == VAL_ARRAY then
         local count = r:readU16()
         local arr = {}

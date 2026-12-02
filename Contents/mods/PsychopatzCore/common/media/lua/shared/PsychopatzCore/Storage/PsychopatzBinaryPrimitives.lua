@@ -5,8 +5,10 @@ local Utf8 = require "PsychopatzCore/Storage/PsychopatzBinaryUtf8"
 
 local Primitives = {
     CHUNK_STRING_LIMIT = Utf8.CHUNK_STRING_LIMIT,
+    BULK_CHUNK_BYTES = Utf8.BULK_CHUNK_BYTES,
     MAX_JAVA_UTF_BYTES = Utf8.MAX_JAVA_UTF_BYTES,
     IS_UTF16_STRINGS = Utf8.IS_UTF16_STRINGS,
+    BYTE_CHAR = Utf8.BYTE_CHAR,
     bxor32 = Hash.bxor32,
     band32 = Hash.band32,
     crc32Init = Hash.crc32Init,
@@ -17,10 +19,11 @@ local Primitives = {
     fnv1a32 = Hash.fnv1a32,
     bucketIndex = Hash.bucketIndex,
     encodeModifiedUtf8FromCodeUnits = Utf8.encodeModifiedUtf8FromCodeUnits,
-    modifiedUtf8ByteLen = Utf8.modifiedUtf8ByteLen,
-    toModifiedUtf8Bytes = Utf8.toModifiedUtf8Bytes,
-    splitUtf8Chunks = Utf8.splitUtf8Chunks,
-    canonicalStringFrame = Utf8.canonicalStringFrame,
+    encodeModifiedUtf8Bytes = Utf8.encodeModifiedUtf8Bytes,
+    decodeModifiedUtf8Bytes = Utf8.decodeModifiedUtf8Bytes,
+    toUtf8Bytes = Utf8.toUtf8Bytes,
+    fromUtf8Bytes = Utf8.fromUtf8Bytes,
+    splitBulkChunks = Utf8.splitBulkChunks,
 }
 
 local floor = math.floor
@@ -116,7 +119,8 @@ end
 
 function Primitives.packF32(x)
     x = tonumber(x) or 0
-    if x ~= x or x == 0 then return "\0\0\0\0" end
+    if x ~= x then return "\0\0\0\0" end
+    if x == 0 then return (1 / x < 0) and "\128\0\0\0" or "\0\0\0\0" end
     local sign = 0
     if x < 0 then sign = 128; x = -x end
     if x == huge then return char(sign + 127, 128, 0, 0) end
@@ -146,7 +150,7 @@ function Primitives.unpackF32(s, pos)
     local exp = (b1 % 128) * 2 + floor(b2 / 128)
     local sig = ((b2 % 128) * 256 + b3) * 256 + b4
     if exp == 0 then
-        return sig == 0 and 0 or (sign * safeLdexp(sig / 8388608, -126))
+        return sig == 0 and (sign < 0 and -0.0 or 0) or (sign * safeLdexp(sig / 8388608, -126))
     elseif exp == 255 then
         return sig == 0 and (sign * huge) or 0
     end
@@ -155,7 +159,8 @@ end
 
 function Primitives.packF64(x)
     x = tonumber(x) or 0
-    if x ~= x or x == 0 then return "\0\0\0\0\0\0\0\0" end
+    if x ~= x then return "\0\0\0\0\0\0\0\0" end
+    if x == 0 then return (1 / x < 0) and "\128\0\0\0\0\0\0\0" or "\0\0\0\0\0\0\0\0" end
     local sign = 0
     if x < 0 then sign = 128; x = -x end
     if x == huge then return char(sign + 127, 240, 0, 0, 0, 0, 0, 0) end
@@ -193,7 +198,7 @@ function Primitives.unpackF64(s, pos)
     local lo32 = ((b5 * 256 + b6) * 256 + b7) * 256 + b8
     local sig = hi20 * 4294967296 + lo32
     if exp == 0 then
-        return sig == 0 and 0 or (sign * safeLdexp(sig / 4503599627370496, -1022))
+        return sig == 0 and (sign < 0 and -0.0 or 0) or (sign * safeLdexp(sig / 4503599627370496, -1022))
     elseif exp == 2047 then
         return sig == 0 and (sign * huge) or 0
     end
