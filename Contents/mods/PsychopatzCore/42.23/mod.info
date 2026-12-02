@@ -4,6 +4,6 @@ description=Shared UI, settings, player animation, event-marker, teleport, and a
 author=Psychopatz
 category=framework
 version=0.5.0
-versionMin=42.16
+versionMin=42.23
 poster=poster.png
 icon=icon.png

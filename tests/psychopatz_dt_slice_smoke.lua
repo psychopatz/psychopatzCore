@@ -6,10 +6,10 @@ local function run_config_test(configName, setupFn, assertionsFn)
     local script = string.format([[
         package.path = table.concat({
             "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua",
-            "Contents/mods/PsychopatzCore/42.20/media/lua/shared/?.lua",
+            "Contents/mods/PsychopatzCore/42.23/media/lua/shared/?.lua",
             "Contents/mods/PsychopatzCore/common/media/lua/client/?.lua",
-            "Contents/mods/PsychopatzCore/42.20/media/lua/client/?.lua",
-            "Contents/mods/PsychopatzCore/42.20/media/lua/server/?.lua",
+            "Contents/mods/PsychopatzCore/42.23/media/lua/client/?.lua",
+            "Contents/mods/PsychopatzCore/42.23/media/lua/server/?.lua",
             "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTCommon/common/media/lua/shared/?.lua",
             "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTCommon/42.20/media/lua/shared/?.lua",
             "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTCommon/common/media/lua/client/?.lua",

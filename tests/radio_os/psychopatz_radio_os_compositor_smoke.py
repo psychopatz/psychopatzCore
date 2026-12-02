@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMON = ROOT / "Contents/mods/PsychopatzCore/common"
 MANIFEST = COMMON / "media/ui/Radio/DeviceManifest.json"
 RENDERER = ROOT / (
-    "Contents/mods/PsychopatzCore/42.20/media/lua/client/"
+    "Contents/mods/PsychopatzCore/42.23/media/lua/client/"
     "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow_Renderer.lua"
 )
 

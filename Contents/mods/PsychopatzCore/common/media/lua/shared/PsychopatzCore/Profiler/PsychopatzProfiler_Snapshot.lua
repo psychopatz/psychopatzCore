@@ -75,44 +75,10 @@ function Profiler.BuildSnapshot()
     return snapshot
 end
 
-local function jsonEscape(value)
-    return string.gsub(string.gsub(string.gsub(string.gsub(
-        tostring(value), "\\", "\\\\"), '"', '\\"'), "\n", "\\n"), "\r", "\\r")
-end
-
-local function isArray(value)
-    local count = 0
-    for key, _ in pairs(value) do
-        if type(key) ~= "number" or key < 1 or key % 1 ~= 0 then return false end
-        if key > count then count = key end
-    end
-    for index = 1, count do if value[index] == nil then return false end end
-    return true, count
-end
-
-local function encode(value)
-    local kind = type(value)
-    if kind == "nil" then return "null" end
-    if kind == "boolean" then return value and "true" or "false" end
-    if kind == "number" then
-        if value ~= value or value == math.huge or value == -math.huge then return "null" end
-        return tostring(value)
-    end
-    if kind == "string" then return '"' .. jsonEscape(value) .. '"' end
-    if kind ~= "table" then return '"' .. jsonEscape(tostring(value)) .. '"' end
-    local array, count = isArray(value)
-    local parts = {}
-    if array then
-        for index = 1, count do parts[#parts + 1] = encode(value[index]) end
-        return "[" .. table.concat(parts, ",") .. "]"
-    end
-    for key, item in pairs(value) do parts[#parts + 1] = '"' .. jsonEscape(key) .. '":' .. encode(item) end
-    table.sort(parts)
-    return "{" .. table.concat(parts, ",") .. "}"
-end
+local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 
 function Profiler.EncodeSnapshot(snapshot)
-    return encode(snapshot)
+    return Json.Encode(snapshot)
 end
 
 function Profiler.ExportSnapshot()

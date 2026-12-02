@@ -4,10 +4,10 @@
 local role = arg and arg[1] or "shared" -- "shared", "client", or "server"
 
 local SHARED_COMMON = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
-local SHARED_42 = "Contents/mods/PsychopatzCore/42.20/media/lua/shared/"
+local SHARED_42 = "Contents/mods/PsychopatzCore/42.23/media/lua/shared/"
 local CLIENT_COMMON = "Contents/mods/PsychopatzCore/common/media/lua/client/"
-local CLIENT_42 = "Contents/mods/PsychopatzCore/42.20/media/lua/client/"
-local SERVER_42 = "Contents/mods/PsychopatzCore/42.20/media/lua/server/"
+local CLIENT_42 = "Contents/mods/PsychopatzCore/42.23/media/lua/client/"
+local SERVER_42 = "Contents/mods/PsychopatzCore/42.23/media/lua/server/"
 
 package.path = table.concat({
     SHARED_COMMON .. "?.lua",

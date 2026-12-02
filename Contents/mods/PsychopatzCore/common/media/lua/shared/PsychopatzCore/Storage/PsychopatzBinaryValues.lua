@@ -1,0 +1,89 @@
+-- Bounded recursive dynamic Lua value encoder/decoder for PZS1 binary streams.
+-- Used for sparse/dynamic subtables (modData, extensions, metadata, effects).
+
+local BinaryValues = {}
+
+local floor = math.floor
+local VAL_NIL, VAL_FALSE, VAL_TRUE, VAL_INT = 0, 1, 2, 3
+local VAL_DOUBLE, VAL_STR, VAL_ARRAY, VAL_MAP = 4, 5, 6, 7
+
+function BinaryValues.write(w, val, depth)
+    depth = (depth or 0) + 1
+    if depth > 16 or val == nil then w:writeU8(VAL_NIL); return end
+    local t = type(val)
+    if t == "boolean" then
+        w:writeU8(val and VAL_TRUE or VAL_FALSE)
+    elseif t == "number" then
+        if val == val and val >= -2147483648 and val <= 2147483647 and floor(val) == val then
+            w:writeU8(VAL_INT)
+            w:writeI32(val)
+        else
+            w:writeU8(VAL_DOUBLE)
+            w:writeF64(val)
+        end
+    elseif t == "string" then
+        w:writeU8(VAL_STR)
+        w:writeString(val)
+    elseif t == "table" then
+        local count, maxIdx, isArr = 0, 0, true
+        for k, _ in pairs(val) do
+            count = count + 1
+            if type(k) ~= "number" or k < 1 or floor(k) ~= k then
+                isArr = false
+            elseif k > maxIdx then
+                maxIdx = k
+            end
+        end
+        if isArr and count == maxIdx then
+            w:writeU8(VAL_ARRAY)
+            w:writeU16(count)
+            for i = 1, count do BinaryValues.write(w, val[i], depth) end
+        else
+            w:writeU8(VAL_MAP)
+            local keys = {}
+            for k, _ in pairs(val) do
+                if type(k) == "string" or type(k) == "number" then
+                    keys[#keys + 1] = k
+                end
+            end
+            table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+            w:writeU16(#keys)
+            for i = 1, #keys do
+                BinaryValues.write(w, keys[i], depth)
+                BinaryValues.write(w, val[keys[i]], depth)
+            end
+        end
+    else
+        w:writeU8(VAL_NIL)
+    end
+end
+
+function BinaryValues.read(r, depth)
+    depth = (depth or 0) + 1
+    if depth > 16 then error("value_depth_exceeded") end
+    local tag = r:readU8()
+    if tag == VAL_NIL then return nil
+    elseif tag == VAL_FALSE then return false
+    elseif tag == VAL_TRUE then return true
+    elseif tag == VAL_INT then return r:readI32()
+    elseif tag == VAL_DOUBLE then return r:readF64()
+    elseif tag == VAL_STR then return r:readString()
+    elseif tag == VAL_ARRAY then
+        local count = r:readU16()
+        local arr = {}
+        for i = 1, count do arr[i] = BinaryValues.read(r, depth) end
+        return arr
+    elseif tag == VAL_MAP then
+        local count = r:readU16()
+        local map = {}
+        for _ = 1, count do
+            local k = BinaryValues.read(r, depth)
+            local v = BinaryValues.read(r, depth)
+            if k ~= nil then map[k] = v end
+        end
+        return map
+    end
+    error("unknown_value_tag:" .. tostring(tag))
+end
+
+return BinaryValues

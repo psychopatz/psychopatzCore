@@ -1,4 +1,4 @@
-local CLIENT = "Contents/mods/PsychopatzCore/42.20/media/lua/client/"
+local CLIENT = "Contents/mods/PsychopatzCore/42.23/media/lua/client/"
 local COMMON_CLIENT = "Contents/mods/PsychopatzCore/common/media/lua/client/"
 local COMMON = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
 package.path = CLIENT .. "?.lua;" .. COMMON_CLIENT .. "?.lua;"

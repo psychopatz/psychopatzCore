@@ -1,6 +1,6 @@
 local root = debug.getinfo(1, "S").source:match("^@?(.*)/tests/") or "."
 package.path = root .. "/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
-    .. root .. "/Contents/mods/PsychopatzCore/42.20/media/lua/shared/?.lua;"
+    .. root .. "/Contents/mods/PsychopatzCore/42.23/media/lua/shared/?.lua;"
     .. package.path
 
 local SurvivorWorld = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"

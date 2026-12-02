@@ -124,9 +124,9 @@ def scan_core_source() -> dict:
         for prefix in [
             "Contents/mods/PsychopatzCore/common/media/lua/shared/",
             "Contents/mods/PsychopatzCore/common/media/lua/client/",
-            "Contents/mods/PsychopatzCore/42.20/media/lua/shared/",
-            "Contents/mods/PsychopatzCore/42.20/media/lua/client/",
-            "Contents/mods/PsychopatzCore/42.20/media/lua/server/",
+            "Contents/mods/PsychopatzCore/42.23/media/lua/shared/",
+            "Contents/mods/PsychopatzCore/42.23/media/lua/client/",
+            "Contents/mods/PsychopatzCore/42.23/media/lua/server/",
         ]:
             if rel_path.startswith(prefix):
                 mod_id = rel_path[len(prefix) : -4]

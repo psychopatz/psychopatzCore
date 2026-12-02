@@ -1,6 +1,9 @@
 local C = require "PsychopatzCore/Inventory/PsychopatzInventoryConstants"
 local Util = require "PsychopatzCore/Inventory/PsychopatzInventoryUtil"
 local Metrics = require "PsychopatzCore/Inventory/PsychopatzInventoryMetrics"
+local WorldCatalog = require "PsychopatzCore/Storage/PsychopatzWorldCatalog"
+
+local ITEMS_DOMAIN = WorldCatalog.DOMAINS.ITEMS
 
 local Registry = {
     data = nil,
@@ -46,6 +49,19 @@ end
 function Registry.load(raw)
     Registry.data = cleanData(raw)
     rebuild()
+    WorldCatalog.loadDomainSnapshot(ITEMS_DOMAIN, Registry.data)
+    return Registry.data
+end
+
+function Registry.syncFromWorldCatalog()
+    local snap = WorldCatalog.exportDomainSnapshot(ITEMS_DOMAIN)
+    Registry.data = cleanData(snap and {
+        schemaVersion = C.REGISTRY_SCHEMA,
+        revision = snap.revision,
+        nextId = snap.nextId,
+        types = snap.types,
+    } or nil)
+    rebuild()
     return Registry.data
 end
 
@@ -60,11 +76,12 @@ function Registry.getId(fullType, create)
     if not fullType or fullType == "" then return nil end
     if Registry.reverse[fullType] then return Registry.reverse[fullType] end
     if create == false then return nil end
-    local id = data.nextId
-    data.nextId = id + 1
-    data.revision = data.revision + 1
+    local id = WorldCatalog.getId(ITEMS_DOMAIN, fullType, true)
+    if not id then return nil end
     data.types[id] = fullType
     Registry.reverse[fullType] = id
+    if id >= data.nextId then data.nextId = id + 1 end
+    data.revision = data.revision + 1
     Metrics.gauge("registeredItemTypes", data.nextId - 1)
     return id
 end
@@ -222,6 +239,7 @@ function Registry.applyDelta(delta)
         if id >= data.nextId then data.nextId = id + 1 end
     end
     data.revision = math.max(data.revision, math.floor(tonumber(delta.revision) or 0))
+    WorldCatalog.loadDomainSnapshot(ITEMS_DOMAIN, data)
     return true
 end
 

@@ -1,5 +1,5 @@
 local ROOT = "Contents/mods/PsychopatzCore/"
-local CLIENT = ROOT .. "42.20/media/lua/client/"
+local CLIENT = ROOT .. "42.23/media/lua/client/"
 local COMMON = ROOT .. "common/media/lua/shared/"
 
 package.path = CLIENT .. "?.lua;" .. COMMON .. "?.lua;" .. package.path

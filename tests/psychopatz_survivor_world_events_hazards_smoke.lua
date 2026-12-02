@@ -2,7 +2,7 @@
 -- subscribe, TTL) and Hazards (threat providers + A* corridor roadblock routing).
 
 package.path = "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
-    .. "./Contents/mods/PsychopatzCore/42.20/media/lua/shared/?.lua;"
+    .. "./Contents/mods/PsychopatzCore/42.23/media/lua/shared/?.lua;"
     .. package.path
 
 local SurvivorWorld = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"

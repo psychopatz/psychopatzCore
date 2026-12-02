@@ -2,7 +2,7 @@
 
 package.path = table.concat({
     "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua",
-    "Contents/mods/PsychopatzCore/42.20/media/lua/shared/?.lua",
+    "Contents/mods/PsychopatzCore/42.23/media/lua/shared/?.lua",
     package.path,
 }, ";")
 
@@ -10,10 +10,10 @@ local function run_role_test(testName, roleSetup, testBody)
     local script = string.format([[
         package.path = table.concat({
             "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua",
-            "Contents/mods/PsychopatzCore/42.20/media/lua/shared/?.lua",
+            "Contents/mods/PsychopatzCore/42.23/media/lua/shared/?.lua",
             "Contents/mods/PsychopatzCore/common/media/lua/client/?.lua",
-            "Contents/mods/PsychopatzCore/42.20/media/lua/client/?.lua",
-            "Contents/mods/PsychopatzCore/42.20/media/lua/server/?.lua",
+            "Contents/mods/PsychopatzCore/42.23/media/lua/client/?.lua",
+            "Contents/mods/PsychopatzCore/42.23/media/lua/server/?.lua",
             package.path,
         }, ";")
 

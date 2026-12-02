@@ -1,9 +1,9 @@
 -- End-to-end smoke test for PsychopatzCore unified actor identity exchange
 -- and server-authoritative per-player knowledge sync.
 package.path = "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
-    .. "./Contents/mods/PsychopatzCore/42.20/media/lua/shared/?.lua;"
-    .. "./Contents/mods/PsychopatzCore/42.20/media/lua/server/?.lua;"
-    .. "./Contents/mods/PsychopatzCore/42.20/media/lua/client/?.lua;"
+    .. "./Contents/mods/PsychopatzCore/42.23/media/lua/shared/?.lua;"
+    .. "./Contents/mods/PsychopatzCore/42.23/media/lua/server/?.lua;"
+    .. "./Contents/mods/PsychopatzCore/42.23/media/lua/client/?.lua;"
     .. package.path
 
 local function assertEqual(actual, expected, label)

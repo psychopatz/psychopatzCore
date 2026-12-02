@@ -1,7 +1,7 @@
 local Test = {}
 
 local repository = os.getenv("PZ_TEST_CORE_REPOSITORY") or "."
-local coreRuntime = os.getenv("PZ_TEST_CORE_RUNTIME") or "42.20"
+local coreRuntime = os.getenv("PZ_TEST_CORE_RUNTIME") or "42.23"
 local modRoot = repository .. "/Contents/mods/PsychopatzCore/"
 
 local LAYER_ROOTS = {

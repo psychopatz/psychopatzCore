@@ -1,7 +1,7 @@
 local T = require "tests/support/test"
 T.addPackagePaths()
 
-local ROOT = "Contents/mods/PsychopatzCore/42.20/media/lua/"
+local ROOT = "Contents/mods/PsychopatzCore/42.23/media/lua/"
 local COMMON = T.layerRoot("common_shared")
 package.path = COMMON .. "?.lua;" .. ROOT .. "shared/?.lua;" .. package.path
 
