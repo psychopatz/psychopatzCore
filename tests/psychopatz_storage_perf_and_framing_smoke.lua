@@ -399,10 +399,24 @@ do
         .. P.packU32(0) -- payloadBytes = 0
         .. P.packU32(0) -- crc32 = 0
     mem:corruptBytes("worlds/w-a1b2c3d4-00000006-00000006/core/v1_legacy.b.bin", v1Raw)
+    -- PZ -debug mode trips a red stack-trace popup on ANY Lua error() even inside pcall.
+    -- Verify v1 rejection, bad_magic, and truncated_header return cleanly with 0 error() calls.
+    local origError, luaErrorsThrown = error, 0
+    error = function(...) luaErrorsThrown = luaErrorsThrown + 1; return origError(...) end
     local v1Data, v1Status = StoreManager.loadShard("test.v1_legacy", nil, nil, function(r) return r:readValue() end)
+    mem:corruptBytes("worlds/w-a1b2c3d4-00000006-00000006/core/v1_legacy.b.bin", "NOPE" .. string.rep("\0", 30))
+    local badData, badStatus = StoreManager.loadShard("test.v1_legacy", nil, nil, function(r) return r:readValue() end)
+    mem:corruptBytes("worlds/w-a1b2c3d4-00000006-00000006/core/v1_legacy.b.bin", "short")
+    local truncData, truncStatus = StoreManager.loadShard("test.v1_legacy", nil, nil, function(r) return r:readValue() end)
+    error = origError
+    T.equal(luaErrorsThrown, 0, "v1 / bad_magic / truncated_header must not throw Lua error() inside pcall")
     T.equal(v1Data, nil, "v1 shard rejected cleanly")
     T.equal(v1Status, "format_version_mismatch", "v1 shard returns format_version_mismatch")
-    T.equal(resetStatus, "format_version_mismatch", "onReset callback invoked with format_version_mismatch")
+    T.equal(resetStatus, "corrupt_reset", "onReset callback invoked on final corrupt_reset")
+    T.equal(badData, nil, "bad_magic shard rejected cleanly")
+    T.equal(badStatus, "corrupt_reset")
+    T.equal(truncData, nil, "truncated header shard rejected cleanly")
+    T.equal(truncStatus, "corrupt_reset")
 end
 
 print("psychopatz_storage_perf_and_framing_smoke: PASS")

@@ -11,52 +11,67 @@ local byte = string.byte
 local sub = string.sub
 local concat = table.concat
 
+local function streamRemaining(stream)
+    if type(stream.available) ~= "function" then return nil end
+    local ok, n = pcall(stream.available, stream)
+    return ok and tonumber(n) or nil
+end
+
 function BinaryReader.peekHeader(codec, stream)
-    local ok, headerOrErr = pcall(function()
-        local magic = stream:readInt()
-        if magic ~= codec.MAGIC then error("bad_magic", 0) end
-        local fmt = stream:readUnsignedShort()
-        if fmt ~= codec.FORMAT_VERSION then error("format_version_mismatch:" .. tostring(fmt), 0) end
-        local schemaVersion = stream:readUnsignedShort()
-        local flags = stream:readUnsignedShort()
-        local sectionCount = stream:readUnsignedShort()
-        local generation = stream:readLong()
-        local payloadBytes = stream:readInt()
-        if payloadBytes < 0 then error("negative_payload_bytes") end
-        local rawCrc = stream:readInt()
-        local expectedCrc = rawCrc < 0 and (rawCrc + 4294967296) or rawCrc
-        return {
-            magic = magic,
-            formatVersion = fmt,
-            schemaVersion = schemaVersion,
-            flags = flags,
-            sectionCount = sectionCount,
-            generation = generation,
-            payloadBytes = payloadBytes,
-            expectedCrc = expectedCrc,
-        }
+    local avail = streamRemaining(stream)
+    if avail ~= nil and avail < 28 then
+        return nil, "truncated_header"
+    end
+    local ok, magic, fmt, schemaVersion, flags, sectionCount, generation, payloadBytes, rawCrc = pcall(function()
+        return stream:readInt(), stream:readUnsignedShort(), stream:readUnsignedShort(),
+            stream:readUnsignedShort(), stream:readUnsignedShort(), stream:readLong(),
+            stream:readInt(), stream:readInt()
     end)
-    if not ok then return nil, tostring(headerOrErr) end
-    return headerOrErr
+    if not ok then return nil, tostring(magic) end
+    if magic ~= codec.MAGIC then return nil, "bad_magic" end
+    if fmt ~= codec.FORMAT_VERSION then return nil, "format_version_mismatch:" .. tostring(fmt) end
+    if payloadBytes < 0 then return nil, "negative_payload_bytes" end
+    local expectedCrc = rawCrc < 0 and (rawCrc + 4294967296) or rawCrc
+    return {
+        magic = magic,
+        formatVersion = fmt,
+        schemaVersion = schemaVersion,
+        flags = flags,
+        sectionCount = sectionCount,
+        generation = generation,
+        payloadBytes = payloadBytes,
+        expectedCrc = expectedCrc,
+    }
 end
 
 function BinaryReader.new(codec, stream)
     local header, hErr = BinaryReader.peekHeader(codec, stream)
     if not header then return nil, hErr end
 
-    local okRead, payloadOrErr = pcall(function()
-        local chunkCount = stream:readUnsignedShort()
-        if chunkCount == 0 then return "" end
-        if chunkCount == 1 then return stream:readUTF() end
+    local availCount = streamRemaining(stream)
+    if availCount ~= nil and availCount < 2 then
+        return nil, "truncated_chunk_count"
+    end
+    local okCount, chunkCount = pcall(stream.readUnsignedShort, stream)
+    if not okCount then return nil, tostring(chunkCount) end
+
+    local payload
+    if chunkCount == 0 then
+        payload = ""
+    else
         local chunks = {}
         for i = 1, chunkCount do
-            chunks[i] = stream:readUTF()
+            local availChunk = streamRemaining(stream)
+            if availChunk ~= nil and availChunk < 2 then
+                return nil, "truncated_chunk"
+            end
+            local okChunk, chunk = pcall(stream.readUTF, stream)
+            if not okChunk then return nil, tostring(chunk) end
+            chunks[i] = chunk
         end
-        return concat(chunks)
-    end)
-    if not okRead then return nil, tostring(payloadOrErr) end
+        payload = chunkCount == 1 and chunks[1] or concat(chunks)
+    end
 
-    local payload = payloadOrErr
     local payloadLen = #payload
     if payloadLen ~= header.payloadBytes then
         return nil, "payload_length_mismatch"
@@ -142,6 +157,9 @@ function BinaryReader.new(codec, stream)
     end
     function r:readValue(depth) return Values.read(r, depth) end
 
+    if pos + header.sectionCount * 12 - 1 > payloadLen then
+        return nil, "truncated_directory"
+    end
     local okDir, dirErr = pcall(function()
         local directory = {}
         for i = 1, header.sectionCount do

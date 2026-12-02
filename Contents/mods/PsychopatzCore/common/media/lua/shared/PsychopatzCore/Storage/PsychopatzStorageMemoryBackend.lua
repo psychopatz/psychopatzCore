@@ -51,6 +51,7 @@ local function newDataInput(raw, stats)
     end
     local function cr() stats.readCalls = stats.readCalls + 1 end
     local s = {}
+    function s:available() return closed and 0 or math.max(0, len - pos + 1) end
     function s:readBoolean() cr(); return byte(raw, need(1)) ~= 0 end
     function s:readByte() cr(); local v = byte(raw, need(1)); return v >= 128 and (v - 256) or v end
     function s:readUnsignedByte() cr(); return byte(raw, need(1)) end
