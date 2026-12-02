@@ -143,16 +143,16 @@ equal(projected.memories, nil, "client actor projection omits raw memories")
 -- =========================================================================
 -- MATRIX 2: Core + DTCommon + DTAbstract (PNC = nil)
 -- =========================================================================
-local DT_COMMON_SHARED = "../DynamicTrading/Contents/mods/DTCommon/42.20/media/lua/shared/"
+local DT_COMMON_SHARED = "../DynamicTrading/Contents/mods/DTCommon/42.23/media/lua/shared/"
 local DT_COMMON_COMMON = "../DynamicTrading/Contents/mods/DTCommon/common/media/lua/shared/"
-local DT_HOOMANS_SERVER = "../DynamicTrading/Contents/mods/DTHoomans/42.20/media/lua/server/"
+local DT_HOOMANS_SERVER = "../DynamicTrading/Contents/mods/DTHoomans/42.23/media/lua/server/"
 package.path = DT_COMMON_COMMON .. "?.lua;" .. DT_COMMON_SHARED .. "?.lua;" .. DT_HOOMANS_SERVER .. "?.lua;" .. package.path
 
 local dtPolicyReg = require "DTCommon/SocialPolicy/Registry"
 SocialPolicy.RegisterRegistry(dtPolicyReg)
 
 local function dtFile(rel)
-    return "../DynamicTrading/Contents/mods/DTCommon/42.20/media/lua/shared/" .. rel
+    return "../DynamicTrading/Contents/mods/DTCommon/42.23/media/lua/shared/" .. rel
 end
 dofile(dtFile("DTCommon/00_DTCommon_Init.lua"))
 dofile(dtFile("DTCommon/DTCommon_Storage.lua"))
@@ -290,7 +290,7 @@ equal(#canonicalRel.memories, 1, "canonical memory preserved across reconnect")
 -- MATRIX 4: Combined Core + ProjectHoomans + DTCommon + DTAbstract + DTHoomans
 -- =========================================================================
 DTCommon = savedDT
-dofile("../DynamicTrading/Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_ProviderRuntime.lua")
+dofile("../DynamicTrading/Contents/mods/DTHoomans/42.23/media/lua/server/DTHoomans/DTHoomans_ProviderRuntime.lua")
 
 local hoomansRecords = {}
 PNC.Registry = {
