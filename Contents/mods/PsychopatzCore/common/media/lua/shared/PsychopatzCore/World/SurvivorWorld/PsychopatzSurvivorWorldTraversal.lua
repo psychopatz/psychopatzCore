@@ -187,6 +187,33 @@ function Traversal.ProjectMemberPosition(
         if not position then return nil, reason end
         return position, "actor_override"
     end
+    local groupState = string.upper(tostring(group.state or ""))
+    local isGroupPaused = type(group.journey) == "table"
+        and group.journey.state == "paused"
+    if (groupState == "ACTIVE" or isGroupPaused)
+        and type(actorWorld) == "table"
+        and type(actorWorld.location) == "table"
+        and (tonumber(actorWorld.location.revision) or 0) > 0
+        and type(actorWorld.location.position) == "table"
+    then
+        local pos = actorWorld.location.position
+        local px = tonumber(pos.x)
+        local py = tonumber(pos.y)
+        if px ~= nil and py ~= nil then
+            local gloc = type(group.location) == "table" and group.location or nil
+            local gx = gloc and tonumber(gloc.x) or nil
+            local gy = gloc and tonumber(gloc.y) or nil
+            if not gx or not gy
+                or ((px - gx) * (px - gx) + (py - gy) * (py - gy)) > 1
+            then
+                return {
+                    x = px,
+                    y = py,
+                    z = tonumber(pos.z) or 0,
+                }, "actor_position"
+            end
+        end
+    end
     local position, reason =
         Traversal.ProjectGroupPosition(group, now)
     if not position then return nil, reason end

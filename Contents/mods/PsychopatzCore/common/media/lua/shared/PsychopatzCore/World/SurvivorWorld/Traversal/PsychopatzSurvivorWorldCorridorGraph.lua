@@ -360,6 +360,17 @@ local function emitNavCandidates(navCandidates, zx, zy, zw, zh, minX, minY, size
     end
 end
 
+local function pointInWaterZones(px, py, waterZones)
+    if type(waterZones) ~= "table" or #waterZones == 0 then return false end
+    for i = 1, #waterZones do
+        local w = waterZones[i]
+        if px >= w.minX and px <= w.maxX and py >= w.minY and py <= w.maxY then
+            return true
+        end
+    end
+    return false
+end
+
 local function extractSectorNodes(sx, sy, worldSeed, options)
     local nodes = {}
     local waterZones = {}
@@ -479,18 +490,20 @@ local function extractSectorNodes(sx, sy, worldSeed, options)
             for i = 1, #wildZoneCandidates do
                 if wildCount >= Graph.MAX_WILDERNESS_NODES_PER_SECTOR then break end
                 local pt = wildZoneCandidates[i]
-                local id = "wild_" .. tostring(sx) .. "_" .. tostring(sy) .. "_"
-                    .. tostring(math.floor(pt.x)) .. "_" .. tostring(math.floor(pt.y))
-                if addNodeIfSpaced(nodes, {
-                    id = id,
-                    x = pt.x,
-                    y = pt.y,
-                    z = 0,
-                    kind = "wilderness",
-                    poiKey = ScavengeLedger.PackClusterKey(pt.x, pt.y),
-                    sectorKey = sKey,
-                }, minSpacingSq) then
-                    wildCount = wildCount + 1
+                if not pointInWaterZones(pt.x, pt.y, waterZones) then
+                    local id = "wild_" .. tostring(sx) .. "_" .. tostring(sy) .. "_"
+                        .. tostring(math.floor(pt.x)) .. "_" .. tostring(math.floor(pt.y))
+                    if addNodeIfSpaced(nodes, {
+                        id = id,
+                        x = pt.x,
+                        y = pt.y,
+                        z = 0,
+                        kind = "wilderness",
+                        poiKey = ScavengeLedger.PackClusterKey(pt.x, pt.y),
+                        sectorKey = sKey,
+                    }, minSpacingSq) then
+                        wildCount = wildCount + 1
+                    end
                 end
             end
         end
@@ -508,18 +521,20 @@ local function extractSectorNodes(sx, sy, worldSeed, options)
             local hy = Graph.MixSeed(worldSeed, "wy", sy, slot * 31 + 7, sx)
             local wx = minX + col * cellW + 18 + (hx % math.max(1, cellW - 36))
             local wy = minY + row * cellH + 18 + (hy % math.max(1, cellH - 36))
-            local id = "wild_" .. tostring(sx) .. "_" .. tostring(sy) .. "_"
-                .. tostring(math.floor(wx)) .. "_" .. tostring(math.floor(wy))
-            if addNodeIfSpaced(nodes, {
-                id = id,
-                x = wx,
-                y = wy,
-                z = 0,
-                kind = "wilderness",
-                poiKey = ScavengeLedger.PackClusterKey(wx, wy),
-                sectorKey = sKey,
-            }, minSpacingSq) then
-                wildCount = wildCount + 1
+            if not pointInWaterZones(wx, wy, waterZones) then
+                local id = "wild_" .. tostring(sx) .. "_" .. tostring(sy) .. "_"
+                    .. tostring(math.floor(wx)) .. "_" .. tostring(math.floor(wy))
+                if addNodeIfSpaced(nodes, {
+                    id = id,
+                    x = wx,
+                    y = wy,
+                    z = 0,
+                    kind = "wilderness",
+                    poiKey = ScavengeLedger.PackClusterKey(wx, wy),
+                    sectorKey = sKey,
+                }, minSpacingSq) then
+                    wildCount = wildCount + 1
+                end
             end
         end
     end

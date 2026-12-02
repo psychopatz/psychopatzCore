@@ -125,6 +125,12 @@ function Hazards.SampleMetaZombieIntensity(x, y)
     end
     local val = tonumber(chunkData:getZombieIntensity(false))
     if val then
+        if type(chunkData.getUnadjustedZombieIntensity) == "function" then
+            -- Build 42 IsoMetaChunk.getZombieIntensity(false) returns
+            -- 0.06..12.0+ (0.06 when zombies == disabled); map onto 0..255.
+            if val <= 0.061 then return 0 end
+            return math.min(255, math.max(0, (val - 0.06) * (255.0 / 11.94)))
+        end
         return math.max(0, val)
     end
     return 0

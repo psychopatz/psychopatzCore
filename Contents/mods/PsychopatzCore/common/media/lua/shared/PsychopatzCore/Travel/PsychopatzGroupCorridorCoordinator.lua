@@ -128,6 +128,9 @@ function Coordinator.RemoveMember(group, memberId)
             Clustering.ElectSubgroupLeader(group, sub)
         end
     end
+    if #group.memberOrder == 0 and groupsByKey[group.groupKey] == group then
+        groupsByKey[group.groupKey] = nil
+    end
     return true
 end
 
