@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""Canonical unified test runner shared by psychopatzCore, DynamicTrading, and ProjectHoomans."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from pathlib import Path
+
+from .manifest_builder import build_manifest, discover_newest_runtime, write_manifest
+from .tier0_gates import GateResult, run_tier0_gates
+
+
+@dataclass(frozen=True)
+class LuaResult:
+    path: Path
+    returncode: int
+    output: str
+    elapsed: float
+
+
+def resolve_core_repo(repo_root: Path) -> Path:
+    env = os.environ.get("PZ_TEST_CORE_REPOSITORY")
+    if env and Path(env).is_dir():
+        return Path(env).resolve()
+    if (repo_root / "tools/test_kernel/lua/kernel.lua").is_file():
+        return repo_root.resolve()
+    sibling = repo_root.resolve().parent / "psychopatzCore"
+    if (sibling / "tools/test_kernel/lua/kernel.lua").is_file():
+        return sibling.resolve()
+    raise RuntimeError("Could not locate psychopatzCore/tools/test_kernel")
+
+
+def resolve_lua_binary(requested: str | None) -> str:
+    if requested:
+        return requested
+    for candidate in ("lua5.1", "lua"):
+        found = shutil.which(candidate)
+        if found:
+            return candidate
+    return "lua5.1"
+
+
+def build_test_env(repo_root: Path, core_repo: Path, verbose: bool, profile: str) -> dict[str, str]:
+    workshop_root = core_repo.parent
+    hoomans_repo = Path(
+        os.environ.get("PZ_TEST_HOOMANS_REPOSITORY", workshop_root / "ProjectHoomans")
+    ).resolve()
+    dynamic_repo = Path(
+        os.environ.get("PZ_TEST_DYNAMIC_REPOSITORY", workshop_root / "DynamicTrading")
+    ).resolve()
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "PZ_TEST_REPOSITORY": str(repo_root),
+            "PZ_TEST_CORE_REPOSITORY": str(core_repo),
+            "PZ_TEST_CORE_RUNTIME": discover_newest_runtime(core_repo),
+            "PZ_TEST_VERBOSE": "1" if verbose else "0",
+            "PZ_TEST_PROFILE": profile,
+        }
+    )
+    if hoomans_repo.is_dir():
+        env["PZ_TEST_HOOMANS_REPOSITORY"] = str(hoomans_repo)
+        env["PZ_TEST_HOOMANS_RUNTIME"] = discover_newest_runtime(hoomans_repo)
+    if dynamic_repo.is_dir():
+        env["PZ_TEST_DYNAMIC_REPOSITORY"] = str(dynamic_repo)
+        env["PZ_TEST_DYNAMIC_RUNTIME"] = discover_newest_runtime(dynamic_repo)
+
+    # Ensure Lua can always `require("tools.test_kernel.lua.kernel")` cleanly from any repo.
+    kernel_lua_path = f"{core_repo}/?.lua;{repo_root}/?.lua"
+    existing_lua_path = env.get("LUA_PATH", "")
+    env["LUA_PATH"] = f"{kernel_lua_path};{existing_lua_path};;" if existing_lua_path else f"{kernel_lua_path};;"
+    return env
+
+
+def git_changed_files(repo_root: Path) -> list[Path]:
+    changed: set[Path] = set()
+    for cmd in (
+        ["git", "diff", "--name-only", "HEAD"],
+        ["git", "status", "--porcelain"],
+    ):
+        proc = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True)
+        if proc.returncode != 0:
+            continue
+        for raw in proc.stdout.splitlines():
+            line = raw.strip()
+            if not line:
+                continue
+            if cmd[1] == "status":
+                line = line[3:].strip()
+                if " -> " in line:
+                    line = line.split(" -> ", 1)[1].strip()
+            p = repo_root / line
+            if p.exists():
+                changed.add(p)
+    return sorted(changed)
+
+
+def discover_lua_tests(
+    repo_root: Path,
+    tier: str,
+    domains: list[str],
+    filters: list[str],
+    affected: bool,
+) -> list[Path]:
+    tests_dir = repo_root / "tests"
+    discovered: list[Path] = []
+
+    if tier in ("default", "1", "2", "all"):
+        domains_dir = tests_dir / "domains"
+        if domains_dir.is_dir():
+            if domains:
+                wanted = {d.casefold() for d in domains}
+                for dom_dir in sorted(domains_dir.iterdir()):
+                    if dom_dir.is_dir() and dom_dir.name.casefold() in wanted:
+                        discovered.extend(sorted(dom_dir.rglob("*_test.lua")))
+            else:
+                discovered.extend(sorted(domains_dir.rglob("*_test.lua")))
+
+        # During incremental migration, include any remaining root *_smoke.lua unless --domain narrowed it.
+        if not domains:
+            discovered.extend(sorted(tests_dir.glob("*_smoke.lua")))
+
+    if tier in ("3", "all"):
+        bench_dir = tests_dir / "benchmarks"
+        if bench_dir.is_dir():
+            discovered.extend(sorted(bench_dir.rglob("*.lua")))
+
+    if affected:
+        manifest_path = tests_dir / "test_manifest.json"
+        manifest = (
+            json.loads(manifest_path.read_text(encoding="utf-8"))
+            if manifest_path.is_file()
+            else build_manifest(repo_root)
+        )
+        changed = git_changed_files(repo_root)
+        selected: set[Path] = set()
+        module_index = manifest.get("module_index", {})
+        for path in changed:
+            rel = str(path.relative_to(repo_root))
+            if rel.startswith("tests/") and path.suffix == ".lua" and path in discovered:
+                selected.add(path)
+            stem = path.stem
+            for test_rel in module_index.get(stem, ()):
+                cand = repo_root / test_rel
+                if cand.is_file():
+                    selected.add(cand)
+        if selected:
+            discovered = sorted(selected)
+
+    if filters:
+        lowered = [f.casefold() for f in filters]
+        discovered = [
+            p
+            for p in discovered
+            if any(tok in str(p.relative_to(repo_root)).casefold() for tok in lowered)
+        ]
+
+    # Deduplicate preserving sort order
+    seen: set[Path] = set()
+    unique: list[Path] = []
+    for p in discovered:
+        if p not in seen:
+            seen.add(p)
+            unique.append(p)
+    return unique
+
+
+def run_one_lua(path: Path, repo_root: Path, lua_bin: str, env: dict[str, str], timeout: float, max_bytes: int) -> LuaResult:
+    t0 = time.monotonic()
+    try:
+        proc = subprocess.run(
+            [lua_bin, str(path)],
+            cwd=str(repo_root),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        combined = (proc.stdout + proc.stderr).strip()
+        if len(combined.encode("utf-8", errors="ignore")) > max_bytes:
+            combined = combined[:max_bytes] + "\n...[truncated]"
+        return LuaResult(path=path, returncode=proc.returncode, output=combined, elapsed=time.monotonic() - t0)
+    except subprocess.TimeoutExpired as exc:
+        out = ((exc.stdout or "") + (exc.stderr or "")).strip() if isinstance(exc.stdout, str) else ""
+        return LuaResult(path=path, returncode=124, output=f"TIMEOUT after {timeout}s\n{out}".strip(), elapsed=time.monotonic() - t0)
+
+
+def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Unified Psychopatz 3-mod Lua 5.1 / Tier 0-3 test runner."
+    )
+    parser.add_argument("filters", nargs="*", help="Substring filters on test paths")
+    parser.add_argument(
+        "--tier",
+        choices=("0", "1", "2", "3", "default", "all"),
+        default="default",
+        help="Evidence tier: 0=static/contracts, 1-2/default=fast+domains, 3=benchmarks, all=0..3",
+    )
+    parser.add_argument("--domain", action="append", default=[], help="Run specific domain(s) under tests/domains/")
+    parser.add_argument("--affected", action="store_true", help="Run only tests affected by current git diff")
+    parser.add_argument(
+        "--profile",
+        choices=("all", "sp", "mp", "dt_standalone", "dt_expanded"),
+        default="all",
+        help="Runtime topology profile hint passed via PZ_TEST_PROFILE",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("agent", "verbose", "json"),
+        default="agent",
+        help="Output format (agent=1-line pass summary, failures expanded)",
+    )
+    parser.add_argument("--jobs", type=int, default=min(8, max(2, (os.cpu_count() or 4))), help="Parallel workers")
+    parser.add_argument("--timeout", type=float, default=30.0, help="Per-test timeout in seconds")
+    parser.add_argument("--max-output-bytes", type=int, default=16384)
+    parser.add_argument("--fail-fast", action="store_true")
+    parser.add_argument("--list", action="store_true")
+    parser.add_argument("--lua", default=None, help="Lua interpreter (defaults to lua5.1)")
+    parser.add_argument("--skip-tier0", action="store_true", help="Skip Tier 0 static/contract gates during default run")
+    parser.add_argument("--rebuild-manifest", action="store_true", help="Rebuild tests/test_manifest.json and exit")
+    args = parser.parse_args(argv)
+
+    repo_root = repo_root.resolve()
+    core_repo = resolve_core_repo(repo_root)
+    lua_bin = resolve_lua_binary(args.lua)
+
+    if args.rebuild_manifest:
+        out = write_manifest(repo_root)
+        print(f"Rebuilt {out}")
+        return 0
+
+    env = build_test_env(repo_root, core_repo, verbose=(args.format == "verbose"), profile=args.profile)
+    t_start = time.monotonic()
+
+    tier0_results: list[GateResult] = []
+    if args.tier in ("0", "default", "all") and not args.skip_tier0 and not args.list:
+        changed = git_changed_files(repo_root) if args.affected else None
+        tier0_results = run_tier0_gates(repo_root, core_repo, env, lua_bin=lua_bin, changed_files=changed)
+
+    lua_tests: list[Path] = []
+    if args.tier != "0":
+        lua_tests = discover_lua_tests(repo_root, args.tier, args.domain, args.filters, args.affected)
+
+    if args.list:
+        for p in lua_tests:
+            print(p.relative_to(repo_root))
+        return 0
+
+    lua_results: list[LuaResult] = []
+    if lua_tests:
+        with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+            futures = {
+                pool.submit(run_one_lua, p, repo_root, lua_bin, env, args.timeout, args.max_output_bytes): p
+                for p in lua_tests
+            }
+            for fut in as_completed(futures):
+                res = fut.result()
+                lua_results.append(res)
+                if args.format == "verbose":
+                    tag = "PASS" if res.returncode == 0 else "FAIL"
+                    print(f"[{tag}] {res.path.relative_to(repo_root)} ({res.elapsed:.2f}s)")
+                if args.fail_fast and res.returncode != 0:
+                    for pending in futures:
+                        pending.cancel()
+                    break
+        lua_results.sort(key=lambda r: str(r.path))
+
+    elapsed = time.monotonic() - t_start
+    tier0_failed = [g for g in tier0_results if not g.passed]
+    lua_failed = [r for r in lua_results if r.returncode != 0]
+    lua_passed = len(lua_results) - len(lua_failed)
+    all_ok = len(tier0_failed) == 0 and len(lua_failed) == 0
+
+    if args.format == "json":
+        payload = {
+            "repo": repo_root.name,
+            "ok": all_ok,
+            "tier": args.tier,
+            "lua_bin": lua_bin,
+            "elapsed_sec": round(elapsed, 3),
+            "tier0": [
+                {"name": g.name, "passed": g.passed, "summary": g.summary, "details": list(g.details)}
+                for g in tier0_results
+            ],
+            "lua": {
+                "passed": lua_passed,
+                "failed": len(lua_failed),
+                "total": len(lua_results),
+                "failures": [
+                    {
+                        "path": str(r.path.relative_to(repo_root)),
+                        "returncode": r.returncode,
+                        "elapsed_sec": round(r.elapsed, 3),
+                        "output": r.output,
+                    }
+                    for r in lua_failed
+                ],
+            },
+        }
+        print(json.dumps(payload, indent=2))
+        return 0 if all_ok else 1
+
+    # Compact agent output (1 line on clean pass; structured details only on failures)
+    tier0_tag = f"tier0={len(tier0_results) - len(tier0_failed)}/{len(tier0_results)}" if tier0_results else "tier0=skip"
+    status = "PASS" if all_ok else "FAIL"
+    print(
+        f"{status} {lua_passed}/{len(lua_results)} lua | {tier0_tag} | "
+        f"repo={repo_root.name} | tier={args.tier} | {elapsed:.2f}s"
+    )
+
+    if args.format == "verbose" and tier0_results:
+        for g in tier0_results:
+            print(f"  [{'PASS' if g.passed else 'FAIL'}] tier0.{g.name}: {g.summary}")
+
+    for g in tier0_failed:
+        print(f"\n--- FAIL tier0.{g.name}: {g.summary} ---")
+        for detail in g.details:
+            print(f"  {detail}")
+
+    for r in lua_failed:
+        print(f"\n--- FAIL {r.path.relative_to(repo_root)} (rc={r.returncode}, {r.elapsed:.2f}s) ---")
+        if r.output:
+            print(r.output)
+
+    return 0 if all_ok else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_repo_tests(Path.cwd(), argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

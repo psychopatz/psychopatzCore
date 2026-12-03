@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Unit and negative guardrail tests for psychopatzCore/tools/test_kernel/py/."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+CORE_ROOT = Path(__file__).resolve().parents[3]
+if str(CORE_ROOT) not in sys.path:
+    sys.path.insert(0, str(CORE_ROOT))
+
+from tools.test_kernel.py.b42_signature_guard import DEFAULT_JAVA_ROOT, validate_signatures
+from tools.test_kernel.py.manifest_builder import build_manifest
+from tools.test_kernel.py.tier0_gates import check_domain_test_hygiene
+from tools.test_kernel.py.unified_runner import build_test_env, resolve_lua_binary
+
+
+class TestKernelPythonSuite(unittest.TestCase):
+    def test_lua_kernel_selftest_passes_under_lua51(self) -> None:
+        lua_bin = resolve_lua_binary(None)
+        env = build_test_env(CORE_ROOT, CORE_ROOT, verbose=True, profile="all")
+        selftest = CORE_ROOT / "tools/test_kernel/tests/test_kernel_lua_selftest.lua"
+        proc = subprocess.run(
+            [lua_bin, str(selftest)],
+            cwd=str(CORE_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        self.assertEqual(proc.returncode, 0, msg=f"Lua selftest failed:\n{proc.stdout}\n{proc.stderr}")
+
+    def test_b42_signature_guard_passes_real_fakes_against_decompiler(self) -> None:
+        fakes = CORE_ROOT / "tools/test_kernel/lua/pz_boundary_fakes.lua"
+        ok, checked, violations, status = validate_signatures(fakes, DEFAULT_JAVA_ROOT)
+        self.assertTrue(ok, msg=f"B42 signature mismatch: {status} | {violations}")
+        if DEFAULT_JAVA_ROOT.is_dir():
+            self.assertGreater(checked, 40, "expected real B42 Java method validation coverage")
+
+    def test_b42_signature_guard_catches_injected_invalid_method(self) -> None:
+        if not DEFAULT_JAVA_ROOT.is_dir():
+            self.skipTest("Decompiled B42 Java baseline not present on this host")
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_fakes = Path(tmp) / "bad_fakes.lua"
+            bad_fakes.write_text(
+                "-- @b42-class GameTime.java\n"
+                "function Fakes.BadGameTime()\n"
+                "    return {\n"
+                "        getWorldAgeHours = function() return 1 end,\n"
+                "        getTotallyFakeNonExistentB42Method = function() return 0 end,\n"
+                "    }\n"
+                "end\n",
+                encoding="utf-8",
+            )
+            ok, checked, violations, _status = validate_signatures(bad_fakes, DEFAULT_JAVA_ROOT)
+            self.assertFalse(ok)
+            self.assertEqual(checked, 2)
+            self.assertEqual(len(violations), 1)
+            self.assertEqual(violations[0].method, "getTotallyFakeNonExistentB42Method")
+
+    def test_tier0_hygiene_gates_catch_all_forbidden_patterns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            dom = repo / "tests/domains/work"
+            dom.mkdir(parents=True)
+            bad = dom / "pnc_w2_bad_test.lua"
+            bad.write_text(
+                'local p = "Contents/mods/ProjectHoomans/42.20/media/lua/shared/X.lua"\n'
+                "table.sort(items)\n"
+                "PNC.Tasking = {}\n",
+                encoding="utf-8",
+            )
+            results = {r.name: r for r in check_domain_test_hygiene(repo)}
+            self.assertFalse(results["bare_table_sort"].passed)
+            self.assertFalse(results["hardcoded_runtime_version"].passed)
+            self.assertFalse(results["phase_named_files"].passed)
+            self.assertFalse(results["first_party_mocks"].passed)
+
+            # Annotated fault-injection file should pass first_party_mocks
+            allowed = dom / "clean_fault_test.lua"
+            allowed.write_text(
+                "-- @allow-fault-injection: test error handling seam\n"
+                "PNC.Tasking = {}\n"
+                "table.sort(items, function(a, b) return a < b end)\n",
+                encoding="utf-8",
+            )
+            results_clean = {r.name: r for r in check_domain_test_hygiene(repo, [allowed])}
+            self.assertTrue(results_clean["bare_table_sort"].passed)
+            self.assertTrue(results_clean["hardcoded_runtime_version"].passed)
+            self.assertTrue(results_clean["phase_named_files"].passed)
+            self.assertTrue(results_clean["first_party_mocks"].passed)
+
+    def test_manifest_builder_indexes_domains_and_modules(self) -> None:
+        manifest = build_manifest(CORE_ROOT)
+        self.assertEqual(manifest["schema"], "psychopatz.test-manifest.v1")
+        self.assertEqual(manifest["repo"], "psychopatzCore")
+        self.assertRegex(manifest["active_runtime"], r"^42\.\d+$")
+        self.assertGreater(len(manifest["module_index"]), 50)
+
+
+if __name__ == "__main__":
+    unittest.main()
