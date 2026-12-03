@@ -1,0 +1,5 @@
+# Generated test inventories and runtime reports are data, not executable code definitions.
+tests/test_manifest.json
+tests/reports/
+tools/profiler/data/
+tests/data/
