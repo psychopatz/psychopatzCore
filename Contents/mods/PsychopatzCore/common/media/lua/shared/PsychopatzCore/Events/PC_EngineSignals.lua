@@ -21,12 +21,25 @@ EngineSignals.TYPES = {
 
 EngineSignals._subscribers = EngineSignals._subscribers or {}
 EngineSignals._hooksInstalled = EngineSignals._hooksInstalled == true
+EngineSignals._hookedEvents = EngineSignals._hookedEvents or {}
 EngineSignals._dedupeMap = EngineSignals._dedupeMap or {}
 EngineSignals._dedupeRing = EngineSignals._dedupeRing or {}
 EngineSignals._dedupeHead = EngineSignals._dedupeHead or 0
 EngineSignals._dedupeCap = 64
 
+local ALARM_SAME_ORIGIN_PULSE_MS = 1500
 local _dispatchScratch = {}
+local ensureEventHooksForSignal
+
+local function getTimestampNowMs()
+    if type(getTimestampMs) == "function" then
+        local t = tonumber(getTimestampMs())
+        if t and t == t and t > 0 then
+            return t
+        end
+    end
+    return 0
+end
 
 local function compareSubscriber(left, right)
     if left.priority ~= right.priority then
@@ -52,9 +65,17 @@ function EngineSignals.GetWorldAgeHours()
     return 0
 end
 
-local function isDuplicateKey(key)
+local function isDuplicateAlarm(key, origin, nowMs)
     if not key then return false end
-    if EngineSignals._dedupeMap[key] then
+    local existing = EngineSignals._dedupeMap[key]
+    if existing then
+        if existing.origin ~= origin then
+            return true
+        end
+        if nowMs > 0 and existing.atMs > 0 and (nowMs - existing.atMs) >= ALARM_SAME_ORIGIN_PULSE_MS then
+            existing.atMs = nowMs
+            return false
+        end
         return true
     end
     local cap = EngineSignals._dedupeCap
@@ -65,7 +86,10 @@ local function isDuplicateKey(key)
         EngineSignals._dedupeMap[evicted] = nil
     end
     EngineSignals._dedupeRing[head] = key
-    EngineSignals._dedupeMap[key] = true
+    EngineSignals._dedupeMap[key] = {
+        origin = origin,
+        atMs = nowMs,
+    }
     return false
 end
 
@@ -167,7 +191,7 @@ function EngineSignals.HandleWorldSound(x, y, z, radius, volume, source)
     local cls = Util.className(source)
     if isAlarmClassName(cls) then
         local key = alarmDedupeKey(x, y, nowHours)
-        if isDuplicateKey(key) then
+        if isDuplicateAlarm(key, "OnWorldSound", getTimestampNowMs()) then
             return 0, "deduped"
         end
         return EngineSignals.Emit("HOUSE_ALARM", {
@@ -204,7 +228,7 @@ function EngineSignals.HandleAmbientSound(name, x, y)
     local category = classifyAmbientCategory(lower)
     if category == "house_alarm" then
         local key = alarmDedupeKey(x, y, nowHours)
-        if isDuplicateKey(key) then
+        if isDuplicateAlarm(key, "OnAmbientSound", getTimestampNowMs()) then
             return 0, "deduped"
         end
         return EngineSignals.Emit("HOUSE_ALARM", {
@@ -274,6 +298,9 @@ function EngineSignals.Subscribe(signalType, id, fn, priority)
         fn = fn,
         priority = tonumber(priority) or 100,
     }
+    if type(ensureEventHooksForSignal) == "function" then
+        ensureEventHooksForSignal(signalType)
+    end
     return true
 end
 
@@ -296,31 +323,61 @@ function EngineSignals.Reset(opts)
     end
     if opts and opts.resetHooks == true then
         EngineSignals._hooksInstalled = false
+        Util.clearTable(EngineSignals._hookedEvents)
     end
     return true
 end
 
 local function addEventHook(eventName, fn)
+    if EngineSignals._hookedEvents[eventName] then
+        return true
+    end
     local ev = Events and Events[eventName] or nil
     if ev and type(ev.Add) == "function" then
         ev.Add(fn)
+        EngineSignals._hookedEvents[eventName] = true
         return true
     end
     return false
 end
 
-function EngineSignals.InstallHooks()
-    if EngineSignals._hooksInstalled then
-        return true
+ensureEventHooksForSignal = function(signalType)
+    if type(Events) ~= "table" then
+        return false
     end
+    if signalType == "HOUSE_ALARM" then
+        addEventHook("OnWorldSound", EngineSignals.HandleWorldSound)
+        addEventHook("OnAmbientSound", EngineSignals.HandleAmbientSound)
+    elseif signalType == "WORLD_SOUND" then
+        addEventHook("OnWorldSound", EngineSignals.HandleWorldSound)
+    elseif signalType == "AMBIENT_META" then
+        addEventHook("OnAmbientSound", EngineSignals.HandleAmbientSound)
+    elseif signalType == "DEVICE_TEXT" then
+        addEventHook("OnDeviceText", EngineSignals.HandleDeviceText)
+    elseif signalType == "WEATHER_THUNDER" then
+        addEventHook("OnThunderEvent", EngineSignals.HandleThunderEvent)
+    elseif signalType == "*" then
+        addEventHook("OnWorldSound", EngineSignals.HandleWorldSound)
+        addEventHook("OnAmbientSound", EngineSignals.HandleAmbientSound)
+        addEventHook("OnDeviceText", EngineSignals.HandleDeviceText)
+        addEventHook("OnThunderEvent", EngineSignals.HandleThunderEvent)
+    end
+    EngineSignals._hooksInstalled = true
+    return true
+end
+
+function EngineSignals.InstallHooks(opts)
     if type(Events) ~= "table" then
         return false
     end
     EngineSignals._hooksInstalled = true
-    addEventHook("OnWorldSound", EngineSignals.HandleWorldSound)
-    addEventHook("OnAmbientSound", EngineSignals.HandleAmbientSound)
-    addEventHook("OnDeviceText", EngineSignals.HandleDeviceText)
-    addEventHook("OnThunderEvent", EngineSignals.HandleThunderEvent)
+    if type(opts) == "table" and opts.eager == true then
+        ensureEventHooksForSignal("*")
+        return true
+    end
+    for signalType in pairs(EngineSignals._subscribers) do
+        ensureEventHooksForSignal(signalType)
+    end
     return true
 end
 

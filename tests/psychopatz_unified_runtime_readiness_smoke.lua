@@ -284,11 +284,24 @@ assertEqual(alarms[1].category, "house_alarm", "SP alarm category")
 Events.OnAmbientSound.Fire("burglar2", 1002, 2001)
 assertEqual(#alarms, 1, "Duplicate same-window HOUSE_ALARM deduplicated")
 
+-- Ongoing SP OnWorldSound pulse after >= 1.5s advances to subscribers for retry/silence tracking
+local fakeNowMs = 10000
+getTimestampMs = function() return fakeNowMs end
+EngineSignals.Reset()
+Events.OnWorldSound.Fire(1000, 2000, 0, 80, 100, fakeAlarmSource)
+assertEqual(#alarms, 2, "Initial timed SP OnWorldSound(Alarm) emitted HOUSE_ALARM")
+Events.OnWorldSound.Fire(1000, 2000, 0, 80, 100, fakeAlarmSource)
+assertEqual(#alarms, 2, "Immediate same-origin burst deduplicated")
+fakeNowMs = fakeNowMs + 2000
+Events.OnWorldSound.Fire(1000, 2000, 0, 80, 100, fakeAlarmSource)
+assertEqual(#alarms, 3, "Ongoing SP OnWorldSound pulse after 2s forwarded for retry/end tracking")
+getTimestampMs = nil
+
 -- Different location MP OnAmbientSound("burglar2") emits identical HOUSE_ALARM signal
 Events.OnAmbientSound.Fire("burglar2", 1500, 2500)
-assertEqual(#alarms, 2, "MP OnAmbientSound('burglar2') emitted HOUSE_ALARM")
-assertEqual(alarms[2].type, "HOUSE_ALARM", "MP alarm type")
-assertEqual(alarms[2].category, "house_alarm", "MP alarm category")
+assertEqual(#alarms, 4, "MP OnAmbientSound('burglar2') emitted HOUSE_ALARM")
+assertEqual(alarms[4].type, "HOUSE_ALARM", "MP alarm type")
+assertEqual(alarms[4].category, "house_alarm", "MP alarm category")
 
 -- Meta sound
 Events.OnAmbientSound.Fire("GunshotDistant", 1100, 2100)
