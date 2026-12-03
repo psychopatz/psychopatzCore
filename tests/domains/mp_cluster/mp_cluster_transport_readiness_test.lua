@@ -2,6 +2,7 @@
 -- PC_Players, PC_TickBus, PC_Transport, and GlobalModData across SP / Listen-Host / Dedicated MP.
 local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
 local MPCluster = require("tools.test_kernel.lua.mp_cluster")
+local BootMatrix = require("tools.test_kernel.lua.boot_matrix")
 
 local function loadCoreRuntime(peer)
     peer:require("PsychopatzCore/Collections/PC_Util")
@@ -186,6 +187,73 @@ T.suite("mp_cluster.mp_cluster_transport_readiness", function()
             beforeCmd,
             "pure MP client must attach zero OnClientCommand hooks when loading Core server modules"
         )
+        cluster:teardown()
+    end)
+
+    T.test("boot_matrix_cold_reload_and_seeded_chaos_stability", function()
+        T.truthy(BootMatrix.VerifyServerClientIsolation({
+            profile = "MP_DEDICATED",
+            modName = "PsychopatzCore",
+            preludeModules = {
+                "PsychopatzCore/00_PsychopatzCore_Init",
+                "PsychopatzCore/Runtime/PC_RuntimeRole",
+                "PsychopatzCore/Runtime/PC_Players",
+                "PsychopatzCore/Runtime/PC_WorldReadiness",
+                "PsychopatzCore/Runtime/PC_Transport",
+            },
+            serverFiles = {
+                "PsychopatzCore/Debug/PsychopatzDebugServer.lua",
+                "PsychopatzCore/World/PsychopatzTeleportServer.lua",
+                "PsychopatzCore/Actors/PsychopatzActorProjectionServer.lua",
+                "PsychopatzCore/Economy/PsychopatzMoneyBundlerServer.lua",
+            },
+        }))
+
+        local cluster = MPCluster.New({ profile = "MP_DEDICATED" })
+        loadCoreRuntime(cluster.server)
+        cluster:boot({ idleTicks = 1 })
+        local c1 = cluster:connectClient({ username = "ChaosAlice", x = 1000, y = 1000 })
+        loadCoreRuntime(c1)
+
+        cluster.server:exec(function()
+            local md = ModData.getOrCreate("CoreReloadCheck")
+            md.seq = 12
+        end)
+        local reconnected = cluster:saveAndReload(function(srv)
+            loadCoreRuntime(srv)
+        end, function(cli)
+            loadCoreRuntime(cli)
+        end)
+        T.equal(#reconnected, 1)
+        T.equal(cluster.server:exec(function() return ModData.get("CoreReloadCheck").seq end), 12)
+
+        cluster.server:exec(function()
+            PsychopatzCore.Transport.RegisterServerHandler("Chaos", "Beat", function(player, payload)
+                PsychopatzCore.Transport.SendToClient(player, "Chaos", "BeatAck", { n = payload.n })
+            end)
+        end)
+        reconnected[1]:exec(function()
+            _G.BeatAcks = 0
+            PsychopatzCore.Transport.RegisterClientHandler("Chaos", "BeatAck", function()
+                _G.BeatAcks = _G.BeatAcks + 1
+            end)
+        end)
+        cluster:runChaos({
+            seed = 2026,
+            ticks = 20,
+            maxLatency = 2,
+            onTick = function(cl, tick, rng)
+                if rng.chance(40) then
+                    cl.clients[1]:exec(function()
+                        PsychopatzCore.Transport.SendToAuthority("Chaos", "Beat", { n = 1 })
+                    end)
+                end
+            end,
+            assertInvariants = function(cl)
+                T.truthy(cl.server ~= nil)
+            end,
+        })
+        T.truthy(reconnected[1]:exec(function() return _G.BeatAcks end) > 0)
         cluster:teardown()
     end)
 end)

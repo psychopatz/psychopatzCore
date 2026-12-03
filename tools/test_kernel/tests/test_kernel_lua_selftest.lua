@@ -7,6 +7,8 @@ local Topology = require("tools.test_kernel.lua.topology_driver")
 local ContractMatrix = require("tools.test_kernel.lua.contract_matrix_runner")
 local MPCluster = require("tools.test_kernel.lua.mp_cluster")
 local ExposedClasses = require("tools.test_kernel.lua.b42_exposed_classes")
+local B42Events = require("tools.test_kernel.lua.b42_events")
+local BootMatrix = require("tools.test_kernel.lua.boot_matrix")
 
 T.suite("test_kernel_lua", function()
     T.test("kahlua51_guard_enforces_lua51_and_blocks_bare_sort", function()
@@ -281,6 +283,121 @@ T.suite("test_kernel_lua", function()
         T.equal(c1Rejoined:exec(function() return ModData.get("SharedCatalog").version end), 42)
         T.truthy(c1Rejoined:getMirror(zid) ~= nil, "rejoined client re-receives in-range mirror")
         cluster:teardown()
+    end)
+
+    T.test("strict_events_kahlua2_sandbox_chunks_reload_containers_recycle_and_chaos", function()
+        -- 1. Strict B42 Events rejects non-existent OnGameExit and unregistered OnExitVehicle
+        T.truthy(B42Events["OnTick"] == true)
+        local evs = Fakes.NewEvents()
+        T.equal(evs.OnGameExit, nil, "unknown OnGameExit must be nil in strict Events")
+        T.equal(evs.OnExitVehicle, nil, "client-only OnExitVehicle must be nil before AddEvent")
+        evs._addEvent("OnExitVehicle")
+        T.truthy(evs.OnExitVehicle ~= nil, "LuaEventManager.AddEvent registers OnExitVehicle")
+
+        -- 2. Kahlua2 sandbox strips next/os/io/debug/coroutine inside peer.env
+        local cluster = MPCluster.New({
+            profile = "MP_DEDICATED",
+            interestRadius = 25,
+            chunkStreaming = true,
+            chunkSize = 10,
+            chunkRadius = 1,
+        })
+        cluster:boot({ idleTicks = 1 })
+        local c1 = cluster:connectClient({ username = "SandboxClient", x = 105, y = 105 })
+        local sandboxCheck = c1:exec(function()
+            return next == nil and os == nil and io == nil and debug == nil and coroutine == nil
+        end)
+        T.equal(sandboxCheck, true, "Kahlua2 sandbox must omit next/os/io/debug/coroutine")
+
+        -- 3. Chunk streaming: in-window squares load; distant squares return nil; moving fires LoadGridsquare
+        T.truthy(c1:exec(function() return getSquare(105, 105, 0) ~= nil end), "near square loaded")
+        T.equal(c1:exec(function() return getSquare(999, 999, 0) end), nil, "distant square unloaded")
+        local loadedGridCount = 0
+        c1:exec(function()
+            Events.LoadGridsquare.Add(function() _G.LoadedSquares = (_G.LoadedSquares or 0) + 1 end)
+        end)
+        c1.players[1]:setX(505)
+        c1.players[1]:setY(505)
+        cluster:step(1)
+        loadedGridCount = c1:exec(function() return _G.LoadedSquares or 0 end)
+        T.truthy(loadedGridCount > 0, "moving to new chunk fires LoadGridsquare")
+        c1.players[1]:setX(105)
+        c1.players[1]:setY(105)
+        cluster:step(1)
+
+        -- 4. Container syncItemFields() + Zombie Pool Recycling + Combat/Sound
+        local box = cluster:spawnContainer({
+            x = 106,
+            y = 106,
+            items = { { fullType = "Base.Axe", condition = 10 } },
+        })
+        local _, cid = box, 1
+        cluster:syncEntities()
+        local clientBox = cluster:getClientContainer(c1.onlineID, cid)
+        T.truthy(clientBox ~= nil and clientBox:getItems():size() == 1)
+        local srvAxe = box:getItems():get(0)
+        srvAxe:setCondition(3)
+        cluster:syncEntities()
+        T.equal(cluster:getClientContainer(c1.onlineID, cid):getItems():get(0):getCondition(), 10,
+            "item condition must not sync before syncItemFields()")
+        srvAxe:syncItemFields()
+        cluster:syncEntities()
+        T.equal(cluster:getClientContainer(c1.onlineID, cid):getItems():get(0):getCondition(), 3,
+            "syncItemFields() replicates updated condition")
+
+        local sz, zid = cluster:spawnZombie({ x = 104, y = 104, health = 1.0, modData = { PNC_UUID = "old" } })
+        cluster:syncEntities()
+        local recycled = cluster:recycleZombie(zid, { x = 107, y = 107, preserveStaleModData = true })
+        T.equal(recycled, sz, "recycleZombie reuses server zombie instance")
+        T.equal(c1:getMirror(zid):getModData().PNC_UUID, "old", "stale modData preserved when requested")
+
+        local deadFired = 0
+        cluster.server:exec(function()
+            Events.OnZombieDead.Add(function() _G.DeadCount = (_G.DeadCount or 0) + 1 end)
+        end)
+        cluster:killZombie(zid, cluster.serverPlayersByID[c1.onlineID])
+        deadFired = cluster.server:exec(function() return _G.DeadCount or 0 end)
+        T.equal(deadFired, 1)
+
+        -- 5. Save & Cold VM Reload wipes Lua locals but keeps GlobalModData & zombies
+        cluster.server:exec(function()
+            _G.EphemeralLocalOnly = "lost_on_restart"
+            local md = ModData.getOrCreate("PersistStore")
+            md.day = 9
+        end)
+        cluster:saveAndReload()
+        T.equal(cluster.server:exec(function() return _G.EphemeralLocalOnly end), nil, "cold reload wipes Lua globals")
+        T.equal(cluster.server:exec(function() return ModData.get("PersistStore").day end), 9, "GlobalModData survives reload")
+        T.truthy(cluster.clients[1]:getMirror(zid) ~= nil, "zombie mirror re-syncs after reload")
+
+        -- 6. Seeded deterministic chaos fuzz
+        local ranTicks = 0
+        cluster:runChaos({
+            seed = 77,
+            ticks = 15,
+            maxLatency = 2,
+            onTick = function() ranTicks = ranTicks + 1 end,
+            assertInvariants = function(cl)
+                T.truthy(cl.server ~= nil)
+            end,
+        })
+        T.equal(ranTicks, 15)
+        cluster:teardown()
+
+        -- 7. BootMatrix verifier smoke
+        T.truthy(BootMatrix.VerifyServerClientIsolation({
+            profile = "MP_DEDICATED",
+            modName = "PsychopatzCore",
+            preludeModules = {
+                "PsychopatzCore/00_PsychopatzCore_Init",
+                "PsychopatzCore/Runtime/PC_RuntimeRole",
+                "PsychopatzCore/Runtime/PC_Transport",
+            },
+            serverFiles = {
+                "PsychopatzCore/Debug/PsychopatzDebugServer.lua",
+                "PsychopatzCore/World/PsychopatzTeleportServer.lua",
+            },
+        }))
     end)
 end)
 

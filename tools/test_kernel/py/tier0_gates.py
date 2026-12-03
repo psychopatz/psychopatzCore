@@ -33,6 +33,13 @@ FIRST_PARTY_MOCK_RE = re.compile(
 )
 EVENT_HOOK_RE = re.compile(r"\bEvents\.([A-Za-z0-9_]+)\.(?:Add|Remove)\b")
 CUSTOM_EVENT_RE = re.compile(r"""\bAddEvent\s*\(\s*["']([A-Za-z0-9_]+)["']""")
+INSTANCEOF_RE = re.compile(r"""\binstanceof\s*\([^,]+,\s*["']([A-Za-z0-9_.]+)["']\s*\)""")
+HIGH_RISK_GLOBAL_ARITY_RE = re.compile(
+    r"""(?<![:.\w])(sendServerCommand|sendClientCommand|getSpecificPlayer|getPlayer|getOnlinePlayers|addVariableToSyncList|triggerEvent)\s*\("""
+)
+SORT_INLINE_COMP_RE = re.compile(
+    r"""\b(?:table\.sort|Util\.sort|PC_Util\.sort|Core\.Sort|PNC\.Core\.Sort)\s*\([^,]+,\s*function\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)"""
+)
 ALLOW_FAULT_INJECTION_TOKEN = "@allow-fault-injection"
 
 
@@ -134,11 +141,12 @@ def check_b42_signatures(core_repo: Path, java_root: Path = DEFAULT_JAVA_ROOT) -
 def check_b42_contract_freshness(core_repo: Path, java_root: Path = DEFAULT_JAVA_ROOT) -> GateResult:
     snapshot_path = core_repo / "tools/test_kernel/b42_contract_snapshot.json"
     exposed_path = core_repo / "tools/test_kernel/lua/b42_exposed_classes.lua"
-    if not snapshot_path.is_file() or not exposed_path.is_file():
+    events_path = core_repo / "tools/test_kernel/lua/b42_events.lua"
+    if not snapshot_path.is_file() or not exposed_path.is_file() or not events_path.is_file():
         return GateResult(
             "b42_contract_freshness",
             False,
-            "missing b42_contract_snapshot.json or b42_exposed_classes.lua",
+            "missing b42_contract_snapshot.json, b42_exposed_classes.lua, or b42_events.lua",
         )
     if not java_root.is_dir():
         return GateResult("b42_contract_freshness", True, f"SKIP_NO_DECOMPILER ({java_root})")
@@ -162,21 +170,64 @@ def check_b42_contract_freshness(core_repo: Path, java_root: Path = DEFAULT_JAVA
     )
 
 
+def _changed_mod_lua_files(repo_root: Path, target_files: list[Path] | None) -> tuple[bool, list[Path]]:
+    mods_dir = repo_root / "Contents/mods"
+    if not mods_dir.is_dir():
+        return False, []
+    if not target_files:
+        return True, []
+    lua_targets = [
+        p for p in target_files
+        if p.suffix == ".lua" and p.is_file() and mods_dir in p.resolve().parents
+    ]
+    return True, lua_targets
+
+
+def _count_single_line_call_args(line: str, open_paren_idx: int) -> int | None:
+    depth = 0
+    in_quote: str | None = None
+    escaped = False
+    has_tokens = False
+    commas = 0
+    for idx in range(open_paren_idx, len(line)):
+        ch = line[idx]
+        if in_quote is not None:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == in_quote:
+                in_quote = None
+            continue
+        if ch in ("'", '"'):
+            in_quote = ch
+            has_tokens = True
+            continue
+        if ch in "([{":
+            depth += 1
+            if idx > open_paren_idx:
+                has_tokens = True
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0 and ch == ")":
+                return (commas + 1) if has_tokens else 0
+            if depth < 0:
+                return None
+        elif ch == "," and depth == 1:
+            commas += 1
+        elif depth >= 1 and not ch.isspace():
+            has_tokens = True
+    return None
+
+
 def check_b42_event_names(
     repo_root: Path,
     core_repo: Path,
     target_files: list[Path] | None = None,
 ) -> GateResult:
-    mods_dir = repo_root / "Contents/mods"
-    if not mods_dir.is_dir():
+    has_mods, lua_targets = _changed_mod_lua_files(repo_root, target_files)
+    if not has_mods:
         return GateResult("b42_event_names", True, "no Contents/mods directory")
-    if not target_files:
-        return GateResult("b42_event_names", True, "0 changed mod Lua files")
-
-    lua_targets = [
-        p for p in target_files
-        if p.suffix == ".lua" and p.is_file() and mods_dir in p.resolve().parents
-    ]
     if not lua_targets:
         return GateResult("b42_event_names", True, "0 changed mod Lua files")
 
@@ -186,7 +237,7 @@ def check_b42_event_names(
 
     snap = json.loads(snapshot_path.read_text(encoding="utf-8"))
     known_events: set[str] = set(snap.get("events", []))
-    for mod_lua in mods_dir.rglob("*.lua"):
+    for mod_lua in (repo_root / "Contents/mods").rglob("*.lua"):
         txt = mod_lua.read_text(encoding="utf-8", errors="ignore")
         for m in CUSTOM_EVENT_RE.finditer(txt):
             known_events.add(m.group(1))
@@ -207,6 +258,124 @@ def check_b42_event_names(
         "b42_event_names",
         len(violations) == 0,
         f"PASS {len(lua_targets)} changed mod file(s)" if not violations else f"FAIL {len(violations)} unknown event(s)",
+        tuple(violations[:20]),
+    )
+
+
+def check_b42_instanceof_exposure(
+    repo_root: Path,
+    core_repo: Path,
+    target_files: list[Path] | None = None,
+) -> GateResult:
+    has_mods, lua_targets = _changed_mod_lua_files(repo_root, target_files)
+    if not has_mods:
+        return GateResult("b42_instanceof_exposure", True, "no Contents/mods directory")
+    if not lua_targets:
+        return GateResult("b42_instanceof_exposure", True, "0 changed mod Lua files")
+
+    snapshot_path = core_repo / "tools/test_kernel/b42_contract_snapshot.json"
+    if not snapshot_path.is_file():
+        return GateResult("b42_instanceof_exposure", True, "SKIP (b42_contract_snapshot.json not found)")
+    exposed = set(json.loads(snapshot_path.read_text(encoding="utf-8")).get("exposed_classes", []))
+
+    violations: list[str] = []
+    for fp in lua_targets:
+        rel = str(fp.relative_to(repo_root))
+        lines = fp.read_text(encoding="utf-8", errors="ignore").splitlines()
+        for idx, line in enumerate(lines, 1):
+            if line.lstrip().startswith("--"):
+                continue
+            for m in INSTANCEOF_RE.finditer(line):
+                cls = m.group(1).split(".")[-1]
+                if cls not in exposed:
+                    win = "\n".join(lines[max(0, idx - 7) : min(len(lines), idx + 6)])
+                    if "getClassSimpleName" not in win and "typeof" not in win:
+                        violations.append(
+                            f"{rel}:{idx}: instanceof(..., '{cls}') is not in B42 exposed_classes without typeof/getClassSimpleName fallback"
+                        )
+    return GateResult(
+        "b42_instanceof_exposure",
+        len(violations) == 0,
+        f"PASS {len(lua_targets)} changed mod file(s)" if not violations else f"FAIL {len(violations)} unexposed instanceof",
+        tuple(violations[:20]),
+    )
+
+
+def check_b42_global_arity(
+    repo_root: Path,
+    core_repo: Path,
+    target_files: list[Path] | None = None,
+) -> GateResult:
+    has_mods, lua_targets = _changed_mod_lua_files(repo_root, target_files)
+    if not has_mods:
+        return GateResult("b42_global_arity", True, "no Contents/mods directory")
+    if not lua_targets:
+        return GateResult("b42_global_arity", True, "0 changed mod Lua files")
+
+    snapshot_path = core_repo / "tools/test_kernel/b42_contract_snapshot.json"
+    if not snapshot_path.is_file():
+        return GateResult("b42_global_arity", True, "SKIP (b42_contract_snapshot.json not found)")
+    global_api = json.loads(snapshot_path.read_text(encoding="utf-8")).get("global_api", {})
+
+    violations: list[str] = []
+    for fp in lua_targets:
+        rel = str(fp.relative_to(repo_root))
+        lines = fp.read_text(encoding="utf-8", errors="ignore").splitlines()
+        for idx, line in enumerate(lines, 1):
+            stripped = line.lstrip()
+            if stripped.startswith("--") or stripped.startswith("function ") or stripped.startswith("local function "):
+                continue
+            code = line.split("--", 1)[0]
+            for m in HIGH_RISK_GLOBAL_ARITY_RE.finditer(code):
+                fn = m.group(1)
+                allowed = global_api.get(fn)
+                if not allowed:
+                    continue
+                arity = _count_single_line_call_args(code, m.end() - 1)
+                if arity is not None and arity not in allowed:
+                    violations.append(f"{rel}:{idx}: {fn}() called with {arity} arg(s); B42 allows {allowed}")
+    return GateResult(
+        "b42_global_arity",
+        len(violations) == 0,
+        f"PASS {len(lua_targets)} changed mod file(s)" if not violations else f"FAIL {len(violations)} arity mismatch(es)",
+        tuple(violations[:20]),
+    )
+
+
+def check_strict_sort_comparators(repo_root: Path, target_files: list[Path] | None = None) -> GateResult:
+    has_mods, lua_targets = _changed_mod_lua_files(repo_root, target_files)
+    if not has_mods:
+        return GateResult("strict_sort_comparators", True, "no Contents/mods directory")
+    if not lua_targets:
+        return GateResult("strict_sort_comparators", True, "0 changed mod Lua files")
+
+    violations: list[str] = []
+    for fp in lua_targets:
+        rel = str(fp.relative_to(repo_root))
+        lines = fp.read_text(encoding="utf-8", errors="ignore").splitlines()
+        for idx, line in enumerate(lines):
+            m = SORT_INLINE_COMP_RE.search(line)
+            if not m:
+                continue
+            a, b = m.group(1), m.group(2)
+            body = lines[idx : min(len(lines), idx + 15)]
+            has_eq_guard = any(re.search(rf"\b{re.escape(a)}\s*==\s*{re.escape(b)}\b", bl) for bl in body)
+            for off, bl in enumerate(body):
+                s = bl.lstrip()
+                if s.startswith("--"):
+                    continue
+                if re.search(r"\breturn\b[^-\n]*(?:<=|>=)", bl):
+                    violations.append(f"{rel}:{idx + 1 + off}: non-strict <=/>= comparator")
+                if (
+                    not has_eq_guard
+                    and re.search(rf"\bif\s+{re.escape(a)}\b[^\n]*\bthen\s+return\s+true\b", bl)
+                    and not re.search(rf"\b{re.escape(b)}\b", bl)
+                ):
+                    violations.append(f"{rel}:{idx + 1 + off}: reflexive sort comparator returns true before checking {b}")
+    return GateResult(
+        "strict_sort_comparators",
+        len(violations) == 0,
+        f"PASS {len(lua_targets)} changed mod file(s)" if not violations else f"FAIL {len(violations)} bad comparator(s)",
         tuple(violations[:20]),
     )
 
@@ -286,6 +455,9 @@ def run_tier0_gates(
     results.append(check_b42_signatures(core_repo))
     results.append(check_b42_contract_freshness(core_repo))
     results.append(check_b42_event_names(repo_root, core_repo, target_files=changed_files))
+    results.append(check_b42_instanceof_exposure(repo_root, core_repo, target_files=changed_files))
+    results.append(check_b42_global_arity(repo_root, core_repo, target_files=changed_files))
+    results.append(check_strict_sort_comparators(repo_root, target_files=changed_files))
     results.append(check_pz_verify(repo_root, target_files=changed_files))
     results.append(check_contract_matrix(repo_root, core_repo, env, lua_bin=lua_bin))
     return results

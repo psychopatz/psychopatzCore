@@ -978,6 +978,9 @@
     "bodyID, ": [
       "tests/domains/actors/actor_services_providers_extended_test.lua"
     ],
+    "boot_matrix": [
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
+    ],
     "byPlayer[": [
       "tests/domains/actors/actor_services_providers_core_test.lua"
     ],
@@ -1354,6 +1357,13 @@
         "end": 264
       }
     ],
+    "boot_matrix_cold_reload_and_seeded_chaos_stability": [
+      {
+        "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
+        "start": 193,
+        "end": 258
+      }
+    ],
     "boundary_isolation": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -1658,8 +1668,8 @@
     "dedicated_mp_0_player_boot_delayed_join_and_targeted_transport": [
       {
         "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
-        "start": 16,
-        "end": 116
+        "start": 17,
+        "end": 117
       }
     ],
     "deterministic_content": [
@@ -2071,8 +2081,8 @@
     "pure_mp_client_loading_core_server_files_attaches_zero_server_hooks": [
       {
         "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
-        "start": 170,
-        "end": 190
+        "start": 171,
+        "end": 191
       }
     ],
     "radio_actions": [
@@ -2421,8 +2431,8 @@
     "sp_and_listen_host_readiness_and_loopback_parity": [
       {
         "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
-        "start": 118,
-        "end": 168
+        "start": 119,
+        "end": 169
       }
     ],
     "spatial_relation": [

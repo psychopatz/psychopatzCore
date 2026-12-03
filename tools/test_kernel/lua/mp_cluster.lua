@@ -115,12 +115,16 @@ local function resolveModuleFile(searchPath, modName)
 end
 
 local function createPeerEnv(peerOpts)
+    local hostIoOpen = io.open
+    local hostLoadfile = loadfile
+    local hostSetfenv = setfenv
+    local hostGetfenv = getfenv
+
     local env = {
         _VERSION = _VERSION,
         assert = assert,
         error = error,
         ipairs = ipairs,
-        next = next,
         pairs = pairs,
         pcall = pcall,
         xpcall = xpcall,
@@ -135,22 +139,37 @@ local function createPeerEnv(peerOpts)
         rawget = rawget,
         rawset = rawset,
         rawequal = rawequal,
-        getfenv = getfenv,
-        setfenv = setfenv,
-        loadstring = loadstring,
         math = shallowCopyTable(math),
         string = shallowCopyTable(string),
         table = shallowCopyTable(table),
-        os = {
+    }
+    if peerOpts.kahluaSandbox == false then
+        env.next = next
+        env.getfenv = getfenv
+        env.setfenv = setfenv
+        env.loadstring = loadstring
+        env.loadfile = function(filepath)
+            local chunk, err = hostLoadfile(filepath)
+            if not chunk then return nil, err end
+            hostSetfenv(chunk, env)
+            return chunk
+        end
+        env.dofile = function(filepath)
+            local chunk, err = hostLoadfile(filepath)
+            if not chunk then error(err, 2) end
+            hostSetfenv(chunk, env)
+            return chunk()
+        end
+        env.os = {
             getenv = os.getenv,
             clock = os.clock,
             time = os.time,
             date = os.date,
             difftime = os.difftime,
-        },
-        io = io,
-        debug = debug,
-    }
+        }
+        env.io = io
+        env.debug = debug
+    end
     env._G = env
 
     local pkg = {
@@ -161,18 +180,17 @@ local function createPeerEnv(peerOpts)
     }
     env.package = pkg
 
-    env.loadfile = function(filepath)
-        local chunk, err = loadfile(filepath)
-        if not chunk then return nil, err end
-        setfenv(chunk, env)
-        return chunk
-    end
-
-    env.dofile = function(filepath)
-        local chunk, err = loadfile(filepath)
-        if not chunk then error(err, 2) end
-        setfenv(chunk, env)
-        return chunk()
+    local function resolveWithHost(searchPath, modName)
+        local rel = tostring(modName):gsub("%.", "/")
+        for pattern in string.gmatch(searchPath, "[^;]+") do
+            local candidate = pattern:gsub("%?", rel)
+            local fh = hostIoOpen(candidate, "rb")
+            if fh then
+                fh:close()
+                return candidate
+            end
+        end
+        return nil
     end
 
     env.require = function(modName)
@@ -182,21 +200,21 @@ local function createPeerEnv(peerOpts)
         end
         local preloadFn = pkg.preload[modName]
         if type(preloadFn) == "function" then
-            local origEnv = getfenv(preloadFn)
-            setfenv(preloadFn, env)
+            local origEnv = hostGetfenv(preloadFn)
+            hostSetfenv(preloadFn, env)
             local ok, res = pcall(preloadFn, modName)
-            setfenv(preloadFn, origEnv)
+            hostSetfenv(preloadFn, origEnv)
             if not ok then error(res, 2) end
             pkg.loaded[modName] = res ~= nil and res or true
             return pkg.loaded[modName]
         end
-        local filepath = resolveModuleFile(pkg.path, modName)
+        local filepath = resolveWithHost(pkg.path, modName)
         if not filepath then
             error("module '" .. tostring(modName) .. "' not found in peer package.path", 2)
         end
-        local chunk, err = loadfile(filepath)
+        local chunk, err = hostLoadfile(filepath)
         if not chunk then error(err, 2) end
-        setfenv(chunk, env)
+        hostSetfenv(chunk, env)
         local res = chunk(modName)
         if res ~= nil then
             pkg.loaded[modName] = res
@@ -256,11 +274,18 @@ local function attachPeerMethods(peer, cluster)
         else
             target = Kernel.Path(modName, layer, relative)
         end
-        return self.env.dofile(target)
+        local chunk, err = loadfile(target)
+        if not chunk then error(err, 2) end
+        setfenv(chunk, self.env)
+        return chunk()
     end
 
     function peer:fireEvent(eventName, ...)
-        self.events[eventName].Fire(...)
+        local ev = rawget(self.events, eventName)
+        if not ev then
+            error("unregistered B42 event: " .. tostring(eventName), 2)
+        end
+        ev.Fire(...)
     end
 
     return peer
@@ -268,12 +293,36 @@ end
 
 local function installPeerGlobals(peer, cluster)
     local env = peer.env
-    local events = Fakes.NewEvents()
+    local events = Fakes.NewEvents({ strict = cluster.strictEvents ~= false })
     local modData = Fakes.NewGlobalModData()
     local cell = Fakes.NewCell()
     local world = Fakes.NewWorld({ cell = cell, gameMode = cluster.gameMode, world = cluster.worldName })
     local activatedMods = Fakes.ArrayList(peer.activatedMods)
     local players = peer.players
+    peer.loadedChunks = peer.loadedChunks or {}
+
+    local rawGetGridSquare = cell.getGridSquare
+    local function getChunkAwareSquare(x, y, z)
+        if x == nil or y == nil then return nil end
+        local ix, iy, iz = math.floor(x), math.floor(y), math.floor(z or 0)
+        if not cluster.chunkStreaming then
+            return rawGetGridSquare(cell, ix, iy, iz)
+        end
+        local cx = math.floor(ix / cluster.chunkSize)
+        local cy = math.floor(iy / cluster.chunkSize)
+        if not peer.loadedChunks[tostring(cx) .. ":" .. tostring(cy)] then
+            return nil
+        end
+        local sq = rawGetGridSquare(cell, ix, iy, iz)
+        if not sq then
+            sq = Fakes.NewGridSquare(ix, iy, iz)
+            cell._setSquare(ix, iy, iz, sq)
+        end
+        return sq
+    end
+    cell.getGridSquare = function(_, x, y, z)
+        return getChunkAwareSquare(x, y, z)
+    end
 
     -- Override ModData.transmit / request with real cluster wire semantics & 524,288-byte limit.
     modData.transmit = function(tag)
@@ -322,7 +371,7 @@ local function installPeerGlobals(peer, cluster)
     env.Events = events
     env.LuaEventManager = {
         AddEvent = function(name)
-            return events[name]
+            return events._addEvent(name)
         end,
     }
     env.ModData = modData
@@ -334,17 +383,21 @@ local function installPeerGlobals(peer, cluster)
     env.getGameTime = function() return cluster.gameTime end
     env.getWorld = function() return world end
     env.getCell = function() return cell end
-    env.getSquare = function(x, y, z) return cell:getGridSquare(x, y, z) end
+    env.getSquare = function(x, y, z) return getChunkAwareSquare(x, y, z) end
     env.getActivatedMods = function() return activatedMods end
     env.getPlayer = function() return players[1] end
     env.getSpecificPlayer = function(idx) return players[(idx or 0) + 1] end
     env.getOnlinePlayers = function() return Fakes.ArrayList(peer.onlinePlayers or players) end
     env.getTimestampMs = function() return cluster.timestampMs end
+    env.getTimeInMillis = function() return cluster.timestampMs end
     env.getText = function(k) return tostring(k) end
     env.getTextOrNull = function(_) return nil end
     env.ZombRand = function(a, b)
         if b ~= nil then return a end
         return 0
+    end
+    env.typeof = function(obj)
+        return type(obj) == "table" and obj._class or type(obj)
     end
     env.getClassSimpleName = function(obj)
         return type(obj) == "table" and obj._class or type(obj)
@@ -359,7 +412,8 @@ local function installPeerGlobals(peer, cluster)
         return obj._class == cls
     end
     env.triggerEvent = function(eventName, ...)
-        events[eventName].Fire(...)
+        local ev = rawget(events, eventName)
+        if ev then ev.Fire(...) end
     end
     env.addVariableToSyncList = function(key)
         if key ~= nil then
@@ -469,9 +523,15 @@ function MPCluster.New(opts)
         latencyTicks = opts.latencyTicks or 0,
         blockSizeLimit = opts.blockSizeLimit or 524288,
         interestRadius = opts.interestRadius or 60,
+        strictEvents = opts.strictEvents ~= false,
+        kahluaSandbox = opts.kahluaSandbox ~= false,
+        chunkStreaming = opts.chunkStreaming == true,
+        chunkSize = opts.chunkSize or 10,
+        chunkRadius = opts.chunkRadius or 3,
         syncedVariables = {},
         nextOnlineID = 1,
         nextZombieID = 1,
+        nextContainerID = 1,
         queue = {},
         dropRules = {},
         clients = {},
@@ -479,6 +539,8 @@ function MPCluster.New(opts)
         serverPlayersByID = {},
         serverZombies = {},
         dirtyZombieModData = {},
+        serverContainers = {},
+        dirtyContainerItems = {},
         stats = {
             sent = 0,
             delivered = 0,
@@ -521,42 +583,48 @@ function MPCluster.New(opts)
     end
 
     -- Build authoritative server (or SP host) peer.
-    local serverPlayers = {}
-    if spec.hasLocalPlayer then
-        local hostPlayer = Fakes.NewPlayer({
-            username = opts.hostUsername or "HostSurvivor",
-            onlineID = 0,
-            x = opts.hostX or 10000,
-            y = opts.hostY or 10000,
-            z = opts.hostZ or 0,
-            isLocalPlayer = true,
-        })
-        serverPlayers[1] = hostPlayer
-        cluster.serverPlayersByID[0] = hostPlayer
-    end
+    local function createServerPeer()
+        local serverPlayers = {}
+        cluster.serverPlayersByID = {}
+        if spec.hasLocalPlayer then
+            local hostPlayer = Fakes.NewPlayer({
+                username = opts.hostUsername or "HostSurvivor",
+                onlineID = 0,
+                x = opts.hostX or 10000,
+                y = opts.hostY or 10000,
+                z = opts.hostZ or 0,
+                isLocalPlayer = true,
+            })
+            serverPlayers[1] = hostPlayer
+            cluster.serverPlayersByID[0] = hostPlayer
+        end
 
-    local serverPeer = attachPeerMethods({
-        id = "server",
-        onlineID = 0,
-        isServer = spec.isServer,
-        isClient = spec.isClient,
-        isCoopHost = spec.isCoopHost,
-        ingame = true,
-        activatedMods = activatedMods,
-        players = serverPlayers,
-        onlinePlayers = {},
-        sandboxVars = opts.sandboxVars or {},
-        env = createPeerEnv({
-            repoRoot = Kernel.Repo("PsychopatzCore"),
-            profileName = profileName,
-            packagePath = packagePath,
-        }),
-    }, cluster)
-    if spec.hasLocalPlayer then
-        serverPeer.onlinePlayers[1] = serverPlayers[1]
+        local peer = attachPeerMethods({
+            id = "server",
+            onlineID = 0,
+            isServer = spec.isServer,
+            isClient = spec.isClient,
+            isCoopHost = spec.isCoopHost,
+            ingame = true,
+            activatedMods = activatedMods,
+            players = serverPlayers,
+            onlinePlayers = {},
+            sandboxVars = opts.sandboxVars or {},
+            env = createPeerEnv({
+                repoRoot = Kernel.Repo("PsychopatzCore"),
+                profileName = profileName,
+                packagePath = packagePath,
+                kahluaSandbox = cluster.kahluaSandbox,
+            }),
+        }, cluster)
+        if spec.hasLocalPlayer then
+            peer.onlinePlayers[1] = serverPlayers[1]
+        end
+        installPeerGlobals(peer, cluster)
+        cluster.server = peer
+        return peer
     end
-    installPeerGlobals(serverPeer, cluster)
-    cluster.server = serverPeer
+    createServerPeer()
 
     local function syncZombieToClient(zEntry, clientPeer, forceModData)
         local sz = zEntry.server
@@ -622,7 +690,174 @@ function MPCluster.New(opts)
         return sz, id
     end
 
+    local function updatePeerChunks(peer, centers)
+        local newlyLoaded = {}
+        local nextSet = {}
+        local cSize = cluster.chunkSize
+        local rad = cluster.chunkRadius
+        for i = 1, #centers do
+            local p = centers[i]
+            local baseX = math.floor(math.floor(p:getX()) / cSize)
+            local baseY = math.floor(math.floor(p:getY()) / cSize)
+            for dx = -rad, rad do
+                for dy = -rad, rad do
+                    local cx = baseX + dx
+                    local cy = baseY + dy
+                    local key = tostring(cx) .. ":" .. tostring(cy)
+                    nextSet[key] = true
+                    if not peer.loadedChunks[key] then
+                        newlyLoaded[#newlyLoaded + 1] = { cx = cx, cy = cy }
+                    end
+                end
+            end
+        end
+        peer.loadedChunks = nextSet
+        for i = 1, #newlyLoaded do
+            local ax = newlyLoaded[i].cx * cSize
+            local ay = newlyLoaded[i].cy * cSize
+            local sq = peer.cell:getGridSquare(ax, ay, 0)
+            if sq then
+                local ev = rawget(peer.events, "LoadGridsquare")
+                if ev then ev.Fire(sq) end
+            end
+        end
+    end
+
+    function cluster:updateLoadedChunks()
+        if not self.chunkStreaming then return end
+        local serverCenters = {}
+        for i = 1, #self.server.players do
+            serverCenters[#serverCenters + 1] = self.server.players[i]
+        end
+        for i = 1, #self.server.onlinePlayers do
+            serverCenters[#serverCenters + 1] = self.server.onlinePlayers[i]
+        end
+        updatePeerChunks(self.server, serverCenters)
+        for cIdx = 1, #self.clients do
+            local client = self.clients[cIdx]
+            if client.connected then
+                updatePeerChunks(client, client.players)
+            end
+        end
+    end
+
+    local function syncContainerToClient(cEntry, clientPeer, forceSync)
+        local sc = cEntry.server
+        local cid = cEntry.id
+        local mirror = clientPeer.containerMirrors[cid]
+        if not mirror or forceSync then
+            local mirroredItems = {}
+            local srcItems = sc:getItems()
+            for i = 0, srcItems:size() - 1 do
+                local it = srcItems:get(i)
+                mirroredItems[#mirroredItems + 1] = Fakes.NewInventoryItem({
+                    fullType = it:getFullType(),
+                    type = it:getType(),
+                    displayName = it:getDisplayName(),
+                    weight = it:getWeight(),
+                    condition = it:getCondition(),
+                    conditionMax = it:getConditionMax(),
+                    favorite = it:isFavorite(),
+                    modData = Topology.SerializePacket(it:getModData(), "item.modData"),
+                })
+            end
+            mirror = Fakes.NewItemContainer({ items = mirroredItems, capacity = sc:getCapacity() })
+            clientPeer.containerMirrors[cid] = mirror
+        end
+    end
+
+    function cluster:spawnContainer(cOpts)
+        cOpts = shallowCopyTable(cOpts or {})
+        local cid = self.nextContainerID
+        self.nextContainerID = cid + 1
+        local items = {}
+        for i = 1, #(cOpts.items or {}) do
+            local raw = cOpts.items[i]
+            local item
+            if type(raw) == "string" then
+                item = Fakes.NewInventoryItem({ fullType = raw })
+            elseif type(raw) == "table" and type(raw.getFullType) ~= "function" then
+                item = Fakes.NewInventoryItem(raw)
+            else
+                item = raw
+            end
+            if item._setOnSyncItemFields then
+                item._setOnSyncItemFields(function()
+                    self.dirtyContainerItems[cid] = true
+                end)
+            end
+            items[#items + 1] = item
+        end
+        local container = Fakes.NewItemContainer({ items = items, capacity = cOpts.capacity })
+        self.serverContainers[cid] = {
+            id = cid,
+            x = cOpts.x or 10000,
+            y = cOpts.y or 10000,
+            z = cOpts.z or 0,
+            server = container,
+        }
+        return container, cid
+    end
+
+    function cluster:getClientContainer(onlineID, containerID)
+        local client = self.clientsByID[onlineID]
+        return client and client.containerMirrors and client.containerMirrors[containerID] or nil
+    end
+
+    function cluster:recycleZombie(id, newOpts)
+        local zEntry = self.serverZombies[id]
+        if not zEntry then return nil end
+        newOpts = newOpts or {}
+        local sz = zEntry.server
+        if newOpts.x ~= nil then sz:setX(newOpts.x) end
+        if newOpts.y ~= nil then sz:setY(newOpts.y) end
+        if newOpts.z ~= nil then sz:setZ(newOpts.z) end
+        if newOpts.health ~= nil then sz:setHealth(newOpts.health) end
+        if not newOpts.preserveStaleModData then
+            local md = sz:getModData()
+            for k in pairs(md) do md[k] = nil end
+            if type(newOpts.modData) == "table" then
+                for k, v in pairs(newOpts.modData) do md[k] = v end
+            end
+        end
+        self.dirtyZombieModData[id] = true
+        self:syncEntities()
+        return sz
+    end
+
+    function cluster:emitWorldAlarm(x, y, z, radius)
+        local ax, ay, az = x or 0, y or 0, z or 0
+        if not spec.isServer then
+            self.server:fireEvent("OnWorldSound", ax, ay, az, radius or 100, 100, Fakes.NewAlarm({ x = ax, y = ay, z = az }))
+        else
+            self.server:fireEvent("OnAmbientSound", "burglar2", ax, ay)
+        end
+    end
+
+    function cluster:emitZombieHit(attacker, zombieID, damage)
+        local zEntry = self.serverZombies[zombieID]
+        if not zEntry then return false end
+        local sz = zEntry.server
+        local dmg = tonumber(damage) or 0.5
+        sz:Hit(nil, attacker, dmg)
+        local nextHp = math.max(0, (sz:getHealth() or 1) - dmg)
+        sz:setHealth(nextHp)
+        self.server:fireEvent("OnWeaponHitCharacter", attacker, sz, nil, dmg)
+        if nextHp <= 0 then
+            self.server:fireEvent("OnZombieDead", sz)
+        end
+        self:syncEntities()
+        return true
+    end
+
+    function cluster:killZombie(zombieID, killer)
+        local zEntry = self.serverZombies[zombieID]
+        if not zEntry then return false end
+        return self:emitZombieHit(killer, zombieID, (zEntry.server:getHealth() or 1) + 1)
+    end
+
     function cluster:syncEntities()
+        self:updateLoadedChunks()
         for cIdx = 1, #self.clients do
             local client = self.clients[cIdx]
             if client.connected then
@@ -639,10 +874,22 @@ function MPCluster.New(opts)
                         removeMirrorFromClient(id, client)
                     end
                 end
+                for cid, cEntry in pairs(self.serverContainers) do
+                    local dx = cEntry.x - px
+                    local dy = cEntry.y - py
+                    if (dx * dx + dy * dy) <= (self.interestRadius * self.interestRadius) then
+                        syncContainerToClient(cEntry, client, self.dirtyContainerItems[cid] == true)
+                    else
+                        client.containerMirrors[cid] = nil
+                    end
+                end
             end
         end
         for id in pairs(self.dirtyZombieModData) do
             self.dirtyZombieModData[id] = nil
+        end
+        for cid in pairs(self.dirtyContainerItems) do
+            self.dirtyContainerItems[cid] = nil
         end
     end
 
@@ -693,11 +940,13 @@ function MPCluster.New(opts)
             onlinePlayers = self.server.onlinePlayers,
             mirrors = {},
             mirrorsByID = {},
+            containerMirrors = {},
             sandboxVars = opts.sandboxVars or {},
             env = createPeerEnv({
                 repoRoot = Kernel.Repo("PsychopatzCore"),
                 profileName = profileName,
                 packagePath = packagePath,
+                kahluaSandbox = self.kahluaSandbox,
             }),
         }, self)
         installPeerGlobals(clientPeer, self)
@@ -892,12 +1141,150 @@ function MPCluster.New(opts)
         return total
     end
 
+    function cluster:saveAndReload(onServerBootFn, onClientBootFn)
+        -- Persist GlobalModData and zombie snapshots through wire serialization, then cold-restart VMs.
+        local savedModData = Topology.SerializePacket(self.server.modData._store, "save.GlobalModData")
+        local savedZombies = {}
+        for id, zEntry in pairs(self.serverZombies) do
+            local sz = zEntry.server
+            savedZombies[#savedZombies + 1] = {
+                id = id,
+                x = sz:getX(),
+                y = sz:getY(),
+                z = sz:getZ(),
+                health = sz:getHealth(),
+                dead = sz:isDead(),
+                persistentOutfitID = sz:getPersistentOutfitID(),
+                modData = Topology.SerializePacket(sz:getModData(), "save.zombie.modData"),
+            }
+        end
+        local savedClients = {}
+        for i = 1, #self.clients do
+            local c = self.clients[i]
+            if c.connected then
+                local cp = c.players[1]
+                savedClients[#savedClients + 1] = {
+                    onlineID = c.onlineID,
+                    username = c.username,
+                    x = cp:getX(),
+                    y = cp:getY(),
+                    z = cp:getZ(),
+                }
+            end
+        end
+
+        self.queue = {}
+        self.clients = {}
+        self.clientsByID = {}
+        self.serverZombies = {}
+        self.dirtyZombieModData = {}
+
+        createServerPeer()
+        for tag, tbl in pairs(savedModData) do
+            self.server.modData.add(tag, Topology.SerializePacket(tbl, "reload.GlobalModData"))
+        end
+        self.server:fireEvent("OnInitGlobalModData", false)
+        if type(onServerBootFn) == "function" then
+            onServerBootFn(self.server)
+        end
+        if spec.isServer and not spec.hasLocalPlayer then
+            self.server:fireEvent("OnServerStarted")
+        elseif spec.hasLocalPlayer then
+            self.server:fireEvent("OnCreatePlayer", 0, self.server.players[1])
+            self.server:fireEvent("OnGameStart")
+        end
+
+        for i = 1, #savedZombies do
+            local zSnap = savedZombies[i]
+            local sz = Fakes.NewZombie({
+                x = zSnap.x,
+                y = zSnap.y,
+                z = zSnap.z,
+                health = zSnap.health,
+                dead = zSnap.dead,
+                onlineID = zSnap.id,
+                persistentOutfitID = zSnap.persistentOutfitID,
+                modData = zSnap.modData,
+                onTransmitModData = function()
+                    self.dirtyZombieModData[zSnap.id] = true
+                end,
+            })
+            self.serverZombies[zSnap.id] = { id = zSnap.id, server = sz }
+            self.server.cell:getZombieList():add(sz)
+        end
+
+        local reconnected = {}
+        for i = 1, #savedClients do
+            local sc = savedClients[i]
+            local client = self:connectClient({
+                onlineID = sc.onlineID,
+                username = sc.username,
+                x = sc.x,
+                y = sc.y,
+                z = sc.z,
+                fireJoinEvents = false,
+            })
+            if type(onClientBootFn) == "function" then
+                onClientBootFn(client)
+            end
+            client:fireEvent("OnConnected")
+            client:fireEvent("OnCreatePlayer", 0, client.players[1])
+            client:fireEvent("OnGameStart")
+            reconnected[#reconnected + 1] = client
+        end
+        self:syncEntities()
+        return reconnected
+    end
+
+    function cluster:runChaos(chaosOpts)
+        chaosOpts = chaosOpts or {}
+        local seed = tonumber(chaosOpts.seed) or 1337
+        local ticks = tonumber(chaosOpts.ticks) or 60
+        local maxLatency = tonumber(chaosOpts.maxLatency) or 3
+        local state = math.floor(math.abs(seed)) % 2147483647
+        if state == 0 then state = 1 end
+        local rng = {}
+        function rng.nextInt(maxVal)
+            state = (state * 48271) % 2147483647
+            if not maxVal or maxVal <= 1 then return 0 end
+            return (state % maxVal)
+        end
+        function rng.chance(pct)
+            return rng.nextInt(100) < (pct or 50)
+        end
+
+        for tick = 1, ticks do
+            if maxLatency > 0 then
+                self:setLatency(rng.nextInt(maxLatency + 1))
+            end
+            if type(chaosOpts.dropProbabilityPct) == "number" and rng.chance(chaosOpts.dropProbabilityPct) then
+                self:dropNext(rng.chance(50) and "c2s" or "s2c", chaosOpts.dropModule, chaosOpts.dropCommand, 1)
+            end
+            local ok, err = xpcall(function()
+                if type(chaosOpts.onTick) == "function" then
+                    chaosOpts.onTick(self, tick, rng)
+                end
+                self:step(1)
+                if type(chaosOpts.assertInvariants) == "function" then
+                    chaosOpts.assertInvariants(self, tick)
+                end
+            end, debug.traceback)
+            if not ok then
+                error("[chaos seed=" .. tostring(seed) .. " tick=" .. tostring(tick) .. "] " .. tostring(err), 2)
+            end
+        end
+        self:setLatency(0)
+        self:flush()
+        return true
+    end
+
     function cluster:teardown()
         self.queue = {}
         self.clients = {}
         self.clientsByID = {}
         self.serverPlayersByID = {}
         self.serverZombies = {}
+        self.serverContainers = {}
     end
 
     return cluster

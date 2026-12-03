@@ -7,6 +7,10 @@ local okExposed, ExposedClasses = pcall(require, "tools.test_kernel.lua.b42_expo
 if not okExposed or type(ExposedClasses) ~= "table" then
     ExposedClasses = nil
 end
+local okEvents, B42Events = pcall(require, "tools.test_kernel.lua.b42_events")
+if not okEvents or type(B42Events) ~= "table" then
+    B42Events = nil
+end
 
 -- Opt-in strict boundary trap: errors if mod code accesses an unmocked/non-B42 field or method.
 function Fakes.Strict(obj, className)
@@ -56,8 +60,9 @@ function Fakes.ArrayList(initial)
     }
 end
 
--- Events bus factory
-function Fakes.NewEvents()
+-- Events bus factory (strict B42 LuaEventManager parity by default)
+function Fakes.NewEvents(opts)
+    opts = opts or {}
     local registry = {}
     local function makeEvent(name)
         local listeners = {}
@@ -95,13 +100,28 @@ function Fakes.NewEvents()
         return ev
     end
 
-    return setmetatable(registry, {
-        __index = function(self, key)
-            local ev = makeEvent(key)
-            rawset(self, key, ev)
-            return ev
-        end,
-    })
+    registry._addEvent = function(name)
+        local ev = rawget(registry, name)
+        if ev then return ev end
+        ev = makeEvent(name)
+        rawset(registry, name, ev)
+        return ev
+    end
+
+    if opts.strict == false or type(B42Events) ~= "table" then
+        return setmetatable(registry, {
+            __index = function(self, key)
+                local ev = makeEvent(key)
+                rawset(self, key, ev)
+                return ev
+            end,
+        })
+    end
+
+    for evName in pairs(B42Events) do
+        registry[evName] = makeEvent(evName)
+    end
+    return registry
 end
 
 -- @b42-class world/moddata/GlobalModData.java
@@ -175,8 +195,12 @@ function Fakes.NewInventoryItem(opts)
     local condition = opts.condition or 10
     local conditionMax = opts.conditionMax or 10
     local favorite = opts.favorite == true
+    local onSyncItemFields = opts.onSyncItemFields
+    local syncCount = 0
     local obj = {
         _class = "InventoryItem", -- @lua-helper
+        _syncCount = function() return syncCount end, -- @lua-helper
+        _setOnSyncItemFields = function(fn) onSyncItemFields = fn end, -- @lua-helper
         getFullType = function() return fullType end,
         getType = function() return shortType end,
         getDisplayName = function() return displayName end,
@@ -188,7 +212,12 @@ function Fakes.NewInventoryItem(opts)
         setCondition = function(_, v) condition = v end,
         isFavorite = function() return favorite end,
         setFavorite = function(_, v) favorite = v == true end,
-        syncItemFields = function() end,
+        syncItemFields = function(self)
+            syncCount = syncCount + 1
+            if type(onSyncItemFields) == "function" then
+                onSyncItemFields(self)
+            end
+        end,
     }
     if opts.strict then return Fakes.Strict(obj, "InventoryItem") end
     return obj
@@ -460,6 +489,11 @@ function Fakes.Install(opts)
     local coopHostFlag = opts.isCoopHost == true
 
     _G.Events = events
+    _G.LuaEventManager = {
+        AddEvent = function(name)
+            return events._addEvent(name)
+        end,
+    }
     _G.ModData = modData
     _G.GlobalModData = modData
     _G.SandboxVars = opts.sandboxVars or {}
@@ -494,7 +528,8 @@ function Fakes.Install(opts)
         return obj._class == cls
     end
     _G.triggerEvent = function(eventName, ...)
-        events[eventName].Fire(...)
+        local ev = rawget(events, eventName)
+        if ev then ev.Fire(...) end
     end
     _G.sendServerCommand = function(a, b, c, d)
         if type(a) == "string" then
