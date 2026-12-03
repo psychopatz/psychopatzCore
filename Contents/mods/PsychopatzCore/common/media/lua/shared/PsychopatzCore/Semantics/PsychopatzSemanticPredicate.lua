@@ -4,9 +4,8 @@
 -- provide context projections, but they do not provide another predicate
 -- language or evaluator.
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
-
-local Semantics = PsychopatzCore.Semantics
+local Semantics = rawget(PsychopatzCore, "Semantics") or {}
+rawset(PsychopatzCore, "Semantics", Semantics)
 local Predicate = Semantics.Predicate or {}
 Semantics.Predicate = Predicate
 

@@ -2,10 +2,11 @@
 -- any other system that needs the client and authority to agree on a target.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.World = PsychopatzCore.World or {}
-PsychopatzCore.World.SquareRules = PsychopatzCore.World.SquareRules or {}
+local World = rawget(PsychopatzCore, "World") or {}
+rawset(PsychopatzCore, "World", World)
+World.SquareRules = World.SquareRules or {}
 
-local Rules = PsychopatzCore.World.SquareRules
+local Rules = World.SquareRules
 Rules.Definitions = Rules.Definitions or {}
 
 local function javaListEach(list, visitor)

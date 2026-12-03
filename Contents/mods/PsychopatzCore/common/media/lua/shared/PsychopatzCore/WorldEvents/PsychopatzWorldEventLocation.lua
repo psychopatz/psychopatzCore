@@ -6,8 +6,8 @@
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 
 PsychopatzCore = PsychopatzCore or {}
-local Location = PsychopatzCore.WorldEventLocation or {}
-PsychopatzCore.WorldEventLocation = Location
+local Location = rawget(PsychopatzCore, "WorldEventLocation") or {}
+rawset(PsychopatzCore, "WorldEventLocation", Location)
 
 Location.SCHEMA = "PsychopatzCore.WorldEventLocation"
 Location.SCHEMA_VERSION = 1

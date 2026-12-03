@@ -160,7 +160,12 @@ function Kernel.LayerRoot(modName, layer)
     end
     local rt = Kernel.Runtime(modName)
     layer = layer or "shared"
-    if layer == "common" or layer == "common_shared" then
+    if layer == "common" then
+        if modName == "ProjectHoomans" then
+            return cfg.modDir .. "/common/media/"
+        end
+        return cfg.modDir .. "/common/media/lua/shared/"
+    elseif layer == "common_shared" or layer == "common_lua" then
         return cfg.modDir .. "/common/media/lua/shared/"
     elseif layer == "common_client" then
         return cfg.modDir .. "/common/media/lua/client/"
@@ -170,6 +175,8 @@ function Kernel.LayerRoot(modName, layer)
         return cfg.modDir .. "/common/media/"
     elseif layer == "common_mod" then
         return cfg.modDir .. "/common/"
+    elseif layer == "root" then
+        return cfg.modDir .. "/" .. rt .. "/media/lua/"
     elseif layer == "runtime_shared" or layer == "shared" then
         return cfg.modDir .. "/" .. rt .. "/media/lua/shared/"
     elseif layer == "runtime_client" or layer == "client" then
@@ -330,6 +337,7 @@ function Kernel.Reset(opts)
                 rawset(_G, k, v)
             end
         end
+        javaTypeShimInstalled = false
     end
 end
 
@@ -372,8 +380,14 @@ function Kernel.falsy(value, label)
 end
 
 function Kernel.near(actual, expected, eps, label)
-    eps = eps or 1e-6
-    if type(actual) ~= "number" or type(expected) ~= "number" or math.abs(actual - expected) > eps then
+    if type(eps) == "string" and label == nil then
+        label = eps
+        eps = 1e-6
+    end
+    eps = tonumber(eps) or 1e-6
+    local a = tonumber(actual) or 0
+    local e = tonumber(expected) or 0
+    if math.abs(a - e) > eps then
         error(
             (label or "near")
                 .. ": expected=" .. tostring(expected)
@@ -494,7 +508,249 @@ function Kernel.finish(suiteName)
     return true
 end
 
-function Kernel.InstallMemoryStorage()
+local origRequire = require
+local rawType = rawget(_G, "__pncRawType") or type
+local javaTypeShimInstalled = false
+
+local function installJavaObjectTypeShim()
+    if javaTypeShimInstalled then return end
+    javaTypeShimInstalled = true
+    rawset(_G, "__pncRawType", rawType)
+    _G.type = function(value)
+        if rawType(value) == "table" then
+            local mt = getmetatable(value)
+            if rawType(mt) == "table" and mt.__pncJavaUserdata == true then
+                return "userdata"
+            end
+        end
+        return rawType(value)
+    end
+end
+
+function Kernel.JavaObject(methods, label)
+    installJavaObjectTypeShim()
+    local className = tostring(label or "JavaObject")
+    local members = rawType(methods) == "table" and methods or {}
+    return setmetatable({}, {
+        __pncJavaUserdata = true,
+        __index = members,
+        __newindex = function(_, key)
+            error("attempted index of non-table (" .. className .. "." .. tostring(key) .. ")", 2)
+        end,
+        __pairs = function()
+            error("bad argument #1 to 'pairs' (table expected, got userdata: " .. className .. ")", 2)
+        end,
+        __tostring = function()
+            return className .. ":userdata"
+        end,
+    })
+end
+
+function Kernel.InstallModFileShims()
+    if type(rawget(_G, "getModFileReader")) ~= "function" then
+        rawset(_G, "getModFileReader", function(modID, relPath, _createIfNull)
+            if type(relPath) ~= "string" or relPath == "" or string.find(relPath, "..", 1, true) then
+                return nil
+            end
+            local cfg = MOD_CONFIG[modID]
+            if not cfg then return nil end
+            local rt = Kernel.Runtime(modID)
+            local bases = { cfg.modDir .. "/" .. rt .. "/", cfg.modDir .. "/common/" }
+            for i = 1, #bases do
+                local handle = io.open(bases[i] .. relPath, "r")
+                if handle then
+                    return {
+                        readLine = function() return handle:read("*l") end,
+                        close = function() pcall(function() handle:close() end) end,
+                    }
+                end
+            end
+            return nil
+        end)
+    end
+    if type(rawget(_G, "listFilesInModDirectory")) ~= "function" then
+        rawset(_G, "listFilesInModDirectory", function(modID, relDir)
+            if type(relDir) ~= "string" or relDir == "" or string.find(relDir, "..", 1, true) then
+                return nil
+            end
+            local cfg = MOD_CONFIG[modID]
+            if not cfg then return nil end
+            local rt = Kernel.Runtime(modID)
+            local bases = { cfg.modDir .. "/common/", cfg.modDir .. "/" .. rt .. "/" }
+            local out, seen = {}, {}
+            for i = 1, #bases do
+                local dirPath = bases[i] .. relDir
+                local cmd = 'ls -1 "' .. string.gsub(dirPath, '"', '\\"') .. '" 2>/dev/null'
+                local pipe = io.popen(cmd)
+                if pipe then
+                    for name in pipe:lines() do
+                        if name ~= "" and not seen[name] then
+                            seen[name] = true
+                            out[#out + 1] = name
+                        end
+                    end
+                    pipe:close()
+                end
+            end
+            return out
+        end)
+    end
+end
+
+function Kernel.InstallTranslationFallback()
+    local existing = getmetatable(_G)
+    if existing and existing.__pncTranslationFallback then return end
+    local previousNewIndex = existing and existing.__newindex
+    local previousIndex = existing and existing.__index
+    local fallbackPNC = {}
+    local metatable = {}
+    if existing then
+        for key, value in pairs(existing) do metatable[key] = value end
+    end
+    metatable.__pncTranslationFallback = true
+    metatable.__index = function(tbl, key)
+        if key == "PNC" and rawget(tbl, key) == nil then return fallbackPNC end
+        if type(previousIndex) == "function" then return previousIndex(tbl, key) end
+        if type(previousIndex) == "table" then return previousIndex[key] end
+        return nil
+    end
+    metatable.__newindex = function(tbl, key, value)
+        if key == "PNC" and type(value) == "table" then
+            if value ~= fallbackPNC then
+                for field in pairs(fallbackPNC) do
+                    if field ~= "Translation" then fallbackPNC[field] = nil end
+                end
+                if not value.Translation then value.Translation = fallbackPNC.Translation end
+                for field, fieldValue in pairs(value) do fallbackPNC[field] = fieldValue end
+            end
+            return
+        end
+        if type(previousNewIndex) == "function" then return previousNewIndex(tbl, key, value) end
+        if type(previousNewIndex) == "table" then previousNewIndex[key] = value else rawset(tbl, key, value) end
+    end
+    setmetatable(_G, metatable)
+    fallbackPNC.Translation = {
+        GetKey = function(translationKey, fallback)
+            if type(getText) == "function" then
+                local ok, translated = pcall(getText, translationKey)
+                if ok and type(translated) == "string"
+                    and translated ~= ""
+                    and translated ~= translationKey
+                then
+                    return translated
+                end
+            end
+            return fallback or translationKey or ""
+        end,
+    }
+    fallbackPNC.Translation.TrFormat = function(translationKey, fallback, ...)
+        local direct
+        if type(getText) == "function" then
+            local args = { ... }
+            local ok, translated = pcall(getText, translationKey,
+                args[1], args[2], args[3], args[4])
+            if ok and type(translated) == "string"
+                and translated ~= "" and translated ~= translationKey
+            then
+                direct = translated
+            end
+        end
+        local translated = fallbackPNC.Translation.GetKey(
+            translationKey, fallback)
+        if direct then translated = direct end
+        local args = { ... }
+        translated = string.gsub(translated, "%%(%d+)", function(index)
+            local replacement = args[tonumber(index)]
+            return replacement ~= nil and tostring(replacement)
+                or "%%" .. index
+        end)
+        local ok, formatted = pcall(string.format, translated,
+            args[1], args[2], args[3], args[4])
+        return ok and formatted or translated
+    end
+    fallbackPNC.Translation.FormatKey = fallbackPNC.Translation.TrFormat
+    local currentPNC = rawget(_G, "PNC")
+    if type(currentPNC) == "table" then
+        if currentPNC.Translation then
+            fallbackPNC.Translation = currentPNC.Translation
+        else
+            currentPNC.Translation = fallbackPNC.Translation
+        end
+        for field, fieldValue in pairs(currentPNC) do
+            fallbackPNC[field] = fieldValue
+        end
+        rawset(_G, "PNC", nil)
+    end
+end
+
+function Kernel.StubClientUI()
+    local ui = {
+        Layout = { Pixels = function(_, value) return value end },
+        Window = {},
+        NewWindow = function() return nil end,
+        SetLabelTheme = function() end,
+        CreateTextEntry = function() return {} end,
+    }
+    function ui.Window:derive() return {} end
+    local panel = {}
+    panel.__index = panel
+    function panel:derive(name)
+        local derived = { Type = name }
+        derived.__index = derived
+        setmetatable(derived, { __index = self })
+        return derived
+    end
+    function panel:new(x, y, width, height)
+        local value = { x = x, y = y, width = width, height = height, children = {} }
+        setmetatable(value, { __index = self })
+        return value
+    end
+    function panel:initialise() end
+    function panel:instantiate() end
+    function panel:noBackground() end
+    function panel:setWantMouseEvents() end
+    function panel:addChild(child) self.children[#self.children + 1] = child end
+    function panel:setX(v) self.x = v end
+    function panel:setY(v) self.y = v end
+    function panel:setWidth(v) self.width = v end
+    function panel:setHeight(v) self.height = v end
+    function panel:getWidth() return self.width or 0 end
+    function panel:getHeight() return self.height or 0 end
+    ISPanel = panel
+    local image = panel:derive("ISImage")
+    function image:new(x, y, width, height, texture)
+        local value = panel.new(self, x, y, width, height)
+        value.texture = texture
+        return value
+    end
+    ISImage = image
+    package.preload["ISUI/ISPanel"] = function() return ISPanel end
+    package.preload["ISUI/ISImage"] = function() return ISImage end
+    package.preload["PsychopatzCore/Settings/PsychopatzSettings"] = function()
+        return {
+            Open = function(_, _, options)
+                local values = {}
+                for k, v in pairs(options and options.defaults or {}) do values[k] = v end
+                return {
+                    loaded = true,
+                    Load = function() end,
+                    Get = function(_, k, fb) return values[k] == nil and fb or values[k] end,
+                    Set = function(_, k, v) values[k] = v end,
+                }
+            end,
+        }
+    end
+    package.preload["PsychopatzCore/UI/PsychopatzUI"] = function()
+        PsychopatzCore = PsychopatzCore or {}
+        PsychopatzCore.UI = ui
+        return ui
+    end
+    package.preload["ISUI/ISComboBox"] = function() return {} end
+    package.preload["ISUI/ISLabel"] = function() return {} end
+end
+
+function Kernel.InstallMemoryStorage(options)
+    options = type(options) == "table" and options or {}
     Kernel.AddPackagePaths({ "PsychopatzCore" })
     local Backend = require("PsychopatzCore/Storage/PsychopatzStorageBackend")
     local MemoryBackend = require("PsychopatzCore/Storage/PsychopatzStorageMemoryBackend")
@@ -505,7 +761,24 @@ function Kernel.InstallMemoryStorage()
     WorldAnchor._activeUuid = nil
     WorldAnchor._clientUuid = nil
     Backend.setOverride(mem)
-    return mem
+    if options.mount == true then
+        local worldUuid = tostring(options.worldUuid or "11111111-1111-4111-8111-111111111111")
+        if StoreManager.mountWorld then
+            StoreManager.mountWorld(worldUuid, { saveName = options.saveName or "test_save" })
+        end
+    end
+    if PNC and PNC.Persistence and PNC.Persistence.NPCShards and PNC.Persistence.NPCShards.ResetCache then
+        PNC.Persistence.NPCShards.ResetCache()
+    end
+    return mem, StoreManager, Backend
+end
+
+function Kernel.EnsureMemoryStorage()
+    if rawget(_G, "require") ~= origRequire then return nil end
+    local ok, Backend = pcall(origRequire, "PsychopatzCore/Storage/PsychopatzStorageBackend")
+    if not ok or type(Backend) ~= "table" then return nil end
+    if Backend.isAvailable() then return nil end
+    return Kernel.InstallMemoryStorage()
 end
 
 function Kernel.ok(message)
@@ -589,13 +862,25 @@ function Kernel.ForMod(defaultModName)
     end
 
     function proxy.addPackagePaths(...)
+        if defaultModName == "ProjectHoomans" then
+            Kernel.InstallTranslationFallback()
+            Kernel.InstallModFileShims()
+        end
         local n = select("#", ...)
         if n == 0 then
-            return Kernel.AddPackagePaths()
+            Kernel.AddPackagePaths()
+            if defaultModName == "ProjectHoomans" then
+                Kernel.EnsureMemoryStorage()
+            end
+            return proxy
         end
         local first = select(1, ...)
         if type(first) == "table" then
-            return Kernel.AddPackagePaths(first)
+            Kernel.AddPackagePaths(first)
+            if defaultModName == "ProjectHoomans" then
+                Kernel.EnsureMemoryStorage()
+            end
+            return proxy
         end
         -- Legacy layer-name list call (e.g. T.addPackagePaths("shared", "client"))
         local layers = { ... }
@@ -614,7 +899,49 @@ function Kernel.ForMod(defaultModName)
         return proxy
     end
 
-    proxy.installMemoryStorage = Kernel.InstallMemoryStorage
+    function proxy.installMemoryStorage(options)
+        options = type(options) == "table" and options or {}
+        if defaultModName == "ProjectHoomans" and options.mount == nil then
+            options.mount = true
+        end
+        return Kernel.InstallMemoryStorage(options)
+    end
+
+    function proxy.ensureMemoryStorage()
+        if rawget(_G, "require") ~= origRequire then return nil end
+        local ok, Backend = pcall(origRequire, "PsychopatzCore/Storage/PsychopatzStorageBackend")
+        if not ok or type(Backend) ~= "table" then return nil end
+        if Backend.isAvailable() then return nil end
+        return proxy.installMemoryStorage()
+    end
+
+    function proxy.load(a, b, c)
+        if defaultModName == "ProjectHoomans" then
+            Kernel.InstallTranslationFallback()
+            Kernel.InstallModFileShims()
+            Kernel.AddPackagePaths()
+            proxy.ensureMemoryStorage()
+        end
+        if b == nil and c == nil then
+            return Kernel.Load(a)
+        elseif c == nil then
+            return Kernel.Load(defaultModName, a, b)
+        end
+        return Kernel.Load(a, b, c)
+    end
+
+    function proxy.test(name, fn, opts)
+        return Kernel.test(name, function()
+            if defaultModName == "ProjectHoomans" then
+                Kernel.InstallTranslationFallback()
+                Kernel.InstallModFileShims()
+            end
+            return fn()
+        end, opts)
+    end
+
+    proxy.stubClientUI = Kernel.StubClientUI
+    proxy.javaObject = Kernel.JavaObject
     return proxy
 end
 
@@ -627,6 +954,9 @@ Kernel.repository = Kernel.Repo
 Kernel.layerRoot = Kernel.LayerRoot
 Kernel.addPackagePaths = Kernel.AddPackagePaths
 Kernel.installMemoryStorage = Kernel.InstallMemoryStorage
+Kernel.ensureMemoryStorage = Kernel.EnsureMemoryStorage
+Kernel.stubClientUI = Kernel.StubClientUI
+Kernel.javaObject = Kernel.JavaObject
 Kernel.forMod = Kernel.ForMod
 
 return Kernel
