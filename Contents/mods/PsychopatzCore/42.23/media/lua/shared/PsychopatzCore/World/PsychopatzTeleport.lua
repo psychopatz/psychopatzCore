@@ -70,14 +70,16 @@ function Teleport.PushToCoordinates(player, x, y, z)
     if not player then return false, "player_required" end
     x, y, z = Destination.Normalize(x, y, z)
     if not x then return false, "invalid_destination" end
-    if type(sendServerCommand) ~= "function" then
-        return false, "server_command_unavailable"
-    end
-    sendServerCommand(player, Core.COMMAND_MODULE, Teleport.COMMAND, {
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    local ok, reason = transport.SendToClient(player, Core.COMMAND_MODULE, Teleport.COMMAND, {
         x = x,
         y = y,
         z = z,
-    })
+    }, { immediate = not transport.HasTickLoop() })
+    if not ok then
+        return false, reason or "server_command_unavailable"
+    end
     return true
 end
 

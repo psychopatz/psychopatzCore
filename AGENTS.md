@@ -23,6 +23,14 @@ Keep this file limited to repository-wide rules that remain useful across unrela
 - Product-specific gameplay rules remain with the adopting repository unless an explicit shared contract moves that responsibility.
 - Reuse established public seams rather than duplicating adopter-owned state in Core.
 
+## Unified SP/MP & Kahlua2 structural creed
+
+- **Single authority, zero split systems:** Use `PC_RuntimeRole` (`HasServerAuthority`, `HasLocalClient`, `HasRemoteClients`, `IsLocalPlayer`) instead of raw `isServer()`/`isClient()` checks. Never maintain parallel SP and MP pipelines or legacy compatibility shims on clean-slate migrations.
+- **Deterministic readiness:** Gate world-anchored bootstrap on `PC_WorldReadiness` (`BOOTING -> PERSISTENCE_LOADED -> WORLD_ANCHORED -> SIMULATION_ACTIVE`); in SP, defer `OnCreatePlayer` until `OnGameStart` (after `IsoPlayer:updateUsername()`). Use `PC_Players` for authority player lookup.
+- **Unified transport & signals:** Route server↔client packets through `PC_Transport` (`SendToClient`/`SendToAuthority` with bounded non-reentrant `TickBus` loopback) and normalize SP/MP sound/world events through `PC_EngineSignals` and `PC_TickBus` (`TickBus`, `RenderBus`, `ZombieUpdateBus`, `ChunkLoadBus`).
+- **Kahlua2-native safety:** Use `PC_Util.sort` with static comparators (zero bare `table.sort`), zero hot-path allocations/closures, iterative loops, `PC_Util.hasMethod`/`className` over fragile `instanceof`, flat payloads (`assertFlatPayload`), `WorldAgeHours` simulation clocks, and boundary-only `PC_Util.safeBoundary` fault containment.
+- **Execution hygiene:** Work sequentially as a single agent (no swarms); use `codebase-memory-mcp` for structural discovery before broad reads.
+
 ## PZ Build 42 engine gotchas
 
 - `instanceof(obj, "ClassName")` only checks `LuaManager.exposer.typeMap` and returns `false` for unexposed Java classes (e.g., `zombie.iso.Alarm` in SP). Verify exposure in `pz-java-baseline` or also check `typeof(obj)` / `getClassSimpleName(obj)` directly.

@@ -125,18 +125,18 @@ function WorldAnchor.setClientWorldUuid(uuid)
 end
 
 function WorldAnchor.sendToPlayer(player)
-    if not RuntimeRole.AllowsServerCode() or not WorldAnchor._activeUuid then
+    if not RuntimeRole.HasServerAuthority() or not WorldAnchor._activeUuid or not player then
         return false
     end
     local payload = {
         schemaVersion = WorldAnchor.SCHEMA_VERSION,
         worldUuid = WorldAnchor._activeUuid,
     }
-    if type(sendServerCommand) == "function" and player then
-        sendServerCommand(player, WorldAnchor.COMMAND_MODULE, WorldAnchor.COMMAND_SYNC, payload)
-        return true
-    end
-    return false
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    return transport.SendToClient(player, WorldAnchor.COMMAND_MODULE, WorldAnchor.COMMAND_SYNC, payload, {
+        immediate = not transport.HasTickLoop(),
+    }) == true
 end
 
 PsychopatzCore.Storage.WorldAnchor = WorldAnchor

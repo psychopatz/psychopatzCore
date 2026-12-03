@@ -3,11 +3,19 @@ require "PsychopatzCore/Inventory/PsychopatzItemTransfer"
 local SurvivorWorldPresence = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldPresence"
 local Storage = require "PsychopatzCore/Storage/PsychopatzStorage"
+local Transport = require "PsychopatzCore/Runtime/PC_Transport"
 
 if PsychopatzCore._specialCommandHandlerInstalled then
     return PsychopatzCore
 end
 PsychopatzCore._specialCommandHandlerInstalled = true
+
+local function sendToPlayer(player, command, payload)
+    local transport = (PsychopatzCore and PsychopatzCore.Transport) or Transport
+    return transport.SendToClient(player, PsychopatzCore.COMMAND_MODULE, command, payload, {
+        immediate = not transport.HasTickLoop(),
+    }) == true
+end
 
 local function addItems(player, itemType, quantity)
     local count = math.max(1, math.floor(tonumber(quantity) or 1))
@@ -100,11 +108,7 @@ local function onPsychopatzCommand(module, command, player, args)
             index = Storage.StoreManager.listWorlds(),
             diagnostics = Storage.StoreManager.getDiagnostics(),
         }
-        if isServer and isServer() and type(sendServerCommand) == "function" then
-            sendServerCommand(player, PsychopatzCore.COMMAND_MODULE, "StorageWorldsList", payload)
-        elseif type(triggerEvent) == "function" then
-            triggerEvent("OnServerCommand", PsychopatzCore.COMMAND_MODULE, "StorageWorldsList", payload)
-        end
+        sendToPlayer(player, "StorageWorldsList", payload)
         return
     end
 
@@ -121,11 +125,7 @@ local function onPsychopatzCommand(module, command, player, args)
             index = Storage.StoreManager.listWorlds(),
             diagnostics = Storage.StoreManager.getDiagnostics(),
         }
-        if isServer and isServer() and type(sendServerCommand) == "function" then
-            sendServerCommand(player, PsychopatzCore.COMMAND_MODULE, "StorageWorldsList", payload)
-        elseif type(triggerEvent) == "function" then
-            triggerEvent("OnServerCommand", PsychopatzCore.COMMAND_MODULE, "StorageWorldsList", payload)
-        end
+        sendToPlayer(player, "StorageWorldsList", payload)
         return
     end
 

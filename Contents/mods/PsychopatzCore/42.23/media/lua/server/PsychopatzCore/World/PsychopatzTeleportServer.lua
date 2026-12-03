@@ -48,13 +48,13 @@ local function onClientCommand(module, command, player, args)
 
     -- Echo the already-resolved level back so the client lands exactly where
     -- it decided; re-resolving here could pick a different floor.
-    if type(sendServerCommand) ~= "function" then return end
-    sendServerCommand(player, Core.COMMAND_MODULE, Teleport.COMMAND, {
+    local transport = (Core and Core.Transport) or require "PsychopatzCore/Runtime/PC_Transport"
+    transport.SendToClient(player, Core.COMMAND_MODULE, Teleport.COMMAND, {
         x = x,
         y = y,
         z = z,
         token = args.token,
-    })
+    }, { immediate = not transport.HasTickLoop() })
 end
 
 if Events and Events.OnClientCommand and Events.OnClientCommand.Add then

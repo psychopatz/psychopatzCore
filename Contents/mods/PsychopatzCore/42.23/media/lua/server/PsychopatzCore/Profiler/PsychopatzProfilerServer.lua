@@ -8,10 +8,12 @@ local function onClientCommand(module, command, player)
     local profiler = PsychopatzCore.Profiler
     local snapshot = profiler and profiler.IsRunning and profiler.IsRunning()
         and profiler.BuildSnapshot() or nil
-    sendServerCommand(player, PsychopatzCore.COMMAND_MODULE, "ProfilerSnapshot", {
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    transport.SendToClient(player, PsychopatzCore.COMMAND_MODULE, "ProfilerSnapshot", {
         running = snapshot ~= nil,
         snapshot = snapshot,
-    })
+    }, { immediate = not transport.HasTickLoop() })
 end
 
 function Server.Start()
