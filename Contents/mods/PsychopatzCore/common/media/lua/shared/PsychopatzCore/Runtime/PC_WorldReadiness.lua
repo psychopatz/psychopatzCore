@@ -375,7 +375,6 @@ function WorldReadiness.InstallHooks()
         return false
     end
     WorldReadiness._hooksInstalled = true
-    addEventHook("OnInitGlobalModData", onInitGlobalModData)
     addEventHook("OnServerStarted", onServerStarted)
     addEventHook("OnGameStart", onGameStart)
     addEventHook("OnCreatePlayer", onCreatePlayer)

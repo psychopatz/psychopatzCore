@@ -157,8 +157,13 @@ function Util.className(obj)
             end
         end
     end
-    if type(obj) == "table" and type(obj.__class) == "string" and obj.__class ~= "" then
-        return obj.__class
+    if type(obj) == "table" then
+        if type(obj.__class) == "string" and obj.__class ~= "" then
+            return obj.__class
+        end
+        if type(obj._class) == "string" and obj._class ~= "" then
+            return obj._class
+        end
     end
     return type(obj)
 end
