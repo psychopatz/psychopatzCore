@@ -31,6 +31,8 @@ FIRST_PARTY_MOCK_RE = re.compile(
     r"^\s*(?:_G\.)?(?:PsychopatzCore|PNC|DTCommon|DTAbstract|DTHoomans|DynamicTrading)\.[A-Za-z0-9_.]+\s*=\s*(?:\{|function)",
     re.MULTILINE,
 )
+EVENT_HOOK_RE = re.compile(r"\bEvents\.([A-Za-z0-9_]+)\.(?:Add|Remove)\b")
+CUSTOM_EVENT_RE = re.compile(r"""\bAddEvent\s*\(\s*["']([A-Za-z0-9_]+)["']""")
 ALLOW_FAULT_INJECTION_TOKEN = "@allow-fault-injection"
 
 
@@ -160,6 +162,55 @@ def check_b42_contract_freshness(core_repo: Path, java_root: Path = DEFAULT_JAVA
     )
 
 
+def check_b42_event_names(
+    repo_root: Path,
+    core_repo: Path,
+    target_files: list[Path] | None = None,
+) -> GateResult:
+    mods_dir = repo_root / "Contents/mods"
+    if not mods_dir.is_dir():
+        return GateResult("b42_event_names", True, "no Contents/mods directory")
+    if not target_files:
+        return GateResult("b42_event_names", True, "0 changed mod Lua files")
+
+    lua_targets = [
+        p for p in target_files
+        if p.suffix == ".lua" and p.is_file() and mods_dir in p.resolve().parents
+    ]
+    if not lua_targets:
+        return GateResult("b42_event_names", True, "0 changed mod Lua files")
+
+    snapshot_path = core_repo / "tools/test_kernel/b42_contract_snapshot.json"
+    if not snapshot_path.is_file():
+        return GateResult("b42_event_names", True, "SKIP (b42_contract_snapshot.json not found)")
+
+    snap = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    known_events: set[str] = set(snap.get("events", []))
+    for mod_lua in mods_dir.rglob("*.lua"):
+        txt = mod_lua.read_text(encoding="utf-8", errors="ignore")
+        for m in CUSTOM_EVENT_RE.finditer(txt):
+            known_events.add(m.group(1))
+
+    violations: list[str] = []
+    for fp in lua_targets:
+        rel = str(fp.relative_to(repo_root))
+        lines = fp.read_text(encoding="utf-8", errors="ignore").splitlines()
+        for idx, line in enumerate(lines, 1):
+            if line.lstrip().startswith("--"):
+                continue
+            for m in EVENT_HOOK_RE.finditer(line):
+                ev = m.group(1)
+                if ev not in known_events:
+                    violations.append(f"{rel}:{idx}: Events.{ev} not found in Build 42 LuaEventManager")
+
+    return GateResult(
+        "b42_event_names",
+        len(violations) == 0,
+        f"PASS {len(lua_targets)} changed mod file(s)" if not violations else f"FAIL {len(violations)} unknown event(s)",
+        tuple(violations[:20]),
+    )
+
+
 def check_pz_verify(repo_root: Path, target_files: list[Path] | None = None) -> GateResult:
     if not DEFAULT_PZ_VERIFY.is_file():
         return GateResult("pz_verify_kahlua", True, "SKIP (pz_verify.py not found)")
@@ -234,6 +285,7 @@ def run_tier0_gates(
     results.extend(check_domain_test_hygiene(repo_root))
     results.append(check_b42_signatures(core_repo))
     results.append(check_b42_contract_freshness(core_repo))
+    results.append(check_b42_event_names(repo_root, core_repo, target_files=changed_files))
     results.append(check_pz_verify(repo_root, target_files=changed_files))
     results.append(check_contract_matrix(repo_root, core_repo, env, lua_bin=lua_bin))
     return results

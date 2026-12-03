@@ -256,7 +256,8 @@ local function onClientCommand(module, command, player, args)
     end
 end
 
-if Events and Events.OnClientCommand and Events.OnClientCommand.Add
+if RuntimeRole.AllowsServerCode()
+    and Events and Events.OnClientCommand and Events.OnClientCommand.Add
     and not Sync._serverRequestHook
 then
     Sync._serverRequestHook = true

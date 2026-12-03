@@ -18,7 +18,7 @@ from tools.test_kernel.py.b42_contract_extractor import extract_contract
 from tools.test_kernel.py.b42_signature_guard import DEFAULT_JAVA_ROOT, validate_signatures
 from tools.test_kernel.py.b42_update_audit import diff_contracts, scan_impact
 from tools.test_kernel.py.manifest_builder import build_manifest
-from tools.test_kernel.py.tier0_gates import check_b42_contract_freshness, check_domain_test_hygiene
+from tools.test_kernel.py.tier0_gates import check_b42_contract_freshness, check_b42_event_names, check_domain_test_hygiene
 from tools.test_kernel.py.unified_runner import build_test_env, resolve_lua_binary, run_repo_tests
 
 
@@ -170,6 +170,25 @@ class TestKernelPythonSuite(unittest.TestCase):
         impact = scan_impact(diff, CORE_ROOT.parent)
         breaking_syms = {entry["symbol"] for entry in impact["breaking"]}
         self.assertIn("sendServerCommand", breaking_syms)
+
+        # Tier 0 b42_event_names catches non-existent Events.OnGameExit while allowing real/custom events
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_repo = Path(tmp)
+            mod_file = fake_repo / "Contents/mods/TestMod/media/lua/shared/BadEvent.lua"
+            mod_file.parent.mkdir(parents=True)
+            mod_file.write_text("Events.OnGameExit.Add(function() end)\n", encoding="utf-8")
+            bad_res = check_b42_event_names(fake_repo, CORE_ROOT, target_files=[mod_file])
+            self.assertFalse(bad_res.passed)
+            self.assertTrue(any("OnGameExit" in d for d in bad_res.details))
+
+            mod_file.write_text(
+                'LuaEventManager.AddEvent("OnCustomTestEvent")\n'
+                "Events.OnMainMenuEnter.Add(function() end)\n"
+                "Events.OnCustomTestEvent.Add(function() end)\n",
+                encoding="utf-8",
+            )
+            good_res = check_b42_event_names(fake_repo, CORE_ROOT, target_files=[mod_file])
+            self.assertTrue(good_res.passed, msg=good_res.details)
 
 
 if __name__ == "__main__":

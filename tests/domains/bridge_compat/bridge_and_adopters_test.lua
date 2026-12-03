@@ -54,7 +54,8 @@ T.suite("bridge_compat.bridge_and_adopters", function()
         getTimeInMillis = function() return 5000 end
         Events = {
             OnTick = { Add = function() end, Remove = function() end },
-            OnGameExit = { Add = function() end, Remove = function() end },
+            OnMainMenuEnter = { Add = function() end, Remove = function() end },
+            OnResetLua = { Add = function() end, Remove = function() end },
         }
 
         -- The bridge must be hosted by the local client in multiplayer. This test
@@ -114,10 +115,15 @@ T.suite("bridge_compat.bridge_and_adopters", function()
         }, ";")
 
         local tickCallback
+        local mainMenuCallback
         Events = {
             OnTick = { Add = function(callback) tickCallback = callback end,
                 Remove = function(callback) if tickCallback == callback then tickCallback = nil end end },
-            OnGameExit = { Add = function() end, Remove = function() end },
+            OnMainMenuEnter = {
+                Add = function(callback) mainMenuCallback = callback end,
+                Remove = function(callback) if mainMenuCallback == callback then mainMenuCallback = nil end end,
+            },
+            OnResetLua = { Add = function() end, Remove = function() end },
         }
         local now = 1000
         getTimeInMillis = function() return now end
@@ -232,8 +238,8 @@ T.suite("bridge_compat.bridge_and_adopters", function()
         equal(stream.gap, true, "packet stream gap detection")
         equal(#stream.events, 2, "packet stream bounded retention")
         equal(stream.snapshot.active, true, "packet stream snapshot")
-        Bridge.Shutdown()
-        equal(tickCallback, nil, "shutdown callback retained")
+        mainMenuCallback()
+        equal(tickCallback, nil, "OnMainMenuEnter shutdown callback retained")
 
         print = originalPrint
         print("psychopatz bridge smoke: ok")
@@ -264,7 +270,8 @@ T.suite("bridge_compat.bridge_and_adopters", function()
                 Remove = function(callback)
                     if gameStartCallback == callback then gameStartCallback = nil end
                 end },
-            OnGameExit = { Add = function() end, Remove = function() end },
+            OnMainMenuEnter = { Add = function() end, Remove = function() end },
+            OnResetLua = { Add = function() end, Remove = function() end },
         }
         getTimeInMillis = function() return 1000 end
         PsychopatzCore = {}

@@ -222,7 +222,12 @@ function Bridge.Initialize(options)
     Bridge.lifecycle = "STARTING"
     Bridge.RefreshRuntimeState()
     if Events and Events.OnTick and Events.OnTick.Add then Events.OnTick.Add(onTick) end
-    if Events and Events.OnGameExit and Events.OnGameExit.Add then Events.OnGameExit.Add(Bridge.Shutdown) end
+    if Events and Events.OnMainMenuEnter and Events.OnMainMenuEnter.Add then
+        Events.OnMainMenuEnter.Add(Bridge.Shutdown)
+    end
+    if Events and Events.OnResetLua and Events.OnResetLua.Add then
+        Events.OnResetLua.Add(Bridge.Shutdown)
+    end
     if Events and Events.OnGameStart and Events.OnGameStart.Add then
         Events.OnGameStart.Add(markReady)
     else
@@ -236,7 +241,12 @@ function Bridge.Shutdown()
     if Bridge.lifecycle == "UNLOADED" then return false end
     Bridge.lifecycle = "SHUTTING_DOWN"
     if Events and Events.OnTick and Events.OnTick.Remove then Events.OnTick.Remove(onTick) end
-    if Events and Events.OnGameExit and Events.OnGameExit.Remove then Events.OnGameExit.Remove(Bridge.Shutdown) end
+    if Events and Events.OnMainMenuEnter and Events.OnMainMenuEnter.Remove then
+        Events.OnMainMenuEnter.Remove(Bridge.Shutdown)
+    end
+    if Events and Events.OnResetLua and Events.OnResetLua.Remove then
+        Events.OnResetLua.Remove(Bridge.Shutdown)
+    end
     if Events and Events.OnGameStart and Events.OnGameStart.Remove then
         Events.OnGameStart.Remove(markReady)
     end

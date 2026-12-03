@@ -256,7 +256,8 @@ local function onClientCommand(module, command, player, args)
     end
 end
 
-if Events and Events.OnClientCommand
+if RuntimeRole.AllowsServerCode()
+    and Events and Events.OnClientCommand
     and type(Events.OnClientCommand.Add) == "function"
     and not Server._clientCommandHook
 then

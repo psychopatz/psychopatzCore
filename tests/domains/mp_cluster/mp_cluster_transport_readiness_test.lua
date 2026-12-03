@@ -166,6 +166,28 @@ T.suite("mp_cluster.mp_cluster_transport_readiness", function()
             cluster:teardown()
         end
     end)
+
+    T.test("pure_mp_client_loading_core_server_files_attaches_zero_server_hooks", function()
+        local cluster = MPCluster.New({ profile = "MP_DEDICATED" })
+        cluster:boot({ idleTicks = 1 })
+        local c1 = cluster:connectClient({ username = "PureClient", x = 100, y = 100 })
+        loadCoreRuntime(c1)
+
+        local beforeCmd = c1.events.OnClientCommand.Count()
+        c1:require("PsychopatzCore/Debug/PsychopatzDebugServer")
+        c1:require("PsychopatzCore/World/PsychopatzTeleportServer")
+        c1:require("PsychopatzCore/Actors/PsychopatzActorProjectionServer")
+        c1:require("PsychopatzCore/Economy/PsychopatzMoneyBundlerServer")
+        c1:require("PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldDiscoveryServer")
+        local profilerServer = c1:require("PsychopatzCore/Profiler/PsychopatzProfilerServer")
+        T.equal(profilerServer.Start(), false, "ProfilerServer.Start must refuse on pure MP client")
+        T.equal(
+            c1.events.OnClientCommand.Count(),
+            beforeCmd,
+            "pure MP client must attach zero OnClientCommand hooks when loading Core server modules"
+        )
+        cluster:teardown()
+    end)
 end)
 
 T.finish("mp_cluster.mp_cluster_transport_readiness")

@@ -505,6 +505,7 @@
     ],
     "PsychopatzActorProjectionServer": [
       "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PsychopatzActorRuntimeStore": [
@@ -575,6 +576,9 @@
     ],
     "PsychopatzDebugHubRegistry": [
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "PsychopatzDebugServer": [
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PsychopatzDebugSettings": [
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -662,7 +666,8 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
     ],
     "PsychopatzMoneyBundlerServer": [
-      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PsychopatzMoneyWeight": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
@@ -696,6 +701,9 @@
     ],
     "PsychopatzProfilerPZAdapter": [
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "PsychopatzProfilerServer": [
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PsychopatzRadioOSGeometry": [
       "tests/domains/radio_os/radio_os_core_test.lua"
@@ -792,6 +800,7 @@
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PsychopatzSurvivorWorldDiscoveryServer": [
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
     "PsychopatzSurvivorWorldFactionProfiles": [
@@ -841,6 +850,9 @@
     ],
     "PsychopatzTeleportClient": [
       "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzTeleportServer": [
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PsychopatzTravel": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
@@ -1352,8 +1364,8 @@
     "bridge": [
       {
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
-        "start": 102,
-        "end": 240
+        "start": 103,
+        "end": 246
       }
     ],
     "bridge_bootstrap_off": [
@@ -1367,14 +1379,14 @@
       {
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
         "start": 30,
-        "end": 100
+        "end": 101
       }
     ],
     "bridge_startup_lifecycle": [
       {
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
-        "start": 242,
-        "end": 323
+        "start": 248,
+        "end": 330
       }
     ],
     "capability_contract": [
@@ -1667,8 +1679,8 @@
     "dt_slice": [
       {
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
-        "start": 325,
-        "end": 489
+        "start": 332,
+        "end": 496
       }
     ],
     "entity_ui_sprite_guard": [
@@ -2017,8 +2029,8 @@
     "profiler_adapter": [
       {
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
-        "start": 491,
-        "end": 574
+        "start": 498,
+        "end": 581
       }
     ],
     "profiler_capture": [
@@ -2054,6 +2066,13 @@
         "file": "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
         "start": 465,
         "end": 541
+      }
+    ],
+    "pure_mp_client_loading_core_server_files_attaches_zero_server_hooks": [
+      {
+        "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
+        "start": 170,
+        "end": 190
       }
     ],
     "radio_actions": [

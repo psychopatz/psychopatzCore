@@ -320,6 +320,11 @@ local function installPeerGlobals(peer, cluster)
     end
 
     env.Events = events
+    env.LuaEventManager = {
+        AddEvent = function(name)
+            return events[name]
+        end,
+    }
     env.ModData = modData
     env.GlobalModData = modData
     env.SandboxVars = peer.sandboxVars or {}
