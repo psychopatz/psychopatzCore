@@ -168,6 +168,8 @@ function Kernel.LayerRoot(modName, layer)
         return cfg.modDir .. "/common/media/lua/server/"
     elseif layer == "common_media" then
         return cfg.modDir .. "/common/media/"
+    elseif layer == "common_mod" then
+        return cfg.modDir .. "/common/"
     elseif layer == "runtime_shared" or layer == "shared" then
         return cfg.modDir .. "/" .. rt .. "/media/lua/shared/"
     elseif layer == "runtime_client" or layer == "client" then
@@ -193,7 +195,7 @@ end
 
 function Kernel.Path(modName, layer, relative)
     relative = cleanRelative(relative)
-    if modName == "PsychopatzCore" and (layer == "shared" or layer == "client") then
+    if relative ~= "" and modName == "PsychopatzCore" and (layer == "shared" or layer == "client") then
         if layer == "shared" then
             local commonPath = Kernel.LayerRoot(modName, "common_shared") .. relative
             if fileExists(commonPath) then return commonPath end
@@ -225,10 +227,23 @@ function Kernel.AddPackagePaths(mods)
     local layers = { "common_shared", "common_client", "common_server", "shared", "client", "server" }
     prependPathUnique(coreRepo .. "/?.lua")
     for i = 1, #mods do
-        local modName = mods[i]
-        if Kernel.ModExists(modName) then
+        local entry = mods[i]
+        if type(entry) == "table" then
+            local modName, layer = entry[1], entry[2]
+            if modName and Kernel.ModExists(modName) then
+                if modName == "PsychopatzCore" and layer == "shared" then
+                    prependPathUnique(Kernel.LayerRoot(modName, "common_shared") .. "?.lua")
+                    prependPathUnique(Kernel.LayerRoot(modName, "runtime_shared") .. "?.lua")
+                elseif modName == "PsychopatzCore" and layer == "client" then
+                    prependPathUnique(Kernel.LayerRoot(modName, "runtime_client") .. "?.lua")
+                    prependPathUnique(Kernel.LayerRoot(modName, "common_client") .. "?.lua")
+                else
+                    prependPathUnique(Kernel.LayerRoot(modName, layer or "shared") .. "?.lua")
+                end
+            end
+        elseif type(entry) == "string" and Kernel.ModExists(entry) then
             for j = 1, #layers do
-                local root = Kernel.LayerRoot(modName, layers[j])
+                local root = Kernel.LayerRoot(entry, layers[j])
                 prependPathUnique(root .. "?.lua")
             end
         end
@@ -503,13 +518,38 @@ function Kernel.ForMod(defaultModName)
     local proxy = {}
     setmetatable(proxy, { __index = Kernel })
 
-    function proxy.runtime(modName)
-        return Kernel.Runtime(modName or defaultModName)
-    end
+    -- Dual callable + table-indexable runtime handle:
+    -- supports T.runtime(), T.runtime("DTCommon"), and T.runtime.DynamicTrading
+    proxy.runtime = setmetatable({}, {
+        __call = function(_, modName)
+            return Kernel.Runtime(modName or defaultModName)
+        end,
+        __index = function(_, key)
+            if key == "DynamicTrading" then return Kernel.Runtime("DTCommon") end
+            if MOD_CONFIG[key] then return Kernel.Runtime(key) end
+            return nil
+        end,
+        __tostring = function()
+            return Kernel.Runtime(defaultModName)
+        end,
+        __concat = function(a, b)
+            return tostring(a) .. tostring(b)
+        end,
+    })
 
-    function proxy.repository(modName)
-        return Kernel.Repo(modName or defaultModName)
-    end
+    -- Dual callable + string-concatenable repository handle:
+    -- supports T.repository(), T.repository("PsychopatzCore"), and T.repository .. "/path"
+    proxy.repository = setmetatable({}, {
+        __call = function(_, modName)
+            return Kernel.Repo(modName or defaultModName)
+        end,
+        __tostring = function()
+            return Kernel.Repo(defaultModName)
+        end,
+        __concat = function(a, b)
+            return tostring(a) .. tostring(b)
+        end,
+    })
 
     function proxy.modRoot(modName)
         local cfg = MOD_CONFIG[modName or defaultModName]
