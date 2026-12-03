@@ -16,6 +16,7 @@ require "PsychopatzCore/Events/PC_TickBus"
 require "PsychopatzCore/Runtime/PC_Players"
 require "PsychopatzCore/Runtime/PC_WorldReadiness"
 require "PsychopatzCore/Events/PC_EngineSignals"
+require "PsychopatzCore/Runtime/PC_Transport"
 
 -- 2. Minimal Capability Kernel initialization
 local Kernel = require "PsychopatzCore/Kernel/PC_Kernel"
@@ -76,6 +77,9 @@ local PROPERTY_TO_CAP = {
     WorldEventLocation = "core.vanilla_event_observer",
     WorldEventAdapter = "core.pz_world_event_adapter",
     VanillaDiscoveryAdapter = "core.vanilla_discovery_adapter",
+    Transport = "core.transport",
+    WorldReadiness = "core.world_readiness",
+    EngineSignals = "core.engine_signals",
 }
 
 local resolving = {}

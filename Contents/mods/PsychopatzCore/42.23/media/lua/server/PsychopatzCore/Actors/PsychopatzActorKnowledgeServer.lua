@@ -7,6 +7,7 @@ require "PsychopatzCore/00_PsychopatzCore_Init"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 if not RuntimeRole.HasServerAuthority() then return end
 
+local Transport = require "PsychopatzCore/Runtime/PC_Transport"
 local Knowledge = require "PsychopatzCore/Actors/PsychopatzActorKnowledge"
 local Exchange = require "PsychopatzCore/Actors/PsychopatzActorIdentityExchange"
 local ActorNames = require "PsychopatzCore/Actors/PsychopatzActorNames"
@@ -28,21 +29,10 @@ local function commandModule()
 end
 
 local function sendToPlayer(player, command, payload)
-    if RuntimeRole.IsLocalPlayer(player) and type(triggerEvent) == "function" then
-        triggerEvent("OnServerCommand", commandModule(), command, payload)
-        return true
-    end
-    if player and type(sendServerCommand) == "function" then
-        sendServerCommand(player, commandModule(), command, payload)
-        return true
-    end
-    if type(triggerEvent) == "function"
-        and RuntimeRole.HasLocalClient() and not RuntimeRole.HasRemoteClients()
-    then
-        triggerEvent("OnServerCommand", commandModule(), command, payload)
-        return true
-    end
-    return false
+    local ok = Transport.SendToClient(player, commandModule(), command, payload, {
+        immediate = not Transport.HasTickLoop(),
+    })
+    return ok == true
 end
 
 local function playerKeyFor(player)

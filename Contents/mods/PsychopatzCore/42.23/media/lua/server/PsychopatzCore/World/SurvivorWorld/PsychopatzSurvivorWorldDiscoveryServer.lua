@@ -2,6 +2,7 @@ require "PsychopatzCore/00_PsychopatzCore_Init"
 
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 local Util = require "PsychopatzCore/Collections/PC_Util"
+local Transport = require "PsychopatzCore/Runtime/PC_Transport"
 local EngineSignals = require "PsychopatzCore/Events/PC_EngineSignals"
 local SurvivorWorld = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
@@ -103,27 +104,10 @@ local function send(player, snapshot)
     if not player or type(snapshot) ~= "table" then
         return false
     end
-    if RuntimeRole.IsLocalPlayer(player)
-        and type(triggerEvent) == "function"
-    then
-        triggerEvent(
-            "OnServerCommand",
-            commandModule(),
-            Server.COMMAND_SNAPSHOT,
-            snapshot
-        )
-        return true
-    end
-    if type(sendServerCommand) == "function" then
-        sendServerCommand(
-            player,
-            commandModule(),
-            Server.COMMAND_SNAPSHOT,
-            snapshot
-        )
-        return true
-    end
-    return false
+    local ok = Transport.SendToClient(player, commandModule(), Server.COMMAND_SNAPSHOT, snapshot, {
+        immediate = not Transport.HasTickLoop(),
+    })
+    return ok == true
 end
 
 function Server.BuildSnapshot(player)

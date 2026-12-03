@@ -37,6 +37,45 @@ addDescriptor({
     end,
 })
 
+addDescriptor({
+    id = "core.world_readiness",
+    domain = "Runtime",
+    roles = { shared = true, client = true, server = true },
+    depends = { "core.runtime" },
+    load = function()
+        return require "PsychopatzCore/Runtime/PC_WorldReadiness"
+    end,
+    facade = function()
+        return PsychopatzCore.WorldReadiness
+    end,
+})
+
+addDescriptor({
+    id = "core.transport",
+    domain = "Runtime",
+    roles = { shared = true, client = true, server = true },
+    depends = { "core.runtime" },
+    load = function()
+        return require "PsychopatzCore/Runtime/PC_Transport"
+    end,
+    facade = function()
+        return PsychopatzCore.Transport
+    end,
+})
+
+addDescriptor({
+    id = "core.engine_signals",
+    domain = "Events",
+    roles = { shared = true, client = true, server = true },
+    depends = { "core.runtime" },
+    load = function()
+        return require "PsychopatzCore/Events/PC_EngineSignals"
+    end,
+    facade = function()
+        return PsychopatzCore.EngineSignals
+    end,
+})
+
 -- 2. Collections
 addDescriptor({
     id = "core.collections",

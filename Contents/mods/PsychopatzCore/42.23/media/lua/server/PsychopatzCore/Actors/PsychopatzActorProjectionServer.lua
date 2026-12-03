@@ -2,6 +2,7 @@ require "PsychopatzCore/00_PsychopatzCore_Init"
 
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 local Players = require "PsychopatzCore/Runtime/PC_Players"
+local Transport = require "PsychopatzCore/Runtime/PC_Transport"
 local Projection = require "PsychopatzCore/Actors/PsychopatzActorProjection"
 
 PsychopatzCore.ActorProjectionSync = PsychopatzCore.ActorProjectionSync or {}
@@ -70,24 +71,10 @@ local function commandModule()
 end
 
 local function send(player, payload)
-    if RuntimeRole.IsLocalPlayer(player) and type(triggerEvent) == "function" then
-        triggerEvent("OnServerCommand", commandModule(),
-            Sync.COMMAND_SNAPSHOT, payload)
-        return true
-    end
-    if player and type(sendServerCommand) == "function" then
-        sendServerCommand(player, commandModule(),
-            Sync.COMMAND_SNAPSHOT, payload)
-        return true
-    end
-    if type(triggerEvent) == "function"
-        and RuntimeRole.HasLocalClient() and not RuntimeRole.HasRemoteClients()
-    then
-        triggerEvent("OnServerCommand", commandModule(),
-            Sync.COMMAND_SNAPSHOT, payload)
-        return true
-    end
-    return false
+    local ok = Transport.SendToClient(player, commandModule(), Sync.COMMAND_SNAPSHOT, payload, {
+        immediate = not Transport.HasTickLoop(),
+    })
+    return ok == true
 end
 
 local function eachPlayer(callback)
