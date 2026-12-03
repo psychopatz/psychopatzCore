@@ -320,7 +320,15 @@ def check_b42_global_arity(
     violations: list[str] = []
     for fp in lua_targets:
         rel = str(fp.relative_to(repo_root))
-        lines = fp.read_text(encoding="utf-8", errors="ignore").splitlines()
+        text = fp.read_text(encoding="utf-8", errors="ignore")
+        local_fns = set(
+            re.findall(
+                r"^\s*local\s+function\s+([A-Za-z_][A-Za-z0-9_]*)\b",
+                text,
+                re.MULTILINE,
+            )
+        )
+        lines = text.splitlines()
         for idx, line in enumerate(lines, 1):
             stripped = line.lstrip()
             if stripped.startswith("--") or stripped.startswith("function ") or stripped.startswith("local function "):
@@ -328,6 +336,8 @@ def check_b42_global_arity(
             code = line.split("--", 1)[0]
             for m in HIGH_RISK_GLOBAL_ARITY_RE.finditer(code):
                 fn = m.group(1)
+                if fn in local_fns:
+                    continue
                 allowed = global_api.get(fn)
                 if not allowed:
                     continue
@@ -358,7 +368,21 @@ def check_strict_sort_comparators(repo_root: Path, target_files: list[Path] | No
             if not m:
                 continue
             a, b = m.group(1), m.group(2)
-            body = lines[idx : min(len(lines), idx + 15)]
+            body: list[str] = []
+            depth = 1
+            for off in range(min(30, len(lines) - idx)):
+                bl = lines[idx + off]
+                body.append(bl)
+                clean = bl.split("--", 1)[0]
+                clean = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', "", clean)
+                openers = len(re.findall(r"\b(?:function|then|do|repeat)\b", clean))
+                closers = len(re.findall(r"\b(?:end|until)\b", clean))
+                if off == 0:
+                    depth = 1 + (openers - 1) - closers
+                else:
+                    depth += openers - closers
+                if depth <= 0:
+                    break
             has_eq_guard = any(re.search(rf"\b{re.escape(a)}\s*==\s*{re.escape(b)}\b", bl) for bl in body)
             for off, bl in enumerate(body):
                 s = bl.lstrip()

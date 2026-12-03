@@ -211,6 +211,12 @@ class TestKernelPythonSuite(unittest.TestCase):
             self.assertFalse(check_b42_global_arity(fake_repo, CORE_ROOT, target_files=[mod_file]).passed)
             mod_file.write_text('sendServerCommand(player, "Mod", "Cmd", { ok = true })\n', encoding="utf-8")
             self.assertTrue(check_b42_global_arity(fake_repo, CORE_ROOT, target_files=[mod_file]).passed)
+            mod_file.write_text(
+                "local function getPlayer(window) return window end\n"
+                "local p = getPlayer(win)\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(check_b42_global_arity(fake_repo, CORE_ROOT, target_files=[mod_file]).passed)
 
             # Tier 0 strict_sort_comparators flags reflexive sort comparator
             mod_file.write_text(
@@ -228,6 +234,14 @@ class TestKernelPythonSuite(unittest.TestCase):
                 "    if lr ~= rr then return lr end\n"
                 "    return left.id < right.id\n"
                 "end)\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(check_strict_sort_comparators(fake_repo, target_files=[mod_file]).passed)
+            mod_file.write_text(
+                "table.sort(items, function(a, b)\n"
+                "    return a.id < b.id\n"
+                "end)\n"
+                "return false, count <= 0\n",
                 encoding="utf-8",
             )
             self.assertTrue(check_strict_sort_comparators(fake_repo, target_files=[mod_file]).passed)
