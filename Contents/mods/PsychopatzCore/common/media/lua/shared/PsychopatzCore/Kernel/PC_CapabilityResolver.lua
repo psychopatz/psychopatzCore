@@ -10,10 +10,14 @@ local function getCurrentRoles()
     local roles = { shared = true }
 
     if RuntimeRole and type(RuntimeRole.AllowsClientCode) == "function" then
-        if RuntimeRole.AllowsClientCode() then
+        if (RuntimeRole.HasLocalClient and RuntimeRole.HasLocalClient())
+            or RuntimeRole.AllowsClientCode()
+        then
             roles.client = true
         end
-        if RuntimeRole.IsServer and RuntimeRole.IsServer() then
+        if (RuntimeRole.HasServerAuthority and RuntimeRole.HasServerAuthority())
+            or (RuntimeRole.AllowsServerCode and RuntimeRole.AllowsServerCode())
+        then
             roles.server = true
         end
     else

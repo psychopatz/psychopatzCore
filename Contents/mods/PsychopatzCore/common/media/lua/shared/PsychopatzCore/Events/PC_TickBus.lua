@@ -1,7 +1,7 @@
 -- Single-authority event dispatchers for high-frequency PZ Lua events.
--- Consolidates multiple OnTick / OnPreUIDraw listeners into one Events.*.Add
--- callback per bus, avoiding Event.java O(K^2) scans and per-listener
--- GameProfiler.profile("Lua - " + name) allocations.
+-- Consolidates multiple OnTick / OnPreUIDraw / OnZombieUpdate / LoadGridsquare
+-- listeners into one Events.*.Add callback per bus, avoiding Event.java O(K^2)
+-- scans and per-listener GameProfiler.profile("Lua - " + name) allocations.
 PsychopatzCore = PsychopatzCore or {}
 
 local Util = require "PsychopatzCore/Collections/PC_Util"
@@ -53,7 +53,11 @@ local function createBus(eventName)
                     active = entry.isActive() == true
                 end
                 if active then
-                    entry.fn(...)
+                    if entry.safeBoundary == true then
+                        Util.safeBoundary("TickBus." .. eventName .. ":" .. entry.id, entry.fn, ...)
+                    else
+                        entry.fn(...)
+                    end
                     invoked = invoked + 1
                 end
             end
@@ -100,6 +104,7 @@ local function createBus(eventName)
             existing.fn = fn
             existing.priority = (opts and tonumber(opts.priority)) or existing.priority or 100
             existing.isActive = opts and type(opts.isActive) == "function" and opts.isActive or nil
+            existing.safeBoundary = opts and opts.safeBoundary == true or false
             existing.removed = false
             bus._dirty = true
         else
@@ -108,6 +113,7 @@ local function createBus(eventName)
                 fn = fn,
                 priority = (opts and tonumber(opts.priority)) or 100,
                 isActive = opts and type(opts.isActive) == "function" and opts.isActive or nil,
+                safeBoundary = opts and opts.safeBoundary == true or false,
                 removed = false,
             }
             bus._dirty = true
@@ -156,9 +162,13 @@ end
 
 PsychopatzCore.TickBus = PsychopatzCore.TickBus or createBus("OnTick")
 PsychopatzCore.RenderBus = PsychopatzCore.RenderBus or createBus("OnPreUIDraw")
+PsychopatzCore.ZombieUpdateBus = PsychopatzCore.ZombieUpdateBus or createBus("OnZombieUpdate")
+PsychopatzCore.ChunkLoadBus = PsychopatzCore.ChunkLoadBus or createBus("LoadGridsquare")
 
 return {
     TickBus = PsychopatzCore.TickBus,
     RenderBus = PsychopatzCore.RenderBus,
+    ZombieUpdateBus = PsychopatzCore.ZombieUpdateBus,
+    ChunkLoadBus = PsychopatzCore.ChunkLoadBus,
     CreateBus = createBus,
 }

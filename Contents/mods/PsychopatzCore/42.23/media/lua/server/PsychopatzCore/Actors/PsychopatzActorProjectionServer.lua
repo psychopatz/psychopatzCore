@@ -1,5 +1,7 @@
 require "PsychopatzCore/00_PsychopatzCore_Init"
 
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+local Players = require "PsychopatzCore/Runtime/PC_Players"
 local Projection = require "PsychopatzCore/Actors/PsychopatzActorProjection"
 
 PsychopatzCore.ActorProjectionSync = PsychopatzCore.ActorProjectionSync or {}
@@ -67,13 +69,8 @@ local function commandModule()
     return PsychopatzCore.COMMAND_MODULE or "PsychopatzCore"
 end
 
-local function localPlayer(player)
-    local current = getSpecificPlayer and getSpecificPlayer(0) or nil
-    return current ~= nil and current == player
-end
-
 local function send(player, payload)
-    if localPlayer(player) and type(triggerEvent) == "function" then
+    if RuntimeRole.IsLocalPlayer(player) and type(triggerEvent) == "function" then
         triggerEvent("OnServerCommand", commandModule(),
             Sync.COMMAND_SNAPSHOT, payload)
         return true
@@ -84,7 +81,7 @@ local function send(player, payload)
         return true
     end
     if type(triggerEvent) == "function"
-        and (not isServer or not isServer())
+        and RuntimeRole.HasLocalClient() and not RuntimeRole.HasRemoteClients()
     then
         triggerEvent("OnServerCommand", commandModule(),
             Sync.COMMAND_SNAPSHOT, payload)
@@ -94,24 +91,7 @@ local function send(player, payload)
 end
 
 local function eachPlayer(callback)
-    if isServer and isServer() and getOnlinePlayers then
-        local players = getOnlinePlayers()
-        if players and type(players.size) == "function"
-            and type(players.get) == "function"
-        then
-            for index = 0, players:size() - 1 do
-                callback(players:get(index))
-            end
-            return
-        elseif type(players) == "table" then
-            for _, player in ipairs(players) do callback(player) end
-            return
-        end
-    end
-    if getSpecificPlayer then
-        local player = getSpecificPlayer(0)
-        if player then callback(player) end
-    end
+    return Players.ForEachAuthorityPlayer(callback)
 end
 
 function Sync.MarkDirty(reason)

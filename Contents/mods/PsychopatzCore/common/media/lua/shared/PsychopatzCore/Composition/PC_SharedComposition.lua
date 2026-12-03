@@ -13,6 +13,9 @@ require "PsychopatzCore/Composition/PC_CoreIdentity"
 require "PsychopatzCore/Runtime/PC_RuntimeRole"
 require "PsychopatzCore/Collections/PC_Util"
 require "PsychopatzCore/Events/PC_TickBus"
+require "PsychopatzCore/Runtime/PC_Players"
+require "PsychopatzCore/Runtime/PC_WorldReadiness"
+require "PsychopatzCore/Events/PC_EngineSignals"
 
 -- 2. Minimal Capability Kernel initialization
 local Kernel = require "PsychopatzCore/Kernel/PC_Kernel"

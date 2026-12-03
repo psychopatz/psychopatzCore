@@ -7,6 +7,7 @@ local Observer = require "PsychopatzCore/WorldEvents/PsychopatzVanillaEventObser
 local ScopedWorldEvents = require "PsychopatzCore/WorldEvents/PsychopatzScopedWorldEvents"
 local Location = require "PsychopatzCore/WorldEvents/PsychopatzWorldEventLocation"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+local EngineSignals = require "PsychopatzCore/Events/PC_EngineSignals"
 
 PsychopatzCore = PsychopatzCore or {}
 local Adapter = PsychopatzCore.WorldEventAdapter or {}
@@ -25,6 +26,9 @@ end
 
 local function isAuthorityAllowed(opts)
     if type(opts) == "table" and opts.force == true then return true end
+    if RuntimeRole and type(RuntimeRole.HasServerAuthority) == "function" then
+        return RuntimeRole.HasServerAuthority()
+    end
     if RuntimeRole and type(RuntimeRole.AllowsServerCode) == "function" then
         return RuntimeRole.AllowsServerCode()
     end
@@ -63,11 +67,14 @@ function Adapter.CurrentWorldHours(opts)
     if type(opts) == "table" and finite(opts.nowHours or opts.now, nil) ~= nil then
         return math.max(0, finite(opts.nowHours or opts.now, 0))
     end
-    local gt = currentGameTime(opts)
-    if gt and type(gt.getWorldAgeHours) == "function" then
-        return math.max(0, finite(gt:getWorldAgeHours(), 0))
+    if type(opts) == "table" and opts.gameTime ~= nil then
+        local gt = currentGameTime(opts)
+        if gt and type(gt.getWorldAgeHours) == "function" then
+            return math.max(0, finite(gt:getWorldAgeHours(), 0))
+        end
+        return 0
     end
-    return 0
+    return EngineSignals.GetWorldAgeHours()
 end
 
 function Adapter.ReadUtilityAuthority(opts)

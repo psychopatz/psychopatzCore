@@ -1,5 +1,14 @@
+-- Single-authority SurvivorWorld bootstrap driven deterministically by
+-- PsychopatzCore.WorldReadiness (OnWorldAnchored). Eliminates the SP vs.
+-- Dedicated MP 0-player OnServerStarted / broken OnCreatePlayer(player) race.
+-- Kahlua2-safe Lua 5.1.
+
 require "PsychopatzCore/00_PsychopatzCore_Init"
 
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+local Players = require "PsychopatzCore/Runtime/PC_Players"
+local WorldReadiness = require "PsychopatzCore/Runtime/PC_WorldReadiness"
+local EngineSignals = require "PsychopatzCore/Events/PC_EngineSignals"
 local SurvivorWorld = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
 local Bootstrap = SurvivorWorld.Bootstrap
@@ -9,56 +18,10 @@ PsychopatzCore.SurvivorWorldBootstrapServer =
 
 local Server = PsychopatzCore.SurvivorWorldBootstrapServer
 
-local function pointFromPlayer(player)
-    if not player then return nil end
-    if type(player.getX) ~= "function"
-        or type(player.getY) ~= "function"
-    then
-        return nil
-    end
-    return {
-        x = tonumber(player:getX()),
-        y = tonumber(player:getY()),
-        z = type(player.getZ) == "function"
-            and tonumber(player:getZ()) or 0,
-    }
-end
-
-local function firstPlayer()
-    if isServer and isServer() and getOnlinePlayers then
-        local players = getOnlinePlayers()
-        if players and type(players.size) == "function"
-            and type(players.get) == "function"
-        then
-            for index = 0, players:size() - 1 do
-                local player = players:get(index)
-                local point = pointFromPlayer(player)
-                if point then return player, point end
-            end
-        elseif type(players) == "table" then
-            for _, player in ipairs(players) do
-                local point = pointFromPlayer(player)
-                if point then return player, point end
-            end
-        end
-    end
-    if getSpecificPlayer then
-        local player = getSpecificPlayer(0)
-        local point = pointFromPlayer(player)
-        if point then return player, point end
-    end
-    return nil, nil
-end
-
-local function worldAge()
-    local time = getGameTime and getGameTime() or nil
-    if time and type(time.getWorldAgeHours) == "function" then
-        return math.max(0, tonumber(time:getWorldAgeHours()) or 0)
-    end
-    return 0
-end
-
 function Server.EnsureRuntime(spec)
+    if not RuntimeRole.HasServerAuthority() then
+        return nil, "server_authority_required"
+    end
     if Server.Completed == true then
         return SurvivorWorld.GetRuntimeRegistry(),
             Server.LastStatus and Server.LastStatus.reason or "existing"
@@ -67,10 +30,13 @@ function Server.EnsureRuntime(spec)
     spec = type(spec) == "table" and spec or {}
     local anchor = type(spec.anchor) == "table" and spec.anchor or nil
     if not anchor and spec.player then
-        anchor = pointFromPlayer(spec.player)
+        anchor = Players.GetPlayerAnchor(spec.player)
     end
     if not anchor then
-        local _, playerPoint = firstPlayer()
+        anchor = WorldReadiness.GetAnchor()
+    end
+    if not anchor then
+        local _, playerPoint = Players.GetFirstAuthorityPlayer()
         anchor = playerPoint
     end
     if not anchor then
@@ -84,7 +50,7 @@ function Server.EnsureRuntime(spec)
     local request = {}
     for key, value in pairs(spec) do request[key] = value end
     request.anchor = anchor
-    request.createdAt = tonumber(request.createdAt) or worldAge()
+    request.createdAt = tonumber(request.createdAt) or EngineSignals.GetWorldAgeHours()
 
     local registry, reason, result = Bootstrap.EnsureRuntime(request)
     if not registry then
@@ -112,30 +78,34 @@ function Server.EnsureRuntime(spec)
     return registry, reason, result
 end
 
-function Server.OnServerStarted()
-    Server.EnsureRuntime()
+function Server.ResetForTests()
+    Server.Completed = false
+    Server.LastStatus = nil
+    return true
 end
 
-function Server.OnCreatePlayer(player)
-    if Server.Completed ~= true then
-        Server.EnsureRuntime({ player = player })
-    end
+local function onWorldAnchored(context)
+    if not RuntimeRole.HasServerAuthority() then return end
+    if Server.Completed == true then return end
+    local anchor = type(context) == "table" and context.anchor or nil
+    local player = type(context) == "table" and context.player or nil
+    Server.EnsureRuntime({
+        anchor = anchor,
+        player = player,
+    })
 end
 
-if Events and Events.OnServerStarted
-    and type(Events.OnServerStarted.Add) == "function"
-    and not Server.ServerStartedHookRegistered
+WorldReadiness.InstallHooks()
+WorldReadiness.OnWorldAnchored("core.survivor_world_bootstrap", onWorldAnchored, 20)
+
+if Events and Events.OnResetLua and type(Events.OnResetLua.Add) == "function"
+    and not Server._resetHookRegistered
 then
-    Events.OnServerStarted.Add(Server.OnServerStarted)
-    Server.ServerStartedHookRegistered = true
-end
-
-if Events and Events.OnCreatePlayer
-    and type(Events.OnCreatePlayer.Add) == "function"
-    and not Server.CreatePlayerHookRegistered
-then
-    Events.OnCreatePlayer.Add(Server.OnCreatePlayer)
-    Server.CreatePlayerHookRegistered = true
+    Server._resetHookRegistered = true
+    Events.OnResetLua.Add(function()
+        Server.Completed = false
+        Server.LastStatus = nil
+    end)
 end
 
 return Server

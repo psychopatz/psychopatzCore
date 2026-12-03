@@ -4,9 +4,8 @@
 
 require "PsychopatzCore/00_PsychopatzCore_Init"
 
-if PsychopatzCore and PsychopatzCore.RuntimeRole
-    and not PsychopatzCore.RuntimeRole.AllowsServerCode()
-then return end
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+if not RuntimeRole.HasServerAuthority() then return end
 
 local Knowledge = require "PsychopatzCore/Actors/PsychopatzActorKnowledge"
 local Exchange = require "PsychopatzCore/Actors/PsychopatzActorIdentityExchange"
@@ -28,13 +27,8 @@ local function commandModule()
     return PsychopatzCore.COMMAND_MODULE or "PsychopatzCore"
 end
 
-local function localPlayer(player)
-    local current = getSpecificPlayer and getSpecificPlayer(0) or nil
-    return current ~= nil and current == player
-end
-
 local function sendToPlayer(player, command, payload)
-    if localPlayer(player) and type(triggerEvent) == "function" then
+    if RuntimeRole.IsLocalPlayer(player) and type(triggerEvent) == "function" then
         triggerEvent("OnServerCommand", commandModule(), command, payload)
         return true
     end
@@ -43,7 +37,7 @@ local function sendToPlayer(player, command, payload)
         return true
     end
     if type(triggerEvent) == "function"
-        and (not isServer or not isServer())
+        and RuntimeRole.HasLocalClient() and not RuntimeRole.HasRemoteClients()
     then
         triggerEvent("OnServerCommand", commandModule(), command, payload)
         return true

@@ -1,5 +1,8 @@
 require "PsychopatzCore/00_PsychopatzCore_Init"
 
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+local Util = require "PsychopatzCore/Collections/PC_Util"
+local EngineSignals = require "PsychopatzCore/Events/PC_EngineSignals"
 local SurvivorWorld = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
 
@@ -19,13 +22,7 @@ local function commandModule()
 end
 
 local function worldHour()
-    local time = getGameTime and getGameTime() or nil
-    return time and type(time.getWorldAgeHours) == "function"
-        and math.max(
-            0,
-            tonumber(time:getWorldAgeHours()) or 0
-        )
-        or 0
+    return EngineSignals.GetWorldAgeHours()
 end
 
 function Server.RegisterPlayerKeyResolver(id, definition)
@@ -52,6 +49,13 @@ function Server.UnregisterPlayerKeyResolver(id)
     return true
 end
 
+local function compareResolver(left, right)
+    if left.priority == right.priority then
+        return left.id < right.id
+    end
+    return left.priority > right.priority
+end
+
 local function resolverList()
     local output = {}
     for id, definition in pairs(Server.Resolvers) do
@@ -61,12 +65,7 @@ local function resolverList()
             resolve = definition.resolve,
         }
     end
-    table.sort(output, function(left, right)
-        if left.priority == right.priority then
-            return left.id < right.id
-        end
-        return left.priority > right.priority
-    end)
+    Util.sort(output, compareResolver)
     return output
 end
 
@@ -104,8 +103,7 @@ local function send(player, snapshot)
     if not player or type(snapshot) ~= "table" then
         return false
     end
-    if getSpecificPlayer
-        and getSpecificPlayer(0) == player
+    if RuntimeRole.IsLocalPlayer(player)
         and type(triggerEvent) == "function"
     then
         triggerEvent(
