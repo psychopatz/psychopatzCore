@@ -238,16 +238,31 @@ WorldReadiness.OnSimulationReady("test.late", function(ctx)
 end, 90)
 assertEqual(lateReplayed, true, "Late OnSimulationReady subscriber must replay immediately")
 
--- Verify OnCreatePlayer(playerIndex, player) 2-argument signature in SP
+-- Verify OnCreatePlayer(playerIndex, player) 2-argument signature:
+-- In SP, OnCreatePlayer defers until OnGameStart (after IsoPlayer:updateUsername());
+-- once persistence is loaded or in Listen-Host/MP, OnCreatePlayer(0, player) extracts 2nd arg.
 mockClient, mockServer = false, false
+local spPlayer = makePlayer("sp_hero", 420, 840, 0)
+localPlayers = { [0] = spPlayer }
+onlinePlayers = {}
+WorldReadiness.Reset()
+Events.OnCreatePlayer.Fire(0, spPlayer)
+assertEqual(WorldReadiness.GetStage(), "BOOTING",
+    "SP OnCreatePlayer defers until OnGameStart (after IsoPlayer:updateUsername)")
+Events.OnGameStart.Fire()
+assertEqual(WorldReadiness.GetStage(), "SIMULATION_ACTIVE",
+    "SP OnGameStart anchors world cleanly")
+assertEqual(WorldReadiness.GetAnchor().x, 420, "SP OnGameStart extracted local player anchor")
+
+mockClient, mockServer = true, true
 localPlayers = {}
 onlinePlayers = {}
 WorldReadiness.Reset()
-local spPlayer = makePlayer("sp_hero", 420, 840, 0)
-Events.OnCreatePlayer.Fire(0, spPlayer)
+local lhPlayer = makePlayer("lh_hero", 512, 768, 0)
+Events.OnCreatePlayer.Fire(0, lhPlayer)
 assertEqual(WorldReadiness.GetStage(), "SIMULATION_ACTIVE",
-    "OnCreatePlayer(0, player) anchors SP world cleanly")
-assertEqual(WorldReadiness.GetAnchor().x, 420, "OnCreatePlayer extracted 2nd arg player anchor")
+    "OnCreatePlayer(0, player) anchors Listen-Host world cleanly")
+assertEqual(WorldReadiness.GetAnchor().x, 512, "OnCreatePlayer extracted 2nd arg player anchor")
 
 -- 3. PC_EngineSignals SP OnWorldSound(Alarm) vs MP OnAmbientSound("burglar2") parity + dedupe
 EngineSignals.Reset({ clearSubscribers = true })

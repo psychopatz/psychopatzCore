@@ -341,6 +341,13 @@ local function onCreatePlayer(playerIndex, player)
     if resolved == nil and (type(playerIndex) == "table" or type(playerIndex) == "userdata") then
         resolved = playerIndex
     end
+    -- In Singleplayer, GameLoadingState.exit() triggers OnCreatePlayer BEFORE
+    -- IngameState.enter() runs IsoPlayer:updateUsername(), loads initial chunks,
+    -- and triggers OnGameStart. Wait for OnGameStart in SP so player usernames,
+    -- chunks, and world state are finalized before server bootstrap runs.
+    if RuntimeRole.IsSinglePlayer() and not WorldReadiness.IsPersistenceLoaded() then
+        return
+    end
     if not WorldReadiness.IsPersistenceLoaded() then
         WorldReadiness.MarkPersistenceLoaded({ trigger = "OnCreatePlayer" })
     end
