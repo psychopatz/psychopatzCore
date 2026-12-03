@@ -323,10 +323,6 @@ function WorldReadiness.Reset(opts)
     return true
 end
 
-local function onInitGlobalModData()
-    WorldReadiness.MarkPersistenceLoaded({ trigger = "OnInitGlobalModData" })
-end
-
 local function onServerStarted()
     WorldReadiness.MarkPersistenceLoaded({ trigger = "OnServerStarted" })
 end
