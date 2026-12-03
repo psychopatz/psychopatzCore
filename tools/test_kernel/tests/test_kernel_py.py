@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -17,6 +18,7 @@ if str(CORE_ROOT) not in sys.path:
 from tools.test_kernel.py.b42_contract_extractor import extract_contract
 from tools.test_kernel.py.b42_signature_guard import DEFAULT_JAVA_ROOT, validate_signatures
 from tools.test_kernel.py.b42_update_audit import diff_contracts, scan_impact
+from tools.test_kernel.py.bench_compare import compare_reports, parse_bench_reports, save_baselines
 from tools.test_kernel.py.manifest_builder import build_manifest
 from tools.test_kernel.py.tier0_gates import (
     check_b42_contract_freshness,
@@ -245,6 +247,43 @@ class TestKernelPythonSuite(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertTrue(check_strict_sort_comparators(fake_repo, target_files=[mod_file]).passed)
+
+    def test_bench_compare_parse_save_and_regression_gate(self) -> None:
+        sample = {
+            "suite": "selftest_bench",
+            "scenarios": [
+                {
+                    "name": "s1",
+                    "cpu": {"p95Ms": 0.4},
+                    "memory": {"allocKbPerTick": 20.0},
+                    "javaCalls": {"perTick": 100.0},
+                    "wire": {"bytesPerTick": 1000.0, "packetsPerTick": 4.0, "maxPacketBytes": 512},
+                }
+            ],
+            "scaling": [{"name": "scale1", "scaling": {"javaCallsRatio": 4.0}}],
+        }
+        raw = "line1\n@@BENCH_JSON@@" + json.dumps(sample) + "\nline2\n"
+        parsed = parse_bench_reports(raw)
+        self.assertEqual(len(parsed), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_repo = Path(tmp)
+            save_baselines(fake_repo, parsed)
+
+            # Within 15% threshold (even with +40% p95Ms jitter) -> PASS
+            within = json.loads(json.dumps(sample))
+            within["scenarios"][0]["cpu"]["p95Ms"] = 0.56
+            within["scenarios"][0]["javaCalls"]["perTick"] = 110.0
+            ok_within, _ = compare_reports(fake_repo, [within], threshold_pct=15.0)
+            self.assertTrue(ok_within)
+
+            # +30% regression on javaCalls and wireBytes -> FAIL
+            regressed = json.loads(json.dumps(sample))
+            regressed["scenarios"][0]["javaCalls"]["perTick"] = 130.0
+            regressed["scenarios"][0]["wire"]["bytesPerTick"] = 1300.0
+            ok_fail, msgs = compare_reports(fake_repo, [regressed], threshold_pct=15.0)
+            self.assertFalse(ok_fail)
+            self.assertTrue(any("javaCalls.perTick" in m for m in msgs))
+            self.assertTrue(any("wire.bytesPerTick" in m for m in msgs))
 
 
 if __name__ == "__main__":

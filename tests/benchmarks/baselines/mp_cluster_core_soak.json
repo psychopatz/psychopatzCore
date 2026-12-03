@@ -1,0 +1,248 @@
+{
+  "scaling": [
+    {
+      "name": "core_mp_client_scaling",
+      "scaling": {
+        "allocRatio": 2.665,
+        "cpuRatio": 15.907,
+        "javaCallsRatio": 2.471,
+        "scaleFactor": 16,
+        "wireBytesRatio": 16
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "clients": 16,
+      "cpu": {
+        "maxMs": 647.641,
+        "meanMs": 10.9939,
+        "p50Ms": 0.538,
+        "p95Ms": 1.776,
+        "p99Ms": 208.331,
+        "totalMs": 1319.263
+      },
+      "estimatedB42TickMs": 90.7297,
+      "javaCalls": {
+        "breakdown": {
+          "getCell": 0,
+          "getGameTime": 65,
+          "getOnlinePlayers": 5,
+          "getPlayer": 0,
+          "getSpecificPlayer": 0,
+          "getSquare": 0,
+          "instanceof": 0,
+          "modDataTransmit": 0,
+          "sendClientCommand": 0,
+          "sendServerCommand": 16,
+          "total": 86
+        },
+        "perTick": 0.717,
+        "total": 86
+      },
+      "memory": {
+        "allocKbPerTick": 255.272,
+        "endKb": 6637.89,
+        "leakKb": 0,
+        "peakKb": 44051.68,
+        "startKb": 16243.34
+      },
+      "name": "core_mp16_survivorworld_soak",
+      "profile": "MP_DEDICATED",
+      "ticks": 120,
+      "wire": {
+        "byDirection": {
+          "c2s": 0,
+          "moddata_c2s": 0,
+          "moddata_req": 0,
+          "moddata_s2c": 0,
+          "s2c": 16,
+          "sp_c2s": 0
+        },
+        "bytes": 1784016,
+        "bytesPerTick": 14866.8,
+        "maxModDataBytes": 0,
+        "maxModDataPctOfBlock": 0,
+        "maxPacketBytes": 111501,
+        "modDataBytes": 0,
+        "packets": 16,
+        "packetsPerTick": 0.133
+      }
+    },
+    {
+      "clients": 1,
+      "cpu": {
+        "maxMs": 39.217,
+        "meanMs": 1.9875,
+        "p50Ms": 0.042,
+        "p95Ms": 10.122,
+        "p99Ms": 39.217,
+        "totalMs": 79.5
+      },
+      "estimatedB42TickMs": 17.9736,
+      "javaCalls": {
+        "breakdown": {
+          "getCell": 0,
+          "getGameTime": 5,
+          "getOnlinePlayers": 45,
+          "getPlayer": 0,
+          "getSpecificPlayer": 0,
+          "getSquare": 0,
+          "instanceof": 0,
+          "modDataTransmit": 0,
+          "sendClientCommand": 0,
+          "sendServerCommand": 1,
+          "total": 51
+        },
+        "perTick": 1.275,
+        "total": 51
+      },
+      "memory": {
+        "allocKbPerTick": 239.8,
+        "endKb": 4115.76,
+        "leakKb": 0,
+        "peakKb": 11291.69,
+        "startKb": 4767.17
+      },
+      "name": "core_mp_client_scaling_1",
+      "profile": "MP_DEDICATED",
+      "scaleCount": 1,
+      "ticks": 40,
+      "wire": {
+        "byDirection": {
+          "c2s": 0,
+          "moddata_c2s": 0,
+          "moddata_req": 0,
+          "moddata_s2c": 0,
+          "s2c": 1,
+          "sp_c2s": 0
+        },
+        "bytes": 111501,
+        "bytesPerTick": 2787.53,
+        "maxModDataBytes": 0,
+        "maxModDataPctOfBlock": 0,
+        "maxPacketBytes": 111501,
+        "modDataBytes": 0,
+        "packets": 1,
+        "packetsPerTick": 0.025
+      }
+    },
+    {
+      "clients": 4,
+      "cpu": {
+        "maxMs": 177.665,
+        "meanMs": 8.7855,
+        "p50Ms": 0.15,
+        "p95Ms": 63.25,
+        "p99Ms": 177.665,
+        "totalMs": 351.418
+      },
+      "estimatedB42TickMs": 74.641,
+      "javaCalls": {
+        "breakdown": {
+          "getCell": 0,
+          "getGameTime": 17,
+          "getOnlinePlayers": 45,
+          "getPlayer": 0,
+          "getSpecificPlayer": 0,
+          "getSquare": 0,
+          "instanceof": 0,
+          "modDataTransmit": 0,
+          "sendClientCommand": 0,
+          "sendServerCommand": 4,
+          "total": 66
+        },
+        "perTick": 1.65,
+        "total": 66
+      },
+      "memory": {
+        "allocKbPerTick": 473.529,
+        "endKb": 4404.69,
+        "leakKb": 0,
+        "peakKb": 20450.85,
+        "startKb": 7053.67
+      },
+      "name": "core_mp_client_scaling_4",
+      "profile": "MP_DEDICATED",
+      "scaleCount": 4,
+      "ticks": 40,
+      "wire": {
+        "byDirection": {
+          "c2s": 0,
+          "moddata_c2s": 0,
+          "moddata_req": 0,
+          "moddata_s2c": 0,
+          "s2c": 4,
+          "sp_c2s": 0
+        },
+        "bytes": 446004,
+        "bytesPerTick": 11150.1,
+        "maxModDataBytes": 0,
+        "maxModDataPctOfBlock": 0,
+        "maxPacketBytes": 111501,
+        "modDataBytes": 0,
+        "packets": 4,
+        "packetsPerTick": 0.1
+      }
+    },
+    {
+      "clients": 16,
+      "cpu": {
+        "maxMs": 666.797,
+        "meanMs": 31.6154,
+        "p50Ms": 0.541,
+        "p95Ms": 196.591,
+        "p99Ms": 666.797,
+        "totalMs": 1264.617
+      },
+      "estimatedB42TickMs": 260.2617,
+      "javaCalls": {
+        "breakdown": {
+          "getCell": 0,
+          "getGameTime": 65,
+          "getOnlinePlayers": 45,
+          "getPlayer": 0,
+          "getSpecificPlayer": 0,
+          "getSquare": 0,
+          "instanceof": 0,
+          "modDataTransmit": 0,
+          "sendClientCommand": 0,
+          "sendServerCommand": 16,
+          "total": 126
+        },
+        "perTick": 3.15,
+        "total": 126
+      },
+      "memory": {
+        "allocKbPerTick": 639.167,
+        "endKb": 5511.25,
+        "leakKb": 0,
+        "peakKb": 40888.67,
+        "startKb": 16139.15
+      },
+      "name": "core_mp_client_scaling_16",
+      "profile": "MP_DEDICATED",
+      "scaleCount": 16,
+      "ticks": 40,
+      "wire": {
+        "byDirection": {
+          "c2s": 0,
+          "moddata_c2s": 0,
+          "moddata_req": 0,
+          "moddata_s2c": 0,
+          "s2c": 16,
+          "sp_c2s": 0
+        },
+        "bytes": 1784016,
+        "bytesPerTick": 44600.4,
+        "maxModDataBytes": 0,
+        "maxModDataPctOfBlock": 0,
+        "maxPacketBytes": 111501,
+        "modDataBytes": 0,
+        "packets": 16,
+        "packetsPerTick": 0.4
+      }
+    }
+  ],
+  "suite": "mp_cluster_core_soak"
+}

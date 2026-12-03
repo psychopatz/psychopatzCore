@@ -302,7 +302,7 @@ local function installPeerGlobals(peer, cluster)
     peer.loadedChunks = peer.loadedChunks or {}
 
     local rawGetGridSquare = cell.getGridSquare
-    local function getChunkAwareSquare(x, y, z)
+    local function resolveChunkAwareSquare(x, y, z)
         if x == nil or y == nil then return nil end
         local ix, iy, iz = math.floor(x), math.floor(y), math.floor(z or 0)
         if not cluster.chunkStreaming then
@@ -320,12 +320,18 @@ local function installPeerGlobals(peer, cluster)
         end
         return sq
     end
+    local function getChunkAwareSquare(x, y, z)
+        if cluster.instrument then cluster:_recordJavaCall("getSquare") end
+        return resolveChunkAwareSquare(x, y, z)
+    end
+    cell._getChunkSquareRaw = resolveChunkAwareSquare
     cell.getGridSquare = function(_, x, y, z)
         return getChunkAwareSquare(x, y, z)
     end
 
     -- Override ModData.transmit / request with real cluster wire semantics & 524,288-byte limit.
     modData.transmit = function(tag)
+        if cluster.instrument then cluster:_recordJavaCall("modDataTransmit") end
         local tbl = modData.get(tag)
         if tbl == nil then return end
         local copy = Topology.SerializePacket(tbl, "GlobalModData." .. tostring(tag))
@@ -343,6 +349,7 @@ local function installPeerGlobals(peer, cluster)
                 direction = "moddata_s2c",
                 tag = tostring(tag),
                 payload = copy,
+                byteSize = byteSize,
                 deliverAtTick = cluster.currentTick + cluster.latencyTicks,
             })
         elseif peer.isClient then
@@ -350,6 +357,7 @@ local function installPeerGlobals(peer, cluster)
                 direction = "moddata_c2s",
                 tag = tostring(tag),
                 payload = copy,
+                byteSize = byteSize,
                 senderOnlineID = peer.onlineID,
                 deliverAtTick = cluster.currentTick + cluster.latencyTicks,
             })
@@ -380,14 +388,29 @@ local function installPeerGlobals(peer, cluster)
     env.isServer = function() return peer.isServer end
     env.isClient = function() return peer.isClient end
     env.isCoopHost = function() return peer.isCoopHost end
-    env.getGameTime = function() return cluster.gameTime end
+    env.getGameTime = function()
+        if cluster.instrument then cluster:_recordJavaCall("getGameTime") end
+        return cluster.gameTime
+    end
     env.getWorld = function() return world end
-    env.getCell = function() return cell end
+    env.getCell = function()
+        if cluster.instrument then cluster:_recordJavaCall("getCell") end
+        return cell
+    end
     env.getSquare = function(x, y, z) return getChunkAwareSquare(x, y, z) end
     env.getActivatedMods = function() return activatedMods end
-    env.getPlayer = function() return players[1] end
-    env.getSpecificPlayer = function(idx) return players[(idx or 0) + 1] end
-    env.getOnlinePlayers = function() return Fakes.ArrayList(peer.onlinePlayers or players) end
+    env.getPlayer = function()
+        if cluster.instrument then cluster:_recordJavaCall("getPlayer") end
+        return players[1]
+    end
+    env.getSpecificPlayer = function(idx)
+        if cluster.instrument then cluster:_recordJavaCall("getSpecificPlayer") end
+        return players[(idx or 0) + 1]
+    end
+    env.getOnlinePlayers = function()
+        if cluster.instrument then cluster:_recordJavaCall("getOnlinePlayers") end
+        return Fakes.ArrayList(peer.onlinePlayers or players)
+    end
     env.getTimestampMs = function() return cluster.timestampMs end
     env.getTimeInMillis = function() return cluster.timestampMs end
     env.getText = function(k) return tostring(k) end
@@ -403,6 +426,7 @@ local function installPeerGlobals(peer, cluster)
         return type(obj) == "table" and obj._class or type(obj)
     end
     env.instanceof = function(obj, cls)
+        if cluster.instrument then cluster:_recordJavaCall("instanceof") end
         if type(obj) ~= "table" or obj._exposedToInstanceof == false then
             return false
         end
@@ -422,6 +446,7 @@ local function installPeerGlobals(peer, cluster)
     end
 
     env.sendClientCommand = function(a, b, c, d)
+        if cluster.instrument then cluster:_recordJavaCall("sendClientCommand") end
         local playerObj, modId, cmd, args
         if type(a) == "string" then
             if peer.isServer and not (peer.isClient and peer.ingame) then
@@ -470,6 +495,7 @@ local function installPeerGlobals(peer, cluster)
     end
 
     env.sendServerCommand = function(a, b, c, d)
+        if cluster.instrument then cluster:_recordJavaCall("sendServerCommand") end
         if not peer.isServer then
             return
         end
@@ -510,6 +536,39 @@ function MPCluster.New(opts)
     local packagePath = buildPeerPackagePath(spec.forbidPNC and { "PsychopatzCore", "DTCommon", "DTAbstract" } or nil)
     local gameTime = Fakes.NewGameTime(opts.gameTime)
 
+    local function newMetricsTable()
+        return {
+            javaCalls = {
+                total = 0,
+                getSquare = 0,
+                getCell = 0,
+                getOnlinePlayers = 0,
+                getPlayer = 0,
+                getSpecificPlayer = 0,
+                getGameTime = 0,
+                instanceof = 0,
+                modDataTransmit = 0,
+                sendClientCommand = 0,
+                sendServerCommand = 0,
+            },
+            wire = {
+                packets = 0,
+                bytes = 0,
+                maxPacketBytes = 0,
+                modDataBytes = 0,
+                maxModDataBytes = 0,
+                byDirection = {
+                    c2s = 0,
+                    s2c = 0,
+                    sp_c2s = 0,
+                    moddata_s2c = 0,
+                    moddata_c2s = 0,
+                    moddata_req = 0,
+                },
+            },
+        }
+    end
+
     local cluster = {
         profile = profileName,
         defaultMod = opts.defaultMod or "ProjectHoomans",
@@ -528,6 +587,8 @@ function MPCluster.New(opts)
         chunkStreaming = opts.chunkStreaming == true,
         chunkSize = opts.chunkSize or 10,
         chunkRadius = opts.chunkRadius or 3,
+        instrument = opts.instrument == true,
+        metrics = newMetricsTable(),
         syncedVariables = {},
         nextOnlineID = 1,
         nextZombieID = 1,
@@ -548,9 +609,62 @@ function MPCluster.New(opts)
         },
     }
 
+    function cluster:_recordJavaCall(kind)
+        if not self.instrument then return end
+        local jc = self.metrics.javaCalls
+        jc.total = jc.total + 1
+        jc[kind] = (jc[kind] or 0) + 1
+    end
+
+    function cluster:resetMetrics()
+        self.metrics = newMetricsTable()
+    end
+
+    function cluster:getMetricsSnapshot()
+        local out = newMetricsTable()
+        for k, v in pairs(self.metrics.javaCalls) do
+            out.javaCalls[k] = v
+        end
+        for k, v in pairs(self.metrics.wire) do
+            if type(v) == "table" then
+                for dk, dv in pairs(v) do
+                    out.wire[k][dk] = dv
+                end
+            else
+                out.wire[k] = v
+            end
+        end
+        out.blockSizeLimit = self.blockSizeLimit
+        out.maxModDataPctOfBlock = self.blockSizeLimit > 0
+            and (out.wire.maxModDataBytes * 100 / self.blockSizeLimit) or 0
+        return out
+    end
+
     function cluster:_queuePacket(pkt)
         self.stats.sent = self.stats.sent + 1
         self.queue[#self.queue + 1] = pkt
+        if self.instrument then
+            local wire = self.metrics.wire
+            local bytes = pkt.byteSize or (
+                estimatePacketBytes(pkt.args or pkt.payload)
+                + 24
+                + #(tostring(pkt.module or pkt.tag or ""))
+                + #(tostring(pkt.command or ""))
+            )
+            wire.packets = wire.packets + 1
+            wire.bytes = wire.bytes + bytes
+            if bytes > wire.maxPacketBytes then
+                wire.maxPacketBytes = bytes
+            end
+            local dir = tostring(pkt.direction or "unknown")
+            wire.byDirection[dir] = (wire.byDirection[dir] or 0) + 1
+            if dir == "moddata_s2c" or dir == "moddata_c2s" then
+                wire.modDataBytes = wire.modDataBytes + bytes
+                if bytes > wire.maxModDataBytes then
+                    wire.maxModDataBytes = bytes
+                end
+            end
+        end
     end
 
     function cluster:_shouldDrop(pkt)
@@ -715,7 +829,8 @@ function MPCluster.New(opts)
         for i = 1, #newlyLoaded do
             local ax = newlyLoaded[i].cx * cSize
             local ay = newlyLoaded[i].cy * cSize
-            local sq = peer.cell:getGridSquare(ax, ay, 0)
+            local sq = peer.cell._getChunkSquareRaw and peer.cell._getChunkSquareRaw(ax, ay, 0)
+                or peer.cell:getGridSquare(ax, ay, 0)
             if sq then
                 local ev = rawget(peer.events, "LoadGridsquare")
                 if ev then ev.Fire(sq) end
@@ -1289,5 +1404,7 @@ function MPCluster.New(opts)
 
     return cluster
 end
+
+MPCluster.EstimatePacketBytes = estimatePacketBytes
 
 return MPCluster

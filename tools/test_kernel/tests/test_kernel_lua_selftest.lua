@@ -399,6 +399,92 @@ T.suite("test_kernel_lua", function()
             },
         }))
     end)
+
+    T.test("mp_cluster_instrumentation_and_bench_harness", function()
+        local Bench = require("tools.test_kernel.lua.bench_harness")
+
+        -- 1. Opt-in instrumentation counts Java boundary calls & wire bytes, and resets cleanly
+        local cluster = MPCluster.New({ profile = "MP_DEDICATED", instrument = true, chunkStreaming = true })
+        cluster:boot({ idleTicks = 1 })
+        local c1 = cluster:connectClient({ username = "BenchAlice", x = 100, y = 100 })
+        cluster.server:exec(function()
+            Events.OnClientCommand.Add(function(_, _, p, args)
+                sendServerCommand(p, "BenchMod", "Pong", { ok = true, seq = args and args.seq or 0 })
+            end)
+        end)
+        c1:exec(function()
+            local _ = getSquare(100, 100, 0)
+            local players = getOnlinePlayers()
+            assert(players:size() == 1)
+            sendClientCommand("BenchMod", "Ping", { seq = 7 })
+        end)
+        cluster.server:exec(function()
+            local store = ModData.getOrCreate("BenchStore")
+            store.count = 42
+            ModData.transmit("BenchStore")
+        end)
+        local snap = cluster:getMetricsSnapshot()
+        T.equal(snap.javaCalls.getSquare, 1)
+        T.equal(snap.javaCalls.getOnlinePlayers, 1)
+        T.equal(snap.javaCalls.sendClientCommand, 1)
+        T.equal(snap.javaCalls.modDataTransmit, 1)
+        T.truthy(snap.wire.packets >= 2)
+        T.truthy(snap.wire.bytes > 0 and snap.wire.modDataBytes > 0)
+        cluster:flush()
+        local snapAfterFlush = cluster:getMetricsSnapshot()
+        T.equal(snapAfterFlush.javaCalls.sendServerCommand, 1)
+
+        cluster:resetMetrics()
+        local zeroed = cluster:getMetricsSnapshot()
+        T.equal(zeroed.javaCalls.total, 0)
+        T.equal(zeroed.wire.packets, 0)
+        T.equal(zeroed.wire.bytes, 0)
+        cluster:teardown()
+
+        -- 2. Bench.RunScenario + Bench.RunScaling + Bench.EncodeJson
+        local scaling = Bench.RunScaling({
+            name = "selftest_scale",
+            maxLinearityFactor = 1.8,
+            scales = { { count = 1 }, { count = 4 } },
+            base = {
+                profile = "MP_DEDICATED",
+                warmupTicks = 2,
+                ticks = 5,
+            },
+            makeSpec = function(sc)
+                return {
+                    clients = sc.count,
+                    onTick = function(cl)
+                        for _, cli in ipairs(cl.clients) do
+                            cli:exec(function()
+                                local _ = getOnlinePlayers()
+                            end)
+                        end
+                    end,
+                }
+            end,
+        })
+        T.equal(#scaling.runs, 2)
+        T.equal(scaling.scaling.scaleFactor, 4)
+        T.equal(scaling.scaling.javaCallsRatio, 4)
+        local encoded = Bench.EncodeJson({ ok = true, scaling = scaling.scaling })
+        T.truthy(string.find(encoded, '"scaleFactor":4', 1, true) ~= nil)
+
+        -- 3. Budget breach throws clearly
+        T.throws(function()
+            Bench.RunScenario({
+                name = "budget_fail",
+                profile = "MP_DEDICATED",
+                clients = 1,
+                warmupTicks = 0,
+                ticks = 2,
+                onTick = function(cl)
+                    cl.clients[1]:exec(function() return getOnlinePlayers() end)
+                end,
+                budgets = { maxJavaCallsPerTick = 0 },
+            })
+        end, "BENCH BUDGET FAIL")
+    end)
 end)
 
 return T.finish("test_kernel_lua_selftest")

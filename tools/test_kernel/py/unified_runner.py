@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
+from .bench_compare import compare_reports, parse_bench_reports, save_baselines
 from .manifest_builder import build_manifest, discover_newest_runtime, write_manifest
 from .tier0_gates import GateResult, run_tier0_gates
 
@@ -290,7 +291,17 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
     parser.add_argument("--lua", default=None, help="Lua interpreter (defaults to lua5.1)")
     parser.add_argument("--skip-tier0", action="store_true", help="Skip Tier 0 static/contract gates during default run")
     parser.add_argument("--rebuild-manifest", action="store_true", help="Rebuild tests/test_manifest.json and exit")
+    parser.add_argument("--bench-save-baseline", action="store_true", help="Run Tier 3 benchmarks and save baseline JSONs")
+    parser.add_argument("--bench-compare", action="store_true", help="Run Tier 3 benchmarks and fail on deterministic regressions")
+    parser.add_argument("--bench-threshold", type=float, default=15.0, help="Allowed percentage regression threshold for --bench-compare")
     args = parser.parse_args(argv)
+
+    bench_mode = args.bench_save_baseline or args.bench_compare
+    if bench_mode and args.tier == "default":
+        args.tier = "3"
+    if args.tier == "3" and args.timeout == 30.0:
+        args.timeout = 60.0
+    effective_max_bytes = max(args.max_output_bytes, 65536) if args.tier in ("3", "all") else args.max_output_bytes
 
     repo_root = repo_root.resolve()
     core_repo = resolve_core_repo(repo_root)
@@ -343,6 +354,13 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
                 lua_tests = [p for p in lua_tests if str(p.relative_to(repo_root)) in matching_files]
             elif case_index:
                 lua_tests = []
+        if bench_mode and not args.filters and lua_tests:
+            harness_tests = [
+                p for p in lua_tests
+                if any(tok in p.read_text(encoding="utf-8", errors="ignore") for tok in ("bench_harness", "@@BENCH_JSON@@"))
+            ]
+            if harness_tests:
+                lua_tests = harness_tests
 
     if args.list:
         for p in lua_tests:
@@ -353,7 +371,7 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
     if lua_tests:
         with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
             futures = {
-                pool.submit(run_one_lua, p, repo_root, lua_bin, env, args.timeout, args.max_output_bytes): p
+                pool.submit(run_one_lua, p, repo_root, lua_bin, env, args.timeout, effective_max_bytes): p
                 for p in lua_tests
             }
             for fut in as_completed(futures):
@@ -379,6 +397,24 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
     py_failed = [r for r in py_results if r.returncode != 0]
     py_passed = len(py_results) - len(py_failed)
     all_ok = len(tier0_failed) == 0 and len(lua_failed) == 0 and len(py_failed) == 0
+
+    bench_saved_paths: list[Path] = []
+    bench_compare_messages: list[str] = []
+    if bench_mode and all_ok:
+        reports: list[dict] = []
+        for r in lua_results:
+            reports.extend(parse_bench_reports(r.output))
+        if args.bench_save_baseline:
+            if not reports:
+                all_ok = False
+                bench_compare_messages.append("No @@BENCH_JSON@@ benchmark reports found to save.")
+            else:
+                bench_saved_paths = save_baselines(repo_root, reports)
+        if args.bench_compare and all_ok:
+            ok_cmp, msgs = compare_reports(repo_root, reports, threshold_pct=args.bench_threshold)
+            bench_compare_messages.extend(msgs)
+            if not ok_cmp:
+                all_ok = False
 
     if args.format == "json":
         payload = {
@@ -451,6 +487,13 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
         print(f"\n--- FAIL python:{r.path.relative_to(repo_root)} (rc={r.returncode}, {r.elapsed:.2f}s) ---")
         if r.output:
             print(r.output)
+
+    for sp in bench_saved_paths:
+        print(f"[BENCH BASELINE SAVED] {sp.relative_to(repo_root)}")
+    if bench_compare_messages and (not all_ok or args.format == "verbose" or args.bench_compare):
+        for msg in bench_compare_messages:
+            prefix = "[BENCH FAIL]" if not all_ok else "[BENCH CMP]"
+            print(f"{prefix} {msg}")
 
     return 0 if all_ok else 1
 
