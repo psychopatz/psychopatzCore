@@ -5,6 +5,8 @@ local Guard = require("tools.test_kernel.lua.kahlua51_guard")
 local Fakes = require("tools.test_kernel.lua.pz_boundary_fakes")
 local Topology = require("tools.test_kernel.lua.topology_driver")
 local ContractMatrix = require("tools.test_kernel.lua.contract_matrix_runner")
+local MPCluster = require("tools.test_kernel.lua.mp_cluster")
+local ExposedClasses = require("tools.test_kernel.lua.b42_exposed_classes")
 
 T.suite("test_kernel_lua", function()
     T.test("kahlua51_guard_enforces_lua51_and_blocks_bare_sort", function()
@@ -178,6 +180,107 @@ T.suite("test_kernel_lua", function()
         T.equal(#seenProfiles, 2)
         T.equal(seenProfiles[1], "SP")
         T.equal(seenProfiles[2], "MP_DEDICATED")
+    end)
+
+    T.test("b42_exposed_classes_and_mp_cluster_isolation_sync_and_faults", function()
+        T.truthy(ExposedClasses["IsoPlayer"] == true, "IsoPlayer must be exposed in B42")
+        T.truthy(ExposedClasses["IsoZombie"] == true, "IsoZombie must be exposed in B42")
+        T.equal(ExposedClasses["Alarm"], nil, "Alarm must not be exposed in B42")
+
+        local cluster = MPCluster.New({ profile = "MP_DEDICATED", interestRadius = 25 })
+        cluster:boot({ idleTicks = 2 })
+        local c1 = cluster:connectClient({ username = "Alice", x = 100, y = 100 })
+        local c2 = cluster:connectClient({ username = "Bob", x = 500, y = 500 })
+
+        -- Peer isolation: server globals/modules never leak into clients
+        cluster.server:exec(function()
+            PNC = { ServerOnlySecret = 123 }
+            Events.OnClientCommand.Add(function(modId, cmd, player, args)
+                _G.LastClientCmd = { modId = modId, cmd = cmd, who = player:getUsername(), ping = args and args.ping }
+                if cmd == "EchoTargeted" then
+                    sendServerCommand(player, modId, "Reply", { ok = true, who = player:getUsername() })
+                end
+            end)
+        end)
+        T.equal(c1:exec(function() return PNC end), nil, "server PNC must not leak to client 1")
+        T.equal(c2:exec(function() return PNC end), nil, "server PNC must not leak to client 2")
+
+        -- 3-arg sendClientCommand on server throws IllegalStateException
+        T.throws(function()
+            cluster.server:exec(function()
+                sendClientCommand("PNC", "Bad", {})
+            end)
+        end, "IllegalStateException")
+
+        -- sendServerCommand on client is a B42 no-op
+        c1:exec(function()
+            sendServerCommand("PNC", "Ignored", { x = 1 })
+        end)
+        T.equal(#cluster.queue, 0)
+
+        -- Targeted sendServerCommand delivers ONLY to client 1
+        c1:exec(function()
+            Events.OnServerCommand.Add(function(_, cmd, args) _G.GotReply = cmd .. ":" .. tostring(args.who) end)
+            sendClientCommand("PNC", "EchoTargeted", { ping = 7 })
+        end)
+        c2:exec(function()
+            Events.OnServerCommand.Add(function(_, cmd) _G.GotReply = cmd end)
+        end)
+        cluster:flush()
+        T.equal(cluster.server:exec(function() return _G.LastClientCmd.who end), "Alice")
+        T.equal(c1:exec(function() return _G.GotReply end), "Reply:Alice")
+        T.equal(c2:exec(function() return _G.GotReply end), nil, "targeted reply must not reach client 2")
+
+        -- GlobalModData transmit/request + BLOCK_SIZE guard
+        cluster.server:exec(function()
+            local t = ModData.getOrCreate("SharedCatalog")
+            t.version = 42
+            ModData.transmit("SharedCatalog")
+        end)
+        cluster:flush()
+        T.equal(c1:exec(function() return ModData.get("SharedCatalog").version end), 42)
+        T.throws(function()
+            cluster.server:exec(function()
+                local big = ModData.getOrCreate("TooBig")
+                big.blob = string.rep("A", 600000)
+                ModData.transmit("TooBig")
+            end)
+        end, "BLOCK_SIZE")
+
+        -- Interest-radius mirroring + addVariableToSyncList + transmitModData
+        c1:exec(function() addVariableToSyncList("PNC_SyncedVar") end)
+        local sz, zid = cluster:spawnZombie({ x = 105, y = 105, modData = { PNC_UUID = "npc-1" } })
+        sz:setVariable("PNC_SyncedVar", "guarding")
+        sz:setVariable("PNC_UnsyncedVar", "secret")
+        cluster:step(1)
+
+        local m1 = c1:getMirror(zid)
+        T.truthy(m1 ~= nil, "client 1 within 25 tiles must see mirror")
+        T.equal(m1:getVariableString("PNC_SyncedVar"), "guarding")
+        T.equal(m1:getVariableString("PNC_UnsyncedVar"), "", "unsynced variable must stay invisible on client")
+        T.equal(c2:getMirror(zid), nil, "client 2 outside interest radius must see nil mirror")
+
+        -- Untransmitted modData changes stay hidden until transmitModData()
+        sz:getModData().PNC_State = "alert"
+        cluster:step(1)
+        T.equal(m1:getModData().PNC_State, nil, "untransmitted modData must not replicate")
+        sz:transmitModData()
+        cluster:step(1)
+        T.equal(m1:getModData().PNC_State, "alert", "transmitModData() must replicate modData")
+
+        -- Packet drop + latency + reconnect
+        cluster:dropNext("c2s", "PNC", "DroppedCmd", 1)
+        c1:exec(function() sendClientCommand("PNC", "DroppedCmd", { n = 1 }) end)
+        cluster:flush()
+        T.equal(cluster.stats.dropped, 1)
+
+        cluster:disconnectClient(c1.onlineID)
+        local c1Rejoined = cluster:reconnectClient(c1.onlineID, { x = 100, y = 100 })
+        c1Rejoined:exec(function() ModData.request("SharedCatalog") end)
+        cluster:flush()
+        T.equal(c1Rejoined:exec(function() return ModData.get("SharedCatalog").version end), 42)
+        T.truthy(c1Rejoined:getMirror(zid) ~= nil, "rejoined client re-receives in-range mirror")
+        cluster:teardown()
     end)
 end)
 

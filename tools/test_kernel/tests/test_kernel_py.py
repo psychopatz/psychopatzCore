@@ -14,9 +14,11 @@ CORE_ROOT = Path(__file__).resolve().parents[3]
 if str(CORE_ROOT) not in sys.path:
     sys.path.insert(0, str(CORE_ROOT))
 
+from tools.test_kernel.py.b42_contract_extractor import extract_contract
 from tools.test_kernel.py.b42_signature_guard import DEFAULT_JAVA_ROOT, validate_signatures
+from tools.test_kernel.py.b42_update_audit import diff_contracts, scan_impact
 from tools.test_kernel.py.manifest_builder import build_manifest
-from tools.test_kernel.py.tier0_gates import check_domain_test_hygiene
+from tools.test_kernel.py.tier0_gates import check_b42_contract_freshness, check_domain_test_hygiene
 from tools.test_kernel.py.unified_runner import build_test_env, resolve_lua_binary, run_repo_tests
 
 
@@ -145,6 +147,29 @@ class TestKernelPythonSuite(unittest.TestCase):
             combined = proc.stdout + "\n" + proc.stderr
             self.assertNotIn("NOISY_PASS_LOG_LINE", combined)
             self.assertIn("FAIL_CONTEXT_LOG_LINE", combined)
+
+    def test_b42_contract_extractor_audit_and_freshness_gate(self) -> None:
+        fresh = check_b42_contract_freshness(CORE_ROOT)
+        self.assertTrue(fresh.passed, msg=fresh.summary)
+        if not DEFAULT_JAVA_ROOT.is_dir():
+            self.skipTest("Decompiled B42 Java baseline not present on this host")
+
+        contract = extract_contract(DEFAULT_JAVA_ROOT, CORE_ROOT / "tools/test_kernel/lua/pz_boundary_fakes.lua")
+        self.assertGreater(len(contract["exposed_classes"]), 900)
+        self.assertGreater(len(contract["events"]), 200)
+        self.assertGreater(len(contract["global_api"]), 500)
+        self.assertEqual(contract["global_mod_data_block_size"], 524288)
+
+        # Negative audit proof: removing a mod-used global API classifies as BREAKING
+        fake_new = {
+            **contract,
+            "global_api": {k: v for k, v in contract["global_api"].items() if k != "sendServerCommand"},
+        }
+        diff = diff_contracts(contract, fake_new)
+        self.assertIn("sendServerCommand", diff["global_api"]["removed"])
+        impact = scan_impact(diff, CORE_ROOT.parent)
+        breaking_syms = {entry["symbol"] for entry in impact["breaking"]}
+        self.assertIn("sendServerCommand", breaking_syms)
 
 
 if __name__ == "__main__":

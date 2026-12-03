@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -10,6 +11,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from .b42_contract_extractor import read_baseline_manifest
 from .b42_signature_guard import DEFAULT_JAVA_ROOT, validate_signatures
 
 DEFAULT_PZ_VERIFY = Path(
@@ -127,6 +129,37 @@ def check_b42_signatures(core_repo: Path, java_root: Path = DEFAULT_JAVA_ROOT) -
     return GateResult("b42_signatures", ok, status, details)
 
 
+def check_b42_contract_freshness(core_repo: Path, java_root: Path = DEFAULT_JAVA_ROOT) -> GateResult:
+    snapshot_path = core_repo / "tools/test_kernel/b42_contract_snapshot.json"
+    exposed_path = core_repo / "tools/test_kernel/lua/b42_exposed_classes.lua"
+    if not snapshot_path.is_file() or not exposed_path.is_file():
+        return GateResult(
+            "b42_contract_freshness",
+            False,
+            "missing b42_contract_snapshot.json or b42_exposed_classes.lua",
+        )
+    if not java_root.is_dir():
+        return GateResult("b42_contract_freshness", True, f"SKIP_NO_DECOMPILER ({java_root})")
+    try:
+        snap = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return GateResult("b42_contract_freshness", False, f"invalid b42_contract_snapshot.json: {exc}")
+
+    live_meta = read_baseline_manifest(java_root)
+    mismatches: list[str] = []
+    if live_meta.get("steam_build_id") and snap.get("steam_build_id") != live_meta.get("steam_build_id"):
+        mismatches.append(f"steam_build_id snapshot={snap.get('steam_build_id')} live={live_meta.get('steam_build_id')}")
+    if live_meta.get("jar_sha256") and snap.get("jar_sha256") != live_meta.get("jar_sha256"):
+        mismatches.append("projectzomboid.jar sha256 changed; run b42_update_audit.py --write-snapshot")
+    if mismatches:
+        return GateResult("b42_contract_freshness", False, "B42 contract snapshot stale", tuple(mismatches))
+    return GateResult(
+        "b42_contract_freshness",
+        True,
+        f"PASS build={snap.get('steam_build_id')} exposed={len(snap.get('exposed_classes', []))}",
+    )
+
+
 def check_pz_verify(repo_root: Path, target_files: list[Path] | None = None) -> GateResult:
     if not DEFAULT_PZ_VERIFY.is_file():
         return GateResult("pz_verify_kahlua", True, "SKIP (pz_verify.py not found)")
@@ -200,6 +233,7 @@ def run_tier0_gates(
     results.append(check_root_ownership(repo_root / "tests"))
     results.extend(check_domain_test_hygiene(repo_root))
     results.append(check_b42_signatures(core_repo))
+    results.append(check_b42_contract_freshness(core_repo))
     results.append(check_pz_verify(repo_root, target_files=changed_files))
     results.append(check_contract_matrix(repo_root, core_repo, env, lua_bin=lua_bin))
     return results

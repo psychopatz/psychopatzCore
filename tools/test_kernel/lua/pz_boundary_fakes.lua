@@ -3,6 +3,10 @@
 -- so `py/b42_signature_guard.py` verifies method names against decompiled Build 42 Java.
 
 local Fakes = {}
+local okExposed, ExposedClasses = pcall(require, "tools.test_kernel.lua.b42_exposed_classes")
+if not okExposed or type(ExposedClasses) ~= "table" then
+    ExposedClasses = nil
+end
 
 -- Opt-in strict boundary trap: errors if mod code accesses an unmocked/non-B42 field or method.
 function Fakes.Strict(obj, className)
@@ -184,6 +188,7 @@ function Fakes.NewInventoryItem(opts)
         setCondition = function(_, v) condition = v end,
         isFavorite = function() return favorite end,
         setFavorite = function(_, v) favorite = v == true end,
+        syncItemFields = function() end,
     }
     if opts.strict then return Fakes.Strict(obj, "InventoryItem") end
     return obj
@@ -273,10 +278,15 @@ function Fakes.NewPlayer(opts)
     local modData = opts.modData or {}
     local dead = opts.dead == true
     local accessLevel = opts.accessLevel or "None"
+    local localPlayer = opts.isLocalPlayer ~= false
+    local onTransmitModData = opts.onTransmitModData
+    local modDataTransmitCount = 0
     local said = {}
     local obj = {
         _class = "IsoPlayer", -- @lua-helper
         _said = said, -- @lua-helper
+        _modDataTransmitCount = function() return modDataTransmitCount end, -- @lua-helper
+        _setOnTransmitModData = function(fn) onTransmitModData = fn end, -- @lua-helper
         getUsername = function() return username end,
         getDisplayName = function() return displayName end,
         getOnlineID = function() return onlineID end,
@@ -290,8 +300,15 @@ function Fakes.NewPlayer(opts)
         getSquare = function() return square end,
         getInventory = function() return inventory end,
         getModData = function() return modData end,
+        transmitModData = function(self)
+            modDataTransmitCount = modDataTransmitCount + 1
+            if type(onTransmitModData) == "function" then
+                onTransmitModData(self, modData)
+            end
+        end,
         isDead = function() return dead end,
         isAlive = function() return not dead end,
+        isLocalPlayer = function() return localPlayer end,
         getAccessLevel = function() return accessLevel end,
         Say = function(_, text) said[#said + 1] = tostring(text) end,
     }
@@ -312,10 +329,14 @@ function Fakes.NewZombie(opts)
     local useless = opts.useless == true
     local vars = {}
     local actionState = opts.actionState or "idle"
+    local onTransmitModData = opts.onTransmitModData
+    local modDataTransmitCount = 0
     local hitCount = 0
     local obj = {
         _class = "IsoZombie", -- @lua-helper
         _hitCount = function() return hitCount end, -- @lua-helper
+        _modDataTransmitCount = function() return modDataTransmitCount end, -- @lua-helper
+        _setOnTransmitModData = function(fn) onTransmitModData = fn end, -- @lua-helper
         _setActionStateName = function(name) actionState = name end, -- @lua-helper
         getX = function() return x end,
         getY = function() return y end,
@@ -326,6 +347,12 @@ function Fakes.NewZombie(opts)
         getCurrentSquare = function() return square end,
         getSquare = function() return square end,
         getModData = function() return modData end,
+        transmitModData = function(self)
+            modDataTransmitCount = modDataTransmitCount + 1
+            if type(onTransmitModData) == "function" then
+                onTransmitModData(self, modData)
+            end
+        end,
         isDead = function() return dead end,
         isAlive = function() return not dead end,
         getHealth = function() return health end,
@@ -356,14 +383,17 @@ function Fakes.NewDeadBody(opts)
     local container = opts.container or Fakes.NewItemContainer()
     local isZed = opts.isZombie ~= false
     local reanimated = false
+    local modDataTransmitCount = 0
     return {
         _class = "IsoDeadBody", -- @lua-helper
         _isReanimated = function() return reanimated end, -- @lua-helper
+        _modDataTransmitCount = function() return modDataTransmitCount end, -- @lua-helper
         getX = function() return x end,
         getY = function() return y end,
         getZ = function() return z end,
         getSquare = function() return square end,
         getModData = function() return modData end,
+        transmitModData = function() modDataTransmitCount = modDataTransmitCount + 1 end,
         getContainer = function() return container end,
         isZombie = function() return isZed end,
         reanimate = function() reanimated = true end,
@@ -456,6 +486,9 @@ function Fakes.Install(opts)
     end
     _G.instanceof = function(obj, cls)
         if type(obj) ~= "table" or obj._exposedToInstanceof == false then
+            return false
+        end
+        if obj._exposedToInstanceof ~= true and type(ExposedClasses) == "table" and obj._class and not ExposedClasses[obj._class] then
             return false
         end
         return obj._class == cls

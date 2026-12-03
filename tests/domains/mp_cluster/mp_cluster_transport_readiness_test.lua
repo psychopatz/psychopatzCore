@@ -1,0 +1,171 @@
+-- Multi-peer MP Cluster integration suite for PsychopatzCore RuntimeRole, WorldReadiness,
+-- PC_Players, PC_TickBus, PC_Transport, and GlobalModData across SP / Listen-Host / Dedicated MP.
+local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
+local MPCluster = require("tools.test_kernel.lua.mp_cluster")
+
+local function loadCoreRuntime(peer)
+    peer:require("PsychopatzCore/Collections/PC_Util")
+    peer:require("PsychopatzCore/Events/PC_TickBus")
+    peer:require("PsychopatzCore/Runtime/PC_RuntimeRole")
+    peer:require("PsychopatzCore/Runtime/PC_Players")
+    peer:require("PsychopatzCore/Runtime/PC_WorldReadiness")
+    peer:require("PsychopatzCore/Runtime/PC_Transport")
+end
+
+T.suite("mp_cluster.mp_cluster_transport_readiness", function()
+    T.test("dedicated_mp_0_player_boot_delayed_join_and_targeted_transport", function()
+        local cluster = MPCluster.New({ profile = "MP_DEDICATED" })
+        loadCoreRuntime(cluster.server)
+
+        cluster.server:exec(function()
+            local readiness = PsychopatzCore.WorldReadiness
+            local transport = PsychopatzCore.Transport
+            _G.ReadinessTransitions = {}
+            readiness.OnPersistenceLoaded("cluster.persist", function(ctx)
+                _G.ReadinessTransitions[#_G.ReadinessTransitions + 1] = ctx.stage
+            end)
+            readiness.OnSimulationReady("cluster.active", function(ctx)
+                _G.ReadinessTransitions[#_G.ReadinessTransitions + 1] = ctx.stage
+            end)
+            transport.RegisterServerHandler("ClusterTest", "Ping", function(player, payload)
+                _G.ServerPings = _G.ServerPings or {}
+                _G.ServerPings[#_G.ServerPings + 1] = {
+                    who = player and player:getUsername() or "nil",
+                    seq = payload and payload.seq,
+                }
+                transport.SendToClient(player, "ClusterTest", "Pong", {
+                    seq = payload and payload.seq,
+                    owner = player and player:getUsername(),
+                })
+            end)
+        end)
+
+        cluster:boot({ idleTicks = 5 })
+        T.equal(
+            cluster.server:exec(function() return PsychopatzCore.WorldReadiness.GetStage() end),
+            "PERSISTENCE_LOADED",
+            "0-player dedicated server holds at PERSISTENCE_LOADED until a player anchors the world"
+        )
+
+        local c1 = cluster:connectClient({ username = "Alice", x = 1200, y = 1400 })
+        local c2 = cluster:connectClient({ username = "Bob", x = 1500, y = 1600 })
+        loadCoreRuntime(c1)
+        loadCoreRuntime(c2)
+
+        c1:exec(function()
+            _G.ClientPongs = {}
+            PsychopatzCore.Transport.RegisterClientHandler("ClusterTest", "Pong", function(payload)
+                _G.ClientPongs[#_G.ClientPongs + 1] = payload
+            end)
+            PsychopatzCore.Transport.SendToAuthority("ClusterTest", "Ping", { seq = 1 })
+        end)
+        c2:exec(function()
+            _G.ClientPongs = {}
+            PsychopatzCore.Transport.RegisterClientHandler("ClusterTest", "Pong", function(payload)
+                _G.ClientPongs[#_G.ClientPongs + 1] = payload
+            end)
+        end)
+
+        cluster:flush()
+        T.equal(
+            cluster.server:exec(function() return PsychopatzCore.WorldReadiness.IsSimulationActive() end),
+            true,
+            "OnClientCommand anchors dedicated server and activates SIMULATION_ACTIVE"
+        )
+        T.equal(c1:exec(function() return #_G.ClientPongs end), 1)
+        T.equal(c1:exec(function() return _G.ClientPongs[1].owner end), "Alice")
+        T.equal(c2:exec(function() return #_G.ClientPongs end), 0, "targeted reply must not reach Bob")
+
+        -- Server broadcast reaches both connected clients
+        cluster.server:exec(function()
+            PsychopatzCore.Transport.BroadcastToPlayers(nil, "ClusterTest", "Pong", { broadcast = true, seq = 99 })
+        end)
+        cluster:flush()
+        T.equal(c1:exec(function() return #_G.ClientPongs end), 2)
+        T.equal(c2:exec(function() return #_G.ClientPongs end), 1)
+        T.equal(c2:exec(function() return _G.ClientPongs[1].seq end), 99)
+
+        -- Packet drop + GlobalModData reconnect recovery
+        cluster.server:exec(function()
+            local cat = ModData.getOrCreate("ClusterState")
+            cat.rev = 7
+            ModData.transmit("ClusterState")
+        end)
+        cluster:dropNext("c2s", "ClusterTest", "Ping", 1)
+        c1:exec(function()
+            PsychopatzCore.Transport.SendToAuthority("ClusterTest", "Ping", { seq = 2 })
+        end)
+        cluster:flush()
+        T.equal(cluster.stats.dropped, 1)
+        T.equal(cluster.server:exec(function() return #_G.ServerPings end), 1, "dropped Ping was not delivered")
+
+        cluster:disconnectClient(c1.onlineID)
+        local c1Re = cluster:reconnectClient(c1.onlineID, { x = 1200, y = 1400 })
+        loadCoreRuntime(c1Re)
+        c1Re:exec(function()
+            _G.ModDataEvents = 0
+            Events.OnReceiveGlobalModData.Add(function(tag)
+                if tag == "ClusterState" then _G.ModDataEvents = _G.ModDataEvents + 1 end
+            end)
+            ModData.request("ClusterState")
+        end)
+        cluster:flush()
+        T.equal(c1Re:exec(function() return _G.ModDataEvents end), 1)
+        T.equal(c1Re:exec(function() return ModData.get("ClusterState").rev end), 7)
+        cluster:teardown()
+    end)
+
+    T.test("sp_and_listen_host_readiness_and_loopback_parity", function()
+        for _, profileName in ipairs({ "SP", "LISTEN_HOST" }) do
+            local cluster = MPCluster.New({ profile = profileName })
+            loadCoreRuntime(cluster.server)
+            cluster.server:exec(function()
+                _G.LoopbackReplies = {}
+                PsychopatzCore.Transport.RegisterServerHandler("Parity", "Echo", function(player, payload)
+                    PsychopatzCore.Transport.SendToClient(player, "Parity", "EchoAck", {
+                        seq = payload and payload.seq,
+                        who = player and player:getUsername(),
+                    })
+                end)
+                PsychopatzCore.Transport.RegisterClientHandler("Parity", "EchoAck", function(payload)
+                    _G.LoopbackReplies[#_G.LoopbackReplies + 1] = payload
+                end)
+            end)
+            cluster:boot({ idleTicks = 1 })
+            cluster.server:exec(function()
+                PsychopatzCore.Transport.SendToAuthority("Parity", "Echo", { seq = 5 })
+            end)
+            cluster:step(2)
+            T.equal(
+                cluster.server:exec(function() return PsychopatzCore.WorldReadiness.IsSimulationActive() end),
+                true,
+                profileName .. " reaches SIMULATION_ACTIVE"
+            )
+            T.equal(
+                cluster.server:exec(function() return #_G.LoopbackReplies end),
+                1,
+                profileName .. " local host receives loopback EchoAck"
+            )
+            T.equal(cluster.server:exec(function() return _G.LoopbackReplies[1].seq end), 5)
+
+            if profileName == "LISTEN_HOST" then
+                local remote = cluster:connectClient({ username = "RemoteGuest", x = 10020, y = 10020 })
+                loadCoreRuntime(remote)
+                remote:exec(function()
+                    _G.RemoteReplies = {}
+                    PsychopatzCore.Transport.RegisterClientHandler("Parity", "EchoAck", function(payload)
+                        _G.RemoteReplies[#_G.RemoteReplies + 1] = payload
+                    end)
+                    PsychopatzCore.Transport.SendToAuthority("Parity", "Echo", { seq = 8 })
+                end)
+                cluster:flush()
+                T.equal(remote:exec(function() return #_G.RemoteReplies end), 1)
+                T.equal(remote:exec(function() return _G.RemoteReplies[1].who end), "RemoteGuest")
+                T.equal(cluster.server:exec(function() return #_G.LoopbackReplies end), 1)
+            end
+            cluster:teardown()
+        end
+    end)
+end)
+
+T.finish("mp_cluster.mp_cluster_transport_readiness")

@@ -25,6 +25,9 @@
     "inventory": [
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
+    "mp_cluster": [
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
+    ],
     "radio_os": [
       "tests/domains/radio_os/radio_os_core_test.lua"
     ],
@@ -391,7 +394,8 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
     ],
     "PC_Players": [
-      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PC_RingBuffer": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
@@ -399,22 +403,27 @@
     "PC_RuntimeRole": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PC_SharedComposition": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PC_TickBus": [
-      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PC_Transport": [
-      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PC_Util": [
-      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PC_WorldReadiness": [
-      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PC_ZoneRegistry": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
@@ -1036,6 +1045,7 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
       "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/radio_os/radio_os_core_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
@@ -1057,6 +1067,9 @@
     ],
     "mode, ": [
       "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "mp_cluster": [
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "nowHours, 60, ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -1628,6 +1641,13 @@
         "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
         "start": 134,
         "end": 433
+      }
+    ],
+    "dedicated_mp_0_player_boot_delayed_join_and_targeted_transport": [
+      {
+        "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
+        "start": 16,
+        "end": 116
       }
     ],
     "deterministic_content": [
@@ -2377,6 +2397,13 @@
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
         "start": 3690,
         "end": 3824
+      }
+    ],
+    "sp_and_listen_host_readiness_and_loopback_parity": [
+      {
+        "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
+        "start": 118,
+        "end": 168
       }
     ],
     "spatial_relation": [
