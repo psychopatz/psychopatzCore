@@ -210,16 +210,121 @@ function Sync.Send(player, sourceID, increment, options)
 end
 
 function Sync.Broadcast(sourceID, options)
+    sourceID = tostring(sourceID or "")
     options = type(options) == "table" and options or {}
+    local provider = Sync.Providers[sourceID]
+    if not provider then return 0 end
+
+    local players = {}
+    eachPlayer(function(player)
+        players[#players + 1] = player
+    end)
+    if #players == 0 then return 0 end
+
+    if type(provider.PrepareBroadcast) == "function" then
+        local okPrep, prepared = pcall(provider.PrepareBroadcast)
+        if not okPrep or type(prepared) ~= "table" then return 0 end
+
+        local force = options.force == true
+        local sourceCache = Sync.LastSentByPlayer[sourceID]
+        if not prepared.playerScoped then
+            local entries = type(prepared.entries) == "table"
+                and prepared.entries or {}
+            local digest = entriesDigest(entries)
+            local duePlayers = {}
+            local dueKeys = {}
+            for index = 1, #players do
+                local player = players[index]
+                local pKey = playerCacheKey(player)
+                local previous = sourceCache and sourceCache[pKey] or nil
+                if force or previous == nil or previous.digest ~= digest then
+                    duePlayers[#duePlayers + 1] = player
+                    dueKeys[#dueKeys + 1] = pKey
+                end
+            end
+            if #duePlayers == 0 then return 0 end
+
+            local payload = buildSnapshotFromEntries(sourceID, entries, true)
+            if not payload then return 0 end
+
+            Sync.LastSentByPlayer[sourceID] = sourceCache or {}
+            local cache = Sync.LastSentByPlayer[sourceID]
+            if RuntimeRole.HasRemoteClients()
+                and not RuntimeRole.HasLocalClient()
+                and #duePlayers == #players
+                and #duePlayers > 1
+            then
+                if send(nil, payload) then
+                    for index = 1, #dueKeys do
+                        cache[dueKeys[index]] = {
+                            digest = digest,
+                            revision = payload.snapshotRevision,
+                            count = #entries,
+                        }
+                    end
+                    return #duePlayers
+                end
+                return 0
+            end
+
+            local sent = 0
+            for index = 1, #duePlayers do
+                if send(duePlayers[index], payload) then
+                    cache[dueKeys[index]] = {
+                        digest = digest,
+                        revision = payload.snapshotRevision,
+                        count = #entries,
+                    }
+                    sent = sent + 1
+                end
+            end
+            return sent
+        end
+
+        local sent = 0
+        local bumped = false
+        for index = 1, #players do
+            local player = players[index]
+            local okF, entries = pcall(prepared.filterForPlayer, player)
+            if okF then
+                entries = type(entries) == "table" and entries or {}
+                local pKey = playerCacheKey(player)
+                local previous = sourceCache and sourceCache[pKey] or nil
+                local digest = entriesDigest(entries)
+                if force or previous == nil or previous.digest ~= digest then
+                    local payload = buildSnapshotFromEntries(
+                        sourceID,
+                        entries,
+                        not bumped
+                    )
+                    if payload then
+                        bumped = true
+                        if send(player, payload) then
+                            Sync.LastSentByPlayer[sourceID] = sourceCache or {}
+                            sourceCache = Sync.LastSentByPlayer[sourceID]
+                            sourceCache[pKey] = {
+                                digest = digest,
+                                revision = payload.snapshotRevision,
+                                count = #entries,
+                            }
+                            sent = sent + 1
+                        end
+                    end
+                end
+            end
+        end
+        return sent
+    end
+
     local sendOptions = {
         skipUnchanged = options.force ~= true,
         force = options.force == true,
     }
     local sent = 0
-    eachPlayer(function(player)
-        local ok = Sync.Send(player, sourceID, true, sendOptions)
+    for index = 1, #players do
+        local ok = Sync.Send(players[index], sourceID, true, sendOptions)
         if ok then sent = sent + 1 end
-    end)
+    end
     return sent
 end
 

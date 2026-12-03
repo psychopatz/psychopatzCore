@@ -40,6 +40,37 @@ function Server.BuildEntries(player)
     )
 end
 
+function Server.PrepareBroadcast()
+    local registry = SurvivorWorld.GetRuntimeRegistry()
+    local actorRegistry = Actors.DefaultRegistry
+    if not registry or not actorRegistry then
+        return {
+            playerScoped = false,
+            entries = {},
+            filterForPlayer = function() return {} end,
+        }
+    end
+    local prepared = SurvivorWorld.Presentation.BuildBaseActorEntries(
+        registry,
+        actorRegistry,
+        worldHour(),
+        {
+            sourceID = Server.SOURCE_ID,
+            includeUnscoped = true,
+        }
+    )
+    return {
+        playerScoped = prepared.playerScoped == true,
+        entries = prepared.entries or {},
+        filterForPlayer = function(player)
+            return SurvivorWorld.Presentation.FilterBaseActorEntries(
+                prepared,
+                player
+            )
+        end,
+    }
+end
+
 function Server.Publish(options)
     if not SurvivorWorld.GetRuntimeRegistry() then
         return 0
@@ -61,6 +92,7 @@ end
 
 Sync.RegisterProvider(Server.SOURCE_ID, {
     BuildEntries = Server.BuildEntries,
+    PrepareBroadcast = Server.PrepareBroadcast,
 })
 
 return Server

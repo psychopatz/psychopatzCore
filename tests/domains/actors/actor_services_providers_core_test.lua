@@ -982,6 +982,9 @@ T.suite("actors.actor_services_providers_core", function()
             and serverPayloads[1].payloadBytes <= Projection.MAX_SNAPSHOT_BYTES,
             "server snapshot byte bound was not recorded")
         local measured = assert(Projection.MeasureSnapshotBytes(serverPayloads[1]))
+        local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
+        assert(measured == #Json.Encode(serverPayloads[1]),
+            "zero-alloc MeasureSnapshotBytes must match Json.Encode length exactly")
         assert(measured <= Projection.MAX_SNAPSHOT_BYTES,
             "transport payload exceeded byte cap")
 

@@ -194,12 +194,124 @@ function Projection.ProjectActor(actor, now, spec)
     return entry
 end
 
+local JSON_MAX_STRING = 1048576
+local JSON_MAX_DEPTH = 32
+local JSON_MAX_COLLECTION = 4096
+local SIMPLE_ESCAPES = {
+    [34] = true, -- "
+    [92] = true, -- \
+    [8] = true,  -- \b
+    [12] = true, -- \f
+    [10] = true, -- \n
+    [13] = true, -- \r
+    [9] = true,  -- \t
+}
+
+local function escapedStringBytes(value)
+    local text = tostring(value)
+    if #text > JSON_MAX_STRING then
+        text = string.sub(text, 1, JSON_MAX_STRING)
+    end
+    local len = #text
+    if not string.find(text, '[%z\1-\31"\\]') then
+        return len + 2
+    end
+    local extra = 0
+    for i = 1, len do
+        local b = string.byte(text, i)
+        if b < 32 or b == 34 or b == 92 then
+            if SIMPLE_ESCAPES[b] then
+                extra = extra + 1
+            else
+                extra = extra + 5
+            end
+        end
+    end
+    return len + extra + 2
+end
+
+local function isJsonArray(tbl)
+    local count = 0
+    for key, _ in pairs(tbl) do
+        if type(key) ~= "number" or key < 1 or key % 1 ~= 0 then
+            return false, 0
+        end
+        if key > count then count = key end
+    end
+    return true, count
+end
+
+local function measureJsonBytes(value, depth, seen)
+    if depth > JSON_MAX_DEPTH then return 15 end
+    if value == Json.NULL then return 4 end
+    local kind = type(value)
+    if kind == "nil" then return 4 end
+    if kind == "boolean" then return value and 4 or 5 end
+    if kind == "number" then
+        if value ~= value or value == math.huge or value == -math.huge then
+            return 4
+        end
+        return #tostring(value)
+    end
+    if kind == "string" then
+        return escapedStringBytes(value)
+    end
+    if kind ~= "table" then return 15 end
+    if seen[value] then return nil end
+    seen[value] = true
+
+    local array, count = isJsonArray(value)
+    if array then
+        local total = 2
+        local limit = math.min(count, JSON_MAX_COLLECTION)
+        for index = 1, limit do
+            local elemBytes = measureJsonBytes(value[index], depth + 1, seen)
+            if not elemBytes then
+                seen[value] = nil
+                return nil
+            end
+            total = total + elemBytes
+        end
+        if limit > 1 then total = total + limit - 1 end
+        seen[value] = nil
+        return total
+    end
+
+    local stringKeys = 0
+    for key, _ in pairs(value) do
+        if type(key) == "string" then
+            stringKeys = stringKeys + 1
+        end
+    end
+    if stringKeys > JSON_MAX_COLLECTION then
+        -- Fallback to Json.Encode on unusually huge objects so sorting/truncation matches identically.
+        seen[value] = nil
+        local ok, encoded = pcall(Json.Encode, value)
+        return ok and type(encoded) == "string" and #encoded or nil
+    end
+
+    local total = 2
+    for key, child in pairs(value) do
+        if type(key) == "string" then
+            local childBytes = measureJsonBytes(child, depth + 1, seen)
+            if not childBytes then
+                seen[value] = nil
+                return nil
+            end
+            total = total + escapedStringBytes(key) + 1 + childBytes
+        end
+    end
+    if stringKeys > 1 then total = total + stringKeys - 1 end
+    seen[value] = nil
+    return total
+end
+
 function Projection.MeasureSnapshotBytes(payload)
-    local ok, encoded = pcall(Json.Encode, payload)
-    if not ok or type(encoded) ~= "string" then
+    local bytes = measureJsonBytes(payload, 0, {})
+    if not bytes then
         return nil, "projection_encode_failed"
     end
-    return #encoded
+    return bytes
 end
 
 function Projection.ValidateEntry(entry)

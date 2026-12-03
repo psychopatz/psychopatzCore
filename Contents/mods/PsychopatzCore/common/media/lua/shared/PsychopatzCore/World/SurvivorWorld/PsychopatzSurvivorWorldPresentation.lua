@@ -142,6 +142,13 @@ local function passesEntryFilters(entry, actor, group, player, worldRegistry)
     return true
 end
 
+function Presentation.HasEntryFilters()
+    for _ in pairs(Presentation.EntryFilters) do
+        return true
+    end
+    return false
+end
+
 function Presentation.ResolvePosition(
     worldRegistry,
     actor,
@@ -318,17 +325,27 @@ function Presentation.BuildActorEntry(
     return entry
 end
 
-function Presentation.BuildActorEntries(
+local function compareItemByActorId(left, right)
+    return tostring(left.entry.actorID) < tostring(right.entry.actorID)
+end
+
+function Presentation.BuildBaseActorEntries(
     worldRegistry,
     actorRegistry,
     now,
     spec
 )
+    local playerScoped = Presentation.HasEntryFilters()
     if type(worldRegistry) ~= "table"
         or type(actorRegistry) ~= "table"
         or type(actorRegistry.List) ~= "function"
     then
-        return {}
+        return {
+            items = {},
+            entries = {},
+            playerScoped = playerScoped,
+            worldRegistry = worldRegistry,
+        }
     end
 
     spec = type(spec) == "table" and spec or {}
@@ -337,10 +354,9 @@ function Presentation.BuildActorEntries(
     buildSpec._providers = providerList()
     buildSpec._factionCache = {}
 
-    local player = spec.player
     local groupsByActor = contextIndex(worldRegistry)
     local includeUnscoped = spec.includeUnscoped ~= false
-    local output = {}
+    local items = {}
     for _, actor in ipairs(actorRegistry:List()) do
         local ext = affiliation(actor)
         local group = groupsByActor[tostring(actor.actorId)]
@@ -358,19 +374,66 @@ function Presentation.BuildActorEntries(
                 now,
                 buildSpec
             )
-            if entry and passesEntryFilters(
-                entry,
-                actor,
-                group,
-                player,
-                worldRegistry
-            ) then
-                output[#output + 1] = entry
+            if entry then
+                items[#items + 1] = {
+                    entry = entry,
+                    actor = actor,
+                    group = group,
+                }
             end
         end
     end
-    PCUtil.sort(output, compareByActorId)
+    PCUtil.sort(items, compareItemByActorId)
+    local entries = {}
+    for index = 1, #items do
+        entries[index] = items[index].entry
+    end
+    return {
+        items = items,
+        entries = entries,
+        playerScoped = playerScoped,
+        worldRegistry = worldRegistry,
+    }
+end
+
+function Presentation.FilterBaseActorEntries(prepared, player)
+    if type(prepared) ~= "table" or type(prepared.items) ~= "table" then
+        return {}
+    end
+    if not prepared.playerScoped then
+        return prepared.entries or {}
+    end
+    local output = {}
+    local items = prepared.items
+    local worldRegistry = prepared.worldRegistry
+    for index = 1, #items do
+        local item = items[index]
+        if passesEntryFilters(
+            item.entry,
+            item.actor,
+            item.group,
+            player,
+            worldRegistry
+        ) then
+            output[#output + 1] = item.entry
+        end
+    end
     return output
+end
+
+function Presentation.BuildActorEntries(
+    worldRegistry,
+    actorRegistry,
+    now,
+    spec
+)
+    local prepared = Presentation.BuildBaseActorEntries(
+        worldRegistry,
+        actorRegistry,
+        now,
+        spec
+    )
+    return Presentation.FilterBaseActorEntries(prepared, spec and spec.player)
 end
 
 -- Reuse authoritative journey math for display only. Provider-owned physical
