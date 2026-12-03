@@ -1,5 +1,6 @@
 -- Dirty-shard queue and time-budgeted incremental flush scheduler.
 
+local function _sortAsc(a, b) return a < b end
 local WorldIndex = require "PsychopatzCore/Storage/PsychopatzWorldIndex"
 local WorldCatalog = require "PsychopatzCore/Storage/PsychopatzWorldCatalog"
 
@@ -75,7 +76,7 @@ function FlushScheduler.runSaveCallbacks(state, callbacks, reason)
     for id, _ in pairs(callbacks) do
         ids[#ids + 1] = id
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     local ran = 0
     for i = 1, #ids do
         local id = ids[i]

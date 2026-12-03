@@ -2,6 +2,7 @@
 -- Mirrors PZ 42.23 ModStorage + DataOutputStream/DataInputStream big-endian I/O,
 -- Java Modified UTF-8 writeUTF/readUTF (0..255 bytes, 65,535-byte cap), and stats.
 
+local function _sortAsc(a, b) return a < b end
 local P = require "PsychopatzCore/Storage/PsychopatzBinaryPrimitives"
 
 local MemoryBackend = {}
@@ -146,7 +147,7 @@ function MemoryBackend.new()
                 end
             end
         end
-        table.sort(out); return out
+        table.sort(out, _sortAsc); return out
     end
     function mock:corruptBytes(path, rawBytes) files[path] = rawBytes end
     function mock:truncateFile(path, keepBytes)

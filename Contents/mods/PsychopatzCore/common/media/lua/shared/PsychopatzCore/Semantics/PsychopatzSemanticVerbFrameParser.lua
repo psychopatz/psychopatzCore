@@ -4,6 +4,7 @@
 -- (VERB + <recipient> + <object> / VERB + <object> + PREP + <target|source|recipient>)
 -- frames, plus canonical negation inversions.
 
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 
@@ -142,7 +143,7 @@ function VerbFrame.AuditCollisions()
     for id in pairs(VerbFrame.Frames) do
         frameIDs[#frameIDs + 1] = id
     end
-    table.sort(frameIDs)
+    table.sort(frameIDs, _sortAsc)
     for i = 1, #frameIDs do
         local id = frameIDs[i]
         local spec = VerbFrame.Frames[id]

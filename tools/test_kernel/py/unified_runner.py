@@ -174,6 +174,52 @@ def discover_lua_tests(
     return unique
 
 
+def discover_python_suites(repo_root: Path, tier: str) -> list[tuple[str, Path, Path]]:
+    """Return (label, cwd, tests_dir) for fast or heavy Python unittest suites."""
+    suites: list[tuple[str, Path, Path]] = []
+    tools_dir = repo_root / "tools"
+    if not tools_dir.is_dir():
+        return suites
+
+    candidates = [
+        ("test_kernel", repo_root, tools_dir / "test_kernel/tests", False),
+        ("profiler", repo_root, tools_dir / "profiler/tests", False),
+        ("steam_uploader_gui", tools_dir / "steam_uploader_gui", tools_dir / "steam_uploader_gui/tests", False),
+        ("unique_npc_manager", repo_root, tools_dir / "unique_npc_manager/tests", False),
+        ("asset_harness", repo_root, tools_dir / "asset_harness/tests", True),
+        ("semantic_harness", repo_root, tools_dir / "semantic_harness/tests", True),
+        ("providers_pnc", repo_root, tools_dir / "providers/pnc/tests", True),
+    ]
+    for label, cwd, tdir, is_heavy in candidates:
+        if not tdir.is_dir():
+            continue
+        if is_heavy and tier not in ("3", "all"):
+            continue
+        if not is_heavy and tier == "3":
+            continue
+        suites.append((label, cwd, tdir))
+    return suites
+
+
+def run_python_suites(repo_root: Path, tier: str, timeout: float) -> list[LuaResult]:
+    results: list[LuaResult] = []
+    for label, cwd, tdir in discover_python_suites(repo_root, tier):
+        t0 = time.monotonic()
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "unittest", "discover", "-s", str(tdir), "-p", "test_*.py"],
+                cwd=str(cwd),
+                capture_output=True,
+                text=True,
+                timeout=max(timeout, 60.0),
+            )
+            out = (proc.stdout + "\n" + proc.stderr).strip()
+            results.append(LuaResult(path=tdir, returncode=proc.returncode, output=out, elapsed=time.monotonic() - t0))
+        except subprocess.TimeoutExpired:
+            results.append(LuaResult(path=tdir, returncode=124, output=f"TIMEOUT python suite {label}", elapsed=time.monotonic() - t0))
+    return results
+
+
 def run_one_lua(path: Path, repo_root: Path, lua_bin: str, env: dict[str, str], timeout: float, max_bytes: int) -> LuaResult:
     t0 = time.monotonic()
     try:
@@ -204,6 +250,12 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
         choices=("0", "1", "2", "3", "default", "all"),
         default="default",
         help="Evidence tier: 0=static/contracts, 1-2/default=fast+domains, 3=benchmarks, all=0..3",
+    )
+    parser.add_argument(
+        "--suite",
+        choices=("lua", "python", "all"),
+        default="lua",
+        help="Suite language lane: lua (default), python fast tool suites, or all",
     )
     parser.add_argument("--domain", action="append", default=[], help="Run specific domain(s) under tests/domains/")
     parser.add_argument("--affected", action="store_true", help="Run only tests affected by current git diff")
@@ -243,11 +295,11 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
 
     tier0_results: list[GateResult] = []
     if args.tier in ("0", "default", "all") and not args.skip_tier0 and not args.list:
-        changed = git_changed_files(repo_root) if args.affected else None
+        changed = git_changed_files(repo_root)
         tier0_results = run_tier0_gates(repo_root, core_repo, env, lua_bin=lua_bin, changed_files=changed)
 
     lua_tests: list[Path] = []
-    if args.tier != "0":
+    if args.tier != "0" and args.suite in ("lua", "all"):
         lua_tests = discover_lua_tests(repo_root, args.tier, args.domain, args.filters, args.affected)
 
     if args.list:
@@ -274,17 +326,24 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
                     break
         lua_results.sort(key=lambda r: str(r.path))
 
+    py_results: list[LuaResult] = []
+    if args.tier != "0" and args.suite in ("python", "all"):
+        py_results = run_python_suites(repo_root, args.tier, args.timeout)
+
     elapsed = time.monotonic() - t_start
     tier0_failed = [g for g in tier0_results if not g.passed]
     lua_failed = [r for r in lua_results if r.returncode != 0]
     lua_passed = len(lua_results) - len(lua_failed)
-    all_ok = len(tier0_failed) == 0 and len(lua_failed) == 0
+    py_failed = [r for r in py_results if r.returncode != 0]
+    py_passed = len(py_results) - len(py_failed)
+    all_ok = len(tier0_failed) == 0 and len(lua_failed) == 0 and len(py_failed) == 0
 
     if args.format == "json":
         payload = {
             "repo": repo_root.name,
             "ok": all_ok,
             "tier": args.tier,
+            "suite": args.suite,
             "lua_bin": lua_bin,
             "elapsed_sec": round(elapsed, 3),
             "tier0": [
@@ -305,15 +364,30 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
                     for r in lua_failed
                 ],
             },
+            "python": {
+                "passed": py_passed,
+                "failed": len(py_failed),
+                "total": len(py_results),
+                "failures": [
+                    {
+                        "path": str(r.path.relative_to(repo_root)),
+                        "returncode": r.returncode,
+                        "elapsed_sec": round(r.elapsed, 3),
+                        "output": r.output,
+                    }
+                    for r in py_failed
+                ],
+            },
         }
         print(json.dumps(payload, indent=2))
         return 0 if all_ok else 1
 
     # Compact agent output (1 line on clean pass; structured details only on failures)
     tier0_tag = f"tier0={len(tier0_results) - len(tier0_failed)}/{len(tier0_results)}" if tier0_results else "tier0=skip"
+    py_tag = f" | py={py_passed}/{len(py_results)}" if py_results else ""
     status = "PASS" if all_ok else "FAIL"
     print(
-        f"{status} {lua_passed}/{len(lua_results)} lua | {tier0_tag} | "
+        f"{status} {lua_passed}/{len(lua_results)} lua{py_tag} | {tier0_tag} | "
         f"repo={repo_root.name} | tier={args.tier} | {elapsed:.2f}s"
     )
 
@@ -328,6 +402,11 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
 
     for r in lua_failed:
         print(f"\n--- FAIL {r.path.relative_to(repo_root)} (rc={r.returncode}, {r.elapsed:.2f}s) ---")
+        if r.output:
+            print(r.output)
+
+    for r in py_failed:
+        print(f"\n--- FAIL python:{r.path.relative_to(repo_root)} (rc={r.returncode}, {r.elapsed:.2f}s) ---")
         if r.output:
             print(r.output)
 

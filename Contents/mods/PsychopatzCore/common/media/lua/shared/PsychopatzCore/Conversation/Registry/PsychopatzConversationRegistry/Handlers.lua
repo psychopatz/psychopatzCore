@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Registry = PsychopatzCore.Conversation.Registry
 local Internal = Registry.Internal
 
@@ -51,7 +52,7 @@ function Registry.EvaluateCategoryEligibility(category, context)
     for id, _ in pairs(Registry.categoryEligibilityProviders) do
         ids[#ids + 1] = id
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     for _, id in ipairs(ids) do
         provider = Registry.categoryEligibilityProviders[id]
         ok, passed, reason = pcall(

@@ -1,6 +1,7 @@
 -- PsychopatzCore Services Registry & Lookup Facade
 -- Provides stable, unified discovery and facade retrieval for adopters.
 
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Services = {}
@@ -76,7 +77,7 @@ function Services.ListActive()
             table.insert(active, name)
         end
     end
-    table.sort(active)
+    table.sort(active, _sortAsc)
     return active
 end
 

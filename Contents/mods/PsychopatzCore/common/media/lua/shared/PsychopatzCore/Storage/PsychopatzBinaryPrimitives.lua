@@ -150,7 +150,7 @@ function Primitives.unpackF32(s, pos)
     local exp = (b1 % 128) * 2 + floor(b2 / 128)
     local sig = ((b2 % 128) * 256 + b3) * 256 + b4
     if exp == 0 then
-        return sig == 0 and (sign < 0 and -0.0 or 0) or (sign * safeLdexp(sig / 8388608, -126))
+        return sig == 0 and (sign * 0) or (sign * safeLdexp(sig / 8388608, -126))
     elseif exp == 255 then
         return sig == 0 and (sign * huge) or 0
     end
@@ -198,7 +198,7 @@ function Primitives.unpackF64(s, pos)
     local lo32 = ((b5 * 256 + b6) * 256 + b7) * 256 + b8
     local sig = hi20 * 4294967296 + lo32
     if exp == 0 then
-        return sig == 0 and (sign < 0 and -0.0 or 0) or (sign * safeLdexp(sig / 4503599627370496, -1022))
+        return sig == 0 and (sign * 0) or (sign * safeLdexp(sig / 4503599627370496, -1022))
     elseif exp == 2047 then
         return sig == 0 and (sign * huge) or 0
     end

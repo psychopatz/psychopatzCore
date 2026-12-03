@@ -1,6 +1,7 @@
 -- Generic bounded event/snapshot streams for external bridge consumers.
 -- Mods own the packet payload shape; Core only provides ordering, bounded
 -- retention, snapshots, and a resynchronization signal.
+local function _sortAsc(a, b) return a < b end
 local Streams = { channels = {} }
 
 local function valid(value, dotted)
@@ -119,7 +120,7 @@ end
 function Streams.Describe()
     local keys = {}
     for id, _ in pairs(Streams.channels) do keys[#keys + 1] = id end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     local output = {}
     for index = 1, #keys do
         local stream = Streams.channels[keys[index]]

@@ -6,6 +6,7 @@
 -- correlates sync and async request_response/long_running outcomes, deduplicates
 -- duplicate/stale async updates, and projects strictly bounded public result.*.
 
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -243,7 +244,7 @@ function ActionContract.List()
     for k in pairs(ActionContract.Contracts) do
         ids[#ids + 1] = tostring(k)
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     return ids
 end
 
@@ -287,7 +288,7 @@ function ActionContract.ProjectResult(contractOrID, rawResult, requestID, option
     for k in pairs(allowedData) do
         keys[#keys + 1] = tostring(k)
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     for _, key in ipairs(keys) do
         if count >= ActionContract.MAX_DATA_KEYS then break end
         local val = rawData[key]

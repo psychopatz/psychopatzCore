@@ -2,6 +2,7 @@
 --
 -- The manager reads only paths named by this document. It never scans a
 -- translation directory at runtime.
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Manifest = {}
@@ -84,7 +85,7 @@ function Manifest.Validate(value)
             seenPath[path] = true
             normalizedShards[#normalizedShards + 1] = path
         end
-        table.sort(normalizedShards)
+        table.sort(normalizedShards, _sortAsc)
         output.languages[normalizedLanguage] = normalizedShards
     end
 

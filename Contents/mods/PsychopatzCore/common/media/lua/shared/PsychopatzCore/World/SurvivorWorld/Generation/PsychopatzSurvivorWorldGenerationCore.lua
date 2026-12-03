@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Types =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTypes"
 
@@ -124,7 +125,7 @@ function Generation.WeightedChoice(weights, seed)
     end
     if total <= 0 then return nil end
 
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     local roll = (
         Generation.SeedText(tostring(seed) .. ":WEIGHTED_ROLL")
         % 1000000

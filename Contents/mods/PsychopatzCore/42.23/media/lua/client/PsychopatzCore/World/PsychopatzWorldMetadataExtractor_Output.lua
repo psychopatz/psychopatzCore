@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
@@ -36,7 +37,7 @@ function Session:buildOutputUnits()
         for category, bucket in pairs(place.zonesByType) do
             if #bucket.records > 0 then categories[#categories + 1] = category end
         end
-        table.sort(categories)
+        table.sort(categories, _sortAsc)
         for _, category in ipairs(categories) do
             local bucket = place.zonesByType[category]
             local relative = "Zones/" .. safeFileName(category) .. "/"
@@ -62,7 +63,7 @@ function Session:prepareOutput()
     self:assignZonesToPlaces()
     self.placeKeys = {}
     for key, _ in pairs(self.places) do self.placeKeys[#self.placeKeys + 1] = key end
-    table.sort(self.placeKeys)
+    table.sort(self.placeKeys, _sortAsc)
     self.placeCursor = 0
     self:log("Preparing per-place output")
     self.phase = "sort"

@@ -4,6 +4,7 @@
 -- (Predicate, Affordance, TextBinding, ActionContract) so Semantic Lab and
 -- CLI traces never drift into a separate Python interpreter copy.
 
+local function _sortAsc(a, b) return a < b end
 local ConvoProbe = {}
 local _mods = nil
 
@@ -49,7 +50,7 @@ local function sortedKeys(tbl)
     for k in pairs(tbl) do
         keys[#keys + 1] = tostring(k)
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     return keys
 end
 

@@ -182,8 +182,33 @@ function Kernel.LayerRoot(modName, layer)
     error("unknown layer '" .. tostring(layer) .. "' for mod " .. tostring(modName), 2)
 end
 
+local function fileExists(path)
+    local handle = io.open(path, "rb")
+    if handle then
+        handle:close()
+        return true
+    end
+    return false
+end
+
 function Kernel.Path(modName, layer, relative)
-    return Kernel.LayerRoot(modName, layer) .. cleanRelative(relative)
+    relative = cleanRelative(relative)
+    if modName == "PsychopatzCore" and (layer == "shared" or layer == "client") then
+        if layer == "shared" then
+            local commonPath = Kernel.LayerRoot(modName, "common_shared") .. relative
+            if fileExists(commonPath) then return commonPath end
+            local runtimePath = Kernel.LayerRoot(modName, "runtime_shared") .. relative
+            if fileExists(runtimePath) then return runtimePath end
+            return commonPath
+        elseif layer == "client" then
+            local runtimePath = Kernel.LayerRoot(modName, "runtime_client") .. relative
+            if fileExists(runtimePath) then return runtimePath end
+            local commonPath = Kernel.LayerRoot(modName, "common_client") .. relative
+            if fileExists(commonPath) then return commonPath end
+            return runtimePath
+        end
+    end
+    return Kernel.LayerRoot(modName, layer) .. relative
 end
 
 -- Deduplicated package.path management (prevents repeated prepend bloat).
@@ -232,14 +257,20 @@ end
 
 -- Module & global isolation snapshot/reset for clean per-test execution.
 local BASE_LOADED = {}
-local BASE_GLOBALS = {}
+local BASE_PRELOAD = {}
+local BASE_GLOBAL_VALUES = {}
+local BASE_PACKAGE_PATH = package.path
+local BASE_G_META = getmetatable(_G)
 
 local function captureBaseState()
     for k in pairs(package.loaded) do
         BASE_LOADED[k] = true
     end
-    for k in pairs(_G) do
-        BASE_GLOBALS[k] = true
+    for k, v in pairs(package.preload) do
+        BASE_PRELOAD[k] = v
+    end
+    for k, v in pairs(_G) do
+        BASE_GLOBAL_VALUES[k] = v
     end
 end
 captureBaseState()
@@ -256,11 +287,32 @@ function Kernel.Reset(opts)
         end
     end
 
+    for k in pairs(package.preload) do
+        if BASE_PRELOAD[k] == nil then
+            package.preload[k] = nil
+        else
+            package.preload[k] = BASE_PRELOAD[k]
+        end
+    end
+
+    if opts.resetPackagePath ~= false then
+        package.path = BASE_PACKAGE_PATH
+        for k in pairs(addedPaths) do
+            addedPaths[k] = nil
+        end
+    end
+
     if opts.resetGlobals ~= false then
+        setmetatable(_G, BASE_G_META)
         local preserveGlobals = opts.preserveGlobals or {}
         for k in pairs(_G) do
-            if not BASE_GLOBALS[k] and not preserveGlobals[k] then
+            if BASE_GLOBAL_VALUES[k] == nil and not preserveGlobals[k] then
                 rawset(_G, k, nil)
+            end
+        end
+        for k, v in pairs(BASE_GLOBAL_VALUES) do
+            if not preserveGlobals[k] and rawget(_G, k) ~= v then
+                rawset(_G, k, v)
             end
         end
     end
@@ -427,11 +479,114 @@ function Kernel.finish(suiteName)
     return true
 end
 
+function Kernel.InstallMemoryStorage()
+    Kernel.AddPackagePaths({ "PsychopatzCore" })
+    local Backend = require("PsychopatzCore/Storage/PsychopatzStorageBackend")
+    local MemoryBackend = require("PsychopatzCore/Storage/PsychopatzStorageMemoryBackend")
+    local StoreManager = require("PsychopatzCore/Storage/PsychopatzStoreManager")
+    local WorldAnchor = require("PsychopatzCore/Storage/PsychopatzWorldAnchor")
+    local mem = MemoryBackend.new()
+    StoreManager.reset()
+    WorldAnchor._activeUuid = nil
+    WorldAnchor._clientUuid = nil
+    Backend.setOverride(mem)
+    return mem
+end
+
+function Kernel.ok(message)
+    if os.getenv("PZ_TEST_VERBOSE") == "1" then
+        print(message or "OK")
+    end
+end
+
+function Kernel.ForMod(defaultModName)
+    local proxy = {}
+    setmetatable(proxy, { __index = Kernel })
+
+    function proxy.runtime(modName)
+        return Kernel.Runtime(modName or defaultModName)
+    end
+
+    function proxy.repository(modName)
+        return Kernel.Repo(modName or defaultModName)
+    end
+
+    function proxy.modRoot(modName)
+        local cfg = MOD_CONFIG[modName or defaultModName]
+        return cfg and (cfg.modDir .. "/") or ""
+    end
+
+    function proxy.layerRoot(a, b)
+        if b == nil then
+            return Kernel.LayerRoot(defaultModName, a)
+        end
+        return Kernel.LayerRoot(a, b)
+    end
+
+    function proxy.path(a, b, c)
+        if c == nil then
+            return Kernel.Path(defaultModName, a, b)
+        end
+        return Kernel.Path(a, b, c)
+    end
+
+    function proxy.load(a, b, c)
+        if b == nil and c == nil then
+            return Kernel.Load(a)
+        elseif c == nil then
+            return Kernel.Load(defaultModName, a, b)
+        end
+        return Kernel.Load(a, b, c)
+    end
+
+    function proxy.read(a, b, c)
+        if b == nil and c == nil then
+            return Kernel.Read(a)
+        elseif c == nil then
+            return Kernel.Read(defaultModName, a, b)
+        end
+        return Kernel.Read(a, b, c)
+    end
+
+    function proxy.addPackagePaths(...)
+        local n = select("#", ...)
+        if n == 0 then
+            return Kernel.AddPackagePaths()
+        end
+        local first = select(1, ...)
+        if type(first) == "table" then
+            return Kernel.AddPackagePaths(first)
+        end
+        -- Legacy layer-name list call (e.g. T.addPackagePaths("shared", "client"))
+        local layers = { ... }
+        for i = 1, #layers do
+            local layer = layers[i]
+            if defaultModName == "PsychopatzCore" and layer == "shared" then
+                prependPathUnique(Kernel.LayerRoot(defaultModName, "common_shared") .. "?.lua")
+                prependPathUnique(Kernel.LayerRoot(defaultModName, "runtime_shared") .. "?.lua")
+            elseif defaultModName == "PsychopatzCore" and layer == "client" then
+                prependPathUnique(Kernel.LayerRoot(defaultModName, "runtime_client") .. "?.lua")
+                prependPathUnique(Kernel.LayerRoot(defaultModName, "common_client") .. "?.lua")
+            else
+                prependPathUnique(Kernel.LayerRoot(defaultModName, layer) .. "?.lua")
+            end
+        end
+        return proxy
+    end
+
+    proxy.installMemoryStorage = Kernel.InstallMemoryStorage
+    return proxy
+end
+
 -- Short aliases matching ergonomic test authoring
 Kernel.path = Kernel.Path
 Kernel.load = Kernel.Load
 Kernel.read = Kernel.Read
 Kernel.runtime = Kernel.Runtime
+Kernel.repository = Kernel.Repo
+Kernel.layerRoot = Kernel.LayerRoot
 Kernel.addPackagePaths = Kernel.AddPackagePaths
+Kernel.installMemoryStorage = Kernel.InstallMemoryStorage
+Kernel.forMod = Kernel.ForMod
 
 return Kernel

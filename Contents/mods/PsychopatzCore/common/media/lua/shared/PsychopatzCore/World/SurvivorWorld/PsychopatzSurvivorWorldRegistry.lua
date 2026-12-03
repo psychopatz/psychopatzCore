@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Types =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTypes"
@@ -23,7 +24,7 @@ local function sortedIDs(map)
     for id in pairs(type(map) == "table" and map or {}) do
         ids[#ids + 1] = id
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     return ids
 end
 

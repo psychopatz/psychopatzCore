@@ -45,8 +45,12 @@ class WorkshopSyncTests(unittest.TestCase):
             result = sync_workshop_metadata(root, self._item())
             updated = workshop.read_text(encoding="utf-8")
 
-            self.assertEqual(result.applied_fields, ("description", "tags"))
-            self.assertEqual(set(result.conflicts or {}), {"title", "visibility"})
+            self.assertEqual(
+                result.applied_fields,
+                ("title", "description", "tags", "visibility"),
+            )
+            self.assertEqual(result.conflicts, {})
+            self.assertIn("title=Steam title\n", updated)
             self.assertIn("description=Steam description\n", updated)
             self.assertIn("description=Second line\n", updated)
             self.assertIn("custom_field=keep-me\n", updated)
@@ -84,7 +88,7 @@ class WorkshopSyncTests(unittest.TestCase):
             self.assertEqual(result.local_after["title"], "Steam title")
             self.assertEqual(result.local_after["visibility"], 0)
 
-    def test_sync_preserves_local_edits_as_conflicts(self) -> None:
+    def test_sync_applies_authoritative_steam_metadata_over_local_edits(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             workshop = root / "workshop.txt"
@@ -107,9 +111,12 @@ class WorkshopSyncTests(unittest.TestCase):
 
             result = sync_workshop_metadata(root, self._item(), previous)
 
-            self.assertEqual(result.applied_fields, ("visibility",))
-            self.assertEqual(set(result.conflicts or {}), {"title", "description", "tags"})
-            self.assertIn("title=User title\n", workshop.read_text(encoding="utf-8"))
+            self.assertEqual(
+                result.applied_fields,
+                ("title", "description", "tags", "visibility"),
+            )
+            self.assertEqual(result.conflicts, {})
+            self.assertIn("title=Steam title\n", workshop.read_text(encoding="utf-8"))
 
     def test_not_found_id_retries_verified_workshop_txt_id(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

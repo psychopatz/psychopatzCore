@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Registry = PsychopatzCore.Conversation.Registry
 local Internal = Registry.Internal
 
@@ -45,7 +46,7 @@ function Registry.GetFingerprint()
         ids[#ids + 1] = "cp:" .. id
     end
     for id in pairs(Registry.effectHandlers) do ids[#ids + 1] = "e:" .. id end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     local value = Registry.API_VERSION
     for _, id in ipairs(ids) do value = hashText(id, value) end
     return tostring(value)
@@ -71,7 +72,7 @@ function Registry.CollectTextKeys(block)
             end
         end
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     return keys
 end
 

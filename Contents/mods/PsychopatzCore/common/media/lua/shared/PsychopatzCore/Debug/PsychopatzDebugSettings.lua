@@ -1,6 +1,7 @@
 -- Persisted registry for optional diagnostics owned by any mod.
 -- The configured value is intentionally separate from the active value:
 -- only an explicit ApplyConfigured call may change runtime-mutable settings.
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
@@ -40,7 +41,7 @@ end
 local function sortedIDs(values)
     local ids = {}
     for id, _ in pairs(values or {}) do ids[#ids + 1] = tostring(id) end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     return ids
 end
 

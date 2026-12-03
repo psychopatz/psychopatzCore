@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Retention = require "PsychopatzCore/Actors/PsychopatzSocialRetention"
 local Projections = require "PsychopatzCore/Actors/PsychopatzSocialProjections"
@@ -103,7 +104,7 @@ local function normalizeRoleRefs(roleRefs)
             keys[#keys + 1] = role
         end
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     for index = 1, #keys do
         if count >= Social.MAX_ROLE_REFS then break end
         local role = keys[index]
@@ -778,7 +779,7 @@ function Social.PruneDefaultEdges(state, options)
             keys[#keys + 1] = k
         end
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     local removed = 0
     for i = 1, #keys do
         local k = keys[i]

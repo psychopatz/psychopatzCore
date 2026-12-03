@@ -3,6 +3,7 @@
 -- Core owns the registry and the stable role/profile contract. Adopters may
 -- store namespaced policy and materialization data in extensions, but they do
 -- not need to maintain a second faction-archetype registry.
+local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 
@@ -126,7 +127,7 @@ function Profiles.List()
     for profileID in pairs(Profiles.Entries) do
         ids[#ids + 1] = profileID
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
 
     local output = {}
     for index, profileID in ipairs(ids) do

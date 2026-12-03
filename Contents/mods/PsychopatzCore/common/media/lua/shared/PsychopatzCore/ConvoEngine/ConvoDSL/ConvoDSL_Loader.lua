@@ -17,6 +17,7 @@
 -- queued, EnsurePoolLoaded() drains the queue immediately so gameplay never
 -- misses a line or language overlay.
 
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
@@ -219,7 +220,7 @@ local function listConvoFiles(modID, relDir)
             convoFiles[#convoFiles + 1] = name
         end
     end
-    table.sort(convoFiles)
+    table.sort(convoFiles, _sortAsc)
     return convoFiles
 end
 

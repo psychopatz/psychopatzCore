@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 
 local Types = {
@@ -104,7 +105,7 @@ function I.BoundedIDs(value, maximum)
             add(key)
         end
     end
-    table.sort(candidates)
+    table.sort(candidates, _sortAsc)
     for index = 1, math.min(#candidates, maximum) do
         output[index] = candidates[index]
     end
@@ -117,7 +118,7 @@ function I.BoundedTags(value)
     for key in pairs(type(value) == "table" and value or {}) do
         if type(key) == "string" then keys[#keys + 1] = key end
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     for index = 1, math.min(#keys, Types.MAX_TAGS) do
         local key = I.BoundedText(keys[index], 64, nil)
         local item = value[keys[index]]

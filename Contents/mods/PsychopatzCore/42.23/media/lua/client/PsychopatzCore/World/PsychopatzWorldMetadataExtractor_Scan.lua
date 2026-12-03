@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
@@ -124,11 +125,11 @@ function Session:resolveBuildingZones(building)
         end
     end
 
-    table.sort(placeCandidates)
+    table.sort(placeCandidates, _sortAsc)
     building.zoneIDs = candidates
-    table.sort(building.zoneIDs)
-    table.sort(building.features.zoneTypes)
-    table.sort(building.features.zoneNames)
+    table.sort(building.zoneIDs, _sortAsc)
+    table.sort(building.features.zoneTypes, _sortAsc)
+    table.sort(building.features.zoneNames, _sortAsc)
     building._placeKey = placeCandidates[1] or "unassigned"
 end
 
@@ -198,7 +199,7 @@ function Session:processRoom()
     if z ~= nil and addUnique(building.features.levels,
         building.levelSeen, z)
     then
-        table.sort(building.features.levels)
+        table.sort(building.features.levels, _sortAsc)
     end
     building.size.roomCount = #building.rooms
     building.size.floorCount = #building.features.levels
@@ -269,7 +270,7 @@ function Session:assignZonesToPlaces()
                     addUnique(candidates, seen, area.placeKey)
                 end
             end
-            table.sort(candidates)
+            table.sort(candidates, _sortAsc)
             placeKey = candidates[1]
         end
         if zone.output then

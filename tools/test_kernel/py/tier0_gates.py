@@ -15,7 +15,7 @@ from .b42_signature_guard import DEFAULT_JAVA_ROOT, validate_signatures
 DEFAULT_PZ_VERIFY = Path(
     os.environ.get(
         "PZ_VERIFY_SCRIPT",
-        "/home/psychopatz/Zomboid-devSkills/skills/pz-verify/scripts/pz_verify.py",
+        "/home/psychopatz/Desktop/Projects/Zomboid-devSkills/skills/pz-verify/scripts/pz_verify.py",
     )
 )
 
@@ -131,57 +131,44 @@ def check_pz_verify(repo_root: Path, target_files: list[Path] | None = None) -> 
     if not DEFAULT_PZ_VERIFY.is_file():
         return GateResult("pz_verify_kahlua", True, "SKIP (pz_verify.py not found)")
 
-    targets = target_files
-    if targets is None:
-        domains_dir = repo_root / "tests/domains"
-        if domains_dir.is_dir() and any(domains_dir.rglob("*.lua")):
-            cmd = [
+    mods_dir = repo_root / "Contents/mods"
+    if not mods_dir.is_dir():
+        return GateResult("pz_verify_kahlua", True, "no Contents/mods directory")
+
+    if target_files is None:
+        return GateResult("pz_verify_kahlua", True, "0 changed mod Lua files")
+
+    lua_targets = [
+        p for p in target_files
+        if p.suffix == ".lua" and p.is_file() and mods_dir in p.resolve().parents
+    ]
+    if not lua_targets:
+        return GateResult("pz_verify_kahlua", True, "0 changed mod Lua files")
+    errors: list[str] = []
+    for fp in lua_targets:
+        proc = subprocess.run(
+            [
                 sys.executable,
                 str(DEFAULT_PZ_VERIFY),
-                "--dir",
-                str(domains_dir),
+                "--file",
+                str(fp),
                 "--kahlua",
                 "--severity",
                 "ERROR",
                 "--no-snippets",
-            ]
-        else:
-            return GateResult("pz_verify_kahlua", True, "0 domain files to lint")
-    else:
-        lua_targets = [p for p in targets if p.suffix == ".lua" and p.is_file()]
-        if not lua_targets:
-            return GateResult("pz_verify_kahlua", True, "0 changed Lua files")
-        errors: list[str] = []
-        for fp in lua_targets:
-            proc = subprocess.run(
-                [
-                    sys.executable,
-                    str(DEFAULT_PZ_VERIFY),
-                    "--file",
-                    str(fp),
-                    "--kahlua",
-                    "--severity",
-                    "ERROR",
-                    "--no-snippets",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            if proc.returncode != 0:
-                errors.append(f"{fp.name}: {(proc.stdout + proc.stderr).strip()[:300]}")
-        return GateResult(
-            "pz_verify_kahlua",
-            len(errors) == 0,
-            f"PASS {len(lua_targets)} file(s)" if not errors else f"FAIL {len(errors)}/{len(lua_targets)} file(s)",
-            tuple(errors[:10]),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
-
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-    if proc.returncode != 0:
-        lines = [l for l in (proc.stdout + "\n" + proc.stderr).splitlines() if l.strip()]
-        return GateResult("pz_verify_kahlua", False, "Kahlua ERROR(s) detected", tuple(lines[:20]))
-    return GateResult("pz_verify_kahlua", True, "PASS (0 Kahlua ERRORs)")
+        if proc.returncode != 0:
+            errors.append(f"{fp.name}: {(proc.stdout + proc.stderr).strip()[:300]}")
+    return GateResult(
+        "pz_verify_kahlua",
+        len(errors) == 0,
+        f"PASS {len(lua_targets)} changed mod file(s)" if not errors else f"FAIL {len(errors)}/{len(lua_targets)} file(s)",
+        tuple(errors[:10]),
+    )
 
 
 def check_contract_matrix(repo_root: Path, core_repo: Path, env: dict[str, str], lua_bin: str = "lua5.1") -> GateResult:

@@ -1,6 +1,7 @@
 -- Opt-in Radio OS diagnostics. Disabled paths must not read clocks, inspect
 -- textures, allocate snapshots, or write logs.
 
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.RadioOS = PsychopatzCore.RadioOS or {}
 
@@ -73,7 +74,7 @@ end
 local function formatData(data)
     local keys = {}
     for key, _ in pairs(data or {}) do keys[#keys + 1] = tostring(key) end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     local fields = {}
     for _, key in ipairs(keys) do
         fields[#fields + 1] = key .. "=" .. tostring(data[key])

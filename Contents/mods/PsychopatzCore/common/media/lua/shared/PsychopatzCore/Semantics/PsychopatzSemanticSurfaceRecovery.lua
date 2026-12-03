@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 
@@ -200,7 +201,7 @@ local function segmentToken(value)
     end
 
     walk(1, {})
-    table.sort(results)
+    table.sort(results, _sortAsc)
     return results
 end
 

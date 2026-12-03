@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Generation = require
     "PsychopatzCore/World/SurvivorWorld/Generation/PsychopatzSurvivorWorldGenerationCore"
@@ -42,7 +43,7 @@ end
 function Policies.List()
     local ids = {}
     for id in pairs(Policies.Entries) do ids[#ids + 1] = id end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     return ids
 end
 

@@ -2,6 +2,7 @@
 -- retired actor tombstones and bounded social weak-reference compaction.
 -- Uses no persistent reference counts and never runs full GC per Tick.
 
+local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Lifecycle = require "PsychopatzCore/Actors/PsychopatzActorLifecycle"
 local Social = require "PsychopatzCore/Actors/PsychopatzSocial"
@@ -48,7 +49,7 @@ local function sortedKeys(map)
     for key in pairs(type(map) == "table" and map or {}) do
         keys[#keys + 1] = tostring(key)
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     return keys
 end
 
@@ -747,7 +748,7 @@ local function snapshotProviders(explicitProviders)
         validated[norm.id] = norm
         ids[#ids + 1] = norm.id
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     local ordered = {}
     for index = 1, #ids do
         ordered[index] = validated[ids[index]]

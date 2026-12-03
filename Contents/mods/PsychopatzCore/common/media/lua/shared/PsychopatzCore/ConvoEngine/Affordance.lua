@@ -6,6 +6,7 @@
 -- single-slot candidate expansion, shared player/NPC affordance scoring,
 -- and bounded after.recommend / after.goto chaining.
 
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -33,7 +34,7 @@ local function sortedKeys(tbl)
     for k in pairs(tbl) do
         keys[#keys + 1] = tostring(k)
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     return keys
 end
 

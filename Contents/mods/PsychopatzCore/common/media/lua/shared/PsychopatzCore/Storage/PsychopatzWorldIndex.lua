@@ -1,6 +1,7 @@
 -- World manifest, worlds/index.json tracking, WorldCatalog mount/flush,
 -- and safe manual orphan-world pruning (never blind auto-delete).
 
+local function _sortAsc(a, b) return a < b end
 local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 local ShardIO = require "PsychopatzCore/Storage/PsychopatzShardIO"
 local WorldCatalog = require "PsychopatzCore/Storage/PsychopatzWorldCatalog"
@@ -81,7 +82,7 @@ function WorldIndex.writeManifestAndIndex(state, nowMsFn, force)
             shards[#shards + 1] = path
         end
     end
-    table.sort(shards)
+    table.sort(shards, _sortAsc)
     local saveName = (state.mountedMeta and state.mountedMeta.saveName) or WorldAnchor.getSaveName()
     local ts = nowMsFn()
     ShardIO.write(state, "worlds/" .. uuid .. "/manifest", WorldIndex.MANIFEST_SCHEMA, false, function(writer)

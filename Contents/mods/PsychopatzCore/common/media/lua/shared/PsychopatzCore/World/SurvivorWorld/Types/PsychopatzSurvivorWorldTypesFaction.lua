@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Types = require
     "PsychopatzCore/World/SurvivorWorld/Types/PsychopatzSurvivorWorldTypesCore"
 local I = Types.Internal
@@ -64,7 +65,7 @@ local function normalizeRelations(value)
     for key in pairs(type(value) == "table" and value or {}) do
         if I.SafeID(key) then keys[#keys + 1] = key end
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     for index = 1, math.min(#keys, Types.MAX_RELATIONS) do
         local relation =
             normalizeRelation(keys[index], value[keys[index]])

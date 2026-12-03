@@ -2,6 +2,7 @@
 -- PsychopatzCore SurvivorWorld. Shared by DynamicTrading (DTAbstract),
 -- ProjectHoomans, and any future World Events / Roaming Horde / Roadblock mods.
 
+local function _sortAsc(a, b) return a < b end
 local Hazards = {}
 
 Hazards.ThreatProviders = Hazards.ThreatProviders or {}
@@ -23,7 +24,7 @@ local function sortedKeys(map)
     for k in pairs(map) do
         keys[#keys + 1] = k
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     return keys
 end
 

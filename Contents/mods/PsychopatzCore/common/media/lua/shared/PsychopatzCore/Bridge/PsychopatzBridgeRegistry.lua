@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 local Registry = { namespaces = {}, tools = {}, toolRevision = 0, toolCatalog = nil }
 local MAX_TOOLS = 256
@@ -69,7 +70,7 @@ function Registry.ToolCatalog()
     if Registry.toolCatalog then return Registry.toolCatalog end
     local keys = {}
     for key, _ in pairs(Registry.tools) do keys[#keys + 1] = key end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     local tools = {}
     for index = 1, #keys do
         local value = Registry.tools[keys[index]]
@@ -129,12 +130,12 @@ end
 function Registry.Capabilities()
     local result, namespaceNames = {}, {}
     for namespace, _ in pairs(Registry.namespaces) do namespaceNames[#namespaceNames + 1] = namespace end
-    table.sort(namespaceNames)
+    table.sort(namespaceNames, _sortAsc)
     for index = 1, math.min(#namespaceNames, 32) do
         local namespace = namespaceNames[index]
         local commands, names = Registry.namespaces[namespace], {}
         for name, _ in pairs(commands) do names[#names + 1] = name end
-        table.sort(names)
+        table.sort(names, _sortAsc)
         local rows = {}
         for commandIndex = 1, math.min(#names, 64) do
             local name, metadata = names[commandIndex], commands[names[commandIndex]]

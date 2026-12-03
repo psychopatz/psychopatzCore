@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Types = require
     "PsychopatzCore/World/SurvivorWorld/Types/PsychopatzSurvivorWorldTypesCore"
 local I = Types.Internal
@@ -38,7 +39,7 @@ local function normalizeSectors(value)
     for id in pairs(type(value) == "table" and value or {}) do
         if I.SafeID(id) then ids[#ids + 1] = id end
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     for index = 1, math.min(#ids, Types.MAX_SECTORS) do
         local sector =
             normalizeSector(ids[index], value[ids[index]])
@@ -53,7 +54,7 @@ local function normalizeSiteHistory(value)
     for id in pairs(type(value) == "table" and value or {}) do
         if I.SafeID(id) then ids[#ids + 1] = id end
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
 
     for index = 1, math.min(#ids, Types.MAX_SITE_HISTORY) do
         local id = ids[index]
@@ -84,7 +85,7 @@ local function normalizeProvenance(value)
     for id in pairs(type(value) == "table" and value or {}) do
         if I.SafeID(id) then ids[#ids + 1] = id end
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
 
     for index = 1, math.min(#ids, Types.MAX_PROVENANCE) do
         local generation =

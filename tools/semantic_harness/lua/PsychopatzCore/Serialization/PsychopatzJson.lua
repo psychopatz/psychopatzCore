@@ -4,6 +4,7 @@
 -- dependency-free copy in the harness package lets the worker run from a
 -- wheel without requiring a Project Zomboid checkout.
 
+local function _sortAsc(a, b) return a < b end
 local Json = {}
 Json.NULL = {}
 
@@ -81,7 +82,7 @@ local function encode(value, depth, config)
     for key, _ in pairs(value) do
         if type(key) == "string" then keys[#keys + 1] = key end
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     for index = 1, math.min(#keys, config.maxCollection) do
         local key = keys[index]
         parts[#parts + 1] = '"' .. escaped(key) .. '":'

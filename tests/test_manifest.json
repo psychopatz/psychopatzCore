@@ -1,0 +1,1128 @@
+{
+  "schema": "psychopatz.test-manifest.v1",
+  "repo": "psychopatzCore",
+  "active_runtime": "42.23",
+  "contracts": [],
+  "domains": {
+    "actors": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "bridge_compat": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "convo_engine_semantics": [
+      "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "debug_profiler_kernel": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+    ],
+    "inventory": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "radio_os": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "social_conversation": [
+      "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "storage_persistence": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "ui_preview_map": [
+      "tests/domains/ui_preview_map/map_and_preview_test.lua",
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
+    ],
+    "world_survivors": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ]
+  },
+  "legacy_smokes": [],
+  "benchmarks": [
+    "tests/benchmarks/psychopatz_actor_lifecycle_gc_soak_scale_bench.lua",
+    "tests/benchmarks/psychopatz_world_knowledge_stress_bench.lua"
+  ],
+  "python_fast": [
+    "tools/profiler/tests/test_app_settings.py",
+    "tools/profiler/tests/test_bridge.py",
+    "tools/profiler/tests/test_moddata_formatters.py",
+    "tools/profiler/tests/test_moddata_reader.py",
+    "tools/profiler/tests/test_modstorage_reader.py",
+    "tools/profiler/tests/test_profiler_config_cli.py",
+    "tools/profiler/tests/test_profiler_core.py",
+    "tools/profiler/tests/test_profiler_tk_hierarchy.py",
+    "tools/profiler/tests/test_profiler_ui.py",
+    "tools/semantic_harness/tests/test_acceptance_runner.py",
+    "tools/semantic_harness/tests/test_activity.py",
+    "tools/semantic_harness/tests/test_ai_multi_ir_compiler.py",
+    "tools/semantic_harness/tests/test_app_dispatch.py",
+    "tools/semantic_harness/tests/test_catalog_naming.py",
+    "tools/semantic_harness/tests/test_codebuilder.py",
+    "tools/semantic_harness/tests/test_compact_test_runners.py",
+    "tools/semantic_harness/tests/test_context_health_variation_adapters_and_specs.py",
+    "tools/semantic_harness/tests/test_conversation_inline_content.py",
+    "tools/semantic_harness/tests/test_conversation_inventory.py",
+    "tools/semantic_harness/tests/test_conversation_manifest.py",
+    "tools/semantic_harness/tests/test_conversation_realization_contract.py",
+    "tools/semantic_harness/tests/test_conversation_source_audit.py",
+    "tools/semantic_harness/tests/test_conversation_text_catalog.py",
+    "tools/semantic_harness/tests/test_conversation_ui_contract.py",
+    "tools/semantic_harness/tests/test_convo_dsl_integration.py",
+    "tools/semantic_harness/tests/test_convo_engine_action_compilation.py",
+    "tools/semantic_harness/tests/test_convo_engine_adopter_packages_and_ownership.py",
+    "tools/semantic_harness/tests/test_convo_engine_authoring.py",
+    "tools/semantic_harness/tests/test_convo_engine_authoring_audit.py",
+    "tools/semantic_harness/tests/test_convo_engine_backend_portability_and_trace_equivalence.py",
+    "tools/semantic_harness/tests/test_convo_engine_build_planner.py",
+    "tools/semantic_harness/tests/test_convo_engine_compiler.py",
+    "tools/semantic_harness/tests/test_convo_engine_compiler_pipeline.py",
+    "tools/semantic_harness/tests/test_convo_engine_completeness_analyzer.py",
+    "tools/semantic_harness/tests/test_convo_engine_convergence_regressions.py",
+    "tools/semantic_harness/tests/test_convo_engine_director_layout_and_readiness.py",
+    "tools/semantic_harness/tests/test_convo_engine_domain_adapters.py",
+    "tools/semantic_harness/tests/test_convo_engine_hygiene_audit.py",
+    "tools/semantic_harness/tests/test_convo_engine_integrity_and_determinism_audit.py",
+    "tools/semantic_harness/tests/test_convo_engine_lifecycle.py",
+    "tools/semantic_harness/tests/test_convo_engine_localization_migration_and_audit.py",
+    "tools/semantic_harness/tests/test_convo_engine_lua_probe_capabilities.py",
+    "tools/semantic_harness/tests/test_convo_engine_modernization_inventory.py",
+    "tools/semantic_harness/tests/test_convo_engine_naming_audit.py",
+    "tools/semantic_harness/tests/test_convo_engine_normalization_and_outcomes.py",
+    "tools/semantic_harness/tests/test_convo_engine_operation_transactions.py",
+    "tools/semantic_harness/tests/test_convo_engine_optimization.py",
+    "tools/semantic_harness/tests/test_convo_engine_ownership_inventory.py",
+    "tools/semantic_harness/tests/test_convo_engine_production_toolchain.py",
+    "tools/semantic_harness/tests/test_convo_engine_semantic_domain_decomposition.py",
+    "tools/semantic_harness/tests/test_convo_engine_source_to_portable_plan.py",
+    "tools/semantic_harness/tests/test_convo_engine_studio_authoring_pane.py",
+    "tools/semantic_harness/tests/test_convo_engine_studio_continuity_invariants.py",
+    "tools/semantic_harness/tests/test_convo_engine_studio_field_and_surface_registry.py",
+    "tools/semantic_harness/tests/test_convo_engine_unified_cli_routing.py",
+    "tools/semantic_harness/tests/test_convo_engine_vm_lua_parity.py",
+    "tools/semantic_harness/tests/test_convo_engine_workspace_and_convo_catalog.py",
+    "tools/semantic_harness/tests/test_convo_flow_inspector.py",
+    "tools/semantic_harness/tests/test_core_worker.py",
+    "tools/semantic_harness/tests/test_dataset_compiler_and_workflow.py",
+    "tools/semantic_harness/tests/test_dialogue_completeness_workbench.py",
+    "tools/semantic_harness/tests/test_dialogue_completeness_workbench_tk.py",
+    "tools/semantic_harness/tests/test_doctor.py",
+    "tools/semantic_harness/tests/test_dynamic_token_harness_detection.py",
+    "tools/semantic_harness/tests/test_engine_projections.py",
+    "tools/semantic_harness/tests/test_feature_registry.py",
+    "tools/semantic_harness/tests/test_fixture_authority.py",
+    "tools/semantic_harness/tests/test_fixture_operations.py",
+    "tools/semantic_harness/tests/test_generation_recipe.py",
+    "tools/semantic_harness/tests/test_gui_shell.py",
+    "tools/semantic_harness/tests/test_gui_startup.py",
+    "tools/semantic_harness/tests/test_mod_manager.py",
+    "tools/semantic_harness/tests/test_process.py",
+    "tools/semantic_harness/tests/test_protocol.py",
+    "tools/semantic_harness/tests/test_provider_lifecycle_and_reconfigure.py",
+    "tools/semantic_harness/tests/test_reconcile_apply.py",
+    "tools/semantic_harness/tests/test_reconcile_check.py",
+    "tools/semantic_harness/tests/test_runtime_discovery.py",
+    "tools/semantic_harness/tests/test_scenario.py",
+    "tools/semantic_harness/tests/test_semantic_contract.py",
+    "tools/semantic_harness/tests/test_semantic_dialogue_ir.py",
+    "tools/semantic_harness/tests/test_semantic_generation_determinism_lifecycle.py",
+    "tools/semantic_harness/tests/test_semantic_generation_ownership_and_cleanup.py",
+    "tools/semantic_harness/tests/test_semantic_harness_cli_discovery.py",
+    "tools/semantic_harness/tests/test_semantic_harness_worker_cli.py",
+    "tools/semantic_harness/tests/test_social_policy_codebuilder.py",
+    "tools/semantic_harness/tests/test_source_manifest.py",
+    "tools/semantic_harness/tests/test_state.py",
+    "tools/semantic_harness/tests/test_worker.py",
+    "tools/semantic_harness/tests/test_worker_session.py",
+    "tools/steam_uploader_gui/tests/test_backend.py",
+    "tools/steam_uploader_gui/tests/test_bbcode.py",
+    "tools/steam_uploader_gui/tests/test_cli.py",
+    "tools/steam_uploader_gui/tests/test_config.py",
+    "tools/steam_uploader_gui/tests/test_database.py",
+    "tools/steam_uploader_gui/tests/test_discovery.py",
+    "tools/steam_uploader_gui/tests/test_editor.py",
+    "tools/steam_uploader_gui/tests/test_ui_state.py",
+    "tools/steam_uploader_gui/tests/test_workshop.py",
+    "tools/test_kernel/tests/test_kernel_py.py"
+  ],
+  "python_heavy": [
+    "tools/asset_harness/tests/test_cli.py",
+    "tools/asset_harness/tests/test_core.py",
+    "tools/asset_harness/tests/test_hitbox_editor.py",
+    "tools/asset_harness/tests/test_modular_radio.py",
+    "tools/asset_harness/tests/test_radio_assets.py",
+    "tools/asset_harness/tests/test_radio_simulator.py",
+    "tools/asset_harness/tests/test_runtime_manifest.py",
+    "tools/semantic_harness/testing/test_sweep_quality_h10r7.py",
+    "tools/semantic_harness/tests/test_observatory_d7_inspection.py"
+  ],
+  "module_index": {
+    ")\n\n        -- Daily maintenance hook triggers budgeted GC when world age passes grace\n        local dailyDead = assert(reloadReg:Create({ actorId = ": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua"
+    ],
+    ")\n\n        -- Verify OnStateLoaded notified listeners with reconciled active events\n        eq(#stateLoadedSnapshots, 1, ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    ")\n\n        local emptyItem = {\n            fullType = ": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    ")\n\n        local invalid, invalidReason = fresh:Create({ actorId = ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    ")\n\n        local rebased = assert(loaded:RebaseGroupJourney(\n            ": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    ")\n\n        print(": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    ")\n        assertEqual(#activated, 0, ": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    ")\n        assertEqual(disabledSaves, 0, ": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    ")\n        assertEqual(items[": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    ")\n        equal(#mapReloaded:ListFor(": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    ")\n        equal(conflictingReason, ": [
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    ")\n        equal(fresh:Count(), COUNT, ": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    ")\n        equal(fresh:GetCommunity(": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    ")\n        equal(fresh:GetFaction(": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    ")\n        equal(fresh:GetLocation(": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    ")\n        equal(fresh:WorldSeed(), 12345, ": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    ")\n        local actorReloaded = actorFresh:Get(": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    ")\n        local loadedGroup = assert(loaded:GetGroup(": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    ")\n        local reloadedGroup = assert(fresh:GetGroup(": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    ")\n        local restored = fresh:Get(": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "001, ": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "00_DTAbstract_Init": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "00_DTCommon_Init": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "00_DTHoomans_Init": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "00_PNC_Conversation_Init": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "00_PNC_Init": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "00_PsychopatzCore_Client_Init": [
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+    ],
+    "00_PsychopatzCore_Init": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "00_PsychopatzCore_Server_Init": [
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+    ],
+    "9,\n            ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "ActionContract": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "Affordance": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "BASELINE_DELTA": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "Catalog": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "ConvoDSL": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "CustomTranslationManager": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "DTCommon_ConvoDSLAdapter": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "DialogueFlow": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "DialogueRouter": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "DialogueState": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "DialogueTurn": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "FULL": [
+      "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "Foundation": [
+      "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "Get(": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "GetExtension(reloadedSocialState, ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "GetUtilityState(": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "HasDiscoveryFingerprint(": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "KnowledgeState, ": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "Load({ now = 48 }), ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "LoadFromStorage(), ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "MAX_ACTIVE_THREADS,\n            ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "MAX_HISTORY, ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "MODDATA_KEY, ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "ManifestMod": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "NewQueue()\n        local notice, noticeReason = queue:Publish({\n            notificationID = ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "NewState({\n            relationships = { Alice = { approval = 1 } },\n        })\n        equal(invalid, nil, ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "NormalizeSnapshot(registry:Snapshot())),\n            ": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "Observe({\n            eventID = ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "ObserveUtilities(16 * 24)\n        eq(#restoreRes, 1, ": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "Offer": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PC_CapabilityCatalog": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PC_CapabilityContract": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PC_CapabilityResolver": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PC_EngineSignals": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PC_EventBus": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PC_GridRegion": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PC_GridRegionEditor": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PC_JournalService": [
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PC_Kernel": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PC_Players": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PC_RingBuffer": [
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PC_RuntimeRole": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PC_SharedComposition": [
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PC_TickBus": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PC_Transport": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PC_Util": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PC_WorldReadiness": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PC_ZoneRegistry": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PlayerHas(player, ": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "Project(restored, ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "Protocol": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzActorConversationInput": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzActorConversationLanding": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzActorConversationService": [
+      "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzActorFactory": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "PsychopatzActorGC": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzActorIdentity": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "PsychopatzActorIdentityExchange": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua"
+    ],
+    "PsychopatzActorInventory": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzActorKnowledge": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzActorKnowledgeClient": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua"
+    ],
+    "PsychopatzActorKnowledgeServer": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua"
+    ],
+    "PsychopatzActorLifecycle": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PsychopatzActorNames": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "PsychopatzActorNotificationToast": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "PsychopatzActorPersistence": [
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzActorPresentation": [
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzActorProjection": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "PsychopatzActorProjectionClient": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "PsychopatzActorProjectionServer": [
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PsychopatzActorRuntimeStore": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzActorSocialAuthority": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzActorWorld": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "PsychopatzActorWorldKnowledge": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua"
+    ],
+    "PsychopatzActors": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+      "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzBinaryPrimitives": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzBridge": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "PsychopatzBridgeBootstrap": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "PsychopatzBridgeProtocol": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "PsychopatzConversationMessage": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzCoreTranslation": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzCorpseItems": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzCurrency": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzCurrencyCategory": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzCurrencyServer": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzCustomTranslationManager": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzDebug": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
+    ],
+    "PsychopatzDebugContextMenu": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
+    ],
+    "PsychopatzDebugHubRegistry": [
+      "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "PsychopatzDebugSettings": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzDebugTrace": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
+    ],
+    "PsychopatzDeterministicContent": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzEventMarkerHandler": [
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PsychopatzInventory": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzInventoryConstants": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzInventoryDisplayState": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzInventoryRoundTripTester": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzInventoryTooltip": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzInventoryTooltipModel": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzInventoryUtil": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzItemCodecSupport": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzItemTransfer": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzItemTypeRegistry": [
+      "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzJson": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+      "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+      "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzMapDebugMenu": [
+      "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "PsychopatzMapHost": [
+      "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "PsychopatzMapMarkerDiagnostics": [
+      "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "PsychopatzMapToolsMenu": [
+      "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "PsychopatzMarkdown": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PsychopatzMaterialTransaction": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PsychopatzMoneyBundler": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PsychopatzMoneyBundlerServer": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PsychopatzMoneyWeight": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PsychopatzObjectNameDebugContext": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
+    ],
+    "PsychopatzPlaceDebugContext": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
+    ],
+    "PsychopatzPlaceDebugMapContext": [
+      "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "PsychopatzPlayerIdentity": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzProfiler": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+    ],
+    "PsychopatzProfilerBootstrap": [
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+    ],
+    "PsychopatzProfilerClient": [
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+    ],
+    "PsychopatzProfilerFeatureRegistry": [
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+    ],
+    "PsychopatzProfilerPZAdapter": [
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "PsychopatzRadioOSGeometry": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "PsychopatzSemantic": [
+      "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzSemanticClausePreParser": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzSemanticIR": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzSemanticNormalizer": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzSemanticParser": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzSemanticPatternMatcher": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzSemanticPredicate": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzSemanticRegistry": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzSemanticVerbFrameParser": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzSocial": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzSocialFlavorClient": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzSocialPolicy": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzSocialRetention": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzSpatialRelation": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PsychopatzSquareRules": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PsychopatzStorage": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzStorageBackend": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "PsychopatzStorageMaintenanceWindow": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzStorageMemoryBackend": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "PsychopatzStoreManager": [
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzSurvivorWorld": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzSurvivorWorldActorMap": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "PsychopatzSurvivorWorldBootstrap": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldBootstrapServer": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldClient": [
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzSurvivorWorldCorridorGraph": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldDiscoveryServer": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzSurvivorWorldFactionProfiles": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldGroupJourney": [
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldGroupRoute": [
+      "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldMapHover": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzSurvivorWorldMapHoverCard": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzSurvivorWorldPresentation": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldProjectionServer": [
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzSurvivorWorldRegistry": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldRoutePlanner": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldScavengeLedger": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldTravelConditions": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldTraversal": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzTeleport": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzTeleportClient": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzTravel": [
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzVirtualizedList": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzWorldAnchor": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzWorldCatalog": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzWorldEventLocation": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzWorldFactLedger": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua"
+    ],
+    "PsychopatzWorldKnowledge": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzWorldKnowledgeTopics": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzWorldLoot": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzWorldMetadataExtractor": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "PsychopatzZombiePopulationDebugContext": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
+    ],
+    "Publish({\n            factID = ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "Pump(now), ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "QueryActive({ eventType = ": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "RETENTION_LONG, ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "Registry": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "Require(": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "Router": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "RuntimeState": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "SEED_ONLY": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "SemanticExecution": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "SessionEnvelope": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "TextBinding": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "TransportEvidence": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "UnregisterApp(appID), ": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "UnregisterApp(callbackAppID), ": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "Values": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "WorkerLoop": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "WorkingWorld": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "Wrap(": [
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+    ],
+    "action, ": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "actorId)\n        truthy(restored, ": [
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "aliasesByConcept) == ": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "ammo, 4, ": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "appearance)),\n            ": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "approval, ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "arrivalHandled, true,\n            ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "arrivalHandledBy, ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "bodyID, ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "byPlayer[": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "count == 64, ": [
+      "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "devices == 10, ": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "discoveries[i] = ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "entries[": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "episodeSeq, 7, ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "events[i] = {\n                eventID = ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "extensions[": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "falsy(created1Again, ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "familiarity, 15, ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "finish(": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "fluidAmount, 0,\n            ": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "forMod(": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "generationID, ": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "hairModel,\n            ": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "height, 240, ": [
+      "tests/domains/social_conversation/conversation_ui_layout_test.lua"
+    ],
+    "id,\n            ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "identitySeed,\n            ": [
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "items, ": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "items, 2, ": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "journeyID == ": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "journeyID, ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "kernel": [
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+      "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+      "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+      "tests/domains/ui_preview_map/map_and_preview_test.lua",
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+      "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "knowledge, ": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "layerRoot(": [
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
+    ],
+    "materialization == ": [
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "mode, ": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "nowHours, 60, ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "openDataOutput(": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "pendingChoices = {\n            { id = ": [
+      "tests/domains/social_conversation/conversation_ui_layout_test.lua"
+    ],
+    "pendingChoices, choices, ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "persona)\n        truthy(personaValid, personaReason)\n\n        print(": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "persona, ": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "personalInventory = assert(legacyLedger:ToPayload(": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "phase, 1,\n            ": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "phase, 2,\n            ": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "phase, 3,\n            ": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "players[": [
+      "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "provider or ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "provider, ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "r, 1, ": [
+      "tests/domains/social_conversation/conversation_ui_layout_test.lua"
+    ],
+    "render == patchedRender, ": [
+      "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "social, ": [
+      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "state, ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "values, stableValues, ": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "voiceType, 3,\n            ": [
+      "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "width, 300, ": [
+      "tests/domains/social_conversation/conversation_ui_layout_test.lua"
+    ],
+    "x == 200,\n            ": [
+      "tests/domains/actors/actor_services_providers_core_test.lua"
+    ],
+    "y, 80, ": [
+      "tests/domains/social_conversation/conversation_ui_layout_test.lua"
+    ]
+  }
+}

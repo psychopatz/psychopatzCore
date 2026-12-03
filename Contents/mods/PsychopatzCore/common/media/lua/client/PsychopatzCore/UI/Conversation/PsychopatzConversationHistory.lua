@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationText"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSettings"
 
@@ -104,7 +105,7 @@ local function trimThreads(threads)
     local keys = {}
     for k, _ in pairs(threads) do keys[#keys + 1] = k end
     if #keys <= History.MAX_THREADS then return end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     for i = 1, #keys - History.MAX_THREADS do
         threads[keys[i]] = nil
     end

@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local GridRegion = PsychopatzCore.GridRegion or {}
@@ -25,7 +26,7 @@ local function sortedKeys(source)
         key = integer(key)
         if key then keys[#keys + 1] = key end
     end
-    table.sort(keys)
+    table.sort(keys, _sortAsc)
     return keys
 end
 

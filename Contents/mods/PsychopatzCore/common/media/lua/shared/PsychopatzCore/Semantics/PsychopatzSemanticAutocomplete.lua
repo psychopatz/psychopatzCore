@@ -5,6 +5,7 @@
 -- with Semantics.Registry is automatically discovered and scored by real parser
 -- confidence.
 
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 
@@ -228,7 +229,7 @@ local function collectLiveInventoryItems(player)
             end
         end
     end
-    table.sort(out)
+    table.sort(out, _sortAsc)
     inventoryCache.at = now
     inventoryCache.items = out
     return out

@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 local Archetype = require "PsychopatzCore/Actors/PsychopatzActorArchetype"
@@ -324,7 +325,7 @@ function Registry:List()
     local ids = {}
     local id
     for id in pairs(self.definitions) do ids[#ids + 1] = id end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     for _, id in ipairs(ids) do
         output[#output + 1] = Util.clone(self.definitions[id])
     end

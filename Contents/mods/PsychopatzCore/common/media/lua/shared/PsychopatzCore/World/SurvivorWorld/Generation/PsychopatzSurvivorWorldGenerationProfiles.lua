@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 local Generation = require
     "PsychopatzCore/World/SurvivorWorld/Generation/PsychopatzSurvivorWorldGenerationCore"
 local I = Generation.Internal
@@ -135,7 +136,7 @@ function Profiles.ListNamePools()
     for id in pairs(NAME_POOLS) do
         ids[#ids + 1] = id
     end
-    table.sort(ids)
+    table.sort(ids, _sortAsc)
     return ids
 end
 

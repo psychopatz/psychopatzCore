@@ -1,3 +1,4 @@
+local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 
@@ -84,7 +85,7 @@ local function aliasesFrom(definition)
             output[#output + 1] = phrase
         end
     end
-    table.sort(output)
+    table.sort(output, _sortAsc)
     return output
 end
 
@@ -253,7 +254,7 @@ function Registry.ListSpeechActs()
     local output = {}
     local id
     for id in pairs(Registry.SpeechActs) do output[#output + 1] = id end
-    table.sort(output)
+    table.sort(output, _sortAsc)
     return output
 end
 
@@ -609,7 +610,7 @@ function Registry.ListConcepts()
     local output = {}
     local id
     for id in pairs(Registry.Concepts) do output[#output + 1] = id end
-    table.sort(output)
+    table.sort(output, _sortAsc)
     return output
 end
 
