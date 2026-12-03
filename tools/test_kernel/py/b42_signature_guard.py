@@ -80,7 +80,7 @@ def parse_annotated_factories(fakes_path: Path) -> list[tuple[str, tuple[str, ..
             continue
 
         if in_factory:
-            if re.match(r"^\s*return\s*\{", line):
+            if re.match(r"^\s*(?:return|local\s+obj\s*=)\s*\{", line):
                 in_return = True
                 continue
             if in_return:

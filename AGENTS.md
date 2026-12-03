@@ -55,7 +55,7 @@ Keep this file limited to repository-wide rules that remain useful across unrela
 
 ## Canonical test suite
 
-- Run `python3 tests/run_tests.py --suite all` (Lua 5.1.5 + Tier 0 static/B42 signature gates + fast Python tool suites). Use `--domain <name>` or `--affected` for targeted runs, `--tier 0` for static/contract gates only, and `--tier 3` for heavy suites (`asset_harness`, benchmarks).
+- Run `python3 tests/run_tests.py --suite all` (Lua 5.1.5 + Tier 0 static/B42 signature gates + fast Python tool suites). Use `--domain <name>`, `--case <name>`, `--locate <name>`, or `--affected` for targeted runs, `--tier 0` for static/contract gates only, and `--tier 3` for heavy suites (`asset_harness`, benchmarks).
 - Author new Lua tests under `tests/domains/<domain>/*_test.lua` using `require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")` (no flat root `*_smoke.lua`, no bare `table.sort`, no hardcoded `42.xx` paths, no phase-named filenames). Run `python3 tests/run_tests.py --rebuild-manifest` after adding or removing test files.
 
 ## Runtime and publication

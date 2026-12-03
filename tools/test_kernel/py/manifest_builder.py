@@ -12,6 +12,8 @@ REQUIRE_RE = re.compile(r"""(?:require|load|read)\s*\(?\s*["']([^"']+)["']""")
 LOAD_TRIPLE_RE = re.compile(
     r"""(?:load|read|path)\s*\(\s*["'][^"']+["']\s*,\s*["'][^"']+["']\s*,\s*["']([^"']+)["']"""
 )
+TEST_CASE_RE = re.compile(r"""^(\s*)(?:T|Kernel)\.test\s*\(\s*(["'])([^"']+)\2""")
+CLOSE_PAREN_RE = re.compile(r"""^(\s*)end\s*\)\s*$""")
 
 
 def discover_newest_runtime(repo_root: Path) -> str:
@@ -45,6 +47,27 @@ def _extract_referenced_stems(path: Path) -> set[str]:
     return stems
 
 
+def _extract_test_cases(path: Path) -> list[tuple[str, int, int]]:
+    lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    found: list[tuple[str, int, int]] = []
+    for idx, line in enumerate(lines, 1):
+        m = TEST_CASE_RE.match(line)
+        if m:
+            found.append((m.group(3), idx, len(m.group(1))))
+
+    cases: list[tuple[str, int, int]] = []
+    for pos, (name, start_line, indent_len) in enumerate(found):
+        limit = found[pos + 1][1] - 1 if pos + 1 < len(found) else len(lines)
+        end_line = limit
+        for ln in range(limit, start_line, -1):
+            cm = CLOSE_PAREN_RE.match(lines[ln - 1])
+            if cm and len(cm.group(1)) == indent_len:
+                end_line = ln
+                break
+        cases.append((name, start_line, end_line))
+    return cases
+
+
 def build_manifest(repo_root: Path) -> dict:
     repo_root = repo_root.resolve()
     tests_dir = repo_root / "tests"
@@ -54,6 +77,7 @@ def build_manifest(repo_root: Path) -> dict:
     contracts: list[str] = []
     benchmarks: list[str] = []
     module_index: dict[str, list[str]] = {}
+    case_index: dict[str, list[dict[str, object]]] = {}
 
     if (tests_dir / "contracts").is_dir():
         for fp in sorted((tests_dir / "contracts").rglob("*.lua")):
@@ -66,6 +90,10 @@ def build_manifest(repo_root: Path) -> dict:
             domains.setdefault(dom, []).append(rel)
             for stem in _extract_referenced_stems(fp):
                 module_index.setdefault(stem, []).append(rel)
+            for case_name, start_line, end_line in _extract_test_cases(fp):
+                case_index.setdefault(case_name, []).append(
+                    {"file": rel, "start": start_line, "end": end_line}
+                )
 
     if tests_dir.is_dir():
         for fp in sorted(tests_dir.glob("*_smoke.lua")):
@@ -80,6 +108,7 @@ def build_manifest(repo_root: Path) -> dict:
 
     # Deduplicate and sort module index entries
     compact_index = {k: sorted(set(v)) for k, v in sorted(module_index.items())}
+    sorted_case_index = {k: v for k, v in sorted(case_index.items())}
 
     # Discover Python tool tests
     python_fast: list[str] = []
@@ -106,6 +135,7 @@ def build_manifest(repo_root: Path) -> dict:
         "python_fast": python_fast,
         "python_heavy": python_heavy,
         "module_index": compact_index,
+        "case_index": sorted_case_index,
     }
 
 

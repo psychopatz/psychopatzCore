@@ -17,7 +17,7 @@ if str(CORE_ROOT) not in sys.path:
 from tools.test_kernel.py.b42_signature_guard import DEFAULT_JAVA_ROOT, validate_signatures
 from tools.test_kernel.py.manifest_builder import build_manifest
 from tools.test_kernel.py.tier0_gates import check_domain_test_hygiene
-from tools.test_kernel.py.unified_runner import build_test_env, resolve_lua_binary
+from tools.test_kernel.py.unified_runner import build_test_env, resolve_lua_binary, run_repo_tests
 
 
 class TestKernelPythonSuite(unittest.TestCase):
@@ -101,6 +101,50 @@ class TestKernelPythonSuite(unittest.TestCase):
         self.assertEqual(manifest["repo"], "psychopatzCore")
         self.assertRegex(manifest["active_runtime"], r"^42\.\d+$")
         self.assertGreater(len(manifest["module_index"]), 50)
+        self.assertGreater(len(manifest.get("case_index", {})), 100)
+
+    def test_locate_and_case_filter_and_quiet_log_capture(self) -> None:
+        lua_bin = resolve_lua_binary(None)
+        env = build_test_env(CORE_ROOT, CORE_ROOT, verbose=False, profile="all")
+
+        # --locate finds a known test case in psychopatzCore
+        rc_locate = run_repo_tests(CORE_ROOT, ["--locate", "actor_identity"])
+        self.assertEqual(rc_locate, 0)
+
+        # --case runs only matching domain suite cleanly
+        rc_case = run_repo_tests(CORE_ROOT, ["--case", "actor_identity", "--skip-tier0"])
+        self.assertEqual(rc_case, 0)
+
+        # Quiet per-case capture suppresses passing print noise and emits failing logs
+        with tempfile.TemporaryDirectory() as tmp:
+            suite_file = Path(tmp) / "capture_check_test.lua"
+            suite_file.write_text(
+                'local T = require("tools.test_kernel.lua.kernel")\n'
+                'T.suite("capture_check", function()\n'
+                '    T.test("passing_noisy_case", function()\n'
+                '        print("NOISY_PASS_LOG_LINE")\n'
+                '        T.equal(1, 1)\n'
+                '    end)\n'
+                '    T.test("failing_noisy_case", function()\n'
+                '        print("FAIL_CONTEXT_LOG_LINE")\n'
+                '        T.equal(1, 2, "forced failure")\n'
+                '    end)\n'
+                'end)\n'
+                'T.finish("capture_check")\n',
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [lua_bin, str(suite_file)],
+                cwd=str(CORE_ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            combined = proc.stdout + "\n" + proc.stderr
+            self.assertNotIn("NOISY_PASS_LOG_LINE", combined)
+            self.assertIn("FAIL_CONTEXT_LOG_LINE", combined)
 
 
 if __name__ == "__main__":

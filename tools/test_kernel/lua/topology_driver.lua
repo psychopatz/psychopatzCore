@@ -75,6 +75,35 @@ function Topology.ListProfiles()
     return names
 end
 
+function Topology.SerializePacket(value, path, seen)
+    path = path or "args"
+    local vt = type(value)
+    if vt == "nil" or vt == "boolean" or vt == "number" or vt == "string" then
+        return value
+    end
+    if vt ~= "table" then
+        error("MP wire serialization rejected " .. vt .. " at " .. tostring(path), 2)
+    end
+    if getmetatable(value) ~= nil then
+        error("MP wire serialization rejected metatable at " .. tostring(path), 2)
+    end
+    seen = seen or {}
+    if seen[value] then
+        error("MP wire serialization rejected circular reference at " .. tostring(path), 2)
+    end
+    seen[value] = true
+    local copy = {}
+    for k, v in pairs(value) do
+        local kt = type(k)
+        if kt ~= "string" and kt ~= "number" then
+            error("MP wire serialization rejected " .. kt .. " key at " .. tostring(path), 2)
+        end
+        copy[k] = Topology.SerializePacket(v, tostring(path) .. "." .. tostring(k), seen)
+    end
+    seen[value] = nil
+    return copy
+end
+
 function Topology.Boot(profileName, opts)
     opts = opts or {}
     local spec = PROFILES[profileName]
@@ -112,6 +141,24 @@ function Topology.Boot(profileName, opts)
         Kernel.AddPackagePaths()
     end
 
+    local strictWire = opts.strictWire ~= false
+    local isServerProfile = opts.isServer ~= nil and opts.isServer or spec.isServer
+    if strictWire then
+        local rawSendServer = _G.sendServerCommand
+        _G.sendServerCommand = function(a, b, c, d)
+            if type(a) == "string" then
+                return rawSendServer(a, b, Topology.SerializePacket(c, "serverCommand.args"))
+            end
+            return rawSendServer(a, b, c, Topology.SerializePacket(d, "serverCommand.args"))
+        end
+        local rawSendClient = _G.sendClientCommand
+        _G.sendClientCommand = function(a, b, c, d)
+            if type(a) == "string" then
+                return rawSendClient(a, b, Topology.SerializePacket(c, "clientCommand.args"))
+            end
+            return rawSendClient(a, b, c, Topology.SerializePacket(d, "clientCommand.args"))
+        end
+    end
     local world = {
         profile = profileName,
         fakes = env,
@@ -125,11 +172,43 @@ function Topology.Boot(profileName, opts)
         fireEvent = function(eventName, ...)
             env.events[eventName].Fire(...)
         end,
+        connectRemotePlayer = function(playerOpts)
+            local player = Fakes.NewPlayer(playerOpts)
+            env.players[#env.players + 1] = player
+            return player
+        end,
+        simulateBoot = function(bootOpts)
+            bootOpts = bootOpts or {}
+            if isServerProfile and not spec.hasLocalPlayer then
+                assert(getOnlinePlayers():size() == 0, "MP dedicated boot must start with 0 online players")
+                assert(getSpecificPlayer(0) == nil, "MP dedicated boot must have getSpecificPlayer(0) == nil")
+                env.events.OnServerStarted.Fire()
+                local idleTicks = tonumber(bootOpts.idleTicks) or 0
+                for tick = 1, idleTicks do
+                    env.events.OnTick.Fire(tick)
+                end
+            else
+                local player = env.players[1]
+                if player then
+                    env.events.OnCreatePlayer.Fire(0, player)
+                end
+                env.events.OnGameStart.Fire()
+            end
+        end,
+        emitWorldAlarm = function(x, y, z, radius)
+            local ax, ay, az = x or 0, y or 0, z or 0
+            if not isServerProfile then
+                env.events.OnWorldSound.Fire(ax, ay, az, radius or 100, 100, Fakes.NewAlarm({ x = ax, y = ay, z = az }))
+            else
+                env.events.OnAmbientSound.Fire("burglar2", ax, ay)
+            end
+        end,
         deliverServerCommands = function()
             local delivered = 0
             while #env.serverCommands > 0 do
                 local pkt = table.remove(env.serverCommands, 1)
-                env.events.OnServerCommand.Fire(pkt.module, pkt.command, pkt.args)
+                local args = strictWire and Topology.SerializePacket(pkt.args, "serverCommand.args") or pkt.args
+                env.events.OnServerCommand.Fire(pkt.module, pkt.command, args)
                 delivered = delivered + 1
             end
             return delivered
@@ -138,7 +217,8 @@ function Topology.Boot(profileName, opts)
             local delivered = 0
             while #env.clientCommands > 0 do
                 local pkt = table.remove(env.clientCommands, 1)
-                env.events.OnClientCommand.Fire(pkt.module, pkt.command, pkt.player or players[1], pkt.args)
+                local args = strictWire and Topology.SerializePacket(pkt.args, "clientCommand.args") or pkt.args
+                env.events.OnClientCommand.Fire(pkt.module, pkt.command, pkt.player or players[1], args)
                 delivered = delivered + 1
             end
             return delivered

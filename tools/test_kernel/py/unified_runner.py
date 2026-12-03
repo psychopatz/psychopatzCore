@@ -240,6 +240,15 @@ def run_one_lua(path: Path, repo_root: Path, lua_bin: str, env: dict[str, str], 
         return LuaResult(path=path, returncode=124, output=f"TIMEOUT after {timeout}s\n{out}".strip(), elapsed=time.monotonic() - t0)
 
 
+def _load_manifest_with_cases(repo_root: Path) -> dict:
+    manifest_path = repo_root / "tests/test_manifest.json"
+    if manifest_path.is_file():
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if isinstance(data.get("case_index"), dict):
+            return data
+    return build_manifest(repo_root)
+
+
 def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Unified Psychopatz 3-mod Lua 5.1 / Tier 0-3 test runner."
@@ -258,6 +267,8 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
         help="Suite language lane: lua (default), python fast tool suites, or all",
     )
     parser.add_argument("--domain", action="append", default=[], help="Run specific domain(s) under tests/domains/")
+    parser.add_argument("--case", default=None, help="Run only matching T.test(...) cases (substring match)")
+    parser.add_argument("--locate", default=None, help="Locate matching T.test(...) cases (file:start-end) and exit")
     parser.add_argument("--affected", action="store_true", help="Run only tests affected by current git diff")
     parser.add_argument(
         "--profile",
@@ -290,7 +301,24 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
         print(f"Rebuilt {out}")
         return 0
 
+    if args.locate:
+        manifest = _load_manifest_with_cases(repo_root)
+        needle = args.locate.casefold()
+        matches: list[tuple[str, str, int, int]] = []
+        for case_name, entries in manifest.get("case_index", {}).items():
+            if needle in case_name.casefold():
+                for entry in entries:
+                    matches.append((case_name, str(entry["file"]), int(entry["start"]), int(entry["end"])))
+        if not matches:
+            print(f"No test cases matching '{args.locate}' in {repo_root.name}")
+            return 1
+        for case_name, rel_file, start_line, end_line in matches:
+            print(f"{case_name}  {rel_file}:{start_line}-{end_line}")
+        return 0
+
     env = build_test_env(repo_root, core_repo, verbose=(args.format == "verbose"), profile=args.profile)
+    if args.case:
+        env["PZ_TEST_CASE"] = args.case
     t_start = time.monotonic()
 
     tier0_results: list[GateResult] = []
@@ -301,6 +329,20 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
     lua_tests: list[Path] = []
     if args.tier != "0" and args.suite in ("lua", "all"):
         lua_tests = discover_lua_tests(repo_root, args.tier, args.domain, args.filters, args.affected)
+        if args.case and not args.filters:
+            manifest = _load_manifest_with_cases(repo_root)
+            case_index = manifest.get("case_index", {})
+            needle = args.case.casefold()
+            matching_files = {
+                str(entry["file"])
+                for case_name, entries in case_index.items()
+                if needle in case_name.casefold()
+                for entry in entries
+            }
+            if matching_files:
+                lua_tests = [p for p in lua_tests if str(p.relative_to(repo_root)) in matching_files]
+            elif case_index:
+                lua_tests = []
 
     if args.list:
         for p in lua_tests:

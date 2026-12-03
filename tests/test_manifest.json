@@ -1124,5 +1124,1673 @@
     "y, 80, ": [
       "tests/domains/social_conversation/conversation_ui_layout_test.lua"
     ]
+  },
+  "case_index": {
+    "actor_archetype_registry": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 5,
+        "end": 111
+      }
+    ],
+    "actor_compact_appearance": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 113,
+        "end": 269
+      }
+    ],
+    "actor_compact_persistence": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 5,
+        "end": 127
+      }
+    ],
+    "actor_conversation_input": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 6,
+        "end": 154
+      }
+    ],
+    "actor_conversation_landing": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 156,
+        "end": 261
+      }
+    ],
+    "actor_conversation_restore": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 263,
+        "end": 337
+      }
+    ],
+    "actor_conversation_service": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 339,
+        "end": 495
+      }
+    ],
+    "actor_gc_mark_sweep": [
+      {
+        "file": "tests/domains/actors/actor_lifecycle_gc_test.lua",
+        "start": 6,
+        "end": 461
+      }
+    ],
+    "actor_identity": [
+      {
+        "file": "tests/domains/actors/actor_lifecycle_gc_test.lua",
+        "start": 463,
+        "end": 593
+      }
+    ],
+    "actor_inventory_compaction": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 5,
+        "end": 107
+      }
+    ],
+    "actor_inventory_large_sort": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 109,
+        "end": 160
+      }
+    ],
+    "actor_knowledge_sync": [
+      {
+        "file": "tests/domains/actors/actor_lifecycle_gc_test.lua",
+        "start": 595,
+        "end": 767
+      }
+    ],
+    "actor_large_registry": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 271,
+        "end": 335
+      }
+    ],
+    "actor_lifecycle_tombstone": [
+      {
+        "file": "tests/domains/actors/actor_lifecycle_gc_test.lua",
+        "start": 769,
+        "end": 1139
+      }
+    ],
+    "actor_map_journey_parity": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 337,
+        "end": 390
+      }
+    ],
+    "actor_names": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 392,
+        "end": 483
+      }
+    ],
+    "actor_notification_toast": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 485,
+        "end": 623
+      }
+    ],
+    "actor_persistence_appearance_contract": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 129,
+        "end": 241
+      }
+    ],
+    "actor_persona_knowledge": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 625,
+        "end": 755
+      }
+    ],
+    "actor_projection_sync": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 757,
+        "end": 885
+      }
+    ],
+    "actor_projection_transport": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 887,
+        "end": 1045
+      }
+    ],
+    "actor_runtime_store": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 1116,
+        "end": 1241
+      }
+    ],
+    "actor_runtime_store_chunk": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_core_test.lua",
+        "start": 1047,
+        "end": 1114
+      }
+    ],
+    "actor_social_authority": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 497,
+        "end": 614
+      }
+    ],
+    "actor_spatial_and_extension_query": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 5,
+        "end": 126
+      }
+    ],
+    "actor_trader_preset": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 128,
+        "end": 227
+      }
+    ],
+    "animation_player": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 6,
+        "end": 250
+      }
+    ],
+    "audio_settings": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 6,
+        "end": 79
+      }
+    ],
+    "baseline": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 252,
+        "end": 264
+      }
+    ],
+    "boundary_isolation": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 266,
+        "end": 406
+      }
+    ],
+    "bridge": [
+      {
+        "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+        "start": 102,
+        "end": 240
+      }
+    ],
+    "bridge_bootstrap_off": [
+      {
+        "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+        "start": 5,
+        "end": 28
+      }
+    ],
+    "bridge_live_activation": [
+      {
+        "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+        "start": 30,
+        "end": 100
+      }
+    ],
+    "bridge_startup_lifecycle": [
+      {
+        "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+        "start": 242,
+        "end": 323
+      }
+    ],
+    "capability_contract": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 408,
+        "end": 480
+      }
+    ],
+    "categorized_list": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 482,
+        "end": 707
+      }
+    ],
+    "character_creation_extension": [
+      {
+        "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
+        "start": 6,
+        "end": 166
+      }
+    ],
+    "checkbox": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 81,
+        "end": 132
+      }
+    ],
+    "command_hub_callback": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 6,
+        "end": 57
+      }
+    ],
+    "command_hub_registry": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 59,
+        "end": 128
+      }
+    ],
+    "conversation": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 1468,
+        "end": 2163
+      }
+    ],
+    "conversation_capability_isolation": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 616,
+        "end": 865
+      }
+    ],
+    "conversation_content_opacity": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 5,
+        "end": 242
+      }
+    ],
+    "conversation_extension_part": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 244,
+        "end": 331
+      }
+    ],
+    "conversation_layout_edit": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 333,
+        "end": 652
+      }
+    ],
+    "conversation_layout_persistence": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 654,
+        "end": 728
+      }
+    ],
+    "conversation_llm_input": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 730,
+        "end": 923
+      }
+    ],
+    "conversation_opacity": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 1062,
+        "end": 1135
+      }
+    ],
+    "conversation_opacity_control": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 925,
+        "end": 1060
+      }
+    ],
+    "conversation_portrait_edit": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 1137,
+        "end": 1384
+      }
+    ],
+    "conversation_settings_location": [
+      {
+        "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+        "start": 1386,
+        "end": 1466
+      }
+    ],
+    "convo_dsl_and_spatial": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 521,
+        "end": 781
+      }
+    ],
+    "convo_engine_action_contract": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 6,
+        "end": 269
+      }
+    ],
+    "convo_engine_affordance": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 271,
+        "end": 519
+      }
+    ],
+    "core": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 783,
+        "end": 1279
+      }
+    ],
+    "core_composition": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 709,
+        "end": 781
+      }
+    ],
+    "corpse_items": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 162,
+        "end": 292
+      }
+    ],
+    "corridor_v3_and_merging_astar": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 6,
+        "end": 173
+      }
+    ],
+    "currency": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 1548,
+        "end": 1633
+      }
+    ],
+    "currency_category": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 1281,
+        "end": 1384
+      }
+    ],
+    "currency_server": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 1386,
+        "end": 1546
+      }
+    ],
+    "custom_core_translation": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 1635,
+        "end": 1750
+      }
+    ],
+    "custom_radio": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 145,
+        "end": 303
+      }
+    ],
+    "custom_radio_client": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 6,
+        "end": 143
+      }
+    ],
+    "custom_translation_manifest": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 1752,
+        "end": 1904
+      }
+    ],
+    "debug_access": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 130,
+        "end": 277
+      }
+    ],
+    "debug_client_tools": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 279,
+        "end": 329
+      }
+    ],
+    "debug_hub_groups": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 331,
+        "end": 489
+      }
+    ],
+    "debug_hub_registry": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 491,
+        "end": 557
+      }
+    ],
+    "debug_settings": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 559,
+        "end": 642
+      }
+    ],
+    "debug_trace": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 644,
+        "end": 680
+      }
+    ],
+    "debug_window": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 134,
+        "end": 433
+      }
+    ],
+    "deterministic_content": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 1906,
+        "end": 2059
+      }
+    ],
+    "diagnostics": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 2061,
+        "end": 2117
+      }
+    ],
+    "dt_slice": [
+      {
+        "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+        "start": 325,
+        "end": 489
+      }
+    ],
+    "entity_ui_sprite_guard": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 435,
+        "end": 493
+      }
+    ],
+    "event_journal": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 175,
+        "end": 256
+      }
+    ],
+    "event_marker": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 258,
+        "end": 327
+      }
+    ],
+    "food_state": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 2119,
+        "end": 2275
+      }
+    ],
+    "form_row": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 495,
+        "end": 628
+      }
+    ],
+    "generated_semantic_assets": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 783,
+        "end": 821
+      }
+    ],
+    "grid_region": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 2277,
+        "end": 2360
+      }
+    ],
+    "group_corridor_coordinator": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 329,
+        "end": 404
+      }
+    ],
+    "helicopter_episode": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 2362,
+        "end": 2545
+      }
+    ],
+    "hotplug_save_matrix": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 243,
+        "end": 518
+      }
+    ],
+    "image_resolver": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 2547,
+        "end": 2706
+      }
+    ],
+    "inventory_defaults": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 294,
+        "end": 432
+      }
+    ],
+    "inventory_display_state": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 434,
+        "end": 520
+      }
+    ],
+    "inventory_framework": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 522,
+        "end": 941
+      }
+    ],
+    "inventory_reversible": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 943,
+        "end": 1038
+      }
+    ],
+    "inventory_tooltip_layout": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 1040,
+        "end": 1113
+      }
+    ],
+    "inventory_tooltip_model": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 1115,
+        "end": 1191
+      }
+    ],
+    "item_type_ledger": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 1193,
+        "end": 1265
+      }
+    ],
+    "json": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 2708,
+        "end": 2757
+      }
+    ],
+    "kernel": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 2759,
+        "end": 2918
+      }
+    ],
+    "keybinds": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 2920,
+        "end": 3130
+      }
+    ],
+    "label_layout": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 630,
+        "end": 685
+      }
+    ],
+    "layout_host": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 3132,
+        "end": 3178
+      }
+    ],
+    "lifecycle": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
+        "start": 3180,
+        "end": 3256
+      }
+    ],
+    "map_debug_menu": [
+      {
+        "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
+        "start": 168,
+        "end": 279
+      }
+    ],
+    "map_debug_tools": [
+      {
+        "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
+        "start": 281,
+        "end": 457
+      }
+    ],
+    "map_host": [
+      {
+        "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
+        "start": 459,
+        "end": 612
+      }
+    ],
+    "map_marker_diagnostics": [
+      {
+        "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
+        "start": 614,
+        "end": 662
+      }
+    ],
+    "map_place_debug_context": [
+      {
+        "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
+        "start": 664,
+        "end": 863
+      }
+    ],
+    "map_tools_menu": [
+      {
+        "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
+        "start": 865,
+        "end": 1004
+      }
+    ],
+    "markdown": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 6,
+        "end": 37
+      }
+    ],
+    "material_transaction": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 39,
+        "end": 117
+      }
+    ],
+    "meter": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 119,
+        "end": 199
+      }
+    ],
+    "money_bundler": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 201,
+        "end": 286
+      }
+    ],
+    "money_weight": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 341,
+        "end": 431
+      }
+    ],
+    "money_weight_roles": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 288,
+        "end": 339
+      }
+    ],
+    "npc_acceptance_matrix": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 229,
+        "end": 350
+      }
+    ],
+    "npc_actor": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 352,
+        "end": 485
+      }
+    ],
+    "npc_inventory": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 1267,
+        "end": 1398
+      }
+    ],
+    "npc_journey_task": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 487,
+        "end": 637
+      }
+    ],
+    "npc_presentation": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 639,
+        "end": 730
+      }
+    ],
+    "npc_provider_lease": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 732,
+        "end": 915
+      }
+    ],
+    "npc_social": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 867,
+        "end": 999
+      }
+    ],
+    "object_name_debug_context": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 682,
+        "end": 764
+      }
+    ],
+    "place_debug_context": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 766,
+        "end": 914
+      }
+    ],
+    "player_character_lifecycle_mp": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 433,
+        "end": 689
+      }
+    ],
+    "player_identity": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 917,
+        "end": 1253
+      }
+    ],
+    "portrait": [
+      {
+        "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
+        "start": 1006,
+        "end": 1517
+      }
+    ],
+    "profiler": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+        "start": 543,
+        "end": 671
+      }
+    ],
+    "profiler_adapter": [
+      {
+        "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+        "start": 491,
+        "end": 574
+      }
+    ],
+    "profiler_capture": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+        "start": 6,
+        "end": 89
+      }
+    ],
+    "profiler_client_composition": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+        "start": 91,
+        "end": 186
+      }
+    ],
+    "profiler_coarse_deep_safety": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+        "start": 188,
+        "end": 396
+      }
+    ],
+    "profiler_feature_registry": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+        "start": 398,
+        "end": 463
+      }
+    ],
+    "profiler_server_composition": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+        "start": 465,
+        "end": 541
+      }
+    ],
+    "radio_actions": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 305,
+        "end": 563
+      }
+    ],
+    "radio_broadcast_service": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 565,
+        "end": 623
+      }
+    ],
+    "radio_device_state": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 625,
+        "end": 692
+      }
+    ],
+    "radio_frequencies": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 694,
+        "end": 759
+      }
+    ],
+    "radio_image_animation": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 691,
+        "end": 742
+      }
+    ],
+    "radio_manifest": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 881,
+        "end": 915
+      }
+    ],
+    "radio_os_action": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 917,
+        "end": 1023
+      }
+    ],
+    "radio_os_diagnostics": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 1025,
+        "end": 1148
+      }
+    ],
+    "radio_os_lifecycle": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 1150,
+        "end": 1215
+      }
+    ],
+    "radio_os_registry": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 1217,
+        "end": 1333
+      }
+    ],
+    "radio_os_vanilla_bridge": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 1335,
+        "end": 1436
+      }
+    ],
+    "radio_os_window": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 1438,
+        "end": 2156
+      }
+    ],
+    "runtime_role": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 744,
+        "end": 780
+      }
+    ],
+    "runtime_role_split": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 782,
+        "end": 875
+      }
+    ],
+    "scoped_world_events": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 406,
+        "end": 762
+      }
+    ],
+    "semantic_autocomplete": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 823,
+        "end": 965
+      }
+    ],
+    "semantic_compositional_nlp": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 967,
+        "end": 1221
+      }
+    ],
+    "semantic_dialogue_contract": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1223,
+        "end": 1349
+      }
+    ],
+    "semantic_dialogue_flow": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1351,
+        "end": 1502
+      }
+    ],
+    "semantic_dialogue_turn": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1504,
+        "end": 1578
+      }
+    ],
+    "semantic_foundation": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
+        "start": 5,
+        "end": 57
+      }
+    ],
+    "semantic_harness_execution": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1580,
+        "end": 1644
+      }
+    ],
+    "semantic_harness_kernel": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1646,
+        "end": 1684
+      }
+    ],
+    "semantic_harness_protocol": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1686,
+        "end": 1735
+      }
+    ],
+    "semantic_harness_router": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1737,
+        "end": 1794
+      }
+    ],
+    "semantic_harness_session_envelope": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1796,
+        "end": 1844
+      }
+    ],
+    "semantic_harness_transport": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1846,
+        "end": 1880
+      }
+    ],
+    "semantic_harness_worker_loop": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1882,
+        "end": 1949
+      }
+    ],
+    "semantic_harness_working_world": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 1951,
+        "end": 2006
+      }
+    ],
+    "semantic_pack": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
+        "start": 242,
+        "end": 465
+      }
+    ],
+    "semantic_pack_lifecycle": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
+        "start": 59,
+        "end": 240
+      }
+    ],
+    "semantic_pattern_matcher": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 2008,
+        "end": 2153
+      }
+    ],
+    "semantic_surface_recovery": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 2155,
+        "end": 2287
+      }
+    ],
+    "server_composition_sp": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 877,
+        "end": 962
+      }
+    ],
+    "services": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 964,
+        "end": 1018
+      }
+    ],
+    "shocking_event_bus": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 764,
+        "end": 912
+      }
+    ],
+    "sidebar": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 1020,
+        "end": 1130
+      }
+    ],
+    "slider": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 687,
+        "end": 767
+      }
+    ],
+    "social_autonomy_seam": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 1001,
+        "end": 1282
+      }
+    ],
+    "social_extension": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 1284,
+        "end": 1419
+      }
+    ],
+    "social_flavor_lanes": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 1421,
+        "end": 1698
+      }
+    ],
+    "social_lifecycle_semantic_projection": [
+      {
+        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+        "start": 2289,
+        "end": 2656
+      }
+    ],
+    "social_memory_bank_migration": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 1700,
+        "end": 2153
+      }
+    ],
+    "social_mp_continuity_matrix": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 2155,
+        "end": 2573
+      }
+    ],
+    "social_policy_reference_strength": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 2575,
+        "end": 2730
+      }
+    ],
+    "social_retention_consolidation": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 2732,
+        "end": 2944
+      }
+    ],
+    "social_scale_stress": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 2946,
+        "end": 3281
+      }
+    ],
+    "social_single_persistence_authority": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 3283,
+        "end": 3688
+      }
+    ],
+    "social_thought_stacking": [
+      {
+        "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
+        "start": 3690,
+        "end": 3824
+      }
+    ],
+    "spatial_relation": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 1132,
+        "end": 1315
+      }
+    ],
+    "square_rules": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 1317,
+        "end": 1416
+      }
+    ],
+    "storage_authority_and_recovery": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 520,
+        "end": 983
+      }
+    ],
+    "storage_foundation": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 985,
+        "end": 1271
+      }
+    ],
+    "storage_maintenance_and_consumers": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 1273,
+        "end": 1386
+      }
+    ],
+    "storage_perf_and_framing": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 1388,
+        "end": 1811
+      }
+    ],
+    "survivor_world_3tier_and_ledger": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 5,
+        "end": 250
+      }
+    ],
+    "survivor_world_actor_map": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 1255,
+        "end": 1577
+      }
+    ],
+    "survivor_world_bootstrap": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 325,
+        "end": 465
+      }
+    ],
+    "survivor_world_bootstrap_server": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 252,
+        "end": 323
+      }
+    ],
+    "survivor_world_bounds": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 914,
+        "end": 1017
+      }
+    ],
+    "survivor_world_client_knowledge": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 1019,
+        "end": 1120
+      }
+    ],
+    "survivor_world_corridor_route": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 467,
+        "end": 576
+      }
+    ],
+    "survivor_world_discovery": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 1122,
+        "end": 1337
+      }
+    ],
+    "survivor_world_dynamic_group": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 1339,
+        "end": 1431
+      }
+    ],
+    "survivor_world_emergent_materializer": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 578,
+        "end": 769
+      }
+    ],
+    "survivor_world_events_hazards": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 771,
+        "end": 873
+      }
+    ],
+    "survivor_world_faction_profiles": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 875,
+        "end": 964
+      }
+    ],
+    "survivor_world_faction_service": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 966,
+        "end": 1058
+      }
+    ],
+    "survivor_world_generation": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 1433,
+        "end": 1640
+      }
+    ],
+    "survivor_world_generation_sources": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 1642,
+        "end": 1835
+      }
+    ],
+    "survivor_world_group_journey": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 1060,
+        "end": 1337
+      }
+    ],
+    "survivor_world_map_distribution": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 1837,
+        "end": 2115
+      }
+    ],
+    "survivor_world_map_hover_card": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 6,
+        "end": 94
+      }
+    ],
+    "survivor_world_map_hover_knowledge": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 96,
+        "end": 243
+      }
+    ],
+    "survivor_world_materializer_conditions": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 1339,
+        "end": 1416
+      }
+    ],
+    "survivor_world_presence": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 245,
+        "end": 358
+      }
+    ],
+    "survivor_world_presentation": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 360,
+        "end": 539
+      }
+    ],
+    "survivor_world_registry": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 541,
+        "end": 772
+      }
+    ],
+    "survivor_world_runtime_store": [
+      {
+        "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
+        "start": 1418,
+        "end": 1602
+      }
+    ],
+    "survivor_world_schema": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 774,
+        "end": 1024
+      }
+    ],
+    "survivor_world_transport": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 1026,
+        "end": 1235
+      }
+    ],
+    "toggle_button": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 1418,
+        "end": 1476
+      }
+    ],
+    "trait_recovery": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 1813,
+        "end": 2023
+      }
+    ],
+    "traits": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 1478,
+        "end": 1563
+      }
+    ],
+    "translation_coverage_model": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 1565,
+        "end": 1603
+      }
+    ],
+    "translation_coverage_window_load": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 769,
+        "end": 814
+      }
+    ],
+    "travel_contract": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 1237,
+        "end": 1385
+      }
+    ],
+    "ui_components": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 816,
+        "end": 884
+      }
+    ],
+    "ui_factory": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 1579,
+        "end": 1763
+      }
+    ],
+    "ui_theme": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 886,
+        "end": 936
+      }
+    ],
+    "unified_runtime_readiness": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 1605,
+        "end": 1985
+      }
+    ],
+    "unified_transport": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 1987,
+        "end": 2227
+      }
+    ],
+    "vanilla_discovery": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 2229,
+        "end": 2412
+      }
+    ],
+    "vanilla_event_observer": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 1387,
+        "end": 1629
+      }
+    ],
+    "vanilla_live_meta_events": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 1631,
+        "end": 1812
+      }
+    ],
+    "vanilla_utilities": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 2414,
+        "end": 2562
+      }
+    ],
+    "walkie_hotbar_guard": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 761,
+        "end": 879
+      }
+    ],
+    "widget_window": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 938,
+        "end": 1086
+      }
+    ],
+    "world_event_scale_soak": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 1814,
+        "end": 1999
+      }
+    ],
+    "world_events_persistence": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 2025,
+        "end": 2277
+      }
+    ],
+    "world_inventory": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 1400,
+        "end": 1701
+      }
+    ],
+    "world_knowledge": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 2001,
+        "end": 2132
+      }
+    ],
+    "world_knowledge_topics": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 2134,
+        "end": 2226
+      }
+    ],
+    "world_loot": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
+        "start": 2228,
+        "end": 2549
+      }
+    ],
+    "world_metadata_extractor": [
+      {
+        "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
+        "start": 1765,
+        "end": 1984
+      }
+    ],
+    "zombie_kill_detector_client": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 2564,
+        "end": 2667
+      }
+    ],
+    "zombie_kill_detector_server": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 2669,
+        "end": 2827
+      }
+    ],
+    "zombie_population_debug_context": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 916,
+        "end": 1043
+      }
+    ]
   }
 }

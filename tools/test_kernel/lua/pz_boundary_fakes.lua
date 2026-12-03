@@ -4,6 +4,20 @@
 
 local Fakes = {}
 
+-- Opt-in strict boundary trap: errors if mod code accesses an unmocked/non-B42 field or method.
+function Fakes.Strict(obj, className)
+    if type(obj) ~= "table" then return obj end
+    local label = tostring(className or obj._class or "JavaObject")
+    return setmetatable(obj, {
+        __index = function(_, key)
+            if type(key) == "string" and key:sub(1, 1) == "_" then
+                return nil
+            end
+            error("B42 strict fake: unknown method or field '" .. tostring(key) .. "' on " .. label, 2)
+        end,
+    })
+end
+
 -- Java ArrayList adapter (0-indexed get/size/add/contains/isEmpty)
 function Fakes.ArrayList(initial)
     local data = {}
@@ -157,7 +171,7 @@ function Fakes.NewInventoryItem(opts)
     local condition = opts.condition or 10
     local conditionMax = opts.conditionMax or 10
     local favorite = opts.favorite == true
-    return {
+    local obj = {
         _class = "InventoryItem", -- @lua-helper
         getFullType = function() return fullType end,
         getType = function() return shortType end,
@@ -171,6 +185,8 @@ function Fakes.NewInventoryItem(opts)
         isFavorite = function() return favorite end,
         setFavorite = function(_, v) favorite = v == true end,
     }
+    if opts.strict then return Fakes.Strict(obj, "InventoryItem") end
+    return obj
 end
 
 -- @b42-class inventory/ItemContainer.java
@@ -178,12 +194,12 @@ function Fakes.NewItemContainer(opts)
     opts = opts or {}
     local items = Fakes.ArrayList(opts.items or {})
     local capacity = opts.capacity or 50
-    return {
+    local obj = {
         _class = "ItemContainer", -- @lua-helper
         getItems = function() return items end,
         AddItem = function(_, itemOrType)
             local item = type(itemOrType) == "string"
-                and Fakes.NewInventoryItem({ fullType = itemOrType })
+                and Fakes.NewInventoryItem({ fullType = itemOrType, strict = opts.strict })
                 or itemOrType
             items:add(item)
             return item
@@ -209,6 +225,8 @@ function Fakes.NewItemContainer(opts)
         end,
         isEmpty = function() return items:isEmpty() end,
     }
+    if opts.strict then return Fakes.Strict(obj, "ItemContainer") end
+    return obj
 end
 
 -- @b42-class iso/IsoGridSquare.java
@@ -220,7 +238,7 @@ function Fakes.NewGridSquare(x, y, z, opts)
     local outside = opts.outside ~= false
     local solidFloor = opts.solidFloor ~= false
     local room = opts.room
-    return {
+    local obj = {
         _class = "IsoGridSquare", -- @lua-helper
         getX = function() return x end,
         getY = function() return y end,
@@ -233,12 +251,14 @@ function Fakes.NewGridSquare(x, y, z, opts)
         getRoom = function() return room end,
         AddWorldInventoryItem = function(_, itemOrType)
             local item = type(itemOrType) == "string"
-                and Fakes.NewInventoryItem({ fullType = itemOrType })
+                and Fakes.NewInventoryItem({ fullType = itemOrType, strict = opts.strict })
                 or itemOrType
             objects:add(item)
             return item
         end,
     }
+    if opts.strict then return Fakes.Strict(obj, "IsoGridSquare") end
+    return obj
 end
 
 -- @b42-class characters/IsoPlayer.java, characters/IsoGameCharacter.java, iso/IsoMovingObject.java, iso/IsoObject.java
@@ -248,13 +268,13 @@ function Fakes.NewPlayer(opts)
     local displayName = opts.displayName or username
     local onlineID = opts.onlineID or 0
     local x, y, z = opts.x or 10000, opts.y or 10000, opts.z or 0
-    local square = opts.square or Fakes.NewGridSquare(x, y, z)
-    local inventory = opts.inventory or Fakes.NewItemContainer()
+    local square = opts.square or Fakes.NewGridSquare(x, y, z, { strict = opts.strict })
+    local inventory = opts.inventory or Fakes.NewItemContainer({ strict = opts.strict })
     local modData = opts.modData or {}
     local dead = opts.dead == true
     local accessLevel = opts.accessLevel or "None"
     local said = {}
-    return {
+    local obj = {
         _class = "IsoPlayer", -- @lua-helper
         _said = said, -- @lua-helper
         getUsername = function() return username end,
@@ -275,13 +295,15 @@ function Fakes.NewPlayer(opts)
         getAccessLevel = function() return accessLevel end,
         Say = function(_, text) said[#said + 1] = tostring(text) end,
     }
+    if opts.strict then return Fakes.Strict(obj, "IsoPlayer") end
+    return obj
 end
 
 -- @b42-class characters/IsoZombie.java, characters/IsoGameCharacter.java, iso/IsoMovingObject.java, iso/IsoObject.java, core/skinnedmodel/advancedanimation/IAnimationVariableSource.java
 function Fakes.NewZombie(opts)
     opts = opts or {}
     local x, y, z = opts.x or 10005, opts.y or 10005, opts.z or 0
-    local square = opts.square or Fakes.NewGridSquare(x, y, z)
+    local square = opts.square or Fakes.NewGridSquare(x, y, z, { strict = opts.strict })
     local modData = opts.modData or {}
     local dead = opts.dead == true
     local health = opts.health or 1.0
@@ -291,7 +313,7 @@ function Fakes.NewZombie(opts)
     local vars = {}
     local actionState = opts.actionState or "idle"
     local hitCount = 0
-    return {
+    local obj = {
         _class = "IsoZombie", -- @lua-helper
         _hitCount = function() return hitCount end, -- @lua-helper
         _setActionStateName = function(name) actionState = name end, -- @lua-helper
@@ -321,6 +343,8 @@ function Fakes.NewZombie(opts)
             return damageSplit or 0
         end,
     }
+    if opts.strict then return Fakes.Strict(obj, "IsoZombie") end
+    return obj
 end
 
 -- @b42-class iso/objects/IsoDeadBody.java, iso/IsoMovingObject.java, iso/IsoObject.java
@@ -376,6 +400,18 @@ function Fakes.NewWorld(opts)
     }
 end
 
+-- Unexposed B42 Java Alarm sound source (instanceof(alarm, "Alarm") == false in B42).
+function Fakes.NewAlarm(opts)
+    opts = opts or {}
+    return {
+        _class = "Alarm",
+        _exposedToInstanceof = false,
+        x = opts.x or 0,
+        y = opts.y or 0,
+        z = opts.z or 0,
+    }
+end
+
 -- Install full PZ engine global boundary into _G.
 function Fakes.Install(opts)
     opts = opts or {}
@@ -419,7 +455,10 @@ function Fakes.Install(opts)
         return type(obj) == "table" and obj._class or type(obj)
     end
     _G.instanceof = function(obj, cls)
-        return type(obj) == "table" and obj._class == cls
+        if type(obj) ~= "table" or obj._exposedToInstanceof == false then
+            return false
+        end
+        return obj._class == cls
     end
     _G.triggerEvent = function(eventName, ...)
         events[eventName].Fire(...)

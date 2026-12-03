@@ -450,6 +450,7 @@ local state = {
     currentSuite = nil,
     passed = 0,
     failed = 0,
+    skipped = 0,
     failures = {},
 }
 
@@ -467,13 +468,58 @@ function Kernel.suite(name, fn)
     end
 end
 
+local function formatCapturedLogs(logBuf)
+    if not logBuf or #logBuf == 0 then return nil end
+    local maxLines = 30
+    local startIdx = 1
+    local out = {}
+    if #logBuf > maxLines then
+        out[#out + 1] = "... (" .. tostring(#logBuf - maxLines) .. " earlier log lines suppressed)"
+        startIdx = #logBuf - maxLines + 1
+    end
+    for i = startIdx, #logBuf do
+        out[#out + 1] = logBuf[i]
+    end
+    return table.concat(out, "\n")
+end
+
 function Kernel.test(name, fn, opts)
     opts = opts or {}
     local fullName = state.currentSuite and (state.currentSuite .. " :: " .. tostring(name)) or tostring(name)
+    local caseFilter = os.getenv("PZ_TEST_CASE")
+    if caseFilter and caseFilter ~= "" then
+        local needle = string.lower(caseFilter)
+        local hay = string.lower(fullName)
+        if not string.find(hay, needle, 1, true) then
+            state.skipped = state.skipped + 1
+            return
+        end
+    end
+
     if opts.isolate ~= false then
         Kernel.Reset(opts)
     end
+
+    local capturePrint = os.getenv("PZ_TEST_VERBOSE") ~= "1" and opts.capturePrint ~= false
+    local prevPrint = rawget(_G, "print")
+    local logBuf
+    if capturePrint then
+        logBuf = {}
+        rawset(_G, "print", function(...)
+            local n = select("#", ...)
+            local parts = {}
+            for i = 1, n do
+                parts[i] = tostring(select(i, ...))
+            end
+            logBuf[#logBuf + 1] = table.concat(parts, "\t")
+        end)
+    end
+
     local ok, err = xpcall(fn, debug.traceback)
+    if capturePrint then
+        rawset(_G, "print", prevPrint)
+    end
+
     if ok then
         state.passed = state.passed + 1
     else
@@ -481,7 +527,23 @@ function Kernel.test(name, fn, opts)
         state.failures[#state.failures + 1] = {
             name = fullName,
             err = tostring(err),
+            logs = formatCapturedLogs(logBuf),
         }
+    end
+end
+
+function Kernel.forTopologies(profiles, fn, opts)
+    local Topology = require("tools.test_kernel.lua.topology_driver")
+    for i = 1, #profiles do
+        local profile = profiles[i]
+        local world = Topology.Boot(profile, opts)
+        local ok, err = xpcall(function()
+            return fn(world, profile)
+        end, debug.traceback)
+        world.teardown()
+        if not ok then
+            error("[topology=" .. tostring(profile) .. "] " .. tostring(err), 2)
+        end
     end
 end
 
@@ -490,7 +552,11 @@ function Kernel.finish(suiteName)
     if state.failed > 0 then
         for i = 1, #state.failures do
             local f = state.failures[i]
-            io.stderr:write("FAIL [" .. f.name .. "]\n" .. f.err .. "\n")
+            io.stderr:write("FAIL [" .. f.name .. "]\n")
+            if f.logs and f.logs ~= "" then
+                io.stderr:write("--- captured logs (" .. f.name .. ") ---\n" .. f.logs .. "\n")
+            end
+            io.stderr:write(f.err .. "\n")
         end
         error(
             string.format(
@@ -503,7 +569,7 @@ function Kernel.finish(suiteName)
         )
     end
     if verbose then
-        print(string.format("PASS %s (%d cases)", tostring(suiteName or "suite"), state.passed))
+        print(string.format("PASS %s (%d cases, %d skipped)", tostring(suiteName or "suite"), state.passed, state.skipped))
     end
     return true
 end
@@ -942,6 +1008,7 @@ function Kernel.ForMod(defaultModName)
 
     proxy.stubClientUI = Kernel.StubClientUI
     proxy.javaObject = Kernel.JavaObject
+    proxy.forTopologies = Kernel.forTopologies
     return proxy
 end
 

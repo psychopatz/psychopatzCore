@@ -23,6 +23,11 @@ T.suite("test_kernel_lua", function()
         T.equal(arr[1], 1)
         T.equal(arr[2], 2)
         T.equal(arr[3], 3)
+
+        -- Non-strict <= comparator MUST throw
+        T.throws(function()
+            table.sort({ 3, 1, 2 }, function(a, b) return a <= b end)
+        end, "strict weak ordering", "non-strict <= comparator must be blocked")
     end)
 
     T.test("dynamic_runtime_resolution_and_deduplicated_package_path", function()
@@ -99,6 +104,80 @@ T.suite("test_kernel_lua", function()
                 load = false,
             })
         end, "missing require")
+    end)
+
+    T.test("topology_wire_serialization_strict_fakes_and_b42_alarms", function()
+        -- Wire serializer isolates tables and rejects functions, cycles, and metatables
+        local payload = { nested = { count = 1 } }
+        local world = Topology.Boot("MP_DEDICATED")
+        local received
+        Events.OnServerCommand.Add(function(mod, cmd, args)
+            received = args
+        end)
+        sendServerCommand("PNC", "Sync", payload)
+        payload.nested.count = 999
+        T.equal(world.deliverServerCommands(), 1)
+        T.equal(received.nested.count, 1, "wire copy must be isolated from sender mutation")
+
+        T.throws(function()
+            Topology.SerializePacket({ fn = function() end })
+        end, "rejected function", "wire serializer must reject functions")
+
+        local cyc = {}
+        cyc.selfRef = cyc
+        T.throws(function()
+            Topology.SerializePacket(cyc)
+        end, "circular reference", "wire serializer must reject cycles")
+
+        T.throws(function()
+            Topology.SerializePacket(setmetatable({}, {}))
+        end, "metatable", "wire serializer must reject metatables")
+
+        -- B42 dedicated server boot + delayed connect + ambient alarm
+        local started = 0
+        local alarms = {}
+        Events.OnServerStarted.Add(function() started = started + 1 end)
+        Events.OnAmbientSound.Add(function(sound, x, y)
+            alarms[#alarms + 1] = { sound = sound, x = x, y = y }
+        end)
+        world.simulateBoot({ idleTicks = 3 })
+        T.equal(started, 1)
+        local remote = world.connectRemotePlayer({ username = "Remote1", onlineID = 42 })
+        T.equal(getOnlinePlayers():size(), 1)
+        T.equal(remote:getUsername(), "Remote1")
+        world.emitWorldAlarm(100, 200, 0)
+        T.equal(#alarms, 1)
+        T.equal(alarms[1].sound, "burglar2")
+        world.teardown()
+
+        -- B42 SP alarm exposes getClassSimpleName == "Alarm" but instanceof == false
+        local spWorld = Topology.Boot("SP")
+        local spAlarmObj
+        Events.OnWorldSound.Add(function(_, _, _, _, _, src)
+            spAlarmObj = src
+        end)
+        spWorld.emitWorldAlarm(50, 60, 0)
+        T.truthy(spAlarmObj ~= nil)
+        T.equal(getClassSimpleName(spAlarmObj), "Alarm")
+        T.equal(instanceof(spAlarmObj, "Alarm"), false, "B42 Alarm is not exposed to instanceof")
+        spWorld.teardown()
+
+        -- Strict boundary fake rejects unknown B42 methods while allowing real & _-prefixed helpers
+        local strictPlayer = Fakes.NewPlayer({ username = "Strict1", strict = true })
+        T.equal(strictPlayer:getUsername(), "Strict1")
+        T.equal(strictPlayer._class, "IsoPlayer")
+        T.throws(function()
+            return strictPlayer:nonExistentB42Method()
+        end, "unknown method or field", "strict fake must reject unknown method")
+
+        -- Multi-topology runner iterates all requested profiles cleanly
+        local seenProfiles = {}
+        T.forTopologies({ "SP", "MP_DEDICATED" }, function(_, profile)
+            seenProfiles[#seenProfiles + 1] = profile
+        end)
+        T.equal(#seenProfiles, 2)
+        T.equal(seenProfiles[1], "SP")
+        T.equal(seenProfiles[2], "MP_DEDICATED")
     end)
 end)
 
