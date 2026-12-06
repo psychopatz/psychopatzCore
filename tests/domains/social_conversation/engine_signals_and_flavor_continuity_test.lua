@@ -280,3 +280,5 @@ T.suite("social_conversation.engine_signals_and_flavor_continuity", function()
         Client.Reset()
     end)
 end)
+
+return T.finish("social_conversation.engine_signals_and_flavor_continuity")

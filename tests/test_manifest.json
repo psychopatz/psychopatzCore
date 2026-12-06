@@ -1702,7 +1702,7 @@
       {
         "file": "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
         "start": 5,
-        "end": 108
+        "end": 143
       }
     ],
     "entity_ui_sprite_guard": [
@@ -2380,8 +2380,8 @@
     "social_flavor_client_preserves_active_thread_and_scene_continuations": [
       {
         "file": "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
-        "start": 110,
-        "end": 246
+        "start": 145,
+        "end": 281
       }
     ],
     "social_flavor_lanes": [

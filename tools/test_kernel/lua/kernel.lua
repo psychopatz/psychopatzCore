@@ -568,6 +568,15 @@ function Kernel.finish(suiteName)
             0
         )
     end
+    if state.passed == 0 and state.skipped == 0 then
+        error(
+            string.format(
+                "%s: 0 test cases executed (check T.suite/T.test registration)",
+                tostring(suiteName or "suite")
+            ),
+            0
+        )
+    end
     if verbose then
         print(string.format("PASS %s (%d cases, %d skipped)", tostring(suiteName or "suite"), state.passed, state.skipped))
     end

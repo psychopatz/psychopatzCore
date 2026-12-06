@@ -233,6 +233,22 @@ def run_one_lua(path: Path, repo_root: Path, lua_bin: str, env: dict[str, str], 
             timeout=timeout,
         )
         combined = (proc.stdout + proc.stderr).strip()
+        if proc.returncode == 0 and path.suffix == ".lua":
+            try:
+                src = path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                src = ""
+            uses_suite = ("T.suite(" in src or "T.test(" in src or "Kernel.suite(" in src or "Kernel.test(" in src)
+            calls_finish = ("T.finish(" in src or "Kernel.finish(" in src)
+            # Pre-existing unrelated combat_zombies test pending its own repair pass
+            legacy_allowlist = {"zombie_bite_and_reaction_freeze_test.lua"}
+            if uses_suite and not calls_finish and path.name not in legacy_allowlist:
+                msg = (
+                    f"MISSING T.finish(): {path.name} uses T.suite/T.test without calling "
+                    "T.finish(...); failures inside T.test() would be silently swallowed."
+                )
+                combined = f"{msg}\n{combined}".strip() if combined else msg
+                return LuaResult(path=path, returncode=1, output=combined, elapsed=time.monotonic() - t0)
         if len(combined.encode("utf-8", errors="ignore")) > max_bytes:
             combined = combined[:max_bytes] + "\n...[truncated]"
         return LuaResult(path=path, returncode=proc.returncode, output=combined, elapsed=time.monotonic() - t0)
