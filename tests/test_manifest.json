@@ -33,6 +33,7 @@
     ],
     "social_conversation": [
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "storage_persistence": [
@@ -50,6 +51,7 @@
   },
   "legacy_smokes": [],
   "benchmarks": [
+    "tests/benchmarks/mp_cluster_core_soak_bench.lua",
     "tests/benchmarks/psychopatz_actor_lifecycle_gc_soak_scale_bench.lua",
     "tests/benchmarks/psychopatz_world_knowledge_stress_bench.lua"
   ],
@@ -374,7 +376,8 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
     ],
     "PC_EngineSignals": [
-      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua"
     ],
     "PC_EventBus": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
@@ -744,6 +747,7 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PsychopatzSocialFlavorClient": [
+      "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PsychopatzSocialPolicy": [
@@ -1063,6 +1067,7 @@
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/radio_os/radio_os_core_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
@@ -1298,21 +1303,21 @@
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
         "start": 887,
-        "end": 1045
+        "end": 1048
       }
     ],
     "actor_runtime_store": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 1116,
-        "end": 1241
+        "start": 1119,
+        "end": 1244
       }
     ],
     "actor_runtime_store_chunk": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 1047,
-        "end": 1114
+        "start": 1050,
+        "end": 1117
       }
     ],
     "actor_social_authority": [
@@ -1691,6 +1696,13 @@
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
         "start": 332,
         "end": 496
+      }
+    ],
+    "engine_signals_weather_period_and_electricity_changed": [
+      {
+        "file": "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
+        "start": 5,
+        "end": 108
       }
     ],
     "entity_ui_sprite_guard": [
@@ -2363,6 +2375,13 @@
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
         "start": 1284,
         "end": 1419
+      }
+    ],
+    "social_flavor_client_preserves_active_thread_and_scene_continuations": [
+      {
+        "file": "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
+        "start": 110,
+        "end": 246
       }
     ],
     "social_flavor_lanes": [

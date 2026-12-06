@@ -413,10 +413,12 @@ local function suppressionReason(item, current)
         return nil
     end
     if item.lane == Client.LANE_SCENE then
-        local inScene = sameActiveScene(item, current)
-        if not inScene
-            and cooldownActive(recentSceneFamily, item.family, current)
-        then
+        -- Active server-admitted scene continuations bypass client family/speaker
+        -- cooldown drops so multi-turn scenes never silently lose follow-up turns.
+        if sameActiveScene(item, current) then
+            return nil
+        end
+        if cooldownActive(recentSceneFamily, item.family, current) then
             return "family_cooldown"
         end
         if cooldownActive(recentSceneSpeaker, item.speakerID, current) then
@@ -424,16 +426,19 @@ local function suppressionReason(item, current)
         end
         return nil
     end
-    local inThread = sameActiveThread(item, current)
-    if not inThread
-        and cooldownActive(recentFamily, item.family, current)
-    then
+    -- Active server-admitted beat thread continuations bypass ambient cadence,
+    -- family cooldown, and speaker cooldown (e.g. Speaker A wrapping Turn 3
+    -- after Speaker B replied on Turn 2).
+    if sameActiveThread(item, current) then
+        return nil
+    end
+    if cooldownActive(recentFamily, item.family, current) then
         return "family_cooldown"
     end
     if cooldownActive(recentSpeaker, item.speakerID, current) then
         return "speaker_cooldown"
     end
-    if not inThread and ambientCadenceBlocks(item, current) then
+    if ambientCadenceBlocks(item, current) then
         return "ambient_cadence"
     end
     return nil

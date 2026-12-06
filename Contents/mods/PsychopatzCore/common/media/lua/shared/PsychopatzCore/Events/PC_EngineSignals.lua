@@ -17,6 +17,8 @@ EngineSignals.TYPES = {
     AMBIENT_META = "AMBIENT_META",
     DEVICE_TEXT = "DEVICE_TEXT",
     WEATHER_THUNDER = "WEATHER_THUNDER",
+    WEATHER_PERIOD = "WEATHER_PERIOD",
+    ELECTRICITY_CHANGED = "ELECTRICITY_CHANGED",
 }
 
 EngineSignals._subscribers = EngineSignals._subscribers or {}
@@ -282,6 +284,140 @@ function EngineSignals.HandleThunderEvent(x, y, doStrike, doLightning, doRumble)
     })
 end
 
+local function readFlag(obj, methodName, fieldName)
+    if obj == nil then return false end
+    if Util.hasMethod(obj, methodName) then
+        return obj[methodName](obj) == true
+    end
+    if type(obj) == "table" and fieldName ~= nil then
+        return obj[fieldName] == true
+    end
+    return false
+end
+
+local function readNum(obj, methodName, fieldName)
+    if obj == nil then return nil end
+    if Util.hasMethod(obj, methodName) then
+        local v = tonumber(obj[methodName](obj))
+        if isFinite(v) then return v end
+    end
+    if type(obj) == "table" and fieldName ~= nil then
+        local v = tonumber(obj[fieldName])
+        if isFinite(v) then return v end
+    end
+    return nil
+end
+
+local WEATHER_PHASE_ORIGINS = {
+    start = "OnWeatherPeriodStart",
+    stage = "OnWeatherPeriodStage",
+    complete = "OnWeatherPeriodComplete",
+    stop = "OnWeatherPeriodStop",
+}
+
+function EngineSignals.HandleWeatherPeriod(phase, weatherPeriod, stage)
+    phase = tostring(phase or "stage")
+    local cm = type(getClimateManager) == "function" and getClimateManager() or nil
+    local stageID = readNum(stage, "getStageID", "stageID")
+        or readNum(weatherPeriod, "getCurrentStageID", "stageID")
+    local intensity = readNum(weatherPeriod, "getCurrentStrength", "intensity")
+        or readNum(weatherPeriod, "getPrecipitationStrength", "strength")
+    local rainIntensity = readNum(cm, "getRainIntensity", "rainIntensity") or 0
+    local snowIntensity = readNum(cm, "getSnowIntensity", "snowIntensity") or 0
+    local fogIntensity = readNum(cm, "getFogIntensity", "fogIntensity") or 0
+    local isBlizzard = readFlag(weatherPeriod, "isBlizzard", "isBlizzard")
+    local isTropical = readFlag(weatherPeriod, "isTropicalStorm", "isTropicalStorm")
+    local isThunder = readFlag(weatherPeriod, "isThunderStorm", "isThunderStorm")
+    local isStorm = isBlizzard or isTropical or isThunder
+        or (type(weatherPeriod) == "table" and weatherPeriod.isStorm == true)
+    local isSnowing = readFlag(weatherPeriod, "isSnowing", "isSnowing")
+        or (snowIntensity > 0.05)
+    local isRaining = readFlag(weatherPeriod, "isRaining", "isRaining")
+        or (rainIntensity > 0.05)
+    local isFog = (type(weatherPeriod) == "table" and weatherPeriod.isFog == true)
+        or (fogIntensity > 0.25)
+
+    if intensity == nil then
+        intensity = math.max(rainIntensity, snowIntensity, fogIntensity)
+    end
+    local ending = (phase == "complete" or phase == "stop")
+    local weather = "clear"
+    if not ending then
+        if isBlizzard then
+            weather = "blizzard"
+        elseif isTropical or isStorm then
+            weather = "storm"
+        elseif isSnowing then
+            weather = "snow"
+        elseif isRaining then
+            weather = "rain"
+        elseif isFog then
+            weather = "fog"
+        end
+    else
+        isBlizzard = false
+        isStorm = false
+        isRaining = false
+        isSnowing = false
+        isFog = false
+        intensity = 0
+    end
+
+    return EngineSignals.Emit("WEATHER_PERIOD", {
+        phase = phase,
+        stageID = stageID,
+        weather = weather,
+        intensity = intensity or 0,
+        isRaining = isRaining,
+        isSnowing = isSnowing,
+        isStorm = isStorm,
+        isBlizzard = isBlizzard,
+        isFog = isFog,
+        origin = WEATHER_PHASE_ORIGINS[phase] or "OnWeatherPeriodStage",
+        worldAgeHours = EngineSignals.GetWorldAgeHours(),
+    })
+end
+
+function EngineSignals.HandleWeatherPeriodStart(weatherPeriod)
+    return EngineSignals.HandleWeatherPeriod("start", weatherPeriod, nil)
+end
+
+function EngineSignals.HandleWeatherPeriodStage(weatherPeriod, stage)
+    return EngineSignals.HandleWeatherPeriod("stage", weatherPeriod, stage)
+end
+
+function EngineSignals.HandleWeatherPeriodComplete(weatherPeriod)
+    return EngineSignals.HandleWeatherPeriod("complete", weatherPeriod, nil)
+end
+
+function EngineSignals.HandleWeatherPeriodStop(weatherPeriod)
+    return EngineSignals.HandleWeatherPeriod("stop", weatherPeriod, nil)
+end
+
+function EngineSignals.HandleElectricityChanged(square)
+    local hydroPowerOn = nil
+    if type(getWorld) == "function" then
+        local world = getWorld()
+        if world ~= nil and Util.hasMethod(world, "isHydroPowerOn") then
+            hydroPowerOn = world:isHydroPowerOn() == true
+        end
+    end
+    if hydroPowerOn == nil and type(square) == "table" and square.hydroPowerOn ~= nil then
+        hydroPowerOn = square.hydroPowerOn == true
+    end
+    local sx = readNum(square, "getX", "x")
+    local sy = readNum(square, "getY", "y")
+    local sz = readNum(square, "getZ", "z")
+    return EngineSignals.Emit("ELECTRICITY_CHANGED", {
+        hydroPowerOn = hydroPowerOn,
+        squareX = sx,
+        squareY = sy,
+        squareZ = sz,
+        origin = "OnElectricityChanged",
+        worldAgeHours = EngineSignals.GetWorldAgeHours(),
+    })
+end
+
 function EngineSignals.Subscribe(signalType, id, fn, priority)
     signalType = tostring(signalType or "")
     id = tostring(id or "")
@@ -356,11 +492,23 @@ ensureEventHooksForSignal = function(signalType)
         addEventHook("OnDeviceText", EngineSignals.HandleDeviceText)
     elseif signalType == "WEATHER_THUNDER" then
         addEventHook("OnThunderEvent", EngineSignals.HandleThunderEvent)
+    elseif signalType == "WEATHER_PERIOD" then
+        addEventHook("OnWeatherPeriodStart", EngineSignals.HandleWeatherPeriodStart)
+        addEventHook("OnWeatherPeriodStage", EngineSignals.HandleWeatherPeriodStage)
+        addEventHook("OnWeatherPeriodComplete", EngineSignals.HandleWeatherPeriodComplete)
+        addEventHook("OnWeatherPeriodStop", EngineSignals.HandleWeatherPeriodStop)
+    elseif signalType == "ELECTRICITY_CHANGED" then
+        addEventHook("OnElectricityChanged", EngineSignals.HandleElectricityChanged)
     elseif signalType == "*" then
         addEventHook("OnWorldSound", EngineSignals.HandleWorldSound)
         addEventHook("OnAmbientSound", EngineSignals.HandleAmbientSound)
         addEventHook("OnDeviceText", EngineSignals.HandleDeviceText)
         addEventHook("OnThunderEvent", EngineSignals.HandleThunderEvent)
+        addEventHook("OnWeatherPeriodStart", EngineSignals.HandleWeatherPeriodStart)
+        addEventHook("OnWeatherPeriodStage", EngineSignals.HandleWeatherPeriodStage)
+        addEventHook("OnWeatherPeriodComplete", EngineSignals.HandleWeatherPeriodComplete)
+        addEventHook("OnWeatherPeriodStop", EngineSignals.HandleWeatherPeriodStop)
+        addEventHook("OnElectricityChanged", EngineSignals.HandleElectricityChanged)
     end
     EngineSignals._hooksInstalled = true
     return true
