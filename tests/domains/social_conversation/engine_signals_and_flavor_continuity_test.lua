@@ -38,11 +38,13 @@ T.suite("social_conversation.engine_signals_and_flavor_continuity", function()
                 getWorldAgeHours = function() return 48.5 end,
             }
         end
+        local cmRain, cmSnow, cmFog, cmTemp = 0, 0, 0, 12
         getClimateManager = function()
             return {
-                getRainIntensity = function() return 0 end,
-                getSnowIntensity = function() return 0 end,
-                getFogIntensity = function() return 0 end,
+                getRainIntensity = function() return cmRain end,
+                getSnowIntensity = function() return cmSnow end,
+                getFogIntensity = function() return cmFog end,
+                getTemperature = function() return cmTemp end,
             }
         end
 
@@ -65,25 +67,58 @@ T.suite("social_conversation.engine_signals_and_flavor_continuity", function()
         assert(#(registered.OnWeatherPeriodComplete or {}) == 1, "OnWeatherPeriodComplete hooked on subscribe")
         assert(#(registered.OnWeatherPeriodStop or {}) == 1, "OnWeatherPeriodStop hooked on subscribe")
 
-        local stormPeriod = {
-            isThunderStorm = function() return true end,
-            isRaining = function() return true end,
-            getCurrentStrength = function() return 0.85 end,
-            getCurrentStageID = function() return 3 end,
-        }
-        registered.OnWeatherPeriodStart[1](stormPeriod)
-        assert(#weatherEvents == 1, "expected 1 weather start event")
-        assert(weatherEvents[1].phase == "start", "phase should be start")
-        assert(weatherEvents[1].weather == "storm", "weather should be storm")
-        assert(weatherEvents[1].isStorm == true, "isStorm should be true")
-        assert(weatherEvents[1].isRaining == true, "isRaining should be true")
-        assert(weatherEvents[1].stageID == 3, "stageID should be 3")
+        -- Strict Build 42 WeatherPeriod fake: ONLY real Java methods (no fake isRaining/isSnowing!)
+        local function makeB42WeatherPeriod(opts)
+            return {
+                getCurrentStageID = function() return opts.stageID end,
+                getCurrentStrength = function() return opts.strength or 0.5 end,
+                getPrecipitationFinal = function() return opts.precip or 0 end,
+                isBlizzard = function() return opts.blizzard == true end,
+                isThunderStorm = function() return opts.thunder == true end,
+                isTropicalStorm = function() return opts.tropical == true end,
+                hasHeavyRain = function() return opts.heavyRain == true end,
+                hasStorm = function() return opts.hasStorm == true end,
+                hasBlizzard = function() return opts.hasBlizzard == true end,
+                hasTropical = function() return opts.hasTropical == true end,
+            }
+        end
 
+        -- 1. Rain at OnWeatherPeriodStart while ClimateManager rainIntensity is still 0 (stageID=1 SHOWERS)
+        cmTemp, cmRain, cmSnow, cmFog = 14, 0, 0, 0
+        registered.OnWeatherPeriodStart[1](makeB42WeatherPeriod({ stageID = 1, strength = 0.55 }))
+        assert(weatherEvents[1].weather == "rain" and weatherEvents[1].isRaining == true,
+            "Build 42 stageID=1 (SHOWERS) at temp=14 must normalize to rain even when cmRain=0")
+
+        -- 2. Snow at OnWeatherPeriodStart when freezing (stageID=2 HEAVY_PRECIP, temp=-4)
+        cmTemp, cmRain, cmSnow, cmFog = -4, 0, 0, 0
+        registered.OnWeatherPeriodStart[1](makeB42WeatherPeriod({ stageID = 2, strength = 0.65 }))
+        assert(weatherEvents[2].weather == "snow" and weatherEvents[2].isSnowing == true,
+            "Build 42 stageID=2 at freezing temp must normalize to snow")
+
+        -- 3. Storm via stageID=3 / isThunderStorm
+        cmTemp, cmRain, cmSnow, cmFog = 12, 0, 0, 0
+        local stormPeriod = makeB42WeatherPeriod({ stageID = 3, strength = 0.85, thunder = true })
+        registered.OnWeatherPeriodStart[1](stormPeriod)
+        assert(weatherEvents[3].weather == "storm" and weatherEvents[3].isStorm == true and weatherEvents[3].stageID == 3,
+            "Build 42 storm period must normalize to storm")
+
+        -- 4. Blizzard via stageID=7 / isBlizzard
+        cmTemp = -10
+        registered.OnWeatherPeriodStage[1](makeB42WeatherPeriod({ stageID = 7, strength = 0.9, blizzard = true }))
+        assert(weatherEvents[4].weather == "blizzard" and weatherEvents[4].isBlizzard == true,
+            "Build 42 blizzard period must normalize to blizzard")
+
+        -- 5. Fog via ClimateManager fogIntensity
+        cmTemp, cmRain, cmSnow, cmFog = 10, 0, 0, 0.55
+        registered.OnWeatherPeriodStage[1](makeB42WeatherPeriod({ stageID = 0, strength = 0.2 }))
+        assert(weatherEvents[5].weather == "fog" and weatherEvents[5].isFog == true,
+            "Build 42 fog intensity must normalize to fog")
+
+        -- 6. Complete normalizes to clear
+        cmFog = 0
         registered.OnWeatherPeriodComplete[1](stormPeriod)
-        assert(#weatherEvents == 2, "expected weather complete event")
-        assert(weatherEvents[2].phase == "complete", "phase should be complete")
-        assert(weatherEvents[2].weather == "clear", "completed weather should normalize to clear")
-        assert(weatherEvents[2].isStorm == false, "completed weather should clear isStorm")
+        assert(weatherEvents[6].phase == "complete" and weatherEvents[6].weather == "clear"
+            and weatherEvents[6].isStorm == false, "completed weather should normalize to clear")
 
         local powerEvents = {}
         Signals.Subscribe(Signals.TYPES.ELECTRICITY_CHANGED, "test.power", function(sig)

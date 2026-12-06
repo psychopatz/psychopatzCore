@@ -315,30 +315,59 @@ local WEATHER_PHASE_ORIGINS = {
     stop = "OnWeatherPeriodStop",
 }
 
+local PRECIP_STAGE_IDS = {
+    [1] = true, -- STAGE_SHOWERS
+    [2] = true, -- STAGE_HEAVY_PRECIP
+    [5] = true, -- STAGE_MODERATE
+    [6] = true, -- STAGE_DRIZZLE
+}
+
 function EngineSignals.HandleWeatherPeriod(phase, weatherPeriod, stage)
     phase = tostring(phase or "stage")
     local cm = type(getClimateManager) == "function" and getClimateManager() or nil
     local stageID = readNum(stage, "getStageID", "stageID")
         or readNum(weatherPeriod, "getCurrentStageID", "stageID")
-    local intensity = readNum(weatherPeriod, "getCurrentStrength", "intensity")
-        or readNum(weatherPeriod, "getPrecipitationStrength", "strength")
+    local strength = readNum(weatherPeriod, "getCurrentStrength", "strength")
+        or (type(weatherPeriod) == "table" and tonumber(weatherPeriod.intensity) or nil)
+    local precipFinal = readNum(weatherPeriod, "getPrecipitationFinal", "precipitationFinal") or 0
     local rainIntensity = readNum(cm, "getRainIntensity", "rainIntensity") or 0
     local snowIntensity = readNum(cm, "getSnowIntensity", "snowIntensity") or 0
     local fogIntensity = readNum(cm, "getFogIntensity", "fogIntensity") or 0
+    local temperature = readNum(cm, "getTemperature", "temperature")
+
     local isBlizzard = readFlag(weatherPeriod, "isBlizzard", "isBlizzard")
+        or readFlag(weatherPeriod, "hasBlizzard", "hasBlizzard")
+        or (stageID == 7)
     local isTropical = readFlag(weatherPeriod, "isTropicalStorm", "isTropicalStorm")
+        or readFlag(weatherPeriod, "hasTropical", "hasTropical")
+        or (stageID == 8)
     local isThunder = readFlag(weatherPeriod, "isThunderStorm", "isThunderStorm")
+        or readFlag(weatherPeriod, "hasStorm", "hasStorm")
+        or (stageID == 3)
     local isStorm = isBlizzard or isTropical or isThunder
         or (type(weatherPeriod) == "table" and weatherPeriod.isStorm == true)
-    local isSnowing = readFlag(weatherPeriod, "isSnowing", "isSnowing")
+
+    local hasPrecipStage = stageID ~= nil and PRECIP_STAGE_IDS[stageID] == true
+    local hasHeavyRain = readFlag(weatherPeriod, "hasHeavyRain", "hasHeavyRain")
+    local hasPrecip = hasPrecipStage or hasHeavyRain or (precipFinal > 0.05)
+    local isFreezing = (snowIntensity > 0.05) or (temperature ~= nil and temperature <= 0)
+
+    local isSnowing = isBlizzard
         or (snowIntensity > 0.05)
-    local isRaining = readFlag(weatherPeriod, "isRaining", "isRaining")
-        or (rainIntensity > 0.05)
+        or (hasPrecip and isFreezing)
+        or (type(weatherPeriod) == "table" and weatherPeriod.isSnowing == true)
+    local isRaining = (rainIntensity > 0.05)
+        or (hasPrecip and not isFreezing)
+        or ((isTropical or isThunder) and not isFreezing)
+        or (type(weatherPeriod) == "table" and weatherPeriod.isRaining == true)
     local isFog = (type(weatherPeriod) == "table" and weatherPeriod.isFog == true)
         or (fogIntensity > 0.25)
 
+    local intensity = strength
     if intensity == nil then
-        intensity = math.max(rainIntensity, snowIntensity, fogIntensity)
+        intensity = math.max(precipFinal, rainIntensity, snowIntensity, fogIntensity)
+    elseif precipFinal > intensity then
+        intensity = precipFinal
     end
     local ending = (phase == "complete" or phase == "stop")
     local weather = "clear"
