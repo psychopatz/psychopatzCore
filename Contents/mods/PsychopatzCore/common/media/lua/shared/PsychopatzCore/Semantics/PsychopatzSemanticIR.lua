@@ -14,6 +14,7 @@ IR.MAX_REFERENCES = 16
 
 IR.PUBLIC_CONTEXT_ROOTS = {
     speaker = true,
+    listener = true,
     addressee = true,
     initiator = true,
     observer = true,
