@@ -116,6 +116,7 @@ local function classifyAmbientCategory(lowerName)
         return "gunshot"
     end
     if string.find(lowerName, "scream", 1, true)
+        or string.find(lowerName, "eaten", 1, true)
         or string.find(lowerName, "woman", 1, true)
         or string.find(lowerName, "man", 1, true)
     then
