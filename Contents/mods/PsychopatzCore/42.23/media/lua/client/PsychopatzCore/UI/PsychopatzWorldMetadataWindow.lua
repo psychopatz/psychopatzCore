@@ -38,8 +38,8 @@ local function canUseDebug()
 end
 
 local function addLabel(window, text, color)
-    local label = ISLabel:new(0, 0, 1, 22, tostring(text or ""),
-        1, 1, 1, 1, UIFont.Small, false)
+    local label = ISLabel:new(0, 0, 22, tostring(text or ""),
+        1, 1, 1, 1, UIFont.Small, true)
     label:initialise()
     label:instantiate()
     window:addChild(label)
