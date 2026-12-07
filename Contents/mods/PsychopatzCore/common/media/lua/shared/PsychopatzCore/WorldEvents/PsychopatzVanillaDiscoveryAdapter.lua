@@ -93,6 +93,22 @@ local ZONE_STORY_SPECS = {
     RZSCharcoalBurner = { semanticType = "discovery.zone_story.work_site", label = "charcoal burner camp", severity = 0.25, salience = 0.55 },
     RZSOldShelter = { semanticType = "discovery.zone_story.old_shelter", label = "old woodland shelter", severity = 0.30, salience = 0.60 },
     RZSHermitCamp = { semanticType = "discovery.zone_story.hermit_camp", label = "hermit shelter", severity = 0.30, salience = 0.60 },
+    RZSBBQParty = { semanticType = "discovery.zone_story.party_scene", label = "abandoned backyard BBQ", severity = 0.25, salience = 0.50 },
+    RZSBaseball = { semanticType = "discovery.zone_story.party_scene", label = "overrun baseball game", severity = 0.30, salience = 0.55 },
+    RZSBeachParty = { semanticType = "discovery.zone_story.party_scene", label = "abandoned beach party", severity = 0.25, salience = 0.50 },
+    RZSFishingTrip = { semanticType = "discovery.zone_story.campsite", label = "abandoned fishing trip", severity = 0.25, salience = 0.50 },
+    RZSHillbillyHoedown = { semanticType = "discovery.zone_story.party_scene", label = "abandoned hoedown", severity = 0.25, salience = 0.50 },
+    RZSMusicFest = { semanticType = "discovery.zone_story.party_scene", label = "abandoned music festival", severity = 0.35, salience = 0.65 },
+    RZSMusicFestStage = { semanticType = "discovery.zone_story.party_scene", label = "abandoned festival stage", severity = 0.35, salience = 0.65 },
+    RZSRockerParty = { semanticType = "discovery.zone_story.party_scene", label = "abandoned rock party", severity = 0.25, salience = 0.50 },
+    RZSNastyMattress = { semanticType = "discovery.zone_story.waste_dump", label = "abandoned mattress camp", severity = 0.20, salience = 0.40 },
+    RZSSexyTime = { semanticType = "discovery.zone_story.party_scene", label = "abandoned roadside tryst", severity = 0.20, salience = 0.45 },
+    RZSDean = { semanticType = "discovery.zone_story.unique_landmark", label = "lone survivor site", severity = 0.35, salience = 0.60 },
+    RZSDuke = { semanticType = "discovery.zone_story.unique_landmark", label = "lone survivor site", severity = 0.35, salience = 0.60 },
+    RZSFrankHemingway = { semanticType = "discovery.zone_story.unique_landmark", label = "abandoned writer camp", severity = 0.35, salience = 0.60 },
+    RZSKirstyKormick = { semanticType = "discovery.zone_story.unique_landmark", label = "abandoned traveler site", severity = 0.35, salience = 0.60 },
+    RZSRangerSmith = { semanticType = "discovery.zone_story.unique_landmark", label = "fallen park ranger site", severity = 0.45, salience = 0.70 },
+    RZSSirTwiggy = { semanticType = "discovery.zone_story.unique_landmark", label = "abandoned roadside scene", severity = 0.30, salience = 0.55 },
 }
 
 local ZONE_NAME_ALIASES = {
@@ -120,6 +136,31 @@ local ZONE_NAME_ALIASES = {
     ["charcoal burner"] = "RZSCharcoalBurner",
     ["oldshelter"] = "RZSOldShelter",
     ["hermit campsite"] = "RZSHermitCamp",
+    ["bbq party"] = "RZSBBQParty",
+    ["baseball"] = "RZSBaseball",
+    ["beach party"] = "RZSBeachParty",
+    ["fishing trip"] = "RZSFishingTrip",
+    ["hillbilly hoedown"] = "RZSHillbillyHoedown",
+    ["music fest"] = "RZSMusicFest",
+    ["music fest stage"] = "RZSMusicFestStage",
+    ["rocker party"] = "RZSRockerParty",
+    ["nasty mattress"] = "RZSNastyMattress",
+    ["sexy time"] = "RZSSexyTime",
+    ["ranger smith"] = "RZSRangerSmith",
+}
+
+local BUILDING_STORY_SPECS = {
+    RBSafehouse = { semanticType = "discovery.building_scene.safehouse", label = "barricaded survivor safehouse", severity = 0.45, salience = 0.80 },
+    RBGunstoreSiege = { semanticType = "discovery.building_scene.gunstore_siege", label = "sieged gunstore", severity = 0.70, salience = 0.85, effects = { travelRisk = 0.20 } },
+    RBPoliceSiege = { semanticType = "discovery.building_scene.police_siege", label = "sieged police station", severity = 0.70, salience = 0.85, effects = { travelRisk = 0.20 } },
+    RBSWATStation = { semanticType = "discovery.building_scene.police_siege", label = "overrun SWAT station", severity = 0.75, salience = 0.85, effects = { travelRisk = 0.25 } },
+    RBClinic = { semanticType = "discovery.building_scene.clinic_medical", label = "abandoned medical clinic", severity = 0.50, salience = 0.75, effects = { medicalDemand = -0.10 } },
+    RBBurnt = { semanticType = "discovery.building_scene.burnt_structure", label = "fire-gutted building", severity = 0.50, salience = 0.70 },
+    RBBurntCorpse = { semanticType = "discovery.building_scene.burnt_structure", label = "burnt building with bodies", severity = 0.60, salience = 0.75 },
+    RBBurntFireman = { semanticType = "discovery.building_scene.burnt_structure", label = "burnt building with fallen firefighters", severity = 0.60, salience = 0.75 },
+    RBLooted = { semanticType = "discovery.building_scene.looted_structure", label = "ransacked building", severity = 0.35, salience = 0.60 },
+    RBShopLooted = { semanticType = "discovery.building_scene.looted_structure", label = "looted storefront", severity = 0.35, salience = 0.60 },
+    RBTrashed = { semanticType = "discovery.building_scene.looted_structure", label = "trashed interior", severity = 0.35, salience = 0.55 },
 }
 
 local function finite(value, fallback)
@@ -324,6 +365,51 @@ function Discovery.DiscoverZoneStory(rawStoryName, x, y, opts)
         semanticType = spec.semanticType,
         sourceKind = "randomized_zone_story",
         vanillaSourceID = canonicalID or tostring(rawStoryName or "observable_zone_scene"),
+        label = spec.label,
+        severity = spec.severity,
+        salience = spec.salience,
+        effects = spec.effects,
+    }, nx, ny, 0, opts)
+end
+
+function Discovery.ResolveBuildingStorySpec(rawName)
+    local text = tostring(rawName or "")
+    if BUILDING_STORY_SPECS[text] then
+        return text, BUILDING_STORY_SPECS[text]
+    end
+    local lower = string.lower(text)
+    if string.find(lower, "safehouse", 1, true) then
+        return "RBSafehouse", BUILDING_STORY_SPECS.RBSafehouse
+    end
+    if string.find(lower, "gunstore", 1, true) then
+        return "RBGunstoreSiege", BUILDING_STORY_SPECS.RBGunstoreSiege
+    end
+    if string.find(lower, "police", 1, true) or string.find(lower, "swat", 1, true) then
+        return "RBPoliceSiege", BUILDING_STORY_SPECS.RBPoliceSiege
+    end
+    if string.find(lower, "burnt", 1, true) then
+        return "RBBurnt", BUILDING_STORY_SPECS.RBBurnt
+    end
+    if string.find(lower, "looted", 1, true) or string.find(lower, "trashed", 1, true) then
+        return "RBLooted", BUILDING_STORY_SPECS.RBLooted
+    end
+    return nil, {
+        semanticType = "discovery.building_scene.survivor_traces",
+        label = "abandoned building scene",
+        severity = 0.30,
+        salience = 0.50,
+    }
+end
+
+function Discovery.DiscoverBuildingStory(rawStoryName, x, y, opts)
+    if not allowed(opts) then return nil, "server_authority_required" end
+    local nx, ny = finite(x, nil), finite(y, nil)
+    if nx == nil or ny == nil then return nil, "discovery_coordinates_required" end
+    local canonicalID, spec = Discovery.ResolveBuildingStorySpec(rawStoryName)
+    return publishDiscovery({
+        semanticType = spec.semanticType,
+        sourceKind = "randomized_building_story",
+        vanillaSourceID = canonicalID or tostring(rawStoryName or "observable_building_scene"),
         label = spec.label,
         severity = spec.severity,
         salience = spec.salience,
