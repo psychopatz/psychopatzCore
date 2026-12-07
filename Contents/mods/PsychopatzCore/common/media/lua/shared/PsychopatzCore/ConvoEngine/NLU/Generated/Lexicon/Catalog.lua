@@ -41,8 +41,8 @@
 -- Princeton University and LICENSEE agrees to preserve same.
 -- End WordNet 3.0 license notice.
 
-local aliasesByConcept = require "PsychopatzCore/Semantics/Generated/Lexicon/Aliases"
-local verbFormsBySurface = require "PsychopatzCore/Semantics/Generated/Lexicon/VerbForms"
+local aliasesByConcept = require "PsychopatzCore/ConvoEngine/NLU/Generated/Lexicon/Aliases"
+local verbFormsBySurface = require "PsychopatzCore/ConvoEngine/NLU/Generated/Lexicon/VerbForms"
 
 return {
     source = {

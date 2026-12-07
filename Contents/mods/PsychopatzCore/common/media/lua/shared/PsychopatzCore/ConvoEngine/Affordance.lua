@@ -8,16 +8,16 @@
 
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local ConvoEngine = PsychopatzCore.ConvoEngine
 local Affordance = ConvoEngine.Affordance or {}
 ConvoEngine.Affordance = Affordance
 
 local Predicate = Semantics.Predicate
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticPredicate"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPredicate"
 local TextBinding = ConvoEngine.TextBinding
     or require "PsychopatzCore/ConvoEngine/TextBinding"
 local Offer = ConvoEngine.Offer

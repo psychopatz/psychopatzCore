@@ -1,31 +1,32 @@
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local IR = Semantics.IR
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticIR"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
 local Normalizer = Semantics.Normalizer
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticNormalizer"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
 local Registry = Semantics.Registry
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticRegistry"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticRegistry"
 local SurfaceRecovery = Semantics.SurfaceRecovery
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticSurfaceRecovery"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticSurfaceRecovery"
 local FollowUp = Semantics.FollowUp
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticFollowUp"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticFollowUp"
 local GroupAddressing = Semantics.GroupAddressing
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticGroupAddressing"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticGroupAddressing"
 local ClausePreParser = Semantics.ClausePreParser
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticClausePreParser"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticClausePreParser"
 local VerbFrameParser = Semantics.VerbFrameParser
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticVerbFrameParser"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticVerbFrameParser"
 local IntentClassifier = Semantics.IntentClassifier
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticIntentClassifier"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIntentClassifier"
 local Confidence = Semantics.Confidence
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticConfidence"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticConfidence"
 local ConceptMatcher = Semantics.ConceptMatcher
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticConceptMatcher"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticConceptMatcher"
 local PatternMatcher = Semantics.PatternMatcher
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticPatternMatcher"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPatternMatcher"
 local Parser = Semantics.Parser or {}
 Semantics.Parser = Parser
 

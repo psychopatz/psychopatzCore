@@ -78,7 +78,7 @@ T.suite("convo_engine_semantics.semantic_foundation", function()
             if value then error((label or "expected falsy") .. " got=" .. tostring(value)) end
         end
 
-        local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local PackRegistry = Semantics.PackRegistry
         local Registry = Semantics.Registry
         local Parser = Semantics.Parser
@@ -257,7 +257,7 @@ T.suite("convo_engine_semantics.semantic_foundation", function()
             if not value then error(label or "expected truthy") end
         end
 
-        local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local PackRegistry = Semantics.PackRegistry
         local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
         local ConversationService = require "PsychopatzCore/Conversation/PsychopatzActorConversationService"

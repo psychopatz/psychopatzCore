@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compile a JSON intent dataset into a compact Kahlua2-safe Lua prototype table
-for PsychopatzCore.Semantics.IntentClassifier, with built-in leave-one-out
+for PsychopatzCore.ConvoEngine.NLU.IntentClassifier, with built-in leave-one-out
 accuracy & gibberish rejection checks.
 """
 import argparse
@@ -149,11 +149,11 @@ def run_benchmark(idf: dict, compiled_intents: dict, intent_phrases: dict):
 
 def render_lua(pack_id: str, data: dict) -> str:
     """Emit a compact, human-readable, Kahlua2-safe Lua phrase dataset.
-    PsychopatzCore.Semantics.IntentClassifier builds the TF-IDF index in memory
+    PsychopatzCore.ConvoEngine.NLU.IntentClassifier builds the TF-IDF index in memory
     once on startup (< 2ms), avoiding huge constant-pool weight tables in Lua.
     """
     lines = [
-        "-- Intent phrase dataset for ConvoEngine / PsychopatzCore.Semantics.IntentClassifier.",
+        "-- Intent phrase dataset for ConvoEngine / PsychopatzCore.ConvoEngine.NLU.IntentClassifier.",
         "-- Synced from companion_intents.json via compile_intent_dataset.py (no pre-exploded weight bloat).",
         "",
         "local dataset = {",
@@ -185,8 +185,8 @@ def render_lua(pack_id: str, data: dict) -> str:
     lines.append("    },")
     lines.append("}")
     lines.append("")
-    lines.append("if PsychopatzCore and PsychopatzCore.Semantics and PsychopatzCore.Semantics.IntentClassifier then")
-    lines.append(f'    PsychopatzCore.Semantics.IntentClassifier.RegisterDataset("{lua_escape(pack_id)}", dataset)')
+    lines.append("if PsychopatzCore and PsychopatzCore.ConvoEngine.NLU and PsychopatzCore.ConvoEngine.NLU.IntentClassifier then")
+    lines.append(f'    PsychopatzCore.ConvoEngine.NLU.IntentClassifier.RegisterDataset("{lua_escape(pack_id)}", dataset)')
     lines.append("end")
     lines.append("")
     lines.append("return dataset")

@@ -1,10 +1,10 @@
 -- ConvoEngine: hand-written
 -- Event history and bounded semantic recording for dialogue state.
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local IR = Semantics.IR
 local State = PsychopatzCore.ConvoEngine.DialogueState
 local Internal = State.Internal or {}

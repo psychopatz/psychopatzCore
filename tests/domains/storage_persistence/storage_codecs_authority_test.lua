@@ -277,7 +277,7 @@ T.suite("storage_persistence.storage_codecs_authority", function()
         local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
         local Social = Actors.Social
         equal(Actors.Migration, nil, "retired Actors.Migration absent")
-        local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local PackRegistry = Semantics.PackRegistry
 
         local function deepCopy(orig)

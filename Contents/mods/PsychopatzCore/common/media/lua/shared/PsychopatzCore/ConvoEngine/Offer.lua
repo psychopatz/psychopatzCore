@@ -4,12 +4,12 @@
 -- Offers are executable meaning frames with presentation fallbacks. They do
 -- not render UI, parse text, dispatch actions, or choose a participant.
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local Predicate = Semantics.Predicate
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticPredicate"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPredicate"
 local ConvoEngine = PsychopatzCore.ConvoEngine
 local Offers = ConvoEngine.Offer or {}
 ConvoEngine.Offer = Offers

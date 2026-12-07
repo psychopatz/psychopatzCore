@@ -4,9 +4,10 @@
 -- Pure Lua 5.1 / Kahlua2-safe; future language packs plug into NLP.Packs[lang].
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local NLP = Semantics.EnglishNLP or {}
 Semantics.EnglishNLP = NLP
 

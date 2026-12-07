@@ -6,9 +6,9 @@
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
-local okGrammar, Grammar = pcall(require, "PsychopatzCore/Semantics/PsychopatzSemanticEnglishGrammar")
+local okGrammar, Grammar = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticEnglishGrammar")
 if not okGrammar or type(Grammar) ~= "table" then
-    Grammar = PsychopatzCore.Semantics and PsychopatzCore.Semantics.EnglishGrammar or nil
+    Grammar = PsychopatzCore.ConvoEngine.NLU and PsychopatzCore.ConvoEngine.NLU.EnglishGrammar or nil
 end
 
 local TextFilters = PsychopatzCore.ConvoEngine.TextFilters or {}

@@ -291,7 +291,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
             if value then error(label or "expected falsy") end
         end
 
-        local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local PackRegistry = Semantics.PackRegistry
         PackRegistry.Reset()
 

@@ -3,10 +3,11 @@
 -- 3rd-party pronoun references ("is she okay?"), and implicit last-speaker targets.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Addressing = PsychopatzCore.Semantics.GroupAddressing or {}
-PsychopatzCore.Semantics.GroupAddressing = Addressing
+local Addressing = PsychopatzCore.ConvoEngine.NLU.GroupAddressing or {}
+PsychopatzCore.ConvoEngine.NLU.GroupAddressing = Addressing
 
 Addressing.VERSION = 1
 

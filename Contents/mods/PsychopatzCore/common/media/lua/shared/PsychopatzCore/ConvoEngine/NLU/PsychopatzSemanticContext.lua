@@ -1,9 +1,10 @@
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local IR = Semantics.IR
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticIR"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
 local Context = Semantics.Context or {}
 Semantics.Context = Context
 

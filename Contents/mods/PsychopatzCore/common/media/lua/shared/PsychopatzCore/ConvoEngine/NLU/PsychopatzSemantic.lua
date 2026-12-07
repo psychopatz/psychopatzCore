@@ -1,35 +1,36 @@
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 
-Semantics.IR = require "PsychopatzCore/Semantics/PsychopatzSemanticIR"
+Semantics.IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
 Semantics.Predicate = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticPredicate"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPredicate"
 Semantics.Provider = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticProvider"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticProvider"
 Semantics.Normalizer = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticNormalizer"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
 Semantics.Registry = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticRegistry"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticRegistry"
 Semantics.SurfaceRecovery = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticSurfaceRecovery"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticSurfaceRecovery"
 Semantics.Confidence = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticConfidence"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticConfidence"
 Semantics.Context = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticContext"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticContext"
 Semantics.FuzzyMatcher = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticFuzzyMatcher"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticFuzzyMatcher"
 Semantics.ConceptMatcher = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticConceptMatcher"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticConceptMatcher"
 Semantics.PatternMatcher = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticPatternMatcher"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPatternMatcher"
 Semantics.Parser = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticParser"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticParser"
 Semantics.Autocomplete = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticAutocomplete"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete"
 Semantics.PackRegistry = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticPackRegistry"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPackRegistry"
 
 Semantics.VERSION = Semantics.VERSION or 1
 

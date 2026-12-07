@@ -103,10 +103,10 @@ addDescriptor({
     roles = { shared = true, client = true, server = true },
     depends = { "core.collections", "core.events", "core.runtime" },
     load = function()
-        return require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        return require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
     end,
     facade = function()
-        return PsychopatzCore.Semantics
+        return PsychopatzCore.ConvoEngine.NLU
     end,
 })
 

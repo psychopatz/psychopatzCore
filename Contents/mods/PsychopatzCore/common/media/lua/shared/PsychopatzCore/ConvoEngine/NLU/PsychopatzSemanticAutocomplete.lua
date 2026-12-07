@@ -7,24 +7,25 @@
 
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local Registry = Semantics.Registry
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticRegistry"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticRegistry"
 local Normalizer = Semantics.Normalizer
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticNormalizer"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
 local ConceptMatcher = Semantics.ConceptMatcher
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticConceptMatcher"
-local Rules = require "PsychopatzCore/Semantics/PsychopatzSemanticPatternMatcher_Rules"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticConceptMatcher"
+local Rules = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPatternMatcher_Rules"
 local Fuzzy = Semantics.FuzzyMatcher
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticFuzzyMatcher"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticFuzzyMatcher"
 local Parser = Semantics.Parser
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticParser"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticParser"
 local Confidence = Semantics.Confidence
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticConfidence"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticConfidence"
 local IntentClassifier = Semantics.IntentClassifier
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticIntentClassifier"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIntentClassifier"
 
 local Autocomplete = Semantics.Autocomplete or {}
 Semantics.Autocomplete = Autocomplete

@@ -6,10 +6,11 @@
 -- modal prefixes, or trailing softeners without modifying parser logic.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local PreParser = PsychopatzCore.Semantics.ClausePreParser or {}
-PsychopatzCore.Semantics.ClausePreParser = PreParser
+local PreParser = PsychopatzCore.ConvoEngine.NLU.ClausePreParser or {}
+PsychopatzCore.ConvoEngine.NLU.ClausePreParser = PreParser
 
 PreParser.VERSION = 1
 

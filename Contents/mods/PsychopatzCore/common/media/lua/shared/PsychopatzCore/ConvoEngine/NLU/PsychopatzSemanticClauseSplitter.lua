@@ -5,11 +5,12 @@
 -- forward audienceScope + anaphoric object references ("it" / "them").
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local ClausePreParser = Semantics.ClausePreParser
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticClausePreParser"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticClausePreParser"
 
 local Splitter = Semantics.ClauseSplitter or {}
 Semantics.ClauseSplitter = Splitter

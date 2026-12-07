@@ -1,14 +1,15 @@
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local Normalizer = Semantics.Normalizer or {}
 Semantics.Normalizer = Normalizer
 
 local EnglishNLP = Semantics.EnglishNLP
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticEnglishNLP"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticEnglishNLP"
 local EnglishGrammar = Semantics.EnglishGrammar
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticEnglishGrammar"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticEnglishGrammar"
 
 Normalizer.MAX_INPUT_LENGTH = 4096
 Normalizer.MAX_TOKENS = 64

@@ -5,10 +5,11 @@
 -- providers without cross-mod dependencies.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
 local PackRegistry = {}
-PsychopatzCore.Semantics.PackRegistry = PackRegistry
+PsychopatzCore.ConvoEngine.NLU.PackRegistry = PackRegistry
 
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Flow = require "PsychopatzCore/ConvoEngine/DialogueFlow"
@@ -297,7 +298,7 @@ function PackRegistry.RegisterPack(spec)
         onUnregister = spec.onUnregister,
     }
 
-    local Semantics = PsychopatzCore.Semantics
+    local Semantics = PsychopatzCore.ConvoEngine.NLU
 
     -- 1. Concepts
     if type(spec.concepts) == "table" and Semantics and Semantics.Registry then
@@ -421,7 +422,7 @@ function PackRegistry.UnregisterPack(packID)
     end
 
     -- Unregister associated concepts, speech acts, and patterns from Semantics.Registry
-    local Semantics = PsychopatzCore.Semantics
+    local Semantics = PsychopatzCore.ConvoEngine.NLU
     if Semantics and Semantics.Registry then
         for _, conceptID in ipairs(pack.registeredConcepts or {}) do
             if Semantics.Registry.UnregisterConcept then

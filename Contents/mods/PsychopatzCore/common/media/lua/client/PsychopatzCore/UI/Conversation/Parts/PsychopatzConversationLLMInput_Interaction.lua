@@ -225,8 +225,8 @@ function LLMInput:refreshAutocomplete()
     if self.options and self.options.enableAutocomplete == false then
         return self:clearAutocomplete()
     end
-    local ac = PsychopatzCore and PsychopatzCore.Semantics
-        and PsychopatzCore.Semantics.Autocomplete or nil
+    local ac = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU
+        and PsychopatzCore.ConvoEngine.NLU.Autocomplete or nil
     if not ac or type(ac.Suggest) ~= "function" or not self.entry then
         return false
     end

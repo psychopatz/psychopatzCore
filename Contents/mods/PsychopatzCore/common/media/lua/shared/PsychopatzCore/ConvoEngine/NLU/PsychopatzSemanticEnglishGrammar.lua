@@ -6,9 +6,10 @@
 -- Pure Lua 5.1 / Kahlua2-safe, zero regex backtracking, zero per-tick cost.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local Grammar = Semantics.EnglishGrammar or {}
 Semantics.EnglishGrammar = Grammar
 

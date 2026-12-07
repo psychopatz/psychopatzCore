@@ -11,7 +11,7 @@ local Conversation = PsychopatzCore.Conversation
 local Service = Conversation.ActorService or {}
 Conversation.ActorService = Service
 
-local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
 local Router = require "PsychopatzCore/ConvoEngine/DialogueRouter"
 local Turn = require "PsychopatzCore/ConvoEngine/DialogueTurn"
 local State = require "PsychopatzCore/ConvoEngine/DialogueState"

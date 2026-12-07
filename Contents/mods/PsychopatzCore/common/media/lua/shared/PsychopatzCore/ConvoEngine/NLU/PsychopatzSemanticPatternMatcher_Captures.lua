@@ -1,5 +1,5 @@
 local Support = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticPatternMatcher_Support"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPatternMatcher_Support"
 local Captures = {}
 
 function Captures.captureValue(symbol)

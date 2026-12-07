@@ -1,11 +1,12 @@
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local Normalizer = Semantics.Normalizer
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticNormalizer"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
 local Support = require
-    "PsychopatzCore/Semantics/PsychopatzSemanticPatternMatcher_Support"
+    "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPatternMatcher_Support"
 local Rules = {}
 
 function Rules.normalizeRule(rule)

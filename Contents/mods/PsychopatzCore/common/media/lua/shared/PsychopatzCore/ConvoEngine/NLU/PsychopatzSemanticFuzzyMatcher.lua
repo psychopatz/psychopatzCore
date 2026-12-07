@@ -6,13 +6,14 @@
 -- words are never fuzzy-matched because a one-character edit can change a
 -- command's meaning completely.
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local Registry = Semantics.Registry
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticRegistry"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticRegistry"
 local EnglishNLP = Semantics.EnglishNLP
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticEnglishNLP"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticEnglishNLP"
 local Fuzzy = Semantics.FuzzyMatcher or {}
 Semantics.FuzzyMatcher = Fuzzy
 

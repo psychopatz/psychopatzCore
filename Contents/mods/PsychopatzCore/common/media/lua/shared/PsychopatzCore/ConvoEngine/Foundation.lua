@@ -6,10 +6,10 @@
 -- required for generic identity, conversation patterns, or static choices.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local ConvoEngine = PsychopatzCore.ConvoEngine
 local Foundation = ConvoEngine.Foundation or {}
 ConvoEngine.Foundation = Foundation
@@ -17,7 +17,7 @@ ConvoEngine.Foundation = Foundation
 local Registry = require
     "PsychopatzCore/ConvoEngine/FoundationRegistry"
 local SemanticRegistry = Semantics.Registry
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticRegistry"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticRegistry"
 
 Foundation.VERSION = 1
 Foundation.Registry = Registry

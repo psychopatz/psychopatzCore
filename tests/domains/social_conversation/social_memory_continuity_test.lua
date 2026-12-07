@@ -161,7 +161,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         package.path = ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
-        local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local Landing = require
             "PsychopatzCore/Conversation/PsychopatzActorConversationLanding"
 
@@ -344,7 +344,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         package.path = ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
-        local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local Knowledge = require "PsychopatzCore/Actors/PsychopatzActorKnowledge"
         local Service = require
             "PsychopatzCore/Conversation/PsychopatzActorConversationService"
@@ -621,7 +621,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         package.path = ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
-        local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local Service = require "PsychopatzCore/Conversation/PsychopatzActorConversationService"
 
         local function equal(actual, expected, label)

@@ -3,7 +3,7 @@
 -- Consumes compiled Portable Dialogue Plan / runtime plan structures directly.
 -- Kahlua2-safe (Lua 5.1 compatible).
 
-local Predicate = require "PsychopatzCore/Semantics/PsychopatzSemanticPredicate"
+local Predicate = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPredicate"
 
 local S11PolicyEvaluator = {}
 

@@ -12,7 +12,7 @@ PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 local Landing = {}
 PsychopatzCore.Conversation.ActorLanding = Landing
 
-local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
 
 local function textForAction(action)
     if type(action) ~= "table" then return nil end

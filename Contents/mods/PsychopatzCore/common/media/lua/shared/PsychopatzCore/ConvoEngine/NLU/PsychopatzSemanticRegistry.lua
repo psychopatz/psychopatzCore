@@ -1,10 +1,11 @@
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Semantics = PsychopatzCore.Semantics or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
-local Semantics = PsychopatzCore.Semantics
+local Semantics = PsychopatzCore.ConvoEngine.NLU
 local Normalizer = Semantics.Normalizer
-    or require "PsychopatzCore/Semantics/PsychopatzSemanticNormalizer"
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
 local Registry = Semantics.Registry or {}
 Semantics.Registry = Registry
 

@@ -12,7 +12,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
 
         PsychopatzCore = {}
 
-        local IR = require "PsychopatzCore/Semantics/PsychopatzSemanticIR"
+        local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
         local TextBinding = require "PsychopatzCore/ConvoEngine/TextBinding"
         local ActionContract = require "PsychopatzCore/ConvoEngine/ActionContract"
         local Affordance = require "PsychopatzCore/ConvoEngine/Affordance"
@@ -787,7 +787,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
         local SHARED_ROOT = T.layerRoot("common_shared")
         package.path = SHARED_ROOT .. "?.lua;" .. package.path
 
-        local lexicon = require "PsychopatzCore/Semantics/Generated/Lexicon/Catalog"
+        local lexicon = require "PsychopatzCore/ConvoEngine/NLU/Generated/Lexicon/Catalog"
         assert(type(lexicon) == "table", "generated Core lexicon must load")
         assert(type(lexicon.aliasesByConcept) == "table",
             "generated Core lexicon must expose aliasesByConcept")
@@ -836,7 +836,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
             end
         end
 
-        local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local Registry = Semantics.Registry
         local Autocomplete = Semantics.Autocomplete
 
@@ -981,9 +981,9 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
             end
         end
 
-        local Registry = require "PsychopatzCore/Semantics/PsychopatzSemanticRegistry"
-        local Parser = require "PsychopatzCore/Semantics/PsychopatzSemanticParser"
-        local VerbFrame = require "PsychopatzCore/Semantics/PsychopatzSemanticVerbFrameParser"
+        local Registry = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticRegistry"
+        local Parser = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticParser"
+        local VerbFrame = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticVerbFrameParser"
 
         Registry.Reset()
         Registry.RegisterConcept("WAIT", { synonyms = { "wait", "stay", "hold", "remain" } })
@@ -1097,7 +1097,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
         assertEqual(ir13.extensions.audienceScope.targetIDs[1], "npc_meghan", "ir13 speaker target Meghan")
 
         -- 9) Trailing vocatives (with & without commas) and grammatical-object safety:
-        local ClausePreParser = require "PsychopatzCore/Semantics/PsychopatzSemanticClausePreParser"
+        local ClausePreParser = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticClausePreParser"
         local jordanParticipants = {
             { id = "npc_jordan", fullName = "Jordan Bennett", name = "Jordan Bennett", firstName = "Jordan" },
         }
@@ -1175,7 +1175,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
         end
 
         -- 12) Contraction & chat shorthand normalization:
-        local Normalizer = require "PsychopatzCore/Semantics/PsychopatzSemanticNormalizer"
+        local Normalizer = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
         assertEqual(Normalizer.Normalize("it's nice to see you").normalizedText, "it is nice to see you", "it's expands to it is")
         assertEqual(Normalizer.Normalize("sup").normalizedText, "what is up", "sup expands to what is up")
         assertEqual(Normalizer.Normalize("cya").normalizedText, "see you", "cya expands to see you")
@@ -1236,11 +1236,11 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
         end
 
         local Predicate = require
-            "PsychopatzCore/Semantics/PsychopatzSemanticPredicate"
+            "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPredicate"
         local Offers = require "PsychopatzCore/ConvoEngine/Offer"
         local TextBinding = require
             "PsychopatzCore/ConvoEngine/TextBinding"
-        local IR = require "PsychopatzCore/Semantics/PsychopatzSemanticIR"
+        local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
         local State = require
             "PsychopatzCore/ConvoEngine/DialogueState"
 
@@ -1366,7 +1366,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
             if not value then error(label or "expected truthy") end
         end
 
-        local Semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local Flow = require "PsychopatzCore/ConvoEngine/DialogueFlow"
         local PackRegistry = Semantics.PackRegistry
 
@@ -1509,7 +1509,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
         package.path = SHARED_ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
-        local semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local dialogueTurn = require "PsychopatzCore/ConvoEngine/DialogueTurn"
         local registry = semantics.Registry
         registry.Reset()
@@ -2014,7 +2014,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
 
         PsychopatzCore = {}
         local matcher = require
-            "PsychopatzCore/Semantics/PsychopatzSemanticPatternMatcher"
+            "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticPatternMatcher"
 
         local function assertEqual(actual, expected, message)
             assert(actual == expected,
@@ -2082,7 +2082,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
         assert(optional, "optional rule should match when absent")
         assertEqual(optional.skipped, 1, "optional rule skip count")
 
-        local semantics = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local registry = semantics.Registry
         registry.Reset()
         assert(registry.RegisterConcept({ id = "person", aliases = { "bob" } }))
@@ -2160,7 +2160,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
         package.path = SHARED_ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
-        local Semantic = require "PsychopatzCore/Semantics/PsychopatzSemantic"
+        local Semantic = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
         local Registry = Semantic.Registry
         Registry.Reset()
 
