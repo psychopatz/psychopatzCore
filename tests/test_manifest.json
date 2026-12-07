@@ -35,7 +35,8 @@
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
-      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/voice_profile_registry_test.lua"
     ],
     "storage_persistence": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -949,6 +950,9 @@
     "Values": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
+    "VoiceProfileRegistry": [
+      "tests/domains/social_conversation/voice_profile_registry_test.lua"
+    ],
     "WorkerLoop": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
@@ -1075,6 +1079,7 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/voice_profile_registry_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
       "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
@@ -1919,6 +1924,13 @@
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
         "start": 865,
         "end": 1004
+      }
+    ],
+    "maps_unlimited_archetypes_into_five_voice_registers_and_supports_1_entry_extension": [
+      {
+        "file": "tests/domains/social_conversation/voice_profile_registry_test.lua",
+        "start": 4,
+        "end": 45
       }
     ],
     "markdown": [
