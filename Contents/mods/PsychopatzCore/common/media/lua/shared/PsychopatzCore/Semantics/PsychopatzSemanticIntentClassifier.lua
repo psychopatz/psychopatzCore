@@ -91,6 +91,8 @@ local function buildIndexFromRaw(rawDataset)
                 speechAct = entry.speechAct or entry.intent or "REQUEST",
                 action = entry.action,
                 topic = entry.topic,
+                subject = entry.subject,
+                socialContext = entry.socialContext,
             }
             local phrases, seen, classFeats = {}, {}, {}
             local examples = type(entry.examples) == "table" and entry.examples or {}
@@ -243,6 +245,8 @@ local function buildIRCandidate(normalized, spec, score, matchKind, negated)
         speechAct = spec.speechAct or spec.intent or "REQUEST",
         action = action,
         topic = spec.topic,
+        subject = spec.subject,
+        socialContext = type(spec.socialContext) == "table" and IR.Clone(spec.socialContext) or nil,
         target = extracted.target,
         destination = extracted.destination,
         source = extracted.source,
