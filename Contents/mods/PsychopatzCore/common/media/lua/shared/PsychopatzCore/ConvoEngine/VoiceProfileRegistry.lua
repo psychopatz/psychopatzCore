@@ -186,8 +186,8 @@ local function registerDefaults()
             APOLOGIZE = -0.14,
         },
         topicSeeds = {
-            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "story_gossip_world" },
-            { motive = "DISPUTE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "SOCIAL", topic = "thematic_social", storyID = "thematic_social" },
+            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "convo.gossip.world" },
+            { motive = "DISPUTE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "SOCIAL", topic = "thematic_social", storyID = "knowledge.gossip.exchange" },
         },
     })
 
@@ -203,8 +203,8 @@ local function registerDefaults()
             CHALLENGE = -0.12,
         },
         topicSeeds = {
-            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "RADIO_GOSSIP", topic = "radio_gossip", storyID = "story_gossip_radio" },
-            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "story_gossip_world" },
+            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "RADIO_GOSSIP", topic = "radio_gossip", storyID = "convo.gossip.radio" },
+            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "convo.gossip.world" },
         },
     })
 
@@ -219,7 +219,7 @@ local function registerDefaults()
             REROUTE = 0.12,
         },
         topicSeeds = {
-            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "story_gossip_world" },
+            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "convo.gossip.world" },
             { motive = "CHECK", intent = "SOCIAL_CHECKIN", speechAct = "ASK", subject = "WELLBEING", topic = "social_checkin" },
         },
     })
@@ -236,7 +236,7 @@ local function registerDefaults()
         },
         topicSeeds = {
             { motive = "CHECK", intent = "SOCIAL_CHECKIN", speechAct = "ASK", subject = "WELLBEING", topic = "social_checkin" },
-            { motive = "SOCIALIZE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "SOCIAL", topic = "thematic_social", storyID = "thematic_social" },
+            { motive = "SOCIALIZE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "SOCIAL", topic = "thematic_social", storyID = "knowledge.gossip.exchange" },
         },
     })
 
@@ -250,8 +250,8 @@ local function registerDefaults()
             ASK_FOLLOWUP = 0.08,
         },
         topicSeeds = {
-            { motive = "SOCIALIZE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "SOCIAL", topic = "thematic_social", storyID = "thematic_social" },
-            { motive = "SOCIALIZE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "MEDIA_GOSSIP", topic = "media_gossip", storyID = "story_gossip_media" },
+            { motive = "SOCIALIZE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "SOCIAL", topic = "thematic_social", storyID = "knowledge.gossip.exchange" },
+            { motive = "SOCIALIZE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "MEDIA_GOSSIP", topic = "media_gossip", storyID = "convo.gossip.media" },
             { motive = "CHECK", intent = "SOCIAL_CHECKIN", speechAct = "ASK", subject = "WELLBEING", topic = "social_checkin" },
         },
     })
@@ -266,8 +266,8 @@ local function registerDefaults()
             MEDIATE = 0.08,
         },
         topicSeeds = {
-            { motive = "SOCIALIZE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "SOCIAL", topic = "thematic_social", storyID = "thematic_social" },
-            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "RADIO_GOSSIP", topic = "radio_gossip", storyID = "story_gossip_radio" },
+            { motive = "SOCIALIZE", intent = "SOCIAL_BANTER", speechAct = "CHAT", subject = "SOCIAL", topic = "thematic_social", storyID = "knowledge.gossip.exchange" },
+            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "RADIO_GOSSIP", topic = "radio_gossip", storyID = "convo.gossip.radio" },
         },
     })
 
@@ -281,7 +281,7 @@ local function registerDefaults()
             PROTECT_SOURCE = 0.10,
         },
         topicSeeds = {
-            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "story_gossip_world" },
+            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "convo.gossip.world" },
             { motive = "CHECK", intent = "SOCIAL_CHECKIN", speechAct = "ASK", subject = "WELLBEING", topic = "social_checkin" },
         },
     })
@@ -296,7 +296,7 @@ local function registerDefaults()
             ASK_FOLLOWUP = 0.08,
         },
         topicSeeds = {
-            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "story_gossip_world" },
+            { motive = "INFORM", intent = "SHARE_GROUNDED_NEWS", speechAct = "INFORM", subject = "WORLD_GOSSIP", topic = "world_gossip", storyID = "convo.gossip.world" },
             { motive = "CHECK", intent = "SOCIAL_CHECKIN", speechAct = "ASK", subject = "WELLBEING", topic = "social_checkin" },
         },
     })
