@@ -27,6 +27,10 @@ local SOCIAL_STYLES = setOf({
 })
 local ACTOR_ROLES = setOf({
     "colonist", "companion", "trader", "guard", "looter", "bandit", "survivor",
+    "raider", "medic", "leader", "farmer", "neutral",
+})
+local VOICE_REGISTERS = setOf({
+    "rough", "mercantile", "tactical", "warm", "guarded",
 })
 local AGE_BANDS = setOf({ "youth", "adult", "elder" })
 local REL_BONDS = setOf({
@@ -73,6 +77,7 @@ Schema.FIELDS = Schema.FIELDS or {
     ["actor.activity"] = spec("activity", "string"),
     ["actor.busy"] = spec("busy", "bool"),
     ["actor.role"] = spec("actorRole", "string", ACTOR_ROLES),
+    ["actor.voice_register"] = spec("actorVoiceRegister", "string", VOICE_REGISTERS),
     ["actor.age_band"] = spec("actorAgeBand", "string", AGE_BANDS),
     ["rel.bond"] = spec("relBond", "string", REL_BONDS),
 
