@@ -53,6 +53,7 @@ function SceneLock.Acquire(sceneKey, actorIds, opts)
         minPriority = tonumber(opts.minPriority) or 95,
         acquiredAtMs = now,
         expiresAtMs = expiresAtMs,
+        blockedCount = 0,
         actorIds = {},
     }
     for i = 1, #actorIds do
@@ -82,6 +83,45 @@ function SceneLock.Release(sceneKey)
     return true
 end
 
+function SceneLock.Extend(sceneKey, ttlMs, now)
+    local key = cleanText(sceneKey)
+    if not key then return false end
+    local lock = SceneLock.ByKey[key]
+    if type(lock) ~= "table" then return false end
+    local baseNow = tonumber(now) or tonumber(lock.acquiredAtMs) or 0
+    local dur = math.max(1000, tonumber(ttlMs) or 10000)
+    lock.expiresAtMs = baseNow + dur
+    return true
+end
+
+function SceneLock.ListActive(now)
+    local cur = tonumber(now) or 0
+    local out = {}
+    local expiredKeys = {}
+    for key, lock in pairs(SceneLock.ByKey) do
+        local exp = tonumber(lock.expiresAtMs) or 0
+        if exp > 0 and cur >= exp then
+            expiredKeys[#expiredKeys + 1] = key
+        else
+            out[#out + 1] = {
+                sceneKey = lock.sceneKey,
+                ownerFamily = lock.ownerFamily,
+                ownerTopic = lock.ownerTopic,
+                minPriority = lock.minPriority,
+                remainingMs = exp > 0 and math.max(0, exp - cur) or 0,
+                blockedCount = tonumber(lock.blockedCount) or 0,
+                actorCount = #(lock.actorIds or {}),
+                actorIds = lock.actorIds or {},
+            }
+        end
+    end
+    for i = 1, #expiredKeys do
+        SceneLock.Release(expiredKeys[i])
+    end
+    table.sort(out, function(a, b) return tostring(a.sceneKey) < tostring(b.sceneKey) end)
+    return out
+end
+
 function SceneLock.Get(actorId, now)
     local id = cleanText(actorId)
     if not id then return nil end
@@ -107,6 +147,7 @@ function SceneLock.AllowsDelivery(actorId, opts, now)
     if sameOwner or urgentOverride then
         return true, activeLock
     end
+    activeLock.blockedCount = (tonumber(activeLock.blockedCount) or 0) + 1
     return false, activeLock
 end
 

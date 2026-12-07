@@ -207,6 +207,55 @@ function TextFilters.FormatCountEN(noun, count)
     return TextFilters.FormatCommas(n) .. " " .. TextFilters.PluralizeEN(text)
 end
 
+function TextFilters.FormatDurationEN(hours)
+    local h = tonumber(hours)
+    if not h then return tostring(hours or "") end
+    if h < 0.25 then return "a few minutes" end
+    if h < 0.75 then return "half an hour" end
+    if h < 1.5 then return "an hour" end
+    if h < 3.5 then return "a couple hours" end
+    if h < 7.5 then return "a few hours" end
+    if h < 18 then return tostring(math.floor(h + 0.5)) .. " hours" end
+    if h < 36 then return "a day" end
+    local days = math.floor((h / 24) + 0.5)
+    return TextFilters.FormatCommas(days) .. " days"
+end
+
+local SMALL_ORDINALS = {
+    [1] = "first", [2] = "second", [3] = "third", [4] = "fourth", [5] = "fifth",
+    [6] = "sixth", [7] = "seventh", [8] = "eighth", [9] = "ninth", [10] = "tenth",
+    [11] = "eleventh", [12] = "twelfth",
+}
+
+function TextFilters.FormatOrdinalEN(value)
+    local n = tonumber(value)
+    if not n then return tostring(value or "") end
+    n = math.floor(n + 0.5)
+    if SMALL_ORDINALS[n] then return SMALL_ORDINALS[n] end
+    local absN = math.abs(n)
+    local mod100 = absN % 100
+    local suffix = "th"
+    if mod100 < 11 or mod100 > 13 then
+        local mod10 = absN % 10
+        if mod10 == 1 then suffix = "st"
+        elseif mod10 == 2 then suffix = "nd"
+        elseif mod10 == 3 then suffix = "rd" end
+    end
+    return TextFilters.FormatCommas(n) .. suffix
+end
+
+function TextFilters.FormatPossessiveEN(word)
+    local text = tostring(word or "")
+    if text == "" then return "" end
+    if Grammar and type(Grammar.Possessive) == "function" then
+        return Grammar.Possessive(text)
+    end
+    if string.lower(string.sub(text, -1)) == "s" then
+        return text .. "'"
+    end
+    return text .. "'s"
+end
+
 local function lookupToken(tokens, key, resolver)
     if type(resolver) == "function" then
         return resolver(tokens, key)
@@ -262,6 +311,15 @@ TextFilters.LangFilters.EN = {
         local n = tonumber(val)
         if not n then return tostring(val or "") end
         return "$" .. TextFilters.FormatCommas(n)
+    end,
+    duration = function(val)
+        return TextFilters.FormatDurationEN(val)
+    end,
+    ordinal = function(val)
+        return TextFilters.FormatOrdinalEN(val)
+    end,
+    possessive = function(val)
+        return TextFilters.FormatPossessiveEN(val)
     end,
     verb = function(val, arg, tokens, resolver)
         local isPlural = false
