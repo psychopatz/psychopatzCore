@@ -135,6 +135,11 @@ function Offers.Normalize(value, label)
         consumers = consumers,
         visibility = value.visibility == "player" and "player" or nil,
         priority = tonumber(value.priority) or 0,
+        utility = type(value.utility) == "string" and value.utility or nil,
+        aiBias = (type(value.aiBias) == "string" or type(value.aiBias) == "table") and value.aiBias or nil,
+        style = type(value.style) == "string" and value.style or nil,
+        tone = type(value.tone) == "string" and value.tone or nil,
+        when = type(value.when) == "table" and value.when or nil,
     }
 end
 
