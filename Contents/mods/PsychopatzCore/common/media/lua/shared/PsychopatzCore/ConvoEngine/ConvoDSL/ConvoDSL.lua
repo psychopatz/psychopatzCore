@@ -13,6 +13,7 @@ local StoryCompiler = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_Stor
 local Loader = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_Loader"
 local OfferRealizer = require "PsychopatzCore/ConvoEngine/OfferRealizer"
 local FlowRegistry = require "PsychopatzCore/ConvoEngine/FlowRegistry"
+local ConvoSession = require "PsychopatzCore/ConvoEngine/ConvoSession"
 
 local ConvoDSL = PsychopatzCore.ConvoEngine.ConvoDSL or {}
 PsychopatzCore.ConvoEngine.ConvoDSL = ConvoDSL
@@ -25,6 +26,7 @@ ConvoDSL.StoryMetadata = StoryCompiler.Metadata
 ConvoDSL.Loader = Loader
 ConvoDSL.OfferRealizer = OfferRealizer
 ConvoDSL.FlowRegistry = FlowRegistry
+ConvoDSL.Session = ConvoSession
 ConvoDSL.BASE_ROOT = Loader.BASE_ROOT
 ConvoDSL.PACK_SUBDIR = Loader.PACK_SUBDIR
 

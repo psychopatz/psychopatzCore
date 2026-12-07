@@ -275,9 +275,9 @@ function Realizer.PickAutonomous(offers, disposition, context, opts)
         end
     end
 
-    if #scored == 0 then return nil end
+    if #scored == 0 then return nil, 0 end
     if opts.deterministic == true or opts.seed == nil or opts.seed == "" or totalWeight <= 0 then
-        return best
+        return best, bestScore
     end
 
     local roll = hashUnit(opts.seed) * totalWeight
@@ -286,10 +286,10 @@ function Realizer.PickAutonomous(offers, disposition, context, opts)
         local entry = scored[i]
         acc = acc + (entry.score * entry.score * entry.score)
         if roll <= acc then
-            return entry.offer
+            return entry.offer, entry.score
         end
     end
-    return best
+    return best, bestScore
 end
 
 return Realizer
