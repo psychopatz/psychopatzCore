@@ -136,6 +136,14 @@ function Players.GetFirstAuthorityPlayer()
     return firstPlayer, nil
 end
 
+function Players.List()
+    local out = {}
+    Players.ForEachAuthorityPlayer(function(player)
+        out[#out + 1] = player
+    end)
+    return out
+end
+
 function Players.GetOnlineCount()
     local count = 0
     Players.ForEachAuthorityPlayer(function()
