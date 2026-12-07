@@ -13,16 +13,32 @@ local function runStage(part, stage, callback)
     return callback()
 end
 
+local function hasRenderableText(message)
+    if type(message) ~= "table" then return false end
+    local resolved = tostring(Text.Resolve(message.payload or message) or "")
+    return string.gsub(string.gsub(resolved, "^%s+", ""), "%s+$", "") ~= ""
+end
+
 function Chat:setMessages(messages)
-    self.messages = messages or {}
+    local filtered = {}
+    if type(messages) == "table" then
+        for i = 1, #messages do
+            if hasRenderableText(messages[i]) then
+                filtered[#filtered + 1] = messages[i]
+            end
+        end
+    end
+    self.messages = filtered
     self.scrollOffset = 0
     self.layoutDirty = true
 end
 
 function Chat:addMessage(message)
+    if not hasRenderableText(message) then return false end
     self.messages[#self.messages + 1] = message
     self.scrollOffset = 0
     self.layoutDirty = true
+    return true
 end
 
 function Chat:setTyping(speaker)

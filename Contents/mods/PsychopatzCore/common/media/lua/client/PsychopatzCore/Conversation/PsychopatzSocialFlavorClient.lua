@@ -73,6 +73,9 @@ local activeThreadID = nil
 local llmProvider = nil
 local llmCanceler = nil
 local debugEnabled = false
+local cadenceScale = 1.0
+local ambientEnabled = true
+local telemetryObserver = nil
 
 local function now()
     return getTimeInMillis and tonumber(getTimeInMillis())
@@ -102,6 +105,13 @@ end
 local function numeric(value, fallback)
     value = tonumber(value)
     return value == nil and fallback or value
+end
+
+local function scaleAmbientCadence(raw)
+    if raw > 0 and cadenceScale ~= 1.0 then
+        return math.max(400, math.floor(raw * cadenceScale))
+    end
+    return raw
 end
 
 local function copyMap(source)
@@ -382,8 +392,8 @@ local function normalize(spec)
             or spec.familyCooldownMs, Client.DEFAULT_FAMILY_COOLDOWN_MS),
         speakerCooldownMs = numeric(cooldowns.speakerMs
             or spec.speakerCooldownMs, Client.DEFAULT_SPEAKER_COOLDOWN_MS),
-        ambientCadenceMs = numeric(cooldowns.ambientMs
-            or spec.ambientCadenceMs, Client.DEFAULT_AMBIENT_CADENCE_MS),
+        ambientCadenceMs = scaleAmbientCadence(numeric(cooldowns.ambientMs
+            or spec.ambientCadenceMs, Client.DEFAULT_AMBIENT_CADENCE_MS)),
         holdMs = spec.holdMs ~= nil and numeric(spec.holdMs, nil) or nil,
         respectShortHold = spec.respectShortHold == true,
         interrupt = spec.interrupt == true
@@ -431,6 +441,9 @@ local function suppressionReason(item, current)
     -- after Speaker B replied on Turn 2).
     if sameActiveThread(item, current) then
         return nil
+    end
+    if ambientEnabled == false and (tonumber(item.priority) or 0) < 60 then
+        return "ambient_silenced"
     end
     if cooldownActive(recentFamily, item.family, current) then
         return "family_cooldown"
@@ -552,6 +565,16 @@ local function enqueueInternal(item)
     local admitted, reason, merged = shouldAdmit(item, current)
     if not admitted then
         log("discarded", "event=" .. item.eventID .. " reason=" .. reason)
+        if telemetryObserver ~= nil then
+            telemetryObserver("enqueue_drop", {
+                eventID = item.eventID,
+                family = item.family,
+                speakerID = item.speakerID,
+                lane = item.lane,
+                priority = item.priority,
+                reason = reason,
+            })
+        end
         return false, reason
     end
     if reason == "merge" then
@@ -708,6 +731,19 @@ local function publish(item, text, isLLM, current)
         text = text,
         llm = isLLM == true,
     })
+    if telemetryObserver ~= nil then
+        telemetryObserver("delivered", {
+            eventID = item.eventID,
+            family = item.family,
+            speakerID = item.speakerID,
+            lane = item.lane,
+            priority = item.priority,
+            text = text,
+            sourceKind = source.kind,
+            channel = source.channel,
+            eventType = source.eventType,
+        })
+    end
     log("delivered", "event=" .. item.eventID .. " priority="
         .. tostring(item.priority) .. " lane=" .. tostring(item.lane)
         .. " llm=" .. tostring(isLLM == true) .. " text=" .. text)
@@ -898,6 +934,41 @@ function Client.SetDebug(enabled)
     return debugEnabled
 end
 
+function Client.SetCadenceScale(scale)
+    local n = tonumber(scale) or 1.0
+    if n < 0.35 then n = 0.35 end
+    if n > 3.0 then n = 3.0 end
+    cadenceScale = n
+    return cadenceScale
+end
+
+function Client.GetCadenceScale()
+    return cadenceScale
+end
+
+function Client.SetAmbientEnabled(enabled)
+    ambientEnabled = enabled ~= false
+    return ambientEnabled
+end
+
+function Client.IsAmbientEnabled()
+    return ambientEnabled == true
+end
+
+function Client.SetTelemetryObserver(fn)
+    telemetryObserver = type(fn) == "function" and fn or nil
+    return telemetryObserver ~= nil
+end
+
+function Client.GetCadenceConfig()
+    return {
+        cadenceScale = cadenceScale,
+        ambientEnabled = ambientEnabled == true,
+        effectiveAmbientCadenceMs = math.max(400, math.floor(Client.DEFAULT_AMBIENT_CADENCE_MS * cadenceScale)),
+        defaultAmbientCadenceMs = Client.DEFAULT_AMBIENT_CADENCE_MS,
+    }
+end
+
 function Client.Reset()
     for _, item in ipairs(queue) do
         cancelLLM(item)
@@ -926,6 +997,9 @@ function Client.Reset()
     lastAmbientAt = 0
     lastAmbientPriority = 0
     activeThreadID = nil
+    cadenceScale = 1.0
+    ambientEnabled = true
+    telemetryObserver = nil
     return true
 end
 

@@ -139,10 +139,15 @@ function Session:append(speaker, payload, metadata)
     local portraitAnimation = metadata.portraitAnimation
         or type(metadata.presentationState) == "table"
         and metadata.presentationState.portraitAnimation or nil
-    self.sequence = self.sequence + 1
     local textPayload = Text.Payload(
         type(speaker) == "table" and (speaker.payload or payload) or payload
     )
+    local resolvedText = tostring(Text.Resolve(textPayload) or "")
+    local trimmedText = string.gsub(string.gsub(resolvedText, "^%s+", ""), "%s+$", "")
+    if trimmedText == "" then
+        return nil, "empty_message_text"
+    end
+    self.sequence = self.sequence + 1
     local message = Message.New({
         conversationID = self.conversationID,
         saveUUID = self.saveUUID,
@@ -156,7 +161,7 @@ function Session:append(speaker, payload, metadata)
         npcUUID = self.npcID,
         namespace = self.namespace,
         payload = textPayload,
-        text = Text.Resolve(textPayload),
+        text = resolvedText,
         worldAgeHours = metadata.worldAgeHours,
         participants = metadata.participants or self.participants,
         visibility = metadata.visibility,
@@ -242,6 +247,11 @@ function Session:queueMessage(speaker, payload, metadata)
             self:queueMessage(speaker, payload[index], metadata)
         end
         return
+    end
+    local normalizedPayload = Text.Payload(payload)
+    local resolvedQueuedText = tostring(Text.Resolve(normalizedPayload) or "")
+    if string.gsub(string.gsub(resolvedQueuedText, "^%s+", ""), "%s+$", "") == "" then
+        return false, "empty_message_text"
     end
     local currentTime = now()
     local previous = self.queue[#self.queue]
