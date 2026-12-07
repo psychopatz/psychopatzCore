@@ -12,6 +12,7 @@ local Parser = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_Parser"
 local StoryCompiler = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_StoryCompiler"
 local Loader = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_Loader"
 local OfferRealizer = require "PsychopatzCore/ConvoEngine/OfferRealizer"
+local FlowRegistry = require "PsychopatzCore/ConvoEngine/FlowRegistry"
 
 local ConvoDSL = PsychopatzCore.ConvoEngine.ConvoDSL or {}
 PsychopatzCore.ConvoEngine.ConvoDSL = ConvoDSL
@@ -23,6 +24,7 @@ ConvoDSL.StoryCompiler = StoryCompiler
 ConvoDSL.StoryMetadata = StoryCompiler.Metadata
 ConvoDSL.Loader = Loader
 ConvoDSL.OfferRealizer = OfferRealizer
+ConvoDSL.FlowRegistry = FlowRegistry
 ConvoDSL.BASE_ROOT = Loader.BASE_ROOT
 ConvoDSL.PACK_SUBDIR = Loader.PACK_SUBDIR
 
@@ -77,6 +79,7 @@ if type(PsychopatzCore.ConvoEngine.ResponseCatalog) ~= "table" then
     PsychopatzCore.ConvoEngine.ResponseCatalog = defaultCatalog
     ConvoDSL.BindTargets({
         Catalog = defaultCatalog,
+        FlowRegistry = FlowRegistry,
         OfferBlueprints = {},
         GeneratedOffers = {},
         GeneratedOfferUses = {},
