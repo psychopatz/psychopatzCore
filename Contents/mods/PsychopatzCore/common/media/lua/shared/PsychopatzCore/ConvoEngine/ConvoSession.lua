@@ -257,7 +257,14 @@ function ConvoSession.Open(spec)
             selectCtx.topic = self.topic
             selectCtx.actor = speaker and speaker.actor or selectCtx.actor
             local variant = cat.Select(node.responsePool, selectCtx, self.id .. ":open")
-            if type(variant) == "table" then rawText = variant.fallback end
+            if type(variant) == "table" then
+                rawText = variant.fallback
+            elseif type(cat.Get) == "function" then
+                local pool = cat.Get(node.responsePool)
+                if type(pool) == "table" and type(pool.variants) == "table" and type(pool.variants[1]) == "table" then
+                    rawText = pool.variants[1].fallback
+                end
+            end
         end
         if not rawText or rawText == "" then
             return nil, "opening_line_unavailable"
