@@ -20,12 +20,12 @@ local feedSeq = 0
 local lastProbeResult = nil
 
 local function nowMs()
-    if getTimeInMillis then
-        local ok, v = pcall(getTimeInMillis)
-        if ok and tonumber(v) then return tonumber(v) end
-    end
     if getTimestampMs then
         local ok, v = pcall(getTimestampMs)
+        if ok and tonumber(v) then return tonumber(v) end
+    end
+    if getTimeInMillis then
+        local ok, v = pcall(getTimeInMillis)
         if ok and tonumber(v) then return tonumber(v) end
     end
     return 0
