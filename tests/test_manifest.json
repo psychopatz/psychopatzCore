@@ -33,6 +33,7 @@
     ],
     "social_conversation": [
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
@@ -553,6 +554,9 @@
     "PsychopatzConversationMessage": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
+    "PsychopatzConvoInspector": [
+      "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
+    ],
     "PsychopatzCoreTranslation": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
     ],
@@ -747,6 +751,7 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PsychopatzSocialFlavorClient": [
+      "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
@@ -1067,6 +1072,7 @@
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/radio_os/radio_os_core_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
@@ -2088,6 +2094,13 @@
         "file": "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
         "start": 465,
         "end": 541
+      }
+    ],
+    "provider_registration_filtering_and_zero_cost_off_live_feed_on": [
+      {
+        "file": "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
+        "start": 8,
+        "end": 97
       }
     ],
     "pure_mp_client_loading_core_server_files_attaches_zero_server_hooks": [
