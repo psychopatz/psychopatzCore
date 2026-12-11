@@ -1,4 +1,5 @@
 local function _sortAsc(a, b) return a < b end
+local function _sortStr(a, b) return tostring(a) < tostring(b) end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Retention = require "PsychopatzCore/Actors/PsychopatzSocialRetention"
 local Projections = require "PsychopatzCore/Actors/PsychopatzSocialProjections"
@@ -6,8 +7,6 @@ local Projections = require "PsychopatzCore/Actors/PsychopatzSocialProjections"
 local Social = {}
 
 Social.SCHEMA_VERSION = 3
-Social.LEGACY_SCHEMA_VERSION_1 = 1
-Social.LEGACY_SCHEMA_VERSION_2 = 2
 Social.MAX_ACTOR_MEMORIES = Retention.MAX_ACTOR_MEMORIES
 Social.MAX_MEMORIES = Retention.MAX_ACTOR_MEMORIES
 Social.MAX_SHORT_MEMORIES = Retention.MAX_SHORT_MEMORIES
@@ -422,7 +421,7 @@ function Social.NewState(source)
     for key in pairs(relationships) do
         relKeys[#relKeys + 1] = key
     end
-    table.sort(relKeys, function(a, b) return tostring(a) < tostring(b) end)
+    table.sort(relKeys, _sortStr)
 
     local seenMemoryIDs = {}
     local seqCounter = 0

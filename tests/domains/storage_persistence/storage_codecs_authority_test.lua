@@ -68,31 +68,41 @@ T.suite("storage_persistence.storage_codecs_authority", function()
         equal(restored.personalInventory.mode, "SEED_ONLY",
             "seed-only survives compact reload")
 
-        -- Simulate a supported v1 registry containing the old FULL actor payload.
-        local legacyActor = registry:Get(actor.actorId)
-        local legacyLedger = assert(ActorInventory.Decode(
-            legacyActor.personalInventory))
-        legacyActor.personalInventory = assert(legacyLedger:ToPayload("FULL"))
-        equal(legacyActor.personalInventory.mode, "FULL",
-            "legacy fixture is full")
-        local legacySerialized = assert(Json.Encode({
+        -- Retired v1 registries are rejected strictly (zero pre-publication migration shims).
+        local retiredV1 = assert(Json.Encode({
             schema = Persistence.SCHEMA,
             schemaVersion = 1,
             revision = 17,
-            actors = { legacyActor },
+            actors = { registry:Get(actor.actorId) },
+        }))
+        local rejectedReg = Actors.NewRegistry()
+        local okV1, errV1 = rejectedReg:Load(retiredV1)
+        equal(okV1, nil, "retired v1 registry rejected")
+        equal(errV1, "registry_schema_mismatch", "retired v1 rejection reason")
+
+        -- Unchanged FULL inventory compacts cleanly to SEED_ONLY on current schema.
+        local fullActor = registry:Get(actor.actorId)
+        local fullLedger = assert(ActorInventory.Decode(
+            fullActor.personalInventory))
+        fullActor.personalInventory = assert(fullLedger:ToPayload("FULL"))
+        equal(fullActor.personalInventory.mode, "FULL",
+            "fixture is full")
+        local fullSerialized = assert(Json.Encode({
+            schema = Persistence.SCHEMA,
+            schemaVersion = Persistence.SCHEMA_VERSION,
+            revision = 17,
+            actors = { fullActor },
         }))
 
-        local migrated = Actors.NewRegistry()
-        truthy(migrated:Load(legacySerialized), "v1 registry loads")
-        equal(migrated:Get(actor.actorId).personalInventory.mode, "FULL",
-            "v1 load preserves full payload in memory")
-        local migratedSaved = assert(migrated:Save())
-        local migratedWrapper = assert(Json.Decode(migratedSaved))
-        equal(migratedWrapper.schemaVersion, Persistence.SCHEMA_VERSION, "v1 rewrites as current schema")
-        equal(migratedWrapper.actors[1].personalInventory.mode, "SEED_ONLY",
-            "unchanged legacy full inventory safely compacts")
-        equal(migratedWrapper.actors[1].personalInventory.baseline.kind,
-            "default", "legacy full compacts to default baseline")
+        local compacted = Actors.NewRegistry()
+        truthy(compacted:Load(fullSerialized), "current-schema FULL registry loads")
+        local compactedSaved = assert(compacted:Save())
+        local compactedWrapper = assert(Json.Decode(compactedSaved))
+        equal(compactedWrapper.schemaVersion, Persistence.SCHEMA_VERSION, "saves as current schema")
+        equal(compactedWrapper.actors[1].personalInventory.mode, "SEED_ONLY",
+            "unchanged full inventory safely compacts")
+        equal(compactedWrapper.actors[1].personalInventory.baseline.kind,
+            "default", "full compacts to default baseline")
 
         -- A genuine durable item delta must never be guessed away.
         local changed = registry:Get(actor.actorId)
@@ -104,24 +114,24 @@ T.suite("storage_persistence.storage_codecs_authority", function()
             metadata = { source = "compact-regression" },
         }), "add durable item")
         changed.personalInventory = assert(changedLedger:ToPayload("FULL"))
-        local changedLegacy = assert(Json.Encode({
+        local changedPayload = assert(Json.Encode({
             schema = Persistence.SCHEMA,
-            schemaVersion = 1,
+            schemaVersion = Persistence.SCHEMA_VERSION,
             revision = 18,
             actors = { changed },
         }))
         local changedRegistry = Actors.NewRegistry()
-        truthy(changedRegistry:Load(changedLegacy), "changed legacy loads")
+        truthy(changedRegistry:Load(changedPayload), "changed current-schema registry loads")
         local changedSaved = assert(changedRegistry:Save())
         local changedWrapper = assert(Json.Decode(changedSaved))
         equal(changedWrapper.actors[1].personalInventory.mode, "FULL",
-            "changed legacy full retained rather than losing state")
+            "changed full inventory retained rather than losing state")
         local changedRoundTrip = Actors.NewRegistry()
-        truthy(changedRoundTrip:Load(changedSaved), "changed v2 reload")
+        truthy(changedRoundTrip:Load(changedSaved), "changed current-schema reload")
         local changedLedgerReloaded = assert(ActorInventory.Decode(
             changedRoundTrip:Get(actor.actorId).personalInventory))
         truthy(changedLedgerReloaded:Get(
-            changed.actorId .. ":found:bandage"), "durable item survives migration")
+            changed.actorId .. ":found:bandage"), "durable item survives roundtrip")
 
         print("psychopatz_actor_compact_persistence_smoke: PASS")
     end)
@@ -204,38 +214,6 @@ T.suite("storage_persistence.storage_codecs_authority", function()
         if not ok then error("registry save raised with Kahlua-safe table iteration: "
             .. tostring(saved)) end
         truthy(saved, saveReason)
-
-        local legacyLedger = truthy(ActorInventory.CreateForActor(
-            actor.actorId,
-            actor.identity.identitySeed,
-            {
-                starterItems = {
-                    {
-                        fullType = "Base.Tshirt",
-                        quantity = 1,
-                        wornSlot = "Torso_Upper",
-                    },
-                },
-            }
-        ))
-        local legacy = {
-            schema = actor.schema,
-            schemaVersion = actor.schemaVersion,
-            actorId = actor.actorId .. ":legacy",
-            ownerMod = actor.ownerMod,
-            revision = actor.revision,
-            identity = actor.identity,
-            appearance = actor.appearance,
-            personalInventory = legacyLedger:ToPayload("FULL"),
-        }
-        local migrated = truthy(Persistence.DecodeActor(legacy))
-        local migratedItems = truthy(ActorInventory.Decode(
-            migrated.personalInventory)):List()
-        for _, item in ipairs(migratedItems) do
-            if forbiddenStarter(item.fullType) then
-                error("legacy inventory was not migrated to a valid runtime item")
-            end
-        end
 
         print("psychopatz_actor_persistence_appearance_contract_smoke: PASS")
     end)

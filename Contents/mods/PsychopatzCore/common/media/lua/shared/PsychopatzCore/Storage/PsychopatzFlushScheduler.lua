@@ -1,11 +1,16 @@
 -- Dirty-shard queue and time-budgeted incremental flush scheduler.
 
-local function _sortAsc(a, b) return a < b end
 local function _sortDirtyItems(a, b)
     if a.entry.priority ~= b.entry.priority then
         return a.entry.priority < b.entry.priority
     end
     return a.key < b.key
+end
+local function _sortSaveEntries(a, b)
+    if a.priority ~= b.priority then
+        return a.priority < b.priority
+    end
+    return a.id < b.id
 end
 local WorldIndex = require "PsychopatzCore/Storage/PsychopatzWorldIndex"
 local WorldCatalog = require "PsychopatzCore/Storage/PsychopatzWorldCatalog"
@@ -58,11 +63,14 @@ function FlushScheduler.pump(state, queue, commitFn, nowMsFn, budgetMs)
     return flushed
 end
 
-function FlushScheduler.registerSaveCallback(callbacks, id, fn)
+function FlushScheduler.registerSaveCallback(callbacks, id, fn, priority)
     if type(id) ~= "string" or id == "" or type(fn) ~= "function" then
         return false, "invalid_save_callback"
     end
-    callbacks[id] = fn
+    callbacks[id] = {
+        fn = fn,
+        priority = math.floor(tonumber(priority) or 100),
+    }
     return true
 end
 
@@ -73,22 +81,23 @@ function FlushScheduler.unregisterSaveCallback(callbacks, id)
 end
 
 function FlushScheduler.runSaveCallbacks(state, callbacks, reason)
-    local ids = {}
-    for id, _ in pairs(callbacks) do
-        ids[#ids + 1] = id
+    local entries = {}
+    for id, entry in pairs(callbacks) do
+        if type(entry) == "table" and type(entry.fn) == "function" then
+            entries[#entries + 1] = { id = id, fn = entry.fn, priority = entry.priority or 100 }
+        elseif type(entry) == "function" then
+            entries[#entries + 1] = { id = id, fn = entry, priority = 100 }
+        end
     end
-    table.sort(ids, _sortAsc)
+    table.sort(entries, _sortSaveEntries)
     local ran = 0
-    for i = 1, #ids do
-        local id = ids[i]
-        local fn = callbacks[id]
-        if type(fn) == "function" then
-            local ok, err = pcall(fn, reason)
-            ran = ran + 1
-            if not ok then
-                state.diag.errors = state.diag.errors + 1
-                print("[PsychopatzCore.Storage] WARN save_callback_error id=" .. id .. " err=" .. tostring(err))
-            end
+    for i = 1, #entries do
+        local item = entries[i]
+        local ok, err = pcall(item.fn, reason)
+        ran = ran + 1
+        if not ok then
+            state.diag.errors = state.diag.errors + 1
+            print("[PsychopatzCore.Storage] WARN save_callback_error id=" .. item.id .. " err=" .. tostring(err))
         end
     end
     return ran

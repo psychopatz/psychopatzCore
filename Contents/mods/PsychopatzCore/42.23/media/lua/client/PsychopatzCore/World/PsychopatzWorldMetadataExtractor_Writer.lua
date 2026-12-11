@@ -4,7 +4,7 @@ local Core = PsychopatzCore
 local Extractor = Core.WorldMetadataExtractor
 local Internal = Extractor.Internal
 local Session = Internal.Session
-local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
 
 local Json
 local function jsonCodec()
@@ -53,7 +53,9 @@ end
 function Session:writeUnitStep()
     local unit = self.writeUnit
     if self.writerStage == "open" then
-        local writer = Backend.openWriter(unit.path)
+        local relPath = unit.localPath
+            or string.gsub(tostring(unit.path or ""), "^local/core/", "")
+        local writer = StoreManager.openLocalWriter(Extractor.LOCAL_NAMESPACE, relPath, false)
         if not writer then return false, "storage_writer_unavailable" end
         self.writer = writer
         self:writeUnitHeader(unit)
@@ -168,7 +170,12 @@ end
 
 function Session:writeIndex()
     self:buildIndexDocument()
-    local ok, reason = Backend.writeText(Extractor.INDEX_FILE, encode(self.indexDocument), false)
+    local ok, reason = StoreManager.saveLocalText(
+        Extractor.LOCAL_NAMESPACE,
+        Extractor.LOCAL_INDEX_PATH,
+        encode(self.indexDocument),
+        false
+    )
     if not ok then return false, tostring(reason or "storage_writer_unavailable") end
     self.state = "complete"
     self.phase = "complete"

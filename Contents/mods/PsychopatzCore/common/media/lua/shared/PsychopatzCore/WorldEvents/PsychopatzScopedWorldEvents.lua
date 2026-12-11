@@ -999,11 +999,6 @@ function ScopedWorldEvents.InstallPersistenceHooks()
             ScopedWorldEvents.LoadFromModData()
         end)
     end
-    if type(Events.OnSave) == "table" and type(Events.OnSave.Add) == "function" then
-        Events.OnSave.Add(function()
-            ScopedWorldEvents.SaveToModData()
-        end)
-    end
     StoreManager.registerSaveCallback("core.scoped_world_events", function()
         if persistenceAllowed() then ScopedWorldEvents.SaveToModData() end
     end)

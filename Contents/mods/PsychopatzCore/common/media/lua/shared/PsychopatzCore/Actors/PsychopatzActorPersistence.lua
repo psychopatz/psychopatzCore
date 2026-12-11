@@ -14,10 +14,8 @@ local Persistence = {}
 Persistence.SCHEMA = "PsychopatzCore.NPC.Registry"
 Persistence.SCHEMA_VERSION = 3
 Persistence.SCHEMA_VERSION_V2 = 2
-Persistence.LEGACY_SCHEMA_VERSION = 1
 Persistence.ACTOR_SCHEMA = "PsychopatzCore.NPC.ActorCompact"
 Persistence.ACTOR_SCHEMA_VERSION = 2
-Persistence.LEGACY_ACTOR_SCHEMA_VERSION = 1
 Persistence.MAX_ACTORS = 4096
 Persistence.MAX_TOMBSTONES = 8192
 Persistence.MAX_REGISTRY_BYTES = 16 * 1024 * 1024
@@ -31,16 +29,7 @@ local function cloneValidated(actor)
     local valid, reason = Factory.ValidateActor(actor)
     if not valid then return nil, reason end
     local copy = Util.clone(actor)
-    copy.appearance, reason = Factory.UpgradeAppearance(
-        copy.appearance,
-        copy.identity
-    )
-    if not copy.appearance then return nil, reason end
     if copy.personalInventory then
-        copy.personalInventory, reason = ActorInventory.SanitizePayload(
-            copy.personalInventory
-        )
-        if not copy.personalInventory then return nil, reason end
         valid, reason = ActorInventory.ValidatePayload(copy.personalInventory)
         if not valid then return nil, reason end
     end
@@ -164,9 +153,7 @@ local function decodeCompact(payload)
         return nil, "actor_compact_schema_mismatch"
     end
     local compactVersion = tonumber(payload.schemaVersion)
-    if compactVersion ~= Persistence.ACTOR_SCHEMA_VERSION
-        and compactVersion ~= Persistence.LEGACY_ACTOR_SCHEMA_VERSION
-    then
+    if compactVersion ~= Persistence.ACTOR_SCHEMA_VERSION then
         return nil, "actor_compact_schema_mismatch"
     end
     if type(payload.actorId) ~= "string" or payload.actorId == "" then
@@ -178,15 +165,9 @@ local function decodeCompact(payload)
         return nil, "actor_compact_identity_required"
     end
 
-    local appearance
-    local reason
-    if compactVersion == Persistence.LEGACY_ACTOR_SCHEMA_VERSION then
-        appearance = Util.clone(payload.appearance)
-    else
-        appearance, reason = Factory.ExpandAppearance(
-            payload.appearance, payload.identity)
-        if not appearance then return nil, reason end
-    end
+    local appearance, reason = Factory.ExpandAppearance(
+        payload.appearance, payload.identity)
+    if not appearance then return nil, reason end
 
     local actor = {
         schema = Factory.SCHEMA,
@@ -388,7 +369,6 @@ function Persistence.DecodeRegistry(serialized)
     local version = tonumber(payload.schemaVersion)
     if version ~= Persistence.SCHEMA_VERSION
         and version ~= Persistence.SCHEMA_VERSION_V2
-        and version ~= Persistence.LEGACY_SCHEMA_VERSION
     then
         return nil, "registry_schema_mismatch"
     end
@@ -400,13 +380,7 @@ function Persistence.DecodeRegistry(serialized)
     local actors = {}
     local seen = {}
     for index = 1, #payload.actors do
-        local actor
-        local reason
-        if version == Persistence.LEGACY_SCHEMA_VERSION then
-            actor, reason = cloneValidated(payload.actors[index])
-        else
-            actor, reason = Persistence.DecodeActor(payload.actors[index])
-        end
+        local actor, reason = Persistence.DecodeActor(payload.actors[index])
         if not actor then return nil, reason end
         if seen[actor.actorId] then return nil, "duplicate_actor_id" end
         seen[actor.actorId] = true

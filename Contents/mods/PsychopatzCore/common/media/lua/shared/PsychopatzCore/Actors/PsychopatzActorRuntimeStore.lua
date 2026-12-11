@@ -144,7 +144,6 @@ local function installHooks()
     if Store.HooksInstalled or not authority() then return end
     Store.HooksInstalled = true
     if Events and Events.OnInitGlobalModData and Events.OnInitGlobalModData.Add then Events.OnInitGlobalModData.Add(function() Store.Load() end) end
-    if Events and Events.OnSave and Events.OnSave.Add then Events.OnSave.Add(function() Store.Save() end) end
     if Events and Events.EveryDays and Events.EveryDays.Add then
         Events.EveryDays.Add(function()
             if authority() and Store.Registry and type(Store.Registry.TombstoneCount) == "function" and Store.Registry:TombstoneCount() > 0 then

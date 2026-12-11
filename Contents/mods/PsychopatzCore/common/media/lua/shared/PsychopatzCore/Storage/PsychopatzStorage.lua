@@ -38,7 +38,7 @@ local function nowMs()
 end
 
 local function isDedicatedServer()
-    return type(isServer) == "function" and isServer() == true and RuntimeRole.AllowsServerCode()
+    return RuntimeRole.IsServer() and RuntimeRole.AllowsServerCode()
 end
 
 local function onInitGlobalModData()
@@ -50,12 +50,6 @@ local function onInitGlobalModData()
         Storage.StoreManager.mountWorld(uuid, {
             saveName = Storage.WorldAnchor.getSaveName(),
         })
-    end
-end
-
-local function onSavePump()
-    if Storage.StoreManager.getMountedWorldUuid() then
-        Storage.StoreManager.pump(0)
     end
 end
 
@@ -116,9 +110,7 @@ function Storage.installLifecycleHooks()
         if Events.OnInitGlobalModData and Events.OnInitGlobalModData.Add then
             Events.OnInitGlobalModData.Add(onInitGlobalModData)
         end
-        if Events.OnSave and Events.OnSave.Add then
-            Events.OnSave.Add(onSavePump)
-        end
+        Storage.StoreManager.ensureSaveEventHook()
         if Events.OnPostSave and Events.OnPostSave.Add then
             Events.OnPostSave.Add(onPostSaveFlush)
         end

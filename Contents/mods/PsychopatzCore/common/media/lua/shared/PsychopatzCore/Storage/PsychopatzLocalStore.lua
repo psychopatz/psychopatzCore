@@ -34,6 +34,15 @@ function LocalStore.loadText(namespace, relPath, maxBytes)
     return Backend.readText("local/" .. namespace .. "/" .. relPath, maxBytes)
 end
 
+function LocalStore.openWriter(namespace, relPath, append)
+    if not VALID_NS[namespace] then return nil, "invalid_namespace" end
+    local fullPath = "local/" .. namespace .. "/" .. relPath
+    if append == true then
+        return Backend.openAppender(fullPath)
+    end
+    return Backend.openWriter(fullPath)
+end
+
 function LocalStore.exists(namespace, relPath)
     if not VALID_NS[namespace] then return false end
     return Backend.exists("local/" .. namespace .. "/" .. relPath)

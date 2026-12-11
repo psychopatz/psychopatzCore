@@ -201,54 +201,6 @@ local function buildGeneratedAppearance(seed, identity, version)
     }
 end
 
-local LEGACY_GENERATED_OUTFITS = {
-    casual = true,
-    workwear = true,
-    survival = true,
-    formal = true,
-}
-
-local function upgradeLegacyGeneratedAppearance(appearance, identity)
-    if type(appearance) ~= "table"
-        or type(appearance.contract) ~= "table"
-        or appearance.contract.mode ~= "GENERATED_DEFAULT"
-        or type(appearance.resolved) ~= "table"
-    then
-        return Util.clone(appearance)
-    end
-    local resolved = appearance.resolved
-    if type(resolved.outfitItemSpecs) == "table"
-        and #resolved.outfitItemSpecs > 0
-    then
-        return Util.clone(appearance)
-    end
-    if not LEGACY_GENERATED_OUTFITS[resolved.outfit] then
-        return Util.clone(appearance)
-    end
-
-    local upgraded, reason = buildGeneratedAppearance(
-        identity.identitySeed,
-        identity,
-        Factory.GENERATOR_VERSION
-    )
-    if not upgraded then return nil, reason end
-    for _, key in ipairs({
-        "skinTone", "hairModel", "hairColor", "beardModel", "gender",
-    }) do
-        if resolved[key] ~= nil then
-            upgraded.resolved[key] = Util.clone(resolved[key])
-        end
-    end
-    return upgraded
-end
-
-function Factory.UpgradeAppearance(appearance, identity)
-    if type(identity) ~= "table" then
-        return nil, "appearance_identity_required"
-    end
-    return upgradeLegacyGeneratedAppearance(appearance, identity)
-end
-
 local function appearancePolicy(input)
     if type(input) ~= "table" then return nil, false end
     local policy = input.policy
@@ -428,7 +380,7 @@ function Factory.ExpandAppearance(compact, identity)
         )
     end
     if compact.mode == "full" and type(compact.value) == "table" then
-        return Factory.UpgradeAppearance(compact.value, identity)
+        return Util.clone(compact.value)
     end
     return nil, "appearance_compact_mode_invalid"
 end

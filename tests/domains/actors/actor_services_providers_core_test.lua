@@ -250,19 +250,18 @@ T.suite("actors.actor_services_providers_core", function()
         equal(unsupportedReason, "appearance_generator_unsupported",
             "unsupported generator reason")
 
-        -- S1 compact actor schema version 1 stored the rich appearance directly.
-        local legacyCompact, legacyReason = Persistence.DecodeActor({
+        -- Unsupported compact actor schema versions are rejected strictly (zero legacy v1 shim).
+        local unsupportedCompact, unsupportedCompactReason = Persistence.DecodeActor({
             schema = Persistence.ACTOR_SCHEMA,
-            schemaVersion = Persistence.LEGACY_ACTOR_SCHEMA_VERSION,
-            actorId = "appearance:test:legacy-compact",
+            schemaVersion = 1,
+            actorId = "appearance:test:unsupported-compact",
             revision = 1,
             identity = generated.identity,
             appearance = generated.appearance,
         })
-        truthy(legacyCompact, legacyReason)
-        equal(assert(Json.Encode(legacyCompact.appearance)),
-            assert(Json.Encode(generated.appearance)),
-            "legacy compact appearance survives")
+        equal(unsupportedCompact, nil, "retired compact schema v1 rejected")
+        equal(unsupportedCompactReason, "actor_compact_schema_mismatch",
+            "retired compact schema v1 rejection reason")
 
         print("psychopatz_actor_compact_appearance_smoke: PASS bytes="
             .. tostring(compactBytes))

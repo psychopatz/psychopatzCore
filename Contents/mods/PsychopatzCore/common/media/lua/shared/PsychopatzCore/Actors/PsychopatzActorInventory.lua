@@ -31,16 +31,6 @@ local DEFAULT_STARTERS = {
     },
 }
 
--- These aliases were used by the original Core actor starter payload.  They
--- are valid symbolic registry keys, but are not concrete PZ item types.  Keep
--- the migration in Core so providers never need to know how an actor was
--- persisted.
-ActorInventory.LEGACY_RUNTIME_TYPE_REPLACEMENTS = {
-    ["Base.Tshirt"] = "Base.Tshirt_DefaultTEXTURE_TINT",
-    ["Base.Trousers"] = "Base.Trousers_Denim",
-    ["Base.Shoes"] = "Base.Shoes_Random",
-}
-
 local function clone(value)
     return ItemUtil.copy(value)
 end
@@ -621,29 +611,6 @@ function ActorInventory.ValidatePayload(payload)
     local ledger, reason = ActorInventory.Decode(payload)
     if not ledger then return false, reason end
     return ledger:Validate()
-end
-
-function ActorInventory.SanitizePayload(payload)
-    if type(payload) ~= "table" then return nil, "inventory_payload_required" end
-    local ledger, reason = ActorInventory.Decode(payload)
-    if not ledger then return nil, reason end
-    local changed = false
-    local items = ledger:List()
-    for index = 1, #items do
-        local replacement = ActorInventory.LEGACY_RUNTIME_TYPE_REPLACEMENTS[
-            items[index].fullType
-        ]
-        if replacement then
-            local replaced, replaceReason = ledger:ReplaceItemType(
-                items[index].itemId,
-                replacement
-            )
-            if not replaced then return nil, replaceReason end
-            changed = true
-        end
-    end
-    if not changed then return clone(payload) end
-    return ActorInventory.ToSmallestPayload(ledger)
 end
 
 local function baselineEquivalent(payload, ledger)

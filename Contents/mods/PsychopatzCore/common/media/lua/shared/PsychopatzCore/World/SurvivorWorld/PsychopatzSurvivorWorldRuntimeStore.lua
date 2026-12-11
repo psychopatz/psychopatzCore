@@ -214,11 +214,6 @@ local function installHooks()
             if Store.Active and not Store.Loaded then Store.Load() end
         end)
     end
-    if Events and Events.OnSave and type(Events.OnSave.Add) == "function" then
-        Events.OnSave.Add(function()
-            if Store.Active then Store.Save() end
-        end)
-    end
     StoreManager.registerSaveCallback(Store.STORE_ID, function()
         if authority() and Store.Active then Store.Save() end
     end)

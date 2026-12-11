@@ -14,9 +14,10 @@ local WorldAnchor = require "PsychopatzCore/Storage/PsychopatzWorldAnchor"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 local StoreManager = {
-    DEFAULT_PUMP_BUDGET_MS = 3, _stores = {}, _dirtyQueue = {}, _saveCallbacks = {}, _unmountCallbacks = {}, _clock = nil,
+    DEFAULT_PUMP_BUDGET_MS = 3, _stores = {}, _dirtyQueue = {}, _saveCallbacks = {}, _unmountCallbacks = {}, _clock = nil, _saveHookEvents = nil,
     saveLocalJson = LocalStore.saveJson, loadLocalJson = LocalStore.loadJson,
     saveLocalText = LocalStore.saveText, loadLocalText = LocalStore.loadText,
+    openLocalWriter = LocalStore.openWriter,
     existsLocal = LocalStore.exists, deleteLocal = LocalStore.delete, listLocal = LocalStore.list,
 }
 
@@ -44,7 +45,8 @@ local function nowMs()
 end
 
 local function runUnmountCallbacks()
-    for _, fn in pairs(StoreManager._unmountCallbacks or {}) do
+    for _, entry in pairs(StoreManager._unmountCallbacks or {}) do
+        local fn = type(entry) == "table" and entry.fn or entry
         if type(fn) == "function" then pcall(fn) end
     end
 end
@@ -106,9 +108,33 @@ end
 function StoreManager.getDirtyCount() return Scheduler.getDirtyCount(StoreManager._dirtyQueue, state.mountedUuid) end
 function StoreManager.pump(ms) return Scheduler.pump(state, StoreManager._dirtyQueue, StoreManager.commitShard, nowMs, tonumber(ms) or StoreManager.DEFAULT_PUMP_BUDGET_MS) end
 
-function StoreManager.registerSaveCallback(id, fn) return Scheduler.registerSaveCallback(StoreManager._saveCallbacks, id, fn) end
+function StoreManager.ensureSaveEventHook()
+    if type(Events) ~= "table" or type(Events.OnSave) ~= "table" or type(Events.OnSave.Add) ~= "function" then
+        return false
+    end
+    if StoreManager._saveHookEvents == Events.OnSave then
+        return true
+    end
+    StoreManager._saveHookEvents = Events.OnSave
+    Events.OnSave.Add(function()
+        if not RuntimeRole.AllowsServerCode() then return end
+        StoreManager.runSaveCallbacks("on_save")
+        if state.mountedUuid then
+            StoreManager.pump(0)
+        end
+    end)
+    return true
+end
+
+function StoreManager.registerSaveCallback(id, fn, priority)
+    local ok, err = Scheduler.registerSaveCallback(StoreManager._saveCallbacks, id, fn, priority)
+    if ok then
+        StoreManager.ensureSaveEventHook()
+    end
+    return ok, err
+end
 function StoreManager.unregisterSaveCallback(id) return Scheduler.unregisterSaveCallback(StoreManager._saveCallbacks, id) end
-function StoreManager.registerUnmountCallback(id, fn) return Scheduler.registerSaveCallback(StoreManager._unmountCallbacks, id, fn) end
+function StoreManager.registerUnmountCallback(id, fn, priority) return Scheduler.registerSaveCallback(StoreManager._unmountCallbacks, id, fn, priority) end
 function StoreManager.unregisterUnmountCallback(id) return Scheduler.unregisterSaveCallback(StoreManager._unmountCallbacks, id) end
 function StoreManager.runSaveCallbacks(reason) return Scheduler.runSaveCallbacks(state, StoreManager._saveCallbacks, reason) end
 

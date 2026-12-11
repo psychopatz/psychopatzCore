@@ -178,11 +178,6 @@ if Events and not PlayerIdentity._storageHooksInstalled then
             if RuntimeRole.AllowsServerCode() then PlayerIdentity.LoadFromStorage() end
         end)
     end
-    if Events.OnSave and type(Events.OnSave.Add) == "function" then
-        Events.OnSave.Add(function()
-            if RuntimeRole.AllowsServerCode() then PlayerIdentity.SaveToStorage() end
-        end)
-    end
     StoreManager.registerSaveCallback(PlayerIdentity.STORE_ID, function()
         if RuntimeRole.AllowsServerCode() then PlayerIdentity.SaveToStorage() end
     end)

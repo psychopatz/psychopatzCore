@@ -2,6 +2,7 @@ local Fact = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldFact"
 local Ledger = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldFactLedger"
 local ActorKnowledge = require "PsychopatzCore/WorldKnowledge/PsychopatzActorWorldKnowledge"
 local Topics = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldKnowledgeTopics"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
 local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 
@@ -126,12 +127,7 @@ local function currentWorldAgeHours()
 end
 
 local function allowsServerPersistence()
-    if PsychopatzCore and PsychopatzCore.RuntimeRole
-        and type(PsychopatzCore.RuntimeRole.AllowsServerCode) == "function"
-    then
-        return PsychopatzCore.RuntimeRole.AllowsServerCode() == true
-    end
-    return not (type(isClient) == "function" and isClient() == true)
+    return RuntimeRole.AllowsServerCode() == true
 end
 
 local function ensureRegistered()
@@ -195,21 +191,13 @@ function WKG.Load(options)
     }, options)
 end
 
-if Events and Events.OnSave and type(Events.OnSave.Add) == "function"
-    and not WKG._coreSaveHooked
-then
+if not WKG._coreSaveHooked then
     WKG._coreSaveHooked = true
-    Events.OnSave.Add(function()
+    StoreManager.registerSaveCallback(WKG.STORE_ID, function()
         if allowsServerPersistence() then
             WKG.Save()
         end
     end)
 end
-
-StoreManager.registerSaveCallback(WKG.STORE_ID, function()
-    if allowsServerPersistence() then
-        WKG.Save()
-    end
-end)
 
 return WKG

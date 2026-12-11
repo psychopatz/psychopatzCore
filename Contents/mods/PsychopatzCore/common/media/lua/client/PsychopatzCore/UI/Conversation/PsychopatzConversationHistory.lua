@@ -28,6 +28,13 @@ local function currentDay()
     return math.floor(hours / 24)
 end
 
+local SKIP_UNCHANGED_OPTS = { skipIfUnchanged = true }
+
+local function resetClientHistoryCache()
+    History._loadedWorld = nil
+    History.memoryRoot = { v = History.VERSION, d = -1, threads = {} }
+end
+
 local function ensureRegistered()
     if not StoreManager.getStore(History.STORE_ID) then
         StoreManager.registerStore({
@@ -52,27 +59,21 @@ local function ensureRegistered()
             end,
         })
     end
+    StoreManager.registerUnmountCallback(History.STORE_ID, resetClientHistoryCache)
 end
 
 local function persistIfMounted()
     if not Backend.isAvailable() then return end
     ensureRegistered()
-    local uuid = StoreManager.getMountedWorldUuid() or WorldAnchor.getActiveUuid()
+    local uuid = StoreManager.ensureWorldMounted()
     if not uuid then return end
-    if not StoreManager.getMountedWorldUuid() then
-        StoreManager.mountWorld(uuid, { saveName = "client-ui" })
-    end
-    StoreManager.commitShard(History.STORE_ID)
+    StoreManager.commitShard(History.STORE_ID, nil, nil, nil, SKIP_UNCHANGED_OPTS)
 end
 
 local function root()
-    local uuid = Backend.isAvailable()
-        and (StoreManager.getMountedWorldUuid() or WorldAnchor.getActiveUuid()) or nil
+    local uuid = Backend.isAvailable() and StoreManager.ensureWorldMounted() or nil
     if uuid and History._loadedWorld ~= uuid then
         ensureRegistered()
-        if not StoreManager.getMountedWorldUuid() then
-            StoreManager.mountWorld(uuid, { saveName = "client-ui" })
-        end
         local loaded = StoreManager.loadShard(History.STORE_ID)
         if type(loaded) == "table" then
             History.memoryRoot = loaded
