@@ -11,7 +11,6 @@ local Utf8 = {
 local floor = math.floor
 local byte = string.byte
 local char = string.char
-local sub = string.sub
 local concat = table.concat
 
 local ok256, ch256 = pcall(char, 256)
@@ -174,21 +173,6 @@ function Utf8.fromUtf8Bytes(raw)
         end
     end
     return concat(out)
-end
-
-function Utf8.splitBulkChunks(payload, maxBytes)
-    maxBytes = maxBytes or Utf8.BULK_CHUNK_BYTES
-    local len = #payload
-    if len == 0 then return {} end
-    if len <= maxBytes then return { payload } end
-    local chunks, pos = {}, 1
-    while pos <= len do
-        local endPos = pos + maxBytes - 1
-        if endPos > len then endPos = len end
-        chunks[#chunks + 1] = sub(payload, pos, endPos)
-        pos = endPos + 1
-    end
-    return chunks
 end
 
 return Utf8

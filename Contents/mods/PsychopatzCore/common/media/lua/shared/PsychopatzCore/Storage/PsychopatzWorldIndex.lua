@@ -3,6 +3,7 @@
 
 local function _sortAsc(a, b) return a < b end
 local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+local LocalStore = require "PsychopatzCore/Storage/PsychopatzLocalStore"
 local ShardIO = require "PsychopatzCore/Storage/PsychopatzShardIO"
 local WorldCatalog = require "PsychopatzCore/Storage/PsychopatzWorldCatalog"
 local WorldAnchor = require "PsychopatzCore/Storage/PsychopatzWorldAnchor"
@@ -117,22 +118,52 @@ function WorldIndex.pruneWorld(state, worldUuid)
     if worldUuid == state.mountedUuid then
         return false, "cannot_prune_active_world"
     end
+    if not WorldAnchor.isValidUuid(worldUuid) then
+        return false, "invalid_world_uuid"
+    end
     local index = WorldIndex.listWorlds()
     local entry = index.worlds[worldUuid]
-    if not entry then return false, "world_not_found" end
+    local worldPrefix = "worlds/" .. worldUuid
     local deleted = 0
-    for i = 1, #(entry.shards or {}) do
-        local slotA, slotB = ShardIO.slotPaths(entry.shards[i])
-        if Backend.delete(slotA) then deleted = deleted + 1 end
-        if Backend.delete(slotB) then deleted = deleted + 1 end
+
+    if entry then
+        for i = 1, #(entry.shards or {}) do
+            local slotA, slotB = ShardIO.slotPaths(entry.shards[i])
+            if Backend.delete(slotA) then deleted = deleted + 1 end
+            if Backend.delete(slotB) then deleted = deleted + 1 end
+        end
     end
+
     for _, fixed in ipairs({ "catalog", "manifest" }) do
-        local slotA, slotB = ShardIO.slotPaths("worlds/" .. worldUuid .. "/" .. fixed)
+        local slotA, slotB = ShardIO.slotPaths(worldPrefix .. "/" .. fixed)
         if Backend.delete(slotA) then deleted = deleted + 1 end
         if Backend.delete(slotB) then deleted = deleted + 1 end
     end
-    index.worlds[worldUuid] = nil
-    Backend.writeText(WorldIndex.WORLDS_INDEX_PATH, Json.Encode(index), false)
+
+    -- Sweep any unindexed/orphan files left under worlds/<uuid>/ or worlds/<uuid>/<ns>/
+    -- (ModStorage has no deleteDirectory; list() discovers unindexed crash leftovers).
+    local sweepDirs = { worldPrefix }
+    local namespaces = LocalStore.NAMESPACES or { "core", "trading", "hoomans" }
+    for i = 1, #namespaces do
+        sweepDirs[#sweepDirs + 1] = worldPrefix .. "/" .. namespaces[i]
+    end
+    for i = 1, #sweepDirs do
+        local dir = sweepDirs[i]
+        local listed = Backend.list(dir)
+        for j = 1, #listed do
+            if Backend.delete(dir .. "/" .. listed[j]) then
+                deleted = deleted + 1
+            end
+        end
+    end
+
+    if not entry and deleted == 0 then
+        return false, "world_not_found"
+    end
+    if entry then
+        index.worlds[worldUuid] = nil
+        Backend.writeText(WorldIndex.WORLDS_INDEX_PATH, Json.Encode(index), false)
+    end
     return true, deleted
 end
 

@@ -862,10 +862,14 @@ T.suite("storage_persistence.storage_codecs_authority", function()
                 onDecode = function(r) return r:readString() end,
             })
 
-            -- Simulate a feature mod committing during OnSave, followed by OnPostSave
+            -- Simulate a feature mod committing during OnSave, followed by PZ's duplicate OnPostSave (GameWindow.java:784,792)
             fireEvent("OnSave")
             StoreManager.commitShard("core.late_save")
             fireEvent("OnPostSave")
+            local writesAfterFirstPostSave = mem.writeCount
+            fireEvent("OnPostSave")
+            T.equal(mem.writeCount, writesAfterFirstPostSave,
+                "second duplicate OnPostSave skips redundant manifest/index disk writes")
             local entry = StoreManager.listWorlds().worlds[uuid]
             T.truthy(entry, "world entry written on OnPostSave")
             local hasLate = false
@@ -2274,6 +2278,104 @@ T.suite("storage_persistence.storage_codecs_authority", function()
         truthy(Observer.HasDiscoveryFingerprint("fp:320"), "newest discovery preserved")
 
         print("psychopatz_world_events_persistence_smoke: OK")
+    end)
+
+    T.test("rc4_modstorage_parity_diagnostics_orphan_prune_and_single_slot_fast_path", function()
+        T.addPackagePaths()
+        local Fakes = require("tools.test_kernel.lua.pz_boundary_fakes")
+        Fakes.Install({ isServer = false, isClient = false, world = "RC4ParitySave" })
+
+        local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+        local MemoryBackend = require "PsychopatzCore/Storage/PsychopatzStorageMemoryBackend"
+        local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
+        local WorldAnchor = require "PsychopatzCore/Storage/PsychopatzWorldAnchor"
+
+        -- 1. RC4 validName() parity: list("") rejected, null byte rejected, reserved trailing dot/space rejected
+        local mem = MemoryBackend.new()
+        Backend.setOverride(mem)
+
+        local okListEmpty = pcall(mem.list, mem, "")
+        T.falsy(okListEmpty, "MemoryBackend.list('') throws like PZ 42.23-RC4 ModStorage.validName")
+
+        local normNull, errNull = Backend.normalizePath("local/core/bad\0name.bin")
+        T.equal(normNull, nil, "null byte rejected by normalizePath")
+        T.equal(errNull, "null_byte_forbidden")
+
+        local normResSpace, errResSpace = Backend.normalizePath("local/core/CON .txt")
+        T.equal(normResSpace, nil, "reserved name with trailing space rejected")
+        T.equal(errResSpace, "reserved_name_forbidden")
+
+        -- 2. Unconditional RC4 call-stack SecurityException diagnostic capture
+        local savedGetModStorage = _G.getModStorage
+        Backend.setOverride(nil)
+        _G.getModStorage = function(modId)
+            error("SecurityException: The game may not use the storage of mod " .. tostring(modId) .. ", which is not on the call stack")
+        end
+        local warmed, warmErr = Backend.warmHandle()
+        T.falsy(warmed, "warmHandle returns false on SecurityException")
+        T.truthy(string.find(tostring(warmErr), "SecurityException", 1, true) ~= nil, "warmHandle returns SecurityException error")
+        local diagErr = StoreManager.getDiagnostics()
+        T.falsy(diagErr.backendAvailable, "diagnostics report backendAvailable=false on failure")
+        T.truthy(string.find(tostring(diagErr.lastBackendError), "SecurityException", 1, true) ~= nil, "diagnostics expose lastBackendError")
+
+        _G.getModStorage = savedGetModStorage
+        Backend.setOverride(mem)
+        local diagOk = StoreManager.getDiagnostics()
+        T.truthy(diagOk.backendAvailable, "diagnostics recover backendAvailable=true")
+        T.equal(diagOk.lastBackendError, nil, "lastBackendError cleared on valid handle")
+
+        -- 4. Single-slot ShardIO.readShard fast path (1 file open instead of 2)
+        StoreManager.reset()
+        local uuid1 = WorldAnchor.resolveOrCreate({ anchorTable = {}, seedHint = "rc4_fast_1" })
+        StoreManager.mountWorld(uuid1, { saveName = "RC4FastPath" })
+        local payload = "single-slot-v1"
+        StoreManager.registerStore({
+            storeId = "core.single_slot_test",
+            namespace = "core",
+            scope = "world",
+            baseName = "single_slot",
+            schemaVersion = 1,
+            onEncode = function(w) w:beginSection(1, 0):writeString(payload) end,
+            onDecode = function(r) return r:readString() end,
+        })
+        local okCommit = StoreManager.commitShard("core.single_slot_test")
+        T.truthy(okCommit, "first commit writes single slot (.b.bin)")
+
+        mem:resetStats()
+        local loaded1, status1 = StoreManager.loadShard("core.single_slot_test")
+        T.equal(loaded1, "single-slot-v1", "single-slot payload loaded accurately")
+        T.equal(status1, "ok")
+        T.equal(mem.stats.opensRead, 1, "single-slot load opens file exactly once (no redundant peekSlot double-open)")
+
+        -- Second commit writes .a.bin so both slots exist; dual-slot path still peeks & picks highest gen
+        payload = "dual-slot-v2"
+        T.truthy(StoreManager.commitShard("core.single_slot_test"))
+        mem:resetStats()
+        local loaded2, status2 = StoreManager.loadShard("core.single_slot_test")
+        T.equal(loaded2, "dual-slot-v2", "dual-slot load picks highest generation")
+        T.equal(status2, "ok")
+        T.equal(mem.stats.opensRead, 3, "dual-slot load peeks both headers then decodes winner")
+
+        -- 5. pruneWorld sweeps unindexed orphan files across namespaces & world root
+        StoreManager.flushAll()
+        -- Inject unindexed orphan files simulating a crash before worlds/index.json updated
+        T.truthy(Backend.writeText("worlds/" .. uuid1 .. "/hoomans/crashed_orphan.a.bin", "orphan", false))
+        T.truthy(Backend.writeText("worlds/" .. uuid1 .. "/trading/crashed_trade.b.bin", "orphan", false))
+        T.truthy(Backend.writeText("worlds/" .. uuid1 .. "/stray_temp.bin", "orphan", false))
+
+        local uuid2 = WorldAnchor.generateUuid("rc4_fast_2")
+        StoreManager.mountWorld(uuid2, { saveName = "RC4Active" })
+        local okPrune, deletedCount = StoreManager.pruneWorld(uuid1)
+        T.truthy(okPrune, "pruneWorld succeeds on inactive world")
+        T.truthy(deletedCount >= 5, "pruneWorld deleted indexed shards + unindexed orphans")
+        T.falsy(Backend.exists("worlds/" .. uuid1 .. "/hoomans/crashed_orphan.a.bin"), "hoomans orphan swept")
+        T.falsy(Backend.exists("worlds/" .. uuid1 .. "/trading/crashed_trade.b.bin"), "trading orphan swept")
+        T.falsy(Backend.exists("worlds/" .. uuid1 .. "/stray_temp.bin"), "world root stray file swept")
+
+        -- Missing world with no disk files still returns world_not_found
+        local okMiss, errMiss = StoreManager.pruneWorld("w-deadbeef-00000001-00000002")
+        T.falsy(okMiss, "unknown empty world rejected")
+        T.equal(errMiss, "world_not_found")
     end)
 end)
 

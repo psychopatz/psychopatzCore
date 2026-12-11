@@ -43,6 +43,8 @@ end
 
 local function onInitGlobalModData()
     if not RuntimeRole.AllowsServerCode() then return end
+    -- Pre-warm ModStorage handle from PsychopatzCore's own call-stack frame (PZ 42.23-RC4).
+    Storage.Backend.warmHandle()
     local uuid = Storage.WorldAnchor.resolveOrCreate()
     if uuid then
         Storage.StoreManager.mountWorld(uuid, {

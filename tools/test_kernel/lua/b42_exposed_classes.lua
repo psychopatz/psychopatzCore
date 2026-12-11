@@ -296,6 +296,7 @@ return {
     ["GameEntityTemplate"] = true,
     ["GameEntityType"] = true,
     ["GameEntityUtil"] = true,
+    ["GameFile"] = true,
     ["GameKeyboard"] = true,
     ["GameLoadingState"] = true,
     ["GameMode"] = true,

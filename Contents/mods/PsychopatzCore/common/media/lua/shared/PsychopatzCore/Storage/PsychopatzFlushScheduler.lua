@@ -1,6 +1,12 @@
 -- Dirty-shard queue and time-budgeted incremental flush scheduler.
 
 local function _sortAsc(a, b) return a < b end
+local function _sortDirtyItems(a, b)
+    if a.entry.priority ~= b.entry.priority then
+        return a.entry.priority < b.entry.priority
+    end
+    return a.key < b.key
+end
 local WorldIndex = require "PsychopatzCore/Storage/PsychopatzWorldIndex"
 local WorldCatalog = require "PsychopatzCore/Storage/PsychopatzWorldCatalog"
 
@@ -37,12 +43,7 @@ function FlushScheduler.pump(state, queue, commitFn, nowMsFn, budgetMs)
     for key, entry in pairs(queue) do
         items[#items + 1] = { key = key, entry = entry }
     end
-    table.sort(items, function(a, b)
-        if a.entry.priority ~= b.entry.priority then
-            return a.entry.priority < b.entry.priority
-        end
-        return a.key < b.key
-    end)
+    table.sort(items, _sortDirtyItems)
     for i = 1, #items do
         local item = items[i]
         if commitFn(item.entry.storeId, item.entry.tier, item.entry.bucketIdx) then
@@ -93,10 +94,10 @@ function FlushScheduler.runSaveCallbacks(state, callbacks, reason)
     return ran
 end
 
-function FlushScheduler.flushAll(state, queue, commitFn, nowMsFn)
+function FlushScheduler.flushAll(state, queue, commitFn, nowMsFn, force)
     local t0 = nowMsFn()
     local n = FlushScheduler.pump(state, queue, commitFn, nowMsFn, 0)
-    WorldIndex.writeManifestAndIndex(state, nowMsFn, true)
+    WorldIndex.writeManifestAndIndex(state, nowMsFn, force == true)
     state.diag.lastFlushMs = nowMsFn() - t0
     return n
 end

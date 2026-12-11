@@ -9,6 +9,12 @@ local VAL_NIL, VAL_FALSE, VAL_TRUE, VAL_INT = 0, 1, 2, 3
 local VAL_DOUBLE, VAL_STR, VAL_ARRAY, VAL_MAP, VAL_INTERNED_STR = 4, 5, 6, 7, 8
 local AUTO_INTERN_MAX_BYTES = 64
 
+local function _sortMapKeys(a, b)
+    local ta, tb = type(a), type(b)
+    if ta == tb then return a < b end
+    return ta < tb
+end
+
 local function writeStringVal(w, str, forceIntern)
     if (forceIntern or #str <= AUTO_INTERN_MAX_BYTES) and w.tryIntern then
         local idx = w:tryIntern(str)
@@ -62,7 +68,7 @@ function BinaryValues.write(w, val, depth)
                 end
             end
             if #keys > 65535 then error("binary_values_map_overflow:" .. tostring(#keys)) end
-            table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+            table.sort(keys, _sortMapKeys)
             w:writeU16(#keys)
             for i = 1, #keys do
                 local k = keys[i]

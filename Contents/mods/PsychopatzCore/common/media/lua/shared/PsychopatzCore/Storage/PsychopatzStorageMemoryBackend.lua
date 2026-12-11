@@ -1,6 +1,6 @@
 -- In-memory ModStorage mock backend for offline Lua smoke tests.
--- Mirrors PZ 42.23 ModStorage + DataOutputStream/DataInputStream big-endian I/O,
--- Java Modified UTF-8 writeUTF/readUTF (0..255 bytes, 65,535-byte cap), and stats.
+-- Mirrors PZ 42.23-RC4 ModStorage + DataOutputStream/DataInputStream big-endian I/O,
+-- validName() path guards, Java Modified UTF-8 writeUTF/readUTF (0..255 bytes, 65,535-byte cap), and stats.
 
 local function _sortAsc(a, b) return a < b end
 local P = require "PsychopatzCore/Storage/PsychopatzBinaryPrimitives"
@@ -8,6 +8,50 @@ local P = require "PsychopatzCore/Storage/PsychopatzBinaryPrimitives"
 local MemoryBackend = {}
 
 local floor, byte, char, sub = math.floor, string.byte, string.char, string.sub
+
+local FORBIDDEN_EXT = {
+    exe = true, com = true, bat = true, cmd = true, msi = true, scr = true,
+    pif = true, lnk = true, reg = true, dll = true, ps1 = true, vbs = true,
+    vbe = true, js = true, jse = true, wsf = true, wsh = true, jar = true,
+    sh = true, command = true, app = true, dylib = true, so = true,
+}
+
+local RESERVED_NAME = {
+    con = true, prn = true, aux = true, nul = true,
+    com1 = true, com2 = true, com3 = true, com4 = true, com5 = true,
+    com6 = true, com7 = true, com8 = true, com9 = true,
+    lpt1 = true, lpt2 = true, lpt3 = true, lpt4 = true, lpt5 = true,
+    lpt6 = true, lpt7 = true, lpt8 = true, lpt9 = true,
+}
+
+local function validName(name)
+    if type(name) ~= "string" or name == "" then
+        error("IllegalArgumentException: Invalid storage file name: " .. tostring(name))
+    end
+    if string.find(name, "\0", 1, true) then
+        error("IllegalArgumentException: Null character present in file/path name")
+    end
+    if string.find(name, "..", 1, true) then
+        error("IllegalArgumentException: Invalid storage file name: " .. tostring(name))
+    end
+    local normalized = string.gsub(name, "\\", "/")
+    if sub(normalized, 1, 1) == "/" or string.find(normalized, "^[A-Za-z]:") then
+        error("IllegalArgumentException: Invalid storage file name: " .. tostring(name))
+    end
+    for segment in string.gmatch(normalized, "[^/]+") do
+        local lower = string.lower(segment)
+        local rawStem = string.match(lower, "^([^.]+)") or lower
+        local stem = string.gsub(rawStem, "[.%s]+$", "")
+        if RESERVED_NAME[stem] then
+            error("IllegalArgumentException: Forbidden storage file name: " .. tostring(name))
+        end
+        local ext = string.match(lower, "%.([^.]+)$")
+        if ext and FORBIDDEN_EXT[ext] then
+            error("IllegalArgumentException: Forbidden storage file name: " .. tostring(name))
+        end
+    end
+    return normalized
+end
 
 local function newDataOutput(files, path, stats)
     local chunks, closed = {}, false
@@ -109,10 +153,16 @@ local function newTextReader(raw)
     return r
 end
 
-function MemoryBackend.new()
-    local files = {}
+function MemoryBackend.new(opts)
+    opts = opts or {}
+    local files = opts.files or {}
     local stats = { readCalls = 0, writeCalls = 0, readUtfCalls = 0, writeUtfCalls = 0, opensRead = 0, opensWrite = 0 }
-    local mock = { files = files, stats = stats, writeCount = 0, readCount = 0 }
+    local mock = {
+        files = files,
+        stats = stats,
+        writeCount = 0,
+        readCount = 0,
+    }
 
     function mock:resetStats()
         stats.readCalls, stats.writeCalls = 0, 0
@@ -120,27 +170,47 @@ function MemoryBackend.new()
         stats.opensRead, stats.opensWrite = 0, 0
     end
     function mock:dataOutput(path)
+        local norm = validName(path)
         mock.writeCount, stats.opensWrite = mock.writeCount + 1, stats.opensWrite + 1
-        return newDataOutput(files, path, stats)
+        return newDataOutput(files, norm, stats)
     end
     function mock:dataInput(path)
-        local raw = files[path]; if raw == nil then return nil end
+        local norm = validName(path)
+        local raw = files[norm]; if raw == nil then return nil end
         mock.readCount, stats.opensRead = mock.readCount + 1, stats.opensRead + 1
         return newDataInput(raw, stats)
     end
-    function mock:writer(path) mock.writeCount = mock.writeCount + 1; return newTextWriter(files, path, false) end
-    function mock:appender(path) mock.writeCount = mock.writeCount + 1; return newTextWriter(files, path, true) end
+    function mock:writer(path)
+        local norm = validName(path)
+        mock.writeCount = mock.writeCount + 1
+        return newTextWriter(files, norm, false)
+    end
+    function mock:appender(path)
+        local norm = validName(path)
+        mock.writeCount = mock.writeCount + 1
+        return newTextWriter(files, norm, true)
+    end
     function mock:reader(path)
-        local raw = files[path]; if raw == nil then return nil end
+        local norm = validName(path)
+        local raw = files[norm]; if raw == nil then return nil end
         mock.readCount = mock.readCount + 1; return newTextReader(raw)
     end
-    function mock:exists(path) return files[path] ~= nil end
-    function mock:delete(path) if files[path] == nil then return false end; files[path] = nil; return true end
+    function mock:exists(path)
+        local norm = validName(path)
+        return files[norm] ~= nil
+    end
+    function mock:delete(path)
+        local norm = validName(path)
+        if files[norm] == nil then return false end
+        files[norm] = nil
+        return true
+    end
     function mock:list(dir)
-        local prefix = dir == "" and "" or (string.gsub(dir, "/+$", "") .. "/")
+        local norm = validName(dir)
+        local prefix = string.gsub(norm, "/+$", "") .. "/"
         local out, seen = {}, {}
         for path in pairs(files) do
-            if prefix == "" or sub(path, 1, #prefix) == prefix then
+            if sub(path, 1, #prefix) == prefix then
                 local rest = sub(path, #prefix + 1)
                 if rest ~= "" and not string.find(rest, "/", 1, true) and not seen[rest] then
                     seen[rest] = true; out[#out + 1] = rest

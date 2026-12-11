@@ -10,6 +10,7 @@ local Backend = {
     MOD_ID = "PsychopatzCore",
     _handle = nil,
     _override = nil,
+    _lastError = nil,
 }
 
 local FORBIDDEN_EXT = {
@@ -31,6 +32,9 @@ local function normalizePath(path)
     if type(path) ~= "string" or path == "" then
         return nil, "invalid_path"
     end
+    if string.find(path, "\0", 1, true) then
+        return nil, "null_byte_forbidden"
+    end
     local normalized = string.gsub(path, "\\", "/")
     if string.sub(normalized, 1, 1) == "/" or string.find(normalized, "^[A-Za-z]:") then
         return nil, "absolute_path_forbidden"
@@ -40,7 +44,8 @@ local function normalizePath(path)
     end
     for segment in string.gmatch(normalized, "[^/]+") do
         local lower = string.lower(segment)
-        local stem = string.match(lower, "^([^.]+)") or lower
+        local rawStem = string.match(lower, "^([^.]+)") or lower
+        local stem = string.gsub(rawStem, "[.%s]+$", "")
         if RESERVED_NAME[stem] then
             return nil, "reserved_name_forbidden"
         end
@@ -57,28 +62,47 @@ Backend.normalizePath = normalizePath
 function Backend.setOverride(mockBackend)
     Backend._override = mockBackend
     Backend._handle = nil
+    Backend._lastError = nil
 end
 
 function Backend.resetHandle()
     Backend._handle = nil
+    Backend._lastError = nil
+end
+
+function Backend.getLastError()
+    return Backend._lastError
+end
+
+function Backend.clearLastError()
+    Backend._lastError = nil
 end
 
 function Backend.getHandle()
     if Backend._override then
+        Backend._lastError = nil
         return Backend._override
     end
     if Backend._handle then
         return Backend._handle
     end
     if type(getModStorage) ~= "function" then
-        return nil, "mod_storage_unavailable"
+        Backend._lastError = "mod_storage_unavailable"
+        return nil, Backend._lastError
     end
     local ok, handle = pcall(getModStorage, Backend.MOD_ID)
     if not ok or not handle then
-        return nil, "mod_storage_resolve_failed:" .. tostring(handle)
+        Backend._lastError = "mod_storage_resolve_failed:" .. tostring(handle)
+        return nil, Backend._lastError
     end
     Backend._handle = handle
+    Backend._lastError = nil
     return handle
+end
+
+function Backend.warmHandle()
+    local handle, err = Backend.getHandle()
+    return handle ~= nil, err
 end
 
 function Backend.isAvailable()

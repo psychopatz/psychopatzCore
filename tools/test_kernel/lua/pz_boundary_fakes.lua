@@ -459,6 +459,93 @@ function Fakes.NewWorld(opts)
     }
 end
 
+local function _modStorageOpenWriter(files, name, append)
+    local chunks = (append and files[name] ~= nil) and { tostring(files[name]) } or {}
+    return {
+        write = function(_, s) chunks[#chunks + 1] = tostring(s or "") end,
+        writeln = function(_, s) chunks[#chunks + 1] = tostring(s or "") .. "\n" end,
+        close = function() files[name] = table.concat(chunks) end,
+    }
+end
+
+local function _modStorageOpenReader(files, name)
+    local raw = files[name]
+    if raw == nil then return nil end
+    local lines, idx, pos, len = {}, 1, 1, #raw
+    while pos <= len do
+        local nl = string.find(raw, "\n", pos, true)
+        local line = nl and string.sub(raw, pos, nl - 1) or string.sub(raw, pos, len)
+        lines[#lines + 1] = line
+        if not nl then break end
+        pos = nl + 1
+    end
+    return {
+        readLine = function() local l = lines[idx]; if l == nil then return nil end; idx = idx + 1; return l end,
+        close = function() idx = #lines + 1 end,
+    }
+end
+
+local function _modStorageOpenDataOutput(files, name)
+    local chunks = {}
+    return {
+        writeInt = function(_, v) chunks[#chunks + 1] = tostring(v) end,
+        flush = function() files[name] = table.concat(chunks) end,
+        close = function() files[name] = table.concat(chunks) end,
+    }
+end
+
+local function _modStorageOpenDataInput(files, name)
+    local raw = files[name]
+    if raw == nil then return nil end
+    return {
+        available = function() return #raw end,
+        close = function() end,
+    }
+end
+
+local function _modStorageListDir(files, directory)
+    if type(directory) ~= "string" or directory == "" then
+        error("Invalid storage file name: " .. tostring(directory))
+    end
+    local prefix = string.gsub(directory, "/+$", "") .. "/"
+    local out, seen = {}, {}
+    for path in pairs(files) do
+        if string.sub(path, 1, #prefix) == prefix then
+            local rest = string.sub(path, #prefix + 1)
+            if rest ~= "" and not string.find(rest, "/", 1, true) and not seen[rest] then
+                seen[rest] = true
+                out[#out + 1] = rest
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a < b end)
+    return Fakes.ArrayList(out)
+end
+
+-- @b42-class Lua/ModStorage.java
+function Fakes.NewModStorage(opts)
+    opts = opts or {}
+    local files = opts.files or {}
+    local obj = {
+        _class = "ModStorage", -- @lua-helper
+        _files = files, -- @lua-helper
+        writer = function(_, name) return _modStorageOpenWriter(files, name, false) end,
+        appender = function(_, name) return _modStorageOpenWriter(files, name, true) end,
+        reader = function(_, name) return _modStorageOpenReader(files, name) end,
+        dataOutput = function(_, name) return _modStorageOpenDataOutput(files, name) end,
+        dataInput = function(_, name) return _modStorageOpenDataInput(files, name) end,
+        exists = function(_, name) return files[name] ~= nil end,
+        delete = function(_, name)
+            if files[name] == nil then return false end
+            files[name] = nil
+            return true
+        end,
+        list = function(_, directory) return _modStorageListDir(files, directory) end,
+    }
+    if opts.strict then return Fakes.Strict(obj, "ModStorage") end
+    return obj
+end
+
 -- Unexposed B42 Java Alarm sound source (instanceof(alarm, "Alarm") == false in B42).
 function Fakes.NewAlarm(opts)
     opts = opts or {}

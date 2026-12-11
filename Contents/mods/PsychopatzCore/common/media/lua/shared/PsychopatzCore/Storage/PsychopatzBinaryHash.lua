@@ -89,22 +89,6 @@ for i = 0, 255 do
     T3[i] = b3
 end
 
-function Hash.crc32Init()
-    return 4294967295
-end
-
-function Hash.crc32UpdateByte(crc, b)
-    local c0 = crc % 256; crc = (crc - c0) / 256
-    local c1 = crc % 256; crc = (crc - c1) / 256
-    local c2 = crc % 256; local c3 = (crc - c2) / 256
-    b = b % 256
-    local idx = XOR4[HI16[c0] + HI_NIB[b]] * 16 + XOR4[LO16[c0] + LO_NIB[b]]
-    c0 = XOR4[HI16[c1] + T0_H[idx]] * 16 + XOR4[LO16[c1] + T0_L[idx]]
-    c1 = XOR4[HI16[c2] + T1_H[idx]] * 16 + XOR4[LO16[c2] + T1_L[idx]]
-    c2 = XOR4[HI16[c3] + T2_H[idx]] * 16 + XOR4[LO16[c3] + T2_L[idx]]
-    return c0 + c1 * 256 + c2 * 65536 + T3[idx] * 16777216
-end
-
 function Hash.crc32UpdateBytes(crc, str)
     local c0 = crc % 256; crc = (crc - c0) / 256
     local c1 = crc % 256; crc = (crc - c1) / 256
@@ -127,10 +111,6 @@ function Hash.crc32UpdateBytes(crc, str)
         c3 = T3[idx]
     end
     return c0 + c1 * 256 + c2 * 65536 + c3 * 16777216
-end
-
-function Hash.crc32Final(crc)
-    return 4294967295 - crc
 end
 
 function Hash.crc32(str)

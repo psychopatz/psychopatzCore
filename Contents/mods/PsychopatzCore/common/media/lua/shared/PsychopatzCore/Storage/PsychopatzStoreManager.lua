@@ -3,6 +3,7 @@
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Storage = PsychopatzCore.Storage or {}
 
+local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 local ShardIO = require "PsychopatzCore/Storage/PsychopatzShardIO"
 local WorldIndex = require "PsychopatzCore/Storage/PsychopatzWorldIndex"
 local LocalStore = require "PsychopatzCore/Storage/PsychopatzLocalStore"
@@ -111,7 +112,7 @@ function StoreManager.registerUnmountCallback(id, fn) return Scheduler.registerS
 function StoreManager.unregisterUnmountCallback(id) return Scheduler.unregisterSaveCallback(StoreManager._unmountCallbacks, id) end
 function StoreManager.runSaveCallbacks(reason) return Scheduler.runSaveCallbacks(state, StoreManager._saveCallbacks, reason) end
 
-function StoreManager.flushAll() return Scheduler.flushAll(state, StoreManager._dirtyQueue, StoreManager.commitShard, nowMs) end
+function StoreManager.flushAll(force) return Scheduler.flushAll(state, StoreManager._dirtyQueue, StoreManager.commitShard, nowMs, force) end
 function StoreManager.checkpoint(reason)
     if RuntimeRole.IsPureClient() then return 0 end
     return Scheduler.checkpoint(state, StoreManager._dirtyQueue, StoreManager._saveCallbacks, StoreManager.commitShard, StoreManager.ensureWorldMounted, nowMs, reason)
@@ -138,7 +139,12 @@ function StoreManager.listWorlds() return WorldIndex.listWorlds() end
 function StoreManager.pruneWorld(worldUuid) return WorldIndex.pruneWorld(state, worldUuid) end
 
 function StoreManager.getDiagnostics()
-    local out = { mountedWorldUuid = state.mountedUuid, dirtyShardCount = StoreManager.getDirtyCount() }
+    local out = {
+        mountedWorldUuid = state.mountedUuid,
+        dirtyShardCount = StoreManager.getDirtyCount(),
+        backendAvailable = Backend.isAvailable(),
+        lastBackendError = Backend.getLastError(),
+    }
     for k, v in pairs(state.diag) do out[k] = v end
     return out
 end

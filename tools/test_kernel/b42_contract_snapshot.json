@@ -1,7 +1,7 @@
 {
   "schema": "psychopatz.b42-contract.v1",
-  "steam_build_id": "27032869",
-  "jar_sha256": "08bcbefe2c0e1b6ef7993571593d8a8c389a0f9db0765f9d1e3a61df9bf49ee9",
+  "steam_build_id": "27293603",
+  "jar_sha256": "c01e7275185421bf7f772853fc33024b111f6dac51ff8d5fa7e2dfc02943cb16",
   "decompiler_version": "0.3.2",
   "exposed_classes": [
     "Account",
@@ -300,6 +300,7 @@
     "GameEntityTemplate",
     "GameEntityType",
     "GameEntityUtil",
+    "GameFile",
     "GameKeyboard",
     "GameLoadingState",
     "GameMode",
@@ -2925,6 +2926,9 @@
     "sendDamage": [
       1
     ],
+    "sendDebugRemoveItemFromContainer": [
+      2
+    ],
     "sendDebugStory": [
       3
     ],
@@ -3486,6 +3490,7 @@
     "DeadCharacterPacket",
     "DeadPlayerPacket",
     "DeadZombiePacket",
+    "DebugRemoveItemPacket",
     "DebugStoryPacket",
     "EatFoodPacket",
     "EquipPacket",
@@ -3835,6 +3840,16 @@
       "syncServerTime",
       "update",
       "updateCalendar"
+    ],
+    "Lua/ModStorage.java": [
+      "appender",
+      "dataInput",
+      "dataOutput",
+      "delete",
+      "exists",
+      "list",
+      "reader",
+      "writer"
     ],
     "characters/IsoGameCharacter.java": [
       "AddXP",
@@ -8221,7 +8236,6 @@
       "sendPlayerConnect",
       "sendPlayerListensChannel",
       "sendRadioServerDataRequest",
-      "sendRemoveItemFromContainer",
       "sendSandboxOptionsToServer",
       "sendStopFire",
       "sendVehicleHit",

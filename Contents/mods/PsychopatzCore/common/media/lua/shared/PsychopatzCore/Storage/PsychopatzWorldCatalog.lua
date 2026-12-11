@@ -221,10 +221,6 @@ function WorldCatalog.applyDecoded(snapshot)
     return true
 end
 
-function WorldCatalog.decodeFromSection(reader)
-    return WorldCatalog.applyDecoded(WorldCatalog.decodeSectionData(reader))
-end
-
 function WorldCatalog.exportDomainSnapshot(domain)
     local state = ensureDomain(domain)
     if not state then return nil end

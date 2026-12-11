@@ -13,6 +13,8 @@
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
     ],
     "convo_engine_semantics": [
+      "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
+      "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
@@ -284,8 +286,18 @@
     "Catalog": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
+    "ConversationDirector": [
+      "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
+    ],
     "ConvoDSL": [
+      "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "ConvoSession": [
+      "tests/domains/convo_engine_semantics/convo_session_test.lua"
+    ],
+    "ConvoSessionMemory": [
+      "tests/domains/convo_engine_semantics/convo_session_test.lua"
     ],
     "CustomTranslationManager": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
@@ -306,9 +318,15 @@
     "DialogueTurn": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
+    "EpistemicReference": [
+      "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
+    ],
     "FULL": [
       "tests/domains/inventory/inventory_framework_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "FlowRegistry": [
+      "tests/domains/convo_engine_semantics/convo_session_test.lua"
     ],
     "Foundation": [
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
@@ -432,6 +450,9 @@
     ],
     "PC_ZoneRegistry": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PacingQueue": [
+      "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
     ],
     "PlayerHas(player, ": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
@@ -773,13 +794,15 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzStorageBackend": [
-      "tests/domains/radio_os/radio_os_core_test.lua"
+      "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzStorageMaintenanceWindow": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzStorageMemoryBackend": [
-      "tests/domains/radio_os/radio_os_core_test.lua"
+      "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzStoreManager": [
       "tests/domains/actors/actor_services_providers_core_test.lua",
@@ -929,11 +952,17 @@
     "SEED_ONLY": [
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
+    "SceneLock": [
+      "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
+    ],
     "SemanticExecution": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "SessionEnvelope": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "SpeechTransport": [
+      "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
     ],
     "TextBinding": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
@@ -1066,6 +1095,8 @@
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua",
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+      "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
+      "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -1478,6 +1509,13 @@
         "end": 242
       }
     ],
+    "conversation_director_saturation_and_story_moments": [
+      {
+        "file": "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
+        "start": 103,
+        "end": 117
+      }
+    ],
     "conversation_extension_part": [
       {
         "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
@@ -1709,6 +1747,13 @@
         "end": 496
       }
     ],
+    "encounter_mode_offer_filter_and_domain_hook": [
+      {
+        "file": "tests/domains/convo_engine_semantics/convo_session_test.lua",
+        "start": 151,
+        "end": 190
+      }
+    ],
     "engine_signals_weather_period_and_electricity_changed": [
       {
         "file": "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
@@ -1721,6 +1766,13 @@
         "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
         "start": 435,
         "end": 493
+      }
+    ],
+    "epistemic_reference_prevents_name_bleed_and_emits_option_a_pronouns": [
+      {
+        "file": "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
+        "start": 83,
+        "end": 101
       }
     ],
     "event_journal": [
@@ -1975,6 +2027,13 @@
         "end": 339
       }
     ],
+    "multi_actor_circle_recency_and_episodic_memory": [
+      {
+        "file": "tests/domains/convo_engine_semantics/convo_session_test.lua",
+        "start": 37,
+        "end": 86
+      }
+    ],
     "npc_acceptance_matrix": [
       {
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
@@ -2031,6 +2090,13 @@
         "end": 764
       }
     ],
+    "pacing_queue_preserves_reentrant_follow_up_turns": [
+      {
+        "file": "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
+        "start": 7,
+        "end": 39
+      }
+    ],
     "place_debug_context": [
       {
         "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -2043,6 +2109,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
         "start": 433,
         "end": 689
+      }
+    ],
+    "player_chime_in_anaphora_casual_polarity_pivot_and_resume": [
+      {
+        "file": "tests/domains/convo_engine_semantics/convo_session_test.lua",
+        "start": 88,
+        "end": 149
       }
     ],
     "player_identity": [
@@ -2204,6 +2277,13 @@
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
         "start": 1438,
         "end": 2156
+      }
+    ],
+    "rc4_modstorage_parity_diagnostics_orphan_prune_and_single_slot_fast_path": [
+      {
+        "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+        "start": 2279,
+        "end": 2399
       }
     ],
     "runtime_role": [
@@ -2484,6 +2564,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
         "start": 1132,
         "end": 1315
+      }
+    ],
+    "speech_transport_pluggable_sinks_and_scene_lock": [
+      {
+        "file": "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
+        "start": 41,
+        "end": 81
       }
     ],
     "square_rules": [

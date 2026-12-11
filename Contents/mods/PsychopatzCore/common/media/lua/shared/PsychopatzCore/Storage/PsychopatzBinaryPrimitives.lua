@@ -11,10 +11,7 @@ local Primitives = {
     BYTE_CHAR = Utf8.BYTE_CHAR,
     bxor32 = Hash.bxor32,
     band32 = Hash.band32,
-    crc32Init = Hash.crc32Init,
-    crc32UpdateByte = Hash.crc32UpdateByte,
     crc32UpdateBytes = Hash.crc32UpdateBytes,
-    crc32Final = Hash.crc32Final,
     crc32 = Hash.crc32,
     fnv1a32 = Hash.fnv1a32,
     bucketIndex = Hash.bucketIndex,
@@ -23,7 +20,6 @@ local Primitives = {
     decodeModifiedUtf8Bytes = Utf8.decodeModifiedUtf8Bytes,
     toUtf8Bytes = Utf8.toUtf8Bytes,
     fromUtf8Bytes = Utf8.fromUtf8Bytes,
-    splitBulkChunks = Utf8.splitBulkChunks,
 }
 
 local floor = math.floor
@@ -203,10 +199,6 @@ function Primitives.unpackF64(s, pos)
         return sig == 0 and (sign * huge) or 0
     end
     return sign * safeLdexp(1 + sig / 4503599627370496, exp - 1023)
-end
-
-function Primitives.snapF32(x)
-    return Primitives.unpackF32(Primitives.packF32(x), 1)
 end
 
 return Primitives

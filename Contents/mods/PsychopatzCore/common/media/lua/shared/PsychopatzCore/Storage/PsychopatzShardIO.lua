@@ -89,28 +89,47 @@ end
 
 function ShardIO.readShard(state, basePath, expectedSchema, decodeFn, storeId)
     local slotA, slotB = ShardIO.slotPaths(basePath)
-    local hdrA, errA, genA = ShardIO.peekSlot(slotA, expectedSchema)
-    local hdrB, errB, genB = ShardIO.peekSlot(slotB, expectedSchema)
+    local existsA = Backend.exists(slotA)
+    local existsB = Backend.exists(slotB)
+    if not existsA and not existsB then
+        return nil, "missing"
+    end
 
-    local candidates = {}
-    if hdrA and hdrB then
-        local first, second = { slot = "a", path = slotA }, { slot = "b", path = slotB }
-        if hdrA.generation < hdrB.generation then first, second = second, first end
-        candidates[1], candidates[2] = first, second
-    elseif hdrA then candidates[1] = { slot = "a", path = slotA }
-    elseif hdrB then candidates[1] = { slot = "b", path = slotB } end
-
+    local errA, errB, genA, genB = "missing", "missing", nil, nil
     local best, recovered = nil, false
-    for i = 1, #candidates do
-        local cand = candidates[i]
-        local res, err = ShardIO.probeSlot(cand.path, expectedSchema, decodeFn)
-        if res then
-            best = res
-            local otherErr = cand.slot == "a" and errB or errA
-            if i > 1 or (otherErr ~= nil and otherErr ~= "missing") then recovered = true end
-            break
+
+    -- Fast path: when only one slot exists, probe it directly in a single file open
+    -- (avoids 2x file open + 28 unbuffered header syscalls on PZ ModStorage DataInputStream).
+    if existsA and not existsB then
+        local res, err, gen = ShardIO.probeSlot(slotA, expectedSchema, decodeFn)
+        if res then best = res else errA, genA = err, gen end
+    elseif existsB and not existsA then
+        local res, err, gen = ShardIO.probeSlot(slotB, expectedSchema, decodeFn)
+        if res then best = res else errB, genB = err, gen end
+    else
+        local hdrA, pErrA, pGenA = ShardIO.peekSlot(slotA, expectedSchema)
+        local hdrB, pErrB, pGenB = ShardIO.peekSlot(slotB, expectedSchema)
+        errA, errB, genA, genB = pErrA, pErrB, pGenA, pGenB
+
+        local candidates = {}
+        if hdrA and hdrB then
+            local first, second = { slot = "a", path = slotA }, { slot = "b", path = slotB }
+            if hdrA.generation < hdrB.generation then first, second = second, first end
+            candidates[1], candidates[2] = first, second
+        elseif hdrA then candidates[1] = { slot = "a", path = slotA }
+        elseif hdrB then candidates[1] = { slot = "b", path = slotB } end
+
+        for i = 1, #candidates do
+            local cand = candidates[i]
+            local res, err = ShardIO.probeSlot(cand.path, expectedSchema, decodeFn)
+            if res then
+                best = res
+                local otherErr = cand.slot == "a" and errB or errA
+                if i > 1 or (otherErr ~= nil and otherErr ~= "missing") then recovered = true end
+                break
+            end
+            if cand.slot == "a" then errA = err else errB = err end
         end
-        if cand.slot == "a" then errA = err else errB = err end
     end
 
     if best then
