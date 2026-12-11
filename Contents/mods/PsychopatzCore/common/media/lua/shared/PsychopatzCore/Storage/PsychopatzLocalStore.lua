@@ -5,8 +5,8 @@ local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 
 local LocalStore = {}
 
-local VALID_NS = { core = true, trading = true, hoomans = true }
-LocalStore.NAMESPACES = { "core", "trading", "hoomans" }
+local VALID_NS = { core = true, trading = true, hoomans = true, marketsense = true }
+LocalStore.NAMESPACES = { "core", "trading", "hoomans", "marketsense" }
 
 function LocalStore.isValidNamespace(namespace)
     return VALID_NS[namespace] == true
