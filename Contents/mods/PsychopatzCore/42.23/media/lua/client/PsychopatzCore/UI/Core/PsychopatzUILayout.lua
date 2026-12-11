@@ -165,16 +165,39 @@ function Layout.SyncNativeScrollbars(element)
     if not element then return end
     local vertical = element.vscroll
     if vertical then
+        -- Clear right/bottom anchors so deferred Java UIElement.onResize()
+        -- on hidden tabs cannot apply parent width/height deltas a second time
+        -- after SyncNativeScrollbars already positioned the scrollbar.
+        vertical.anchorLeft = true
+        vertical.anchorRight = false
+        vertical.anchorTop = true
+        vertical.anchorBottom = false
+        if vertical.javaObject then
+            vertical.javaObject:setAnchorLeft(true)
+            vertical.javaObject:setAnchorRight(false)
+            vertical.javaObject:setAnchorTop(true)
+            vertical.javaObject:setAnchorBottom(false)
+        end
         local width = vertical.getWidth and vertical:getWidth()
-            or vertical.width or 13
+            or vertical.width or 17
         vertical:setX(math.max(0, element:getWidth() - width))
         vertical:setY(0)
         vertical:setHeight(element:getHeight())
     end
     local horizontal = element.hscroll
     if horizontal then
+        horizontal.anchorLeft = true
+        horizontal.anchorRight = false
+        horizontal.anchorTop = true
+        horizontal.anchorBottom = false
+        if horizontal.javaObject then
+            horizontal.javaObject:setAnchorLeft(true)
+            horizontal.javaObject:setAnchorRight(false)
+            horizontal.javaObject:setAnchorTop(true)
+            horizontal.javaObject:setAnchorBottom(false)
+        end
         local height = horizontal.getHeight and horizontal:getHeight()
-            or horizontal.height or 13
+            or horizontal.height or 17
         horizontal:setX(0)
         horizontal:setY(math.max(0, element:getHeight() - height))
         horizontal:setWidth(element:getWidth())

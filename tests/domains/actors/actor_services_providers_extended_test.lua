@@ -1717,9 +1717,11 @@ T.suite("actors.actor_services_providers_extended", function()
             search.psychopatzSearchEntry)
         equal(legacyChanged, true, "legacy search callback bridge")
 
+        equal(search.psychopatzSearchIcon.autoScale, true,
+            "search icon scales to slot bounds instead of raw 50x36 texture")
         search:setWidth(200)
-        equal(search.psychopatzSearchEntry:getWidth(), 168,
-            "search text width follows container")
+        equal(search.psychopatzSearchEntry:getWidth(), 172,
+            "search text width fills flush to container right edge")
 
         function UI.CreateList(listParent, options)
             local list = {

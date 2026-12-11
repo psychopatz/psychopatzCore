@@ -45,19 +45,21 @@ end
 local function layoutSearchEntry(container)
     local width = math.max(1, tonumber(container:getWidth()) or 1)
     local height = math.max(1, tonumber(container:getHeight()) or 1)
-    local iconSize = math.max(12, math.min(SEARCH_ICON_SIZE, height - 6))
-    local iconX = SEARCH_ICON_MARGIN
-    local iconY = math.floor((height - iconSize) / 2)
-    local textX = iconX + iconSize + SEARCH_TEXT_GAP
-    local textWidth = math.max(1, width - textX - SEARCH_ICON_MARGIN)
-
     local icon = container.psychopatzSearchIcon
+    local textX = 0
     if icon then
+        local iconSize = math.max(12, math.min(SEARCH_ICON_SIZE, height - 6))
+        local iconX = SEARCH_ICON_MARGIN
+        local iconY = math.floor((height - iconSize) / 2)
+        icon.autoScale = true
         icon:setX(iconX)
         icon:setY(iconY)
         icon:setWidth(iconSize)
         icon:setHeight(iconSize)
+        textX = iconX + iconSize + SEARCH_TEXT_GAP
     end
+    local textWidth = math.max(1, width - textX)
+
     local entry = container.psychopatzSearchEntry
     if entry then
         entry:setX(textX)
@@ -83,6 +85,7 @@ local function createSearchEntry(parent, definition)
     if texture then
         local icon = ISImage:new(0, 0, SEARCH_ICON_SIZE, SEARCH_ICON_SIZE,
             texture)
+        icon.autoScale = true
         icon:initialise()
         icon:instantiate()
         icon:setWantMouseEvents(false)

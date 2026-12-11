@@ -223,6 +223,7 @@ function UI.CreateList(parent, options)
     list:instantiate()
     list.itemheight = options.itemHeight or Layout.Pixels(28)
     list.drawBorder = options.drawBorder ~= false
+    list.doRepaintStencil = options.doRepaintStencil ~= false
     list.backgroundColor = Theme.Color("surface")
     list.borderColor = Theme.Color("border")
     list.psychopatzThemeBackgroundName = "surface"

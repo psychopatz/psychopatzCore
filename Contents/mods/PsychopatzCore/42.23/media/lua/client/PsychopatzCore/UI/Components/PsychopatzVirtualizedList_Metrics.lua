@@ -101,17 +101,24 @@ end
 local function syncScrollbars(list, totalHeight)
     local width = list:getWidth()
     local height = list:getHeight()
-    if list.psychopatzScrollBarWidth == width
+    local vscroll = list.vscroll
+    local vscrollW = vscroll and (vscroll.getWidth and vscroll:getWidth() or vscroll.width or 17) or 0
+    local expectedVScrollX = math.max(0, width - vscrollW)
+    local vscrollDrifted = vscroll ~= nil and (
+        (vscroll.getX and vscroll:getX() or vscroll.x) ~= expectedVScrollX
+        or (vscroll.getHeight and vscroll:getHeight() or vscroll.height) ~= height
+    )
+    if not vscrollDrifted
+        and list.psychopatzScrollBarWidth == width
         and list.psychopatzScrollBarHeight == height
         and list.psychopatzScrollBarContentHeight == totalHeight
     then
         return
     end
 
-    -- Responsive bounds change the Java list dimensions but do not refresh
-    -- the native scrollbar thumb. Do this once per geometry/content change,
-    -- before asking the scrollbar whether it is visible.
-    if list.updateScrollbars and list.javaObject then
+    if Layout and type(Layout.SyncNativeScrollbars) == "function" then
+        Layout.SyncNativeScrollbars(list)
+    elseif list.updateScrollbars and list.javaObject then
         list:updateScrollbars()
     end
     list.psychopatzScrollBarWidth = width

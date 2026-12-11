@@ -22,7 +22,8 @@ local function prepareStencil(self, yScroll)
     end
 
     if self:isVScrollBarVisible() then
-        stencilX2 = self.vscroll.x + 3
+        local vscrollX = self.vscroll and (self.vscroll.getX and self.vscroll:getX() or self.vscroll.x) or stencilX2
+        stencilX2 = math.min(stencilX2, vscrollX + 3)
     end
 
     if self:parentsHaveScrollChildren() then
@@ -103,9 +104,9 @@ local function finishRender(self, items, totalHeight,
     stencilX, stencilY, stencilX2, stencilY2)
     self.listHeight = totalHeight
     self:clearStencilRect()
-    if self.doRepaintStencil then
+    if self.doRepaintStencil ~= false and self.repaintStencilRect then
         self:repaintStencilRect(stencilX, stencilY,
-            stencilX2 - stencilX, stencilY2 - stencilY)
+            math.max(0, stencilX2 - stencilX), math.max(0, stencilY2 - stencilY))
     end
 
     local mouseY = self:getMouseY()
