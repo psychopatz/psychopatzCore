@@ -383,6 +383,7 @@ function WorldReadiness.InstallHooks()
     addEventHook("OnCreatePlayer", onCreatePlayer)
     addEventHook("OnClientCommand", onClientCommand)
     addEventHook("OnResetLua", onResetLua)
+    addEventHook("OnMainMenuEnter", onResetLua)
     return true
 end
 

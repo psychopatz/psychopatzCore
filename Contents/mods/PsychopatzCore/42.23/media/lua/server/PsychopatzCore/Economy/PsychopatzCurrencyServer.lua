@@ -1,3 +1,5 @@
+if PsychopatzCore and PsychopatzCore.RuntimeRole and not PsychopatzCore.RuntimeRole.AllowsServerCode() then return end
+
 require "PsychopatzCore/00_PsychopatzCore_Init"
 require "PsychopatzCore/Economy/PsychopatzCurrency"
 local ContainerSync = require "PsychopatzCore/Inventory/PsychopatzContainerSync"

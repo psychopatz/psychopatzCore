@@ -15,6 +15,10 @@ function RuntimeRole.IsServer()
     return isServer and isServer() == true or false
 end
 
+function RuntimeRole.IsCoopHost()
+    return isCoopHost and isCoopHost() == true or false
+end
+
 function RuntimeRole.IsPureClient()
     return RuntimeRole.IsClient() and not RuntimeRole.IsServer()
 end
@@ -53,6 +57,9 @@ function RuntimeRole.GetMode()
         return "DEDICATED_SERVER"
     end
     if client then
+        if RuntimeRole.IsCoopHost() then
+            return "COOP_HOST_CLIENT"
+        end
         return "REMOTE_CLIENT"
     end
     return "SINGLEPLAYER"

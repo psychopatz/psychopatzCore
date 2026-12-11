@@ -2825,6 +2825,47 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
 
         print("psychopatz_zombie_kill_detector_server_smoke: ok")
     end)
+
+    T.test("sp_mp_rc4_coop_host_menu_reset_and_3arg_transport", function()
+        T.addPackagePaths()
+        local Fakes = require("tools.test_kernel.lua.pz_boundary_fakes")
+        local env = Fakes.Install({ isServer = false, isClient = false, isCoopHost = false })
+
+        local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+        local WorldReadiness = require "PsychopatzCore/Runtime/PC_WorldReadiness"
+        local Transport = require "PsychopatzCore/Runtime/PC_Transport"
+
+        -- 1. Coop host client mode detection
+        env.setServerClient(false, true, true)
+        T.truthy(RuntimeRole.IsCoopHost(), "IsCoopHost returns true on coop host client")
+        T.equal(RuntimeRole.GetMode(), "COOP_HOST_CLIENT", "GetMode reports COOP_HOST_CLIENT")
+        T.falsy(RuntimeRole.AllowsServerCode(), "coop host client JVM is still pure client")
+
+        env.setServerClient(false, true, false)
+        T.falsy(RuntimeRole.IsCoopHost(), "regular remote client is not coop host")
+        T.equal(RuntimeRole.GetMode(), "REMOTE_CLIENT", "GetMode reports REMOTE_CLIENT")
+
+        -- 2. 3-arg sendClientCommand fallback when player == nil on pure client
+        local ok3, reason3 = Transport.SendToAuthority("PsychopatzCore", "WorldAnchorRequest", { probe = 1 }, nil)
+        T.truthy(ok3, "3-arg SendToAuthority succeeds without local player object")
+        T.equal(reason3, "socket_sent", "3-arg SendToAuthority routes via socket")
+        T.equal(#env.clientCommands, 1, "one client command recorded")
+        T.equal(env.clientCommands[1].player, nil, "3-arg sendClientCommand passes nil player")
+        T.equal(env.clientCommands[1].module, "PsychopatzCore")
+        T.equal(env.clientCommands[1].command, "WorldAnchorRequest")
+
+        -- 3. WorldReadiness resets cleanly on OnMainMenuEnter (SP quit-to-menu without OnResetLua)
+        env.setServerClient(false, false, false)
+        WorldReadiness.Reset({ resetHooks = true })
+        WorldReadiness.InstallHooks()
+        WorldReadiness.AnchorWorld({ x = 100, y = 200, z = 0 }, nil, { trigger = "save_a" })
+        T.equal(WorldReadiness.GetStage(), "SIMULATION_ACTIVE", "save A reached SIMULATION_ACTIVE")
+        T.truthy(WorldReadiness.GetAnchor() ~= nil, "save A anchor set")
+
+        triggerEvent("OnMainMenuEnter")
+        T.equal(WorldReadiness.GetStage(), "BOOTING", "OnMainMenuEnter resets WorldReadiness to BOOTING")
+        T.equal(WorldReadiness.GetAnchor(), nil, "OnMainMenuEnter clears previous save anchor")
+    end)
 end)
 
 return T.finish("debug_profiler_kernel.kernel_runtime_transport_extended")

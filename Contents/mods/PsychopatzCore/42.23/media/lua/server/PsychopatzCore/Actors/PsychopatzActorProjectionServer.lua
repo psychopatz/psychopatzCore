@@ -1,3 +1,5 @@
+if PsychopatzCore and PsychopatzCore.RuntimeRole and not PsychopatzCore.RuntimeRole.AllowsServerCode() then return end
+
 require "PsychopatzCore/00_PsychopatzCore_Init"
 
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"

@@ -7,6 +7,7 @@ local Observer = require "PsychopatzCore/WorldEvents/PsychopatzVanillaEventObser
 local ScopedWorldEvents = require "PsychopatzCore/WorldEvents/PsychopatzScopedWorldEvents"
 local Location = require "PsychopatzCore/WorldEvents/PsychopatzWorldEventLocation"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+local WorldReadiness = require "PsychopatzCore/Runtime/PC_WorldReadiness"
 local EngineSignals = require "PsychopatzCore/Events/PC_EngineSignals"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -1156,24 +1157,56 @@ function Adapter.PumpCoarse(nowHours, opts)
     }
 end
 
+local function handleEngineSoundSignal(sig)
+    if type(sig) ~= "table" then return end
+    if sig.origin == "OnWorldSound" then
+        Adapter.OnWorldSound(sig.x, sig.y, sig.z, sig.radius, sig.volume, sig.source)
+    else
+        Adapter.OnAmbientSound(sig.soundName, sig.x, sig.y)
+    end
+end
+
+local function handleWeatherPeriodSignal(sig)
+    if type(sig) ~= "table" then return end
+    local phase = sig.phase == "start" and "start"
+        or ((sig.phase == "complete" or sig.phase == "stop") and "end" or "update")
+    Adapter.OnWeatherPeriodEvent(phase, sig.weatherPeriod)
+end
+
 function Adapter.InstallHooks()
     if Adapter._hooksInstalled then return true end
     if type(Events) ~= "table" then return false, "events_unavailable" end
     if not isAuthorityAllowed() then return false, "server_authority_required" end
     Adapter._hooksInstalled = true
 
-    if type(Events.OnElectricityChanged) == "table"
-        and type(Events.OnElectricityChanged.Add) == "function"
-    then
-        Events.OnElectricityChanged.Add(function()
-            Adapter.OnElectricityChanged()
-        end)
-    end
-    if type(Events.OnGameStart) == "table" and type(Events.OnGameStart.Add) == "function" then
+    if WorldReadiness and type(WorldReadiness.OnWorldAnchored) == "function" then
+        WorldReadiness.OnWorldAnchored("core.world_event_adapter.initial_pump", function()
+            Adapter.PumpCoarse()
+        end, 50)
+    elseif type(Events.OnGameStart) == "table" and type(Events.OnGameStart.Add) == "function" then
         Events.OnGameStart.Add(function()
             Adapter.PumpCoarse()
         end)
     end
+
+    if EngineSignals and type(EngineSignals.Subscribe) == "function" then
+        EngineSignals.Subscribe("ELECTRICITY_CHANGED", "core.world_event_adapter.electricity", function()
+            Adapter.OnElectricityChanged()
+        end, 50)
+        EngineSignals.Subscribe("HOUSE_ALARM", "core.world_event_adapter.house_alarm", handleEngineSoundSignal, 50)
+        EngineSignals.Subscribe("AMBIENT_META", "core.world_event_adapter.ambient_meta", handleEngineSoundSignal, 50)
+        EngineSignals.Subscribe("WORLD_SOUND", "core.world_event_adapter.world_sound", handleEngineSoundSignal, 50)
+        EngineSignals.Subscribe("WEATHER_PERIOD", "core.world_event_adapter.weather_period", handleWeatherPeriodSignal, 50)
+        EngineSignals.Subscribe("WEATHER_THUNDER", "core.world_event_adapter.weather_thunder", function(sig)
+            if type(sig) ~= "table" then return end
+            Adapter.OnThunderEvent(sig.x, sig.y, sig.doStrike, sig.doLightning, sig.doRumble)
+        end, 50)
+        EngineSignals.Subscribe("DEVICE_TEXT", "core.world_event_adapter.device_text", function(sig)
+            if type(sig) ~= "table" then return end
+            Adapter.OnDeviceText(sig.guid, sig.codes, sig.x, sig.y, sig.z, sig.line, sig.device)
+        end, 50)
+    end
+
     if type(Events.EveryHours) == "table" and type(Events.EveryHours.Add) == "function" then
         Events.EveryHours.Add(function()
             Adapter.PumpCoarse()
@@ -1182,46 +1215,6 @@ function Adapter.InstallHooks()
     if type(Events.EveryTenMinutes) == "table" and type(Events.EveryTenMinutes.Add) == "function" then
         Events.EveryTenMinutes.Add(function()
             Adapter.ObserveHelicopter()
-        end)
-    end
-    if type(Events.OnAmbientSound) == "table" and type(Events.OnAmbientSound.Add) == "function" then
-        Events.OnAmbientSound.Add(function(name, x, y)
-            Adapter.OnAmbientSound(name, x, y)
-        end)
-    end
-    if type(Events.OnWorldSound) == "table" and type(Events.OnWorldSound.Add) == "function" then
-        Events.OnWorldSound.Add(function(x, y, z, radius, volume, source)
-            Adapter.OnWorldSound(x, y, z, radius, volume, source)
-        end)
-    end
-    if type(Events.OnWeatherPeriodStart) == "table" and type(Events.OnWeatherPeriodStart.Add) == "function" then
-        Events.OnWeatherPeriodStart.Add(function(wp)
-            Adapter.OnWeatherPeriodEvent("start", wp)
-        end)
-    end
-    if type(Events.OnWeatherPeriodStage) == "table" and type(Events.OnWeatherPeriodStage.Add) == "function" then
-        Events.OnWeatherPeriodStage.Add(function(wp)
-            Adapter.OnWeatherPeriodEvent("update", wp)
-        end)
-    end
-    if type(Events.OnWeatherPeriodComplete) == "table" and type(Events.OnWeatherPeriodComplete.Add) == "function" then
-        Events.OnWeatherPeriodComplete.Add(function(wp)
-            Adapter.OnWeatherPeriodEvent("end", wp)
-        end)
-    end
-    if type(Events.OnWeatherPeriodStop) == "table" and type(Events.OnWeatherPeriodStop.Add) == "function" then
-        Events.OnWeatherPeriodStop.Add(function(wp)
-            Adapter.OnWeatherPeriodEvent("end", wp)
-        end)
-    end
-    if type(Events.OnThunderEvent) == "table" and type(Events.OnThunderEvent.Add) == "function" then
-        Events.OnThunderEvent.Add(function(x, y, doStrike, doLightning, doRumble)
-            Adapter.OnThunderEvent(x, y, doStrike, doLightning, doRumble)
-        end)
-    end
-    if type(Events.OnDeviceText) == "table" and type(Events.OnDeviceText.Add) == "function" then
-        Events.OnDeviceText.Add(function(guid, codes, x, y, z, line, device)
-            Adapter.OnDeviceText(guid, codes, x, y, z, line, device)
         end)
     end
     if type(Events.OnNewFire) == "table" and type(Events.OnNewFire.Add) == "function" then

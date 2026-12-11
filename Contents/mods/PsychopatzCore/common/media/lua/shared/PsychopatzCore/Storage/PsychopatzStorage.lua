@@ -21,6 +21,7 @@ Storage.WorldAnchor = require "PsychopatzCore/Storage/PsychopatzWorldAnchor"
 Storage.StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
 
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+local Transport = require "PsychopatzCore/Runtime/PC_Transport"
 
 Storage._hooksInstalled = Storage._hooksInstalled or false
 Storage.DEDICATED_CHECKPOINT_INTERVAL_MS = 60000
@@ -85,9 +86,12 @@ end
 local function onCreatePlayer()
     if RuntimeRole.IsPureClient()
         and not Storage.WorldAnchor.getActiveUuid()
-        and type(sendClientCommand) == "function"
     then
-        sendClientCommand(Storage.WorldAnchor.COMMAND_MODULE, Storage.WorldAnchor.COMMAND_REQUEST, {})
+        Transport.SendToAuthority(
+            Storage.WorldAnchor.COMMAND_MODULE,
+            Storage.WorldAnchor.COMMAND_REQUEST,
+            {}
+        )
     end
 end
 

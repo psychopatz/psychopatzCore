@@ -1176,6 +1176,7 @@
       "tests/domains/actors/actor_services_providers_extended_test.lua"
     ],
     "pz_boundary_fakes": [
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/inventory/inventory_framework_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
@@ -2571,6 +2572,13 @@
         "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
         "start": 119,
         "end": 169
+      }
+    ],
+    "sp_mp_rc4_coop_host_menu_reset_and_3arg_transport": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 2829,
+        "end": 2868
       }
     ],
     "spatial_relation": [

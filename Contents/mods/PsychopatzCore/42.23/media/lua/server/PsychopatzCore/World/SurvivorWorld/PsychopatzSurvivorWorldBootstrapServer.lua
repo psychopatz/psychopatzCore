@@ -1,3 +1,5 @@
+if PsychopatzCore and PsychopatzCore.RuntimeRole and not PsychopatzCore.RuntimeRole.AllowsServerCode() then return end
+
 -- Single-authority SurvivorWorld bootstrap driven deterministically by
 -- PsychopatzCore.WorldReadiness (OnWorldAnchored). Eliminates the SP vs.
 -- Dedicated MP 0-player OnServerStarted / broken OnCreatePlayer(player) race.
@@ -98,14 +100,19 @@ end
 WorldReadiness.InstallHooks()
 WorldReadiness.OnWorldAnchored("core.survivor_world_bootstrap", onWorldAnchored, 20)
 
-if Events and Events.OnResetLua and type(Events.OnResetLua.Add) == "function"
-    and not Server._resetHookRegistered
-then
+local function resetBootstrapState()
+    Server.Completed = false
+    Server.LastStatus = nil
+end
+
+if Events and not Server._resetHookRegistered then
     Server._resetHookRegistered = true
-    Events.OnResetLua.Add(function()
-        Server.Completed = false
-        Server.LastStatus = nil
-    end)
+    if Events.OnResetLua and type(Events.OnResetLua.Add) == "function" then
+        Events.OnResetLua.Add(resetBootstrapState)
+    end
+    if Events.OnMainMenuEnter and type(Events.OnMainMenuEnter.Add) == "function" then
+        Events.OnMainMenuEnter.Add(resetBootstrapState)
+    end
 end
 
 return Server

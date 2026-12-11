@@ -403,6 +403,7 @@ function EngineSignals.HandleWeatherPeriod(phase, weatherPeriod, stage)
         isStorm = isStorm,
         isBlizzard = isBlizzard,
         isFog = isFog,
+        weatherPeriod = weatherPeriod,
         origin = WEATHER_PHASE_ORIGINS[phase] or "OnWeatherPeriodStage",
         worldAgeHours = EngineSignals.GetWorldAgeHours(),
     })
@@ -540,6 +541,8 @@ ensureEventHooksForSignal = function(signalType)
         addEventHook("OnWeatherPeriodStop", EngineSignals.HandleWeatherPeriodStop)
         addEventHook("OnElectricityChanged", EngineSignals.HandleElectricityChanged)
     end
+    addEventHook("OnMainMenuEnter", EngineSignals.Reset)
+    addEventHook("OnResetLua", EngineSignals.Reset)
     EngineSignals._hooksInstalled = true
     return true
 end

@@ -5,13 +5,15 @@
 -- clients and singleplayer never invoke server replication packets directly.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Inventory = PsychopatzCore.Inventory or {}
 
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
-local ContainerSync = PsychopatzCore.Inventory.ContainerSync or {}
-PsychopatzCore.Inventory.ContainerSync = ContainerSync
-PsychopatzCore.ContainerSync = ContainerSync
+local ContainerSync = rawget(PsychopatzCore, "ContainerSync") or {}
+rawset(PsychopatzCore, "ContainerSync", ContainerSync)
+local existingInventory = rawget(PsychopatzCore, "Inventory")
+if type(existingInventory) == "table" then
+    existingInventory.ContainerSync = ContainerSync
+end
 
 function ContainerSync.IsMultiplayerServer()
     return RuntimeRole.IsServer() == true

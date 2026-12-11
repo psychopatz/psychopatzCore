@@ -277,8 +277,12 @@ function Transport.SendToAuthority(moduleId, command, payload, player, opts)
         return true, reason
     end
 
-    if resolvedPlayer ~= nil and type(sendClientCommand) == "function" then
-        sendClientCommand(resolvedPlayer, moduleId, command, payload or {})
+    if type(sendClientCommand) == "function" then
+        if resolvedPlayer ~= nil then
+            sendClientCommand(resolvedPlayer, moduleId, command, payload or {})
+        else
+            sendClientCommand(moduleId, command, payload or {})
+        end
         Transport._stats.socketSentToAuthority = Transport._stats.socketSentToAuthority + 1
         return true, "socket_sent"
     end
