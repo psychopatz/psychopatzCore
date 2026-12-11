@@ -1,15 +1,12 @@
 require "PsychopatzCore/00_PsychopatzCore_Init"
 require "PsychopatzCore/Economy/PsychopatzCurrency"
+local ContainerSync = require "PsychopatzCore/Inventory/PsychopatzContainerSync"
 
 PsychopatzCore = PsychopatzCore or {}
 local Core = PsychopatzCore
 local Currency = Core.Currency
 local Audit = Core.CurrencyDiagnostics
 if not Currency then return nil end
-
-local function isMultiplayerServer()
-    return type(isServer) == "function" and isServer() == true
-end
 
 local function call(object, methodName, fallback, ...)
     local method = object and object[methodName]
@@ -42,18 +39,8 @@ end
 local function removeNativeItem(item)
     local container = call(item, "getContainer", nil)
     if not container then return false, "item_not_contained" end
-    local removed = false
-    if type(container.DoRemoveItem) == "function" then
-        local ok, result = pcall(container.DoRemoveItem, container, item)
-        removed = ok and result ~= false
-    elseif type(container.Remove) == "function" then
-        local ok, result = pcall(container.Remove, container, item)
-        removed = ok and result ~= false
-    end
+    local removed = ContainerSync.RemoveAndSync(container, item, true)
     if not removed then return false, "physical_remove_failed" end
-    if isMultiplayerServer() and type(sendRemoveItemFromContainer) == "function" then
-        pcall(sendRemoveItemFromContainer, container, item)
-    end
     return true, container
 end
 
@@ -79,9 +66,7 @@ local function restoreNativeItem(container, item)
         or itemInContainer(container, item)
     if not restored then return false end
     local restoredItem = added or item
-    if isMultiplayerServer() and type(sendAddItemToContainer) == "function" then
-        pcall(sendAddItemToContainer, container, restoredItem)
-    end
+    ContainerSync.SyncAddedItem(container, restoredItem)
     syncItemStats(restoredItem)
     return true
 end
@@ -155,16 +140,7 @@ local function addNativeItems(container, fullType, quantity)
         removeAddedEntries(result)
         return nil, "physical_add_incomplete"
     end
-    if isMultiplayerServer()
-        and type(sendAddItemsToContainer) == "function"
-        and not isLuaArray
-    then
-        pcall(sendAddItemsToContainer, container, items)
-    elseif isMultiplayerServer() and type(sendAddItemToContainer) == "function" then
-        for index = 1, #result do
-            pcall(sendAddItemToContainer, container, result[index].item)
-        end
-    end
+    ContainerSync.SyncAddedItems(container, items, result)
     return result
 end
 

@@ -1699,6 +1699,81 @@ T.suite("inventory.inventory_framework", function()
 
         print("psychopatz_world_inventory_smoke: ok")
     end)
+
+    T.test("container_sync_authority", function()
+        T.addPackagePaths()
+        local Fakes = require("tools.test_kernel.lua.pz_boundary_fakes")
+        local env = Fakes.Install({ isServer = false, isClient = false })
+        local ContainerSync = require "PsychopatzCore/Inventory/PsychopatzContainerSync"
+        local Inventory = require "PsychopatzCore/Inventory/PsychopatzInventory"
+
+        T.equal(Inventory.ContainerSync, ContainerSync, "Inventory re-exports ContainerSync")
+
+        local addedCalls, addedBatchCalls, removedCalls, removedBatchCalls, replacedCalls = 0, 0, 0, 0, 0
+        local savedAdd = _G.sendAddItemToContainer
+        local savedAddBatch = _G.sendAddItemsToContainer
+        local savedRemove = _G.sendRemoveItemFromContainer
+        local savedRemoveBatch = _G.sendRemoveItemsFromContainer
+        local savedReplace = _G.sendReplaceItemInContainer
+
+        _G.sendAddItemToContainer = function() addedCalls = addedCalls + 1 end
+        _G.sendAddItemsToContainer = function() addedBatchCalls = addedBatchCalls + 1 end
+        _G.sendRemoveItemFromContainer = function() removedCalls = removedCalls + 1 end
+        _G.sendRemoveItemsFromContainer = function() removedBatchCalls = removedBatchCalls + 1 end
+        _G.sendReplaceItemInContainer = function() replacedCalls = replacedCalls + 1 end
+
+        local fakeContainer = {
+            removed = {},
+            DoRemoveItem = function(self, it) self.removed[#self.removed + 1] = it; return true end,
+        }
+        local fakeItem = { id = "item_1" }
+        local fakeItem2 = { id = "item_2" }
+
+        -- 1. Singleplayer: never emits MP container packets
+        env.setServerClient(false, false, false)
+        T.falsy(ContainerSync.IsMultiplayerServer(), "SP is not MP server")
+        T.falsy(ContainerSync.SyncAddedItem(fakeContainer, fakeItem), "SP skips SyncAddedItem")
+        T.falsy(ContainerSync.SyncRemovedItem(fakeContainer, fakeItem), "SP skips SyncRemovedItem")
+        T.falsy(ContainerSync.SyncReplacedItem(fakeContainer, fakeItem, fakeItem2), "SP skips SyncReplacedItem")
+        T.equal(addedCalls + removedCalls + replacedCalls, 0, "SP emits zero MP packets")
+
+        -- 2. Pure MP client (PZ 42.23-RC4 removed GameClient.sendRemoveItemFromContainer): strictly no-op
+        env.setServerClient(false, true, false)
+        T.falsy(ContainerSync.IsMultiplayerServer(), "pure MP client is not MP server")
+        T.falsy(ContainerSync.SyncAddedItem(fakeContainer, fakeItem), "MP client skips SyncAddedItem")
+        T.falsy(ContainerSync.SyncRemovedItem(fakeContainer, fakeItem), "MP client skips SyncRemovedItem")
+        T.truthy(ContainerSync.RemoveAndSync(fakeContainer, fakeItem, true), "local remove succeeds")
+        T.equal(removedCalls, 0, "MP client never calls sendRemoveItemFromContainer")
+
+        -- 3. Dedicated MP server: emits server-authoritative packets
+        env.setServerClient(true, false, false)
+        T.truthy(ContainerSync.IsMultiplayerServer(), "dedicated server is MP server")
+        local okAdd, addReason = ContainerSync.SyncAddedItem(fakeContainer, fakeItem)
+        T.truthy(okAdd and addReason == "synced", "MP server emits sendAddItemToContainer")
+        local okRem, remReason = ContainerSync.SyncRemovedItem(fakeContainer, fakeItem)
+        T.truthy(okRem and remReason == "synced", "MP server emits sendRemoveItemFromContainer")
+        T.truthy(ContainerSync.SyncReplacedItem(fakeContainer, fakeItem, fakeItem2), "MP server emits sendReplaceItemInContainer")
+        T.truthy(ContainerSync.SyncAddedItems(fakeContainer, Fakes.ArrayList({ fakeItem, fakeItem2 })), "Java ArrayList uses batch add")
+        T.truthy(ContainerSync.SyncRemovedItems(fakeContainer, Fakes.ArrayList({ fakeItem, fakeItem2 })), "Java ArrayList uses batch remove")
+        T.truthy(ContainerSync.SyncAddedItems(fakeContainer, { fakeItem, fakeItem2 }), "Lua array falls back to per-item add")
+        T.equal(addedCalls, 3, "1 single add + 2 Lua-array fallback adds")
+        T.equal(addedBatchCalls, 1, "1 Java ArrayList batch add")
+        T.equal(removedCalls, 1, "1 single remove")
+        T.equal(removedBatchCalls, 1, "1 Java ArrayList batch remove")
+        T.equal(replacedCalls, 1, "1 replace")
+
+        -- 4. Transmit failure containment
+        _G.sendAddItemToContainer = function() error("packet_boom") end
+        local okFail, failReason = ContainerSync.SyncAddedItem(fakeContainer, fakeItem)
+        T.falsy(okFail, "pcall contains transmit error")
+        T.equal(failReason, "transmit_failed")
+
+        _G.sendAddItemToContainer = savedAdd
+        _G.sendAddItemsToContainer = savedAddBatch
+        _G.sendRemoveItemFromContainer = savedRemove
+        _G.sendRemoveItemsFromContainer = savedRemoveBatch
+        _G.sendReplaceItemInContainer = savedReplace
+    end)
 end)
 
 return T.finish("inventory.inventory_framework")

@@ -370,6 +370,9 @@
     "NewQueue()\n        local notice, noticeReason = queue:Publish({\n            notificationID = ": [
       "tests/domains/actors/actor_services_providers_extended_test.lua"
     ],
+    "NewRegistry()\n        local okV1, errV1 = rejectedReg:Load(retiredV1)\n        equal(okV1, nil, ": [
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
     "NewState({\n            relationships = { Alice = { approval = 1 } },\n        })\n        equal(invalid, nil, ": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
@@ -572,6 +575,9 @@
     ],
     "PsychopatzBridgeProtocol": [
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "PsychopatzContainerSync": [
+      "tests/domains/inventory/inventory_framework_test.lua"
     ],
     "PsychopatzConversationMessage": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
@@ -1151,9 +1157,6 @@
     "persona, ": [
       "tests/domains/actors/actor_services_providers_core_test.lua"
     ],
-    "personalInventory = assert(legacyLedger:ToPayload(": [
-      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
-    ],
     "phase, 1,\n            ": [
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
@@ -1171,6 +1174,10 @@
     ],
     "provider, ": [
       "tests/domains/actors/actor_services_providers_extended_test.lua"
+    ],
+    "pz_boundary_fakes": [
+      "tests/domains/inventory/inventory_framework_test.lua",
+      "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "r, 1, ": [
       "tests/domains/social_conversation/conversation_ui_layout_test.lua"
@@ -1212,14 +1219,14 @@
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
         "start": 113,
-        "end": 269
+        "end": 268
       }
     ],
     "actor_compact_persistence": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
         "start": 5,
-        "end": 127
+        "end": 137
       }
     ],
     "actor_conversation_input": [
@@ -1288,8 +1295,8 @@
     "actor_large_registry": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 271,
-        "end": 335
+        "start": 270,
+        "end": 334
       }
     ],
     "actor_lifecycle_tombstone": [
@@ -1302,64 +1309,64 @@
     "actor_map_journey_parity": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 337,
-        "end": 390
+        "start": 336,
+        "end": 389
       }
     ],
     "actor_names": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 392,
-        "end": 483
+        "start": 391,
+        "end": 482
       }
     ],
     "actor_notification_toast": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 485,
-        "end": 623
+        "start": 484,
+        "end": 622
       }
     ],
     "actor_persistence_appearance_contract": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
-        "start": 129,
-        "end": 241
+        "start": 139,
+        "end": 219
       }
     ],
     "actor_persona_knowledge": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 625,
-        "end": 755
+        "start": 624,
+        "end": 754
       }
     ],
     "actor_projection_sync": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 757,
-        "end": 885
+        "start": 756,
+        "end": 884
       }
     ],
     "actor_projection_transport": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 887,
-        "end": 1048
+        "start": 886,
+        "end": 1047
       }
     ],
     "actor_runtime_store": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 1119,
-        "end": 1244
+        "start": 1118,
+        "end": 1243
       }
     ],
     "actor_runtime_store_chunk": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
-        "start": 1050,
-        "end": 1117
+        "start": 1049,
+        "end": 1116
       }
     ],
     "actor_social_authority": [
@@ -1486,6 +1493,13 @@
         "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
         "start": 59,
         "end": 128
+      }
+    ],
+    "container_sync_authority": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 1703,
+        "end": 1776
       }
     ],
     "conversation": [
@@ -1834,8 +1848,8 @@
     "hotplug_save_matrix": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
-        "start": 243,
-        "end": 518
+        "start": 221,
+        "end": 496
       }
     ],
     "image_resolver": [
@@ -2282,8 +2296,8 @@
     "rc4_modstorage_parity_diagnostics_orphan_prune_and_single_slot_fast_path": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
-        "start": 2279,
-        "end": 2399
+        "start": 2261,
+        "end": 2357
       }
     ],
     "runtime_role": [
@@ -2583,29 +2597,29 @@
     "storage_authority_and_recovery": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
-        "start": 520,
-        "end": 983
+        "start": 498,
+        "end": 965
       }
     ],
     "storage_foundation": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
-        "start": 985,
-        "end": 1271
+        "start": 967,
+        "end": 1253
       }
     ],
     "storage_maintenance_and_consumers": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
-        "start": 1273,
-        "end": 1386
+        "start": 1255,
+        "end": 1368
       }
     ],
     "storage_perf_and_framing": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
-        "start": 1388,
-        "end": 1811
+        "start": 1370,
+        "end": 1793
       }
     ],
     "survivor_world_3tier_and_ledger": [
@@ -2800,8 +2814,8 @@
     "trait_recovery": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
-        "start": 1813,
-        "end": 2023
+        "start": 1795,
+        "end": 2005
       }
     ],
     "traits": [
@@ -2919,8 +2933,8 @@
     "world_events_persistence": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
-        "start": 2025,
-        "end": 2277
+        "start": 2007,
+        "end": 2259
       }
     ],
     "world_inventory": [

@@ -3,6 +3,7 @@ local Util = require "PsychopatzCore/Inventory/PsychopatzInventoryUtil"
 local Types = require "PsychopatzCore/Inventory/PsychopatzItemTypeRegistry"
 local ItemRecord = require "PsychopatzCore/Inventory/PsychopatzItemRecord"
 local Metrics = require "PsychopatzCore/Inventory/PsychopatzInventoryMetrics"
+local ContainerSync = require "PsychopatzCore/Inventory/PsychopatzContainerSync"
 local InitialCurrency = PsychopatzCore and PsychopatzCore.Currency or nil
 
 local function currencyService()
@@ -108,11 +109,8 @@ function Physical:_nativeAddTo(container, item)
     if container and container.AddItem then
         local added = container:AddItem(item)
         added = added or item
-        if self.options.syncOnMutation == true
-            and isServer and isServer() == true
-            and sendAddItemToContainer
-        then
-            pcall(sendAddItemToContainer, container, added)
+        if self.options.syncOnMutation == true then
+            ContainerSync.SyncAddedItem(container, added)
         end
         return added
     end
@@ -211,11 +209,8 @@ function Physical:_nativeRemove(item)
     if container.DoRemoveItem then container:DoRemoveItem(item); removed = true
     elseif container.Remove then container:Remove(item); removed = true
     elseif container.RemoveItem then container:RemoveItem(item); removed = true end
-    if removed and self.options.syncOnMutation == true
-        and isServer and isServer() == true
-        and sendRemoveItemFromContainer
-    then
-        pcall(sendRemoveItemFromContainer, container, item)
+    if removed and self.options.syncOnMutation == true then
+        ContainerSync.SyncRemovedItem(container, item)
     end
     if removed then return true end
     return false

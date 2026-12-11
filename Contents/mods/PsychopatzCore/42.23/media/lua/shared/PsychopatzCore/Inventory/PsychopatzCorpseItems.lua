@@ -4,6 +4,7 @@ PsychopatzCore.CorpseItems = PsychopatzCore.CorpseItems or {}
 
 local CorpseItems = PsychopatzCore.CorpseItems
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+local ContainerSync = require "PsychopatzCore/Inventory/PsychopatzContainerSync"
 
 CorpseItems.INJECTION_KEY_FIELD =
     CorpseItems.INJECTION_KEY_FIELD or "PsychopatzCore_CorpseItemKey"
@@ -176,16 +177,16 @@ function CorpseItems.SyncAddedItem(container, item)
     if not isAuthority() then
         return false, "not_authority"
     end
-    if isServer and isServer() == true then
+    if ContainerSync.IsMultiplayerServer() then
         if item and item.syncItemFields then
             item:syncItemFields()
         end
         if item and item.transmitModData then
             item:transmitModData()
         end
-        if sendAddItemToContainer then
-            local ok = pcall(sendAddItemToContainer, container, item)
-            return ok, ok and nil or "item_transmit_failed"
+        local ok, reason = ContainerSync.SyncAddedItem(container, item)
+        if not ok and reason == "transmit_failed" then
+            return false, "item_transmit_failed"
         end
     end
     return true

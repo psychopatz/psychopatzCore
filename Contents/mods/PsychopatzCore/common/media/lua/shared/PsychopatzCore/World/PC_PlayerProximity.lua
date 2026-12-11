@@ -4,6 +4,7 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.PlayerProximity = PsychopatzCore.PlayerProximity or {}
 
 local Proximity = PsychopatzCore.PlayerProximity
+local ContainerSync = require "PsychopatzCore/Inventory/PsychopatzContainerSync"
 
 Proximity.DEFAULT_BUBBLE_RADIUS = 22
 Proximity.DEFAULT_HYSTERESIS_RADIUS = 28
@@ -156,11 +157,10 @@ end
 
 -- MP-safe network sync helper after removing an item from a container or floor square.
 function Proximity.SyncWorldItemRemoval(container, item, worldObject)
-    if not (type(isServer) == "function" and isServer() == true) then
+    if not ContainerSync.IsMultiplayerServer() then
         return false
     end
-    if container and item and type(sendRemoveItemFromContainer) == "function" then
-        pcall(sendRemoveItemFromContainer, container, item)
+    if container and item and ContainerSync.SyncRemovedItem(container, item) then
         return true
     end
     if worldObject and type(worldObject.transmitRemoveItemFromSquare) == "function" then

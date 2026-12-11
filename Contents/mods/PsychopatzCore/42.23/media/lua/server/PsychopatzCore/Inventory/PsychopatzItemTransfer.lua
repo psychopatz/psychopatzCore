@@ -1,14 +1,11 @@
 require "PsychopatzCore/00_PsychopatzCore_Init"
 local VisualState = require "PsychopatzCore/Inventory/PsychopatzItemVisualState"
 local Portable = require "PsychopatzCore/Inventory/PsychopatzPortableItemState"
+local ContainerSync = require "PsychopatzCore/Inventory/PsychopatzContainerSync"
 
 PsychopatzCore.ItemTransfer = PsychopatzCore.ItemTransfer or {}
 
 local Transfer = PsychopatzCore.ItemTransfer
-
-local function isMultiplayerServer()
-    return isServer and isServer() == true
-end
 
 local function normalizeCount(count)
     local value = math.floor(tonumber(count) or 1)
@@ -122,12 +119,12 @@ function Transfer.AddToContainer(container, fullType, count, state)
         return nil, applyReason or "item_state_restore_failed"
     end
 
-    -- sendAddItemToContainer serializes the already-configured item. Sending
+    -- SyncAddedItem serializes the already-configured item. Sending
     -- SyncItemFields before this packet races the client's item creation and
     -- can make SyncItemFieldsPacket parse a null InventoryItem.
-    if isMultiplayerServer() and sendAddItemToContainer then
+    if ContainerSync.IsMultiplayerServer() then
         eachJavaList(items, function(item)
-            sendAddItemToContainer(container, item)
+            ContainerSync.SyncAddedItem(container, item)
         end)
     end
     return items
@@ -301,9 +298,7 @@ function Transfer.RemoveItem(item)
     end
 
     container:DoRemoveItem(item)
-    if isMultiplayerServer() and sendRemoveItemFromContainer then
-        sendRemoveItemFromContainer(container, item)
-    end
+    ContainerSync.SyncRemovedItem(container, item)
     return true
 end
 
