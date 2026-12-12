@@ -9,6 +9,9 @@ local Text = require
 local Window = OS.Window
 
 function Window:hitScreenAction(x, y)
+    -- 1993 radios are operated exclusively through physical hardware controls.
+    -- Direct LCD touch input is opt-in (reserved for future PDA devices).
+    if self.touchscreen ~= true then return nil end
     if self.page == "home" and self.homeRowAt then
         return self:homeRowAt(x, y)
     elseif self.page == "contacts" and self.contactRowAt then
@@ -39,6 +42,14 @@ function Window:activateScreenAction(action)
     if action.kind == "home" then
         self.homeIndex = tonumber(action.index) or self.homeIndex
         return self:openSelectedApp()
+    elseif action.kind == "freq_up" then
+        return self.tuneFrequency and self:tuneFrequency(200) or false
+    elseif action.kind == "freq_down" then
+        return self.tuneFrequency and self:tuneFrequency(-200) or false
+    elseif action.kind == "volume_step" then
+        return self.stepVolume and self:stepVolume() or false
+    elseif action.kind == "mic_toggle" then
+        return self.toggleMicMute and self:toggleMicMute() or false
     elseif action.kind == "contact" then
         self.contactIndex = tonumber(action.index) or self.contactIndex
         self:ensureContacts(false)

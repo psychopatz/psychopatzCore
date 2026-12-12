@@ -153,10 +153,41 @@ local function readCondition(device)
     return condition, conditionMax
 end
 
+local function readDeviceSeed(device)
+    if not device then return 0 end
+    local modData = callMethod(device, "getModData")
+    if type(modData) == "table" and tonumber(modData.pcRadioSeed) then
+        return math.abs(math.floor(tonumber(modData.pcRadioSeed)))
+    end
+    local itemID = callMethod(device, "getID")
+    if tonumber(itemID) and tonumber(itemID) ~= 0 then
+        return math.abs(math.floor(tonumber(itemID)))
+    end
+    if type(device) == "table" and tonumber(device.seed) then
+        return math.abs(math.floor(tonumber(device.seed)))
+    end
+    -- Placed world IsoWaveSignal: deterministic hash from persistent tile coords.
+    local sq = callMethod(device, "getSquare")
+    if sq then
+        local x = tonumber(callMethod(sq, "getX")) or 0
+        local y = tonumber(callMethod(sq, "getY")) or 0
+        local z = tonumber(callMethod(sq, "getZ")) or 0
+        local idx = tonumber(callMethod(device, "getObjectIndex")) or 0
+        local h = (math.abs(x) * 73856093 + math.abs(y) * 19349663
+            + math.abs(z) * 83492791 + math.abs(idx) * 2654435761) % 2147483647
+        return h > 0 and h or 1
+    end
+    return 0
+end
+
 local function resolveDeviceVariant(skin, device, explicitVariant)
     local condition, conditionMax = readCondition(device)
-    local variant, tierID, overlays, ratio = Manifest.ResolveCondition(
-        skin, condition, conditionMax)
+    local seed = readDeviceSeed(device)
+    local wearState = Manifest.ResolveWear(skin, condition, conditionMax, seed)
+    local variant = wearState.variant
+    local tierID = wearState.tierID
+    local overlays = wearState.overlays
+    local ratio = wearState.ratio
     if validID(explicitVariant) then
         local requested = tostring(explicitVariant)
         if requested == "clean" then requested = "pristine" end
@@ -165,9 +196,11 @@ local function resolveDeviceVariant(skin, device, explicitVariant)
         then
             variant = requested
             tierID = requested
+            wearState.variant = requested
+            wearState.tierID = requested
         end
     end
-    return variant, tierID, overlays, condition, conditionMax, ratio
+    return variant, tierID, overlays, condition, conditionMax, ratio, wearState
 end
 
 function OS.GetDeviceContext(playerNum, device)
@@ -197,7 +230,7 @@ function OS.GetDeviceContext(playerNum, device)
         end
     end
     local variant, conditionTier, conditionOverlays, condition, conditionMax,
-        conditionRatio = resolveDeviceVariant(skin, device, nil)
+        conditionRatio, wearState = resolveDeviceVariant(skin, device, nil)
     return {
         player = player,
         playerNum = playerNum,
@@ -217,6 +250,7 @@ function OS.GetDeviceContext(playerNum, device)
         conditionRatio = conditionRatio,
         conditionTier = conditionTier,
         conditionOverlays = conditionOverlays,
+        wearState = wearState,
         revision = registry.revision,
     }
 end
@@ -258,13 +292,15 @@ function OS.Open(playerNum, device, options)
         and existing.context.fullType == context.fullType
     then
         existing.context = context
-        local resolvedVariant, resolvedTier, resolvedOverlays =
+        local resolvedVariant, resolvedTier, resolvedOverlays, _, _, _, resolvedWear =
             resolveDeviceVariant(context.skin, device, options.variant)
         context.variant = resolvedVariant
         context.conditionTier = resolvedTier
         context.conditionOverlays = resolvedOverlays
+        context.wearState = resolvedWear
         existing.variant = resolvedVariant
         existing.conditionOverlays = resolvedOverlays
+        existing.wearState = resolvedWear
         if options.hostWindow ~= nil then
             existing.hostWindow = options.hostWindow
             existing.context.hostWindow = options.hostWindow
@@ -306,11 +342,12 @@ function OS.Open(playerNum, device, options)
         end
     end
     context.hostWindow = options.hostWindow
-    local resolvedVariant, resolvedTier, resolvedOverlays =
+    local resolvedVariant, resolvedTier, resolvedOverlays, _, _, _, resolvedWear =
         resolveDeviceVariant(context.skin, device, options.variant)
     context.variant = resolvedVariant
     context.conditionTier = resolvedTier
     context.conditionOverlays = resolvedOverlays
+    context.wearState = resolvedWear
     local Window = require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow"
     local geometryIdentity = {
         family = context.skin.family or context.fullType,

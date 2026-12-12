@@ -18,6 +18,7 @@ from tkinter import ttk
 
 from asset_harness.simulator import RadioSimulator
 from asset_harness.simulator.catalog import normalize_variant
+from asset_harness.simulator.lua_bridge import LuaRadioBridge, lua_executable
 from asset_harness.simulator.registry import list_project_refs, project_path_for_device
 from asset_harness.simulator.render import compose_canvas, render_device
 
@@ -46,6 +47,9 @@ class RadioSimulatorApp(tk.Tk):
                 "the GUI only loads authored pilot projects"
             )
         self.simulator = self._new_simulator(variant=variant)
+        self.lua_bridge: LuaRadioBridge | None = LuaRadioBridge() if lua_executable() else None
+        self._lua_frame: dict[str, Any] | None = None
+        self._anim_after_id: str | None = None
         self.photo: tk.PhotoImage | None = None
         self.image_origin = (0, 0)
         self.image_scale = 1.0
@@ -64,13 +68,65 @@ class RadioSimulatorApp(tk.Tk):
         self.pilot_var = tk.StringVar(value=self._mode_label())
         self.zoom_var = tk.DoubleVar(value=1.0)
         self.debug_var = tk.BooleanVar(value=False)
+        self.touchscreen_var = tk.BooleanVar(value=False)
+        self.condition_var = tk.IntVar(value=10)
+        self.seed_var = tk.StringVar(value="48291")
+        self._bg_cache: tuple[tuple[int, int], Any] | None = None
         self.command_var = tk.StringVar(value='{"event":"press","control":"power"}')
         self.status_var = tk.StringVar(value="Ready · press Power or send a JSON event")
 
         self._build_ui()
         self._install_hitbox_editor_button()
         self._bind_keys()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self._sync_lua_device(powered=False)
         self.after(0, self._redraw)
+
+    def _on_close(self) -> None:
+        if self._anim_after_id is not None:
+            try:
+                self.after_cancel(self._anim_after_id)
+            except tk.TclError:
+                pass
+            self._anim_after_id = None
+        if self.lua_bridge is not None:
+            self.lua_bridge.close()
+        self.destroy()
+
+    def _sync_lua_device(self, *, powered: bool = False) -> None:
+        if self.lua_bridge is None:
+            return
+        try:
+            _, frame = self.lua_bridge.open(
+                self.simulator.device.id,
+                scale=max(0.2, float(self.image_scale or 0.55)),
+                variant=self.variant_var.get(),
+                powered=powered,
+                debug=bool(self.debug_var.get()),
+            )
+            if self.touchscreen_var.get():
+                _, frame = self.lua_bridge.set_field("touchscreen", True, scale=max(0.2, float(self.image_scale or 0.55)), debug=bool(self.debug_var.get()))
+            self._lua_frame = frame
+        except Exception as error:
+            self._record_status(f"Lua bridge error: {error}")
+
+    def _schedule_animation_tick(self, frame: dict[str, Any] | None) -> None:
+        if self.lua_bridge is None or not frame or not frame.get("animating"):
+            return
+        if self._anim_after_id is None:
+            self._anim_after_id = self.after(20, self._tick_animation)
+
+    def _tick_animation(self) -> None:
+        self._anim_after_id = None
+        if self.lua_bridge is None:
+            return
+        try:
+            _, frame = self.lua_bridge.tick(20, scale=self.image_scale, debug=bool(self.debug_var.get()))
+            self._lua_frame = frame
+            self._last_render_key = None
+            self._redraw()
+        except Exception as error:
+            self._record_status(f"Lua animation error: {error}")
 
     @staticmethod
     def _resolve_mode(mode: str, project_path: Path | None, device_id: str) -> str:
@@ -109,7 +165,7 @@ class RadioSimulatorApp(tk.Tk):
 
     def _build_ui(self) -> None:
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(1, weight=1)
+        self.rowconfigure(2, weight=1)
 
         toolbar = ttk.Frame(self, padding=(10, 8))
         toolbar.grid(row=0, column=0, sticky="ew")
@@ -141,9 +197,21 @@ class RadioSimulatorApp(tk.Tk):
         ttk.Label(toolbar, text="Zoom").grid(row=0, column=8, padx=(0, 5))
         ttk.Scale(toolbar, from_=0.5, to=1.6, variable=self.zoom_var, command=lambda _value: self._request_redraw()).grid(row=0, column=9, padx=(0, 12), sticky="ew")
         ttk.Checkbutton(toolbar, text="Show hitboxes", variable=self.debug_var, command=self._request_redraw).grid(row=0, column=10, padx=(0, 8))
+        ttk.Checkbutton(toolbar, text="Touchscreen", variable=self.touchscreen_var, command=self._touchscreen_changed).grid(row=0, column=11, padx=(0, 4))
+
+        wear_bar = ttk.Frame(self, padding=(10, 0, 10, 6))
+        wear_bar.grid(row=1, column=0, sticky="ew")
+        ttk.Label(wear_bar, text="Condition (0-10)").grid(row=0, column=0, padx=(0, 6))
+        ttk.Scale(wear_bar, from_=0, to=10, variable=self.condition_var, command=self._condition_changed, length=160).grid(row=0, column=1, padx=(0, 14))
+        ttk.Label(wear_bar, text="Item ID Seed").grid(row=0, column=2, padx=(0, 6))
+        seed_entry = ttk.Entry(wear_bar, textvariable=self.seed_var, width=10)
+        seed_entry.grid(row=0, column=3, padx=(0, 6))
+        seed_entry.bind("<Return>", lambda _e: self._seed_changed())
+        ttk.Button(wear_bar, text="Apply Seed", command=self._seed_changed).grid(row=0, column=4, padx=(0, 6))
+        ttk.Button(wear_bar, text="Randomize Seed", command=self._randomize_seed).grid(row=0, column=5)
 
         body = ttk.Panedwindow(self, orient=tk.HORIZONTAL)
-        body.grid(row=1, column=0, sticky="nsew", padx=10, pady=(0, 10))
+        body.grid(row=2, column=0, sticky="nsew", padx=10, pady=(0, 10))
 
         preview_frame = ttk.Frame(body, padding=8)
         preview_frame.columnconfigure(0, weight=1)
@@ -185,7 +253,7 @@ class RadioSimulatorApp(tk.Tk):
         self.log_text.grid(row=6, column=0, sticky="nsew")
         self.log_text.configure(state="disabled")
 
-        ttk.Label(self, textvariable=self.status_var, relief="sunken", anchor="w", padding=(8, 4)).grid(row=2, column=0, sticky="ew")
+        ttk.Label(self, textvariable=self.status_var, relief="sunken", anchor="w", padding=(8, 4)).grid(row=3, column=0, sticky="ew")
         self._sync_mode_controls()
 
     def _refresh_action_buttons(self) -> None:
@@ -227,17 +295,73 @@ class RadioSimulatorApp(tk.Tk):
         self.simulator = self._new_simulator()
         self.pilot_var.set(self._mode_label())
         self._refresh_action_buttons()
+        self._sync_lua_device(powered=False)
         self._record_status(f"Selected {project.label} pilot")
+        self._request_redraw()
+
+    def _condition_changed(self, _value: str) -> None:
+        cond = int(round(float(self.condition_var.get())))
+        if self.lua_bridge is not None:
+            try:
+                _, self._lua_frame = self.lua_bridge.set_field("condition", cond, scale=self.image_scale, debug=bool(self.debug_var.get()))
+                self._last_render_key = None
+            except Exception as error:
+                self._record_status(f"Lua bridge error: {error}")
+        self._record_status(f"Condition set to {cond}/10")
+        self._request_redraw()
+
+    def _seed_changed(self) -> None:
+        try:
+            seed = max(1, int(self.seed_var.get().strip()))
+        except ValueError:
+            self._record_status("Seed must be an integer")
+            return
+        if self.lua_bridge is not None:
+            try:
+                _, self._lua_frame = self.lua_bridge.set_field("seed", seed, scale=self.image_scale, debug=bool(self.debug_var.get()))
+                self._last_render_key = None
+            except Exception as error:
+                self._record_status(f"Lua bridge error: {error}")
+        self._record_status(f"Item ID seed set to {seed}")
+        self._request_redraw()
+
+    def _randomize_seed(self) -> None:
+        import random
+        self.seed_var.set(str(random.randint(1000, 999999)))
+        self._seed_changed()
+
+    def _touchscreen_changed(self) -> None:
+        enabled = bool(self.touchscreen_var.get())
+        if self.lua_bridge is not None:
+            try:
+                _, self._lua_frame = self.lua_bridge.set_field(
+                    "touchscreen",
+                    enabled,
+                    scale=self.image_scale,
+                    debug=bool(self.debug_var.get()),
+                )
+                self._last_render_key = None
+            except Exception as error:
+                self._record_status(f"Lua bridge error: {error}")
+        self._record_status(f"Touchscreen {'enabled (PDA test mode)' if enabled else 'disabled (1993 physical controls only)'}")
         self._request_redraw()
 
     def _variant_changed(self, _event: tk.Event) -> None:
         self.simulator.reset(variant=self.variant_var.get())
+        if self.lua_bridge is not None:
+            try:
+                _, self._lua_frame = self.lua_bridge.set_field("variant", self.variant_var.get(), scale=self.image_scale, debug=bool(self.debug_var.get()))
+                self._last_render_key = None
+            except Exception as error:
+                self._record_status(f"Lua bridge error: {error}")
         self._record_status(f"Selected {self.variant_var.get()} artwork")
         self._request_redraw()
 
     def _reset(self) -> None:
         self.simulator.reset()
         self.captured_control = None
+        self._sync_lua_device(powered=False)
+        self._last_render_key = None
         self._record_status("Reset simulator state")
         self._request_redraw()
 
@@ -250,6 +374,43 @@ class RadioSimulatorApp(tk.Tk):
         self._dispatch(event)
 
     def _dispatch(self, event: dict[str, Any]) -> None:
+        if self.lua_bridge is not None:
+            kind = str(event.get("event") or event.get("type") or "").strip().lower()
+            try:
+                if kind == "press":
+                    ctrl = str(event.get("control") or event.get("action") or "")
+                    alias = {"previous": "left", "next": "right", "center": "ok", "select": "ok"}
+                    _, frame = self.lua_bridge.press(alias.get(ctrl, ctrl), scale=self.image_scale, debug=bool(self.debug_var.get()))
+                elif kind == "pointer_down":
+                    _, frame = self.lua_bridge.pointer_down(str(event.get("control") or ""), scale=self.image_scale, debug=bool(self.debug_var.get()))
+                elif kind == "pointer_up":
+                    _, frame = self.lua_bridge.pointer_up(str(event.get("control") or ""), scale=self.image_scale, debug=bool(self.debug_var.get()))
+                elif kind == "pointer_cancel":
+                    frame = self.lua_bridge.send({"op": "pointer_cancel", "scale": self.image_scale, "debug": bool(self.debug_var.get())})
+                elif kind in {"wheel", "pointer_move"}:
+                    frame = self.lua_bridge.send({"op": "wheel", "control": str(event.get("control") or ""), "delta": int(event.get("delta", 0)), "scale": self.image_scale, "debug": bool(self.debug_var.get())})
+                elif kind == "screen_click":
+                    # Forward directly to Lua onMouseDown/Up so 1993 non-touchscreen rules apply 1-to-1.
+                    sx = float(event.get("x", 0)) * self.image_scale
+                    sy = float(event.get("y", 0)) * self.image_scale
+                    frame = self.lua_bridge.send({"op": "click", "x": sx, "y": sy, "scale": self.image_scale, "debug": bool(self.debug_var.get())})
+                elif kind == "set":
+                    _, frame = self.lua_bridge.set_field(str(event.get("field") or ""), event.get("value"), scale=self.image_scale, debug=bool(self.debug_var.get()))
+                elif kind == "tick":
+                    _, frame = self.lua_bridge.tick(int(event.get("ms", 20)), scale=self.image_scale, debug=bool(self.debug_var.get()))
+                else:
+                    frame = self.lua_bridge.send({"op": "render", "scale": self.image_scale, "debug": bool(self.debug_var.get())})
+                self._lua_frame = frame
+                self._last_render_key = None
+                self._append_log(event)
+                self._record_status(f"Applied {kind or 'command'} (Lua runtime)")
+                self._request_redraw()
+                self._schedule_animation_tick(frame)
+                return
+            except Exception as error:
+                self._record_status(f"Lua event error: {error}")
+                self._append_log({"rejected": event, "error": str(error)})
+                return
         try:
             self.simulator.dispatch(event)
         except (TypeError, ValueError, OSError) as error:
@@ -429,40 +590,55 @@ class RadioSimulatorApp(tk.Tk):
             base_width, base_height = self._source_size_cache[source_key]
             fit = min((canvas_width - 32) / base_width, (canvas_height - 32) / base_height)
             actual = max(0.2, fit * requested)
-            render_key = (
-                source_key,
-                repr(self.simulator.state),
-                round(actual, 6),
-                bool(self.debug_var.get()),
-                canvas_width,
-                canvas_height,
-            )
-            if render_key == self._last_render_key and self.photo is not None:
-                self._update_state_panel()
-                return
-            image, metadata = render_device(self.simulator, zoom=actual, debug=self.debug_var.get())
+            if self.lua_bridge is not None:
+                if self._lua_frame is None or abs(float(self._lua_frame.get("scale", 0)) - actual) > 0.0005 or bool(self.debug_var.get()) != bool(self._lua_frame.get("_debug", False)):
+                    self._lua_frame = self.lua_bridge.send({"op": "render", "scale": actual, "debug": bool(self.debug_var.get())})
+                    self._lua_frame["_debug"] = bool(self.debug_var.get())
+                image, lua_meta = self.lua_bridge.render_image(self._lua_frame)
+                metadata = {
+                    "controls": lua_meta.get("controls", []),
+                    "lcd_rect": lua_meta.get("lcd_rect", [0, 0, 0, 0]),
+                    "source_offset": [0, 0],
+                }
+                self._schedule_animation_tick(self._lua_frame)
+            else:
+                render_key = (
+                    source_key,
+                    repr(self.simulator.state),
+                    round(actual, 6),
+                    bool(self.debug_var.get()),
+                    canvas_width,
+                    canvas_height,
+                )
+                if render_key == self._last_render_key and self.photo is not None:
+                    self._update_state_panel()
+                    return
+                image, metadata = render_device(self.simulator, zoom=actual, debug=self.debug_var.get())
+                self._last_render_key = render_key
             frame = compose_canvas(image, (canvas_width, canvas_height))
         except (FileNotFoundError, OSError, ValueError) as error:
             self._render_missing_asset(canvas_width, canvas_height, error)
             self._update_state_panel()
             return
 
-        self._last_render_key = render_key
         self.image_scale = actual
         self.image_origin = ((canvas_width - image.width) // 2, (canvas_height - image.height) // 2)
         self.hitboxes = metadata["controls"]
         self.lcd_rect = metadata["lcd_rect"]
         self.source_offset = tuple(metadata["source_offset"])
-        encoded = io.BytesIO()
-        frame.save(encoded, format="PNG", optimize=False)
-        self.photo = tk.PhotoImage(data=base64.b64encode(encoded.getvalue()).decode("ascii"))
+        # Fast uncompressed binary PPM upload (~2ms vs ~120ms PNG+base64).
+        rgb = frame.convert("RGB")
+        ppm_data = f"P6\n{rgb.width} {rgb.height}\n255\n".encode("ascii") + rgb.tobytes()
+        self.photo = tk.PhotoImage(data=ppm_data, format="PPM")
         self.canvas.delete("all")
         self.canvas.create_image(0, 0, image=self.photo, anchor="nw")
-        variant_label = "pristine" if self.simulator.state.variant == "clean" else "worn"
+        runtime_tag = "LIVE LUA RUNTIME" if self.lua_bridge is not None else "Python fallback"
+        touch_tag = "touchscreen ON" if self.touchscreen_var.get() else "physical controls only"
+        variant_label = self._lua_frame.get("state", {}).get("variant", self.variant_var.get()) if self._lua_frame else self.variant_var.get()
         self.canvas.create_text(
             14,
             14,
-            text=f"{self.simulator.device.full_type} · {self._mode_label()} · {variant_label} · click controls · hold to preview press",
+            text=f"{self.simulator.device.full_type} · {runtime_tag} · {variant_label} · {touch_tag}",
             fill="#d8dee9",
             anchor="nw",
         )
@@ -480,6 +656,20 @@ class RadioSimulatorApp(tk.Tk):
         self.drag_last_source = None
 
     def _update_state_panel(self) -> None:
+        if self.lua_bridge is not None and self._lua_frame is not None:
+            rendered = json.dumps(
+                {
+                    "runtime": "lua5.1 (live mod code)",
+                    "project": str(self.project_path) if self.project_path else None,
+                    "animating": bool(self._lua_frame.get("animating")),
+                    "clock_ms": self._lua_frame.get("clock_ms"),
+                    "state": self._lua_frame.get("state", {}),
+                },
+                indent=2,
+                sort_keys=True,
+            )
+            self._replace_text(self.state_text, rendered)
+            return
         snapshot = self.simulator.snapshot()
         state = snapshot["state"].copy()
         state["event_log"] = state["event_log"][-8:]

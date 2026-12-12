@@ -325,6 +325,92 @@ function M.ResolveCondition(device, condition, conditionMax)
     return variant, variant, {}, ratio
 end
 
+local function hashSeedUnit(seed, slotName)
+    local h = math.abs(math.floor(tonumber(seed) or 1)) % 2147483647
+    if h == 0 then h = 1337 end
+    local label = tostring(slotName or "")
+    for i = 1, #label do
+        h = (h * 131 + string.byte(label, i)) % 2147483647
+    end
+    h = (h * 1103515245 + 12345) % 2147483647
+    return (h % 10000) / 10000
+end
+
+function M.ResolveWear(device, condition, conditionMax, seed)
+    local variant, tierID, tierOverlays, ratio = M.ResolveCondition(
+        device, condition, conditionMax)
+    local wear = math.max(0, math.min(1, 1 - ratio))
+    local numericSeed = math.abs(math.floor(tonumber(seed) or 0))
+    local slots = {
+        chassis = false,
+        glass = false,
+        knobs = false,
+        buttons = false,
+    }
+    if numericSeed > 0 then
+        for slotName, _ in pairs(slots) do
+            -- Spread per-part wear thresholds across [0.15, 0.80] so worn
+            -- radios degrade in a unique, deterministic order per item ID.
+            local threshold = 0.15 + hashSeedUnit(numericSeed, slotName) * 0.65
+            slots[slotName] = wear >= threshold
+        end
+        if wear >= 0.05 then
+            variant = slots.chassis and "worn" or "pristine"
+            tierID = variant
+        else
+            variant = "pristine"
+            tierID = "pristine"
+        end
+    else
+        local isWorn = variant == "worn"
+        slots.chassis = isWorn
+        slots.glass = isWorn
+        slots.knobs = isWorn
+        slots.buttons = isWorn
+    end
+
+    -- Collect active overlays: tier overlays + any seeded slot overlays (e.g. cracked glass).
+    local overlays = {}
+    local seen = {}
+    for _, entry in ipairs(tierOverlays or {}) do
+        if entry and entry.image and not seen[entry.image] then
+            seen[entry.image] = true
+            overlays[#overlays + 1] = entry
+        end
+    end
+    local overlayMap = type(device) == "table" and device.conditionOverlays or {}
+    local slotCandidates = {}
+    for overlayID, entry in pairs(overlayMap) do
+        local slot = entry.slot or (entry.layer == "lcd" and "glass" or "chassis")
+        if slots[slot] then
+            slotCandidates[slot] = slotCandidates[slot] or {}
+            slotCandidates[slot][#slotCandidates[slot] + 1] = { id = overlayID, entry = entry }
+        end
+    end
+    for slot, list in pairs(slotCandidates) do
+        table.sort(list, function(a, b) return a.id < b.id end)
+        local pick = 1
+        if #list > 1 and numericSeed > 0 then
+            pick = (math.floor(hashSeedUnit(numericSeed, slot .. "_pick") * #list) % #list) + 1
+        end
+        local chosen = list[pick] and list[pick].entry or nil
+        if chosen and chosen.image and not seen[chosen.image] then
+            seen[chosen.image] = true
+            overlays[#overlays + 1] = chosen
+        end
+    end
+
+    return {
+        seed = numericSeed,
+        ratio = ratio,
+        wear = wear,
+        variant = variant,
+        tierID = tierID,
+        slots = slots,
+        overlays = overlays,
+    }
+end
+
 function M.ListDevices()
     M.Load()
     local result = {}

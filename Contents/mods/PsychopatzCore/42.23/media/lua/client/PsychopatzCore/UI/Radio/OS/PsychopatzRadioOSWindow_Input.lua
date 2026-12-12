@@ -92,6 +92,21 @@ function Window:recoverStalePointer(reason)
     return true
 end
 
+function Window:onMouseWheel(del)
+    if self._closed then return false end
+    local x, y = mousePosition(self, 0, 0)
+    local control = self:hitControl(x, y)
+    if control and self.componentByID then
+        local comp = self:componentByID(control)
+        if comp and (comp.kind == "rotary" or comp.kind == "knob") then
+            local step = (tonumber(del) or 0) > 0 and -1 or 1
+            self:turnRotaryControl(control, step)
+            return true
+        end
+    end
+    return false
+end
+
 function Window:onMouseMove(dx, dy)
     if self._dragging then
         -- A stale drag must never turn ordinary hover motion into window

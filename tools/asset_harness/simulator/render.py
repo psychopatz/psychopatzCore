@@ -78,6 +78,7 @@ def _source_image(path_string: str) -> Image.Image:
         return source.convert("RGBA")
 
 
+@lru_cache(maxsize=8)
 def _checkerboard(size: tuple[int, int], square: int = 18) -> Image.Image:
     width, height = size
     image = Image.new("RGBA", size, (34, 40, 47, 255))
@@ -161,13 +162,14 @@ def _draw_screen(
     canvas.alpha_composite(scanlines)
 
 
-def _ui_font(scale: float) -> ImageFont.ImageFont:
-    """Approximate Project Zomboid UIFont.Tiny (<1.25 scale) vs UIFont.Small."""
+def _ui_font(scale: float, *, size_override: int | None = None, bold: bool = False) -> ImageFont.ImageFont:
+    """Approximate Project Zomboid UIFont.Tiny (<1.25 scale) vs UIFont.Small/Medium."""
 
-    size = 11 if scale < 1.25 else 14
+    size = size_override if size_override is not None else (11 if scale < 1.25 else 14)
     candidates = (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+        if bold
+        else ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
     )
     for candidate in candidates:
         path = Path(candidate)
@@ -217,39 +219,110 @@ def _draw_screen_lua_parity(
 
     view = simulator.screen_view(scale=scale)
     if not view["powered"]:
-        off_muted = (int(166 * 0.65), int(255 * 0.65), int(166 * 0.65), 255)
-        title = "POWER OFF"
-        hint = "Press Power"
-        title_w = min(inner_w, text_width(title))
-        hint_w = min(inner_w, text_width(hint))
-        center_y = pad_y + inner_h // 2
-        draw.text((pad_x + (inner_w - title_w) // 2, center_y - font_height - 3), title, font=font, fill=color)
-        rule_w = max(24, int(inner_w * 0.45))
-        rule_x = pad_x + (inner_w - rule_w) // 2
-        draw.rectangle((rule_x, center_y, rule_x + rule_w - 1, center_y), fill=(166, 255, 166, int(255 * 0.30)))
-        draw.text((pad_x + (inner_w - hint_w) // 2, center_y + 4), hint, font=font, fill=off_muted)
+        # Dead, unlit 1993 LCD: darkened glass with zero glowing text.
+        draw.rectangle((0, 0, sw - 1, sh - 1), fill=(3, 8, 4, int(255 * 0.52)))
         canvas.alpha_composite(screen_layer, (sx, sy))
         return
 
-    # Header bar + procedural signal bars (mirrors Window:drawScreenHeader + drawSignalBars)
+    # Header bar + Battery meter + 4-bar Signal (mirrors Window:drawScreenHeader)
     header_h = font_height + 5
+    icon_h = max(6, font_height - 1)
+    right_edge = pad_x + inner_w
+
+    # Battery meter
+    bat_w = 14
+    cap_w = 2
+    bat_h = max(6, min(icon_h, 8))
+    bat_x = right_edge - bat_w - cap_w
+    bat_y = pad_y + 1 + max(0, (icon_h - bat_h) // 2)
+    draw.rectangle((bat_x, bat_y, bat_x + bat_w - 1, bat_y + bat_h - 1), outline=(166, 255, 166, int(255 * 0.78)), width=1)
+    draw.rectangle((bat_x + bat_w, bat_y + 2, bat_x + bat_w + cap_w - 1, bat_y + bat_h - 3), fill=(166, 255, 166, int(255 * 0.78)))
+    bat_ratio = max(0.0, min(1.0, simulator.state.battery / 100.0))
+    bat_fill = int(round((bat_w - 4) * bat_ratio))
+    if bat_fill > 0:
+        draw.rectangle((bat_x + 2, bat_y + 2, bat_x + 2 + bat_fill - 1, bat_y + bat_h - 3), fill=(166, 255, 166, int(255 * 0.92)))
+    bat_total_w = bat_w + cap_w + 5
+
+    # Signal bars
     bars = 4
     bar_w = 2
     bar_gap = 2
     total_bars_w = bars * bar_w + (bars - 1) * bar_gap
-    bars_start_x = pad_x + inner_w - total_bars_w
-    bars_max_h = max(6, font_height - 1)
+    bars_start_x = right_edge - bat_total_w - total_bars_w
     lit = 4 if simulator.state.signal == "found" else 3 if view.get("active") else 1
     for idx in range(1, bars + 1):
-        bh = max(2, int(bars_max_h * (0.30 + 0.70 * (idx / bars))))
+        bh = max(2, int(icon_h * (0.30 + 0.70 * (idx / bars))))
         bx = bars_start_x + (idx - 1) * (bar_w + bar_gap)
-        by = pad_y + 1 + bars_max_h - bh
+        by = pad_y + 1 + icon_h - bh
         alpha = int(255 * (0.92 if idx <= lit else 0.22))
         draw.rectangle((bx, by, bx + bar_w - 1, by + bh - 1), fill=(166, 255, 166, alpha))
 
-    draw.text((pad_x, pad_y), str(view.get("title") or "RADIO OS").upper(), font=font, fill=color)
+    header_title = "RADIO" if view["page"] == "home" else str(view.get("title") or "RADIO").upper()
+    draw.text((pad_x, pad_y), header_title, font=font, fill=color)
     header_bottom_y = pad_y + header_h - 2
     draw.rectangle((pad_x, header_bottom_y, pad_x + inner_w - 1, header_bottom_y), fill=(166, 255, 166, int(255 * 0.35)))
+
+    # Home = 1993 Monochrome Dot-Matrix Radio Faceplate + Bottom Mode Strip
+    if view["page"] == "home":
+        tab_h = max(font_height + 5, 15)
+        tab_y = sh - pad_y - tab_h
+        body_top = pad_y + header_h + 2
+        body_h = max(24, tab_y - body_top - 3)
+        freq_y = body_top + max(1, int(body_h * 0.08))
+        freq_h = max(16, int(body_h * 0.42))
+        vol_y = body_top + max(freq_h + 10, int(body_h * 0.68))
+
+        freq_font = _ui_font(scale, size_override=15 if inner_w >= 150 else 12, bold=True)
+        freq_text = f"{simulator.state.frequency_khz / 1000.0:.1f} MHz"
+        freq_bbox = draw.textbbox((0, 0), freq_text, font=freq_font)
+        freq_w = max(1, int(freq_bbox[2] - freq_bbox[0]))
+        freq_x = pad_x + max(4, (inner_w - freq_w) // 2)
+        draw.text((freq_x, freq_y), freq_text, font=freq_font, fill=color)
+
+        preset_label = "MANUAL CH"
+        preset_w = min(inner_w, text_width(preset_label))
+        preset_y = freq_y + max(font_height + 4, freq_h - font_height)
+        draw.text((pad_x + (inner_w - preset_w) // 2, preset_y), preset_label, font=font, fill=muted)
+
+        vol_w = int(inner_w * 0.66)
+        draw.text((pad_x, vol_y), "VOL", font=font, fill=muted)
+        bar_x = pad_x + 24
+        bar_w = max(16, vol_w - 28)
+        bar_h = 5
+        bar_y = vol_y + max(1, (font_height - bar_h) // 2)
+        draw.rectangle((bar_x, bar_y, bar_x + bar_w - 1, bar_y + bar_h - 1), outline=(166, 255, 166, int(255 * 0.45)), width=1)
+        vol_fill = int(round((bar_w - 2) * (simulator.state.volume / 10.0)))
+        if vol_fill > 0:
+            draw.rectangle((bar_x + 1, bar_y + 1, bar_x + 1 + vol_fill - 1, bar_y + bar_h - 2), fill=(166, 255, 166, int(255 * 0.88)))
+        mic_label = "MIC:OFF" if simulator.state.mic_muted else "MIC:ON"
+        mic_w = text_width(mic_label)
+        draw.text((pad_x + inner_w - mic_w, vol_y), mic_label, font=font, fill=muted if simulator.state.mic_muted else color)
+
+        rows = view.get("rows") or []
+        count = len(rows)
+        if count > 0:
+            gap = 3
+            tab_w = max(20, (inner_w - gap * (count - 1)) // count)
+            for idx, entry in enumerate(rows):
+                tx = pad_x + idx * (tab_w + gap)
+                tw = (pad_x + inner_w - tx) if idx == count - 1 else tab_w
+                is_selected = bool(entry.get("selected"))
+                if is_selected:
+                    draw.rectangle(
+                        (tx, tab_y, tx + tw - 1, tab_y + tab_h - 1),
+                        fill=(int(166 * 0.5), int(255 * 0.6), int(166 * 0.5), int(255 * 0.28)),
+                        outline=(166, 255, 166, int(255 * 0.80)),
+                        width=1,
+                    )
+                else:
+                    draw.rectangle((tx, tab_y, tx + tw - 1, tab_y + tab_h - 1), outline=(166, 255, 166, int(255 * 0.25)), width=1)
+                raw_label = str(entry.get("label") or "").upper()
+                tab_label = "OPT" if raw_label == "SETTINGS" else raw_label[:8]
+                lw = min(tw - 4, text_width(tab_label))
+                draw.text((tx + (tw - lw) // 2, tab_y + (tab_h - font_height) // 2), tab_label, font=font, fill=color if is_selected else muted)
+
+        canvas.alpha_composite(screen_layer, (sx, sy))
+        return
 
     # List layout (mirrors Window:screenListLayout + drawListRow)
     rows = view.get("rows") or []
@@ -487,7 +560,7 @@ def render_device(simulator: RadioSimulator, *, zoom: float = 0.5, debug: bool =
 def compose_canvas(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     """Place the transparent device image on a readable checkerboard."""
 
-    canvas = _checkerboard(size)
+    canvas = _checkerboard(size).copy()
     left = max(0, (size[0] - image.width) // 2)
     top = max(0, (size[1] - image.height) // 2)
     if image.width <= size[0] and image.height <= size[1]:

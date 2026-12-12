@@ -1803,22 +1803,28 @@ T.suite("radio_os.radio_os_core", function()
         window.homeIndex = settingsIndex
         truthy(window:openSelectedApp(), "settings app opens")
         equal(window.page, "settings", "settings page")
+        local function settingsIndexFor(actionID)
+            for idx, act in ipairs(window:settingsActions()) do
+                if act.id == actionID then return idx end
+            end
+            return nil
+        end
         local settingsScale = window.scale
-        window.settingsIndex = 2
+        window.settingsIndex = settingsIndexFor("zoom_in")
         truthy(window:select(), "zoom in action")
         truthy(window.scale > settingsScale, "zoom in changes scale")
-        window.settingsIndex = 3
+        window.settingsIndex = settingsIndexFor("zoom_out")
         truthy(window:select(), "zoom out action")
         near(window.scale, settingsScale, 0.001, "zoom out restores scale")
-        window.settingsIndex = 5
+        window.settingsIndex = settingsIndexFor("fit")
         truthy(window:select(), "fit action")
         equal(window.scale, window.maxScale, "fit uses viewport maximum")
-        window.settingsIndex = 4
+        window.settingsIndex = settingsIndexFor("reset")
         truthy(window:select(), "reset action")
         near(window.scale, Geometry.GetPreferredScale(1280, 900, 1024, 1535), 0.001,
             "reset uses responsive default")
         local savedXBeforeEditor, savedYBeforeEditor = window:getX(), window:getY()
-        window.settingsIndex = 1
+        window.settingsIndex = settingsIndexFor("layout")
         truthy(window:select(), "layout editor action")
         truthy(window._layoutEditor and not window._layoutEditor.closed,
             "layout editor opens from radio settings")
@@ -1919,8 +1925,8 @@ T.suite("radio_os.radio_os_core", function()
         editor:perform("save")
         truthy(not window._layoutEditor and not window._layoutEditing,
             "layout editor save commits and closes the editor")
-        window:back()
-        equal(window.page, "home", "settings back navigation")
+        window:triggerControl("back")
+        equal(window.page, "home", "settings physical back control returns to home")
         window.homeIndex = 1
         OS.SetCompositorDebug(true)
         window:prerender()
@@ -1938,13 +1944,20 @@ T.suite("radio_os.radio_os_core", function()
         window:prerender()
         equal(window.maxScale, maximum1080, "larger resolution restores scale ceiling")
 
-        local homeLayout = window:screenListLayout(#OS.ListApps(window.context), 3,
-            window.homeIndex, window:headerLayout(window:statusLine()))
-        local homeRow = window:screenRowRect(homeLayout, 0)
-        truthy(window:homeRowAt(homeRow.x + 1, homeRow.y + 1),
-            "home row hit-test")
-        window:onMouseDown(homeRow.x + 1, homeRow.y + 1)
-        equal(window.page, "contacts", "home row navigation")
+        -- 1993 radios disable LCD touchscreen clicks by default.
+        local homeTab = window:homeFaceplateLayout().tabs[1]
+        equal(window.touchscreen, false, "1993 radio disables touchscreen by default")
+        equal(window:hitScreenAction(homeTab.x + 1, homeTab.y + 1), nil,
+            "1993 radio ignores glass clicks when touchscreen is disabled")
+        window:onMouseDown(homeTab.x + 1, homeTab.y + 1)
+        equal(window.page, "home", "clicking radio glass does not navigate")
+
+        -- Opt-in touchscreen mode (reserved for future PDA devices) remains functional.
+        window.touchscreen = true
+        truthy(window:homeRowAt(homeTab.x + 1, homeTab.y + 1),
+            "home tab hit-test")
+        window:onMouseDown(homeTab.x + 1, homeTab.y + 1)
+        equal(window.page, "contacts", "home tab navigation")
 
         local contactRow = window:screenRowRect(
             window:screenListLayout(#window.contacts, 2, window.contactIndex,
@@ -2138,6 +2151,7 @@ T.suite("radio_os.radio_os_core", function()
         customWindow:triggerControl("ok")
         truthy(customSelected, "custom app selection")
         local customScreen = customWindow:screenRect()
+        customWindow.touchscreen = true
         customWindow:onMouseDown(customScreen.x + 4, customScreen.y + 30)
         truthy(customScreenSelected, "custom app screen click")
         customWindow.page = "custom"

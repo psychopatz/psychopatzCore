@@ -118,12 +118,53 @@ function Window:drawAsset(entry, alpha)
     return true
 end
 
+function Window:isButtonAnimActive(id)
+    local anim = self._buttonAnim
+    if not anim or anim.id ~= id then return false end
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
+    if not now or now >= (tonumber(anim.untilMs) or 0) then
+        self._buttonAnim = nil
+        return false
+    end
+    return true
+end
+
+function Window:hasActiveAnimations()
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
+    if self._powerAnim then return true end
+    if self.activeToast and self:activeToast() then return true end
+    if self._buttonAnim then
+        if now and now < (tonumber(self._buttonAnim.untilMs) or 0) then
+            return true
+        end
+        self._buttonAnim = nil
+    end
+    for id, anim in pairs(self._knobAnim or {}) do
+        if now and now < (tonumber(anim.untilMs) or 0) then
+            return true
+        end
+        self._knobAnim[id] = nil
+    end
+    return false
+end
+
 function Window:componentState(component)
     if type(component) ~= "table" then return "idle" end
     local states = component.states or {}
     local id = tostring(component.id or "")
-    if self._pressedControl == id and states.pressed then return "pressed" end
     local kind = tostring(component.kind or "")
+    if kind == "rotary" or kind == "knob" then
+        local detents = math.max(1, tonumber(component.detents) or 8)
+        local idx = math.floor(tonumber((self._knobDetents or {})[id]) or 0) % detents
+        local detentKey = "detent_" .. tostring(idx)
+        if states[detentKey] then return detentKey end
+        if states.idle then return "idle" end
+    end
+    if (self._pressedControl == id or self:isButtonAnimActive(id))
+        and states.pressed
+    then
+        return "pressed"
+    end
     -- Switch art has an authored on/off state. Without this branch Lua's
     -- pairs() order selects an arbitrary state, so a real power switch can
     -- disagree with DeviceData after toggling or reopening.
@@ -152,10 +193,23 @@ function Window:componentState(component)
     return "idle"
 end
 
+function Window:resolveWornComponentState(component, baseState)
+    local states = component and component.states or {}
+    local slots = self.wearState and self.wearState.slots or nil
+    if not slots then return baseState end
+    local kind = tostring(component.kind or "")
+    local slot = (kind == "rotary" or kind == "knob") and "knobs" or "buttons"
+    if slots[slot] and states["worn_" .. tostring(baseState)] then
+        return "worn_" .. tostring(baseState)
+    end
+    return baseState
+end
+
 function Window:drawComponents()
     for _, component in ipairs(self.skin and self.skin.components or {}) do
         if component.visible ~= false then
-            local stateName = self:componentState(component)
+            local stateName = self:resolveWornComponentState(
+                component, self:componentState(component))
             local state = (component.states or {})[stateName]
             if not state then
                 for _, candidate in pairs(component.states or {}) do
@@ -228,6 +282,28 @@ function Window:screenColors()
         return { r = 1, g = 0.78, b = 0.32, a = 1 }
     end
     return { r = 0.65, g = 1, b = 0.65, a = 1 }
+end
+
+function Window:drawBatteryMeter(rightX, topY, maxH, color)
+    if not self.drawRect then return 0 end
+    local info = self.readRadioTelemetry and self:readRadioTelemetry() or {}
+    local power = math.max(0, math.min(1, tonumber(info.power) or 1))
+    local bodyW = 14
+    local capW = 2
+    local h = math.max(6, math.min(maxH, 8))
+    local by = topY + math.max(0, math.floor((maxH - h) / 2))
+    local bx = rightX - bodyW - capW
+    if self.drawRectBorder then
+        self:drawRectBorder(bx, by, bodyW, h, 0.78, color.r, color.g, color.b)
+    end
+    self:drawRect(bx + bodyW, by + 2, capW, math.max(2, h - 4), 0.78,
+        color.r, color.g, color.b)
+    local fillW = math.floor((bodyW - 4) * power + 0.5)
+    if fillW > 0 then
+        self:drawRect(bx + 2, by + 2, fillW, math.max(1, h - 4), 0.92,
+            color.r, color.g, color.b)
+    end
+    return bodyW + capW + 5
 end
 
 function Window:drawSignalBars(rightX, topY, maxH, color)
@@ -304,10 +380,12 @@ function Window:drawScreenHeader(title, subtitle, options)
     local color = self:screenColors()
     local header = self:headerLayout(subtitle, options)
     local y = metrics.y
-    local signalW = self:drawSignalBars(metrics.x + metrics.width, y + 1,
-        math.max(6, metrics.fontHeight - 1), color)
-    self:drawTextClipped(string.upper(text(title, "RADIO OS")), metrics.x,
-        y, math.max(1, metrics.width - signalW), color)
+    local iconH = math.max(6, metrics.fontHeight - 1)
+    local rightEdge = metrics.x + metrics.width
+    local batW = self:drawBatteryMeter(rightEdge, y + 1, iconH, color)
+    local signalW = self:drawSignalBars(rightEdge - batW, y + 1, iconH, color)
+    self:drawTextClipped(string.upper(text(title, "RADIO")), metrics.x,
+        y, math.max(1, metrics.width - batW - signalW), color)
     if self.drawRect then
         self:drawRect(metrics.x, header.headerBottomY, metrics.width, 1,
             0.35, color.r, color.g, color.b)
@@ -323,31 +401,38 @@ function Window:drawScreenHeader(title, subtitle, options)
 end
 
 function Window:drawStatusWidget()
-    local context = self.context or {}
     local metrics = self:screenMetrics()
     if metrics.footerHeight <= 0 then return end
+    local toast = self.activeToast and self:activeToast() or nil
+    -- On the Radio Faceplate (home), the bottom strip is owned by the Mode Tab
+    -- Bar unless a temporary toast is actively notifying the player.
+    if self.page == "home" and not toast then return end
     local color = self:screenColors()
     local footerY = metrics.screen.y + metrics.screen.h - metrics.padY
         - metrics.footerHeight
     if self.drawRect then
+        if self.page == "home" then
+            self:drawRect(metrics.x, footerY, metrics.width,
+                metrics.footerHeight, 0.92, 0.03, 0.09, 0.04)
+        end
         self:drawRect(metrics.x, footerY, metrics.width, 1,
-            0.28, color.r, color.g, color.b)
+            0.35, color.r, color.g, color.b)
     end
-    local footerText = (self._headerLayout and self._headerLayout.subtitle)
-        or self:statusLine()
-    local muted = { r = color.r * 0.72, g = color.g * 0.72,
-        b = color.b * 0.72, a = 1 }
-    local dotSize = 5
+    local muted = { r = color.r * 0.75, g = color.g * 0.75,
+        b = color.b * 0.75, a = 1 }
     local textY = footerY + 3
-    self:drawTextClipped(string.upper(text(footerText, "")), metrics.x,
-        textY, math.max(1, metrics.width - dotSize - 6), muted)
-    if self.drawRect then
-        local dotColor = context.active and { 0.45, 1.0, 0.55 }
-            or { 0.35, 0.45, 0.35 }
-        self:drawRect(metrics.x + metrics.width - dotSize,
-            textY + math.max(0, math.floor((metrics.fontHeight - dotSize) / 2)),
-            dotSize, dotSize, 0.92, dotColor[1], dotColor[2], dotColor[3])
+    if toast then
+        self:drawTextClipped(string.upper(toast), metrics.x, textY,
+            metrics.width, color)
+        return
     end
+    local leftHint = "OK: SELECT"
+    local rightHint = "BACK"
+    local rightW = self:textWidth(rightHint)
+    self:drawTextClipped(leftHint, metrics.x, textY,
+        math.max(1, metrics.width - rightW - 6), muted)
+    self:drawText(rightHint, metrics.x + metrics.width - rightW, textY,
+        muted.r, muted.g, muted.b, 0.85, self:screenFont())
 end
 
 function Window:lcdMatteColor()
@@ -373,27 +458,72 @@ function Window:drawLCDMatte()
         color.a, color.r, color.g, color.b)
 end
 
-function Window:drawScreenContent()
-    if not (self.context and self.context.powered) then
-        local metrics = self:screenMetrics()
-        local color = self:screenColors()
-        local title = "POWER OFF"
-        local hint = "Press Power"
-        local titleW = math.min(metrics.width, self:textWidth(title))
-        local hintW = math.min(metrics.width, self:textWidth(hint))
-        local centerY = metrics.y + math.floor(metrics.height * 0.5)
-        local titleX = metrics.x + math.floor((metrics.width - titleW) / 2)
-        local hintX = metrics.x + math.floor((metrics.width - hintW) / 2)
-        self:drawTextClipped(title, titleX, centerY - metrics.fontHeight - 3,
-            metrics.width, color)
-        if self.drawRect then
-            local ruleW = math.max(24, math.floor(metrics.width * 0.45))
-            self:drawRect(metrics.x + math.floor((metrics.width - ruleW) / 2),
-                centerY, ruleW, 1, 0.30, color.r, color.g, color.b)
+function Window:drawUnlitLCD(alpha)
+    if not self.drawRect then return end
+    local aperture = self:lcdBackdropRect()
+    self:drawRect(aperture.x, aperture.y, aperture.w, aperture.h,
+        tonumber(alpha) or 0.52, 0.01, 0.03, 0.015)
+end
+
+function Window:drawPowerTransition()
+    local anim = self._powerAnim
+    if not anim then return false end
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
+    if not now then
+        self._powerAnim = nil
+        return false
+    end
+    local elapsed = math.max(0, now - (tonumber(anim.startMs) or now))
+    local duration = math.max(1, tonumber(anim.durationMs) or 220)
+    local t = elapsed / duration
+    if t >= 1 then
+        self._powerAnim = nil
+        return false
+    end
+    local screen = self:screenRect()
+    local color = self:screenColors()
+    local midY = screen.y + math.floor(screen.h * 0.5)
+    if anim.mode == "off" then
+        -- CRT/LCD vertical collapse into a bright horizontal scanline, then fade to dark glass.
+        self:drawUnlitLCD(0.18 + 0.34 * t)
+        if t < 0.55 then
+            local collapse = 1 - (t / 0.55)
+            local bandH = math.max(2, math.floor(screen.h * collapse))
+            local bandY = midY - math.floor(bandH * 0.5)
+            self:drawRect(screen.x, bandY, screen.w, bandH,
+                0.22 + 0.35 * (1 - collapse), color.r, color.g, color.b)
+            self:drawRect(screen.x, midY, screen.w, 2,
+                0.85, color.r, color.g, color.b)
+        else
+            local fade = 1 - ((t - 0.55) / 0.45)
+            local lineW = math.max(8, math.floor(screen.w * fade))
+            local lineX = screen.x + math.floor((screen.w - lineW) * 0.5)
+            self:drawRect(lineX, midY, lineW, 2,
+                0.90 * fade, color.r, color.g, color.b)
         end
-        self:drawTextClipped(hint, hintX, centerY + 4, metrics.width,
-            { r = color.r * 0.65, g = color.g * 0.65,
-                b = color.b * 0.65, a = 1 })
+        return true
+    end
+    -- Power ON: bright horizontal phosphor flash expands vertically into live screen.
+    local expand = math.min(1, t / 0.65)
+    local bandH = math.max(2, math.floor(screen.h * expand))
+    local bandY = midY - math.floor(bandH * 0.5)
+    self:drawUnlitLCD(0.52 * (1 - t))
+    self:drawRect(screen.x, bandY, screen.w, bandH,
+        0.38 * (1 - t), color.r, color.g, color.b)
+    if t < 0.35 then
+        self:drawRect(screen.x, midY, screen.w, 2,
+            0.90 * (1 - t / 0.35), color.r, color.g, color.b)
+    end
+    return t < 0.45
+end
+
+function Window:drawScreenContent()
+    if self:drawPowerTransition() then
+        return
+    end
+    if not (self.context and self.context.powered) then
+        -- Dead, unlit 1993 LCD: no glowing text on a powered-off screen.
+        self:drawUnlitLCD(0.52)
         return
     end
     if self.page == "home" then

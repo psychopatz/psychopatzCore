@@ -338,6 +338,30 @@ class RadioSimulatorTests(unittest.TestCase):
         self.assertEqual(view["subtitle"], "RADIO READY")
         self.assertEqual([row["label"] for row in view["rows"]], ["CONTACTS", "TRADERS", "SETTINGS"])
 
+    def test_live_lua_bridge_runs_mod_code_and_crt_power_animation(self) -> None:
+        from asset_harness.simulator.lua_bridge import LuaRadioBridge, lua_executable
+
+        if not lua_executable():
+            self.skipTest("lua5.1 not installed")
+        with LuaRadioBridge() as bridge:
+            img_on, meta_on = bridge.open("ham_makeshift", scale=0.55, powered=True)
+            self.assertEqual(img_on.mode, "RGBA")
+            self.assertTrue(meta_on["state"]["powered"])
+            self.assertFalse(meta_on["state"]["touchscreen"])
+
+            # Powering OFF triggers the real Lua CRT collapse animation.
+            _, meta_off_start = bridge.press("power")
+            self.assertFalse(meta_off_start["state"]["powered"])
+            self.assertTrue(meta_off_start["animating"])
+
+            # Advancing clock past 220ms completes the animation to an unlit LCD.
+            _, meta_off_end = bridge.tick(260)
+            self.assertFalse(meta_off_end["animating"])
+
+            # Condition 3/10 resolves to worn through real Lua Manifest.ResolveCondition.
+            _, meta_worn = bridge.set_field("condition", 3)
+            self.assertEqual(meta_worn["state"]["variant"], "worn")
+
 
 if __name__ == "__main__":
     unittest.main()

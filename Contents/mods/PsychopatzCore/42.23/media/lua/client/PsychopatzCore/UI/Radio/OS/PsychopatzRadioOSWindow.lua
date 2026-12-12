@@ -72,6 +72,16 @@ function Window:new(x, y, width, height, context, options)
     object.variant = options.variant or object.context.variant or "pristine"
     object.conditionOverlays = options.conditionOverlays
         or object.context.conditionOverlays or {}
+    object.wearState = options.wearState or object.context.wearState or nil
+    object.touchscreen = options.touchscreen == true
+        or (object.skin and object.skin.touchscreen == true)
+    object._powerAnim = nil
+    object._lastPoweredVisual = object.context.powered == true
+    object._buttonAnim = nil
+    object._knobDetents = {}
+    object._knobAnim = {}
+    object._faceplateFocus = nil
+    object._faceplateEditing = nil
     object.page = "home"
     object.homeIndex = 1
     object.contactIndex = 1
