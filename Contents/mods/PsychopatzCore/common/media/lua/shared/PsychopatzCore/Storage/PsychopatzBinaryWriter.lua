@@ -63,11 +63,11 @@ local function createSectionBuffer(internState)
             push(BYTE_CHAR[len + 1])
             push(raw)
         elseif len <= 65535 then
-            push("\254")
+            push(BYTE_CHAR[254])
             push(P.packU16(len))
             push(raw)
         else
-            push("\255")
+            push(BYTE_CHAR[255])
             push(P.packU32(len))
             push(raw)
         end

@@ -116,7 +116,7 @@ end
 function Primitives.packF32(x)
     x = tonumber(x) or 0
     if x ~= x then return "\0\0\0\0" end
-    if x == 0 then return (1 / x < 0) and "\128\0\0\0" or "\0\0\0\0" end
+    if x == 0 then return (1 / x < 0) and char(128, 0, 0, 0) or "\0\0\0\0" end
     local sign = 0
     if x < 0 then sign = 128; x = -x end
     if x == huge then return char(sign + 127, 128, 0, 0) end
@@ -156,7 +156,7 @@ end
 function Primitives.packF64(x)
     x = tonumber(x) or 0
     if x ~= x then return "\0\0\0\0\0\0\0\0" end
-    if x == 0 then return (1 / x < 0) and "\128\0\0\0\0\0\0\0" or "\0\0\0\0\0\0\0\0" end
+    if x == 0 then return (1 / x < 0) and char(128, 0, 0, 0, 0, 0, 0, 0) or "\0\0\0\0\0\0\0\0" end
     local sign = 0
     if x < 0 then sign = 128; x = -x end
     if x == huge then return char(sign + 127, 240, 0, 0, 0, 0, 0, 0) end

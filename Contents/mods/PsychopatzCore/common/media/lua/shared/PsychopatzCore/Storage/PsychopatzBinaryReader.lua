@@ -143,7 +143,9 @@ function BinaryReader.new(codec, stream)
         local len
         if tag <= 253 then
             len = tag - 1
-        elseif tag == 254 then
+        elseif tag == 254 or tag == 65533 then
+            -- 65533 (U+FFFD) recovers legacy Kahlua2 shards written when
+            -- "\254" was a raw source literal before BYTE_CHAR[254].
             len = r:readU16()
         else
             len = r:readU32()
