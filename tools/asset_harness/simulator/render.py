@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 from ..core.modular import render_modular
 from .catalog import DeviceSpec, Rect, normalize_variant
 from .model import RadioSimulator
-from .radio_ui import RADIO_UI_PATH, paste_cover, paste_scaled
+from .radio_ui import OS_ICONS_PATH, RADIO_UI_PATH, paste_cover, paste_os_icon, paste_scaled
 
 
 _MODULAR_BASE_CACHE_LIMIT = 16
@@ -161,14 +161,162 @@ def _draw_screen(
     canvas.alpha_composite(scanlines)
 
 
-def _menu_icon(simulator: RadioSimulator, index: int) -> str | None:
-    if simulator.state.page == "home":
-        return ("icon_contacts", "icon_settings")[index] if index < 2 else None
-    if simulator.state.page == "contacts":
-        return ("icon_alert", "icon_radio", "icon_signal")[index] if index < 3 else None
-    if simulator.state.page == "settings":
-        return ("icon_radio", "icon_radio", "icon_signal", "icon_menu")[index] if index < 4 else None
-    return None
+def _ui_font(scale: float) -> ImageFont.ImageFont:
+    """Approximate Project Zomboid UIFont.Tiny (<1.25 scale) vs UIFont.Small."""
+
+    size = 11 if scale < 1.25 else 14
+    candidates = (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    )
+    for candidate in candidates:
+        path = Path(candidate)
+        if path.is_file():
+            return ImageFont.truetype(str(path), size=size)
+    return ImageFont.load_default()
+
+
+def _draw_screen_lua_parity(
+    canvas: Image.Image,
+    simulator: RadioSimulator,
+    content_rect: Rect,
+    scale: float,
+) -> None:
+    """Render dynamic LCD content in scaled pixel space matching Lua Radio OS 1-to-1.
+
+    Mirrors PsychopatzRadioOSWindow_Renderer.lua, Layout.lua, Pages.lua, and
+    Contacts.lua:
+    - Safe-area inset clear of the baked inner LCD bezel shadow.
+    - Top header bar with procedural signal strength bars and divider rule.
+    - Crisp list rows with left accent bar, border, vertically centered OS icons,
+      and selection chevron.
+    - Bottom footer strip with status text and active link indicator.
+    """
+
+    sx, sy, sw, sh = content_rect
+    if sw <= 0 or sh <= 0:
+        return
+
+    screen_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(screen_layer, "RGBA")
+    font = _ui_font(scale)
+    font_height = 10 if scale < 1.25 else 14
+    color = (166, 255, 166, 255)  # r=0.65, g=1.0, b=0.65
+    muted = (int(166 * 0.72), int(255 * 0.72), int(166 * 0.72), 255)
+    dim = (int(166 * 0.68), int(255 * 0.68), int(166 * 0.68), 255)
+
+    pad_x = max(8, int(sw * 0.055))
+    pad_y = max(6, int(sh * 0.065))
+    inner_w = max(1, sw - pad_x * 2)
+    inner_h = max(1, sh - pad_y * 2)
+    footer_h = (font_height + 4) if inner_h >= font_height * 5 else 0
+
+    def text_width(value: str) -> int:
+        bbox = draw.textbbox((0, 0), value, font=font)
+        return max(1, int(bbox[2] - bbox[0]))
+
+    view = simulator.screen_view(scale=scale)
+    if not view["powered"]:
+        off_muted = (int(166 * 0.65), int(255 * 0.65), int(166 * 0.65), 255)
+        title = "POWER OFF"
+        hint = "Press Power"
+        title_w = min(inner_w, text_width(title))
+        hint_w = min(inner_w, text_width(hint))
+        center_y = pad_y + inner_h // 2
+        draw.text((pad_x + (inner_w - title_w) // 2, center_y - font_height - 3), title, font=font, fill=color)
+        rule_w = max(24, int(inner_w * 0.45))
+        rule_x = pad_x + (inner_w - rule_w) // 2
+        draw.rectangle((rule_x, center_y, rule_x + rule_w - 1, center_y), fill=(166, 255, 166, int(255 * 0.30)))
+        draw.text((pad_x + (inner_w - hint_w) // 2, center_y + 4), hint, font=font, fill=off_muted)
+        canvas.alpha_composite(screen_layer, (sx, sy))
+        return
+
+    # Header bar + procedural signal bars (mirrors Window:drawScreenHeader + drawSignalBars)
+    header_h = font_height + 5
+    bars = 4
+    bar_w = 2
+    bar_gap = 2
+    total_bars_w = bars * bar_w + (bars - 1) * bar_gap
+    bars_start_x = pad_x + inner_w - total_bars_w
+    bars_max_h = max(6, font_height - 1)
+    lit = 4 if simulator.state.signal == "found" else 3 if view.get("active") else 1
+    for idx in range(1, bars + 1):
+        bh = max(2, int(bars_max_h * (0.30 + 0.70 * (idx / bars))))
+        bx = bars_start_x + (idx - 1) * (bar_w + bar_gap)
+        by = pad_y + 1 + bars_max_h - bh
+        alpha = int(255 * (0.92 if idx <= lit else 0.22))
+        draw.rectangle((bx, by, bx + bar_w - 1, by + bh - 1), fill=(166, 255, 166, alpha))
+
+    draw.text((pad_x, pad_y), str(view.get("title") or "RADIO OS").upper(), font=font, fill=color)
+    header_bottom_y = pad_y + header_h - 2
+    draw.rectangle((pad_x, header_bottom_y, pad_x + inner_w - 1, header_bottom_y), fill=(166, 255, 166, int(255 * 0.35)))
+
+    # List layout (mirrors Window:screenListLayout + drawListRow)
+    rows = view.get("rows") or []
+    start_y = pad_y + header_h
+    bottom_y = sh - pad_y - footer_h
+    gap = max(2, int(3 * scale))
+    available = max(1, bottom_y - start_y)
+    min_row_h = font_height + 5
+    desired_rows = max(1, int(view.get("preferred_rows") or 3))
+    ideal_row_h = max(min_row_h, min(font_height + 11, int((available - gap * (desired_rows - 1)) / desired_rows)))
+    row_stride = ideal_row_h + gap
+    max_rows = max(1, int((available + gap) / max(1, row_stride)))
+    target_rows = min(desired_rows, max_rows)
+    visible = min(len(rows), target_rows)
+    selected_idx = int(view.get("selected_index") or 0)
+    first = (selected_idx // visible) * visible if visible > 0 else 0
+    row_w = inner_w
+    row_h = max(1, row_stride - gap)
+
+    for offset in range(visible):
+        entry = rows[first + offset]
+        ry = start_y + offset * row_stride
+        rx = pad_x
+        is_selected = bool(entry.get("selected"))
+        row_color = color if is_selected else dim
+        if is_selected:
+            draw.rectangle(
+                (rx, ry, rx + row_w - 1, ry + row_h - 1),
+                fill=(int(166 * 0.45), int(255 * 0.55), int(166 * 0.45), int(255 * 0.24)),
+                outline=(166, 255, 166, int(255 * 0.55)),
+                width=1,
+            )
+            draw.rectangle((rx, ry, rx + 2, ry + row_h - 1), fill=(166, 255, 166, int(255 * 0.95)))
+        else:
+            draw.rectangle((rx, ry, rx + row_w - 1, ry + row_h - 1), fill=(5, 15, 8, int(255 * 0.10)))
+
+        content_x = rx + 6
+        icon_name = entry.get("icon")
+        if icon_name:
+            icon_size = max(10, min(row_h - 4, 16))
+            icon_y = ry + (row_h - icon_size) // 2
+            paste_os_icon(
+                screen_layer,
+                str(icon_name),
+                (content_x, icon_y, icon_size, icon_size),
+                alpha=0.98 if is_selected else 0.72,
+            )
+            content_x += icon_size + 5
+        text_y = ry + (row_h - font_height) // 2
+        draw.text((content_x, text_y), str(entry.get("label") or ""), font=font, fill=row_color)
+        if is_selected:
+            draw.text((rx + row_w - 9, text_y), ">", font=font, fill=(166, 255, 166, int(255 * 0.90)))
+
+    # Bottom footer strip (mirrors Window:drawStatusWidget)
+    if footer_h > 0:
+        footer_y = sh - pad_y - footer_h
+        draw.rectangle((pad_x, footer_y, pad_x + inner_w - 1, footer_y), fill=(166, 255, 166, int(255 * 0.28)))
+        footer_text = str(view.get("subtitle") or "RADIO READY").upper()
+        text_y = footer_y + 3
+        draw.text((pad_x, text_y), footer_text, font=font, fill=muted)
+        dot_size = 5
+        dot_color = (115, 255, 140, 235) if view.get("active") else (89, 115, 89, 235)
+        dot_x = pad_x + inner_w - dot_size
+        dot_y = text_y + max(0, (font_height - dot_size) // 2)
+        draw.rectangle((dot_x, dot_y, dot_x + dot_size - 1, dot_y + dot_size - 1), fill=dot_color)
+
+    canvas.alpha_composite(screen_layer, (sx, sy))
 
 
 def render_device(simulator: RadioSimulator, *, zoom: float = 0.5, debug: bool = False) -> tuple[Image.Image, dict[str, Any]]:
@@ -184,26 +332,28 @@ def render_device(simulator: RadioSimulator, *, zoom: float = 0.5, debug: bool =
             hidden_components=simulator.modular_hidden_components(),
         )
         geometry = simulator.geometry
-        _draw_screen(image, simulator, geometry.screen_content_rect, geometry.screen_sprite)
-        if debug:
-            draw = ImageDraw.Draw(image, "RGBA")
-            ax, ay, aw, ah = geometry.lcd_rect
-            cx, cy, cw, ch = geometry.screen_content_rect
-            draw.rectangle((ax, ay, ax + aw - 1, ay + ah - 1), outline=(255, 176, 64, 225), width=2)
-            draw.rectangle((cx, cy, cx + cw - 1, cy + ch - 1), outline=(88, 190, 255, 225), width=2)
-            for control in geometry.controls:
-                left, top, width, height = control.rect
-                color = (255, 176, 64, 235) if control.id in simulator.state.pressed_controls else (88, 220, 145, 220)
-                draw.rounded_rectangle(
-                    (left, top, left + width - 1, top + height - 1),
-                    radius=8,
-                    outline=color,
-                    width=3,
-                )
-                draw.text((left + 4, top + 4), control.id, font=_font(16, bold=True), fill=color)
         scale = max(0.2, min(2.0, float(zoom)))
         size = (max(1, int(round(image.width * scale))), max(1, int(round(image.height * scale))))
         image = image.resize(size, Image.Resampling.LANCZOS)
+        scaled_lcd = _rect_scale(geometry.lcd_rect, scale)
+        scaled_content = _rect_scale(geometry.screen_content_rect, scale)
+        _draw_screen_lua_parity(image, simulator, scaled_content, scale)
+        if debug:
+            draw = ImageDraw.Draw(image, "RGBA")
+            ax, ay, aw, ah = scaled_lcd
+            cx, cy, cw, ch = scaled_content
+            draw.rectangle((ax, ay, ax + aw - 1, ay + ah - 1), outline=(255, 176, 64, 225), width=2)
+            draw.rectangle((cx, cy, cx + cw - 1, cy + ch - 1), outline=(88, 190, 255, 225), width=2)
+            for control in geometry.controls:
+                left, top, width, height = _rect_scale(control.rect, scale)
+                color = (255, 176, 64, 235) if control.id in simulator.state.pressed_controls else (88, 220, 145, 220)
+                draw.rounded_rectangle(
+                    (left, top, left + width - 1, top + height - 1),
+                    radius=max(3, int(round(8 * scale))),
+                    outline=color,
+                    width=2,
+                )
+                draw.text((left + 2, top + 2), control.id, font=_font(max(9, int(round(16 * scale))), bold=True), fill=color)
         controls = []
         for control in geometry.controls:
             left, top, width, height = _rect_scale(control.rect, scale)
@@ -221,12 +371,12 @@ def render_device(simulator: RadioSimulator, *, zoom: float = 0.5, debug: bool =
             "source_size": [simulator.device.source_width, simulator.device.source_height],
             "source_offset": [0, 0],
             "source_seam_guard_left": 0,
-            "ui_atlas": str(RADIO_UI_PATH),
-            "ui_atlas_exists": RADIO_UI_PATH.is_file(),
+            "ui_atlas": str(OS_ICONS_PATH if OS_ICONS_PATH.is_file() else RADIO_UI_PATH),
+            "ui_atlas_exists": OS_ICONS_PATH.is_file() or RADIO_UI_PATH.is_file(),
             "screen_sprite": geometry.screen_sprite,
             "controls": controls,
-            "lcd_rect": list(_rect_scale(geometry.lcd_rect, scale)),
-            "screen_content_rect": list(_rect_scale(geometry.screen_content_rect, scale)),
+            "lcd_rect": list(scaled_lcd),
+            "screen_content_rect": list(scaled_content),
         }
         return image, metadata
 

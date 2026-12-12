@@ -8,7 +8,7 @@ from typing import Any, Mapping
 
 from ..core.modular import render_modular
 from ..core.project import load_project, project_workspace
-from ..core.runtime_manifest import default_interaction_policy, semantic_action
+from ..core.runtime_manifest import DEFAULT_CONDITION_TIERS, default_interaction_policy, semantic_action
 from .catalog import ControlSpec, DeviceGeometry, DeviceSpec, normalize_variant, with_semantic_controls
 from .registry import PROJECT_ROOT, project_path_for_device
 
@@ -16,6 +16,19 @@ from .registry import PROJECT_ROOT, project_path_for_device
 SCHEMA_VERSION = 1
 MAX_EVENT_LOG = 100
 HOME_ITEMS = ("Contacts", "Settings")
+DEFAULT_APPS = (
+    {"id": "psychopatzcore:contacts", "label": "CONTACTS", "icon": "icon_contacts", "page": "contacts", "order": 20},
+    {"id": "psychopatzcore:settings", "label": "SETTINGS", "icon": "icon_settings", "page": "settings", "order": 90},
+)
+SETTINGS_ACTIONS = (
+    {"id": "layout", "icon": "icon_settings", "label": "CHANGE LAYOUT"},
+    {"id": "zoom_in", "icon": "icon_plus", "label": "ZOOM +"},
+    {"id": "zoom_out", "icon": "icon_minus", "label": "ZOOM -"},
+    {"id": "reset", "icon": "icon_home", "label": "RESET ZOOM"},
+    {"id": "fit", "icon": "icon_settings", "label": "FIT SCREEN"},
+    {"id": "show_more", "icon": "icon_plus", "label": "SHOW MORE BODY"},
+    {"id": "show_less", "icon": "icon_minus", "label": "HIDE MORE BODY"},
+)
 CONTACTS = ("Emergency Broadcast", "Valley Station", "Riverside Relay")
 
 
@@ -23,9 +36,13 @@ CONTACTS = ("Emergency Broadcast", "Valley Station", "Riverside Relay")
 class RadioState:
     device_id: str
     variant: str = "clean"
+    condition: int = 10
+    condition_max: int = 10
     powered: bool = False
     volume: int = 5
     channel: int = 1
+    frequency_khz: int = 88200
+    mic_muted: bool = False
     signal: str = "none"
     page: str = "home"
     page_stack: list[str] = field(default_factory=lambda: ["home"])
@@ -63,8 +80,141 @@ class RadioSimulator:
             raise ValueError("RadioSimulator requires a canonical pilot project")
         if self.project is not None:
             device_id = str(self.project.get("project_id") or device_id)
+        self.apps: list[dict[str, Any]] = [dict(app) for app in DEFAULT_APPS]
         self.state = RadioState(device_id=device_id, variant=normalize_variant(variant))
         self._validate_state()
+
+    def register_app(self, app_id: str, label: str, *, icon: str = "icon_radio_call", page: str = "custom", order: int = 50) -> None:
+        """Register an extension app (e.g. DynamicTrading 'TRADERS') for preview."""
+
+        self.apps = [app for app in self.apps if app["id"] != app_id]
+        self.apps.append({
+            "id": str(app_id),
+            "label": str(label),
+            "icon": str(icon),
+            "page": str(page),
+            "order": int(order),
+        })
+        self.apps.sort(key=lambda item: (int(item.get("order", 50)), str(item.get("label", ""))))
+
+    def resolve_condition_variant(self, condition: int | None = None, condition_max: int | None = None) -> str:
+        """Resolve item condition ratio through the same condition_tiers contract as Lua."""
+
+        cond = self.state.condition if condition is None else int(condition)
+        max_cond = self.state.condition_max if condition_max is None else int(condition_max)
+        ratio = max(0.0, min(1.0, cond / max(1, max_cond)))
+        tiers = (self.project.get("condition_tiers") if self.project else None) or list(DEFAULT_CONDITION_TIERS)
+        sorted_tiers = sorted(tiers, key=lambda item: (-float(item.get("min_ratio", 0.0)), str(item.get("id", ""))))
+        for tier in sorted_tiers:
+            if ratio >= float(tier.get("min_ratio", 0.0)):
+                return normalize_variant(str(tier.get("variant") or tier.get("id") or "pristine"))
+        return "worn" if ratio < 0.65 else "clean"
+
+    def screen_view(self, *, scale: float = 0.55) -> dict[str, Any]:
+        """Return the Lua-parity screen descriptor (title, subtitle, rows, icons)."""
+
+        if not self.state.powered:
+            return {
+                "powered": False,
+                "page": self.state.page,
+                "title": "POWER OFF",
+                "subtitle": "Press Power",
+                "rows": [],
+                "preferred_rows": 0,
+                "selected_index": 0,
+                "active": False,
+            }
+        page = self.state.page
+        status_line = "RADIO READY" if self.state.powered else "RADIO OFF"
+        if page == "home":
+            rows = [
+                {
+                    "label": str(app.get("label") or app.get("id") or "").upper(),
+                    "icon": app.get("icon"),
+                    "selected": index == self.state.menu_index,
+                }
+                for index, app in enumerate(self.apps)
+            ]
+            return {
+                "powered": True,
+                "page": "home",
+                "title": "HOME",
+                "subtitle": status_line,
+                "rows": rows,
+                "preferred_rows": 3,
+                "selected_index": self.state.menu_index,
+                "active": self.state.powered,
+            }
+        if page == "contacts":
+            rows = [
+                {
+                    "label": name,
+                    "icon": "icon_radio_call",
+                    "selected": index == self.state.menu_index,
+                }
+                for index, name in enumerate(CONTACTS)
+            ]
+            return {
+                "powered": True,
+                "page": "contacts",
+                "title": "CONTACTS",
+                "subtitle": status_line,
+                "rows": rows,
+                "preferred_rows": 2,
+                "selected_index": self.state.menu_index,
+                "active": self.state.powered,
+            }
+        if page == "tuner":
+            vol_pct = int(round(self.state.volume * 10))
+            freq_mhz = f"{self.state.frequency_khz / 1000.0:.1f} MHz"
+            rows = [
+                {"label": f"FREQ: {freq_mhz}", "icon": "icon_scan", "selected": self.state.menu_index == 0},
+                {"label": "TUNE -0.2 MHz", "icon": "icon_minus", "selected": self.state.menu_index == 1},
+                {"label": f"VOL: {vol_pct}%", "icon": "icon_speaker" if vol_pct > 0 else "icon_mute", "selected": self.state.menu_index == 2},
+                {"label": "MIC: MUTED" if self.state.mic_muted else "MIC: LIVE", "icon": "icon_mic", "selected": self.state.menu_index == 3},
+            ]
+            return {
+                "powered": True,
+                "page": "tuner",
+                "title": "TUNER",
+                "subtitle": f"BAT {self.state.battery}%  {freq_mhz}",
+                "rows": rows,
+                "preferred_rows": 3,
+                "selected_index": self.state.menu_index,
+                "active": self.state.powered,
+            }
+        if page == "settings":
+            rows = [
+                {
+                    "label": action["label"],
+                    "icon": action["icon"],
+                    "selected": index == self.state.menu_index,
+                }
+                for index, action in enumerate(SETTINGS_ACTIONS)
+            ]
+            return {
+                "powered": True,
+                "page": "settings",
+                "title": "SETTINGS",
+                "subtitle": f"SCALE {scale:.1f}",
+                "rows": rows,
+                "preferred_rows": 3,
+                "selected_index": self.state.menu_index,
+                "active": self.state.powered,
+            }
+        return {
+            "powered": True,
+            "page": page,
+            "title": CONTACTS[0] if page == "contact_detail" else page.upper(),
+            "subtitle": "online" if page == "contact_detail" else status_line,
+            "rows": [
+                {"label": "STATUS: online", "icon": None, "selected": False},
+                {"label": "CENTER: BACK", "icon": None, "selected": True},
+            ],
+            "preferred_rows": 2,
+            "selected_index": 0,
+            "active": self.state.powered,
+        }
 
     @staticmethod
     def _rect_value(value: Any) -> tuple[int, int, int, int] | None:
@@ -570,6 +720,22 @@ class RadioSimulator:
         if field_name == "variant":
             self.state.variant = normalize_variant(str(event.get("value", "")))
             return
+        if field_name in {"condition", "condition_max"}:
+            try:
+                value = int(event.get("value"))
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"{field_name} requires an integer value") from error
+            if field_name == "condition_max":
+                if value <= 0 or value > 1000:
+                    raise ValueError("condition_max must be between 1 and 1000")
+                self.state.condition_max = value
+                self.state.condition = min(self.state.condition, value)
+            else:
+                if value < 0 or value > self.state.condition_max:
+                    raise ValueError(f"condition must be between 0 and {self.state.condition_max}")
+                self.state.condition = value
+            self.state.variant = self.resolve_condition_variant()
+            return
         if field_name in {"powered", "transmitting"}:
             value = event.get("value")
             if not isinstance(value, bool):
@@ -606,8 +772,8 @@ class RadioSimulator:
             return
         if field_name == "page":
             value = str(event.get("value", "")).strip().lower()
-            if value not in {"home", "contacts", "contact_detail", "settings"}:
-                raise ValueError("page must be home, contacts, or settings")
+            if value not in {"home", "contacts", "contact_detail", "settings", "tuner"}:
+                raise ValueError("page must be home, contacts, tuner, or settings")
             self.state.page = value
             self.state.page_stack = ["home"] if value == "home" else ["home", value]
             self.state.menu_index = 0
@@ -714,22 +880,40 @@ class RadioSimulator:
 
     def _current_items(self) -> tuple[str, ...]:
         if self.state.page == "home":
-            return HOME_ITEMS
+            return tuple(str(app.get("label") or app.get("id")) for app in self.apps)
         if self.state.page == "contacts":
             return CONTACTS
         if self.state.page == "contact_detail":
             return ("Back",)
+        if self.state.page == "tuner":
+            return ("FREQ +0.2 MHz", "TUNE -0.2 MHz", "VOL", "MIC")
         if self.state.page == "settings":
-            return ("Volume", "Channel", "Signal", "Back")
+            return tuple(action["label"] for action in SETTINGS_ACTIONS)
         return ("Back",)
 
     def _select_current(self) -> None:
         items = self._current_items()
         selected = items[self.state.menu_index % len(items)]
         if self.state.page == "home":
-            self.state.page = "contacts" if selected == "Contacts" else "settings"
+            app = self.apps[self.state.menu_index % len(self.apps)]
+            target = str(app.get("page") or "home")
+            if target not in {"home", "contacts", "contact_detail", "settings", "tuner"}:
+                target = "contacts"
+            self.state.page = target
             self.state.page_stack = ["home", self.state.page]
             self.state.menu_index = 0
+            return
+        if self.state.page == "tuner":
+            idx = self.state.menu_index % 4
+            if idx == 0:
+                self.state.frequency_khz = 88000 if self.state.frequency_khz + 200 > 108000 else self.state.frequency_khz + 200
+            elif idx == 1:
+                self.state.frequency_khz = 108000 if self.state.frequency_khz - 200 < 88000 else self.state.frequency_khz - 200
+            elif idx == 2:
+                self.state.volume = (self.state.volume + 1) % 11
+                self.state.knobs["volume"] = self.state.volume
+            else:
+                self.state.mic_muted = not self.state.mic_muted
             return
         if self.state.page == "contacts":
             self.state.page = "contact_detail"
@@ -780,7 +964,7 @@ class RadioSimulator:
             raise ValueError("channel is outside simulator bounds")
         if not 0 <= self.state.battery <= 100:
             raise ValueError("battery is outside simulator bounds")
-        if self.state.page not in {"home", "contacts", "contact_detail", "settings"}:
+        if self.state.page not in {"home", "contacts", "contact_detail", "settings", "tuner"}:
             raise ValueError("invalid simulator page")
         if not self.state.page_stack or self.state.page_stack[-1] != self.state.page:
             raise ValueError("page stack does not end at the current page")

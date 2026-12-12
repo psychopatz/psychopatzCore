@@ -177,6 +177,15 @@ function Window:hasStaticShell()
         and type(skin.shell[variant].image) == "string"
 end
 
+function Window:drawConditionOverlays(layerFilter)
+    for _, overlay in ipairs(self.conditionOverlays or {}) do
+        local layer = overlay.layer or "shell"
+        if layer == layerFilter then
+            self:drawAsset(overlay, 1)
+        end
+    end
+end
+
 function Window:drawShell()
     local skin = self.skin
     if not skin then return end
@@ -188,13 +197,16 @@ function Window:drawShell()
         self:drawAsset((skin.lcd_layers or {}).matte, 1)
     end
     self:drawComponents()
+    self:drawConditionOverlays("shell")
 end
 
 function Window:drawLCDOverlays()
-    if self:hasStaticShell() then return end
-    local layers = self.skin and self.skin.lcd_layers or {}
-    self:drawAsset(layers.glass, 1)
-    self:drawAsset(layers.bezel_overlay, 1)
+    if not self:hasStaticShell() then
+        local layers = self.skin and self.skin.lcd_layers or {}
+        self:drawAsset(layers.glass, 1)
+        self:drawAsset(layers.bezel_overlay, 1)
+    end
+    self:drawConditionOverlays("lcd")
 end
 
 function Window:drawTextClipped(value, x, y, width, color, maxChars,
@@ -218,26 +230,93 @@ function Window:screenColors()
     return { r = 0.65, g = 1, b = 0.65, a = 1 }
 end
 
+function Window:drawSignalBars(rightX, topY, maxH, color)
+    if not self.drawRect then return 0 end
+    local context = self.context or {}
+    local bars = 4
+    local barW = 2
+    local barGap = 2
+    local totalW = bars * barW + (bars - 1) * barGap
+    local startX = rightX - totalW
+    local lit = 0
+    if context.powered then
+        if context.active and context.audible then
+            lit = 4
+        elseif context.active then
+            lit = 3
+        else
+            lit = 1
+        end
+    end
+    for index = 1, bars do
+        local h = math.max(2, math.floor(maxH * (0.30 + 0.70 * (index / bars))))
+        local bx = startX + (index - 1) * (barW + barGap)
+        local by = topY + maxH - h
+        local alpha = index <= lit and 0.92 or 0.22
+        self:drawRect(bx, by, barW, h, alpha, color.r, color.g, color.b)
+    end
+    return totalW + 4
+end
+
+function Window:drawListRow(row, label, icon, selected, metrics)
+    if not row then return end
+    metrics = metrics or self:screenMetrics()
+    local color = self:screenColors()
+    local rowColor = selected and color
+        or { r = color.r * 0.68, g = color.g * 0.68,
+            b = color.b * 0.68, a = 1 }
+    if selected then
+        if self.drawRect then
+            self:drawRect(row.x, row.y, row.w, row.h, 0.24,
+                color.r * 0.45, color.g * 0.55, color.b * 0.45)
+            self:drawRect(row.x, row.y, 3, row.h, 0.95,
+                color.r, color.g, color.b)
+        end
+        if self.drawRectBorder then
+            self:drawRectBorder(row.x, row.y, row.w, row.h, 0.55,
+                color.r, color.g, color.b)
+        end
+    elseif self.drawRect then
+        self:drawRect(row.x, row.y, row.w, row.h, 0.10, 0.02, 0.06, 0.03)
+    end
+    local contentX = row.x + 6
+    if icon then
+        local iconSize = math.max(10, math.min(row.h - 4, 16))
+        local iconY = row.y + math.floor((row.h - iconSize) / 2)
+        self:drawSprite(icon, contentX, iconY, iconSize, iconSize,
+            selected and 0.98 or 0.72)
+        contentX = contentX + iconSize + 5
+    end
+    local chevronW = selected and 10 or 0
+    local textY = row.y + math.floor((row.h - metrics.fontHeight) / 2)
+    local textW = math.max(1, (row.x + row.w - 4 - chevronW) - contentX)
+    self:drawTextClipped(label, contentX, textY, textW, rowColor)
+    if selected then
+        local chevronX = row.x + row.w - 9
+        self:drawText(">", chevronX, textY, color.r, color.g, color.b, 0.9,
+            self:screenFont())
+    end
+end
+
 function Window:drawScreenHeader(title, subtitle, options)
     options = options or {}
     local metrics = self:screenMetrics()
-    local screen = metrics.screen
     local color = self:screenColors()
     local header = self:headerLayout(subtitle, options)
-    local y = screen.y + metrics.padding
+    local y = metrics.y
+    local signalW = self:drawSignalBars(metrics.x + metrics.width, y + 1,
+        math.max(6, metrics.fontHeight - 1), color)
     self:drawTextClipped(string.upper(text(title, "RADIO OS")), metrics.x,
-        y, metrics.width, color)
-    if header.lines == 2 then
+        y, math.max(1, metrics.width - signalW), color)
+    if self.drawRect then
+        self:drawRect(metrics.x, header.headerBottomY, metrics.width, 1,
+            0.35, color.r, color.g, color.b)
+    end
+    if header.lines > 1 and subtitle then
         local muted = { r = color.r * 0.75, g = color.g * 0.75,
             b = color.b * 0.75, a = 1 }
         self:drawTextClipped(subtitle, metrics.x,
-            y + metrics.lineHeight, metrics.width, muted, nil, 1)
-    elseif header.lines > 2 then
-        local muted = { r = color.r * 0.75, g = color.g * 0.75,
-            b = color.b * 0.75, a = 1 }
-        self:drawTextClipped(subtitle, metrics.x,
-            y + metrics.lineHeight, metrics.width, muted, nil,
-            header.lines - 1)
+            y + metrics.fontHeight + 5, metrics.width, muted, nil, 1)
     end
     self._headerLayout = header
     return self._headerLayout
@@ -245,16 +324,29 @@ end
 
 function Window:drawStatusWidget()
     local context = self.context or {}
-    local screen = self:screenRect()
-    local scale = tonumber(self.scale) or 1
-    local width = math.max(6, snap(14 * scale))
-    local height = math.max(3, snap(5 * scale))
+    local metrics = self:screenMetrics()
+    if metrics.footerHeight <= 0 then return end
+    local color = self:screenColors()
+    local footerY = metrics.screen.y + metrics.screen.h - metrics.padY
+        - metrics.footerHeight
     if self.drawRect then
-        local color = context.active and { 0.35, 0.9, 0.45 }
-            or { 0.25, 0.35, 0.25 }
-        self:drawRect(screen.x + screen.w - width - 2 * scale,
-            screen.y + screen.h - height - 2 * scale, width, height,
-            0.9, color[1], color[2], color[3])
+        self:drawRect(metrics.x, footerY, metrics.width, 1,
+            0.28, color.r, color.g, color.b)
+    end
+    local footerText = (self._headerLayout and self._headerLayout.subtitle)
+        or self:statusLine()
+    local muted = { r = color.r * 0.72, g = color.g * 0.72,
+        b = color.b * 0.72, a = 1 }
+    local dotSize = 5
+    local textY = footerY + 3
+    self:drawTextClipped(string.upper(text(footerText, "")), metrics.x,
+        textY, math.max(1, metrics.width - dotSize - 6), muted)
+    if self.drawRect then
+        local dotColor = context.active and { 0.45, 1.0, 0.55 }
+            or { 0.35, 0.45, 0.35 }
+        self:drawRect(metrics.x + metrics.width - dotSize,
+            textY + math.max(0, math.floor((metrics.fontHeight - dotSize) / 2)),
+            dotSize, dotSize, 0.92, dotColor[1], dotColor[2], dotColor[3])
     end
 end
 
@@ -283,12 +375,23 @@ end
 
 function Window:drawScreenContent()
     if not (self.context and self.context.powered) then
-        local screen = self:screenRect()
+        local metrics = self:screenMetrics()
         local color = self:screenColors()
-        self:drawTextClipped("POWER OFF", screen.x + 4,
-            screen.y + screen.h * 0.42, screen.w - 8, color)
-        self:drawTextClipped("Press Power", screen.x + 4,
-            screen.y + screen.h * 0.58, screen.w - 8,
+        local title = "POWER OFF"
+        local hint = "Press Power"
+        local titleW = math.min(metrics.width, self:textWidth(title))
+        local hintW = math.min(metrics.width, self:textWidth(hint))
+        local centerY = metrics.y + math.floor(metrics.height * 0.5)
+        local titleX = metrics.x + math.floor((metrics.width - titleW) / 2)
+        local hintX = metrics.x + math.floor((metrics.width - hintW) / 2)
+        self:drawTextClipped(title, titleX, centerY - metrics.fontHeight - 3,
+            metrics.width, color)
+        if self.drawRect then
+            local ruleW = math.max(24, math.floor(metrics.width * 0.45))
+            self:drawRect(metrics.x + math.floor((metrics.width - ruleW) / 2),
+                centerY, ruleW, 1, 0.30, color.r, color.g, color.b)
+        end
+        self:drawTextClipped(hint, hintX, centerY + 4, metrics.width,
             { r = color.r * 0.65, g = color.g * 0.65,
                 b = color.b * 0.65, a = 1 })
         return

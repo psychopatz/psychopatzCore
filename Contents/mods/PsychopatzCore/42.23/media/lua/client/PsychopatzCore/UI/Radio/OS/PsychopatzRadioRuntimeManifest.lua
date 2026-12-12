@@ -128,6 +128,8 @@ local function normalizeDevice(raw)
         chassis = {},
         shell = {},
         lcd_layers = {},
+        conditionTiers = {},
+        conditionOverlays = {},
         interaction = raw.interaction or {},
         components = {},
         interactiveComponents = {},
@@ -135,17 +137,49 @@ local function normalizeDevice(raw)
     for _, key in ipairs({ "aperture", "backing", "content" }) do
         device.lcd[key] = rect((raw.lcd or {})[key])
     end
-    for _, variant in ipairs({ "pristine", "worn" }) do
-        local source = (raw.chassis or {})[variant]
+    for variant, source in pairs(raw.chassis or {}) do
         local normalized = normalizeLayer(source)
-        if normalized then device.chassis[variant] = normalized end
-        local shell = normalizeLayer((raw.shell or {})[variant])
-        if shell then device.shell[variant] = shell end
+        if normalized then device.chassis[tostring(variant)] = normalized end
+    end
+    for variant, source in pairs(raw.shell or {}) do
+        local shell = normalizeLayer(source)
+        if shell then device.shell[tostring(variant)] = shell end
     end
     for _, layerName in ipairs({ "matte", "glass", "bezel_overlay" }) do
         local normalized = normalizeLayer((raw.lcd_layers or {})[layerName])
         if normalized then device.lcd_layers[layerName] = normalized end
     end
+    for overlayID, source in pairs(raw.condition_overlays or {}) do
+        local normalized = normalizeLayer(source)
+        if normalized then
+            if type(source) == "table" and type(source.layer) == "string" then
+                normalized.layer = source.layer
+            end
+            device.conditionOverlays[tostring(overlayID)] = normalized
+        end
+    end
+    for _, rawTier in ipairs(raw.condition_tiers or {}) do
+        if type(rawTier) == "table" then
+            local overlays = {}
+            for _, overlayID in ipairs(rawTier.overlays or {}) do
+                if type(overlayID) == "string" and overlayID ~= "" then
+                    overlays[#overlays + 1] = overlayID
+                end
+            end
+            device.conditionTiers[#device.conditionTiers + 1] = {
+                id = tostring(rawTier.id or rawTier.variant or "pristine"),
+                minRatio = math.max(0, math.min(1, number(rawTier.min_ratio, 0))),
+                variant = tostring(rawTier.variant or rawTier.id or "pristine"),
+                overlays = overlays,
+            }
+        end
+    end
+    table.sort(device.conditionTiers, function(left, right)
+        if left.minRatio ~= right.minRatio then
+            return left.minRatio > right.minRatio
+        end
+        return left.id < right.id
+    end)
     for _, rawComponent in ipairs(raw.components or {}) do
         local component = normalizeComponent(rawComponent)
         if component then
@@ -262,6 +296,33 @@ function M.GetIcon(value)
     local name = tostring(value or "")
     if not icons or name == "" then return nil, nil end
     return icons.image, icons.regions[name]
+end
+
+function M.ResolveCondition(device, condition, conditionMax)
+    local ratio = 1
+    local cond = tonumber(condition)
+    local maxCond = tonumber(conditionMax)
+    if cond ~= nil and maxCond ~= nil and maxCond > 0 then
+        ratio = math.max(0, math.min(1, cond / maxCond))
+    end
+    local tiers = type(device) == "table" and device.conditionTiers or nil
+    local overlayMap = type(device) == "table" and device.conditionOverlays or {}
+    if type(tiers) == "table" and #tiers > 0 then
+        for _, tier in ipairs(tiers) do
+            if ratio >= (tonumber(tier.minRatio) or 0) then
+                local overlays = {}
+                for _, overlayID in ipairs(tier.overlays or {}) do
+                    local entry = overlayMap[overlayID]
+                    if entry then overlays[#overlays + 1] = entry end
+                end
+                return tier.variant or "pristine", tier.id or "pristine", overlays, ratio
+            end
+        end
+        local fallback = tiers[#tiers]
+        return fallback.variant or "pristine", fallback.id or "pristine", {}, ratio
+    end
+    local variant = ratio < 0.65 and "worn" or "pristine"
+    return variant, variant, {}, ratio
 end
 
 function M.ListDevices()

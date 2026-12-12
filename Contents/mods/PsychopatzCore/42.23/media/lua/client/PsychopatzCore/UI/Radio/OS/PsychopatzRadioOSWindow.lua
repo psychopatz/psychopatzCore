@@ -70,6 +70,8 @@ function Window:new(x, y, width, height, context, options)
     object._layoutSnapshot = nil
     object.skin = object.context.skin
     object.variant = options.variant or object.context.variant or "pristine"
+    object.conditionOverlays = options.conditionOverlays
+        or object.context.conditionOverlays or {}
     object.page = "home"
     object.homeIndex = 1
     object.contactIndex = 1

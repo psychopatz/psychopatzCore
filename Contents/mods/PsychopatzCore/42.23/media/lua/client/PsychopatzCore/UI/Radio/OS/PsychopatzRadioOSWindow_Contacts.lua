@@ -99,21 +99,8 @@ function Window:drawContacts()
         local rect = self:screenRowRect(layout, row)
         if not entry or not rect then break end
         local selected = first + row == self.contactIndex
-        if selected then
-            self:drawSprite("listrow_green_selected", rect.x, rect.y,
-                rect.w, rect.h, 0.9)
-        end
-        local rowColor = selected and color
-            or { r = color.r * 0.62, g = color.g * 0.62,
-                b = color.b * 0.62, a = 1 }
-        if not selected then
-            self:drawSprite("listrow_green_idle", rect.x, rect.y,
-                rect.w, rect.h, 0.65)
-        end
-        self:drawTextClipped(entry.title,
-            rect.x + math.max(2, math.floor(layout.metrics.scale)), rect.y,
-            rect.w - math.max(2, math.floor(layout.metrics.scale)) * 2,
-            rowColor)
+        self:drawListRow(rect, entry.title, "icon_radio_call",
+            selected, layout.metrics)
     end
 end
 

@@ -320,6 +320,24 @@ class RadioSimulatorTests(unittest.TestCase):
             self.assertTrue(output.is_file())
             self.assertEqual(payload["data"]["metadata"]["lcd_rect"], [314, 605, 416, 221])
 
+    def test_condition_state_resolves_pristine_and_worn_variants(self) -> None:
+        simulator = RadioSimulator("walkie_5")
+        simulator.dispatch({"event": "set", "field": "condition", "value": 10})
+        self.assertEqual(simulator.state.variant, "clean")
+        simulator.dispatch({"event": "set", "field": "condition", "value": 3})
+        self.assertEqual(simulator.state.variant, "worn")
+        simulator.dispatch({"event": "set", "field": "condition", "value": 8})
+        self.assertEqual(simulator.state.variant, "clean")
+
+    def test_register_app_updates_lua_parity_screen_view(self) -> None:
+        simulator = RadioSimulator("walkie_5")
+        simulator.register_app("dynamictrading:traders", "TRADERS", icon="icon_trader", page="custom", order=50)
+        simulator.dispatch({"event": "press", "control": "power"})
+        view = simulator.screen_view(scale=0.55)
+        self.assertEqual(view["title"], "HOME")
+        self.assertEqual(view["subtitle"], "RADIO READY")
+        self.assertEqual([row["label"] for row in view["rows"]], ["CONTACTS", "TRADERS", "SETTINGS"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -138,6 +138,38 @@ local function fullTypeOf(device)
     return worldCustomItemFullType(device, data)
 end
 
+local function readCondition(device)
+    local condition = callMethod(device, "getCondition")
+    local conditionMax = callMethod(device, "getConditionMax")
+    if condition == nil and type(device) == "table" then
+        condition = device.condition
+        conditionMax = device.conditionMax
+    end
+    condition = tonumber(condition)
+    conditionMax = tonumber(conditionMax)
+    if condition == nil or conditionMax == nil or conditionMax <= 0 then
+        return nil, nil
+    end
+    return condition, conditionMax
+end
+
+local function resolveDeviceVariant(skin, device, explicitVariant)
+    local condition, conditionMax = readCondition(device)
+    local variant, tierID, overlays, ratio = Manifest.ResolveCondition(
+        skin, condition, conditionMax)
+    if validID(explicitVariant) then
+        local requested = tostring(explicitVariant)
+        if requested == "clean" then requested = "pristine" end
+        if skin and ((skin.shell and skin.shell[requested])
+            or (skin.chassis and skin.chassis[requested]))
+        then
+            variant = requested
+            tierID = requested
+        end
+    end
+    return variant, tierID, overlays, condition, conditionMax, ratio
+end
+
 function OS.GetDeviceContext(playerNum, device)
     playerNum = tonumber(playerNum) or 0
     local player = getSpecificPlayer and getSpecificPlayer(playerNum) or nil
@@ -164,6 +196,8 @@ function OS.GetDeviceContext(playerNum, device)
             powered = ok and value == true or false
         end
     end
+    local variant, conditionTier, conditionOverlays, condition, conditionMax,
+        conditionRatio = resolveDeviceVariant(skin, device, nil)
     return {
         player = player,
         playerNum = playerNum,
@@ -177,6 +211,12 @@ function OS.GetDeviceContext(playerNum, device)
         audible = audible,
         powered = powered,
         reason = reason,
+        variant = variant,
+        condition = condition,
+        conditionMax = conditionMax,
+        conditionRatio = conditionRatio,
+        conditionTier = conditionTier,
+        conditionOverlays = conditionOverlays,
         revision = registry.revision,
     }
 end
@@ -218,6 +258,13 @@ function OS.Open(playerNum, device, options)
         and existing.context.fullType == context.fullType
     then
         existing.context = context
+        local resolvedVariant, resolvedTier, resolvedOverlays =
+            resolveDeviceVariant(context.skin, device, options.variant)
+        context.variant = resolvedVariant
+        context.conditionTier = resolvedTier
+        context.conditionOverlays = resolvedOverlays
+        existing.variant = resolvedVariant
+        existing.conditionOverlays = resolvedOverlays
         if options.hostWindow ~= nil then
             existing.hostWindow = options.hostWindow
             existing.context.hostWindow = options.hostWindow
@@ -259,8 +306,11 @@ function OS.Open(playerNum, device, options)
         end
     end
     context.hostWindow = options.hostWindow
-    context.variant = tostring(options.variant or context.variant or "pristine")
-    if context.variant ~= "worn" then context.variant = "pristine" end
+    local resolvedVariant, resolvedTier, resolvedOverlays =
+        resolveDeviceVariant(context.skin, device, options.variant)
+    context.variant = resolvedVariant
+    context.conditionTier = resolvedTier
+    context.conditionOverlays = resolvedOverlays
     local Window = require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow"
     local geometryIdentity = {
         family = context.skin.family or context.fullType,
@@ -310,6 +360,7 @@ function OS.Open(playerNum, device, options)
         x, y, width, height, context, {
             scale = scale,
             variant = context.variant,
+            conditionOverlays = context.conditionOverlays,
             owner = options.owner,
             source = options.source,
             autoDevice = device,

@@ -7,10 +7,18 @@ from pathlib import Path
 
 from PIL import Image
 
+from ..core.runtime_manifest import UI_ICON_NAMES
 from .catalog import ASSET_ROOT, Rect
 
 
 RADIO_UI_PATH = ASSET_ROOT / "RadioMenu" / "radioUI.png"
+OS_ICONS_PATH = ASSET_ROOT / "OS" / "Icons.png"
+
+OS_ICON_REGIONS: dict[str, Rect] = {
+    f"icon_{name}": (column * 64, row * 64, 64, 64)
+    for row, names in enumerate(UI_ICON_NAMES)
+    for column, name in enumerate(names)
+}
 
 # These are measured atlas regions, kept here instead of scattered through the
 # renderer.  Coordinates are top-left-origin pixels in radioUI.png.
@@ -56,6 +64,49 @@ def load_radio_ui() -> Image.Image | None:
             return source.convert("RGBA")
     except OSError:
         return None
+
+
+@lru_cache(maxsize=1)
+def load_os_icons() -> Image.Image | None:
+    """Load the runtime Core Radio OS icon atlas (OS/Icons.png)."""
+
+    if not OS_ICONS_PATH.is_file():
+        return None
+    try:
+        with Image.open(OS_ICONS_PATH) as source:
+            return source.convert("RGBA")
+    except OSError:
+        return None
+
+
+def os_icon(name: str) -> Image.Image | None:
+    atlas = load_os_icons()
+    rect = OS_ICON_REGIONS.get(name)
+    if atlas is None or rect is None:
+        return None
+    x, y, width, height = rect
+    return atlas.crop((x, y, x + width, y + height))
+
+
+def paste_os_icon(
+    canvas: Image.Image,
+    name: str,
+    rect: Rect,
+    *,
+    alpha: float = 1.0,
+) -> bool:
+    """Paste one runtime OS icon into a target rectangle with optional alpha."""
+
+    source = os_icon(name)
+    if source is None:
+        return False
+    x, y, width, height = rect
+    resized = source.resize((max(1, width), max(1, height)), Image.Resampling.LANCZOS)
+    if alpha < 0.999:
+        a = resized.getchannel("A").point(lambda v: int(round(v * max(0.0, alpha))))
+        resized.putalpha(a)
+    canvas.alpha_composite(resized, (x, y))
+    return True
 
 
 def sprite(name: str) -> Image.Image | None:

@@ -125,21 +125,31 @@ function Window:screenMetrics()
     local font = self:screenFont()
     local fontHeight = safeMeasure("MeasureStringY", font, "Ag")
         or (font == (UIFont and UIFont.Tiny) and 10 or 14)
-    local padding = math.max(2, math.floor(3 * scale))
-    local lineHeight = math.max(fontHeight + math.max(1, math.floor(scale)),
-        math.floor(10 * scale))
-    local lineCount = math.max(1, math.floor((screen.h - padding * 2)
+    -- Inset clear of the baked inner LCD bezel shadow on all device families.
+    local padX = math.max(8, math.floor(screen.w * 0.055))
+    local padY = math.max(6, math.floor(screen.h * 0.065))
+    local innerW = math.max(1, screen.w - padX * 2)
+    local innerH = math.max(1, screen.h - padY * 2)
+    local lineHeight = math.max(fontHeight + math.max(2, math.floor(scale * 2)),
+        math.floor(12 * scale))
+    local footerHeight = innerH >= fontHeight * 5 and (fontHeight + 4) or 0
+    local lineCount = math.max(1, math.floor((innerH - footerHeight)
         / math.max(1, lineHeight)))
     return {
         screen = screen,
         scale = scale,
         font = font,
         fontHeight = fontHeight,
-        padding = padding,
+        padding = padY,
+        padX = padX,
+        padY = padY,
+        footerHeight = footerHeight,
         lineHeight = lineHeight,
         lineCount = lineCount,
-        x = screen.x + padding,
-        width = math.max(1, screen.w - padding * 2),
+        x = screen.x + padX,
+        y = screen.y + padY,
+        width = innerW,
+        height = innerH,
     }
 end
 
@@ -147,14 +157,20 @@ function Window:headerLayout(subtitle, options)
     options = options or {}
     local metrics = self:screenMetrics()
     local screen = metrics.screen
+    local headerHeight = metrics.fontHeight + 5
     local lines = 1
-    if subtitle and options.showSubtitle ~= false and metrics.lineCount >= 3 then
-        local subtitleLines = self:wrapText(subtitle, metrics.width,
-            metrics.lineCount >= 4 and 2 or 1)
+    local showSubtitleInline = subtitle and options.showSubtitle == true
+        and metrics.lineCount >= 4
+    if showSubtitleInline then
+        local subtitleLines = self:wrapText(subtitle, metrics.width, 1)
         lines = 1 + math.max(1, #subtitleLines)
+        headerHeight = headerHeight + metrics.lineHeight
     end
     return {
-        contentY = screen.y + metrics.padding + lines * metrics.lineHeight,
+        contentY = screen.y + metrics.padY + headerHeight,
+        headerBottomY = screen.y + metrics.padY + headerHeight - 2,
+        footerY = screen.y + screen.h - metrics.padY - metrics.footerHeight,
+        subtitle = subtitle,
         metrics = metrics,
         lines = lines,
     }
@@ -164,14 +180,18 @@ function Window:screenListLayout(itemCount, preferredRows, selectedIndex, header
     local metrics = self:screenMetrics()
     header = header or self._headerLayout
     local startY = header and header.contentY
-        or metrics.screen.y + metrics.padding
-    local gap = math.max(1, math.floor(metrics.scale))
-    local rowHeight = metrics.lineHeight + gap
-    local available = metrics.screen.y + metrics.screen.h
-        - metrics.padding - startY
-    local maxRows = math.max(1, math.floor((available + gap) / rowHeight))
-    local targetRows = preferredRows and math.min(
-        math.max(1, tonumber(preferredRows) or 1), maxRows) or maxRows
+        or (metrics.screen.y + metrics.padY)
+    local bottomY = metrics.screen.y + metrics.screen.h - metrics.padY
+        - metrics.footerHeight
+    local gap = math.max(2, math.floor(3 * metrics.scale))
+    local available = math.max(1, bottomY - startY)
+    local minRowHeight = metrics.fontHeight + 5
+    local desiredRows = preferredRows and math.max(1, tonumber(preferredRows) or 1) or 3
+    local idealRowHeight = math.max(minRowHeight,
+        math.min(metrics.fontHeight + 11, math.floor((available - gap * (desiredRows - 1)) / desiredRows)))
+    local rowHeight = idealRowHeight + gap
+    local maxRows = math.max(1, math.floor((available + gap) / math.max(1, rowHeight)))
+    local targetRows = preferredRows and math.min(desiredRows, maxRows) or maxRows
     local visible = math.min(math.max(0, tonumber(itemCount) or 0), targetRows)
     local selected = math.max(1, tonumber(selectedIndex) or 1)
     local first = visible > 0
@@ -180,8 +200,9 @@ function Window:screenListLayout(itemCount, preferredRows, selectedIndex, header
         first = first,
         visible = visible,
         rowHeight = rowHeight,
-        x = metrics.screen.x + metrics.padding,
-        width = math.max(1, metrics.screen.w - metrics.padding * 2),
+        gap = gap,
+        x = metrics.x,
+        width = metrics.width,
         y = startY,
         metrics = metrics,
     }
@@ -190,12 +211,12 @@ end
 function Window:screenRowRect(layout, offset)
     if not layout then return nil end
     local row = tonumber(offset) or 0
+    local gap = layout.gap or math.max(2, math.floor(3 * layout.metrics.scale))
     return {
         x = layout.x,
         y = layout.y + row * layout.rowHeight,
         w = layout.width,
-        h = math.max(1, layout.rowHeight - math.max(1,
-            math.floor(layout.metrics.scale))),
+        h = math.max(1, layout.rowHeight - gap),
     }
 end
 

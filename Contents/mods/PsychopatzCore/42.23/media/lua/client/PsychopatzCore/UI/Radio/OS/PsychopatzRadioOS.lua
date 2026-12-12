@@ -71,6 +71,11 @@ if not OS._coreAppsLoaded then
         order = 20,
         page = "contacts",
     })
+    local tunerLoaded, TunerApp = pcall(require,
+        "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSTunerApp")
+    if tunerLoaded and TunerApp and TunerApp.Register then
+        TunerApp.Register()
+    end
     OS.RegisterApp({
         id = "psychopatzcore:settings",
         ownerModID = "PsychopatzCore",

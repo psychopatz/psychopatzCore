@@ -39,6 +39,10 @@ DEFAULT_INTERACTIVE_CONTROLS = (
     "up",
 )
 DEFAULT_HIDDEN_COMPONENTS = ("ptt",)
+DEFAULT_CONDITION_TIERS = (
+    {"id": "pristine", "min_ratio": 0.65, "variant": "pristine", "overlays": []},
+    {"id": "worn", "min_ratio": 0.0, "variant": "worn", "overlays": []},
+)
 
 UI_ICON_NAMES = (
     ("contacts", "radio_call", "trade", "dossier", "scan", "home", "back", "settings"),
@@ -327,7 +331,7 @@ def _compile_shells(
     """Generate static shell entries for variants that have authored layers."""
 
     shells: dict[str, dict[str, Any]] = {}
-    for variant in ("pristine", "worn"):
+    for variant in sorted(chassis.keys()):
         layers: list[Mapping[str, Any]] = [chassis[variant]]
         for layer_name in ("matte", "glass", "bezel_overlay"):
             layer = lcd_layers.get(layer_name)
@@ -443,6 +447,79 @@ def _compile_ui_manifest(
     }
 
 
+def _compile_condition_overlays(
+    project_path: Path,
+    project: Mapping[str, Any],
+    *,
+    device_id: str,
+) -> dict[str, dict[str, Any]]:
+    """Compile optional reusable damage/condition overlays (cracks, grime, etc.)."""
+
+    modular = project.get("modular") or {}
+    raw = modular.get("condition_overlays") or project.get("condition_overlays") or {}
+    if not isinstance(raw, Mapping):
+        return {}
+    overlays: dict[str, dict[str, Any]] = {}
+    for overlay_id, entry in sorted(raw.items(), key=lambda item: str(item[0])):
+        overlay_key = str(overlay_id).strip()
+        if not overlay_key:
+            continue
+        compiled = _layer_entry(
+            project_path,
+            project,
+            entry,
+            label=f"{device_id}.condition_overlay.{overlay_key}",
+        )
+        if isinstance(entry, Mapping) and entry.get("layer") is not None:
+            compiled["layer"] = str(entry.get("layer"))
+        overlays[overlay_key] = compiled
+    return overlays
+
+
+def _compile_condition_tiers(
+    project: Mapping[str, Any],
+    *,
+    available_variants: set[str],
+    available_overlays: set[str],
+) -> list[dict[str, Any]]:
+    """Compile sorted condition-ratio tiers mapping item condition to visual state."""
+
+    raw_tiers = project.get("condition_tiers")
+    if not isinstance(raw_tiers, list) or not raw_tiers:
+        raw_tiers = list(DEFAULT_CONDITION_TIERS)
+    tiers: list[dict[str, Any]] = []
+    for raw in raw_tiers:
+        if not isinstance(raw, Mapping):
+            continue
+        tier_id = str(raw.get("id") or "").strip()
+        variant = str(raw.get("variant") or tier_id or "pristine").strip()
+        if variant not in available_variants:
+            variant = "pristine" if "pristine" in available_variants else next(iter(sorted(available_variants)))
+        try:
+            min_ratio = float(raw.get("min_ratio", 0.0))
+        except (TypeError, ValueError):
+            min_ratio = 0.0
+        min_ratio = max(0.0, min(1.0, min_ratio))
+        raw_overlays = raw.get("overlays") or []
+        overlays = [
+            str(item)
+            for item in raw_overlays
+            if isinstance(item, str) and item in available_overlays
+        ]
+        tiers.append(
+            {
+                "id": tier_id or variant,
+                "min_ratio": round(min_ratio, 4),
+                "variant": variant,
+                "overlays": overlays,
+            }
+        )
+    if not tiers:
+        tiers = [dict(item) for item in DEFAULT_CONDITION_TIERS]
+    tiers.sort(key=lambda item: (-item["min_ratio"], item["id"]))
+    return tiers
+
+
 def _compile_device(
     project_path: Path,
     project: Mapping[str, Any],
@@ -465,10 +542,13 @@ def _compile_device(
     modular = project.get("modular") or {}
     chassis_source = modular.get("chassis") or {}
     chassis: dict[str, Any] = {}
-    for variant in ("pristine", "worn"):
-        entry = chassis_source.get(variant)
-        if not isinstance(entry, Mapping):
-            raise AssetHarnessError("RUNTIME_CHASSIS_MISSING", f"{device_id} has no {variant} chassis")
+    for required_variant in ("pristine", "worn"):
+        if not isinstance(chassis_source.get(required_variant), Mapping):
+            raise AssetHarnessError("RUNTIME_CHASSIS_MISSING", f"{device_id} has no {required_variant} chassis")
+    for variant, entry in sorted(chassis_source.items(), key=lambda item: str(item[0])):
+        variant = str(variant).strip()
+        if not variant or not isinstance(entry, Mapping):
+            continue
         image = _asset_path(project_path, project, entry.get("image"), label=f"{device_id}.chassis.{variant}")
         record: dict[str, Any] = {"image": image}
         if isinstance(entry.get("anchors"), Mapping):
@@ -561,6 +641,17 @@ def _compile_device(
                     f"{device_id} interactive hitboxes overlap: {first['id']} and {second['id']}",
                 )
 
+    condition_overlays = _compile_condition_overlays(
+        project_path,
+        project,
+        device_id=device_id,
+    )
+    condition_tiers = _compile_condition_tiers(
+        project,
+        available_variants=set(chassis.keys()),
+        available_overlays=set(condition_overlays.keys()),
+    )
+
     result = {
         "id": device_id,
         "family": str(device.get("family") or "radio"),
@@ -574,9 +665,12 @@ def _compile_device(
         "lcd": _lcd_geometry(project),
         "chassis": chassis,
         "lcd_layers": lcd_layers,
+        "condition_tiers": condition_tiers,
         "interaction": policy,
         "components": components,
     }
+    if condition_overlays:
+        result["condition_overlays"] = condition_overlays
     if optimize_assets:
         result["shell"] = _compile_shells(
             project_path,

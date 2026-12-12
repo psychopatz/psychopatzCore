@@ -76,6 +76,14 @@ class RuntimeManifestTests(unittest.TestCase):
         self.assertGreater(idle["x"], 0)
         self.assertGreater(idle["y"], 0)
 
+    def test_condition_tiers_are_compiled_in_descending_ratio_order(self) -> None:
+        manifest = compile_runtime_manifest(PROJECT_ROOT, device_id="walkie_5")
+        device = manifest["devices"][0]
+        tiers = device["condition_tiers"]
+        self.assertGreaterEqual(len(tiers), 2)
+        self.assertEqual([tier["id"] for tier in tiers[:2]], ["pristine", "worn"])
+        self.assertGreater(tiers[0]["min_ratio"], tiers[1]["min_ratio"])
+
 
 if __name__ == "__main__":
     unittest.main()

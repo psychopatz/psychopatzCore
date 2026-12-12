@@ -49,27 +49,8 @@ function Window:drawHome()
         local app = apps[index]
         if not app or not row then break end
         local selected = index == self.homeIndex
-        local rowColor = selected and color
-            or { r = color.r * 0.62, g = color.g * 0.62,
-                b = color.b * 0.62, a = 1 }
-        if selected then
-            self:drawSprite("home_tile_selected", row.x, row.y,
-                row.h, row.h, 0.85)
-            self:drawRect(row.x, row.y, row.w, row.h, 0.22,
-                color.r * 0.2, color.g * 0.2, color.b * 0.2)
-        else
-            self:drawSprite("home_tile_idle", row.x, row.y,
-                row.h, row.h, 0.7)
-        end
-        if app.icon then
-            local inset = math.max(1, math.floor(row.h * 0.12))
-            self:drawSprite(app.icon, row.x + inset, row.y + inset,
-                row.h - inset * 2, row.h - inset * 2, selected and 1 or 0.75)
-        end
-        self:drawTextClipped(app.label or app.id,
-            row.x + row.h + math.max(2, math.floor(layout.metrics.scale)),
-            row.y, row.w - row.h - math.max(2, math.floor(layout.metrics.scale)),
-            rowColor)
+        self:drawListRow(row, string.upper(tostring(app.label or app.id)),
+            app.icon, selected, layout.metrics)
     end
 end
 
@@ -96,29 +77,16 @@ function Window:drawSettings()
         Text.Format("UI_PsychopatzCore_Radio_Scale", "SCALE %.1f",
             self.scale))
     self.settingsIndex = clamp(self.settingsIndex or 1, 1, #actions)
-    local layout = self:screenListLayout(#actions, #actions,
+    local layout = self:screenListLayout(#actions, 3,
         self.settingsIndex, header)
-    local rowTheme = self.skin and self.skin.theme == "dark"
-        and "dark" or "green"
     for offset = 0, layout.visible - 1 do
         local index = layout.first + offset
         local action = actions[index]
         local row = self:screenRowRect(layout, offset)
         if not action or not row then break end
         local selected = index == self.settingsIndex
-        local rowColor = selected and color
-            or { r = color.r * 0.62, g = color.g * 0.62,
-                b = color.b * 0.62, a = 1 }
-        self:drawSprite("listrow_" .. rowTheme .. "_"
-            .. (selected and "selected" or "idle"),
-            row.x, row.y, row.w, row.h, selected and 0.9 or 0.65)
-        local inset = math.max(1, math.floor(row.h * 0.12))
-        self:drawSprite(action.icon, row.x + inset, row.y + inset,
-            row.h - inset * 2, row.h - inset * 2, selected and 1 or 0.75)
-        self:drawTextClipped(tr(action.key, action.fallback),
-            row.x + row.h + math.max(2, math.floor(layout.metrics.scale)),
-            row.y, row.w - row.h - math.max(2, math.floor(layout.metrics.scale)),
-            rowColor)
+        self:drawListRow(row, tr(action.key, action.fallback),
+            action.icon, selected, layout.metrics)
     end
 end
 
@@ -130,7 +98,7 @@ function Window:settingsRowAt(x, y)
     local actions = self:settingsActions()
     local header = self:headerLayout(Text.Format(
         "UI_PsychopatzCore_Radio_Scale", "SCALE %.1f", self.scale))
-    local layout = self:screenListLayout(#actions, #actions,
+    local layout = self:screenListLayout(#actions, 3,
         self.settingsIndex or 1, header)
     for offset = 0, layout.visible - 1 do
         local row = self:screenRowRect(layout, offset)
