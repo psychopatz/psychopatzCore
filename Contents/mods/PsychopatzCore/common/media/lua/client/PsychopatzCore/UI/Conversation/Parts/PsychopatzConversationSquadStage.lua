@@ -27,6 +27,7 @@ Stage.THREAT_REFRESH_MS = 1500
 Stage.THREAT_RADIUS = 14
 Stage.MAX_ZOMBIE_SCAN = 32
 Stage.GLIDE_MS = 380
+Stage.ENTRANCE_MS = 460
 Stage.PLATE_RESERVE = 38
 
 local function nowMillis()
@@ -309,14 +310,13 @@ function Stage:computeSlotTargets()
         local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
         if isActive then activeHomeCx = homeCx end
 
-        -- Keep everyone in their fixed semicircle order; active speaker steps
-        -- slightly forward (closer/taller hero spotlight), flanks stand slightly
-        -- higher back in the arc. All members face forward (S) toward player.
+        -- Keep everyone in their fixed semicircle order; depth comes from the
+        -- ortho camera zoom while every slot spans full innerH for symmetric headroom.
         local w = math.max(96, math.floor(self.width * (isActive and math.max(wFrac, 0.24) or wFrac)))
-        local h = isActive and innerH or math.max(72, math.floor(innerH * 0.90))
+        local h = innerH
         local cx = math.floor(self.width * homeCx)
         local tx = math.floor(cx - w * 0.5)
-        local ty = innerTop + innerH - h
+        local ty = innerTop
 
         slot.homeCx = homeCx
         slot.cx = cx
@@ -329,10 +329,12 @@ function Stage:computeSlotTargets()
         slot.glideStartAt = now
 
         if slot.panel then
-            -- Zoomed out & lifted so head-to-boots fits completely inside innerH
-            -- above the nameplate bar (UI3DModel does not clip to parent height).
-            local zoom = isActive and -5 or -6
-            local yOffset = isActive and -0.24 or -0.22
+            -- Closed-form from AnimatedModel.UIModelCamera (sizeV = 25 - zoom,
+            -- f = sqrt(2048), H_view = (25 - zoom) / 22.6274; PZ human + hat ~= 1.35u).
+            -- Active: zoom=-12.5 => ~81.5% height (~9% top & bottom margin).
+            -- Flanks: zoom=-17.5 => ~72% height (~14% top & bottom margin).
+            local zoom = isActive and -12.5 or -17.5
+            local yOffset = -0.30
             applySlotCamera(slot.panel, zoom, yOffset, "S", self._animateNextLayout == true)
         end
     end
@@ -373,22 +375,49 @@ function Stage:layoutSlots(animate)
     end
 end
 
+function Stage:entranceProgress(now)
+    if not self._entranceStartAt then return 1 end
+    local elapsed = (now or nowMillis()) - self._entranceStartAt
+    if elapsed >= Stage.ENTRANCE_MS then
+        self._entranceStartAt = nil
+        return 1
+    end
+    return easeOutCubic(elapsed / Stage.ENTRANCE_MS)
+end
+
 function Stage:stepGlide()
     local now = nowMillis()
+    local ep = self:entranceProgress(now)
+    local introActive = ep < 1
     for i = 1, #(self.slots or {}) do
         local slot = self.slots[i]
-        if slot and slot.glideStartAt and slot.targetBounds and slot.fromBounds then
-            local p = easeOutCubic((now - slot.glideStartAt) / Stage.GLIDE_MS)
-            local bx = math.floor(slot.fromBounds.x + (slot.targetBounds.x - slot.fromBounds.x) * p)
-            local by = math.floor(slot.fromBounds.y + (slot.targetBounds.y - slot.fromBounds.y) * p)
-            local bw = math.floor(slot.fromBounds.w + (slot.targetBounds.w - slot.fromBounds.w) * p)
-            local bh = math.floor(slot.fromBounds.h + (slot.targetBounds.h - slot.fromBounds.h) * p)
+        if slot and slot.targetBounds then
+            local bx, by, bw, bh
+            if slot.glideStartAt and slot.fromBounds then
+                local p = easeOutCubic((now - slot.glideStartAt) / Stage.GLIDE_MS)
+                bx = math.floor(slot.fromBounds.x + (slot.targetBounds.x - slot.fromBounds.x) * p)
+                by = math.floor(slot.fromBounds.y + (slot.targetBounds.y - slot.fromBounds.y) * p)
+                bw = math.floor(slot.fromBounds.w + (slot.targetBounds.w - slot.fromBounds.w) * p)
+                bh = math.floor(slot.fromBounds.h + (slot.targetBounds.h - slot.fromBounds.h) * p)
+                if p >= 1 then
+                    slot.glideStartAt = nil
+                end
+            else
+                bx = slot.targetBounds.x
+                by = slot.targetBounds.y
+                bw = slot.targetBounds.w
+                bh = slot.targetBounds.h
+            end
+            if introActive then
+                local drift = 1 - ep
+                local spreadX = math.floor(((slot.homeCx or 0.5) - 0.5) * 44 * drift)
+                local riseY = math.floor(20 * drift)
+                bx = bx + spreadX
+                by = by + riseY
+            end
             slot.bounds = { x = bx, y = by, w = bw, h = bh }
             if slot.panel then
                 slot.panel:setPortraitBounds(bx, by, bw, bh)
-            end
-            if p >= 1 then
-                slot.glideStartAt = nil
             end
         end
     end
@@ -425,9 +454,9 @@ function Stage:createAvatarSlot(member, index)
         portraitAnimation = true,
         animSetName = "zombie",
         stateName = "idle",
-        zoom = -6,
+        zoom = -17.5,
         xOffset = 0,
-        yOffset = -0.22,
+        yOffset = -0.30,
         padding = 0,
         screenVariant = "none",
     })
@@ -474,7 +503,10 @@ function Stage:ensureNameplateLayer()
     layer.backgroundColor = { r = 0, g = 0, b = 0, a = 0 }
     layer.borderColor = { r = 0, g = 0, b = 0, a = 0 }
     function layer:render()
-        local alpha = stageSelf:getContentOpacity()
+        local baseAlpha = stageSelf:getContentOpacity()
+        if baseAlpha <= 0.001 then return end
+        local ep = stageSelf:entranceProgress()
+        local alpha = baseAlpha * math.max(0, math.min(1, (ep - 0.18) / 0.82))
         if alpha <= 0.001 then return end
         local accent = stageSelf:getAccentColor()
         local activeID = tostring(stageSelf.activeActorID or "")
@@ -555,7 +587,9 @@ function Stage:buildSlots()
         self.slots[i] = self:createAvatarSlot(visible[i], i)
     end
     self:ensureNameplateLayer()
+    self._entranceStartAt = nowMillis()
     self:layoutSlots(false)
+    self:stepGlide()
     local activeSlot = self:getActiveSlot()
     if activeSlot then
         applyMemberStance(activeSlot, self._alertActive == true, true)
@@ -682,17 +716,20 @@ function Stage:prerender()
     local bgW = math.max(1, self.width - 6)
     local bgH = math.max(1, self.height - headerH - 4)
     if self._backgroundTexture and self.drawTextureScaled then
+        local ep = self:entranceProgress()
         local tint = self._effectiveTint or self._backgroundTint or { r = 1, g = 1, b = 1 }
         local accent = self:getAccentColor()
-        -- Slightly wider texture with subtle parallax pan toward active speaker.
+        -- Slightly wider texture with subtle parallax pan toward active speaker
+        -- plus gentle entrance drift settle when SquadStage opens.
         local overscan = math.floor(bgW * 0.12)
-        local panX = math.floor((self._bgPanCurrent or 0) * bgW)
+        local introDrift = (1 - ep) * 0.025
+        local panX = math.floor(((self._bgPanCurrent or 0) + introDrift) * bgW)
         if self.setStencilRect then self:setStencilRect(bgX, bgY, bgW, bgH) end
         self:drawTextureScaled(
             self._backgroundTexture,
             bgX - math.floor(overscan * 0.5) + panX, bgY,
             bgW + overscan, bgH,
-            alpha * 0.94, tint.r, tint.g, tint.b
+            alpha * 0.94 * ep, tint.r, tint.g, tint.b
         )
         -- Soft spotlight behind active speaker's semicircle column.
         local activeSlot = self:getActiveSlot()
