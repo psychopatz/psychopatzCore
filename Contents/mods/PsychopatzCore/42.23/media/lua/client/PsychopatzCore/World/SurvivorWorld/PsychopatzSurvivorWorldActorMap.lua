@@ -212,15 +212,38 @@ function ActorMap.UnregisterDecorator(id)
     return true
 end
 
+local function knowledgeGatedLabel(entry, actorID)
+    if type(entry) == "table" and entry.label and tostring(entry.label) ~= "" then
+        return tostring(entry.label)
+    end
+    local key = tostring(actorID or "")
+    local akClient = PsychopatzCore and PsychopatzCore.ActorKnowledgeClient or nil
+    if key ~= "" and akClient and type(akClient.Get) == "function" then
+        local ok, snap = pcall(akClient.Get, key)
+        if ok and type(snap) == "table" then
+            local base = nil
+            if snap.nameKnown == true and snap.knownName and tostring(snap.knownName) ~= "" then
+                base = tostring(snap.knownName)
+            elseif snap.nicknameKnown == true and snap.knownNickname and tostring(snap.knownNickname) ~= "" then
+                base = tostring(snap.knownNickname)
+            end
+            local role = (snap.roleKnown == true and snap.knownRoleLabel and tostring(snap.knownRoleLabel) ~= "")
+                and tostring(snap.knownRoleLabel) or nil
+            if base and role then return base .. " | " .. role end
+            if base then return base end
+            if role then return "Stranger | " .. role end
+        end
+    end
+    return "Stranger"
+end
+
 local function decorate(entry, decorators)
     local actorID = entry and (
         entry.actorID or entry.id or entry.npcId
     ) or nil
+    local defaultLabel = knowledgeGatedLabel(entry, actorID)
     local style = {
-        label = tostring(
-            entry.label or entry.displayName or entry.name
-                or actorID or "Survivor"
-        ),
+        label = defaultLabel,
         color = copyColor(DEFAULT_COLOR, DEFAULT_COLOR),
         size = ActorMap.MarkerSize,
         visible = true,
@@ -244,8 +267,7 @@ local function decorate(entry, decorators)
     style.color = copyColor(style.color, DEFAULT_COLOR)
     style.size = math.max(5, tonumber(style.size) or ActorMap.MarkerSize)
     style.label = tostring(
-        style.label or entry.label or entry.displayName
-            or entry.name or actorID
+        style.label or defaultLabel
     )
     return style
 end
