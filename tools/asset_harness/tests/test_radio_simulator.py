@@ -43,14 +43,16 @@ class RadioSimulatorTests(unittest.TestCase):
 
     def test_canonical_projects_do_not_expose_removed_controls(self) -> None:
         simulator = RadioSimulator("walkie_1")
-        allowed = {"back", "center", "down", "home", "left", "ok", "power", "right", "up"}
+        allowed = {"back", "home", "left", "ok", "power", "ptt", "right", "tune", "volume"}
         for project in list_project_refs():
             candidate = RadioSimulator(project.device_id)
             ids = {control.id for control in candidate.geometry.controls}
             self.assertTrue(ids <= allowed, project.device_id)
             self.assertNotIn("channel", ids, project.device_id)
-            self.assertNotIn("volume", ids, project.device_id)
-            self.assertNotIn("ptt", ids, project.device_id)
+            self.assertIn("volume", ids, project.device_id)
+            self.assertIn("tune", ids, project.device_id)
+            if not project.device_id.startswith("ham_"):
+                self.assertIn("ptt", ids, project.device_id)
 
         with self.assertRaises(ValueError):
             simulator.dispatch({"event": "pointer_down", "control": "side_right_down"})
@@ -82,38 +84,33 @@ class RadioSimulatorTests(unittest.TestCase):
                         f"{project.device_id}: {first.id} overlaps {second.id}",
                     )
 
-    def test_walkie_power_uses_the_authored_side_button_except_w5(self) -> None:
-        side_power_walkies = {"walkie_1", "walkie_2", "walkie_3", "walkie_4", "walkie_makeshift"}
+    def test_walkie_power_uses_authored_switch_distinct_from_ptt(self) -> None:
         for project in list_project_refs():
             payload = json.loads(project.path.read_text(encoding="utf-8"))
             modular = payload["modular"]["components"]
             power = modular["power"]
             power_images = [state["image"] for state in power["states"].values() if isinstance(state, dict)]
-            if project.device_id in side_power_walkies:
-                self.assertEqual(power["hitbox"], modular["ptt"]["hitbox"], project.device_id)
-                self.assertTrue(all("/PTT/" in image for image in power_images), project.device_id)
-                self.assertNotIn("Buttons/Power", " ".join(power_images), project.device_id)
-            elif project.device_id == "walkie_5":
-                self.assertTrue(any("Buttons/Power" in image for image in power_images), project.device_id)
+            self.assertTrue(all("Switches/Power/" in image for image in power_images), project.device_id)
+            if "ptt" in modular:
+                self.assertNotEqual(power["hitbox"], modular["ptt"]["hitbox"], project.device_id)
 
     def test_pristine_and_worn_chassis_art_are_distinct(self) -> None:
+        repo_root = ROOT.parent
         for project in list_project_refs():
-            pristine_path = RadioSimulator(project.device_id).device.asset_path
-            worn_path = pristine_path.with_name("Worn.png")
+            payload = json.loads(project.path.read_text(encoding="utf-8"))
+            chassis = payload["modular"]["chassis"]
+            pristine_path = repo_root / chassis["pristine"]["image"]
+            worn_path = repo_root / chassis["worn"]["image"]
             with Image.open(pristine_path) as pristine_source, Image.open(worn_path) as worn_source:
-                pristine = pristine_source.convert("RGBA")
-                worn = worn_source.convert("RGBA")
+                pristine = pristine_source.convert("RGB")
+                worn = worn_source.convert("RGB")
             self.assertEqual(pristine.size, worn.size, project.device_id)
             self.assertIsNotNone(ImageChops.difference(pristine, worn).getbbox(), project.device_id)
 
-    def test_removed_rotary_controls_are_not_dispatchable(self) -> None:
+    def test_removed_controls_are_not_dispatchable(self) -> None:
         simulator = RadioSimulator("ham_1")
-        for event in (
-            {"event": "wheel", "control": "channel", "delta": 3},
-            {"event": "pointer_down", "control": "volume"},
-        ):
-            with self.assertRaises(ValueError):
-                simulator.dispatch(event)
+        with self.assertRaises(ValueError):
+            simulator.dispatch({"event": "wheel", "control": "channel", "delta": 3})
 
     def test_back_uses_bounded_page_stack(self) -> None:
         simulator = RadioSimulator("walkie_5")
@@ -145,8 +142,9 @@ class RadioSimulatorTests(unittest.TestCase):
         self.assertEqual(image.mode, "RGBA")
         self.assertEqual(image.size[0], round(metadata["source_size"][0] * 0.25))
         self.assertEqual(image.size[1], round(metadata["source_size"][1] * 0.25))
-        self.assertGreaterEqual(len(metadata["controls"]), 6)
-        self.assertNotIn("volume", {control["id"] for control in metadata["controls"]})
+        self.assertGreaterEqual(len(metadata["controls"]), 7)
+        self.assertIn("volume", {control["id"] for control in metadata["controls"]})
+        self.assertIn("tune", {control["id"] for control in metadata["controls"]})
         self.assertNotIn("channel", {control["id"] for control in metadata["controls"]})
         self.assertTrue(metadata["ui_atlas_exists"])
 
@@ -286,10 +284,10 @@ class RadioSimulatorTests(unittest.TestCase):
             metadata = payload["data"]["metadata"]
             self.assertEqual(metadata["variant_art_status"], "modular_project_preview")
             self.assertTrue(metadata["source"].endswith("/Chassis/Pristine.png"))
-            self.assertEqual(metadata["skipped_components"], ["ptt"])
+            self.assertEqual(metadata["skipped_components"], [])
             self.assertEqual(
-                {layer["id"] for layer in metadata["layers"]} & {"channel", "ptt", "volume"},
-                set(),
+                {layer["id"] for layer in metadata["layers"]} & {"ptt", "tune", "volume"},
+                {"ptt", "tune", "volume"},
             )
 
     def test_cli_saves_authored_modular_render_when_w5_workspace_exists(self) -> None:
@@ -318,7 +316,7 @@ class RadioSimulatorTests(unittest.TestCase):
             payload = json.loads(result.stdout)
             self.assertTrue(payload["ok"])
             self.assertTrue(output.is_file())
-            self.assertEqual(payload["data"]["metadata"]["lcd_rect"], [314, 605, 416, 221])
+            self.assertEqual(payload["data"]["metadata"]["lcd_rect"], [366, 954, 290, 178])
 
     def test_condition_state_resolves_pristine_and_worn_variants(self) -> None:
         simulator = RadioSimulator("walkie_5")

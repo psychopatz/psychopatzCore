@@ -14,58 +14,108 @@ local function tr(key, fallback)
 end
 
 local SETTINGS_ACTIONS = {
-    { id = "volume", icon = "icon_speaker",
-        key = "UI_PsychopatzCore_Radio_Volume", fallback = "VOLUME" },
     { id = "mic", icon = "icon_mic",
-        key = "UI_PsychopatzCore_Radio_Mic", fallback = "MIC MUTE" },
-    { id = "preset", icon = "icon_scan",
-        key = "UI_PsychopatzCore_Radio_NextPreset", fallback = "NEXT PRESET" },
+        key = "UI_PsychopatzCore_Radio_Mic", fallback = "Mic" },
     { id = "layout", icon = "icon_settings",
-        key = "UI_PsychopatzCore_Radio_ChangeLayout", fallback = "UI: LAYOUT" },
+        key = "UI_PsychopatzCore_Radio_ChangeLayout", fallback = "Move / Resize" },
     { id = "zoom_in", icon = "icon_plus",
-        key = "UI_PsychopatzCore_Radio_ZoomIn", fallback = "UI: ZOOM +" },
+        key = "UI_PsychopatzCore_Radio_ZoomIn", fallback = "Size +" },
     { id = "zoom_out", icon = "icon_minus",
-        key = "UI_PsychopatzCore_Radio_ZoomOut", fallback = "UI: ZOOM -" },
+        key = "UI_PsychopatzCore_Radio_ZoomOut", fallback = "Size -" },
     { id = "reset", icon = "icon_home",
-        key = "UI_PsychopatzCore_Radio_ResetZoom", fallback = "UI: RESET" },
+        key = "UI_PsychopatzCore_Radio_ResetZoom", fallback = "Reset View" },
     { id = "fit", icon = "icon_settings",
-        key = "UI_PsychopatzCore_Radio_FitScreen", fallback = "UI: FIT" },
-    { id = "show_more", icon = "icon_plus",
-        key = "UI_PsychopatzCore_Radio_ShowMore", fallback = "UI: BODY +" },
-    { id = "show_less", icon = "icon_minus",
-        key = "UI_PsychopatzCore_Radio_ShowLess", fallback = "UI: BODY -" },
+        key = "UI_PsychopatzCore_Radio_FitScreen", fallback = "Fit Screen" },
+    { id = "vanilla_ui", icon = "icon_settings",
+        key = "UI_PsychopatzCore_Radio_VanillaUI", fallback = "Vanilla Menu" },
 }
 
 local function shortTabLabel(app)
+    local id = string.lower(tostring(app and app.id or ""))
     local raw = string.upper(tostring(app and (app.label or app.id) or ""))
-    if raw == "SETTINGS" then return "OPT" end
-    if #raw > 8 then return string.sub(raw, 1, 8) end
+    if string.find(id, "contacts", 1, true) or raw == "CONTACTS" then
+        return "DIR"
+    end
+    if string.find(id, "settings", 1, true) or raw == "SETTINGS" or raw == "OPT" or raw == "OPTIONS" then
+        return "MENU"
+    end
+    if string.find(id, "traders", 1, true) or raw == "TRADERS" then
+        return "TRADE"
+    end
+    if #raw > 6 then return string.sub(raw, 1, 6) end
     return raw
+end
+
+function Window:homeBottomButtons()
+    local buttons = {}
+    local info = self.readRadioTelemetry and self:readRadioTelemetry() or nil
+    local ev = (self.context and self.context.powered)
+        and self.cachedChannelSignal and self:cachedChannelSignal(info) or nil
+    local sig = ev and ev.signal or nil
+    if sig then
+        if type(sig.onContact) == "function" then
+            buttons[#buttons + 1] = { kind = "signal_call", label = "CALL" }
+        end
+        local Signals = OS and OS.Signals
+        if Signals and type(Signals.FindMemorySlot) == "function" then
+            local existing = Signals.FindMemorySlot(self.context, sig.freqKhz)
+            if existing then
+                buttons[#buttons + 1] = { kind = "signal_del", label = "DEL", freqKhz = sig.freqKhz }
+            elseif sig.canSave ~= false then
+                buttons[#buttons + 1] = { kind = "signal_save", label = "SAVE" }
+            end
+        end
+    end
+    local apps = OS.ListApps(self.context)
+    for index, app in ipairs(apps) do
+        buttons[#buttons + 1] = {
+            kind = "tab",
+            index = index,
+            app = app,
+            label = shortTabLabel(app),
+        }
+    end
+    return buttons
 end
 
 function Window:homeFaceplateLayout()
     local metrics = self:screenMetrics()
     local header = self:headerLayout(nil)
     local apps = OS.ListApps(self.context)
-    local tabH = math.max(metrics.fontHeight + 5, 15)
+    local bottomButtons = self:homeBottomButtons()
+    local tabH = math.max(metrics.fontHeight + (metrics.screen.h < 68 and 2 or 5), 13)
     local tabY = metrics.screen.y + metrics.screen.h - metrics.padY - tabH
     local bodyTop = header.contentY + 2
-    local bodyH = math.max(24, tabY - bodyTop - 3)
-    local freqY = bodyTop + math.max(1, math.floor(bodyH * 0.08))
-    local freqH = math.max(16, math.floor(bodyH * 0.42))
-    local volY = bodyTop + math.max(freqH + 10, math.floor(bodyH * 0.68))
-    local volH = math.max(10, tabY - volY - 3)
+    local bodyH = math.max(0, tabY - bodyTop - 2)
+    local compactInlineFreq = bodyH < (metrics.fontHeight + 2)
+    local useMedium = UIFont and UIFont.Medium and metrics.width >= 150 and bodyH >= 48
+    local freqLineH = useMedium and math.max(metrics.fontHeight + 4, 16) or metrics.fontHeight
+    local freqY = bodyTop + math.max(0, math.floor(bodyH * 0.08))
+    local freqH = math.max(freqLineH, math.floor(bodyH * 0.42))
+    local volY = bodyTop + math.max(freqH + 8, math.floor(bodyH * 0.68))
+    local volH = math.max(10, tabY - volY - 2)
+    -- When compact (no room for vol bar), vertically center the frequency cleanly above tabY
+    if not compactInlineFreq and (volY + metrics.fontHeight + 2) > tabY then
+        freqY = bodyTop + math.max(0, math.floor((bodyH - freqLineH) / 2))
+        if freqY + freqLineH > tabY - 1 then
+            freqY = math.max(bodyTop, tabY - freqLineH - 1)
+        end
+    end
     local tabs = {}
-    local count = #apps
+    local count = #bottomButtons
     if count > 0 then
-        local gap = 3
-        local tabW = math.max(20, math.floor((metrics.width - gap * (count - 1)) / count))
+        local gap = 2
+        local tabW = math.max(18, math.floor((metrics.width - gap * (count - 1)) / count))
         for index = 1, count do
             local tx = metrics.x + (index - 1) * (tabW + gap)
             local w = index == count and (metrics.x + metrics.width - tx) or tabW
+            local btn = bottomButtons[index]
             tabs[index] = {
                 index = index,
-                app = apps[index],
+                kind = btn.kind,
+                app = btn.app,
+                label = btn.label,
+                freqKhz = btn.freqKhz,
                 x = tx,
                 y = tabY,
                 w = math.max(1, w),
@@ -87,6 +137,7 @@ function Window:homeFaceplateLayout()
             w = metrics.width - math.floor(metrics.width * 0.68), h = volH },
         tabY = tabY,
         tabH = tabH,
+        compactInlineFreq = compactInlineFreq,
     }
 end
 
@@ -99,7 +150,9 @@ function Window:drawHome()
     local info = self.readRadioTelemetry and self:readRadioTelemetry() or {
         freq = 88000, volume = 0.5, power = 1.0, micMuted = false,
     }
-    self:drawScreenHeader(tr("UI_PsychopatzCore_Radio_Title", "RADIO"), nil)
+    local rawFreq = string.format("%.1f MHz", (tonumber(info.freq) or 88000) / 1000)
+    local headerTitle = fp.compactInlineFreq and rawFreq or tr("UI_PsychopatzCore_Radio_Title", "RADIO")
+    self:drawScreenHeader(headerTitle, nil)
 
     -- Center 1993 dot-matrix Frequency readout (highlights when focused / in Tune Edit Mode)
     local focused = self.currentFaceplateFocus and self:currentFaceplateFocus() or nil
@@ -110,93 +163,124 @@ function Window:drawHome()
     local micFocused = focused and focused.kind == "mic"
     local tabFocusedIdx = (focused and focused.kind == "tab") and focused.index or nil
 
-    local freqFont = (UIFont and UIFont.Medium and metrics.width >= 150)
+    local freqFont = (UIFont and UIFont.Medium and metrics.width >= 150
+        and (fp.tabY - fp.header.contentY - 4) >= 48)
         and UIFont.Medium or self:screenFont()
-    local rawFreq = string.format("%.1f MHz", (tonumber(info.freq) or 88000) / 1000)
     local freqText = freqEditing and ("< " .. rawFreq .. " >") or rawFreq
-    local freqW = self:textWidth(freqText)
-    if freqFont == (UIFont and UIFont.Medium) and getTextManager then
-        local ok, measured = pcall(function()
-            return getTextManager():MeasureStringX(freqFont, freqText)
-        end)
-        if ok and tonumber(measured) then freqW = tonumber(measured) end
-    end
-    local freqX = metrics.x + math.max(4, math.floor((metrics.width - freqW) / 2))
-    if freqFocused or freqEditing then
-        local boxX = math.max(metrics.x, freqX - 6)
-        local boxW = math.min(metrics.width, freqW + 12)
-        local boxH = math.max(16, metrics.fontHeight + 6)
-        if freqEditing and self.drawRect then
-            self:drawRect(boxX, fp.freqY - 2, boxW, boxH, 0.28,
-                color.r * 0.5, color.g * 0.6, color.b * 0.5)
+    if not fp.compactInlineFreq then
+        local freqW = self:textWidth(freqText)
+        if freqFont == (UIFont and UIFont.Medium) and getTextManager then
+            local ok, measured = pcall(function()
+                return getTextManager():MeasureStringX(freqFont, freqText)
+            end)
+            if ok and tonumber(measured) then freqW = tonumber(measured) end
         end
-        if self.drawRectBorder then
-            self:drawRectBorder(boxX, fp.freqY - 2, boxW, boxH,
-                freqEditing and 0.95 or 0.65, color.r, color.g, color.b)
+        local freqX = metrics.x + math.max(4, math.floor((metrics.width - freqW) / 2))
+        if freqFocused or freqEditing then
+            local boxX = math.max(metrics.x, freqX - 6)
+            local boxW = math.min(metrics.width, freqW + 12)
+            local boxH = math.max(16, metrics.fontHeight + 6)
+            if freqEditing and self.drawRect then
+                self:drawRect(boxX, fp.freqY - 2, boxW, boxH, 0.28,
+                    color.r * 0.5, color.g * 0.6, color.b * 0.5)
+            end
+            if self.drawRectBorder then
+                self:drawRectBorder(boxX, fp.freqY - 2, boxW, boxH,
+                    freqEditing and 0.95 or 0.65, color.r, color.g, color.b)
+            end
         end
+        self:drawText(freqText, freqX, fp.freqY, color.r, color.g, color.b, 1, freqFont)
     end
-    self:drawText(freqText, freqX, fp.freqY, color.r, color.g, color.b, 1, freqFont)
 
-    -- Channel / Preset label centered underneath frequency
-    local presetLabel = info.presetName and info.presetName ~= ""
-        and string.upper(info.presetName) or "MANUAL CH"
+    -- Channel / Signal / Discovery banner underneath frequency (always visible when room permits)
+    local Signals = OS and OS.Signals
+    local sigInfo = self.cachedChannelSignal and self:cachedChannelSignal(info) or nil
+    local banner = self.activeDiscoveryBanner and self:activeDiscoveryBanner() or nil
+    local presetLabel
+    local isBanner = false
+    if banner then
+        presetLabel = string.upper(banner)
+        isBanner = true
+    elseif self._scanState then
+        presetLabel = "SCANNING..."
+    elseif sigInfo and sigInfo.signal and Signals and Signals.PublicLabel then
+        presetLabel = string.upper(Signals.PublicLabel(self.context and self.context.player, sigInfo.signal))
+    elseif info.presetName and info.presetName ~= "" and string.lower(info.presetName) ~= "unknown" then
+        presetLabel = string.upper(info.presetName)
+    else
+        presetLabel = "STATIC"
+    end
     local presetW = math.min(metrics.width, self:textWidth(presetLabel))
-    local presetY = fp.freqY + math.max(metrics.fontHeight + 4, fp.freqH - metrics.fontHeight)
-    self:drawTextClipped(presetLabel,
-        metrics.x + math.floor((metrics.width - presetW) / 2),
-        presetY, metrics.width, muted)
-
-    -- Compact Volume bar + Mic live/muted badge (with Focus Ring / Edit highlight)
-    local volY = fp.volRect.y
-    if volFocused or volEditing then
-        if volEditing and self.drawRect then
-            self:drawRect(fp.volRect.x - 2, volY - 2, fp.volRect.w + 2,
-                metrics.fontHeight + 4, 0.24, color.r * 0.5, color.g * 0.6, color.b * 0.5)
+    local presetY = fp.freqY + metrics.fontHeight + 2
+    local showPreset = (not fp.compactInlineFreq) and (presetY + metrics.fontHeight + 1) <= fp.tabY
+    if showPreset then
+        if isBanner and self.drawRect then
+            self:drawRect(metrics.x, presetY - 1, metrics.width, metrics.fontHeight + 2,
+                0.85, color.r, color.g, color.b)
+            local inv = { r = 0.08, g = 0.14, b = 0.08, a = 1 }
+            self:drawTextClipped(presetLabel,
+                metrics.x + math.floor((metrics.width - presetW) / 2),
+                presetY, metrics.width, inv)
+        else
+            self:drawTextClipped(presetLabel,
+                metrics.x + math.floor((metrics.width - presetW) / 2),
+                presetY, metrics.width, (sigInfo and sigInfo.signal) and color or muted)
         end
+    end
+
+    -- Compact Volume bar + Mic live/muted badge (only when cleanly below status row and above tabs)
+    local volY = fp.volRect.y
+    local showVol = (volY + metrics.fontHeight + 2) <= fp.tabY
+        and volY >= (presetY + metrics.fontHeight + 3)
+    if showVol then
+        if volFocused or volEditing then
+            if volEditing and self.drawRect then
+                self:drawRect(fp.volRect.x - 2, volY - 2, fp.volRect.w + 2,
+                    metrics.fontHeight + 4, 0.24, color.r * 0.5, color.g * 0.6, color.b * 0.5)
+            end
+            if self.drawRectBorder then
+                self:drawRectBorder(fp.volRect.x - 2, volY - 2, fp.volRect.w + 2,
+                    metrics.fontHeight + 4, volEditing and 0.95 or 0.65,
+                    color.r, color.g, color.b)
+            end
+        end
+        self:drawText("VOL", fp.volRect.x, volY,
+            (volFocused or volEditing) and color.r or muted.r,
+            (volFocused or volEditing) and color.g or muted.g,
+            (volFocused or volEditing) and color.b or muted.b,
+            0.9, self:screenFont())
+        local barX = fp.volRect.x + 24
+        local barW = math.max(16, fp.volRect.w - 28)
+        local barH = 5
+        local barY = volY + math.max(1, math.floor((metrics.fontHeight - barH) / 2))
         if self.drawRectBorder then
-            self:drawRectBorder(fp.volRect.x - 2, volY - 2, fp.volRect.w + 2,
-                metrics.fontHeight + 4, volEditing and 0.95 or 0.65,
+            self:drawRectBorder(barX, barY, barW, barH, 0.45,
                 color.r, color.g, color.b)
         end
+        local volFill = math.floor((barW - 2) * (tonumber(info.volume) or 0) + 0.5)
+        if volFill > 0 and self.drawRect then
+            self:drawRect(barX + 1, barY + 1, volFill, barH - 2, 0.88,
+                color.r, color.g, color.b)
+        end
+        local micLabel = info.micMuted and "MIC:OFF" or "MIC:ON"
+        local micW = self:textWidth(micLabel)
+        local micX = fp.micRect.x + math.max(0, fp.micRect.w - micW)
+        if micFocused and self.drawRectBorder then
+            self:drawRectBorder(micX - 2, volY - 2, micW + 4,
+                metrics.fontHeight + 4, 0.75, color.r, color.g, color.b)
+        end
+        self:drawText(micLabel, micX, volY,
+            (micFocused or not info.micMuted) and color.r or muted.r,
+            (micFocused or not info.micMuted) and color.g or muted.g,
+            (micFocused or not info.micMuted) and color.b or muted.b,
+            info.micMuted and not micFocused and 0.65 or 0.95, self:screenFont())
     end
-    self:drawText("VOL", fp.volRect.x, volY,
-        (volFocused or volEditing) and color.r or muted.r,
-        (volFocused or volEditing) and color.g or muted.g,
-        (volFocused or volEditing) and color.b or muted.b,
-        0.9, self:screenFont())
-    local barX = fp.volRect.x + 24
-    local barW = math.max(16, fp.volRect.w - 28)
-    local barH = 5
-    local barY = volY + math.max(1, math.floor((metrics.fontHeight - barH) / 2))
-    if self.drawRectBorder then
-        self:drawRectBorder(barX, barY, barW, barH, 0.45,
-            color.r, color.g, color.b)
-    end
-    local volFill = math.floor((barW - 2) * (tonumber(info.volume) or 0) + 0.5)
-    if volFill > 0 and self.drawRect then
-        self:drawRect(barX + 1, barY + 1, volFill, barH - 2, 0.88,
-            color.r, color.g, color.b)
-    end
-    local micLabel = info.micMuted and "MIC:OFF" or "MIC:ON"
-    local micW = self:textWidth(micLabel)
-    local micX = fp.micRect.x + math.max(0, fp.micRect.w - micW)
-    if micFocused and self.drawRectBorder then
-        self:drawRectBorder(micX - 2, volY - 2, micW + 4,
-            metrics.fontHeight + 4, 0.75, color.r, color.g, color.b)
-    end
-    self:drawText(micLabel, micX, volY,
-        (micFocused or not info.micMuted) and color.r or muted.r,
-        (micFocused or not info.micMuted) and color.g or muted.g,
-        (micFocused or not info.micMuted) and color.b or muted.b,
-        info.micMuted and not micFocused and 0.65 or 0.95, self:screenFont())
 
-    -- Bottom Mode Strip (tabs for Contacts / Traders / Opt)
-    local apps = fp.apps
-    if #apps == 0 then return end
-    self.homeIndex = clamp(self.homeIndex, 1, #apps)
+    -- Bottom Mode / Action Strip (CALL / SAVE / DEL when on a live signal, plus SAVED / MENU)
+    local _, focusIdx = self:currentFaceplateFocus()
+    if #fp.tabs == 0 then return end
     for _, tab in ipairs(fp.tabs) do
-        local selected = (tabFocusedIdx ~= nil and tab.index == tabFocusedIdx)
-            or (tabFocusedIdx == nil and false)
+        local selected = (focusIdx == tab.index)
         if selected then
             if self.drawRect then
                 self:drawRect(tab.x, tab.y, tab.w, tab.h, 0.28,
@@ -210,7 +294,7 @@ function Window:drawHome()
             self:drawRectBorder(tab.x, tab.y, tab.w, tab.h, 0.25,
                 color.r, color.g, color.b)
         end
-        local label = shortTabLabel(tab.app)
+        local label = tab.label or shortTabLabel(tab.app)
         local lw = math.min(tab.w - 4, self:textWidth(label))
         local tx = tab.x + math.floor((tab.w - lw) / 2)
         local ty = tab.y + math.floor((tab.h - metrics.fontHeight) / 2)

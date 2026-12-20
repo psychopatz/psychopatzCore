@@ -56,7 +56,99 @@ function Window:ensureContacts(force)
             offset = math.floor(nextOffset)
         end
     end
-    Model.SortContacts(contacts)
+    -- 1. Saved per-device memory slots (capacity depends on radio tier)
+    local Signals = OS and OS.Signals
+    local memSlots, memCap = {}, 6
+    if Signals and type(Signals.ListMemorySlots) == "function" then
+        memSlots, memCap = Signals.ListMemorySlots(self.context)
+    end
+    self._memoryUsed = #memSlots
+    self._memoryCap = memCap
+
+    local savedFreqs = {}
+    for _, slot in ipairs(memSlots) do
+        if #contacts >= Model.MAX_CONTACTS then break end
+        local freq = math.floor(tonumber(slot.freqKhz) or 0)
+        if freq > 0 then
+            savedFreqs[freq] = true
+            local id = "mem_" .. tostring(freq)
+            local key = "device_memory:" .. id
+            if not seen[key] then
+                seen[key] = true
+                local lbl = tostring(slot.label or "")
+                if lbl == "" then lbl = string.format("%.1f MHz", freq / 1000) end
+                contacts[#contacts + 1] = {
+                    id = id,
+                    providerID = "device_memory",
+                    title = string.format("[M] %.1f %s", freq / 1000, lbl),
+                    presetName = lbl,
+                    freqKhz = freq,
+                    isMemory = true,
+                    isPreset = true,
+                    status = "memory",
+                    actions = {},
+                }
+            end
+        end
+    end
+
+    -- 2. Saved vanilla DevicePresets (cleanly formatted; never bare "104.0" or "Unknown")
+    local currentFreq = 0
+    if self.readRadioTelemetry then
+        local info = self:readRadioTelemetry()
+        currentFreq = math.floor(tonumber(info and info.freq) or 0)
+        if info and info.data and not self._customPresetsEnsured
+            and PsychopatzCore.CustomRadio
+            and type(PsychopatzCore.CustomRadio.EnsureDevicePresets) == "function"
+        then
+            self._customPresetsEnsured = true
+            pcall(PsychopatzCore.CustomRadio.EnsureDevicePresets, info.data)
+            info = self:readRadioTelemetry()
+        end
+        for _, preset in ipairs((info and info.presets) or {}) do
+            if #contacts >= Model.MAX_CONTACTS then break end
+            local freq = math.floor(tonumber(preset.freq) or 0)
+            if freq > 0 and not savedFreqs[freq] then
+                local id = "preset_" .. tostring(freq)
+                local key = "device_preset:" .. id
+                if not seen[key] then
+                    seen[key] = true
+                    local rawName = tostring(preset.name or "")
+                    local cleanName = (rawName ~= "" and string.lower(rawName) ~= "unknown")
+                        and rawName or "MHz"
+                    local label = cleanName == "MHz"
+                        and string.format("[CH] %.1f MHz", freq / 1000)
+                        or string.format("[CH] %.1f %s", freq / 1000, cleanName)
+                    contacts[#contacts + 1] = {
+                        id = id,
+                        providerID = "device_preset",
+                        title = label,
+                        presetName = cleanName ~= "MHz" and cleanName or "",
+                        freqKhz = freq,
+                        isPreset = true,
+                        status = "preset",
+                        actions = {},
+                    }
+                end
+            end
+        end
+    end
+    -- Keep clear separation: 1) Device Memory [M], 2) Contacts, 3) Vanilla Presets [CH]
+    table.sort(contacts, function(left, right)
+        local rank = function(e)
+            if e.isMemory then return 1 end
+            if not e.isPreset then return 2 end
+            return 3
+        end
+        local rl, rr = rank(left), rank(right)
+        if rl ~= rr then return rl < rr end
+        local tl = string.lower(tostring(left.title or ""))
+        local trTitle = string.lower(tostring(right.title or ""))
+        if tl == trTitle then
+            return Model.ContactKey(left) < Model.ContactKey(right)
+        end
+        return tl < trTitle
+    end)
     self.contacts = contacts
     self.contactsRevision = revision
     self.contactStatus = failed
@@ -81,9 +173,10 @@ end
 function Window:drawContacts()
     self:ensureContacts(false)
     local color = self:screenColors()
-    local header = self:drawScreenHeader(
-        tr("UI_PsychopatzCore_Radio_Contacts", "CONTACTS"),
-        self.contactStatus or self:statusLine())
+    local title = string.format("SAVED %d/%d",
+        tonumber(self._memoryUsed) or 0,
+        tonumber(self._memoryCap) or 6)
+    local header = self:drawScreenHeader(title, self.contactStatus or self:statusLine())
     if #self.contacts == 0 then
         self:drawTextClipped(
             tr("UI_PsychopatzCore_Radio_NoContacts", "NO CONTACTS"),

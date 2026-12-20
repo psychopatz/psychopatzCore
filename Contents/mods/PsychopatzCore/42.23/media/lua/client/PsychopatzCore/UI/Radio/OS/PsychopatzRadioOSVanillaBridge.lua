@@ -38,13 +38,14 @@ local function isPortableRadio(item)
     return portable and value == true
 end
 
-local function supportedDevice(player, item)
-    if not isPortableRadio(item) or not OS
-        or type(OS.GetDeviceContext) ~= "function"
-    then
+local function supportedDevice(player, device, requirePortable)
+    if not device or not OS or type(OS.GetDeviceContext) ~= "function" then
         return nil
     end
-    local context = OS.GetDeviceContext(playerNumber(player), item)
+    if requirePortable and not isPortableRadio(device) then
+        return nil
+    end
+    local context = OS.GetDeviceContext(playerNumber(player), device)
     if not context or context.canOpen ~= true then return nil end
     return context
 end
@@ -77,7 +78,7 @@ function Bridge.BeforeVanillaActivate(player, device)
 end
 
 function Bridge.OpenFromEquip(player, item, source)
-    local context = supportedDevice(player, item)
+    local context = supportedDevice(player, item, true)
     if not context then return nil, "not_a_supported_portable_radio" end
 
     if ISRadioWindow and ISRadioWindow.closeIfActive then
@@ -101,6 +102,45 @@ function Bridge.OpenFromEquip(player, item, source)
         immersive = true,
         animate = true,
     })
+end
+
+function Bridge.OpenFromActivate(player, device, source)
+    local context = supportedDevice(player, device, false)
+    if not context then return nil, "not_a_supported_radio" end
+
+    if ISRadioWindow and ISRadioWindow.closeIfActive then
+        pcall(ISRadioWindow.closeIfActive, player, device)
+    end
+
+    if not OS or type(OS.Open) ~= "function" then
+        return nil, "radio_os_unavailable"
+    end
+    local window = OS.Open(playerNumber(player), device, {
+        owner = "manual",
+        source = source or "activate",
+        immersive = true,
+        animate = true,
+    })
+    if window then
+        window.openSource = source or "activate"
+        window.activatedDevice = device
+    end
+    return window
+end
+
+function Bridge.OpenVanillaDeviceOptions(player, device)
+    if type(Bridge._originalActivate) ~= "function" then
+        return nil, "vanilla_activate_unavailable"
+    end
+    Bridge.BeforeVanillaActivate(player, device)
+    Bridge._allowVanillaActivate = true
+    local ok, result = pcall(Bridge._originalActivate, player, device)
+    Bridge._allowVanillaActivate = false
+    if not ok then
+        log("vanilla device options fallback failed: " .. tostring(result))
+        return nil, result
+    end
+    return result
 end
 
 function Bridge.OnEquip(player, item)
@@ -195,11 +235,15 @@ function Bridge.Install()
         return false
     end
 
-    -- Device Options still calls the real vanilla implementation.  This
-    -- wrapper only arbitrates ownership so the custom panel is not left
-    -- stacked behind the native panel.
+    -- Intercept ISRadioWindow.activate so stationary HAM radios (IsoWaveSignal)
+    -- and supported portable radios open Radio OS instead of the vanilla panel.
+    -- Explicit Vanilla Device Options still bypasses via OpenVanillaDeviceOptions.
     if not ISRadioWindow.psychopatzCoreActivateBridge then
         ISRadioWindow.activate = function(player, device, ...)
+            if not Bridge._allowVanillaActivate and isLocalPlayer(player) then
+                local opened = Bridge.OpenFromActivate(player, device, "activate")
+                if opened then return opened end
+            end
             Bridge.BeforeVanillaActivate(player, device)
             return originalActivate(player, device, ...)
         end

@@ -464,6 +464,7 @@ end
 function Window:putAway(reason, options)
     if self._closed then return false end
     if self._layoutEditing then return false end
+    if self.cancelAutoScan then self:cancelAutoScan() end
     options = type(options) == "table" and options or {}
     local _, screenHeight = Geometry.GetScreenSize()
     local targetY = Geometry.HiddenY(screenHeight,

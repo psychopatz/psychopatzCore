@@ -50,10 +50,10 @@ class RuntimeManifestTests(unittest.TestCase):
         active = [component["id"] for component in device["components"] if component["interactive"]]
         self.assertEqual(
             active,
-            ["back", "down", "home", "left", "ok", "power", "right", "up"],
+            ["back", "left", "ok", "power", "ptt", "right", "tune", "volume"],
         )
         hidden = {component["id"] for component in device["components"] if not component["visible"]}
-        self.assertEqual(hidden, {"ptt"})
+        self.assertEqual(hidden, set())
         self.assertEqual(next(item for item in device["components"] if item["id"] == "power")["action"], "power")
 
     def test_output_is_deterministic(self) -> None:

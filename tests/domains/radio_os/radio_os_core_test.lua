@@ -903,7 +903,8 @@ T.suite("radio_os.radio_os_core", function()
             seen[device.fullType] = true
             assert(device.chassis.pristine and device.chassis.worn,
                 "missing chassis variants: " .. device.id)
-            local expectedControls = device.id == "ham_makeshift" and 6 or 8
+            local isHam = string.sub(device.id, 1, 4) == "ham_"
+            local expectedControls = isHam and 7 or 8
             assert(#device.interactiveComponents == expectedControls,
                 "unexpected active control count: " .. device.id)
         end
@@ -1397,11 +1398,33 @@ T.suite("radio_os.radio_os_core", function()
             end,
         }
 
+        local hamDevice = {
+            fullType = "Base.HamRadio1",
+            getDeviceData = function()
+                return {
+                    getIsPortable = function() return false end,
+                    getIsTwoWay = function() return true end,
+                }
+            end,
+        }
+
         PsychopatzCore = {
             RadioOS = {
                 Lifecycle = lifecycle,
                 GetDeviceContext = function(_, selectedDevice)
-                    return selectedDevice == device and { canOpen = true } or nil
+                    if selectedDevice == device or selectedDevice == hamDevice then
+                        return { canOpen = true }
+                    end
+                    return nil
+                end,
+                Open = function(playerNum, selectedDevice, options)
+                    opened = {
+                        playerNum = playerNum,
+                        device = selectedDevice,
+                        source = options and options.source or "open",
+                        owner = options and options.owner or "manual",
+                    }
+                    return nativeWindow
                 end,
                 GetOpenWindow = function() return nativeWindow end,
             },
@@ -1424,10 +1447,24 @@ T.suite("radio_os.radio_os_core", function()
         assert(vanillaEquipCalls == 0, "supported equip bypasses vanilla auto-open")
         assert(nativeCloseCalls == 1, "native window is closed before Radio OS opens")
 
-        ISRadioWindow.activate(player, device)
-        assert(nativeActivateCalls == 1, "native activation still delegates")
+        -- Stationary HAM radio activation intercepts vanilla ISRadioWindow and opens Radio OS
+        ISRadioWindow.activate(player, hamDevice)
+        assert(nativeActivateCalls == 0, "supported HAM activation intercepts vanilla GUI")
+        assert(opened and opened.device == hamDevice and opened.source == "activate",
+            "supported HAM routes to Radio OS")
+
+        -- Unsupported device activation still delegates to vanilla ISRadioWindow
+        ISRadioWindow.activate(player, unsupported)
+        assert(nativeActivateCalls == 1, "unsupported device activation delegates to vanilla")
         assert(nativeWindow.closeReason == "vanilla_device_options",
             "native Device Options arbitrates the custom surface")
+
+        -- Explicit Vanilla Device Options fallback bypasses interception cleanly
+        nativeWindow.closeReason = nil
+        bridge.OpenVanillaDeviceOptions(player, hamDevice)
+        assert(nativeActivateCalls == 2, "explicit vanilla fallback delegates cleanly")
+        assert(nativeWindow.closeReason == "vanilla_device_options",
+            "explicit vanilla fallback closes Radio OS first")
 
         primary.callbacks[1](player, unsupported)
         assert(vanillaEquipCalls == 1, "unsupported radios retain vanilla behavior")
@@ -1974,9 +2011,8 @@ T.suite("radio_os.radio_os_core", function()
         equal(requested, 2, "contact action selection dispatch")
         equal(requestedAction, "mock:talk", "selected contact action is dispatched")
 
-        local center = window:controlRect("center")
-        window:onMouseDown(window:controlRect("left").x + 1,
-            window:controlRect("left").y + 1)
+        local backRect = window:controlRect("back")
+        window:onMouseDown(backRect.x + 1, backRect.y + 1)
         window:onMouseUp()
         equal(window.page, "contacts", "detail back navigation")
         window:back()

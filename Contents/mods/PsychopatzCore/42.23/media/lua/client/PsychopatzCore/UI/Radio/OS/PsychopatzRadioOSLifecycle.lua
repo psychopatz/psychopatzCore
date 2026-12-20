@@ -129,9 +129,46 @@ function Lifecycle.HandleEquip(player, device, source)
     return nil, "radio_os_open_failed"
 end
 
+local function checkWorldDeviceProximity(player, playerNum)
+    local openWindow = OS and OS.GetOpenWindow and OS.GetOpenWindow(playerNum) or nil
+    if not openWindow or openWindow._closed then return false end
+    if openWindow.presentationState == "hidden" or openWindow.presentationState == "hiding" then
+        return false
+    end
+    local worldDevice = openWindow.activatedDevice
+        or (openWindow.context and openWindow.context.device)
+    if not worldDevice or type(worldDevice.getSquare) ~= "function" then
+        return false
+    end
+    local okSq, sq = pcall(worldDevice.getSquare, worldDevice)
+    local okIdx, idx = pcall(worldDevice.getObjectIndex or function() return 0 end, worldDevice)
+    if not okSq or not sq or (okIdx and tonumber(idx) == -1) then
+        if openWindow.putAway then
+            openWindow:putAway("world_device_removed", { animate = true })
+        end
+        return true
+    end
+    if type(player.getSquare) == "function" then
+        local okPSq, pSq = pcall(player.getSquare, player)
+        if okPSq and pSq and sq.getX and pSq.getX then
+            local dx = (tonumber(pSq:getX()) or 0) - (tonumber(sq:getX()) or 0)
+            local dy = (tonumber(pSq:getY()) or 0) - (tonumber(sq:getY()) or 0)
+            local dz = (tonumber(pSq:getZ()) or 0) - (tonumber(sq:getZ()) or 0)
+            if dz ~= 0 or (dx * dx + dy * dy) > 16 then
+                if openWindow.putAway then
+                    openWindow:putAway("out_of_range", { animate = true })
+                end
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function Lifecycle.ReconcilePlayer(player)
     if not player then return false end
     local playerNum = playerNumber(player)
+    checkWorldDeviceProximity(player, playerNum)
     local device = RadioDeviceState
         and RadioDeviceState.FindHandheldDevice(player) or nil
     local key = fullTypeOf(device)

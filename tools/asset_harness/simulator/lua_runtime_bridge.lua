@@ -80,11 +80,20 @@ end
 -- Engine shims matching Project Zomboid Build 42.23 APIs.
 local simClockMs = 1000
 local screenWidth, screenHeight = 1920, 1080
+local simMouseX, simMouseY = 0, 0
 local textureCache = {}
 local activeDraws = {}
 
 function getTimeInMillis()
     return simClockMs
+end
+
+function getMouseX()
+    return simMouseX
+end
+
+function getMouseY()
+    return simMouseY
 end
 
 function getCore()
@@ -393,22 +402,36 @@ local function renderFrame(cmd)
     if not currentWindow then
         return { ok = false, error = "no_open_window" }
     end
-    if cmd.scale and math.abs((tonumber(cmd.scale) or 0) - currentWindow:currentScale()) > 0.0005 then
-        currentWindow:applyScale(tonumber(cmd.scale))
+    if currentWindow.presentationMode ~= "immersive" then
+        if cmd.scale and math.abs((tonumber(cmd.scale) or 0) - currentWindow:currentScale()) > 0.0005 then
+            currentWindow:applyScale(tonumber(cmd.scale))
+        end
+    end
+    if currentWindow.stepPresentation then
+        currentWindow:stepPresentation()
     end
     currentWindow.debugCompositor = cmd.debug == true
     activeDraws = {}
-    currentWindow:prerender()
-    currentWindow:render()
+    if currentWindow:isVisible() then
+        currentWindow:prerender()
+        currentWindow:render()
+    end
     local st = currentDevice and currentDevice._state or {}
     local lcd = currentWindow:lcdBackdropRect()
     local screen = currentWindow:screenRect()
+    local pState = tostring(currentWindow.presentationState or "docked")
+    local pAnim = (pState == "opening" or pState == "showing" or pState == "hiding")
     return {
         ok = true,
+        x = currentWindow:getX(),
+        y = currentWindow:getY(),
         width = currentWindow:getWidth(),
         height = currentWindow:getHeight(),
         scale = currentWindow:currentScale(),
-        animating = currentWindow.hasActiveAnimations and currentWindow:hasActiveAnimations() or (currentWindow._powerAnim ~= nil),
+        visible = currentWindow:isVisible(),
+        presentation_mode = currentWindow.presentationMode or "classic",
+        presentation_state = pState,
+        animating = pAnim or (currentWindow.hasActiveAnimations and currentWindow:hasActiveAnimations()) or (currentWindow._powerAnim ~= nil) or (currentWindow._knobHold ~= nil),
         clock_ms = simClockMs,
         state = {
             device_id = currentWindow.skin and currentWindow.skin.id or "",
@@ -425,6 +448,9 @@ local function renderFrame(cmd)
             seed = st.itemId or 0,
             wear_slots = currentWindow.wearState and currentWindow.wearState.slots or {},
             touchscreen = currentWindow.touchscreen == true,
+            pressed_control = currentWindow._pressedControl,
+            ptt_held = currentWindow._pttHeld == true,
+            presentation_state = pState,
         },
         controls = buildControlsMeta(currentWindow),
         lcd_rect = { lcd.x, lcd.y, lcd.w, lcd.h },
@@ -457,11 +483,42 @@ local function handleCommand(cmd)
         return renderFrame(cmd)
     elseif op == "pointer_down" then
         if not currentWindow then return { ok = false, error = "no_open_window" } end
-        currentWindow:pressControl(tostring(cmd.control or ""))
+        local ctrl = tostring(cmd.control or "")
+        local comp = currentWindow.componentByID and currentWindow:componentByID(ctrl) or nil
+        if comp and (comp.kind == "rotary" or comp.kind == "knob") then
+            currentWindow._pointerDown = true
+            currentWindow._pressedControl = ctrl
+        else
+            currentWindow:pressControl(ctrl)
+        end
+        return renderFrame(cmd)
+    elseif op == "pointer_move" then
+        if not currentWindow then return { ok = false, error = "no_open_window" } end
+        local ctrl = tostring(cmd.control or "")
+        local delta = tonumber(cmd.delta) or 0
+        if delta ~= 0 and currentWindow.turnRotaryControl then
+            currentWindow:turnRotaryControl(ctrl, delta)
+        end
         return renderFrame(cmd)
     elseif op == "pointer_up" then
         if not currentWindow then return { ok = false, error = "no_open_window" } end
-        currentWindow:releaseControl(tostring(cmd.control or ""))
+        local ctrl = tostring(cmd.control or "")
+        currentWindow._pointerDown = false
+        if cmd.dragged == true then
+            currentWindow._pressedControl = nil
+            currentWindow._pttHeld = false
+        else
+            local comp = currentWindow.componentByID and currentWindow:componentByID(ctrl) or nil
+            if comp and (comp.kind == "rotary" or comp.kind == "knob") then
+                currentWindow._pressedControl = nil
+                if currentWindow.turnRotaryControl then
+                    local step = tonumber(cmd.step) or 1
+                    currentWindow:turnRotaryControl(ctrl, step)
+                end
+            else
+                currentWindow:releaseControl(ctrl)
+            end
+        end
         return renderFrame(cmd)
     elseif op == "pointer_cancel" then
         if not currentWindow then return { ok = false, error = "no_open_window" } end
@@ -504,6 +561,65 @@ local function handleCommand(cmd)
             st.channel = math.floor(tonumber(cmd.value) or 88200)
         elseif field == "touchscreen" then
             currentWindow.touchscreen = cmd.value == true
+        end
+        return renderFrame(cmd)
+    elseif op == "set_viewport" then
+        if not currentWindow then return { ok = false, error = "no_open_window" } end
+        local w = math.max(320, math.floor(tonumber(cmd.width) or screenWidth))
+        local h = math.max(240, math.floor(tonumber(cmd.height) or screenHeight))
+        screenWidth, screenHeight = w, h
+        if cmd.immersive == true then
+            currentWindow.presentationMode = "immersive"
+            currentWindow._layoutEditing = false
+            if currentWindow.reconcileScreenGeometry then
+                currentWindow:reconcileScreenGeometry()
+            end
+            if cmd.reset_scale ~= false and currentWindow.resetScale then
+                currentWindow:resetScale()
+            end
+            if cmd.animate == true and currentWindow.showImmersive then
+                currentWindow:showImmersive({ animate = true })
+            else
+                if currentWindow.setVisible then currentWindow:setVisible(true) end
+                currentWindow.presentationState = "docked"
+                if currentWindow.applyDockPosition then currentWindow:applyDockPosition() end
+                if currentWindow.applyPresentationClip then currentWindow:applyPresentationClip() end
+            end
+        else
+            currentWindow.presentationMode = "classic"
+            currentWindow.presentationState = "docked"
+            if currentWindow.setVisible then currentWindow:setVisible(true) end
+            if currentWindow.reconcileScreenGeometry then
+                currentWindow:reconcileScreenGeometry()
+            end
+        end
+        return renderFrame(cmd)
+    elseif op == "dock_drag_start" then
+        if not currentWindow then return { ok = false, error = "no_open_window" } end
+        simMouseX = tonumber(cmd.x) or 0
+        simMouseY = tonumber(cmd.y) or 0
+        if currentWindow.beginPresentationDrag then
+            currentWindow:beginPresentationDrag(simMouseX, simMouseY)
+        end
+        return renderFrame(cmd)
+    elseif op == "dock_drag_move" then
+        if not currentWindow then return { ok = false, error = "no_open_window" } end
+        simMouseX = tonumber(cmd.x) or 0
+        simMouseY = tonumber(cmd.y) or 0
+        if currentWindow.trackPresentationDrag then
+            currentWindow:trackPresentationDrag(tonumber(cmd.dx) or 0, tonumber(cmd.dy) or 0)
+        end
+        return renderFrame(cmd)
+    elseif op == "dock_drag_end" then
+        if not currentWindow then return { ok = false, error = "no_open_window" } end
+        if currentWindow.finishPresentationDrag then
+            currentWindow:finishPresentationDrag()
+        end
+        return renderFrame(cmd)
+    elseif op == "dock_reopen" then
+        if not currentWindow then return { ok = false, error = "no_open_window" } end
+        if currentWindow.showImmersive then
+            currentWindow:showImmersive({ animate = true })
         end
         return renderFrame(cmd)
     elseif op == "render" then

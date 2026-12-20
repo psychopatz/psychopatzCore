@@ -60,12 +60,34 @@ function Window:hitControl(x, y)
     return nil
 end
 
+local function isTextureReady(texture)
+    if not texture then return false end
+    if type(texture.isReady) == "function" then
+        local ok, ready = pcall(texture.isReady, texture)
+        if ok then return ready == true end
+    end
+    return true
+end
+
 function Window:atlasTexture(path)
     if not path or not getTexture then return nil end
     if self._textures[path] == nil then
         self._textures[path] = getTexture(path)
     end
     return self._textures[path]
+end
+
+function Window:preloadComponentTextures()
+    local skin = self.skin
+    if not skin or self._preloadedSkinID == skin.id then return end
+    self._preloadedSkinID = skin.id
+    for _, component in ipairs(skin.components or {}) do
+        for _, state in pairs(component.states or {}) do
+            if type(state) == "table" and type(state.image) == "string" then
+                self:atlasTexture(state.image)
+            end
+        end
+    end
 end
 
 function Window:spriteDefinition(id)
@@ -131,7 +153,8 @@ end
 
 function Window:hasActiveAnimations()
     local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
-    if self._powerAnim then return true end
+    if self._powerAnim or self._scanState then return true end
+    if self.activeDiscoveryBanner and self:activeDiscoveryBanner() then return true end
     if self.activeToast and self:activeToast() then return true end
     if self._buttonAnim then
         if now and now < (tonumber(self._buttonAnim.untilMs) or 0) then
@@ -155,23 +178,52 @@ function Window:componentState(component)
     local kind = tostring(component.kind or "")
     if kind == "rotary" or kind == "knob" then
         local detents = math.max(1, tonumber(component.detents) or 8)
-        local idx = math.floor(tonumber((self._knobDetents or {})[id]) or 0) % detents
+        local isVol = (id == "volume" or component.action == "volume")
+        local pos
+        local anim = (self._knobAnim or {})[id]
+        local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
+        if anim and now and anim.startMs and anim.durationMs and now < (tonumber(anim.untilMs) or 0) then
+            local t = math.max(0, math.min(1, (now - anim.startMs) / math.max(1, anim.durationMs)))
+            local ease = 1 - (1 - t) * (1 - t) * (1 - t)
+            pos = (tonumber(anim.from) or 0) + ((tonumber(anim.to) or 0) - (tonumber(anim.from) or 0)) * ease
+        elseif isVol then
+            local info = self.readRadioTelemetry and self:readRadioTelemetry() or nil
+            local vol = math.max(0, math.min(1, tonumber(info and info.volume) or 0.5))
+            pos = vol * (detents - 1)
+        else
+            pos = tonumber((self._knobDetents or {})[id]) or 0
+        end
+        local idx
+        if isVol then
+            idx = math.max(0, math.min(detents - 1, math.floor(pos + 0.5)))
+        else
+            idx = math.floor(pos + 0.5) % detents
+            if idx < 0 then idx = idx + detents end
+        end
         local detentKey = "detent_" .. tostring(idx)
         if states[detentKey] then return detentKey end
         if states.idle then return "idle" end
+    end
+    -- Switch art has an authored on/mid/off state. During the first 120ms of a
+    -- power transition, smoothly pass through the mid-flip frame from A to B.
+    if kind == "switch" or id == "power" then
+        local pAnim = self._powerAnim
+        local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
+        if pAnim and now and states.mid then
+            local started = tonumber(pAnim.startMs) or tonumber(pAnim.startedAt) or now
+            local elapsed = now - started
+            if elapsed >= 10 and elapsed <= 115 then
+                return "mid"
+            end
+        end
+        local stateName = self.context and self.context.powered
+            and "on" or "off"
+        if states[stateName] then return stateName end
     end
     if (self._pressedControl == id or self:isButtonAnimActive(id))
         and states.pressed
     then
         return "pressed"
-    end
-    -- Switch art has an authored on/off state. Without this branch Lua's
-    -- pairs() order selects an arbitrary state, so a real power switch can
-    -- disagree with DeviceData after toggling or reopening.
-    if kind == "switch" or id == "power" then
-        local stateName = self.context and self.context.powered
-            and "on" or "off"
-        if states[stateName] then return stateName end
     end
     if kind == "led" then
         local lower = string.lower(id)
@@ -181,7 +233,21 @@ function Window:componentState(component)
             return self.context and self.context.powered and "on" or "off"
         end
         if string.find(lower, "rx", 1, true) then
-            return self.context and self.context.audible and "on" or "off"
+            if not (self.context and self.context.powered) then return "off" end
+            if self._scanState then
+                local rem = tonumber(self._scanState.burstRemaining or self._scanState.homingSteps) or 0
+                return (rem % 2) == 0 and "on" or "off"
+            end
+            if self.activeDiscoveryBanner and self:activeDiscoveryBanner() then
+                return "on"
+            end
+            local sig = self.cachedChannelSignal and self:cachedChannelSignal() or nil
+            if sig and (tonumber(sig.bars) or 0) > 0 then return "on" end
+            return self.context.audible and "on" or "off"
+        end
+        if string.find(lower, "tx", 1, true) then
+            return self._pttHeld and self.context and self.context.powered
+                and "on" or "off"
         end
         return "off"
     end
@@ -206,6 +272,8 @@ function Window:resolveWornComponentState(component, baseState)
 end
 
 function Window:drawComponents()
+    self:preloadComponentTextures()
+    self._lastReadyAsset = self._lastReadyAsset or {}
     for _, component in ipairs(self.skin and self.skin.components or {}) do
         if component.visible ~= false then
             local stateName = self:resolveWornComponentState(
@@ -217,7 +285,19 @@ function Window:drawComponents()
                     break
                 end
             end
-            self:drawAsset(state, 1)
+            local compID = tostring(component.id or "")
+            local tex = type(state) == "table" and state.image
+                and self:atlasTexture(state.image) or nil
+            if isTextureReady(tex) then
+                self._lastReadyAsset[compID] = state
+                self:drawAsset(state, 1)
+            elseif self._lastReadyAsset[compID] then
+                -- Keep showing the previous ready detent/switch frame while PZ
+                -- finishes async-streaming the new PNG so the socket never flashes.
+                self:drawAsset(self._lastReadyAsset[compID], 1)
+            else
+                self:drawAsset(state, 1)
+            end
         end
     end
 end
@@ -316,12 +396,28 @@ function Window:drawSignalBars(rightX, topY, maxH, color)
     local startX = rightX - totalW
     local lit = 0
     if context.powered then
-        if context.active and context.audible then
-            lit = 4
-        elseif context.active then
-            lit = 3
+        if self._scanState then
+            local scan = self._scanState
+            if scan.phase == "homing" then
+                local rem = tonumber(scan.homingSteps) or 0
+                lit = math.max(1, math.min(4, 4 - rem))
+            else
+                local rem = tonumber(scan.burstRemaining) or 0
+                lit = (rem % 2) == 0 and 1 or 0
+            end
         else
-            lit = 1
+            local sig = self.cachedChannelSignal and self:cachedChannelSignal() or nil
+            if sig and sig.persistence ~= "none" then
+                lit = math.max(0, math.min(4, tonumber(sig.bars) or 0))
+            elseif sig and sig.persistence == "none" then
+                lit = 0
+            elseif context.active and context.audible then
+                lit = 4
+            elseif context.active then
+                lit = 3
+            else
+                lit = 1
+            end
         end
     end
     for index = 1, bars do
@@ -557,6 +653,13 @@ function Window:drawScreen()
             color.a, color.r, color.g, color.b)
     end
 
+    -- Powered-off LCD darkening covers the full aperture (outside content stencil)
+    -- so no bright-green unlit rim leaks around the bezel gasket.
+    if not (self.context and self.context.powered) and not self._powerAnim then
+        self:drawUnlitLCD(0.54)
+        return
+    end
+
     local clipped = false
     if self.setStencilRect then
         self:setStencilRect(screen.x, screen.y, screen.w, screen.h)
@@ -647,6 +750,8 @@ function Window:prerender()
     local performanceToken = diagnostics and diagnostics.BeginFrame
         and diagnostics.BeginFrame(self, "prerender") or nil
     if self.stepPresentation then self:stepPresentation() end
+    if self.stepAutoScan then self:stepAutoScan() end
+    if self.updateAmbientRadioFlavor then self:updateAmbientRadioFlavor() end
     if self.refreshPowerState then self:refreshPowerState(false) end
     if self.reconcileScreenGeometry then self:reconcileScreenGeometry() end
     if self.applyPresentationClip then self:applyPresentationClip() end
@@ -661,6 +766,7 @@ function Window:prerender()
     -- policy, not an image crop; the LCD content pass below remains clipped
     -- to its physical aperture.
     self:drawShell()
+    if self.updateKnobHold then self:updateKnobHold() end
     -- Glass is an authored, mostly opaque LCD layer.  It must be composited
     -- before the dynamic OS content; drawing it after the child render hides
     -- every label and makes the native window look like a blank green panel.

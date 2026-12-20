@@ -120,8 +120,8 @@ function Geometry.GetScaleLimits(width, height, baseWidth, baseHeight)
     end
     width = math.max(1, tonumber(width) or 1)
     height = math.max(1, tonumber(height) or 1)
-    local usableWidth = width * 0.90
-    local usableHeight = height * 0.82
+    local usableWidth = width * 0.94
+    local usableHeight = height * 1.00
     baseWidth = math.max(1, tonumber(baseWidth) or BASE_SHELL_WIDTH)
     baseHeight = math.max(1, tonumber(baseHeight) or BASE_SHELL_HEIGHT)
     local maximum = math.min(usableWidth / baseWidth,
@@ -138,8 +138,12 @@ function Geometry.GetPreferredScale(width, height, baseWidth, baseHeight)
     end
     local minimum, maximum = Geometry.GetScaleLimits(
         width, height, baseWidth, baseHeight)
-    local preferred = (tonumber(height) or 1) * 0.78
-        / (tonumber(baseHeight) or BASE_SHELL_HEIGHT)
+    local bw = math.max(1, tonumber(baseWidth) or BASE_SHELL_WIDTH)
+    local bh = math.max(1, tonumber(baseHeight) or BASE_SHELL_HEIGHT)
+    local preferred = math.min(
+        (tonumber(width) or 1) * 0.62 / bw,
+        (tonumber(height) or 1) * 0.96 / bh
+    )
     return clamp(preferred, minimum, maximum)
 end
 

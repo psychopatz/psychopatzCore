@@ -3,6 +3,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationSettings"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackgrounds"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationView"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSession"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationInline"
 
 local Conversation = PsychopatzCore.Conversation
 

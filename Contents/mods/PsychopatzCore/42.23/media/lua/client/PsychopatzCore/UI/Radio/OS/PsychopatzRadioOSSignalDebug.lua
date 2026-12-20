@@ -1,0 +1,276 @@
+-- Mod-agnostic Radio OS Signal & Scan Debug Inspector.
+--
+-- Displays active radio RF telemetry (range, condition, Tracking level, scan
+-- phase), all registered SignalProviders across loaded mods, and every exposed
+-- signal (both in-range and out-of-range) with Tune / Refresh / Clear Discovery
+-- controls for rapid testing.
+
+require "ISUI/ISCollapsableWindow"
+require "ISUI/ISScrollingListBox"
+require "ISUI/ISButton"
+
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.RadioOS = PsychopatzCore.RadioOS or {}
+
+local OS = PsychopatzCore.RadioOS
+local SignalDebug = OS.SignalDebug or {}
+OS.SignalDebug = SignalDebug
+
+local Panel = ISCollapsableWindow:derive("PsychopatzRadioOSSignalDebugPanel")
+SignalDebug.Panel = Panel
+
+local function safeCall(target, method, ...)
+    if not target or type(target[method]) ~= "function" then return nil end
+    local ok, value = pcall(target[method], target, ...)
+    if ok then return value end
+    return nil
+end
+
+function SignalDebug.CanOpen(player)
+    local Debug = PsychopatzCore and PsychopatzCore.Debug
+    if not Debug or type(Debug.CanUse) ~= "function" then
+        return false
+    end
+    local target = player or (getPlayer and getPlayer() or nil)
+    local ok, allowed = pcall(Debug.CanUse, target)
+    return ok and allowed == true
+end
+
+function Panel:new(x, y, width, height, radioWindow)
+    local o = ISCollapsableWindow:new(x, y, width, height)
+    setmetatable(o, self)
+    self.__index = self
+    o.title = "Radio OS - Signal & Scan Debug"
+    o.resizable = true
+    o.radioWindow = radioWindow
+    o.backgroundColor = { r = 0.08, g = 0.10, b = 0.12, a = 0.94 }
+    o.borderColor = { r = 0.30, g = 0.42, b = 0.34, a = 0.9 }
+    o._lastRefreshAt = 0
+    return o
+end
+
+function Panel:createChildren()
+    ISCollapsableWindow.createChildren(self)
+    local top = self:titleBarHeight() + 74
+    local btnH = 24
+    local pad = 10
+    local listH = math.max(120, self.height - top - btnH - pad * 2)
+
+    self.listBox = ISScrollingListBox:new(pad, top, self.width - pad * 2, listH)
+    self.listBox:initialise()
+    self.listBox:instantiate()
+    self.listBox.itemheight = 22
+    self.listBox.selected = 1
+    self.listBox.font = UIFont.Small
+    self.listBox.backgroundColor = { r = 0.06, g = 0.08, b = 0.09, a = 0.95 }
+    self.listBox.borderColor = { r = 0.25, g = 0.34, b = 0.28, a = 0.85 }
+    self.listBox.doDrawItem = function(listSelf, y, item, alt)
+        local row = item and item.item or nil
+        if listSelf.selected == item.index then
+            listSelf:drawRect(0, y, listSelf:getWidth(), listSelf.itemheight,
+                0.35, 0.25, 0.55, 0.35)
+        elseif alt then
+            listSelf:drawRect(0, y, listSelf:getWidth(), listSelf.itemheight,
+                0.15, 1, 1, 1)
+        end
+        local r, g, b = 0.78, 0.86, 0.80
+        if row and not row.inRange then
+            r, g, b = 0.55, 0.52, 0.50
+        elseif row and row.persistence == "ephemeral" then
+            r, g, b = 0.92, 0.78, 0.42
+        elseif row and row.discovered then
+            r, g, b = 0.52, 0.92, 0.62
+        end
+        listSelf:drawText(tostring(item.text or ""), 8, y + 3, r, g, b, 1, listSelf.font)
+        return y + listSelf.itemheight
+    end
+    self:addChild(self.listBox)
+
+    local btnY = self.height - btnH - pad
+    local btnW = math.floor((self.width - pad * 4) / 3)
+    self.btnTune = ISButton:new(pad, btnY, btnW, btnH, "Tune Selected", self, Panel.onTuneSelected)
+    self.btnTune:initialise()
+    self:addChild(self.btnTune)
+
+    self.btnRefresh = ISButton:new(pad * 2 + btnW, btnY, btnW, btnH, "Refresh", self, Panel.refreshData)
+    self.btnRefresh:initialise()
+    self:addChild(self.btnRefresh)
+
+    self.btnClear = ISButton:new(pad * 3 + btnW * 2, btnY, btnW, btnH, "Clear Discovered", self, Panel.onClearDiscovered)
+    self.btnClear:initialise()
+    self:addChild(self.btnClear)
+
+    self:refreshData()
+end
+
+function Panel:activeContext()
+    local win = self.radioWindow
+    if win and not win._closed and win.context then
+        return win, win.context
+    end
+    local openWin = OS and OS.GetOpenWindow and OS.GetOpenWindow(0) or nil
+    if openWin and not openWin._closed and openWin.context then
+        self.radioWindow = openWin
+        return openWin, openWin.context
+    end
+    return nil, nil
+end
+
+function Panel:refreshData()
+    local win, ctx = self:activeContext()
+    local Signals = OS and OS.Signals
+    self.listBox:clear()
+    self._summaryLines = {}
+    if not ctx or not Signals then
+        self._summaryLines[1] = "No active Radio OS window."
+        return
+    end
+    local info = win.readRadioTelemetry and win:readRadioTelemetry() or {}
+    local allSignals, effRange, lvl = Signals.QueryAll(ctx)
+    local providers = Signals.ListProviders and Signals.ListProviders() or {}
+    local modNames = {}
+    for _, p in ipairs(providers) do
+        modNames[#modNames + 1] = tostring(p.ownerModID or p.id)
+    end
+    local scanPhase = win._scanState and string.upper(tostring(win._scanState.phase or "swirl")) or "IDLE"
+    local baseRange = tonumber(safeCall(ctx.deviceData, "getTransmitRange")) or 0
+    local inRangeCount = 0
+    for _, sig in ipairs(allSignals) do
+        if sig.inRange then inRangeCount = inRangeCount + 1 end
+    end
+    self._summaryLines[1] = string.format(
+        "Device: %s  |  Freq: %.1f MHz  |  Scan: %s  |  Tracking Lv %d (Lock %.0f%%)",
+        tostring(ctx.fullType or "?"),
+        (tonumber(info.freq) or 0) / 1000,
+        scanPhase,
+        lvl,
+        (Signals.BurstLockChance and Signals.BurstLockChance(lvl) or 0) * 100
+    )
+    self._summaryLines[2] = string.format(
+        "Range: %.0f / base %.0f tiles  |  Providers (%d): %s",
+        effRange,
+        baseRange,
+        #providers,
+        #modNames > 0 and table.concat(modNames, ", ") or "none registered"
+    )
+    self._summaryLines[3] = string.format(
+        "Signals: %d total (%d in range, %d out of range)",
+        #allSignals, inRangeCount, #allSignals - inRangeCount
+    )
+    local player = ctx.player
+    for _, sig in ipairs(allSignals) do
+        local discovered = Signals.IsDiscovered and Signals.IsDiscovered(player, sig.id) == true
+        sig.discovered = discovered
+        local statusTag = sig.inRange
+            and string.format("%d/4", sig.bars)
+            or "OOR"
+        local kindTag = (sig.persistence == "ephemeral") and "TEMP" or "PERM"
+        local discTag = discovered and "KNOWN" or "NEW"
+        local distText = sig.global and "GLOBAL" or string.format("%.0ft", sig.distance)
+        local line = string.format(
+            "[%s] %.1f MHz  %-20s  [%s|%s|%s]  %s  (%s)",
+            statusTag,
+            sig.freqKhz / 1000,
+            string.sub(tostring(sig.title or sig.id), 1, 20),
+            kindTag,
+            discTag,
+            tostring(sig.ownerModID or sig.providerID),
+            distText,
+            tostring(sig.id)
+        )
+        self.listBox:addItem(line, sig)
+    end
+    if #allSignals == 0 then
+        self.listBox:addItem("(No signals registered by loaded mods)", nil)
+    end
+    self._lastRefreshAt = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+end
+
+function Panel:onTuneSelected()
+    local win, ctx = self:activeContext()
+    if not win or not ctx or not ctx.deviceData then return end
+    local item = self.listBox.items[self.listBox.selected]
+    local sig = item and item.item or nil
+    if not sig or not sig.freqKhz then return end
+    if win.cancelAutoScan then win:cancelAutoScan() end
+    if win.tuneToFrequency then
+        win:tuneToFrequency(sig.freqKhz, string.format("DEBUG TUNE %.1f MHZ", sig.freqKhz / 1000))
+    end
+    self:refreshData()
+end
+
+function Panel:onClearDiscovered()
+    local _, ctx = self:activeContext()
+    local player = ctx and ctx.player or nil
+    local modData = player and safeCall(player, "getModData") or nil
+    if type(modData) == "table" then
+        modData.pcRadioDiscovered = {}
+    end
+    self:refreshData()
+end
+
+function Panel:prerender()
+    ISCollapsableWindow.prerender(self)
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    if now > 0 and (now - (self._lastRefreshAt or 0)) >= 750 then
+        self:refreshData()
+    end
+    local y = self:titleBarHeight() + 8
+    for _, line in ipairs(self._summaryLines or {}) do
+        self:drawText(line, 12, y, 0.84, 0.92, 0.86, 1, UIFont.Small)
+        y = y + 18
+    end
+end
+
+function Panel:close()
+    if SignalDebug._instance == self then
+        SignalDebug._instance = nil
+    end
+    ISCollapsableWindow.close(self)
+end
+
+function SignalDebug.Open(radioWindow)
+    local player = radioWindow and radioWindow.context and radioWindow.context.player
+        or (getPlayer and getPlayer() or nil)
+    if not SignalDebug.CanOpen(player) then
+        return nil
+    end
+    local existing = SignalDebug._instance
+    if existing and existing.isVisible and existing:isVisible() then
+        existing.radioWindow = radioWindow or existing.radioWindow
+        existing:refreshData()
+        existing:bringToTop()
+        return existing
+    end
+    local w, h = 680, 420
+    local sw = getCore and getCore():getScreenWidth() or 1280
+    local sh = getCore and getCore():getScreenHeight() or 720
+    local panel = Panel:new(math.floor((sw - w) / 2), math.floor((sh - h) / 2), w, h, radioWindow)
+    panel:initialise()
+    panel:addToUIManager()
+    panel:bringToTop()
+    SignalDebug._instance = panel
+    return panel
+end
+
+local DebugHub = PsychopatzCore and PsychopatzCore.DebugHub
+local Text = require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSTranslation"
+if DebugHub and type(DebugHub.RegisterTool) == "function" then
+    DebugHub.RegisterTool({
+        id = "psychopatz.radioSignals",
+        source = "Psychopatz Core",
+        order = 36,
+        title = Text.Get("UI_PsychopatzCore_Radio_SignalDebug", "Radio Signal Debug"),
+        description = Text.Get("UI_PsychopatzCore_Radio_SignalDebugDesc",
+            "Inspect registered radio signal providers, range math, and Tracking scan state."),
+        available = function()
+            return SignalDebug.CanOpen(getPlayer and getPlayer() or nil)
+        end,
+        action = function()
+            local openWin = OS and OS.GetOpenWindow and OS.GetOpenWindow(0) or nil
+            return SignalDebug.Open(openWin)
+        end,
+    })
+end
+
+return SignalDebug

@@ -102,26 +102,24 @@
   "components": {},
   "controls": [],
   "simulator": {
-    "hidden_components": [
-      "ptt"
-    ],
+    "hidden_components": [],
     "interactive_controls": [
       "back",
-      "down",
-      "home",
       "left",
       "ok",
       "power",
+      "ptt",
       "right",
-      "up"
-    ],
-    "notes": "The pilot simulator exposes the navigation cluster and momentary power button only; PTT remains static source hardware."
+      "tune",
+      "volume"
+    ]
   },
   "device": {
     "family": "walkie",
     "fullType": "Base.WalkieTalkie5",
     "id": "walkie_5",
-    "model": "Base.WalkieTalkie5"
+    "model": "Base.WalkieTalkie5",
+    "theme": "amber"
   },
   "export": {
     "device_path": "Radio/WalkieTalkie/Base.WalkieTalkie5",
@@ -132,22 +130,22 @@
   "layers": [],
   "lcd": {
     "aperture": [
-      314,
-      605,
-      416,
-      221
+      366,
+      954,
+      290,
+      178
     ],
     "backing": [
-      319,
-      610,
-      406,
-      211
+      376,
+      964,
+      270,
+      158
     ],
     "content": [
-      319,
-      610,
-      406,
-      211
+      376,
+      964,
+      270,
+      158
     ]
   },
   "manifest_kind": "radio_modular_asset",
@@ -1283,347 +1281,319 @@
   "modular": {
     "chassis": {
       "pristine": {
-        "anchors": {
-          "back_center": [
-            346,
-            975
-          ],
-          "device_center": [
-            512,
-            768
-          ],
-          "home_center": [
-            704,
-            976
-          ],
-          "lcd_center": [
-            522,
-            715
-          ],
-          "ptt_center": [
-            836,
-            904
-          ],
-          "speaker_center": [
-            522,
-            1210
-          ]
-        },
         "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Chassis/Pristine.png",
-        "notes": "Native-resolution W5 full-device pristine candidate with independently reconstructed empty sockets for remaining controls; visual acceptance pending.",
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "back_socket",
-        "status": "proposed"
+        "x": 0,
+        "y": 0
       },
       "worn": {
-        "anchors": {
-          "back_center": [
-            346,
-            975
-          ],
-          "device_center": [
-            512,
-            768
-          ],
-          "home_center": [
-            704,
-            976
-          ],
-          "lcd_center": [
-            522,
-            715
-          ],
-          "ptt_center": [
-            836,
-            904
-          ],
-          "speaker_center": [
-            522,
-            1210
-          ]
-        },
         "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Chassis/Worn.png",
-        "notes": "Native-resolution W5 full-device worn candidate with independently reconstructed empty sockets for remaining controls; visual acceptance pending.",
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "back_socket",
-        "status": "proposed"
+        "x": 0,
+        "y": 0
       }
     },
     "components": {
-      "back": {
-        "action": "back",
+      "volume": {
+        "kind": "rotary",
+        "action": "volume",
         "hitbox": [
-          297,
-          925,
-          98,
-          101
+          351,
+          1180,
+          82,
+          82
         ],
-        "kind": "button",
-        "mask": "back_face_final",
-        "notes": "Actual W5 Back button; idle preserves source face, pressed state has 3x4 px inward travel and contact shadow.",
         "pivot": [
-          346,
-          975
+          392,
+          1221
         ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "back_socket",
+        "detents": 8,
         "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Back/Idle.png",
+          "detent_0": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Detent_0.png",
             "x": 0,
             "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Back/Pressed.png",
+          "worn_detent_0": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Worn_Detent_0.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_1": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Detent_1.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_1": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Worn_Detent_1.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_2": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Detent_2.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_2": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Worn_Detent_2.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_3": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Detent_3.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_3": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Worn_Detent_3.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_4": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Detent_4.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_4": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Worn_Detent_4.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_5": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Detent_5.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_5": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Worn_Detent_5.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_6": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Detent_6.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_6": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Worn_Detent_6.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_7": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Detent_7.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_7": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Worn_Detent_7.png",
+            "x": 0,
+            "y": 0
+          },
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Volume/Detent_3.png",
             "x": 0,
             "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
-      "down": {
-        "action": "down",
+      "tune": {
+        "kind": "rotary",
+        "action": "tune",
         "hitbox": [
-          449,
-          1028,
-          139,
-          48
+          471,
+          1180,
+          82,
+          82
         ],
-        "kind": "button",
-        "mask": "down_face_v2",
-        "notes": "Native-resolution W5 down control; source face and pressed state authored in developer staging; visual acceptance pending.",
         "pivot": [
-          518,
-          1075
+          512,
+          1221
         ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "down_socket_v2",
+        "detents": 8,
         "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Down/Idle.png",
+          "detent_0": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Detent_0.png",
             "x": 0,
             "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Down/Pressed.png",
-            "x": 0,
-            "y": 0
-          }
-        },
-        "status": "proposed"
-      },
-      "home": {
-        "action": "home",
-        "hitbox": [
-          661,
-          936,
-          87,
-          81
-        ],
-        "kind": "button",
-        "mask": "home_face_v2",
-        "notes": "Native-resolution W5 home control; source face and pressed state authored in developer staging; visual acceptance pending.",
-        "pivot": [
-          704,
-          976
-        ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "home_socket_v2",
-        "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Home/Idle.png",
+          "worn_detent_0": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Worn_Detent_0.png",
             "x": 0,
             "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Home/Pressed.png",
-            "x": 0,
-            "y": 0
-          }
-        },
-        "status": "proposed"
-      },
-      "left": {
-        "action": "left",
-        "hitbox": [
-          405,
-          949,
-          71,
-          69
-        ],
-        "kind": "button",
-        "mask": "left_face_v2",
-        "notes": "Native-resolution W5 left control; source face and pressed state authored in developer staging; visual acceptance pending.",
-        "pivot": [
-          440,
-          984
-        ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "left_socket_v2",
-        "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Left/Idle.png",
+          "detent_1": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Detent_1.png",
             "x": 0,
             "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Left/Pressed.png",
-            "x": 0,
-            "y": 0
-          }
-        },
-        "status": "proposed"
-      },
-      "ok": {
-        "action": "select",
-        "hitbox": [
-          484,
-          951,
-          86,
-          72
-        ],
-        "kind": "button",
-        "mask": "ok_face_v2",
-        "notes": "Native-resolution W5 ok control; source face and pressed state authored in developer staging; visual acceptance pending.",
-        "pivot": [
-          526,
-          986
-        ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "ok_socket_v2",
-        "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/OK/Idle.png",
+          "worn_detent_1": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Worn_Detent_1.png",
             "x": 0,
             "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/OK/Pressed.png",
+          "detent_2": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Detent_2.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_2": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Worn_Detent_2.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_3": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Detent_3.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_3": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Worn_Detent_3.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_4": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Detent_4.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_4": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Worn_Detent_4.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_5": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Detent_5.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_5": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Worn_Detent_5.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_6": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Detent_6.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_6": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Worn_Detent_6.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_7": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Detent_7.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_7": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Worn_Detent_7.png",
+            "x": 0,
+            "y": 0
+          },
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Knobs/Tune/Detent_0.png",
             "x": 0,
             "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
       "power": {
+        "kind": "switch",
         "action": "power",
         "hitbox": [
-          356,
-          368,
-          76,
-          56
+          590,
+          1180,
+          82,
+          82
         ],
-        "kind": "button",
-        "mask": "power_face_v2",
-        "notes": "Native-resolution W5 momentary power button; pressed state moves the source face inward and returns to idle after release.",
         "pivot": [
-          394,
-          395
+          631,
+          1221
         ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "power_socket_v3",
+        "detents": 2,
         "states": {
+          "off": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Switches/Power/Off.png",
+            "x": 0,
+            "y": 0
+          },
+          "mid": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Switches/Power/Mid.png",
+            "x": 0,
+            "y": 0
+          },
+          "on": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Switches/Power/On.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_off": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Switches/Power/Worn_Off.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_mid": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Switches/Power/Worn_Mid.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_on": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Switches/Power/Worn_On.png",
+            "x": 0,
+            "y": 0
+          },
           "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Power/Idle.png",
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Switches/Power/Off.png",
             "x": 0,
             "y": 0
           },
           "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Power/Pressed.png",
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Switches/Power/On.png",
             "x": 0,
             "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
       "ptt": {
+        "kind": "ptt",
         "action": "ptt",
         "hitbox": [
-          792,
-          823,
-          88,
-          163
+          264,
+          822,
+          42,
+          162
         ],
-        "kind": "hold",
-        "mask": "ptt_face_v2",
-        "notes": "Native-resolution W5 right-side push-to-talk candidate; idle/held state art authored in developer staging; visual acceptance pending.",
-        "pivot": [
-          836,
-          904
-        ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "ptt_socket_v3",
         "states": {
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/PTT/Idle.png",
+            "x": 0,
+            "y": 0
+          },
           "held": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/PTT/Held.png",
             "x": 0,
             "y": 0
           },
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/PTT/Idle.png",
+          "worn_idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/PTT/Worn_Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_held": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/PTT/Worn_Held.png",
             "x": 0,
             "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
       "pwr_led": {
+        "kind": "led",
         "action": "pwr_led",
         "hitbox": [
-          384,
-          478,
-          63,
-          43
+          388,
+          882,
+          32,
+          32
         ],
-        "kind": "led",
-        "mask": "pwr_led_face_v2",
-        "notes": "Native-resolution W5 labeled indicator; actual source lens preserved for on state and localized dark off state authored in developer staging; visual acceptance pending.",
-        "pivot": [
-          415,
-          503
-        ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "pwr_led_socket_v2",
         "states": {
           "off": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LEDs/PWR/Off.png",
@@ -1635,65 +1605,17 @@
             "x": 0,
             "y": 0
           }
-        },
-        "status": "proposed"
-      },
-      "right": {
-        "action": "right",
-        "hitbox": [
-          571,
-          949,
-          70,
-          69
-        ],
-        "kind": "button",
-        "mask": "right_face_v2",
-        "notes": "Native-resolution W5 right control; source face and pressed state authored in developer staging; visual acceptance pending.",
-        "pivot": [
-          606,
-          984
-        ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "right_socket_v2",
-        "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Right/Idle.png",
-            "x": 0,
-            "y": 0
-          },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Right/Pressed.png",
-            "x": 0,
-            "y": 0
-          }
-        },
-        "status": "proposed"
+        }
       },
       "rx_led": {
+        "kind": "led",
         "action": "rx_led",
         "hitbox": [
-          490,
-          478,
-          63,
-          43
+          495,
+          882,
+          32,
+          32
         ],
-        "kind": "led",
-        "mask": "rx_led_face_v2",
-        "notes": "Native-resolution W5 labeled indicator; actual source lens preserved for on state and localized dark off state authored in developer staging; visual acceptance pending.",
-        "pivot": [
-          521,
-          503
-        ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "rx_led_socket_v2",
         "states": {
           "off": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LEDs/RX/Off.png",
@@ -1705,30 +1627,17 @@
             "x": 0,
             "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
       "tx_led": {
+        "kind": "led",
         "action": "tx_led",
         "hitbox": [
-          596,
-          478,
-          63,
-          43
+          576,
+          882,
+          32,
+          32
         ],
-        "kind": "led",
-        "mask": "tx_led_face_v2",
-        "notes": "Native-resolution W5 labeled indicator; actual source lens preserved for on state and localized dark off state authored in developer staging; visual acceptance pending.",
-        "pivot": [
-          627,
-          503
-        ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "tx_led_socket_v2",
         "states": {
           "off": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LEDs/TX/Off.png",
@@ -1740,62 +1649,153 @@
             "x": 0,
             "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
-      "up": {
-        "action": "up",
+      "back": {
+        "kind": "momentary",
+        "action": "back",
         "hitbox": [
-          449,
-          883,
-          139,
-          61
+          356,
+          1304,
+          72,
+          48
         ],
-        "kind": "button",
-        "mask": "up_face_v2",
-        "notes": "Native-resolution W5 up control; source face and pressed state authored in developer staging; visual acceptance pending.",
-        "pivot": [
-          518,
-          920
-        ],
-        "review": {
-          "artifacts": [],
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "up_socket_v2",
         "states": {
           "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Up/Idle.png",
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Back/Idle.png",
             "x": 0,
             "y": 0
           },
           "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Up/Pressed.png",
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Back/Pressed.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Back/Worn_Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Back/Worn_Pressed.png",
             "x": 0,
             "y": 0
           }
-        },
-        "status": "proposed"
+        }
+      },
+      "left": {
+        "kind": "momentary",
+        "action": "left",
+        "hitbox": [
+          436,
+          1304,
+          72,
+          48
+        ],
+        "states": {
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Left/Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Left/Pressed.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Left/Worn_Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Left/Worn_Pressed.png",
+            "x": 0,
+            "y": 0
+          }
+        }
+      },
+      "ok": {
+        "kind": "momentary",
+        "action": "select",
+        "hitbox": [
+          516,
+          1304,
+          72,
+          48
+        ],
+        "states": {
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/OK/Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/OK/Pressed.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/OK/Worn_Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/OK/Worn_Pressed.png",
+            "x": 0,
+            "y": 0
+          }
+        }
+      },
+      "right": {
+        "kind": "momentary",
+        "action": "right",
+        "hitbox": [
+          596,
+          1304,
+          72,
+          48
+        ],
+        "states": {
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Right/Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Right/Pressed.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Right/Worn_Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/Buttons/Right/Worn_Pressed.png",
+            "x": 0,
+            "y": 0
+          }
+        }
       }
     },
     "lcd_layers": {
-      "bezel_overlay": {
-        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LCD/BezelOverlay.png"
+      "matte": {
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LCD/Matte.png",
+        "x": 0,
+        "y": 0
       },
       "glass": {
-        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LCD/Glass.png"
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LCD/Glass.png",
+        "x": 0,
+        "y": 0
       },
-      "matte": {
-        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LCD/Matte.png"
-      },
-      "notes": "Native-resolution W5 LCD surface, bezel overlay and matte extracted/reconstructed in developer staging; visual acceptance pending.",
-      "review": {
-        "artifacts": [],
-        "reviewed": false,
-        "reviewed_by": null
-      },
-      "status": "proposed"
+      "bezel_overlay": {
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LCD/BezelOverlay.png",
+        "x": 0,
+        "y": 0
+      }
     },
     "required_components": [
       "back",
@@ -1897,6 +1897,22 @@
       "reviewed": false,
       "reviewed_by": null,
       "status": "proposed"
+    },
+    "condition_overlays": {
+      "lcd_crack_a": {
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LCD/Crack_A.png",
+        "x": 0,
+        "y": 0,
+        "layer": "lcd",
+        "slot": "glass"
+      },
+      "lcd_crack_b": {
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/WalkieTalkie/Base.WalkieTalkie5/LCD/Crack_B.png",
+        "x": 0,
+        "y": 0,
+        "layer": "lcd",
+        "slot": "glass"
+      }
     }
   },
   "modular_output": {
@@ -2133,5 +2149,18 @@
     "status": "blocked",
     "warnings": []
   },
-  "workspace_root": "../../../../"
+  "workspace_root": "../../../../",
+  "interaction": {
+    "hidden_components": [],
+    "interactive_controls": [
+      "back",
+      "left",
+      "ok",
+      "power",
+      "ptt",
+      "right",
+      "tune",
+      "volume"
+    ]
+  }
 }

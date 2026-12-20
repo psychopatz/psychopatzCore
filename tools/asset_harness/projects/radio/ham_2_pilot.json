@@ -1,16 +1,17 @@
 {
   "animations": {},
   "canvas": {
-    "height": 887,
-    "origin": "top_left",
-    "width": 1774
+    "width": 1536,
+    "height": 1024,
+    "origin": "top_left"
   },
   "controls": [],
   "device": {
     "family": "ham",
     "fullType": "Base.HamRadio2",
     "id": "ham_2",
-    "model": "Base.HamRadio2"
+    "model": "Base.HamRadio2",
+    "theme": "amber"
   },
   "export": {
     "device_path": "Radio/Ham/Base.HamRadio2",
@@ -21,22 +22,22 @@
   "layers": [],
   "lcd": {
     "aperture": [
-      600,
-      268,
-      550,
-      326
+      706,
+      329,
+      475,
+      142
     ],
     "backing": [
-      635,
-      305,
-      470,
-      255
+      718,
+      341,
+      451,
+      118
     ],
     "content": [
-      635,
-      305,
-      470,
-      255
+      718,
+      341,
+      451,
+      118
     ]
   },
   "masks": {
@@ -722,573 +723,489 @@
   "modular": {
     "chassis": {
       "pristine": {
-        "anchors": {
-          "back_center": [
-            1325,
-            597
-          ],
-          "device_center": [
-            887,
-            443
-          ],
-          "down_center": [
-            1282,
-            490
-          ],
-          "home_center": [
-            1225,
-            597
-          ],
-          "lcd_center": [
-            870,
-            432
-          ],
-          "left_center": [
-            1212,
-            410
-          ],
-          "ok_center": [
-            1287,
-            407
-          ],
-          "power_center": [
-            1597,
-            337
-          ],
-          "ptt_center": [
-            184,
-            380
-          ],
-          "pwr_led_center": [
-            760,
-            637
-          ],
-          "right_center": [
-            1377,
-            410
-          ],
-          "rx_led_center": [
-            884,
-            637
-          ],
-          "tx_led_center": [
-            1007,
-            637
-          ],
-          "up_center": [
-            1282,
-            355
-          ]
-        },
         "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Chassis/Pristine.png",
-        "notes": "Source-specific full-canvas chassis reconstruction; visual acceptance pending.",
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "chassis_socket",
-        "status": "proposed"
+        "x": 0,
+        "y": 0
       },
       "worn": {
-        "anchors": {
-          "back_center": [
-            1325,
-            597
-          ],
-          "device_center": [
-            887,
-            443
-          ],
-          "down_center": [
-            1282,
-            490
-          ],
-          "home_center": [
-            1225,
-            597
-          ],
-          "lcd_center": [
-            870,
-            432
-          ],
-          "left_center": [
-            1212,
-            410
-          ],
-          "ok_center": [
-            1287,
-            407
-          ],
-          "power_center": [
-            1597,
-            337
-          ],
-          "ptt_center": [
-            184,
-            380
-          ],
-          "pwr_led_center": [
-            760,
-            637
-          ],
-          "right_center": [
-            1377,
-            410
-          ],
-          "rx_led_center": [
-            884,
-            637
-          ],
-          "tx_led_center": [
-            1007,
-            637
-          ],
-          "up_center": [
-            1282,
-            355
-          ]
-        },
         "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Chassis/Worn.png",
-        "notes": "Source-specific full-canvas chassis reconstruction; visual acceptance pending.",
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "chassis_socket",
-        "status": "proposed"
+        "x": 0,
+        "y": 0
       }
     },
     "components": {
-      "back": {
-        "action": "back",
+      "volume": {
+        "kind": "rotary",
+        "action": "volume",
         "hitbox": [
-          1286,
-          559,
-          70,
-          65
+          963,
+          667,
+          104,
+          104
         ],
-        "kind": "button",
-        "mask": "back_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
         "pivot": [
-          1325,
-          597
+          1015,
+          719
         ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "back_socket",
+        "detents": 8,
         "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Back/Idle.png",
-            "x": 1280,
-            "y": 550
+          "detent_0": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Detent_0.png",
+            "x": 0,
+            "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Back/Pressed.png",
-            "x": 1280,
-            "y": 550
+          "worn_detent_0": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Worn_Detent_0.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_1": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Detent_1.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_1": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Worn_Detent_1.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_2": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Detent_2.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_2": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Worn_Detent_2.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_3": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Detent_3.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_3": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Worn_Detent_3.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_4": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Detent_4.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_4": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Worn_Detent_4.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_5": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Detent_5.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_5": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Worn_Detent_5.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_6": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Detent_6.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_6": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Worn_Detent_6.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_7": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Detent_7.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_7": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Worn_Detent_7.png",
+            "x": 0,
+            "y": 0
+          },
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Volume/Detent_3.png",
+            "x": 0,
+            "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
-      "down": {
-        "action": "next",
+      "tune": {
+        "kind": "rotary",
+        "action": "tune",
         "hitbox": [
-          1229,
-          474,
-          75,
-          45
+          670,
+          616,
+          188,
+          188
         ],
-        "kind": "button",
-        "mask": "down_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
         "pivot": [
-          1285,
-          477
+          764,
+          710
         ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "down_socket",
+        "detents": 8,
         "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Down/Idle.png",
-            "x": 1240,
-            "y": 450
+          "detent_0": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Detent_0.png",
+            "x": 0,
+            "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Down/Pressed.png",
-            "x": 1240,
-            "y": 450
-          }
-        },
-        "status": "proposed"
-      },
-      "home": {
-        "action": "home",
-        "hitbox": [
-          1180,
-          555,
-          70,
-          65
-        ],
-        "kind": "button",
-        "mask": "home_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          1225,
-          597
-        ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "home_socket",
-        "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Home/Idle.png",
-            "x": 1180,
-            "y": 550
+          "worn_detent_0": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Worn_Detent_0.png",
+            "x": 0,
+            "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Home/Pressed.png",
-            "x": 1180,
-            "y": 550
-          }
-        },
-        "status": "proposed"
-      },
-      "left": {
-        "action": "previous",
-        "hitbox": [
-          1167,
-          394,
-          58,
-          65
-        ],
-        "kind": "button",
-        "mask": "left_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          1204,
-          407
-        ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "left_socket",
-        "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Left/Idle.png",
-            "x": 1170,
-            "y": 365
+          "detent_1": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Detent_1.png",
+            "x": 0,
+            "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Left/Pressed.png",
-            "x": 1170,
-            "y": 365
-          }
-        },
-        "status": "proposed"
-      },
-      "ok": {
-        "action": "select",
-        "hitbox": [
-          1229,
-          395,
-          75,
-          65
-        ],
-        "kind": "button",
-        "mask": "ok_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          1285,
-          407
-        ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "ok_socket",
-        "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/OK/Idle.png",
-            "x": 1240,
-            "y": 360
+          "worn_detent_1": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Worn_Detent_1.png",
+            "x": 0,
+            "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/OK/Pressed.png",
-            "x": 1240,
-            "y": 360
+          "detent_2": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Detent_2.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_2": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Worn_Detent_2.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_3": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Detent_3.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_3": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Worn_Detent_3.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_4": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Detent_4.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_4": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Worn_Detent_4.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_5": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Detent_5.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_5": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Worn_Detent_5.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_6": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Detent_6.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_6": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Worn_Detent_6.png",
+            "x": 0,
+            "y": 0
+          },
+          "detent_7": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Detent_7.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_detent_7": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Worn_Detent_7.png",
+            "x": 0,
+            "y": 0
+          },
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Knobs/Tune/Detent_0.png",
+            "x": 0,
+            "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
       "power": {
-        "action": "power_toggle",
-        "hitbox": [
-          1551,
-          297,
-          115,
-          115
-        ],
         "kind": "switch",
-        "mask": "power_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          1597,
-          337
+        "action": "power",
+        "hitbox": [
+          1146,
+          666,
+          76,
+          94
         ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "power_socket",
+        "pivot": [
+          1184,
+          713
+        ],
+        "detents": 2,
         "states": {
           "off": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Switches/Power/Off.png",
-            "x": 1540,
-            "y": 280
+            "x": 0,
+            "y": 0
+          },
+          "mid": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Switches/Power/Mid.png",
+            "x": 0,
+            "y": 0
           },
           "on": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Switches/Power/On.png",
-            "x": 1540,
-            "y": 280
+            "x": 0,
+            "y": 0
           },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Switches/Power/Pressed.png",
-            "x": 1540,
-            "y": 280
-          }
-        },
-        "status": "proposed"
-      },
-      "ptt": {
-        "action": "transmit_toggle",
-        "hitbox": [
-          74,
-          245,
-          220,
-          270
-        ],
-        "kind": "ptt",
-        "mask": "ptt_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          184,
-          380
-        ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "ptt_socket",
-        "states": {
-          "held": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/PTT/Held.png",
-            "x": 74,
-            "y": 245
+          "worn_off": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Switches/Power/Worn_Off.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_mid": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Switches/Power/Worn_Mid.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_on": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Switches/Power/Worn_On.png",
+            "x": 0,
+            "y": 0
           },
           "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/PTT/Idle.png",
-            "x": 74,
-            "y": 245
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Switches/Power/Off.png",
+            "x": 0,
+            "y": 0
+          },
+          "pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Switches/Power/On.png",
+            "x": 0,
+            "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
       "pwr_led": {
+        "kind": "led",
         "action": "pwr_led",
         "hitbox": [
-          738,
-          615,
-          45,
-          45
+          1087,
+          609,
+          32,
+          32
         ],
-        "kind": "led",
-        "mask": "pwr_led_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          760,
-          637
-        ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "pwr_led_socket",
         "states": {
           "off": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LEDs/PWR/Off.png",
-            "x": 738,
-            "y": 615
+            "x": 0,
+            "y": 0
           },
           "on": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LEDs/PWR/On.png",
-            "x": 738,
-            "y": 615
+            "x": 0,
+            "y": 0
           }
-        },
-        "status": "proposed"
-      },
-      "right": {
-        "action": "next",
-        "hitbox": [
-          1316,
-          394,
-          58,
-          65
-        ],
-        "kind": "button",
-        "mask": "right_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          1377,
-          407
-        ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "right_socket",
-        "states": {
-          "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Right/Idle.png",
-            "x": 1335,
-            "y": 365
-          },
-          "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Right/Pressed.png",
-            "x": 1335,
-            "y": 365
-          }
-        },
-        "status": "proposed"
+        }
       },
       "rx_led": {
+        "kind": "led",
         "action": "rx_led",
         "hitbox": [
-          862,
-          615,
-          45,
-          45
+          1136,
+          609,
+          32,
+          32
         ],
-        "kind": "led",
-        "mask": "rx_led_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          884,
-          637
-        ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "rx_led_socket",
         "states": {
           "off": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LEDs/RX/Off.png",
-            "x": 862,
-            "y": 615
+            "x": 0,
+            "y": 0
           },
           "on": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LEDs/RX/On.png",
-            "x": 862,
-            "y": 615
+            "x": 0,
+            "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
       "tx_led": {
+        "kind": "led",
         "action": "tx_led",
         "hitbox": [
-          985,
-          615,
-          45,
-          45
+          1182,
+          609,
+          32,
+          32
         ],
-        "kind": "led",
-        "mask": "tx_led_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          1007,
-          637
-        ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "tx_led_socket",
         "states": {
           "off": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LEDs/TX/Off.png",
-            "x": 985,
-            "y": 615
+            "x": 0,
+            "y": 0
           },
           "on": {
             "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LEDs/TX/On.png",
-            "x": 985,
-            "y": 615
+            "x": 0,
+            "y": 0
           }
-        },
-        "status": "proposed"
+        }
       },
-      "up": {
-        "action": "previous",
+      "back": {
+        "kind": "momentary",
+        "action": "back",
         "hitbox": [
-          1228,
-          338,
-          75,
-          45
+          720,
+          502,
+          88,
+          48
         ],
-        "kind": "button",
-        "mask": "up_face",
-        "notes": "Source-specific proposed component; native-resolution visual acceptance pending.",
-        "pivot": [
-          1285,
-          337
-        ],
-        "review": {
-          "reviewed": false,
-          "reviewed_by": null
-        },
-        "socket_mask": "up_socket",
         "states": {
           "idle": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Up/Idle.png",
-            "x": 1240,
-            "y": 315
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Back/Idle.png",
+            "x": 0,
+            "y": 0
           },
           "pressed": {
-            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Up/Pressed.png",
-            "x": 1240,
-            "y": 315
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Back/Pressed.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Back/Worn_Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Back/Worn_Pressed.png",
+            "x": 0,
+            "y": 0
           }
-        },
-        "status": "proposed"
+        }
+      },
+      "left": {
+        "kind": "momentary",
+        "action": "left",
+        "hitbox": [
+          838,
+          502,
+          88,
+          48
+        ],
+        "states": {
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Left/Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Left/Pressed.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Left/Worn_Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Left/Worn_Pressed.png",
+            "x": 0,
+            "y": 0
+          }
+        }
+      },
+      "ok": {
+        "kind": "momentary",
+        "action": "select",
+        "hitbox": [
+          956,
+          502,
+          88,
+          48
+        ],
+        "states": {
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/OK/Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/OK/Pressed.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/OK/Worn_Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/OK/Worn_Pressed.png",
+            "x": 0,
+            "y": 0
+          }
+        }
+      },
+      "right": {
+        "kind": "momentary",
+        "action": "right",
+        "hitbox": [
+          1074,
+          502,
+          88,
+          48
+        ],
+        "states": {
+          "idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Right/Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Right/Pressed.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_idle": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Right/Worn_Idle.png",
+            "x": 0,
+            "y": 0
+          },
+          "worn_pressed": {
+            "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/Buttons/Right/Worn_Pressed.png",
+            "x": 0,
+            "y": 0
+          }
+        }
       }
     },
     "lcd_layers": {
-      "bezel_overlay": {
-        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LCD/BezelOverlay.png"
+      "matte": {
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LCD/Matte.png",
+        "x": 0,
+        "y": 0
       },
       "glass": {
-        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LCD/Glass.png"
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LCD/Glass.png",
+        "x": 0,
+        "y": 0
       },
-      "matte": {
-        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LCD/Matte.png"
-      },
-      "notes": "Source-specific LCD proposal; human visual review pending.",
-      "review": {
-        "reviewed": false,
-        "reviewed_by": null
-      },
-      "status": "proposed"
+      "bezel_overlay": {
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LCD/BezelOverlay.png",
+        "x": 0,
+        "y": 0
+      }
     },
     "required_components": [
       "back",
@@ -1315,6 +1232,22 @@
       "reviewed": false,
       "reviewed_by": null,
       "status": "proposed"
+    },
+    "condition_overlays": {
+      "lcd_crack_a": {
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LCD/Crack_A.png",
+        "x": 0,
+        "y": 0,
+        "layer": "lcd",
+        "slot": "glass"
+      },
+      "lcd_crack_b": {
+        "image": "Contents/mods/PsychopatzCore/common/media/ui/Radio/Ham/Base.HamRadio2/LCD/Crack_B.png",
+        "x": 0,
+        "y": 0,
+        "layer": "lcd",
+        "slot": "glass"
+      }
     }
   },
   "modular_output": {
@@ -1387,5 +1320,29 @@
       "layers": []
     }
   },
-  "workspace_root": "../../../../"
+  "workspace_root": "../../../../",
+  "interaction": {
+    "hidden_components": [],
+    "interactive_controls": [
+      "back",
+      "left",
+      "ok",
+      "power",
+      "right",
+      "tune",
+      "volume"
+    ]
+  },
+  "simulator": {
+    "hidden_components": [],
+    "interactive_controls": [
+      "back",
+      "left",
+      "ok",
+      "power",
+      "right",
+      "tune",
+      "volume"
+    ]
+  }
 }

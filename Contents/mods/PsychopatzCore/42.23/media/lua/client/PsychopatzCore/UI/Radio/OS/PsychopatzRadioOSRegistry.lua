@@ -200,5 +200,6 @@ end
 -- Load device/window ownership after the neutral registry exists. The require
 -- is intentionally last so that the device module can reuse this table.
 require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSDevice"
+require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSSignals"
 
 return OS

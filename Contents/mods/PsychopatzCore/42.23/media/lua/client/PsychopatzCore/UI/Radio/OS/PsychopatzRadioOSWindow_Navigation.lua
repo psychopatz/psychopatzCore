@@ -111,33 +111,314 @@ function Window:readRadioTelemetry()
     }
 end
 
+local function syncDeviceState(window, data)
+    if not data then return end
+    -- Propagate power/volume/channel/mute changes to PZ's audio emitter and
+    -- multiplayer server (critical for placed world HAM IsoWaveSignal devices).
+    if type(data.transmitState) == "function" then
+        pcall(data.transmitState, data)
+    end
+    if type(data.updateMediaPlaying) == "function" then
+        pcall(data.updateMediaPlaying, data)
+    end
+    if window and window.context and PsychopatzCore.RadioDeviceState then
+        local rds = PsychopatzCore.RadioDeviceState
+        window.context.active = rds.IsActive(data) == true
+        window.context.audible = rds.IsAudible(data) == true
+    end
+end
+
+local function snapChannelKhz(freq, minFreq, maxFreq, stepKhz)
+    local step = math.max(1, math.floor(tonumber(stepKhz) or FREQ_STEP_KHZ))
+    local lo = math.floor(tonumber(minFreq) or DEFAULT_MIN_KHZ)
+    local hi = math.floor(tonumber(maxFreq) or DEFAULT_MAX_KHZ)
+    if hi < lo then hi = lo end
+    local value = math.floor(tonumber(freq) or lo)
+    if value > hi then
+        value = lo
+    elseif value < lo then
+        value = hi
+    end
+    -- Snap strictly to PZ's 200 kHz channel grid so vanilla presets and
+    -- RWMChannel never receive an off-grid frequency.
+    local offset = math.floor(((value - lo) / step) + 0.5) * step
+    return math.max(lo, math.min(hi, lo + offset))
+end
+
+local FLAVOR_LINES = {
+    power_on = { "<bzzt> *click*", "<wzzt> *hiss*" },
+    power_off = { "*click*" },
+    tune = { "<wzzt>", "*crackle*", "<bzzt>...", "*static*" },
+    scan = { "*scanning...*", "<wzzt> *crackle*", "<bzzt> *static*" },
+    lock = { "<bzzt> Signal locked!", "<wzzt> Got a signal!" },
+    intercept = { "<wzzt> Faint chatter...", "<bzzt> Picking something up..." },
+    idle_static = { "<wzzt>", "*crackle*", "*soft static*", "<bzzt>..." },
+}
+
+function Window:emitRadioFlavor(kind, customText, minIntervalMs)
+    if self._closed or self.presentationState == "hidden" then return false end
+    local player = self.context and self.context.player
+    if not player or type(player.Say) ~= "function" then return false end
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    local cooldown = tonumber(minIntervalMs) or 1400
+    if now > 0 and self._lastFlavorAt and (now - self._lastFlavorAt) < cooldown then
+        return false
+    end
+    local text = customText
+    if not text then
+        local pool = FLAVOR_LINES[kind]
+        if not pool or #pool == 0 then return false end
+        self._flavorIndex = ((tonumber(self._flavorIndex) or 0) % #pool) + 1
+        text = pool[self._flavorIndex]
+    end
+    self._lastFlavorAt = now
+    pcall(player.Say, player, tostring(text))
+    return true
+end
+
+function Window:updateAmbientRadioFlavor()
+    if self._closed or self.presentationState == "hidden" then return end
+    if not (self.context and self.context.powered) then return end
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    if now <= 0 then return end
+    if self._scanState then
+        self:emitRadioFlavor("scan", nil, 1800)
+        return
+    end
+    if not self._nextIdleFlavorAt then
+        self._nextIdleFlavorAt = now + 5500
+        return
+    end
+    if now < self._nextIdleFlavorAt then return end
+    self._nextIdleFlavorAt = now + 8500
+    local sig = self.cachedChannelSignal and self:cachedChannelSignal() or nil
+    if not sig or (tonumber(sig.bars) or 0) <= 1 then
+        self:emitRadioFlavor("idle_static", nil, 4000)
+    end
+end
+
+function Window:activeDiscoveryBanner()
+    local b = self._discoveryBanner
+    if not b then return nil end
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    if b.untilMs and now > 0 and now >= b.untilMs then
+        self._discoveryBanner = nil
+        return nil
+    end
+    return b.text
+end
+
+function Window:contactActiveSignal()
+    if not (self.context and self.context.powered) then
+        self:showToast("POWER OFF")
+        return false
+    end
+    local info = self:readRadioTelemetry()
+    local ev = self.cachedChannelSignal and self:cachedChannelSignal(info) or nil
+    local sig = ev and ev.signal or nil
+    if not sig or type(sig.onContact) ~= "function" then
+        self:showToast("NO SIGNAL TO CONTACT", 1600)
+        return false
+    end
+    local Signals = OS and OS.Signals
+    local player = self.context and self.context.player
+    if Signals and Signals.MarkIdentified then
+        Signals.MarkIdentified(player, sig.id)
+    end
+    -- Upgrade saved memory slot label if this frequency is already saved on the device
+    if Signals and Signals.FindMemorySlot and Signals.FindMemorySlot(self.context, sig.freqKhz) then
+        Signals.SaveMemorySlot(self.context, sig.freqKhz, {
+            label = sig.title,
+            signalID = sig.id,
+            providerID = sig.providerID,
+        })
+        if self.ensureContacts then self:ensureContacts(true) end
+    end
+    self._signalCache = nil
+    self:emitRadioFlavor("lock", "<bzzt> Hailing channel...", 400)
+    local ok, res, reason = pcall(sig.onContact, self.context, self, sig)
+    if not ok or res == false then
+        self:showToast(tostring(reason or "CONTACT UNAVAILABLE"), 1800)
+        return false
+    end
+    self:showToast("HAILING...", 1600)
+    return true
+end
+
+function Window:saveCurrentFrequency()
+    local Signals = OS and OS.Signals
+    if not Signals or type(Signals.SaveMemorySlot) ~= "function" then
+        self:showToast("MEMORY UNAVAILABLE")
+        return false
+    end
+    local info = self:readRadioTelemetry()
+    if not info.data then return false end
+    local ev = self.cachedChannelSignal and self:cachedChannelSignal(info) or nil
+    local sig = ev and ev.signal or nil
+    if not sig or sig.canSave == false then
+        self:showToast("NO VALID SIGNAL", 1600)
+        return false
+    end
+    local player = self.context and self.context.player
+    local label = Signals.PublicLabel(player, sig)
+    local ok, status, count, cap = Signals.SaveMemorySlot(self.context, info.freq, {
+        label = label,
+        signalID = sig.id,
+        providerID = sig.providerID,
+    })
+    if ok then
+        self:showToast(string.format("SAVED (%d/%d)", count or 1, cap or 6), 2000)
+        if self.ensureContacts then self:ensureContacts(true) end
+        return true
+    end
+    if status == "memory_full" then
+        self:showToast(string.format("MEM FULL (%d/%d)", count or 0, cap or 0), 2200)
+    else
+        self:showToast("SAVE FAILED", 1600)
+    end
+    return false
+end
+
+function Window:handleFrequencyLock(signal)
+    if type(signal) ~= "table" then return false end
+    local Signals = OS and OS.Signals
+    local player = self.context and self.context.player
+    local isNew, xp = false, 0
+    if Signals and Signals.RecordDiscovery then
+        isNew, xp = Signals.RecordDiscovery(player, signal)
+    end
+    if type(signal.onLock) == "function" then
+        pcall(signal.onLock, self.context, self, signal)
+    end
+    local isEph = signal.persistence == "ephemeral"
+    local freqMHz = (tonumber(signal.freqKhz) or 0) / 1000
+    local publicName = Signals and Signals.PublicLabel
+        and Signals.PublicLabel(player, signal)
+        or string.format("SIGNAL %.1f", freqMHz)
+    local tag = isEph and "CHATTER" or (isNew and "NEW SIGNAL" or "LOCKED")
+    local bannerText = string.format("%s %.1f", tag, freqMHz)
+    if isNew and xp > 0 then
+        bannerText = bannerText .. string.format(" +%dXP", math.floor(xp + 0.5))
+    end
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    self._discoveryBanner = {
+        text = bannerText,
+        untilMs = now + 3200,
+    }
+    self:showToast(bannerText, 2600)
+    self:emitRadioFlavor(isEph and "intercept" or "lock", nil, 600)
+    if player and HaloTextHelper and type(HaloTextHelper.addText) == "function" then
+        local haloMsg = isNew and xp > 0
+            and string.format("Radio: %s (%.1f MHz) +%d Tracking XP", publicName, freqMHz, math.floor(xp + 0.5))
+            or string.format("Radio: %s (%.1f MHz)", publicName, freqMHz)
+        local color = HaloTextHelper.getColorGreen and HaloTextHelper.getColorGreen() or nil
+        if color then
+            pcall(HaloTextHelper.addText, player, haloMsg, color)
+        else
+            pcall(HaloTextHelper.addText, player, haloMsg)
+        end
+    end
+    return isNew, xp
+end
+
+function Window:tuneToFrequency(freqKhz, toastText)
+    local info = self:readRadioTelemetry()
+    if not info.data then return false end
+    local snapped = snapChannelKhz(freqKhz, info.minFreq, info.maxFreq, FREQ_STEP_KHZ)
+    safeDeviceCall(info.data, "setChannel", snapped)
+    syncDeviceState(self, info.data)
+    self._signalCache = nil
+    if toastText then self:showToast(toastText, 1600) end
+    return true
+end
+
 function Window:tuneFrequency(deltaKhz)
     local info = self:readRadioTelemetry()
     if not info.data then return false end
-    local nextFreq = info.freq + (tonumber(deltaKhz) or FREQ_STEP_KHZ)
-    if nextFreq > info.maxFreq then
-        nextFreq = info.minFreq
-    elseif nextFreq < info.minFreq then
-        nextFreq = info.maxFreq
+    local delta = tonumber(deltaKhz) or FREQ_STEP_KHZ
+    local nextFreq = snapChannelKhz(info.freq + delta, info.minFreq, info.maxFreq, FREQ_STEP_KHZ)
+    -- Strictly update active VFO frequency only; never mutate DevicePresets.
+    safeDeviceCall(info.data, "setChannel", nextFreq)
+    syncDeviceState(self, info.data)
+    self._signalCache = nil
+    self:emitRadioFlavor("tune", nil, 1200)
+    -- Manual tuning shares the exact same discovery + Tracking XP pipeline as Auto Scan.
+    local Signals = OS and OS.Signals
+    if Signals and type(Signals.EvaluateFrequency) == "function" then
+        local ev = Signals.EvaluateFrequency(self.context, nextFreq, info.presets)
+        if ev and ev.signal then
+            if type(ev.signal.onTune) == "function" then
+                pcall(ev.signal.onTune, self.context, self, ev.signal)
+            end
+            if not Signals.IsDiscovered(self.context and self.context.player, ev.signal.id) then
+                self:handleFrequencyLock(ev.signal)
+            end
+        end
     end
-    safeDeviceCall(info.data, "setChannel", math.floor(nextFreq))
     return true
 end
 
 function Window:cyclePreset()
     local info = self:readRadioTelemetry()
-    if not info.data or #info.presets == 0 then return false end
+    if not info.data then return false end
+    -- Ensure custom broadcast presets are seeded once even when vanilla RWMChannel was bypassed.
+    if not self._customPresetsEnsured and PsychopatzCore.CustomRadio
+        and type(PsychopatzCore.CustomRadio.EnsureDevicePresets) == "function"
+    then
+        self._customPresetsEnsured = true
+        pcall(PsychopatzCore.CustomRadio.EnsureDevicePresets, info.data)
+        info = self:readRadioTelemetry()
+    end
+    -- Combine vanilla DevicePresets + discovered persistent signals (non-destructive).
+    local combined = {}
+    local seenFreq = {}
+    for _, preset in ipairs(info.presets or {}) do
+        local f = math.floor(tonumber(preset.freq) or 0)
+        if f > 0 and not seenFreq[f] then
+            seenFreq[f] = true
+            combined[#combined + 1] = { freq = f, name = tostring(preset.name or "") }
+        end
+    end
+    local Signals = OS and OS.Signals
+    if Signals and type(Signals.QueryInRange) == "function" then
+        local inRange = Signals.QueryInRange(self.context)
+        local player = self.context and self.context.player
+        for _, sig in ipairs(inRange or {}) do
+            if sig.persistence == "persistent"
+                and Signals.IsDiscovered(player, sig.id)
+                and not seenFreq[sig.freqKhz]
+            then
+                seenFreq[sig.freqKhz] = true
+                combined[#combined + 1] = { freq = sig.freqKhz, name = sig.title or "" }
+            end
+        end
+    end
+    if #combined == 0 then
+        self:showToast("NO PRESETS")
+        return false
+    end
     local currentIdx = 0
-    for index, preset in ipairs(info.presets) do
+    for index, preset in ipairs(combined) do
         if math.abs(preset.freq - info.freq) < 50 then
             currentIdx = index
             break
         end
     end
-    local nextPreset = info.presets[(currentIdx % #info.presets) + 1]
+    local nextIdx = (currentIdx % #combined) + 1
+    local nextPreset = combined[nextIdx]
     safeDeviceCall(info.data, "setChannel", math.floor(nextPreset.freq))
-    self:showToast(string.upper(nextPreset.name ~= "" and nextPreset.name
-        or string.format("%.1f MHZ", nextPreset.freq / 1000)))
+    syncDeviceState(self, info.data)
+    self._signalCache = nil
+    self._knobDetents = self._knobDetents or {}
+    self._knobDetents["tune"] = (tonumber(self._knobDetents["tune"]) or 0) + 1
+    local label = nextPreset.name ~= "" and string.upper(nextPreset.name)
+        or string.format("%.1f MHZ", nextPreset.freq / 1000)
+    if #combined == 1 and currentIdx == 1 then
+        self:showToast("1 PRESET: " .. label)
+    else
+        self:showToast(string.format("[%d/%d] %s", nextIdx, #combined, label))
+    end
+    self:emitRadioFlavor("tune", nil, 800)
     return true
 end
 
@@ -148,6 +429,7 @@ function Window:stepVolume(deltaStep)
     local nextStep = deltaStep and math.max(0, math.min(10, current + deltaStep))
         or ((current + 1) % 11)
     safeDeviceCall(info.data, "setDeviceVolume", nextStep / 10)
+    syncDeviceState(self, info.data)
     self:showToast(string.format("VOL %d%%", nextStep * 10))
     return true
 end
@@ -157,7 +439,215 @@ function Window:toggleMicMute()
     if not info.data then return false end
     local nextMuted = not info.micMuted
     safeDeviceCall(info.data, "setMicIsMuted", nextMuted)
+    syncDeviceState(self, info.data)
     self:showToast(nextMuted and "MIC MUTED" or "MIC LIVE")
+    return true
+end
+
+function Window:cachedChannelSignal(info)
+    local Signals = OS and OS.Signals
+    if not Signals or type(Signals.EvaluateFrequency) ~= "function" then
+        return nil
+    end
+    info = info or self:readRadioTelemetry()
+    local freq = math.floor(tonumber(info and info.freq) or 0)
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    local cache = self._signalCache
+    if cache and cache.freq == freq and (now == 0 or (now - (cache.at or 0)) < 1000) then
+        return cache.result
+    end
+    local result = Signals.EvaluateFrequency(self.context, freq, info and info.presets)
+    self._signalCache = { freq = freq, at = now, result = result }
+    return result
+end
+
+function Window:cancelAutoScan(toastMsg)
+    if not self._scanState then return false end
+    self._scanState = nil
+    if toastMsg then self:showToast(toastMsg, 1200) end
+    return true
+end
+
+local function randInt(lo, hi)
+    if type(ZombRand) == "function" then
+        return lo + ZombRand(math.max(1, hi - lo + 1))
+    end
+    if math and type(math.random) == "function" then
+        return math.random(lo, hi)
+    end
+    return lo
+end
+
+local function randFloat()
+    if type(ZombRand) == "function" then
+        return ZombRand(10000) / 10000
+    end
+    if math and type(math.random) == "function" then
+        return math.random()
+    end
+    return 0.5
+end
+
+function Window:startAutoScan(options)
+    if not (self.context and self.context.powered) then
+        self:showToast("POWER OFF")
+        return false
+    end
+    local Signals = OS and OS.Signals
+    if not Signals or type(Signals.SelectScanTarget) ~= "function" then
+        self:showToast("SCAN UNAVAILABLE")
+        return false
+    end
+    local info = self:readRadioTelemetry()
+    if not info.data then return false end
+    local lvl = Signals.GetTrackingLevel(self.context and self.context.player)
+    local swirlMs = Signals.SwirlStepMs(lvl)
+    local pauseMs = Signals.ListenPauseMs(lvl)
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    local firstDir = (randInt(0, 1) == 1) and 1 or -1
+    local firstBurst = randInt(4, 8)
+    self._scanState = {
+        options = options,
+        phase = "swirl",
+        trackingLevel = lvl,
+        swirlMs = swirlMs,
+        pauseMs = pauseMs,
+        minFreq = info.minFreq,
+        maxFreq = info.maxFreq,
+        burstDir = firstDir,
+        burstRemaining = firstBurst,
+        target = nil,
+        targetFreq = nil,
+        homingSteps = 0,
+        overshoot = false,
+        nextStepAt = now + swirlMs,
+    }
+    self:setPage("home")
+    self:showToast("SCANNING...", 2400)
+    self:emitRadioFlavor("scan", nil, 400)
+    return true
+end
+
+function Window:stepAutoScan()
+    local scan = self._scanState
+    if not scan then return false end
+    if self._closed or self.presentationState == "hidden"
+        or self.presentationState == "hiding"
+        or not (self.context and self.context.powered)
+    then
+        self._scanState = nil
+        return false
+    end
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    if now > 0 and scan.nextStepAt and now < scan.nextStepAt then
+        return true
+    end
+
+    local info = self:readRadioTelemetry()
+    if not info.data then
+        self._scanState = nil
+        return false
+    end
+
+    -- Phase 1: Brief human listening pause between left/right dial twists
+    if scan.phase == "pause" then
+        scan.phase = "swirl"
+        -- Erratic alternating left/right twists (80% flip direction, 20% continue)
+        if randFloat() < 0.80 then
+            scan.burstDir = -(scan.burstDir or 1)
+        end
+        scan.burstRemaining = randInt(3, 8)
+        scan.nextStepAt = now + scan.swirlMs
+        return true
+    end
+
+    -- Phase 2: Fast decisive homing swirl directly onto the acquired signal
+    if scan.phase == "homing" and scan.target then
+        local dir = scan.burstDir or 1
+        self._knobDetents = self._knobDetents or {}
+        self._knobDetents["tune"] = (tonumber(self._knobDetents["tune"]) or 0) + dir
+        self._knobAnim = self._knobAnim or {}
+        self._knobAnim["tune"] = nil
+
+        scan.homingSteps = (tonumber(scan.homingSteps) or 1) - 1
+        if scan.homingSteps <= 0 then
+            if scan.overshoot then
+                -- Low-Tracking human overshoot by 1 click, brief pause, then snap back
+                scan.overshoot = false
+                scan.burstDir = -dir
+                scan.homingSteps = 1
+                local overFreq = snapChannelKhz(
+                    scan.targetFreq + dir * FREQ_STEP_KHZ,
+                    scan.minFreq, scan.maxFreq, FREQ_STEP_KHZ)
+                safeDeviceCall(info.data, "setChannel", overFreq)
+                self._signalCache = nil
+                scan.nextStepAt = now + math.max(90, math.floor(scan.pauseMs * 0.5))
+                return true
+            end
+            self._scanState = nil
+            safeDeviceCall(info.data, "setChannel", math.floor(scan.target.freqKhz))
+            syncDeviceState(self, info.data)
+            self._signalCache = nil
+            self:handleFrequencyLock(scan.target)
+            return false
+        end
+
+        local diff = scan.targetFreq - info.freq
+        if dir > 0 and diff <= 0 then
+            diff = diff + math.max(FREQ_STEP_KHZ, scan.maxFreq - scan.minFreq)
+        elseif dir < 0 and diff >= 0 then
+            diff = diff - math.max(FREQ_STEP_KHZ, scan.maxFreq - scan.minFreq)
+        end
+        local stepKhz = math.floor((diff / (scan.homingSteps + 1)) / FREQ_STEP_KHZ + 0.5) * FREQ_STEP_KHZ
+        if stepKhz == 0 then stepKhz = dir * FREQ_STEP_KHZ end
+        local nextFreq = snapChannelKhz(info.freq + stepKhz, scan.minFreq, scan.maxFreq, FREQ_STEP_KHZ)
+        safeDeviceCall(info.data, "setChannel", nextFreq)
+        self._signalCache = nil
+        scan.nextStepAt = now + scan.swirlMs
+        return true
+    end
+
+    -- Phase 3: Erratic left/right fast swirl burst
+    local dir = scan.burstDir or 1
+    self._knobDetents = self._knobDetents or {}
+    self._knobDetents["tune"] = (tonumber(self._knobDetents["tune"]) or 0) + dir
+    self._knobAnim = self._knobAnim or {}
+    self._knobAnim["tune"] = nil
+
+    local nextFreq = snapChannelKhz(info.freq + dir * FREQ_STEP_KHZ, scan.minFreq, scan.maxFreq, FREQ_STEP_KHZ)
+    safeDeviceCall(info.data, "setChannel", nextFreq)
+    self._signalCache = nil
+    scan.burstRemaining = (tonumber(scan.burstRemaining) or 1) - 1
+
+    if scan.burstRemaining <= 0 then
+        -- End of twist burst: roll Tracking-scaled lock chance against in-range targets
+        local Signals = OS and OS.Signals
+        local lvl = Signals and Signals.GetTrackingLevel(self.context and self.context.player) or scan.trackingLevel or 0
+        scan.trackingLevel = lvl
+        scan.swirlMs = Signals and Signals.SwirlStepMs(lvl) or scan.swirlMs
+        scan.pauseMs = Signals and Signals.ListenPauseMs(lvl) or scan.pauseMs
+        local found = Signals and Signals.SelectScanTarget
+            and Signals.SelectScanTarget(self.context, nextFreq, scan.options) or nil
+        if found and randFloat() <= (Signals.BurstLockChance and Signals.BurstLockChance(lvl) or 0.5) then
+            scan.phase = "homing"
+            scan.target = found
+            scan.targetFreq = found.freqKhz
+            -- Pick shortest swirl direction to target
+            local span = math.max(FREQ_STEP_KHZ, scan.maxFreq - scan.minFreq)
+            local cw = (found.freqKhz - nextFreq) % span
+            local ccw = (nextFreq - found.freqKhz) % span
+            scan.burstDir = (cw <= ccw) and 1 or -1
+            scan.homingSteps = math.max(3, math.min(6, math.floor(math.min(cw, ccw) / FREQ_STEP_KHZ + 0.5)))
+            scan.overshoot = (lvl < 5) and (randFloat() < 0.55)
+            scan.nextStepAt = now + scan.swirlMs
+            return true
+        end
+        scan.phase = "pause"
+        scan.nextStepAt = now + scan.pauseMs
+        return true
+    end
+
+    scan.nextStepAt = now + scan.swirlMs
     return true
 end
 
@@ -191,14 +681,14 @@ function Window:setPage(page)
 end
 
 function Window:faceplateFocusItems()
+    if self.homeBottomButtons then
+        return self:homeBottomButtons()
+    end
     local apps = OS.ListApps(self.context)
     local items = {}
     for index, app in ipairs(apps) do
         items[#items + 1] = { kind = "tab", index = index, app = app }
     end
-    items[#items + 1] = { kind = "freq" }
-    items[#items + 1] = { kind = "vol" }
-    items[#items + 1] = { kind = "mic" }
     return items
 end
 
@@ -319,7 +809,9 @@ end
 
 function Window:activateSettingsAction(action)
     local id = type(action) == "table" and action.id or action
-    if id == "volume" then
+    if id == "scan" then
+        return self:startAutoScan()
+    elseif id == "volume" then
         return self:stepVolume()
     elseif id == "mic" then
         return self:toggleMicMute()
@@ -352,6 +844,19 @@ function Window:activateSettingsAction(action)
         self:showToast(Text.Get(
             "UI_PsychopatzCore_Radio_ActionUnavailable", "ACTION UNAVAILABLE"))
         return false
+    elseif id == "vanilla_ui" then
+        local bridge = OS and OS.VanillaBridge
+        local player = self.context and self.context.player
+        local device = self.context and self.context.device
+        if bridge and type(bridge.OpenVanillaDeviceOptions) == "function"
+            and player and device
+        then
+            bridge.OpenVanillaDeviceOptions(player, device)
+            return true
+        end
+        self:showToast(Text.Get(
+            "UI_PsychopatzCore_Radio_ActionUnavailable", "ACTION UNAVAILABLE"))
+        return false
     else
         return false
     end
@@ -374,20 +879,50 @@ function Window:select()
             return true
         end
         local focused = self:currentFaceplateFocus()
-        if focused and focused.kind == "freq" then
-            self._faceplateEditing = "freq"
-            return true
-        elseif focused and focused.kind == "vol" then
-            self._faceplateEditing = "vol"
-            return true
-        elseif focused and focused.kind == "mic" then
-            return self:toggleMicMute()
+        if focused and focused.kind == "signal_call" then
+            return self:contactActiveSignal()
+        elseif focused and focused.kind == "signal_save" then
+            return self:saveCurrentFrequency()
+        elseif focused and focused.kind == "signal_del" then
+            local Signals = OS and OS.Signals
+            if Signals and Signals.DeleteMemorySlot and focused.freqKhz then
+                Signals.DeleteMemorySlot(self.context, focused.freqKhz)
+                self:showToast("REMOVED", 1400)
+                if self.ensureContacts then self:ensureContacts(true) end
+                return true
+            end
+            return false
+        elseif focused and focused.kind == "tab" and focused.index then
+            self.homeIndex = focused.index
+            return self:openSelectedApp()
         end
         return self:openSelectedApp()
     end
     if self.page == "contacts" then
         self:ensureContacts(false)
-        self.selectedContact = self.contacts[self.contactIndex]
+        local chosen = self.contacts[self.contactIndex]
+        if chosen and chosen.isSaveAction then
+            return self:saveCurrentFrequency()
+        end
+        if chosen and chosen.isPreset and chosen.freqKhz then
+            local info = self:readRadioTelemetry()
+            if info and info.data then
+                safeDeviceCall(info.data, "setChannel", math.floor(chosen.freqKhz))
+                syncDeviceState(self, info.data)
+                self._signalCache = nil
+                self._knobDetents = self._knobDetents or {}
+                self._knobDetents["tune"] = (tonumber(self._knobDetents["tune"]) or 0) + 1
+                self:setPage("home")
+                local label = chosen.presetName and chosen.presetName ~= ""
+                    and string.upper(chosen.presetName)
+                    or string.format("%.1f MHZ", chosen.freqKhz / 1000)
+                self:showToast(label, 1800)
+                self:emitRadioFlavor("tune", nil, 800)
+                return true
+            end
+            return false
+        end
+        self.selectedContact = chosen
         self:setPage(self.selectedContact and "contact_detail" or "contacts")
         return self.selectedContact ~= nil
     end
@@ -415,6 +950,10 @@ function Window:select()
 end
 
 function Window:back()
+    if self._scanState then
+        self:cancelAutoScan("SCAN CANCELLED")
+        return true
+    end
     if self.page == "home" then
         if self._faceplateEditing then
             self._faceplateEditing = nil
@@ -466,61 +1005,37 @@ function Window:togglePower()
         return false
     end
     self.context.powered = actual == true
+    if not self.context.powered then
+        self:cancelAutoScan()
+        self:emitRadioFlavor("power_off", nil, 300)
+    else
+        safeDeviceCall(data, "setMicIsMuted", false)
+        self:emitRadioFlavor("power_on", nil, 300)
+    end
+    syncDeviceState(self, data)
     self:beginPowerTransition(self.context.powered)
     self._lastPowerPoll = getTimeInMillis
         and tonumber(getTimeInMillis()) or self._lastPowerPoll
-    self.context.active = PsychopatzCore.RadioDeviceState
-        and PsychopatzCore.RadioDeviceState.IsActive(data) == true
-        or false
-    self.context.audible = PsychopatzCore.RadioDeviceState
-        and PsychopatzCore.RadioDeviceState.IsAudible(data) == true
-        or false
     self.statusText = nil
     return true
 end
 
 function Window:activateControl(name)
     name = tostring(name or "")
+    if self._scanState then
+        self:cancelAutoScan("SCAN CANCELLED")
+        if name == "back" then return true end
+    end
     if name == "power" then return self:togglePower() end
     if not (self.context and self.context.powered)
         and name ~= "back" and name ~= "home"
     then
         return true
     end
-    if name == "left" then
-        if self.page == "home" or self.page == "contacts" then
-            self:moveSelection(-1)
-        elseif self.page == "custom" and self.activeApp
-            and type(self.activeApp.onMove) == "function"
-        then
-            self:moveSelection(-1)
-        else
-            self:back()
-        end
-    elseif name == "right" then
-        if self.page == "home" or self.page == "contacts" then
-            self:moveSelection(1)
-        elseif self.page == "settings" then
-            self:moveSelection(1)
-        elseif self.page == "custom" and self.activeApp
-            and type(self.activeApp.onMove) == "function"
-        then
-            self:moveSelection(1)
-        else
-            self:select()
-        end
-    elseif name == "up" then
-        if self.page == "home" then
-            self:tuneFrequency(FREQ_STEP_KHZ)
-        else
-            self:moveSelection(-1)
-        end
-    elseif name == "down" then
-        if self.page == "home" then
-            self:tuneFrequency(-FREQ_STEP_KHZ)
-        else
-            self:moveSelection(1)
-        end
+    if name == "left" or name == "up" then
+        self:moveSelection(-1)
+    elseif name == "right" or name == "down" then
+        self:moveSelection(1)
     elseif name == "back" then
         return self:back()
     elseif name == "home" then
@@ -529,6 +1044,11 @@ function Window:activateControl(name)
         self:setPage("home")
     elseif name == "ok" or name == "center" or name == "select" then
         self:select()
+    elseif name == "ptt" then
+        local ev = self.cachedChannelSignal and self:cachedChannelSignal() or nil
+        if ev and ev.signal and type(ev.signal.onContact) == "function" then
+            self:contactActiveSignal()
+        end
     end
     return true
 end
@@ -546,28 +1066,75 @@ function Window:turnRotaryControl(id, delta)
     local steps = math.floor(tonumber(delta) or 0)
     if steps == 0 then return false end
     local detents = math.max(1, tonumber(comp.detents) or 8)
-    self._knobDetents = self._knobDetents or {}
-    local current = tonumber(self._knobDetents[id]) or 0
-    self._knobDetents[id] = (current + steps) % detents
-    local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
-    if now then
-        self._knobAnim = self._knobAnim or {}
-        self._knobAnim[id] = { untilMs = now + 120, dir = steps > 0 and 1 or -1 }
-    end
-    if not (self.context and self.context.powered) then return true end
     local action = string.lower(tostring(comp.action or comp.id or ""))
-    if action == "channel" or action == "tune" or action == "freq" then
-        return self:tuneFrequency(steps * FREQ_STEP_KHZ)
-    elseif action == "volume" or action == "vol" then
-        return self:stepVolume(steps)
-    elseif action == "preset" then
-        return self:cyclePreset()
+    local isVol = (action == "volume" or action == "vol" or id == "volume")
+
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
+    self._knobDetents = self._knobDetents or {}
+    self._knobAnim = self._knobAnim or {}
+
+    -- Always start from the exact live visual position (never a stale detent)
+    local startPos
+    local prevAnim = self._knobAnim[id]
+    if prevAnim and now and prevAnim.startMs and prevAnim.durationMs
+        and now < (tonumber(prevAnim.untilMs) or 0)
+    then
+        local t = math.max(0, math.min(1, (now - prevAnim.startMs) / math.max(1, prevAnim.durationMs)))
+        local ease = 1 - (1 - t) * (1 - t) * (1 - t)
+        startPos = (tonumber(prevAnim.from) or 0) + ((tonumber(prevAnim.to) or 0) - (tonumber(prevAnim.from) or 0)) * ease
+    elseif isVol then
+        local info = self.readRadioTelemetry and self:readRadioTelemetry() or nil
+        local vol = math.max(0, math.min(1, tonumber(info and info.volume) or 0.5))
+        startPos = vol * (detents - 1)
+    else
+        startPos = tonumber(self._knobDetents[id]) or 0
     end
-    return true
+
+    local ok = true
+    if self.context and self.context.powered then
+        if action == "channel" or action == "tune" or action == "freq" then
+            self:cancelAutoScan()
+            ok = self:tuneFrequency(steps * FREQ_STEP_KHZ)
+            self._signalCache = nil
+        elseif isVol then
+            ok = self:stepVolume(steps)
+        elseif action == "preset" then
+            ok = self:cyclePreset()
+        end
+    end
+
+    local targetPos = startPos + steps
+    if isVol then
+        local info = self.readRadioTelemetry and self:readRadioTelemetry() or nil
+        local vol = math.max(0, math.min(1, tonumber(info and info.volume) or 0.5))
+        targetPos = vol * (detents - 1)
+    end
+    self._knobDetents[id] = targetPos
+
+    local dist = math.abs(targetPos - startPos)
+    -- Single-detent steps snap crisply with zero rebound; multi-detent jumps
+    -- smoothly sweep through every intermediate detent from Point A to Point B.
+    if now and dist > 1.05 then
+        local duration = math.min(260, math.max(90, math.floor(65 + dist * 42)))
+        self._knobAnim[id] = {
+            from = startPos,
+            to = targetPos,
+            startMs = now,
+            durationMs = duration,
+            untilMs = now + duration,
+            dir = targetPos > startPos and 1 or -1,
+        }
+    else
+        self._knobAnim[id] = nil
+    end
+    return ok
 end
 
 function Window:pressControl(name)
     name = tostring(name or "")
+    if self._scanState then
+        self:cancelAutoScan("SCAN CANCELLED")
+    end
     self._pressedControl = name
     if name == "ptt" then self._pttHeld = true end
     return true

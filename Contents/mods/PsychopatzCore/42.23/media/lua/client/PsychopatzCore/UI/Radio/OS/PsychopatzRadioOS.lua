@@ -91,6 +91,7 @@ if not editorLoaded then
     print("[PsychopatzCore][RadioOS] layout editor unavailable: "
         .. tostring(editorReason))
 end
+pcall(require, "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSSignalDebug")
 local lifecycleLoaded, lifecycleReason = pcall(require,
     "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSLifecycle")
 if not lifecycleLoaded then

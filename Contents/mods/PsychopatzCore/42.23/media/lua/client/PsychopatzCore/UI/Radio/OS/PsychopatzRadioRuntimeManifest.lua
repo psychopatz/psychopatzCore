@@ -119,6 +119,7 @@ local function normalizeDevice(raw)
         family = tostring(raw.family or "radio"),
         model = tostring(raw.model or raw.fullType),
         fullType = raw.fullType,
+        theme = tostring(raw.theme or "green"),
         canvas = {
             width = number(canvas.width, 0),
             height = number(canvas.height, 0),
@@ -154,6 +155,9 @@ local function normalizeDevice(raw)
         if normalized then
             if type(source) == "table" and type(source.layer) == "string" then
                 normalized.layer = source.layer
+            end
+            if type(source) == "table" and type(source.slot) == "string" then
+                normalized.slot = source.slot
             end
             device.conditionOverlays[tostring(overlayID)] = normalized
         end
@@ -348,18 +352,37 @@ function M.ResolveWear(device, condition, conditionMax, seed)
         buttons = false,
     }
     if numericSeed > 0 then
-        for slotName, _ in pairs(slots) do
-            -- Spread per-part wear thresholds across [0.15, 0.80] so worn
-            -- radios degrade in a unique, deterministic order per item ID.
-            local threshold = 0.15 + hashSeedUnit(numericSeed, slotName) * 0.65
-            slots[slotName] = wear >= threshold
-        end
-        if wear >= 0.05 then
-            variant = slots.chassis and "worn" or "pristine"
-            tierID = variant
-        else
+        if wear <= 0.001 then
             variant = "pristine"
             tierID = "pristine"
+        else
+            -- Deterministic per-item degradation order: at 90% condition the
+            -- first seeded slot shows wear, progressing step-by-step until
+            -- 0% condition wears ALL 4 slots (chassis, knobs, buttons, glass).
+            local order = {
+                { name = "chassis", score = hashSeedUnit(numericSeed, "chassis") },
+                { name = "knobs", score = hashSeedUnit(numericSeed, "knobs") },
+                { name = "buttons", score = hashSeedUnit(numericSeed, "buttons") },
+                { name = "glass", score = hashSeedUnit(numericSeed, "glass") },
+            }
+            table.sort(order, function(a, b)
+                if a.score == b.score then return a.name < b.name end
+                return a.score < b.score
+            end)
+            local thresholds = { 0.08, 0.30, 0.58, 0.85 }
+            for idx = 1, #order do
+                if wear >= thresholds[idx] then
+                    slots[order[idx].name] = true
+                end
+            end
+            if wear >= 0.99 then
+                slots.chassis = true
+                slots.knobs = true
+                slots.buttons = true
+                slots.glass = true
+            end
+            variant = (slots.chassis or wear >= 0.70) and "worn" or "pristine"
+            tierID = variant
         end
     else
         local isWorn = variant == "worn"

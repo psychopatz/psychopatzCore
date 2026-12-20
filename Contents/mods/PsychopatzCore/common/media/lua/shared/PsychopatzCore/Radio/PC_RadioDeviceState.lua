@@ -13,10 +13,10 @@ end
 
 -- DeviceData stores volume as a normalized value from 0 to 1.  The vanilla
 -- radio UI treats any value above zero as at least one audible volume step.
-local function validateAudible(device)
+local function validateAudible(device, allowStationary)
     local data = getDeviceData(device)
     if not data then return false, "missing_device_data" end
-    if not data.getIsPortable or not data:getIsPortable() then
+    if not allowStationary and (not data.getIsPortable or not data:getIsPortable()) then
         return false, "not_portable"
     end
     if not data.getIsTwoWay or not data:getIsTwoWay() then
@@ -37,8 +37,8 @@ local function validateAudible(device)
     return true, nil
 end
 
-function RadioDeviceState.Validate(device)
-    local valid, reason = validateAudible(device)
+function RadioDeviceState.Validate(device, allowStationary)
+    local valid, reason = validateAudible(device, allowStationary)
     if not valid then return false, reason end
     local data = getDeviceData(device)
     if not data.getMicIsMuted or data:getMicIsMuted() then
@@ -47,13 +47,13 @@ function RadioDeviceState.Validate(device)
     return true, nil
 end
 
-function RadioDeviceState.IsAudible(device)
-    local valid = validateAudible(device)
+function RadioDeviceState.IsAudible(device, allowStationary)
+    local valid = validateAudible(device, allowStationary)
     return valid == true
 end
 
-function RadioDeviceState.IsActive(device)
-    local valid = RadioDeviceState.Validate(device)
+function RadioDeviceState.IsActive(device, allowStationary)
+    local valid = RadioDeviceState.Validate(device, allowStationary)
     return valid == true
 end
 
@@ -93,7 +93,60 @@ function RadioDeviceState.GetPlayerDevices(player)
             add(attachment and attachment:getItem() or nil)
         end
     end
+    local inventory = player and type(player.getInventory) == "function"
+        and player:getInventory() or nil
+    local invItems = inventory and type(inventory.getItems) == "function"
+        and inventory:getItems() or nil
+    if invItems and type(invItems.size) == "function" and type(invItems.get) == "function" then
+        for index = 0, invItems:size() - 1 do
+            add(invItems:get(index))
+        end
+    elseif type(invItems) == "table" then
+        for index = 1, #invItems do
+            add(invItems[index])
+        end
+    end
     return output
+end
+
+local STATIONARY_RADIO_RADIUS = 4
+
+local function findNearbyStationaryDevice(player, requireUnmuted)
+    if not player or type(player.getSquare) ~= "function" then return nil end
+    local okSq, sq = pcall(player.getSquare, player)
+    if not okSq or not sq then return nil end
+    local cell = (type(getCell) == "function" and getCell())
+        or (type(sq.getCell) == "function" and sq:getCell())
+        or nil
+    if not cell or type(cell.getGridSquare) ~= "function" then return nil end
+    local px = type(sq.getX) == "function" and sq:getX() or nil
+    local py = type(sq.getY) == "function" and sq:getY() or nil
+    local pz = type(sq.getZ) == "function" and sq:getZ() or 0
+    if not px or not py then return nil end
+
+    for dx = -STATIONARY_RADIO_RADIUS, STATIONARY_RADIO_RADIUS do
+        for dy = -STATIONARY_RADIO_RADIUS, STATIONARY_RADIO_RADIUS do
+            local okCell, checkSq = pcall(cell.getGridSquare, cell, px + dx, py + dy, pz)
+            if okCell and checkSq and type(checkSq.getObjects) == "function" then
+                local objs = checkSq:getObjects()
+                if objs and type(objs.size) == "function" and type(objs.get) == "function" then
+                    for i = 0, objs:size() - 1 do
+                        local obj = objs:get(i)
+                        if obj and type(obj.getDeviceData) == "function" then
+                            local data = obj:getDeviceData()
+                            if data and (requireUnmuted
+                                and RadioDeviceState.IsActive(data, true)
+                                or (not requireUnmuted and RadioDeviceState.IsAudible(data, true)))
+                            then
+                                return obj
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
 end
 
 -- The immersive Radio OS must only react to an item physically held by the
@@ -137,14 +190,14 @@ function RadioDeviceState.FindActivePlayerDevice(player)
     for _, item in ipairs(RadioDeviceState.GetPlayerDevices(player)) do
         if RadioDeviceState.IsActive(item) then return item end
     end
-    return nil
+    return findNearbyStationaryDevice(player, true)
 end
 
 function RadioDeviceState.FindAudiblePlayerDevice(player)
     for _, item in ipairs(RadioDeviceState.GetPlayerDevices(player)) do
         if RadioDeviceState.IsAudible(item) then return item end
     end
-    return nil
+    return findNearbyStationaryDevice(player, false)
 end
 
 return RadioDeviceState

@@ -30,15 +30,24 @@ RUNTIME_MANIFEST_KIND = "psychopatz_radio_runtime"
 RADIO_FAMILIES = ("walkie", "ham", "manpack")
 DEFAULT_INTERACTIVE_CONTROLS = (
     "back",
-    "down",
-    "home",
     "left",
     "ok",
     "power",
     "right",
-    "up",
+    "tune",
+    "volume",
 )
-DEFAULT_HIDDEN_COMPONENTS = ("ptt",)
+DEFAULT_HANDHELD_CONTROLS = (
+    "back",
+    "left",
+    "ok",
+    "power",
+    "ptt",
+    "right",
+    "tune",
+    "volume",
+)
+DEFAULT_HIDDEN_COMPONENTS: tuple[str, ...] = ()
 DEFAULT_CONDITION_TIERS = (
     {"id": "pristine", "min_ratio": 0.65, "variant": "pristine", "overlays": []},
     {"id": "worn", "min_ratio": 0.0, "variant": "worn", "overlays": []},
@@ -56,7 +65,12 @@ def default_interaction_policy(full_type: str) -> dict[str, list[str]]:
     """Return the shared control policy used by the harness and compiler."""
 
     full_type = str(full_type or "")
-    if full_type.startswith(("Base.WalkieTalkie", "Base.HamRadio", "Base.ManPackRadio")):
+    if full_type.startswith(("Base.WalkieTalkie", "Base.ManPackRadio")):
+        return {
+            "hidden_components": list(DEFAULT_HIDDEN_COMPONENTS),
+            "interactive_controls": list(DEFAULT_HANDHELD_CONTROLS),
+        }
+    if full_type.startswith("Base.HamRadio"):
         return {
             "hidden_components": list(DEFAULT_HIDDEN_COMPONENTS),
             "interactive_controls": list(DEFAULT_INTERACTIVE_CONTROLS),
@@ -470,8 +484,11 @@ def _compile_condition_overlays(
             entry,
             label=f"{device_id}.condition_overlay.{overlay_key}",
         )
-        if isinstance(entry, Mapping) and entry.get("layer") is not None:
-            compiled["layer"] = str(entry.get("layer"))
+        if isinstance(entry, Mapping):
+            if entry.get("layer") is not None:
+                compiled["layer"] = str(entry.get("layer"))
+            if entry.get("slot") is not None:
+                compiled["slot"] = str(entry.get("slot"))
         overlays[overlay_key] = compiled
     return overlays
 
@@ -657,6 +674,7 @@ def _compile_device(
         "family": str(device.get("family") or "radio"),
         "model": str(device.get("model") or full_type),
         "fullType": full_type,
+        "theme": str(device.get("theme") or "green"),
         "canvas": {
             "width": width,
             "height": height,
