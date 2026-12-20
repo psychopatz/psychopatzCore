@@ -277,6 +277,32 @@ function PsychopatzConversationView:refreshConversationSpec(spec)
             self.session.currentNodeID = nodeID
         end
         local node = nodeID and spec.nodes and spec.nodes[nodeID] or nil
+        if speakerChanged then
+            self.session.queue = {}
+            self.session.busy = false
+            self.session.pendingChoices = nil
+            self.session.pendingNext = nil
+            self.session.pendingClose = nil
+            self.session.pendingCloseReason = nil
+            self.session.pendingChoiceHadResponse = nil
+            self.session.pendingSuppressNextPrompt = nil
+            if self.historyPart and type(self.historyPart.setTyping) == "function" then
+                self.historyPart:setTyping(nil)
+            end
+            local messages = self.session:loadHistory()
+            if type(messages) == "table" and #messages == 0 and node then
+                local greeting = node.npc or node.message
+                if type(greeting) == "function" then
+                    local ok, evaluated = pcall(greeting, self.session.context, self.session)
+                    greeting = ok and evaluated or nil
+                end
+                if greeting then
+                    self.session:queueMessage("npc", greeting, {
+                        portraitAnimation = node.portraitAnimation,
+                    })
+                end
+            end
+        end
         if node then
             self.session.currentNode = node
             if self.session.pendingChoices then
@@ -394,6 +420,9 @@ end
 
 function PsychopatzConversationView:prerender()
     ISPanel.prerender(self)
+    if self.suspended and self.keepHistoryWhileSuspended then
+        return
+    end
     self:drawRect(0, 0, self.width, self.height, 0.075, 0, 0, 0)
     if self.editMode then
         self:drawRect(0, 0, self.width, self.height, 0.32, 0, 0, 0)

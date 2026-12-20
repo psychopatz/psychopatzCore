@@ -52,18 +52,60 @@ function Conversation.Open(spec)
     return view
 end
 
-function Conversation.Suspend()
+local function setPartVisible(part, visible)
+    if part and type(part.setVisible) == "function" then
+        part:setVisible(visible == true)
+    end
+end
+
+function Conversation.Suspend(options)
     local view = Conversation.instance
     if not view then return false end
+    options = type(options) == "table" and options or {}
+    local keepHistory = options.keepHistory == true
     view.suspended = true
-    if view.setVisible then view:setVisible(false) end
+    view.keepHistoryWhileSuspended = keepHistory
+    if keepHistory then
+        setPartVisible(view.squadStage, false)
+        setPartVisible(view.portraitPart, false)
+        setPartVisible(view.choicesPart, false)
+        if view.extensionParts then
+            for _, part in pairs(view.extensionParts) do
+                setPartVisible(part, false)
+            end
+        end
+        setPartVisible(view.editButton, false)
+        setPartVisible(view.closeButton, false)
+        setPartVisible(view.resetLayoutButton, false)
+        setPartVisible(view.crtDebugButton, false)
+        setPartVisible(view.historyPart, true)
+        if view.setAlwaysOnTop then view:setAlwaysOnTop(false) end
+        if view.setVisible then view:setVisible(true) end
+    else
+        if view.setVisible then view:setVisible(false) end
+    end
     return true
 end
 
 function Conversation.Resume()
     local view = Conversation.instance
     if not view then return false end
+    local hadKeptHistory = view.keepHistoryWhileSuspended == true
     view.suspended = false
+    view.keepHistoryWhileSuspended = false
+    if hadKeptHistory then
+        setPartVisible(view.squadStage, true)
+        setPartVisible(view.portraitPart, view.squadStage == nil)
+        setPartVisible(view.choicesPart, true)
+        if view.extensionParts then
+            for _, part in pairs(view.extensionParts) do
+                setPartVisible(part, true)
+            end
+        end
+        setPartVisible(view.editButton, true)
+        setPartVisible(view.closeButton, true)
+        setPartVisible(view.historyPart, true)
+    end
     if view.setVisible then view:setVisible(true) end
     if view.setAlwaysOnTop then view:setAlwaysOnTop(true) end
     if view.bringToTop then view:bringToTop() end

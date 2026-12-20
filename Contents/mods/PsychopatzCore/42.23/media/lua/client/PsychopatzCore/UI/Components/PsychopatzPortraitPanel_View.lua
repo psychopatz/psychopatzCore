@@ -40,7 +40,8 @@ function Window:applyViewState()
     local weaponPose = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
     if weaponPose then
         model:setVariable("Weapon", weaponPose)
-        model:setState("aim")
+        local stance = self.weaponStance or self.targetSpec.previewWeaponStance or "aim"
+        model:setState(stance)
     else
         model:setState(self.stateName or "idle")
     end
@@ -57,21 +58,48 @@ function Window:applyViewState()
     model.javaObject:setAnimate(self.animate ~= false)
 end
 
+function Window:setWeaponStance(stance)
+    local model = self.modelView
+    local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
+    if not model or not weapon then return false end
+    stance = tostring(stance or "idle")
+    self.weaponStance = stance
+    model:setVariable("Weapon", weapon)
+    if stance == "ranged" or stance == "melee" then
+        model:setVariable("AimFloorAnim", "false")
+        model:setVariable("RangedWeaponEmpty", "false")
+        model:setVariable("bDoShove", "false")
+        model:setVariable("attackType", "")
+    elseif stance == "idle" then
+        model:setVariable("Ext", "")
+    end
+    model:setState(stance)
+    return true
+end
+
+function Window:playWeaponExt(extName)
+    local model = self.modelView
+    local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
+    if not model or not weapon then return false end
+    if self.weaponStance == "aim" or self.weaponStance == "ranged" or self.weaponStance == "melee" then
+        return false
+    end
+    model:setVariable("Weapon", weapon)
+    model:setVariable("Ext", tostring(extName or "Yawn"))
+    model:setState("ext")
+    return true
+end
+
 function Window:setWeaponPreviewAttacking(attacking)
     local model = self.modelView
     local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
     if not model or not weapon then return false end
     if attacking then
         local ranged = weapon == "handgun" or weapon == "firearm"
-        model:setVariable("AimFloorAnim", "false")
-        model:setVariable("RangedWeaponEmpty", "false")
-        model:setVariable("bDoShove", "false")
-        model:setVariable("attackType", "")
-        model:setState(ranged and "ranged" or "melee")
+        return self:setWeaponStance(ranged and "ranged" or "melee")
     else
-        model:setState("aim")
+        return self:setWeaponStance(self.targetSpec.previewWeaponStance or "aim")
     end
-    return true
 end
 
 function Window:applyAnimationVariables(state)
@@ -142,6 +170,8 @@ function Window:playAnimation(animationID, durationMs)
         state = "wavehi"
     elseif animation == "reaction.thumbsdown" or animation == "thumbsdown" then
         state = "thumbsdown"
+    elseif animation == "idle.yawn" or animation == "yawn" then
+        state = "yawn"
     else
         return false
     end

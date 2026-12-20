@@ -118,15 +118,103 @@ function Stage:refreshEnvironment(force)
     return self._env
 end
 
+local function classifyRelationshipMood(member)
+    local rel = type(member and member.relationship) == "table" and member.relationship or {}
+    local approval = tonumber(rel.approval) or 0
+    local trust = tonumber(rel.trust) or 0
+    local role = tostring(member and member.role or "member")
+    if rel.hostile == true or approval <= -15 or trust <= -10 then
+        return "hostile"
+    end
+    if approval >= 45 or trust >= 35 then
+        return "friendly"
+    end
+    if role ~= "merchant" and approval < 15 then
+        return "cautious"
+    end
+    return "neutral"
+end
+
+local function applyMemberStance(slot, alertActive, triggerGreeting)
+    local p = slot and slot.panel or nil
+    if not p then return end
+    local mood = slot.mood or classifyRelationshipMood(slot.member)
+    slot.mood = mood
+    if p.weaponPoseActive then
+        if alertActive or mood == "hostile" then
+            if type(p.setWeaponStance) == "function" then
+                pcall(p.setWeaponStance, p, "aim")
+            elseif type(p.setWeaponPreviewAttacking) == "function" then
+                pcall(p.setWeaponPreviewAttacking, p, alertActive)
+            end
+        else
+            if type(p.setWeaponStance) == "function" then
+                pcall(p.setWeaponStance, p, "idle")
+            end
+        end
+        return
+    end
+    if alertActive and slot.role ~= "merchant" and type(p.playAnimation) == "function" then
+        p:playAnimation("reaction.thumbsdown", 1600)
+    elseif triggerGreeting and type(p.playAnimation) == "function" then
+        if mood == "friendly" then
+            p:playAnimation("greeting.wavehi", 1800)
+        elseif mood == "hostile" then
+            p:playAnimation("reaction.thumbsdown", 1800)
+        elseif mood == "neutral" and slot.role ~= "merchant" then
+            p:playAnimation("idle.yawn", 2400)
+        end
+    end
+end
+
 function Stage:applyAlertStance(alertActive)
+    for i = 1, #(self.slots or {}) do
+        applyMemberStance(self.slots[i], alertActive == true, false)
+    end
+end
+
+function Stage:stepIdleBehaviors()
+    local now = nowMillis()
+    if self._lastIdleStepAt and (now - self._lastIdleStepAt) < 450 then return end
+    self._lastIdleStepAt = now
+    local alertActive = self._alertActive == true
     for i = 1, #(self.slots or {}) do
         local slot = self.slots[i]
         local p = slot and slot.panel or nil
-        if p then
-            if p.weaponPoseActive and type(p.setWeaponPreviewAttacking) == "function" then
-                pcall(p.setWeaponPreviewAttacking, p, alertActive)
-            elseif alertActive and slot.role ~= "merchant" and type(p.playAnimation) == "function" then
-                p:playAnimation("reaction.thumbsdown", 1600)
+        if p and not alertActive then
+            if not slot.nextIdleAt then
+                slot.nextIdleAt = now + 4000 + (i * 2300)
+            elseif now >= slot.nextIdleAt then
+                local mood = slot.mood or classifyRelationshipMood(slot.member)
+                slot.mood = mood
+                slot.idleTick = (tonumber(slot.idleTick) or 0) + 1
+                slot.nextIdleAt = now + 7500 + ((i + slot.idleTick) % 4) * 1800
+                if p.weaponPoseActive then
+                    if mood == "hostile" then
+                        if type(p.setWeaponStance) == "function" then
+                            pcall(p.setWeaponStance, p, "aim")
+                        end
+                    elseif mood == "cautious" then
+                        local stance = (slot.idleTick % 2 == 1) and "aim" or "idle"
+                        if type(p.setWeaponStance) == "function" then
+                            pcall(p.setWeaponStance, p, stance)
+                        end
+                    elseif type(p.playWeaponExt) == "function" then
+                        pcall(p.playWeaponExt, p, "Yawn")
+                    end
+                elseif type(p.playAnimation) == "function" then
+                    if mood == "hostile" then
+                        p:playAnimation("reaction.thumbsdown", 1800)
+                    elseif mood == "friendly" then
+                        p:playAnimation("greeting.wavehi", 1800)
+                    elseif mood == "cautious" then
+                        if slot.idleTick % 2 == 1 then
+                            p:playAnimation("reaction.thumbsdown", 1500)
+                        end
+                    else
+                        p:playAnimation("idle.yawn", 2600)
+                    end
+                end
             end
         end
     end
@@ -337,21 +425,30 @@ function Stage:createAvatarSlot(member, index)
     panel:initialise()
     panel:instantiate()
     local spec = cloneSpecAsFullBody(member.portraitSpec)
+    local mood = classifyRelationshipMood(member)
+    if spec.previewWeaponPose and spec.previewWeaponStance == nil then
+        spec.previewWeaponStance = (mood == "hostile" or self._alertActive == true)
+            and "aim" or "idle"
+    end
     panel:setTarget(member.character, spec, true)
     panel:setViewRegion("torso", true, false)
     installClickBridge(self, panel, index)
     installClickBridge(self, panel.modelView, index)
     self:addChild(panel)
-    return {
+    local slot = {
         member = member,
         actorID = tostring(member.actorID or ""),
         role = tostring(member.role or "member"),
+        mood = mood,
         displayName = tostring(member.displayName or member.name or "Stranger"),
         panel = panel,
         bounds = { x = 0, y = 0, w = 160, h = 220 },
         cx = 80,
         isFront = false,
+        idleTick = 0,
     }
+    applyMemberStance(slot, self._alertActive == true, false)
+    return slot
 end
 
 function Stage:ensureNameplateLayer()
@@ -452,8 +549,8 @@ function Stage:buildSlots()
     self:ensureNameplateLayer()
     self:layoutSlots(false)
     local activeSlot = self:getActiveSlot()
-    if activeSlot and activeSlot.panel and activeSlot.panel.playAnimation then
-        activeSlot.panel:playAnimation("greeting.wavehi", 2000)
+    if activeSlot then
+        applyMemberStance(activeSlot, self._alertActive == true, true)
     end
 end
 
@@ -481,9 +578,7 @@ function Stage:selectMemberIndex(index)
     end
     self.activeActorID = slot.actorID
     self:layoutSlots(true)
-    if slot.panel and slot.panel.playAnimation then
-        slot.panel:playAnimation("greeting.wavehi", 1400)
-    end
+    applyMemberStance(slot, self._alertActive == true, true)
     if type(self.onSelectMember) == "function" then
         pcall(self.onSelectMember, slot.member, index, slot)
     end
@@ -497,10 +592,8 @@ function Stage:setActiveActor(actorID, opts)
     if changed and #(self.slots or {}) > 0 then
         self:layoutSlots(opts and opts.animate == true)
         local activeSlot = self:getActiveSlot()
-        if opts and opts.animate == true and activeSlot and activeSlot.panel
-            and activeSlot.panel.playAnimation
-        then
-            activeSlot.panel:playAnimation("greeting.wavehi", 1400)
+        if opts and opts.animate == true and activeSlot then
+            applyMemberStance(activeSlot, self._alertActive == true, true)
         end
     end
     return self:getActiveSlot()
@@ -574,6 +667,7 @@ function Stage:prerender()
         self:stepGlide()
         self:refreshEnvironment(false)
         self:refreshThreatState(false)
+        self:stepIdleBehaviors()
     end
     local headerH = self.headerHeight or 24
     local bgX, bgY = 3, headerH + 1
