@@ -141,6 +141,12 @@ function Window:refreshAnimationState(current)
         self.portraitAnimationUntil = nil
         self.portraitAnimationState = nil
     end
+    if self.weaponEmoteUntil and now >= self.weaponEmoteUntil then
+        self.weaponEmoteUntil = nil
+        if self.weaponPoseActive and self.modelView and not self.walkingActive then
+            self.modelView:setState(self.weaponStance or self.targetSpec.previewWeaponStance or "idle")
+        end
+    end
     if self.modelView and self.animationAppliedState ~= state then
         self.animationAppliedState = state
         self:applyAnimationVariables(state)
@@ -150,13 +156,66 @@ end
 -- Conversation views can use this lightweight pulse without owning or
 -- replacing the portrait renderer. It keeps the reusable model component
 -- suitable for map cards and other static consumers.
+local WEAPON_EMOTE_MAP = {
+    wavehi = { firearm = "wavehi_Rifle", ["2handed"] = "wavehi_2h", handgun = "wavehi", default = "wavehi" },
+    wavebye = { firearm = "ByeRifle", ["2handed"] = "Bye2H", handgun = "bye", default = "bye" },
+    thumbsup = { firearm = "thumbsupRifle", ["2handed"] = "thumbsup2H", handgun = "thumbsup", default = "thumbsup" },
+    thumbsdown = { firearm = "thumbsdownRifle", ["2handed"] = "thumbsdown2H", handgun = "thumbsdown", default = "thumbsdown" },
+    shrug = { firearm = "ShrugRifle", ["2handed"] = "Shrug2H", handgun = "shrug", default = "shrug" },
+    yes = { firearm = "yesRifle", ["2handed"] = "yes2h", handgun = "yes", default = "yes" },
+    no = { firearm = "noRifle", ["2handed"] = "no2h", handgun = "no", default = "no" },
+}
+
+function Window:playWeaponEmote(emoteName, durationMs)
+    local model = self.modelView
+    local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
+    if not model or not weapon or self.walkingActive then return false end
+    if self.weaponStance == "aim" or self.weaponStance == "ranged" or self.weaponStance == "melee" then
+        return false
+    end
+    local key = string.lower(tostring(emoteName or ""))
+    key = string.gsub(key, "^[%w_]+%.", "")
+    local map = WEAPON_EMOTE_MAP[key]
+    if not map then return false end
+    local clip = map[weapon] or map.default
+    local current = getTimeInMillis and getTimeInMillis() or 0
+    self.weaponEmoteUntil = current + math.max(500, tonumber(durationMs) or 1900)
+    model:setVariable("Weapon", weapon)
+    model:setVariable("Emote", clip)
+    model:setState("emote")
+    return true
+end
+
 function Window:pulseSpeech(text)
     local duration = math.max(280, math.min(1200, #tostring(text or "") * 18))
     local current = getTimeInMillis and getTimeInMillis() or 0
     self.speechPulseStartedAt = current
     self.speechPulseUntil = current + duration
-    if self.portraitAnimationEnabled then
+    local raw = tostring(text or "")
+    local lowered = string.lower(raw)
+    -- Choose a lively natural talking gesture instead of keeping NPCs stiff.
+    local gesture
+    if string.find(lowered, "bye", 1, true) or string.find(lowered, "stay safe", 1, true)
+        or string.find(lowered, "take care", 1, true) or string.find(lowered, "safe travels", 1, true)
+    then
+        gesture = "wavebye"
+    elseif string.find(lowered, "sure", 1, true) or string.find(lowered, "good to meet", 1, true)
+        or string.find(lowered, "glad", 1, true) or string.find(lowered, "happy", 1, true)
+    then
+        gesture = "thumbsup"
+    elseif string.find(lowered, "no ", 1, true) or string.find(lowered, "sorry", 1, true)
+        or string.find(lowered, "can't", 1, true) or string.find(lowered, "don't", 1, true)
+    then
+        gesture = "shrug"
+    else
+        local pool = { "yes", "shrug", "thumbsup", "wavehi" }
+        gesture = pool[(#raw % #pool) + 1]
+    end
+    if self.weaponPoseActive then
+        self:playWeaponEmote(gesture, math.max(1200, duration + 400))
+    elseif self.portraitAnimationEnabled then
         self.speechAnimationUntil = current + duration
+        self:playAnimation(gesture, math.max(1200, duration + 400))
     end
     self:refreshAnimationState(current)
 end
@@ -213,8 +272,18 @@ function Window:playAnimation(animationID, durationMs)
     if self.portraitAnimationEnabled ~= true then return false end
     if animation == "greeting.wavehi" or animation == "wavehi" then
         state = "wavehi"
+    elseif animation == "greeting.wavebye" or animation == "wavebye" then
+        state = "wavebye"
+    elseif animation == "reaction.thumbsup" or animation == "thumbsup" then
+        state = "thumbsup"
     elseif animation == "reaction.thumbsdown" or animation == "thumbsdown" then
         state = "thumbsdown"
+    elseif animation == "reaction.shrug" or animation == "shrug" then
+        state = "shrug"
+    elseif animation == "reaction.yes" or animation == "yes" then
+        state = "yes"
+    elseif animation == "reaction.no" or animation == "no" then
+        state = "no"
     elseif animation == "idle.yawn" or animation == "yawn" then
         state = "yawn"
     elseif animation == "movement.walk" or animation == "walk" then

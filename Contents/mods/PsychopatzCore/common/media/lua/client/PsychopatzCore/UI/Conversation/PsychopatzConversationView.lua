@@ -261,14 +261,33 @@ function PsychopatzConversationView:refreshConversationSpec(spec)
     end
     if self.session then
         local prevNpcID = tostring(self.session.npcID or "")
+        local prevCtx = self.session.context or {}
         local nextNpcID = tostring(spec.npcID or spec.id or self.session.npcID or "")
         local speakerChanged = (prevNpcID ~= "" and nextNpcID ~= "" and prevNpcID ~= nextNpcID)
+        local social
+        if speakerChanged then
+            social = PsychopatzCore and PsychopatzCore.Conversation
+                and PsychopatzCore.Conversation.SocialLines or nil
+            if not social then
+                local ok, loaded = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationSocialLines")
+                if ok and type(loaded) == "table" then social = loaded end
+            end
+            self.session.pausedActors = self.session.pausedActors or {}
+            if social and prevNpcID ~= "" then
+                -- Save the pause-switch exchange to the outgoing speaker's own
+                -- history BEFORE switching session.npcID and session.context.
+                local sayLine, ackLine = social.ResolvePauseSwitch(prevCtx, prevNpcID .. "->" .. nextNpcID)
+                if sayLine and type(self.session.append) == "function" then
+                    pcall(self.session.append, self.session, "player", sayLine)
+                end
+                if ackLine and type(self.session.append) == "function" then
+                    pcall(self.session.append, self.session, "npc", ackLine)
+                end
+                self.session.pausedActors[prevNpcID] = true
+            end
+        end
         self.session.spec = spec
         self.session.context = spec.context or {}
-        -- Shared conversations may rotate between members of one actor
-        -- group without opening a second UI.  Keep the session's identity in
-        -- sync so history, diagnostics, and semantic messages are attributed
-        -- to the person currently shown in the portrait.
         self.session.npcID = nextNpcID ~= "" and nextNpcID or self.session.npcID
         self.session.characterUUID = spec.characterUUID
             or self.session.characterUUID
@@ -290,7 +309,13 @@ function PsychopatzConversationView:refreshConversationSpec(spec)
                 self.historyPart:setTyping(nil)
             end
             local messages = self.session:loadHistory()
-            if type(messages) == "table" and #messages == 0 and node then
+            if social and self.session.pausedActors[nextNpcID] == true then
+                self.session.pausedActors[nextNpcID] = nil
+                local resumeLine = social.ResolveResume(spec.context or {}, nextNpcID)
+                if resumeLine and type(self.session.queueMessage) == "function" then
+                    self.session:queueMessage("npc", resumeLine)
+                end
+            elseif type(messages) == "table" and #messages == 0 and node then
                 local greeting = node.npc or node.message
                 if type(greeting) == "function" then
                     local ok, evaluated = pcall(greeting, self.session.context, self.session)
@@ -444,6 +469,28 @@ function PsychopatzConversationView:close(reason)
     if self.editMode then self:toggleEditMode() end
     if type(reason) ~= "string" then reason = nil end
     self.closeReason = reason or self.closeReason or "closed"
+    if (self.closeReason == "close_button" or self.closeReason == "escape")
+        and self.session and self.squadStage
+    then
+        local social = PsychopatzCore and PsychopatzCore.Conversation
+            and PsychopatzCore.Conversation.SocialLines or nil
+        if not social then
+            local ok, loaded = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationSocialLines")
+            if ok and type(loaded) == "table" then social = loaded end
+        end
+        if social and type(social.ResolveFarewell) == "function" then
+            local fw = social.ResolveFarewell(self.session.context or {}, self.session.npcID)
+            if fw and fw.playerLine and type(self.session.append) == "function" then
+                pcall(self.session.append, self.session, "player", fw.playerLine)
+            end
+            if fw and fw.npcReply and type(self.session.append) == "function" then
+                pcall(self.session.append, self.session, "npc", fw.npcReply)
+            end
+        end
+        if type(self.squadStage.playFarewell) == "function" then
+            pcall(self.squadStage.playFarewell, self.squadStage)
+        end
+    end
     Lifecycle.Finish(self, self.closeReason)
     self.closing = true
     Animator.StartClosing(self.animator)
