@@ -42,7 +42,7 @@ REQUIRE_RE = re.compile(
 COMMENT_RE = re.compile(r"""--(?:\[=*\[.*?\]=*\]|[^\n]*)""")
 STRING_RE = re.compile(r"""(["'])((?:\\.|(?!\1).)*)\1""")
 ALIAS_NS_RE = re.compile(
-    rf"""^\s*local\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:({NS_ALT}(?:\.[A-Za-z_][A-Za-z0-9_]*)*))(?:\s+or\s+\{{\s*\}})?\s*$"""
+    rf"""^\s*local\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*((?:{NS_ALT})(?:\.[A-Za-z_][A-Za-z0-9_]*)*)(?:\s+or\s+\{{\s*\}})?\s*$"""
 )
 ALIAS_REQ_RE = re.compile(
     r"""^\s*local\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:require\s*\(?\s*(["'])([^"']+)\2\s*\)?)\s*$"""
@@ -82,6 +82,10 @@ GLYPH_ALLOWLIST = {
 }
 LOCAL_TABLE_DECL_RE = re.compile(r"""^\s*local\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{""")
 TABLE_KEY_ENTRY_RE = re.compile(r"""([A-Za-z_][A-Za-z0-9_]*)\s*=""")
+ALIAS_CHAIN_RE = re.compile(
+    r"""^\s*local\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)((?:\.[A-Za-z_][A-Za-z0-9_]*)+)(?:\s+or\s+\{\s*\})?\s*$"""
+)
+NS_SET = set(NAMESPACES)
 IGNORE_DYNAMIC_KEYS = {
     "new", "derive", "instance", "INSTANCE", "super", "__index",
     "__tostring", "__eq", "__call", "__metatable",
@@ -188,7 +192,18 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
     ns_funcs: Dict[str, FuncSig] = defaultdict(FuncSig)  # "A.B.fn" -> FuncSig
     mod_exports: Dict[str, Set[str]] = defaultdict(set)  # "vpath" -> {export}
     mod_funcs: Dict[str, Dict[str, FuncSig]] = defaultdict(lambda: defaultdict(FuncSig))
+    mod_requires: Dict[str, Set[str]] = defaultdict(set)
     file_mod_map: Dict[Path, str] = {}
+    file_returned_ns: Dict[str, str] = {}
+    # Deferred require-alias definitions: (ns_req_target, style, fn_name, n_args, has_v, loc)
+    pending_req_defs: List[Tuple[str, str, str, int, bool, str]] = []
+    pending_req_fields: List[Tuple[str, str]] = []
+    # Installer pattern: module vpath -> {field_name} attached to first arg of *.Install(target, ...)
+    installer_fields: Dict[str, Set[str]] = defaultdict(set)
+    # Calls to *.Install(var, ...) where var maps to a known global namespace
+    pending_installs: List[Tuple[str, str]] = []  # (target_ns, req_vpath)
+    INSTALL_FN_RE = re.compile(r"""\bfunction\s+[A-Za-z_]\w*\.Install\s*\(\s*([A-Za-z_]\w*)""")
+    INSTALL_CALL_RE = re.compile(r"""\b([A-Za-z_]\w*)\.Install\s*\(\s*([A-Za-z_]\w*)""")
 
     for vpath, entries in mod_module_files.items():
         for _, p in entries:
@@ -210,11 +225,19 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
         active_table_depth = 0
         returned_var: Optional[str] = None
         in_return_tbl = False
+        install_target_var: Optional[str] = None
 
         for i, raw in enumerate(lines, 1):
             line = strip_line_comment(raw)
             if not line.strip():
                 continue
+
+            ifm = INSTALL_FN_RE.search(line)
+            if ifm:
+                install_target_var = ifm.group(1)
+            icm = INSTALL_CALL_RE.search(line)
+            if icm and icm.group(1) in local_req and icm.group(2) in local_ns:
+                pending_installs.append((local_ns[icm.group(2)], local_req[icm.group(1)]))
 
             if active_local_table is not None:
                 code_only = strip_string_literals(line)
@@ -258,10 +281,27 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
             am = ALIAS_NS_RE.match(line)
             if am:
                 local_ns[am.group(1)] = am.group(2)
+            else:
+                acm = ALIAS_CHAIN_RE.match(line)
+                if acm and acm.group(2) in local_ns:
+                    base_ns = local_ns[acm.group(2)]
+                    chain_segs = acm.group(3).lstrip(".").split(".")
+                    parent = base_ns
+                    for seg in chain_segs:
+                        if parent in NS_SET:
+                            ns_top.add(f"{parent}.{seg}")
+                        ns_fields[parent].add(seg)
+                        parent = f"{parent}.{seg}"
+                    local_ns[acm.group(1)] = parent
 
             rm = ALIAS_REQ_RE.match(line)
             if rm:
                 local_req[rm.group(1)] = rm.group(3)
+                if vpath:
+                    mod_requires[vpath].add(rm.group(3))
+            elif vpath:
+                for qm in REQUIRE_RE.finditer(line):
+                    mod_requires[vpath].add(qm.group(2))
 
             retm = RETURN_MOD_RE.match(line)
             if retm:
@@ -306,6 +346,8 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
                 n_args, has_v = param_info(params)
                 if var in local_ns:
                     parent = local_ns[var]
+                    if parent in NS_SET:
+                        ns_top.add(f"{parent}.{fn_name}")
                     ns_fields[parent].add(fn_name)
                     fq = f"{parent}.{fn_name}"
                     sig = ns_funcs[fq]
@@ -314,6 +356,10 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
                     sig.has_vararg = sig.has_vararg or has_v
                     if len(sig.locs) < 3:
                         sig.locs.append(f"{loc_base}:{i}")
+                elif var in local_req:
+                    pending_req_defs.append((local_req[var], style, fn_name, n_args, has_v, f"{loc_base}:{i}"))
+                if install_target_var and var == install_target_var and vpath:
+                    installer_fields[vpath].add(fn_name)
                 if vpath:
                     msig = mod_funcs[vpath][fn_name]
                     msig.styles.add(style)
@@ -327,7 +373,14 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
             if ldm:
                 var, fld = ldm.group(1), ldm.group(2)
                 if var in local_ns:
-                    ns_fields[local_ns[var]].add(fld)
+                    parent = local_ns[var]
+                    if parent in NS_SET:
+                        ns_top.add(f"{parent}.{fld}")
+                    ns_fields[parent].add(fld)
+                elif var in local_req:
+                    pending_req_fields.append((local_req[var], fld))
+                if install_target_var and var == install_target_var and vpath:
+                    installer_fields[vpath].add(fld)
                 if vpath and (returned_var is None or var == returned_var or var in local_ns):
                     mod_exports[vpath].add(fld)
 
@@ -335,6 +388,7 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
         if vpath and returned_var and returned_var in local_table_keys:
             mod_exports[vpath].update(local_table_keys[returned_var])
         if vpath and returned_var and returned_var in local_ns:
+            file_returned_ns[vpath] = local_ns[returned_var]
             mod_exports[vpath].update(ns_fields.get(local_ns[returned_var], set()))
         if returned_var and returned_var in local_ns and returned_var in local_table_keys:
             ns_fields[local_ns[returned_var]].update(local_table_keys[returned_var])
@@ -347,15 +401,63 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
             target = local_req[returned_var]
             mod_exports[vpath].update(mod_exports.get(target, set()))
 
+    # Resolve deferred require-alias defs & installer fields now that file_returned_ns is populated
+    for req_target, style, fn_name, n_args, has_v, loc_str in pending_req_defs:
+        ns_target = file_returned_ns.get(req_target)
+        if ns_target:
+            if ns_target in NS_SET:
+                ns_top.add(f"{ns_target}.{fn_name}")
+            ns_fields[ns_target].add(fn_name)
+            fq = f"{ns_target}.{fn_name}"
+            sig = ns_funcs[fq]
+            sig.styles.add(style)
+            sig.arities.add(n_args)
+            sig.has_vararg = sig.has_vararg or has_v
+            if len(sig.locs) < 3:
+                sig.locs.append(loc_str)
+    for req_target, fld in pending_req_fields:
+        ns_target = file_returned_ns.get(req_target)
+        if ns_target:
+            if ns_target in NS_SET:
+                ns_top.add(f"{ns_target}.{fld}")
+            ns_fields[ns_target].add(fld)
+    for target_ns, req_vpath in pending_installs:
+        ns_fields[target_ns].update(installer_fields.get(req_vpath, set()))
+
+    # Propagate exports across composition roots AND mirror exports of modules
+    # that return a namespace table back into ns_fields (e.g. `local OrderSystem = require "..._Base"`).
+    for _ in range(2):
+        for vpath, ns_target in file_returned_ns.items():
+            ns_fields[ns_target].update(mod_exports.get(vpath, set()))
+            mod_exports[vpath].update(ns_fields.get(ns_target, set()))
+            for req in mod_requires.get(vpath, ()):
+                if file_returned_ns.get(req) == ns_target:
+                    mod_exports[vpath].update(mod_exports.get(req, set()))
+                    ns_fields[ns_target].update(mod_exports.get(req, set()))
+                elif vpath.rsplit("/", 1)[0] in req:
+                    mod_exports[vpath].update(mod_exports.get(req, set()))
+                    ns_fields[ns_target].update(mod_exports.get(req, set()))
+
     # 3. Second pass: scan for issues
     missing_requires: List[dict] = []
     wrong_side_requires: List[dict] = []
     case_mismatch_requires: List[dict] = []
     missing_ns_symbols: Dict[str, List[str]] = defaultdict(list)
     missing_mod_exports: Dict[str, List[str]] = defaultdict(list)
+    unguarded_ns_calls: Dict[str, List[str]] = defaultdict(list)
+    unguarded_mod_calls: Dict[str, List[str]] = defaultdict(list)
     style_mismatches: List[dict] = []
     split_traps: List[dict] = []
     bad_glyphs: List[dict] = []
+
+    def is_guarded(cur_line: str, prev_line: str, symbol_leaf: str) -> bool:
+        ctx = prev_line + " " + cur_line
+        return bool(
+            re.search(rf"\b(?:if|elseif|and)\b[^(\n]*\b{re.escape(symbol_leaf)}\b", ctx)
+            or re.search(rf"type\s*\([^)]*\b{re.escape(symbol_leaf)}\b[^)]*\)", ctx)
+            or re.search(rf"\b{re.escape(symbol_leaf)}\s*(?:~=|==)\s*nil\b", ctx)
+            or re.search(rf"\b{re.escape(symbol_leaf)}\s+and\b", ctx)
+        )
 
     for repo_name, root, p in all_mod_files:
         loc_base = rel_label(repo_name, root, p)
@@ -367,6 +469,7 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
 
         local_ns: Dict[str, str] = {}
         local_req: Dict[str, str] = {}
+        prev_code_line = ""
 
         for i, raw in enumerate(lines, 1):
             line = strip_line_comment(raw)
@@ -395,10 +498,14 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
                             "loc": loc,
                         })
 
-            # Track local aliases
+            # Track local aliases (including chained local aliases)
             am = ALIAS_NS_RE.match(line)
             if am:
                 local_ns[am.group(1)] = am.group(2)
+            else:
+                acm = ALIAS_CHAIN_RE.match(line)
+                if acm and acm.group(2) in local_ns:
+                    local_ns[acm.group(1)] = local_ns[acm.group(2)] + acm.group(3)
             rm = ALIAS_REQ_RE.match(line)
             if rm:
                 local_req[rm.group(1)] = rm.group(3)
@@ -441,10 +548,14 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
                     continue
                 if top not in ns_top and a not in IGNORE_DYNAMIC_KEYS:
                     missing_ns_symbols[top].append(loc)
+                    if after.startswith("(") and not is_guarded(code_line, prev_code_line, a):
+                        unguarded_ns_calls[top].append(loc)
                 elif b and b not in IGNORE_DYNAMIC_KEYS:
                     known_children = ns_fields.get(top, set())
                     if known_children and b not in known_children:
                         missing_ns_symbols[f"{top}.{b}"].append(loc)
+                        if after.startswith("(") and not is_guarded(code_line, prev_code_line, b):
+                            unguarded_ns_calls[f"{top}.{b}"].append(loc)
                     # Check dot/colon mismatch on direct call
                     fq = f"{top}.{b}"
                     if sep in (".", ":") and fq in ns_funcs and after.startswith("("):
@@ -469,6 +580,8 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
                     known_children = ns_fields.get(parent, set())
                     if known_children and fn_name not in known_children:
                         missing_ns_symbols[f"{parent}.{fn_name}"].append(loc)
+                        if not is_guarded(code_line, prev_code_line, fn_name):
+                            unguarded_ns_calls[f"{parent}.{fn_name}"].append(loc)
                     fq = f"{parent}.{fn_name}"
                     if fq in ns_funcs:
                         sig = ns_funcs[fq]
@@ -487,6 +600,8 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
                         exports = mod_exports.get(target, set())
                         if exports and fn_name not in exports:
                             missing_mod_exports[f"{target}::{fn_name}"].append(loc)
+                            if not is_guarded(code_line, prev_code_line, fn_name):
+                                unguarded_mod_calls[f"{target}::{fn_name}"].append(loc)
                         msig = mod_funcs.get(target, {}).get(fn_name)
                         if msig and len(msig.styles) == 1 and sep not in msig.styles:
                             expected = next(iter(msig.styles))
@@ -497,6 +612,7 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
                                 "loc": loc,
                                 "defined_at": msig.locs[0] if msig.locs else "",
                             })
+            prev_code_line = code_line
 
     # 4. Test inventory & mock drift
     test_gaps: Dict[str, List[dict]] = {}
@@ -558,6 +674,8 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
             "case_mismatch_requires": len(case_mismatch_requires),
             "missing_ns_symbols": len(missing_ns_symbols),
             "missing_mod_exports": len(missing_mod_exports),
+            "unguarded_ns_calls": len(unguarded_ns_calls),
+            "unguarded_mod_calls": len(unguarded_mod_calls),
             "style_mismatches": len(style_mismatches),
             "split_traps": len(split_traps),
             "bad_glyphs": len(bad_glyphs),
@@ -573,6 +691,14 @@ def audit(repos: Dict[str, Path], vanilla_root: Path) -> dict:
         "missing_mod_exports": [
             {"symbol": k, "count": len(v), "examples": v[:3]}
             for k, v in sorted(missing_mod_exports.items(), key=lambda x: -len(x[1]))
+        ],
+        "unguarded_ns_calls": [
+            {"symbol": k, "count": len(v), "examples": v[:3]}
+            for k, v in sorted(unguarded_ns_calls.items(), key=lambda x: -len(x[1]))
+        ],
+        "unguarded_mod_calls": [
+            {"symbol": k, "count": len(v), "examples": v[:3]}
+            for k, v in sorted(unguarded_mod_calls.items(), key=lambda x: -len(x[1]))
         ],
         "style_mismatches": style_mismatches,
         "split_traps": split_traps,
@@ -609,6 +735,14 @@ def main() -> int:
     print(f"\n=== MISSING REQUIRES (top {args.top} of {len(report['missing_requires'])}) ===")
     for it in report["missing_requires"][: args.top]:
         print(f"  {it['target']} @ {it['loc']}")
+
+    print(f"\n=== UNGUARDED MISSING NS CALLS (top {args.top} of {len(report['unguarded_ns_calls'])}) ===")
+    for it in report["unguarded_ns_calls"][: args.top]:
+        print(f"  {it['symbol']} ({it['count']}x) e.g. {it['examples'][0]}")
+
+    print(f"\n=== UNGUARDED MISSING MOD CALLS (top {args.top} of {len(report['unguarded_mod_calls'])}) ===")
+    for it in report["unguarded_mod_calls"][: args.top]:
+        print(f"  {it['symbol']} ({it['count']}x) e.g. {it['examples'][0]}")
 
     print(f"\n=== MISSING NS SYMBOLS (top {args.top} of {len(report['missing_ns_symbols'])}) ===")
     for it in report["missing_ns_symbols"][: args.top]:
