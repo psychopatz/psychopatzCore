@@ -240,22 +240,42 @@ end
 function PsychopatzConversationView:refreshConversationSpec(spec)
     if type(spec) ~= "table" then return false end
     self.spec = spec
-    if self.portraitPart then
+    if self.squadStage then
+        if type(self.squadStage.setActiveActor) == "function" then
+            self.squadStage:setActiveActor(spec.npcID, { animate = true })
+        end
+        if spec.sceneTitle then
+            if type(self.squadStage.setTitle) == "function" then
+                self.squadStage:setTitle(spec.sceneTitle)
+            else
+                self.squadStage.title = { fallback = tostring(spec.sceneTitle) }
+            end
+        end
+        if spec.backgroundID and type(self.squadStage.setBackground) == "function" then
+            self.squadStage:setBackground(spec.backgroundID)
+        end
+    elseif self.portraitPart then
         self.portraitPart:setScreenVariant(screenVariantFor(spec))
         self.portraitPart:setTarget(spec.character, spec.portrait)
         self.portraitPart:setBackground(spec.backgroundID)
     end
     if self.session then
+        local prevNpcID = tostring(self.session.npcID or "")
+        local nextNpcID = tostring(spec.npcID or spec.id or self.session.npcID or "")
+        local speakerChanged = (prevNpcID ~= "" and nextNpcID ~= "" and prevNpcID ~= nextNpcID)
         self.session.spec = spec
         self.session.context = spec.context or {}
         -- Shared conversations may rotate between members of one actor
         -- group without opening a second UI.  Keep the session's identity in
         -- sync so history, diagnostics, and semantic messages are attributed
         -- to the person currently shown in the portrait.
-        self.session.npcID = spec.npcID or spec.id or self.session.npcID
+        self.session.npcID = nextNpcID ~= "" and nextNpcID or self.session.npcID
         self.session.characterUUID = spec.characterUUID
             or self.session.characterUUID
-        local nodeID = self.session.currentNodeID
+        local nodeID = speakerChanged and (spec.start or "landing") or self.session.currentNodeID
+        if speakerChanged and nodeID then
+            self.session.currentNodeID = nodeID
+        end
         local node = nodeID and spec.nodes and spec.nodes[nodeID] or nil
         if node then
             self.session.currentNode = node
