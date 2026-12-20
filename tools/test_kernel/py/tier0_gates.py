@@ -13,6 +13,14 @@ from pathlib import Path
 
 from .b42_contract_extractor import read_baseline_manifest
 from .b42_signature_guard import DEFAULT_JAVA_ROOT, validate_signatures
+from .cross_mod_contract_audit import (
+    BAD_UI_GLYPHS,
+    GLYPH_ALLOWLIST,
+    KNOWN_SPLIT_TRAPS,
+    STRING_RE,
+    strip_line_comment,
+    strip_string_literals,
+)
 
 DEFAULT_PZ_VERIFY = Path(
     os.environ.get(
@@ -466,6 +474,58 @@ def check_contract_matrix(repo_root: Path, core_repo: Path, env: dict[str, str],
     return GateResult("contract_matrix", True, "PASS api_boundaries.lua")
 
 
+def check_ascii_ui_glyphs(repo_root: Path, target_files: list[Path] | None = None) -> GateResult:
+    has_mods, lua_targets = _changed_mod_lua_files(repo_root, target_files)
+    if not has_mods:
+        return GateResult("ascii_ui_glyphs", True, "no Contents/mods directory")
+    if not lua_targets:
+        return GateResult("ascii_ui_glyphs", True, "0 changed mod Lua files")
+
+    violations: list[str] = []
+    for fp in lua_targets:
+        rel = str(fp.relative_to(repo_root))
+        for idx, raw in enumerate(fp.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            line = strip_line_comment(raw)
+            if not any(g in line for g in BAD_UI_GLYPHS):
+                continue
+            for sm in STRING_RE.finditer(line):
+                sval = sm.group(2)
+                if (fp.name, sval) in GLYPH_ALLOWLIST:
+                    continue
+                found = [g for g in BAD_UI_GLYPHS if g in sval]
+                if found:
+                    violations.append(f"{rel}:{idx}: {''.join(found)} in {sval[:60]!r}")
+    return GateResult(
+        "ascii_ui_glyphs",
+        len(violations) == 0,
+        f"PASS {len(lua_targets)} changed mod file(s)" if not violations else f"FAIL {len(violations)} non-ASCII UI glyph(s)",
+        tuple(violations[:20]),
+    )
+
+
+def check_split_system_traps(repo_root: Path, target_files: list[Path] | None = None) -> GateResult:
+    has_mods, lua_targets = _changed_mod_lua_files(repo_root, target_files)
+    if not has_mods:
+        return GateResult("split_system_traps", True, "no Contents/mods directory")
+    if not lua_targets:
+        return GateResult("split_system_traps", True, "0 changed mod Lua files")
+
+    violations: list[str] = []
+    for fp in lua_targets:
+        rel = str(fp.relative_to(repo_root))
+        for idx, raw in enumerate(fp.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            code = strip_string_literals(strip_line_comment(raw))
+            for pattern, hint in KNOWN_SPLIT_TRAPS:
+                if pattern in code:
+                    violations.append(f"{rel}:{idx}: {pattern} ({hint})")
+    return GateResult(
+        "split_system_traps",
+        len(violations) == 0,
+        f"PASS {len(lua_targets)} changed mod file(s)" if not violations else f"FAIL {len(violations)} split-system trap(s)",
+        tuple(violations[:20]),
+    )
+
+
 def run_tier0_gates(
     repo_root: Path,
     core_repo: Path,
@@ -482,6 +542,8 @@ def run_tier0_gates(
     results.append(check_b42_instanceof_exposure(repo_root, core_repo, target_files=changed_files))
     results.append(check_b42_global_arity(repo_root, core_repo, target_files=changed_files))
     results.append(check_strict_sort_comparators(repo_root, target_files=changed_files))
+    results.append(check_ascii_ui_glyphs(repo_root, target_files=changed_files))
+    results.append(check_split_system_traps(repo_root, target_files=changed_files))
     results.append(check_pz_verify(repo_root, target_files=changed_files))
     results.append(check_contract_matrix(repo_root, core_repo, env, lua_bin=lua_bin))
     return results

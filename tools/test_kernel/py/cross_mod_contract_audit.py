@@ -586,6 +586,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json-out", type=Path, default=None)
     ap.add_argument("--top", type=int, default=25)
+    ap.add_argument("--strict", action="store_true", help="Exit 1 if any zero-tolerance ratchet fails")
+    ap.add_argument("--max-bad-glyphs", type=int, default=0, help="Allowed bad_glyphs ceiling under --strict")
     args = ap.parse_args()
 
     report = audit(DEFAULT_REPOS, DEFAULT_VANILLA)
@@ -633,6 +635,25 @@ def main() -> int:
         print(f"  [{repo_name}] {len(items)} shown:")
         for it in items[:10]:
             print(f"    {it['subsystem']} ({it['lua_files']} lua)")
+
+    if args.strict:
+        c = report["counts"]
+        limits = {
+            "missing_requires": 0,
+            "wrong_side_requires": 0,
+            "case_mismatch_requires": 0,
+            "style_mismatches": 0,
+            "split_traps": 0,
+            "mock_drift": 0,
+            "bad_glyphs": args.max_bad_glyphs,
+        }
+        failures = [f"{k}={c[k]}>{limit}" for k, limit in limits.items() if c[k] > limit]
+        if failures:
+            print("\n=== STRICT RATCHET FAIL ===")
+            for f in failures:
+                print(f"  {f}")
+            return 1
+        print("\n=== STRICT RATCHET PASS ===")
     return 0
 
 
