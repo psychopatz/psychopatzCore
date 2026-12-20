@@ -165,7 +165,7 @@ local function persistActor(actor, registry)
             pcall(registry.Put, actor)
         end
         if type(registry._mutationListener) == "function" then
-            pcall(registry._mutationListener, id, { knowledge = actor.knowledge })
+            pcall(registry._mutationListener, "commit", id, { knowledge = actor.knowledge })
         end
         if type(registry.MarkDirty) == "function" then
             pcall(registry.MarkDirty, registry, id, { knowledge = actor.knowledge })
@@ -174,7 +174,10 @@ local function persistActor(actor, registry)
         if persistence and type(persistence.MarkDirty) == "function" then
             pcall(persistence.MarkDirty, id)
         end
-        if type(registry.Save) == "function" then
+        local okStore, runtimeStore = pcall(require, "PsychopatzCore/Actors/PsychopatzActorRuntimeStore")
+        if okStore and type(runtimeStore) == "table" and type(runtimeStore.Save) == "function" then
+            pcall(runtimeStore.Save)
+        elseif type(registry.Save) == "function" then
             pcall(registry.Save, registry)
         end
     else

@@ -719,7 +719,10 @@ function Stage:updateMemberDisplayName(actorID, displayName)
     local key = tostring(actorID or "")
     if key == "" or not displayName or tostring(displayName) == "" then return false end
     local text = tostring(displayName)
-    local baseName, roleLabel = string.match(text, "^(.-)%s*·%s*(.+)$")
+    local baseName, roleLabel = string.match(text, "^(.-)%s*|%s*(.+)$")
+    if not baseName or baseName == "" then
+        baseName, roleLabel = string.match(text, "^(.-)%s*·%s*(.+)$")
+    end
     if not baseName or baseName == "" then
         baseName = text
         roleLabel = nil

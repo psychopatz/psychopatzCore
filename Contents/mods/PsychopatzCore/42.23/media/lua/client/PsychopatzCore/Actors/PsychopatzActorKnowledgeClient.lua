@@ -67,6 +67,27 @@ local function activeViewFor(actorID, sourceActorID)
     return nil
 end
 
+local function formatStageLabel(snapshot)
+    if type(snapshot) ~= "table" then return nil end
+    local base = nil
+    if snapshot.nameKnown == true and snapshot.knownName and snapshot.knownName ~= "" then
+        base = tostring(snapshot.knownName)
+    elseif snapshot.nicknameKnown == true and snapshot.knownNickname and snapshot.knownNickname ~= "" then
+        base = tostring(snapshot.knownNickname)
+    end
+    local role = (snapshot.roleKnown == true and snapshot.knownRoleLabel
+        and tostring(snapshot.knownRoleLabel) ~= "")
+        and tostring(snapshot.knownRoleLabel) or nil
+    if base and role then
+        return base .. " | " .. role
+    elseif base then
+        return base
+    elseif role then
+        return "Stranger | " .. role
+    end
+    return nil
+end
+
 local function syncViewContext(view, snapshot, inlineState)
     if not view or not view.spec or type(snapshot) ~= "table" then return end
     local ctx = type(view.spec.context) == "table" and view.spec.context or nil
@@ -104,18 +125,10 @@ local function syncViewContext(view, snapshot, inlineState)
             ctx.knowledge[k] = v
         end
     end
-    local stageLabel = displayName
-    if (not stageLabel or stageLabel == "") and snapshot.roleKnown == true
-        and type(ctx.resolveSpeakerName) == "function"
-    then
-        local okLabel, resolved = pcall(ctx.resolveSpeakerName, snapshot.actorID or view.spec.npcID)
-        if okLabel and type(resolved) == "string" and resolved ~= "" then
-            stageLabel = resolved
-        end
-    end
+    local stageLabel = formatStageLabel(snapshot)
     if inlineState and stageLabel and stageLabel ~= "" then
-        inlineState.speakerName = stageLabel
-        if view.spec then view.spec.npcName = stageLabel end
+        inlineState.speakerName = displayName or stageLabel
+        if view.spec then view.spec.npcName = displayName or stageLabel end
         local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
         if conv and conv.Inline and type(conv.Inline.RefreshTitle) == "function" then
             conv.Inline.RefreshTitle()
@@ -149,16 +162,7 @@ local function syncSquadMemberIfPresent(actorID, snapshot)
                 end
             end
             if not label then
-                if snapshot.nameKnown == true and snapshot.knownName then
-                    label = tostring(snapshot.knownName)
-                elseif snapshot.nicknameKnown == true and snapshot.knownNickname then
-                    label = tostring(snapshot.knownNickname)
-                else
-                    label = "Stranger"
-                end
-                if snapshot.roleKnown == true and snapshot.knownRoleLabel and snapshot.knownRoleLabel ~= "" then
-                    label = label .. " · " .. tostring(snapshot.knownRoleLabel)
-                end
+                label = formatStageLabel(snapshot) or "Stranger"
             end
             m.displayName = label
             if type(view.squadStage.updateMemberDisplayName) == "function" then

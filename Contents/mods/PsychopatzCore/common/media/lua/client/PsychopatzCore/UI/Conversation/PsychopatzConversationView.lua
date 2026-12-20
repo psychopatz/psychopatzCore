@@ -305,6 +305,9 @@ function PsychopatzConversationView:refreshConversationSpec(spec)
             self.session.pendingCloseReason = nil
             self.session.pendingChoiceHadResponse = nil
             self.session.pendingSuppressNextPrompt = nil
+            if type(self.session.clearChoices) == "function" then
+                self.session:clearChoices("speaker_switch")
+            end
             if self.historyPart and type(self.historyPart.setTyping) == "function" then
                 self.historyPart:setTyping(nil)
             end
@@ -336,9 +339,11 @@ function PsychopatzConversationView:refreshConversationSpec(spec)
                 nextChoices = okC and evaluated or {}
             end
             nextChoices = nextChoices or {}
-            if self.session.pendingChoices then
+            if self.session.pendingChoices or self.session.busy == true
+                or #(self.session.queue or {}) > 0
+            then
                 self.session.pendingChoices = nextChoices
-            elseif self.session.busy ~= true then
+            else
                 self.session:setChoices(nextChoices)
             end
         end
