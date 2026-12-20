@@ -203,15 +203,15 @@ function NLP.BuildContextualClarification(topic, offers)
         end
     end
     if #labels >= 2 then
-        return "Stay with me here—are you thinking '" .. labels[1] .. "' or '" .. labels[2] .. "'?"
+        return "Stay with me here - are you thinking '" .. labels[1] .. "' or '" .. labels[2] .. "'?"
     elseif #labels == 1 then
-        return "Not following—do you want to '" .. labels[1] .. "'?"
+        return "Not following - do you want to '" .. labels[1] .. "'?"
     end
     local topicLabel = type(topic) == "string" and topic ~= "" and string.gsub(topic, "_", " ") or nil
     if topicLabel then
-        return "Didn't catch that—we're still talking about " .. topicLabel .. "."
+        return "Didn't catch that - we're still talking about " .. topicLabel .. "."
     end
-    return "Didn't quite catch that—say that again?"
+    return "Didn't quite catch that - say that again?"
 end
 
 return NLP

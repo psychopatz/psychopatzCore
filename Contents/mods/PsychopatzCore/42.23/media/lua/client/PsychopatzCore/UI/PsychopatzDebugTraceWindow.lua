@@ -60,7 +60,7 @@ local function entryLabel(entry)
     if requestID ~= "" then
         requestID = " | " .. string.sub(requestID, 1, 34)
     end
-    return string.format("%s · %s%s", source, event, requestID)
+    return string.format("%s | %s%s", source, event, requestID)
 end
 
 local function drawEntry(list, y, row, alternate)

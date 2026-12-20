@@ -110,9 +110,6 @@ then
 end
 
 local function resolveRegistry()
-    if PsychopatzCore and PsychopatzCore.ActorRegistry then
-        return PsychopatzCore.ActorRegistry
-    end
     local actors = PsychopatzCore and PsychopatzCore.Actors or nil
     if actors and actors.DefaultRegistry then
         return actors.DefaultRegistry
@@ -721,7 +718,7 @@ function Server.HandleDiscloseTopic(player, args)
                 if roleID == "guard" or roleID == "caravan_guard" then
                     reply = "I'm a guard. I keep watch so nobody gets cute."
                 elseif roleID == "merchant" or roleID == "trader" or roleID == "merchant_trader" then
-                    reply = "I'm the merchant — I handle the buying and selling."
+                    reply = "I'm the merchant - I handle the buying and selling."
                 else
                     reply = "I'm a " .. string.lower(tostring(roleLabel or roleID)) .. "."
                 end

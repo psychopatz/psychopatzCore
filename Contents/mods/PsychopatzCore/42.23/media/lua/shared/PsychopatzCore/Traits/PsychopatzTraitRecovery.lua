@@ -182,8 +182,8 @@ end
 function Recovery.Log(removed, reason, total)
     local message = describe(removed, reason, total)
     if not message then return end
-    if PsychopatzCore.LogWarning then
-        PsychopatzCore.LogWarning(message)
+    if PsychopatzCore.LogWarn then
+        PsychopatzCore.LogWarn(message)
     elseif print then
         print(message)
     end

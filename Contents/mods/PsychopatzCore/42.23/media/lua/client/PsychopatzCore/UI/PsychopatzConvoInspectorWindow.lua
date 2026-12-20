@@ -562,9 +562,9 @@ function ISPsychopatzConvoInspectorWindow:render()
             end
         end
     else
-        UI.DrawSectionTitle(self, "BEATS BRAIN — SETTINGS, FUNNEL & SKIP REASONS",
+        UI.DrawSectionTitle(self, "BEATS BRAIN - SETTINGS, FUNNEL & SKIP REASONS",
             self.layout.left.x, self.layout.left.y - 20, self.layout.left.width)
-        UI.DrawSectionTitle(self, "NEARBY NPCs & TRADERS — READY OR BLOCKED",
+        UI.DrawSectionTitle(self, "NEARBY NPCs & TRADERS - READY OR BLOCKED",
             self.layout.right.x, self.layout.right.y - 20, self.layout.right.width)
     end
 end

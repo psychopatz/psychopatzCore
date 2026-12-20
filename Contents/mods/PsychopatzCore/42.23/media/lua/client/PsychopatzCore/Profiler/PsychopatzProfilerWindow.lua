@@ -209,13 +209,13 @@ function PsychopatzProfilerWindow:refreshSettingsControls(force)
     local status
     if self.settingsDirty then
         status = tr("UI_PsychopatzProfiler_Unsaved",
-            "Unsaved changes — press Apply settings.")
+            "Unsaved changes - press Apply settings.")
     elseif running then
-        status = fmt("UI_PsychopatzProfiler_Live", "LIVE — capturing: %s",
+        status = fmt("UI_PsychopatzProfiler_Live", "LIVE - capturing: %s",
             { sectionSummary(config) })
     else
         status = tr("UI_PsychopatzProfiler_Off",
-            "OFF — no profiler sampler or capture callback is installed.")
+            "OFF - no profiler sampler or capture callback is installed.")
     end
     self.settingsStatusLabel:setName(status)
     return config
@@ -227,7 +227,7 @@ function PsychopatzProfilerWindow:onSettingsModeCycle()
     self.settingsModeButton:setTitle(fmt("UI_PsychopatzProfiler_Mode", "Mode: %s",
         { self.settingsMode }))
     self.settingsStatusLabel:setName(tr("UI_PsychopatzProfiler_Unsaved",
-        "Unsaved changes — press Apply settings."))
+        "Unsaved changes - press Apply settings."))
 end
 
 function PsychopatzProfilerWindow:onSettingsApply()
