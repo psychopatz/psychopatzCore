@@ -43,10 +43,18 @@ local function playerKeyFor(player)
         return Knowledge.NormalizePlayerKey(player.characterUUID)
     end
     local pID = PsychopatzCore and PsychopatzCore.PlayerIdentity or nil
-    if pID and type(pID.GetKey) == "function" then
-        local ok, key = pcall(pID.GetKey, player)
-        if ok and type(key) == "string" and key ~= "" then
-            return Knowledge.NormalizePlayerKey(key)
+    if pID then
+        if type(pID.GetCharacterUUID) == "function" then
+            local ok, uuid = pcall(pID.GetCharacterUUID, player)
+            if ok and type(uuid) == "string" and uuid ~= "" then
+                return Knowledge.NormalizePlayerKey(uuid)
+            end
+        end
+        if type(pID.GetKey) == "function" then
+            local ok, key = pcall(pID.GetKey, player)
+            if ok and type(key) == "string" and key ~= "" then
+                return Knowledge.NormalizePlayerKey(key)
+            end
         end
     end
     if player then
@@ -176,7 +184,12 @@ local function persistActor(actor, registry)
         end
         local okStore, runtimeStore = pcall(require, "PsychopatzCore/Actors/PsychopatzActorRuntimeStore")
         if okStore and type(runtimeStore) == "table" and type(runtimeStore.Save) == "function" then
-            pcall(runtimeStore.Save)
+            local okCall, saved, saveErr = pcall(runtimeStore.Save)
+            if not okCall then
+                print("[ActorKnowledgeServer][WARN] runtime_store_save_error id=" .. id .. " err=" .. tostring(saved))
+            elseif saved == false then
+                print("[ActorKnowledgeServer][WARN] runtime_store_save_rejected id=" .. id .. " reason=" .. tostring(saveErr))
+            end
         elseif type(registry.Save) == "function" then
             pcall(registry.Save, registry)
         end
@@ -206,6 +219,91 @@ local function actorParts(actor)
         identitySeed = actor.identitySeed or actor.actorId or actor.id,
         isFemale = actor.isFemale,
     }, { resolveNickname = true, includeNickname = true }) or {}
+end
+
+local function survivorWorldRegistry()
+    local ok, sw = pcall(require, "PsychopatzCore/SurvivorWorld/PsychopatzSurvivorWorld")
+    if ok and type(sw) == "table" and type(sw.GetRuntimeRegistry) == "function" then
+        local okR, reg = pcall(sw.GetRuntimeRegistry)
+        if okR and type(reg) == "table" then return reg end
+    end
+    local ok2, sw2 = pcall(require, "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld")
+    if ok2 and type(sw2) == "table" and type(sw2.GetRuntimeRegistry) == "function" then
+        local okR, reg = pcall(sw2.GetRuntimeRegistry)
+        if okR and type(reg) == "table" then return reg end
+    end
+    local coreSW = PsychopatzCore and PsychopatzCore.SurvivorWorld or nil
+    if coreSW and type(coreSW.GetRuntimeRegistry) == "function" then
+        local okR, reg = pcall(coreSW.GetRuntimeRegistry)
+        if okR and type(reg) == "table" then return reg end
+    end
+    return nil
+end
+
+local function resolveSurvivorWorldAffiliation(actorID)
+    actorID = tostring(actorID or "")
+    if actorID == "" then return nil end
+    local sw = survivorWorldRegistry()
+    if not sw or type(sw.ListGroups) ~= "function" then return nil end
+    local okG, groups = pcall(sw.ListGroups, sw)
+    if not okG or type(groups) ~= "table" then return nil end
+    for i = 1, #groups do
+        local group = groups[i]
+        if type(group) == "table" then
+            local isLeader = tostring(group.leaderActorID or "") == actorID
+            local isMember = isLeader
+            if not isMember and type(group.memberActorIDs) == "table" then
+                for m = 1, #group.memberActorIDs do
+                    if tostring(group.memberActorIDs[m] or "") == actorID then
+                        isMember = true
+                        break
+                    end
+                end
+            end
+            if isMember then
+                local faction = nil
+                if group.factionID and type(sw.GetFaction) == "function" then
+                    local okF, f = pcall(sw.GetFaction, sw, group.factionID)
+                    if okF and type(f) == "table" then faction = f end
+                end
+                local gType = string.upper(tostring(group.groupType or ""))
+                local arch = string.lower(tostring(faction and faction.archetypeID or ""))
+                local isTraderGroup = (gType == "CARAVAN" or gType == "TRADER"
+                    or string.find(arch, "trader", 1, true) ~= nil
+                    or string.find(arch, "merchant", 1, true) ~= nil)
+                local roleID = nil
+                if type(group.roles) == "table" and group.roles[actorID] then
+                    roleID = string.lower(tostring(group.roles[actorID]))
+                elseif isTraderGroup then
+                    roleID = isLeader and "merchant" or "guard"
+                end
+                local presentation = nil
+                if faction and faction.id then
+                    local okP, presMod = pcall(require, "PsychopatzCore/Actors/PsychopatzActorFactionPresentation")
+                    if okP and type(presMod) == "table" and type(presMod.Build) == "function" then
+                        local okB, built = pcall(presMod.Build, {
+                            factionID = faction.id,
+                            factionName = faction.name,
+                            factionArchetypeID = faction.archetypeID,
+                            presentation = faction.presentation or faction.sigil,
+                        })
+                        if okB and type(built) == "table" then presentation = built end
+                    end
+                end
+                return {
+                    groupID = group.id,
+                    groupType = group.groupType,
+                    isLeader = isLeader,
+                    roleID = roleID,
+                    factionID = faction and faction.id or group.factionID,
+                    factionName = faction and faction.name or nil,
+                    factionArchetypeID = faction and faction.archetypeID or nil,
+                    factionPresentation = presentation,
+                }
+            end
+        end
+    end
+    return nil
 end
 
 local function resolveActorRole(actor, providerID)
@@ -240,6 +338,10 @@ local function resolveActorRole(actor, providerID)
         local id = string.lower(rawRole)
         return id, Exchange.FormatRoleLabel(id)
     end
+    local swAff = resolveSurvivorWorldAffiliation(actor.actorId or actor.id)
+    if swAff and swAff.roleID and swAff.roleID ~= "" then
+        return swAff.roleID, Exchange.FormatRoleLabel(swAff.roleID)
+    end
     return nil, nil
 end
 
@@ -270,6 +372,25 @@ local function projectForPlayer(actor, playerKey)
     local factionName = type(factionVal) == "table" and factionVal.factionName
         or (type(factionVal) == "string" and factionVal or nil)
     local factionID = type(factionVal) == "table" and factionVal.factionID or nil
+    local factionGlyph = type(factionVal) == "table" and factionVal.glyph or nil
+    local factionSymbolID = type(factionVal) == "table" and factionVal.symbolID or nil
+    local factionArchetypeID = type(factionVal) == "table" and factionVal.archetypeID or nil
+    local factionPresentation = nil
+    if factionName and factionName ~= "" and factionID and factionID ~= "" then
+        local okP, presMod = pcall(require, "PsychopatzCore/Actors/PsychopatzActorFactionPresentation")
+        if okP and type(presMod) == "table" and type(presMod.Build) == "function" then
+            local okB, built = pcall(presMod.Build, {
+                factionID = factionID,
+                factionName = factionName,
+                factionArchetypeID = factionArchetypeID,
+                presentation = {
+                    glyph = factionGlyph,
+                    symbolID = factionSymbolID,
+                },
+            })
+            if okB and type(built) == "table" then factionPresentation = built end
+        end
+    end
     local roleVal = roleFact and roleFact.value or nil
     local knownRoleID = type(roleVal) == "table" and roleVal.roleID
         or (type(roleVal) == "string" and roleVal or nil)
@@ -296,6 +417,7 @@ local function projectForPlayer(actor, playerKey)
         factionKnown = factionName ~= nil and factionName ~= "",
         factionID = factionID,
         factionName = factionName,
+        factionPresentation = factionPresentation,
         roleKnown = roleKnown,
         knownRoleID = knownRoleID,
         knownRoleLabel = knownRoleLabel,
@@ -545,19 +667,37 @@ function Server.HandleDiscloseTopic(player, args)
             local fid = actor.factionID
                 or (actor.affiliation and actor.affiliation.factionID)
                 or (actor.social and actor.social.factionID)
+            local fArch = nil
+            local fPres = nil
+            if (not fname or tostring(fname) == "") then
+                local swAff = resolveSurvivorWorldAffiliation(actor.actorId or actor.id)
+                if swAff then
+                    fid = fid or swAff.factionID
+                    fname = swAff.factionName
+                    fArch = swAff.factionArchetypeID
+                    fPres = swAff.factionPresentation
+                end
+            end
             if (not fname or tostring(fname) == "") and fid and tostring(fid) ~= "" then
-                local factionReg = PsychopatzCore and PsychopatzCore.WorldFactionRegistry or nil
-                local factionRec = factionReg and type(factionReg.GetFaction) == "function"
-                    and factionReg:GetFaction(tostring(fid)) or nil
+                local swReg = survivorWorldRegistry()
+                local factionRec = swReg and type(swReg.GetFaction) == "function"
+                    and swReg:GetFaction(tostring(fid)) or nil
                 if type(factionRec) == "table" and factionRec.name and tostring(factionRec.name) ~= "" then
                     fname = tostring(factionRec.name)
+                    fArch = fArch or factionRec.archetypeID
                 end
             end
             if fname and tostring(fname) ~= "" then
-                recordFact(actor, playerKey, "faction.identity", {
+                local factValue = {
                     factionID = tostring(fid or ""),
                     factionName = tostring(fname),
-                }, "conversation", reqID)
+                }
+                if fArch then factValue.archetypeID = tostring(fArch) end
+                if type(fPres) == "table" then
+                    if fPres.glyph then factValue.glyph = tostring(fPres.glyph) end
+                    if fPres.symbolID then factValue.symbolID = tostring(fPres.symbolID) end
+                end
+                recordFact(actor, playerKey, "faction.identity", factValue, "conversation", reqID)
                 accepted = true
                 reply = "I'm with " .. tostring(fname) .. "."
             else
