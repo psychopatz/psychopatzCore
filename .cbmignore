@@ -1,5 +1,13 @@
-# Generated test inventories and runtime reports are data, not executable code definitions.
+# Generated inventories, manifests, baselines, and reports are data, not code definitions.
+Docs/**/*.json
 tests/test_manifest.json
 tests/reports/
-tools/profiler/data/
 tests/data/
+tools/profiler/data/
+tools/semantic_harness/reports/
+tools/asset_harness/projects/
+tools/test_kernel/b42_contract_snapshot.json
+
+# Translation string catalogs
+Contents/mods/PsychopatzCore/common/media/translation/
+Contents/mods/PsychopatzCore/common/media/lua/shared/Translate/
