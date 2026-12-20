@@ -1,12 +1,12 @@
-local HeadlessInput = PsychopatzConversationHeadlessInput
-local Internal = HeadlessInput.Internal
+local MsgInput = PsychopatzConversationMsgInput
+local Internal = MsgInput.Internal
 
 local UI = Internal.UI
 local resolved = Internal.resolved
 local optionTitle = Internal.optionTitle
 local notifyNativeControlState = Internal.notifyNativeControlState
 
-function HeadlessInput:setMode(mode, notify)
+function MsgInput:setMode(mode, notify)
     mode = mode or self.inputMode
     for _, definition in ipairs(self.modeButtons or {}) do
         if definition.mode == mode then
@@ -38,11 +38,11 @@ function HeadlessInput:setMode(mode, notify)
     return false
 end
 
-function HeadlessInput:onModePressed(mode)
+function MsgInput:onModePressed(mode)
     return self:setMode(mode, true)
 end
 
-function HeadlessInput:setToggle(value, notify)
+function MsgInput:setToggle(value, notify)
     if not self.toggleButton then return false end
     local previous = self.toggleValue
     self.toggleValue = value == true
@@ -62,11 +62,11 @@ function HeadlessInput:setToggle(value, notify)
     return true
 end
 
-function HeadlessInput:onTogglePressed()
+function MsgInput:onTogglePressed()
     return self:setToggle(not self.toggleValue, true)
 end
 
-function HeadlessInput:onSubmit()
+function MsgInput:onSubmit()
     local value = self.entry and self.entry:getText() or ""
     local accepted = type(self.submit) == "function"
         and self.submit(self.owner, value, self) == true
@@ -189,7 +189,7 @@ local function formatAutocompleteChipTitle(item, rawInput)
     return label
 end
 
-function HeadlessInput:applyAutocompleteSuggestion(item)
+function MsgInput:applyAutocompleteSuggestion(item)
     if type(item) ~= "table" or not self.entry then return false end
     local replacement = tostring(item.replacement or "")
     if replacement == "" then return false end
@@ -204,7 +204,7 @@ function HeadlessInput:applyAutocompleteSuggestion(item)
     return true
 end
 
-function HeadlessInput:clearAutocomplete()
+function MsgInput:clearAutocomplete()
     self._autocompleteItems = {}
     local prev = tonumber(self._visibleAutocompleteCount) or 0
     self._visibleAutocompleteCount = 0
@@ -221,7 +221,7 @@ function HeadlessInput:clearAutocomplete()
     return prev > 0
 end
 
-function HeadlessInput:refreshAutocomplete()
+function MsgInput:refreshAutocomplete()
     if self.options and self.options.enableAutocomplete == false then
         return self:clearAutocomplete()
     end
@@ -286,31 +286,31 @@ function HeadlessInput:refreshAutocomplete()
     return count ~= prevCount
 end
 
-function HeadlessInput:onClosePressed()
+function MsgInput:onClosePressed()
     if type(self.onClose) == "function" then
         self.onClose(self.owner, self)
     end
 end
 
-function HeadlessInput:onExpandPressed()
+function MsgInput:onExpandPressed()
     if type(self.onExpand) == "function" then
         self.onExpand(self.owner, self)
     end
 end
 
-function HeadlessInput:onPrevTargetPressed()
+function MsgInput:onPrevTargetPressed()
     if type(self.onPrevTarget) == "function" then
         self.onPrevTarget(self.owner, self)
     end
 end
 
-function HeadlessInput:onNextTargetPressed()
+function MsgInput:onNextTargetPressed()
     if type(self.onNextTarget) == "function" then
         self.onNextTarget(self.owner, self)
     end
 end
 
-function HeadlessInput:onQuickReplyPressed(choiceID)
+function MsgInput:onQuickReplyPressed(choiceID)
     if self.owner
         and type(self.owner.isConversationInteractive) == "function"
         and not self.owner:isConversationInteractive()
@@ -347,7 +347,7 @@ local function quickReplySignature(rows)
     return table.concat(parts, "|")
 end
 
-function HeadlessInput:syncQuickReplies(rows, enabled)
+function MsgInput:syncQuickReplies(rows, enabled)
     rows = type(rows) == "table" and rows or {}
     self.quickReplyButtons = self.quickReplyButtons or {}
     local previousCount = self._visibleQuickReplyCount or 0
@@ -421,7 +421,7 @@ function HeadlessInput:syncQuickReplies(rows, enabled)
     return changed
 end
 
-function HeadlessInput:refreshControls(force)
+function MsgInput:refreshControls(force)
     -- Compact inputs are standalone UI roots, so they do not receive
     -- the normal PsychopatzWindow theme traversal. Reconcile a changed theme
     -- before native ISButton:setEnable() can restore its enabled-color cache.
@@ -528,7 +528,7 @@ function HeadlessInput:refreshControls(force)
     return true
 end
 
-function HeadlessInput:focusInput(ignoreFirst)
+function MsgInput:focusInput(ignoreFirst)
     if not self.entry then return end
     if self.entry.setEditable then self.entry:setEditable(true) end
     if self.entry.focus then self.entry:focus() end
@@ -537,7 +537,7 @@ function HeadlessInput:focusInput(ignoreFirst)
     end
 end
 
-function HeadlessInput:blurInput()
+function MsgInput:blurInput()
     if self.entry and self.entry.unfocus then
         self.entry:unfocus()
         return true

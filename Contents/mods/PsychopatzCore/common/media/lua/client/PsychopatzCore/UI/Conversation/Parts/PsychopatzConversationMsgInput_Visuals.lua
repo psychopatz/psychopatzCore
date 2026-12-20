@@ -1,5 +1,5 @@
-local HeadlessInput = PsychopatzConversationHeadlessInput
-local Internal = HeadlessInput.Internal
+local MsgInput = PsychopatzConversationMsgInput
+local Internal = MsgInput.Internal
 
 local UI = Internal.UI
 local Opacity = Internal.Opacity
@@ -13,7 +13,7 @@ local function runStage(part, stage, callback)
     return callback()
 end
 
-function HeadlessInput:refreshOpacity()
+function MsgInput:refreshOpacity()
     local signature = Opacity.GetSignature()
     local reveal = tonumber(self.reveal) or 1
     if self.lastConversationOpacitySignature == signature
@@ -41,14 +41,14 @@ function HeadlessInput:refreshOpacity()
     return true
 end
 
-function HeadlessInput:prerender()
+function MsgInput:prerender()
     runStage(self, "prerender", function()
         PsychopatzConversationPart.prerender(self)
         self:refreshOpacity()
     end)
 end
 
-function HeadlessInput:update()
+function MsgInput:update()
     -- Full conversation views are driven by ISPanel.update(), while compact
     -- headless hosts refresh this part explicitly from their integration
     -- heartbeat. refreshControls() signature-gates updates so idle frames
@@ -57,7 +57,7 @@ function HeadlessInput:update()
     self:refreshControls()
 end
 
-function HeadlessInput:updateModeButtonStyles(event)
+function MsgInput:updateModeButtonStyles(event)
     for _, definition in ipairs(self.modeButtons or {}) do
         local desired = definition.mode == self.inputMode
             and "selected" or "quiet"
@@ -76,7 +76,7 @@ function HeadlessInput:updateModeButtonStyles(event)
     end
 end
 
-function HeadlessInput:updateToggleButton()
+function MsgInput:updateToggleButton()
     local toggle = self.toggleButton
     local definition = toggle and toggle.definition
     if not toggle or not definition then return end
@@ -95,7 +95,7 @@ function HeadlessInput:updateToggleButton()
     )
 end
 
-function HeadlessInput:refreshTheme()
+function MsgInput:refreshTheme()
     local theme = UI.Theme
     if not theme or not theme.GetRevision then return false end
     local revision = theme.GetRevision()
@@ -105,7 +105,7 @@ function HeadlessInput:refreshTheme()
     return true
 end
 
-function HeadlessInput:render()
+function MsgInput:render()
     runStage(self, "render", function()
         ISPanel.render(self)
         local lines = self._transcriptLines

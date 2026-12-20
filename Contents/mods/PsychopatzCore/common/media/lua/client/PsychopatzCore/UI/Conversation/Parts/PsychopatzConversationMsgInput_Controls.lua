@@ -1,5 +1,5 @@
-local HeadlessInput = PsychopatzConversationHeadlessInput
-local Internal = HeadlessInput.Internal
+local MsgInput = PsychopatzConversationMsgInput
+local Internal = MsgInput.Internal
 local UI = PsychopatzCore.UI
 
 local resolved = Internal.resolved
@@ -122,7 +122,7 @@ function Internal.createActionButtons(component, options)
             options.sendTitle or "SEND"
         ),
         target = component,
-        onclick = HeadlessInput.onSubmit,
+        onclick = MsgInput.onSubmit,
         variant = "primary",
         width = 76,
     })
@@ -132,7 +132,7 @@ function Internal.createActionButtons(component, options)
             id = "prevTarget",
             title = "<",
             target = component,
-            onclick = HeadlessInput.onPrevTargetPressed,
+            onclick = MsgInput.onPrevTargetPressed,
             variant = "quiet",
             width = 24,
         })
@@ -144,7 +144,7 @@ function Internal.createActionButtons(component, options)
             id = "nextTarget",
             title = ">",
             target = component,
-            onclick = HeadlessInput.onNextTargetPressed,
+            onclick = MsgInput.onNextTargetPressed,
             variant = "quiet",
             width = 24,
         })
@@ -155,7 +155,7 @@ function Internal.createActionButtons(component, options)
             id = "expand",
             title = options.expandTitle or "FULL",
             target = component,
-            onclick = HeadlessInput.onExpandPressed,
+            onclick = MsgInput.onExpandPressed,
             variant = "quiet",
             width = 38,
         })
@@ -166,7 +166,7 @@ function Internal.createActionButtons(component, options)
             id = "close",
             title = options.closeTitle or "X",
             target = component,
-            onclick = HeadlessInput.onClosePressed,
+            onclick = MsgInput.onClosePressed,
             variant = "quiet",
             width = 20,
         })

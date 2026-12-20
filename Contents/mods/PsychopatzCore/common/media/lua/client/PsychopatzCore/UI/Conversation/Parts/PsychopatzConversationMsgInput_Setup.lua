@@ -1,16 +1,16 @@
-local HeadlessInput = PsychopatzConversationHeadlessInput
+local MsgInput = PsychopatzConversationMsgInput
 
-function HeadlessInput:createChildren()
-    HeadlessInput.Internal.createChildren(self)
+function MsgInput:createChildren()
+    MsgInput.Internal.createChildren(self)
 end
 
-function HeadlessInput:new(x, y, width, height, options)
+function MsgInput:new(x, y, width, height, options)
     options = options or {}
-    options.partID = options.partID or "headlessInput"
+    options.partID = options.partID or "msgInput"
     options.minimumWidth = options.minimumWidth or 280
     options.minimumHeight = options.minimumHeight or 82
     options.title = options.title or {
-        key = "UI_PsychopatzConversation_Panel_HeadlessInput",
+        key = "UI_PsychopatzConversation_Panel_MsgInput",
         fallback = "TYPE TO TALK",
     }
     local object = PsychopatzConversationPart.new(
@@ -70,4 +70,4 @@ function HeadlessInput:new(x, y, width, height, options)
     return object
 end
 
-return HeadlessInput
+return MsgInput

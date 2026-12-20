@@ -278,7 +278,7 @@ T.suite("social_conversation.conversation_ui_layout", function()
                 Layout = {
                     Resolve = function(partID)
                         return {
-                            x = partID == "headlessInput" and 10 or 0,
+                            x = partID == "msgInput" and 10 or 0,
                             y = 20,
                             width = 300,
                             height = 80,
@@ -301,7 +301,7 @@ T.suite("social_conversation.conversation_ui_layout", function()
                 portrait = {},
                 extensionParts = {
                     {
-                        partID = "headlessInput",
+                        partID = "msgInput",
                         visible = true,
                         factory = function(bounds, options)
                             assertEqual(bounds.x, 10, "extension layout bounds")
@@ -319,11 +319,11 @@ T.suite("social_conversation.conversation_ui_layout", function()
 
         PsychopatzConversationView.Internal.buildParts(view)
 
-        assertEqual(capturedOptions.partID, "headlessInput",
+        assertEqual(capturedOptions.partID, "msgInput",
             "extension factory receives its stable part id")
         assertEqual(capturedOptions.owner, view,
             "extension factory receives the owning view")
-        assertEqual(view.extensionParts.headlessInput, extension,
+        assertEqual(view.extensionParts.msgInput, extension,
             "extension part is mounted under its stable id")
         assertEqual(extension.visible, true, "extension visibility is applied")
 
@@ -881,11 +881,11 @@ T.suite("social_conversation.conversation_ui_layout", function()
             isKeyDown = function() return false end,
         }
 
-        dofile(ROOT .. "UI/Conversation/Parts/PsychopatzConversationHeadlessInput.lua")
+        dofile(ROOT .. "UI/Conversation/Parts/PsychopatzConversationMsgInput.lua")
 
         local submitted = 0
         local closed = 0
-        local part = PsychopatzConversationHeadlessInput:new(0, 0, 320, 120, {
+        local part = PsychopatzConversationMsgInput:new(0, 0, 320, 120, {
             modeButtons = {
                 { mode = "chat", title = "CHAT", width = 50 },
             },
@@ -1076,8 +1076,8 @@ T.suite("social_conversation.conversation_ui_layout", function()
             relationshipDetailOpacityLift = 0.08,
             choicesSurfaceOpacityLift = 0,
             choicesDetailOpacityLift = 0.18,
-            headlessInputSurfaceOpacityLift = 0,
-            headlessInputDetailOpacityLift = 0.18,
+            msgInputSurfaceOpacityLift = 0,
+            msgInputDetailOpacityLift = 0.18,
         }
 
         local function assertEqual(actual, expected, label)
@@ -1553,7 +1553,7 @@ T.suite("social_conversation.conversation_ui_layout", function()
         local Message = PsychopatzCore.Conversation.Message
         local Events = PsychopatzCore.Events
 
-        assert(Layout.defaults.headlessInput ~= nil,
+        assert(Layout.defaults.msgInput ~= nil,
             "conversation layout provides a dedicated llm input region")
 
         local canonicalMessages = {}
@@ -1668,7 +1668,7 @@ T.suite("social_conversation.conversation_ui_layout", function()
                 setTyping = function() end,
             },
             extensionParts = {
-                headlessInput = {
+                msgInput = {
                     refreshControls = function()
                         multiControlRefreshes = multiControlRefreshes + 1
                     end,

@@ -5,7 +5,7 @@
 -- player-history append, response queue, and choice restoration so adopters do
 -- not grow separate conversation UI implementations.
 
-require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationHeadlessInput"
+require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
@@ -172,8 +172,8 @@ function Input.ResolveText(key, fallback)
 end
 
 function Input.IsAvailable()
-    return type(PsychopatzConversationHeadlessInput) == "table"
-        and type(PsychopatzConversationHeadlessInput.new) == "function"
+    return type(PsychopatzConversationMsgInput) == "table"
+        and type(PsychopatzConversationMsgInput.new) == "function"
 end
 
 function Input.CreatePart(bounds, options)
@@ -182,11 +182,11 @@ function Input.CreatePart(bounds, options)
     local definition = options.definition
     local definitionPartID = type(definition) == "table"
         and definition.partID or nil
-    options.partID = options.partID or definitionPartID or "headlessInput"
+    options.partID = options.partID or definitionPartID or "msgInput"
     options.minimumWidth = options.minimumWidth or 280
     options.minimumHeight = options.minimumHeight or 82
     options.title = options.title or {
-        key = "UI_PsychopatzConversation_Panel_HeadlessInput",
+        key = "UI_PsychopatzConversation_Panel_MsgInput",
         fallback = "TYPE TO TALK",
     }
     options.submit = options.submit or Input.Submit
@@ -200,7 +200,7 @@ function Input.CreatePart(bounds, options)
     options.sendKey = options.sendKey
         or "UI_PsychopatzConversation_LLM_Send"
     options.sendTitle = options.sendTitle or "SEND"
-    return PsychopatzConversationHeadlessInput:new(
+    return PsychopatzConversationMsgInput:new(
         bounds.x, bounds.y, bounds.width, bounds.height, options
     )
 end

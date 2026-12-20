@@ -2,7 +2,7 @@
 --
 -- Single reusable inline comms surface for ALL mods (standalone radio comms,
 -- DynamicTrading, and ProjectHoomans nearby/NPC chat). Reuses
--- PsychopatzCore.Conversation.CreateHeadless + PsychopatzConversationHeadlessInput
+-- PsychopatzCore.Conversation.CreateHeadless + PsychopatzConversationMsgInput
 -- + PsychopatzCore.Conversation.ActorInput + PsychopatzCore.TickBus.
 
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationText"
@@ -330,14 +330,14 @@ function Inline.Open(spec)
     if type(Conversation.CreateHeadless) ~= "function" then
         return nil, "headless_conversation_unavailable"
     end
-    if type(PsychopatzConversationHeadlessInput) ~= "table" then
-        pcall(require, "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationHeadlessInput")
+    if type(PsychopatzConversationMsgInput) ~= "table" then
+        pcall(require, "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput")
     end
     if not Conversation.ActorInput then
         pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzActorConversationInput")
     end
-    if type(PsychopatzConversationHeadlessInput) ~= "table"
-        or type(PsychopatzConversationHeadlessInput.new) ~= "function"
+    if type(PsychopatzConversationMsgInput) ~= "table"
+        or type(PsychopatzConversationMsgInput.new) ~= "function"
     then
         return nil, "inline_input_widget_unavailable"
     end
@@ -414,13 +414,13 @@ function Inline.Open(spec)
         end
     end
 
-    local part = PsychopatzConversationHeadlessInput:new(
+    local part = PsychopatzConversationMsgInput:new(
         0, 0,
         tonumber(spec.inlineWidth) or DEFAULT_WIDTH,
         tonumber(spec.inlineHeight) or DEFAULT_HEIGHT,
         {
             owner = host,
-            partID = "headlessInput",
+            partID = "msgInput",
             title = { fallback = titleText },
             quickReplyLayout = spec.quickReplyLayout or "pills",
             maxTranscriptLines = spec.maxTranscriptLines or 4,

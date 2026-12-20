@@ -20,7 +20,7 @@ local ACCENTS = {
     portrait = { r = 0.94, g = 0.53, b = 0.22 },
     history = { r = 0.28, g = 0.76, b = 0.62 },
     choices = { r = 0.20, g = 0.86, b = 0.68 },
-    headlessInput = { r = 0.20, g = 0.86, b = 0.68 },
+    msgInput = { r = 0.20, g = 0.86, b = 0.68 },
 }
 
 local function accentFor(partID)

@@ -1,5 +1,5 @@
-local HeadlessInput = PsychopatzConversationHeadlessInput
-local Internal = HeadlessInput.Internal
+local MsgInput = PsychopatzConversationMsgInput
+local Internal = MsgInput.Internal
 
 local ConversationPart = PsychopatzConversationPart
 
@@ -93,7 +93,7 @@ function Internal.buildTranscriptLines(component, maxWidth)
     return lines
 end
 
-function HeadlessInput:insertNewline()
+function MsgInput:insertNewline()
     if not self.entry or not self.entry.setText then return false end
 
     local value = self.entry.getInternalText
@@ -126,7 +126,7 @@ function HeadlessInput:insertNewline()
     return true
 end
 
-function HeadlessInput:onPartResize()
+function MsgInput:onPartResize()
     if ConversationPart.onPartResize then
         ConversationPart.onPartResize(self)
     end
@@ -329,7 +329,7 @@ local function wrappedLines(value, charsPerLine)
     return math.max(1, lines)
 end
 
-function HeadlessInput:resizeForText()
+function MsgInput:resizeForText()
     if not self.entry or not self.multiline then return end
     local width = math.max(80, self.entry:getWidth() - 16)
     local charsPerLine = math.floor(width / 8)
@@ -345,7 +345,7 @@ function HeadlessInput:resizeForText()
     self.resizingForText = false
 end
 
-function HeadlessInput:onTextChanged()
+function MsgInput:onTextChanged()
     self:resizeForText()
     if type(self.refreshAutocomplete) == "function" then
         self:refreshAutocomplete()

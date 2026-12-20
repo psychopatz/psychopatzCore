@@ -208,7 +208,7 @@ function PsychopatzConversationView:start()
             if part.setReveal then part:setReveal(1) end
         end
         local inputPart = self.extensionParts
-            and self.extensionParts.headlessInput or nil
+            and self.extensionParts.msgInput or nil
         if inputPart and inputPart.refreshControls then
             inputPart:refreshControls()
         end
