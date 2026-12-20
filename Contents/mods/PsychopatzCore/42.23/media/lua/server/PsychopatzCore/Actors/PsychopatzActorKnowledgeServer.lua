@@ -21,6 +21,7 @@ Server.COMMAND_IDENTITY_CLAIM = "ActorIdentityClaimRequest"
 Server.COMMAND_IDENTITY_RESULT = "ActorIdentityClaimResult"
 Server.COMMAND_DISCLOSE = "ActorKnowledgeDiscloseRequest"
 Server.COMMAND_DISCLOSE_RESULT = "ActorKnowledgeDisclosureResult"
+Server.COMMAND_REFERRAL = "ActorKnowledgeReferralRequest"
 Server.AuthorityHooks = Server.AuthorityHooks or {}
 Server.FallbackActors = Server.FallbackActors or {}
 
@@ -114,6 +115,40 @@ local function actorParts(actor)
     }, { resolveNickname = true, includeNickname = true }) or {}
 end
 
+local function resolveActorRole(actor, providerID)
+    if type(actor) ~= "table" then return nil, nil end
+    local hook = Server.AuthorityHooks[tostring(providerID or actor.provider or "Core")]
+    if hook and type(hook.getOccupation) == "function" then
+        local ok, roleID, roleLabel = pcall(hook.getOccupation, actor)
+        if ok and roleID and tostring(roleID) ~= "" then
+            local id = string.lower(tostring(roleID))
+            local label = (roleLabel and tostring(roleLabel) ~= "")
+                and tostring(roleLabel)
+                or Exchange.FormatRoleLabel(id)
+            return id, label
+        end
+    end
+    local rawRole = actor.occupation
+        or (type(actor.identity) == "table" and actor.identity.occupation)
+        or actor.role
+        or actor.providerRole
+        or nil
+    if type(rawRole) == "table" then
+        local id = rawRole.roleID or rawRole.id
+        local label = rawRole.roleLabel or rawRole.label
+        if id and tostring(id) ~= "" then
+            id = string.lower(tostring(id))
+            return id, (label and tostring(label) ~= "") and tostring(label) or Exchange.FormatRoleLabel(id)
+        end
+        return nil, nil
+    end
+    if type(rawRole) == "string" and rawRole ~= "" then
+        local id = string.lower(rawRole)
+        return id, Exchange.FormatRoleLabel(id)
+    end
+    return nil, nil
+end
+
 local function projectForPlayer(actor, playerKey)
     local actorID = tostring(actor.actorId or actor.id or "")
     local state = type(actor.knowledge) == "table" and actor.knowledge or nil
@@ -125,6 +160,7 @@ local function projectForPlayer(actor, playerKey)
     local nickFact = facts["identity.nickname"]
     local fullFact = facts["identity.full_name"]
     local factionFact = facts["faction.identity"]
+    local roleFact = facts["role.identity"]
     local nameKnown = (nameFact ~= nil) or (nickFact ~= nil) or (fullFact ~= nil)
     local knownName = (fullFact and tostring(fullFact.value))
         or (nameFact and tostring(nameFact.value))
@@ -140,6 +176,19 @@ local function projectForPlayer(actor, playerKey)
     local factionName = type(factionVal) == "table" and factionVal.factionName
         or (type(factionVal) == "string" and factionVal or nil)
     local factionID = type(factionVal) == "table" and factionVal.factionID or nil
+    local roleVal = roleFact and roleFact.value or nil
+    local knownRoleID = type(roleVal) == "table" and roleVal.roleID
+        or (type(roleVal) == "string" and roleVal or nil)
+    local knownRoleLabel = type(roleVal) == "table" and roleVal.roleLabel
+        or (knownRoleID and Exchange.FormatRoleLabel(knownRoleID) or nil)
+    if knownRoleID ~= nil then
+        knownRoleID = string.lower(tostring(knownRoleID))
+        if knownRoleID == "" then knownRoleID = nil end
+    end
+    if knownRoleLabel ~= nil and tostring(knownRoleLabel) == "" then
+        knownRoleLabel = nil
+    end
+    local roleKnown = knownRoleID ~= nil
     return {
         actorID = actorID,
         provider = actor.provider or "Core",
@@ -153,6 +202,9 @@ local function projectForPlayer(actor, playerKey)
         factionKnown = factionName ~= nil and factionName ~= "",
         factionID = factionID,
         factionName = factionName,
+        roleKnown = roleKnown,
+        knownRoleID = knownRoleID,
+        knownRoleLabel = knownRoleLabel,
         revision = playerRec and tonumber(playerRec.revision) or 0,
     }
 end
@@ -176,8 +228,15 @@ local function nowHour()
     return 0
 end
 
-local function recordFact(actor, playerKey, factID, value, sourceType, reqID)
+local function recordFact(actor, playerKey, factID, value, sourceType, reqID, sourceEntityKey)
     local state = ensureKnowledgeState(actor)
+    local evidence = {
+        id = tostring(reqID or factID) .. ":" .. tostring(factID),
+        sourceType = sourceType or "conversation",
+    }
+    if sourceEntityKey ~= nil and tostring(sourceEntityKey) ~= "" then
+        evidence.sourceEntityKey = tostring(sourceEntityKey)
+    end
     local updated, err = Knowledge.Record(state, {
         playerKey = playerKey,
         factID = factID,
@@ -185,10 +244,7 @@ local function recordFact(actor, playerKey, factID, value, sourceType, reqID)
         value = value,
         confidence = 1.0,
         discoveredAt = nowHour(),
-        evidence = {
-            id = tostring(reqID or factID) .. ":" .. tostring(factID),
-            sourceType = sourceType or "conversation",
-        },
+        evidence = evidence,
     }, "server")
     if updated then
         actor.knowledge = updated
@@ -411,6 +467,31 @@ function Server.HandleDiscloseTopic(player, args)
                 reply = "I don't belong to any group I can name."
             end
         end
+    elseif topicID == "occupation" or topicID == "role" then
+        local minFam = tonumber(Exchange.FAMILIARITY_THRESHOLDS.occupation) or 0
+        if familiarity < minFam then
+            reason = "insufficient_familiarity"
+            reply = "That's my business, not yours."
+        else
+            local roleID, roleLabel = resolveActorRole(actor, args.provider or actor.provider)
+            if roleID and roleID ~= "" then
+                recordFact(actor, playerKey, "role.identity", {
+                    roleID = tostring(roleID),
+                    roleLabel = tostring(roleLabel or Exchange.FormatRoleLabel(roleID)),
+                }, "conversation", reqID)
+                accepted = true
+                if roleID == "guard" or roleID == "caravan_guard" then
+                    reply = "I'm a guard. I keep watch so nobody gets cute."
+                elseif roleID == "merchant" or roleID == "trader" or roleID == "merchant_trader" then
+                    reply = "I'm the merchant — I handle the buying and selling."
+                else
+                    reply = "I'm a " .. string.lower(tostring(roleLabel or roleID)) .. "."
+                end
+            else
+                accepted = true
+                reply = "Just getting by out here, same as everyone else."
+            end
+        end
     else
         reason = "unsupported_topic"
     end
@@ -441,6 +522,63 @@ function Server.HandleDiscloseTopic(player, args)
     end
     sendToPlayer(player, Server.COMMAND_DISCLOSE_RESULT, result)
     return accepted, result
+end
+
+-- Records facts about a subject actor introduced or vouched for by another
+-- actor (e.g., guard introducing merchant, merchant introducing guard, or
+-- friends/refugees introducing each other in ProjectHoomans).
+function Server.RecordThirdPartyFacts(player, subjectActorID, facts, sourceActorID, options)
+    subjectActorID = tostring(subjectActorID or "")
+    if subjectActorID == "" or type(facts) ~= "table" then
+        return false, "invalid_referral"
+    end
+    options = type(options) == "table" and options or {}
+    local actor, registry = resolveActor(subjectActorID)
+    if not actor then
+        actor = {
+            actorId = subjectActorID,
+            id = subjectActorID,
+            provider = tostring(options.provider or "Core"),
+        }
+        Server.FallbackActors[subjectActorID] = actor
+    end
+    local playerKey = playerKeyFor(player)
+    local srcKey = (sourceActorID and tostring(sourceActorID) ~= "")
+        and tostring(sourceActorID) or nil
+    local reqID = tostring(options.requestID or ("ref:" .. subjectActorID .. ":" .. tostring(nowHour())))
+    local sourceType = tostring(options.sourceType or "referral")
+    local changed = false
+    for factID, value in pairs(facts) do
+        if type(factID) == "string" and factID ~= "" and value ~= nil then
+            local ok = recordFact(actor, playerKey, factID, value, sourceType, reqID, srcKey)
+            if ok then changed = true end
+        end
+    end
+    if not changed then return false, "no_facts_recorded" end
+    persistActor(actor, registry)
+    local snapshot = projectForPlayer(actor, playerKey)
+    sendToPlayer(player, Server.COMMAND_SNAPSHOT, {
+        actorID = subjectActorID,
+        sourceActorID = options.subjectSourceActorID or subjectActorID,
+        knowledge = snapshot,
+    })
+    return true, snapshot
+end
+
+function Server.HandleReferral(player, args)
+    args = type(args) == "table" and args or {}
+    local subjectActorID = tostring(args.subjectActorID or "")
+    local sourceActorID = args.sourceActorID and tostring(args.sourceActorID) or nil
+    local facts = type(args.facts) == "table" and args.facts or nil
+    if subjectActorID == "" or not facts then
+        return false, "invalid_referral"
+    end
+    return Server.RecordThirdPartyFacts(player, subjectActorID, facts, sourceActorID, {
+        provider = args.provider,
+        requestID = args.requestID,
+        sourceType = args.sourceType or "referral",
+        subjectSourceActorID = args.subjectSourceActorID,
+    })
 end
 
 -- Mirrors authoritative disclosures from provider mods (e.g. ProjectHoomans)
@@ -494,6 +632,25 @@ function Server.SyncDisclosedFacts(player, actorID, snapshot, options)
         }, "provider_sync", reqID)
         changed = true
     end
+    local syncRole = identity.occupation or identity.role or snapshot.role
+    if type(syncRole) == "table" and syncRole.roleID and tostring(syncRole.roleID) ~= "" then
+        local rID = string.lower(tostring(syncRole.roleID))
+        local rLabel = (syncRole.roleLabel and tostring(syncRole.roleLabel) ~= "")
+            and tostring(syncRole.roleLabel)
+            or Exchange.FormatRoleLabel(rID)
+        recordFact(actor, playerKey, "role.identity", {
+            roleID = rID,
+            roleLabel = rLabel,
+        }, "provider_sync", reqID)
+        changed = true
+    elseif type(syncRole) == "string" and syncRole ~= "" then
+        local rID = string.lower(syncRole)
+        recordFact(actor, playerKey, "role.identity", {
+            roleID = rID,
+            roleLabel = Exchange.FormatRoleLabel(rID),
+        }, "provider_sync", reqID)
+        changed = true
+    end
     if not changed then return false end
     persistActor(actor, registry)
     local coreSnapshot = projectForPlayer(actor, playerKey)
@@ -513,6 +670,8 @@ local function onClientCommand(module, command, player, args)
         Server.HandleIdentityClaim(player, args)
     elseif command == Server.COMMAND_DISCLOSE then
         Server.HandleDiscloseTopic(player, args)
+    elseif command == Server.COMMAND_REFERRAL then
+        Server.HandleReferral(player, args)
     end
 end
 

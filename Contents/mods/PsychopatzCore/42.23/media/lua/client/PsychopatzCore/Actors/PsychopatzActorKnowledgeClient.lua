@@ -15,6 +15,7 @@ Client.COMMAND_IDENTITY_CLAIM = "ActorIdentityClaimRequest"
 Client.COMMAND_IDENTITY_RESULT = "ActorIdentityClaimResult"
 Client.COMMAND_DISCLOSE = "ActorKnowledgeDiscloseRequest"
 Client.COMMAND_DISCLOSE_RESULT = "ActorKnowledgeDisclosureResult"
+Client.COMMAND_REFERRAL = "ActorKnowledgeReferralRequest"
 
 Client.Store = Client.Store or {}
 Client.Listeners = Client.Listeners or {}
@@ -93,24 +94,78 @@ local function syncViewContext(view, snapshot, inlineState)
         ctx.factionID = snapshot.factionID
         ctx.factionName = snapshot.factionName
     end
+    if snapshot.roleKnown == true and snapshot.knownRoleID then
+        ctx.roleKnown = true
+        ctx.knownRoleID = snapshot.knownRoleID
+        ctx.knownRoleLabel = snapshot.knownRoleLabel
+    end
     if type(ctx.knowledge) == "table" then
         for k, v in pairs(snapshot) do
             ctx.knowledge[k] = v
         end
     end
-    if inlineState and displayName and displayName ~= "" then
-        inlineState.speakerName = displayName
-        if view.spec then view.spec.npcName = displayName end
+    local stageLabel = displayName
+    if (not stageLabel or stageLabel == "") and snapshot.roleKnown == true
+        and type(ctx.resolveSpeakerName) == "function"
+    then
+        local okLabel, resolved = pcall(ctx.resolveSpeakerName, snapshot.actorID or view.spec.npcID)
+        if okLabel and type(resolved) == "string" and resolved ~= "" then
+            stageLabel = resolved
+        end
+    end
+    if inlineState and stageLabel and stageLabel ~= "" then
+        inlineState.speakerName = stageLabel
+        if view.spec then view.spec.npcName = stageLabel end
         local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
         if conv and conv.Inline and type(conv.Inline.RefreshTitle) == "function" then
             conv.Inline.RefreshTitle()
         end
     end
-    if not inlineState and view.squadStage and displayName and displayName ~= ""
+    if not inlineState and view.squadStage and stageLabel and stageLabel ~= ""
         and type(view.squadStage.updateMemberDisplayName) == "function"
     then
-        view.spec.npcName = displayName
-        view.squadStage:updateMemberDisplayName(snapshot.actorID or view.spec.npcID, displayName)
+        view.spec.npcName = stageLabel
+        view.squadStage:updateMemberDisplayName(snapshot.actorID or view.spec.npcID, stageLabel)
+    end
+end
+
+local function syncSquadMemberIfPresent(actorID, snapshot)
+    local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+    local view = conv and conv.instance or nil
+    if not view or not view.squadStage or type(view.spec) ~= "table" then return end
+    local members = view.spec.squadMembers
+    if type(members) ~= "table" then return end
+    local aKey = tostring(actorID or "")
+    if aKey == "" then return end
+    for i = 1, #members do
+        local m = members[i]
+        if type(m) == "table" and tostring(m.actorID or "") == aKey then
+            local ctx = type(view.spec.context) == "table" and view.spec.context or nil
+            local label = nil
+            if ctx and type(ctx.resolveSpeakerName) == "function" then
+                local ok, resolved = pcall(ctx.resolveSpeakerName, aKey)
+                if ok and type(resolved) == "string" and resolved ~= "" then
+                    label = resolved
+                end
+            end
+            if not label then
+                if snapshot.nameKnown == true and snapshot.knownName then
+                    label = tostring(snapshot.knownName)
+                elseif snapshot.nicknameKnown == true and snapshot.knownNickname then
+                    label = tostring(snapshot.knownNickname)
+                else
+                    label = "Stranger"
+                end
+                if snapshot.roleKnown == true and snapshot.knownRoleLabel and snapshot.knownRoleLabel ~= "" then
+                    label = label .. " · " .. tostring(snapshot.knownRoleLabel)
+                end
+            end
+            m.displayName = label
+            if type(view.squadStage.updateMemberDisplayName) == "function" then
+                view.squadStage:updateMemberDisplayName(aKey, label)
+            end
+            return
+        end
     end
 end
 
@@ -161,13 +216,20 @@ function Client.ApplySnapshot(payload)
         and tonumber(prev.revision) == tonumber(payload.knowledge.revision)
         and prev.knownName == payload.knowledge.knownName
         and prev.factionName == payload.knowledge.factionName
+        and prev.roleKnown == payload.knowledge.roleKnown
+        and prev.knownRoleID == payload.knowledge.knownRoleID
+        and prev.knownRoleLabel == payload.knowledge.knownRoleLabel
     Client.Store[actorID] = payload.knowledge
     local srcID = payload.sourceActorID and tostring(payload.sourceActorID) or nil
     if srcID and srcID ~= "" and srcID ~= actorID then
         Client.Store[srcID] = payload.knowledge
     end
     local view, inlineState = activeViewFor(actorID, srcID)
-    if view then syncViewContext(view, payload.knowledge, inlineState) end
+    if view then
+        syncViewContext(view, payload.knowledge, inlineState)
+    else
+        syncSquadMemberIfPresent(actorID, payload.knowledge)
+    end
     if not same then
         notifyListeners(actorID, payload.knowledge, srcID)
     end
@@ -218,6 +280,28 @@ function Client.RequestDisclosure(actorID, topicID, options)
         origin = options.origin or "trader_conversation",
     }
     return dispatchToServer(Client.COMMAND_DISCLOSE, args, "HandleDiscloseTopic")
+end
+
+-- Submits a third-party referral / introduction (e.g., guard introducing
+-- merchant, merchant introducing guard, or friends/refugees introducing each
+-- other) through the single authoritative Core knowledge store.
+function Client.SubmitReferral(sourceActorID, subjectActorID, facts, options)
+    subjectActorID = tostring(subjectActorID or "")
+    if subjectActorID == "" or type(facts) ~= "table" then
+        return false, "invalid_referral"
+    end
+    options = type(options) == "table" and options or {}
+    local reqID = options.requestID or nextRequestID("core_ref")
+    local args = {
+        requestID = reqID,
+        sourceActorID = sourceActorID and tostring(sourceActorID) or nil,
+        subjectActorID = subjectActorID,
+        subjectSourceActorID = options.subjectSourceActorID,
+        facts = facts,
+        provider = options.provider,
+        sourceType = options.sourceType or "referral",
+    }
+    return dispatchToServer(Client.COMMAND_REFERRAL, args, "HandleReferral")
 end
 
 local function deliverResponse(args)

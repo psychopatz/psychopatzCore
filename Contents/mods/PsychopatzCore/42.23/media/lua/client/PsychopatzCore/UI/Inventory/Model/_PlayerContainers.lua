@@ -58,4 +58,11 @@ function Model.BuildPlayerContainers(player)
     return output
 end
 
+function Model.FindContainer(containers, containerID)
+    for _, entry in ipairs(containers or {}) do
+        if tostring(entry.id) == tostring(containerID) then return entry end
+    end
+    return nil
+end
+
 return Model

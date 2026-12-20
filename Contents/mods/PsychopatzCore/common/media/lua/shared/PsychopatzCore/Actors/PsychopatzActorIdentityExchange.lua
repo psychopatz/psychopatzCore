@@ -18,12 +18,14 @@ Exchange.FACET_TOPICS = {
     IDENTITY_NICKNAME = "identity_nickname",
     IDENTITY_FULL_NAME = "identity_full_name",
     FACTION = "faction",
+    OCCUPATION = "occupation",
 }
 
 Exchange.FAMILIARITY_THRESHOLDS = {
     identity_name = 0,
     identity_nickname = 0,
     faction = 0,
+    occupation = 0,
     identity_surname = 20,
     identity_full_name = 25,
 }
@@ -46,6 +48,35 @@ end
 
 function Exchange.CleanName(value)
     return clean(value)
+end
+
+local ROLE_LABELS = {
+    merchant = "Merchant",
+    trader = "Merchant",
+    merchant_trader = "Merchant",
+    guard = "Guard",
+    caravan_guard = "Guard",
+    scout = "Scout",
+    leader = "Leader",
+    quartermaster = "Quartermaster",
+    doctor = "Doctor",
+    medic = "Medic",
+    mechanic = "Mechanic",
+    farmer = "Farmer",
+    carpenter = "Carpenter",
+    refugee = "Refugee",
+}
+
+function Exchange.FormatRoleLabel(roleID)
+    local raw = string.lower(clean(roleID))
+    if raw == "" then return "" end
+    local mapped = ROLE_LABELS[raw]
+    if mapped then return mapped end
+    local spaced = string.gsub(raw, "[_%-]+", " ")
+    local titled = string.gsub(" " .. spaced, "%s(%l)", function(ch)
+        return " " .. string.upper(ch)
+    end)
+    return clean(titled)
 end
 
 function Exchange.NormalizeName(value)
