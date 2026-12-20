@@ -34,11 +34,65 @@ local function safeCall(object, method, fallback, ...)
     return value
 end
 
+local function resolveScriptItem(fullType)
+    if type(getScriptManager) ~= "function" then return nil end
+    local okM, manager = pcall(getScriptManager)
+    if not okM or not manager then return nil end
+    if type(manager.FindItem) == "function" then
+        local ok, item = pcall(manager.FindItem, manager, fullType)
+        if ok and item then return item end
+    end
+    if type(manager.getItem) == "function" then
+        local ok, item = pcall(manager.getItem, manager, fullType)
+        if ok and item then return item end
+    end
+    return nil
+end
+
+local function resolveScriptTexture(scriptItem)
+    if not scriptItem then return nil end
+    local tex = safeCall(scriptItem, "getNormalTexture", nil)
+    if tex then return tex end
+    local icon = safeCall(scriptItem, "getIcon", nil)
+    if type(icon) == "string" and icon ~= "" and type(getTexture) == "function" then
+        local ok, iconTex = pcall(getTexture, "Item_" .. icon)
+        if ok and iconTex then return iconTex end
+        local okRaw, rawTex = pcall(getTexture, icon)
+        if okRaw and rawTex then return rawTex end
+    end
+    return nil
+end
+
 local function probe(fullType)
     fullType = tostring(fullType or "")
     if PROBE_CACHE[fullType] then return PROBE_CACHE[fullType] end
+    local scriptItem = resolveScriptItem(fullType)
+    if scriptItem then
+        local result = {
+            fullType = fullType,
+            name = tostring(safeCall(scriptItem, "getDisplayName", fullType)),
+            category = tostring(
+                safeCall(scriptItem, "getDisplayCategory", nil)
+                or safeCall(scriptItem, "getCategory", "Item")
+            ),
+            texture = resolveScriptTexture(scriptItem),
+            weight = tonumber(
+                safeCall(scriptItem, "getActualWeight", nil)
+                or safeCall(scriptItem, "getWeight", 0)
+            ) or 0,
+            conditionMax = tonumber(safeCall(scriptItem, "getConditionMax", nil)),
+        }
+        if result.texture or result.name ~= fullType then
+            PROBE_CACHE[fullType] = result
+            return result
+        end
+    end
     local creator = Model._itemCreator
     local item = creator and creator(fullType) or nil
+    if not item and type(instanceItem) == "function" then
+        local ok, created = pcall(instanceItem, fullType)
+        if ok then item = created end
+    end
     if not item and InventoryItemFactory and type(InventoryItemFactory.CreateItem) == "function" then
         local ok, created = pcall(InventoryItemFactory.CreateItem, fullType)
         if ok then item = created end

@@ -584,19 +584,23 @@ function Stage:ensureNameplateLayer()
                 if isActive then
                     self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
                 end
+                local roleText = string.upper(tostring(slot.role or ""))
+                local nameY = roleText ~= "" and (py + 3) or (py + 9)
                 self:drawTextCentre(
                     tostring(slot.displayName or "Stranger"),
-                    px + math.floor(plateW * 0.5), py + 3,
+                    px + math.floor(plateW * 0.5), nameY,
                     isActive and 0.97 or 0.80, isActive and 0.99 or 0.82, isActive and 0.95 or 0.78,
                     alpha, UIFont.Small
                 )
-                self:drawTextCentre(
-                    string.upper(tostring(slot.role or "")),
-                    px + math.floor(plateW * 0.5), py + 16,
-                    accent.r, accent.g, accent.b,
-                    alpha * (isActive and 0.95 or 0.65),
-                    UIFont.Tiny or UIFont.Small
-                )
+                if roleText ~= "" then
+                    self:drawTextCentre(
+                        roleText,
+                        px + math.floor(plateW * 0.5), py + 16,
+                        accent.r, accent.g, accent.b,
+                        alpha * (isActive and 0.95 or 0.65),
+                        UIFont.Tiny or UIFont.Small
+                    )
+                end
             end
         end
         -- Pagination arrows for squads with > MAX_AVATARS members.
@@ -714,16 +718,24 @@ function Stage:setTemporaryScreenVariant() end
 function Stage:updateMemberDisplayName(actorID, displayName)
     local key = tostring(actorID or "")
     if key == "" or not displayName or tostring(displayName) == "" then return false end
+    local text = tostring(displayName)
+    local baseName, roleLabel = string.match(text, "^(.-)%s*·%s*(.+)$")
+    if not baseName or baseName == "" then
+        baseName = text
+        roleLabel = nil
+    end
     local updated = false
     for i = 1, #(self.members or {}) do
         if tostring(self.members[i].actorID or "") == key then
-            self.members[i].displayName = tostring(displayName)
+            self.members[i].displayName = baseName
+            if roleLabel ~= nil then self.members[i].role = roleLabel end
             updated = true
         end
     end
     for i = 1, #(self.slots or {}) do
         if self.slots[i].actorID == key then
-            self.slots[i].displayName = tostring(displayName)
+            self.slots[i].displayName = baseName
+            if roleLabel ~= nil then self.slots[i].role = roleLabel end
             updated = true
         end
     end

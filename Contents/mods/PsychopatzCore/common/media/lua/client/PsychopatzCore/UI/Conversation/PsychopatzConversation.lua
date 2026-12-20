@@ -94,8 +94,11 @@ function Conversation.Resume()
     view.suspended = false
     view.keepHistoryWhileSuspended = false
     if hadKeptHistory then
-        setPartVisible(view.squadStage, true)
-        setPartVisible(view.portraitPart, view.squadStage == nil)
+        if view.squadStage then
+            setPartVisible(view.squadStage, true)
+        else
+            setPartVisible(view.portraitPart, true)
+        end
         setPartVisible(view.choicesPart, true)
         if view.extensionParts then
             for _, part in pairs(view.extensionParts) do

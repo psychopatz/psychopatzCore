@@ -11,8 +11,7 @@ local function number(value, fallback)
 end
 
 local function rowName(item)
-    return tostring(item and (item.name or item.displayName
-        or item.fullType) or "Item")
+    return tostring(item and (item.name or item.displayName) or "")
 end
 
 local function copyRow(source)
@@ -212,12 +211,18 @@ function Model.BuildTradeStockRows(items)
             and item.guardEquipment ~= true
         then
             local metadata = Helpers.probe(fullType)
+            local explicitName = rowName(item)
+            if explicitName == fullType then explicitName = "" end
+            local resolvedName = explicitName ~= "" and explicitName or metadata.name
+            local explicitCategory = tostring(item.category or "")
+            local resolvedCategory = (explicitCategory ~= "" and explicitCategory ~= "Item")
+                and explicitCategory or (metadata.category or "Item")
             local row = {
                 source = "trader",
                 id = tostring(item.itemID or fullType),
                 fullType = fullType,
-                name = rowName(item) ~= "" and rowName(item) or metadata.name,
-                category = tostring(item.category or metadata.category or "Item"),
+                name = resolvedName,
+                category = resolvedCategory,
                 texture = item.texture or metadata.texture,
                 weight = number(item.weight, metadata.weight),
                 unitWeight = number(item.unitWeight, metadata.weight),

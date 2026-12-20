@@ -305,6 +305,7 @@ function Client.GetActorKnowledge(actorID, options)
         factionID = projection.factionID,
         factionName = projection.factionName,
         factionPresentation = projection.factionPresentation,
+        rawFallback = true,
         revision = tonumber(projection.revision) or 0,
     }
 end

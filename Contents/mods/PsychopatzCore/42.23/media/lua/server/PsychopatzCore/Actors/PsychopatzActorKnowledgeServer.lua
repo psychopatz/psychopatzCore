@@ -66,18 +66,82 @@ local function playerKeyFor(player)
     return "player:local"
 end
 
+local FALLBACK_MODDATA_KEY = "PsychopatzCore.ActorKnowledgeFallback"
+
+local function loadFallbackStore()
+    if type(ModData) == "table" and type(ModData.getOrCreate) == "function" then
+        local ok, data = pcall(ModData.getOrCreate, FALLBACK_MODDATA_KEY)
+        if ok and type(data) == "table" then
+            data.actors = type(data.actors) == "table" and data.actors or {}
+            return data.actors
+        end
+    end
+    return Server.FallbackActors
+end
+
+local function syncFallbackStore()
+    local persisted = loadFallbackStore()
+    if persisted == Server.FallbackActors then return end
+    for id, rec in pairs(persisted) do
+        if Server.FallbackActors[id] == nil then
+            Server.FallbackActors[id] = rec
+        end
+    end
+    for id, rec in pairs(Server.FallbackActors) do
+        persisted[id] = rec
+    end
+end
+
+if Events and Events.OnInitGlobalModData and Events.OnInitGlobalModData.Add
+    and not Server._fallbackModDataHook
+then
+    Server._fallbackModDataHook = true
+    Events.OnInitGlobalModData.Add(function()
+        syncFallbackStore()
+    end)
+end
+
+local function resolveRegistry()
+    if PsychopatzCore and PsychopatzCore.ActorRegistry then
+        return PsychopatzCore.ActorRegistry
+    end
+    local actors = PsychopatzCore and PsychopatzCore.Actors or nil
+    if actors and actors.DefaultRegistry then
+        return actors.DefaultRegistry
+    end
+    return nil
+end
+
 local function resolveActor(actorID)
     actorID = tostring(actorID or "")
     if actorID == "" then return nil, nil end
-    local registry = PsychopatzCore and PsychopatzCore.ActorRegistry or nil
+    local registry = resolveRegistry()
     if registry then
-        local actor = (type(registry.Get) == "function" and registry.Get(actorID))
-            or (type(registry.Resolve) == "function" and registry.Resolve(actorID))
-            or nil
+        local actor = nil
+        if type(registry.Peek) == "function" then
+            actor = registry:Peek(actorID)
+        elseif type(registry.Get) == "function" then
+            actor = registry:Get(actorID)
+        end
+        if not actor and type(registry.Resolve) == "function" then
+            local resolved = registry:Resolve(actorID)
+            local resolvedID = type(resolved) == "table" and (resolved.canonicalActorId or resolved.actorId or resolved.id)
+                or (type(resolved) == "string" and resolved or nil)
+            if resolvedID and resolvedID ~= "" then
+                if type(registry.Peek) == "function" then
+                    actor = registry:Peek(resolvedID)
+                elseif type(registry.Get) == "function" then
+                    actor = registry:Get(resolvedID)
+                end
+            elseif type(resolved) == "table" and (resolved.actorId or resolved.id) then
+                actor = resolved
+            end
+        end
         if type(actor) == "table" then
             return actor, registry
         end
     end
+    syncFallbackStore()
     local fallback = Server.FallbackActors[actorID]
     if type(fallback) == "table" then
         return fallback, nil
@@ -87,12 +151,38 @@ end
 
 local function persistActor(actor, registry)
     if not actor then return end
-    if registry and type(registry.Put) == "function" then
-        pcall(registry.Put, actor)
-    end
-    local persistence = PsychopatzCore and PsychopatzCore.ActorPersistence or nil
-    if persistence and type(persistence.MarkDirty) == "function" then
-        pcall(persistence.MarkDirty, actor.actorId or actor.id)
+    local id = tostring(actor.actorId or actor.id or "")
+    if id == "" then return end
+    if registry then
+        if type(registry.GetRecordsMap) == "function" then
+            local map = registry:GetRecordsMap()
+            local live = type(map) == "table" and map[id] or nil
+            if type(live) == "table" then
+                live.knowledge = actor.knowledge
+                live.revision = (tonumber(live.revision) or 1) + 1
+            end
+        elseif type(registry.Put) == "function" then
+            pcall(registry.Put, actor)
+        end
+        if type(registry._mutationListener) == "function" then
+            pcall(registry._mutationListener, id, { knowledge = actor.knowledge })
+        end
+        if type(registry.MarkDirty) == "function" then
+            pcall(registry.MarkDirty, registry, id, { knowledge = actor.knowledge })
+        end
+        local persistence = PsychopatzCore and PsychopatzCore.ActorPersistence or nil
+        if persistence and type(persistence.MarkDirty) == "function" then
+            pcall(persistence.MarkDirty, id)
+        end
+        if type(registry.Save) == "function" then
+            pcall(registry.Save, registry)
+        end
+    else
+        Server.FallbackActors[id] = actor
+        local persisted = loadFallbackStore()
+        if persisted ~= Server.FallbackActors then
+            persisted[id] = actor
+        end
     end
 end
 
@@ -132,6 +222,7 @@ local function resolveActorRole(actor, providerID)
         or (type(actor.identity) == "table" and actor.identity.occupation)
         or actor.role
         or actor.providerRole
+        or (type(actor.extensions) == "table" and type(actor.extensions["DT.trader"]) == "table" and actor.extensions["DT.trader"].role)
         or nil
     if type(rawRole) == "table" then
         local id = rawRole.roleID or rawRole.id
@@ -445,8 +536,12 @@ function Server.HandleDiscloseTopic(player, args)
             reason = "insufficient_familiarity"
             reply = "We haven't known each other long enough for me to get into who I'm with."
         else
-            local fname = actor.factionName or (actor.affiliation and actor.affiliation.factionName)
-            local fid = actor.factionID or (actor.affiliation and actor.affiliation.factionID)
+            local fname = actor.factionName
+                or (actor.affiliation and actor.affiliation.factionName)
+                or (actor.social and actor.social.factionName)
+            local fid = actor.factionID
+                or (actor.affiliation and actor.affiliation.factionID)
+                or (actor.social and actor.social.factionID)
             if (not fname or tostring(fname) == "") and fid and tostring(fid) ~= "" then
                 local factionReg = PsychopatzCore and PsychopatzCore.WorldFactionRegistry or nil
                 local factionRec = factionReg and type(factionReg.GetFaction) == "function"
