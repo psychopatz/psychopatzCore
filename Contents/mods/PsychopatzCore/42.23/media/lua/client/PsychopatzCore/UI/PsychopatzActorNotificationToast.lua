@@ -383,6 +383,7 @@ function Notifications.ShowNext()
     window:instantiate()
     window:applyNotification(definition)
     window:addToUIManager()
+    if window.setAlwaysOnTop then window:setAlwaysOnTop(true) end
     window:bringToTop()
     Notifications.instance = window
     return true
