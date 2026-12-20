@@ -161,6 +161,51 @@ function Window:pulseSpeech(text)
     self:refreshAnimationState(current)
 end
 
+function Window:setWalking(walking, durationMs)
+    local model = self.modelView
+    if not model or not model.javaObject then return false end
+    walking = walking == true
+    local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
+    if weapon then
+        self.walkingActive = walking
+        if walking then
+            model:setVariable("Weapon", weapon)
+            model:setVariable("bMoving", "true")
+            model:setVariable("isMoving", "true")
+            model:setVariable("WalkSpeed", "1.0")
+            model:setVariable("Speed", "1.0")
+            model:setVariable("MovementSpeed", "1.0")
+            model:setState("movement")
+        else
+            model:setVariable("bMoving", "false")
+            model:setVariable("isMoving", "false")
+            model:setVariable("WalkSpeed", "0.0")
+            model:setVariable("Speed", "0.0")
+            model:setVariable("MovementSpeed", "0.0")
+            model:setState(self.weaponStance or self.targetSpec.previewWeaponStance or "idle")
+        end
+        return true
+    end
+    if self.portraitAnimationEnabled ~= true then return false end
+    local current = getTimeInMillis and getTimeInMillis() or 0
+    if walking then
+        self.walkingActive = true
+        self.portraitAnimationState = "walk"
+        self.portraitAnimationUntil = current + math.max(250, tonumber(durationMs) or 600)
+        self.animationAppliedState = "walk"
+        self:applyAnimationVariables("walk")
+    else
+        self.walkingActive = false
+        if self.portraitAnimationState == "walk" then
+            self.portraitAnimationState = nil
+            self.portraitAnimationUntil = nil
+            self.animationAppliedState = "idle"
+            self:applyAnimationVariables("idle")
+        end
+    end
+    return true
+end
+
 function Window:playAnimation(animationID, durationMs)
     local animation = tostring(animationID or "")
     local state
@@ -172,6 +217,8 @@ function Window:playAnimation(animationID, durationMs)
         state = "thumbsdown"
     elseif animation == "idle.yawn" or animation == "yawn" then
         state = "yawn"
+    elseif animation == "movement.walk" or animation == "walk" then
+        state = "walk"
     else
         return false
     end

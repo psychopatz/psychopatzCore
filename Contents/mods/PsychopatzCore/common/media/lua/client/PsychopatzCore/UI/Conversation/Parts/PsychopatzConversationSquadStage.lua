@@ -26,8 +26,8 @@ Stage.MAX_AVATARS = 6
 Stage.THREAT_REFRESH_MS = 1500
 Stage.THREAT_RADIUS = 14
 Stage.MAX_ZOMBIE_SCAN = 32
-Stage.GLIDE_MS = 380
-Stage.ENTRANCE_MS = 460
+Stage.GLIDE_MS = 480
+Stage.ENTRANCE_MS = 520
 Stage.PLATE_RESERVE = 38
 
 local function nowMillis()
@@ -182,7 +182,7 @@ function Stage:stepIdleBehaviors()
     for i = 1, #(self.slots or {}) do
         local slot = self.slots[i]
         local p = slot and slot.panel or nil
-        if p and not alertActive then
+        if p and not alertActive and not slot.walkingUntil then
             if not slot.nextIdleAt then
                 slot.nextIdleAt = now + 4000 + (i * 2300)
             elseif now >= slot.nextIdleAt then
@@ -294,6 +294,27 @@ function Stage:shiftPage(delta)
     return true
 end
 
+-- Auto-adapting grounded camera derived from AnimatedModel.UIModelCamera:
+--   sizeV = 25 - zoom, H_view = sizeV / 22.6274, xScale = slotW / slotH.
+--   Active hero stands front & larger (~84% height, boots grounded near bottom).
+--   Flanks stand slightly further back (~74% height, slightly higher ground line).
+-- When the user resizes ENCOUNTER narrower/taller, horizontalFit prevents arm/gun clipping.
+local function computeSlotCamera(slotW, slotH, isActive)
+    slotW = math.max(64, tonumber(slotW) or 160)
+    slotH = math.max(64, tonumber(slotH) or 200)
+    local targetSizeV = isActive and 26.8 or 30.8
+    local xScale = slotW / slotH
+    -- Keep full shoulder + rifle width inside narrow resized slots.
+    local minAspect = isActive and 0.62 or 0.56
+    if xScale < minAspect then
+        targetSizeV = targetSizeV * (minAspect / math.max(0.25, xScale))
+    end
+    local zoom = math.max(-22, math.min(6, 25 - targetSizeV))
+    -- Anchor feet onto the road behind the nameplate bar (slightly higher for flanks).
+    local yOffset = isActive and -0.49 or -0.44
+    return zoom, yOffset
+end
+
 function Stage:computeSlotTargets()
     local count = #self.slots
     if count == 0 then return end
@@ -311,13 +332,14 @@ function Stage:computeSlotTargets()
         if isActive then activeHomeCx = homeCx end
 
         -- Keep everyone in their fixed semicircle order; depth comes from the
-        -- ortho camera zoom while every slot spans full innerH for symmetric headroom.
+        -- auto-adapting ortho camera while every slot spans full innerH.
         local w = math.max(96, math.floor(self.width * (isActive and math.max(wFrac, 0.24) or wFrac)))
         local h = innerH
         local cx = math.floor(self.width * homeCx)
         local tx = math.floor(cx - w * 0.5)
         local ty = innerTop
 
+        local wasFront = slot.isFront == true
         slot.homeCx = homeCx
         slot.cx = cx
         slot.isFront = isActive
@@ -329,13 +351,14 @@ function Stage:computeSlotTargets()
         slot.glideStartAt = now
 
         if slot.panel then
-            -- Closed-form from AnimatedModel.UIModelCamera (sizeV = 25 - zoom,
-            -- f = sqrt(2048), H_view = (25 - zoom) / 22.6274; PZ human + hat ~= 1.35u).
-            -- Active: zoom=-12.5 => ~81.5% height (~9% top & bottom margin).
-            -- Flanks: zoom=-17.5 => ~72% height (~14% top & bottom margin).
-            local zoom = isActive and -12.5 or -17.5
-            local yOffset = -0.30
+            local zoom, yOffset = computeSlotCamera(w, h, isActive)
             applySlotCamera(slot.panel, zoom, yOffset, "S", self._animateNextLayout == true)
+            if self._animateNextLayout == true and wasFront ~= isActive
+                and type(slot.panel.setWalking) == "function"
+            then
+                slot.walkingUntil = now + Stage.GLIDE_MS
+                pcall(slot.panel.setWalking, slot.panel, true, Stage.GLIDE_MS + 60)
+            end
         end
     end
 
@@ -418,6 +441,13 @@ function Stage:stepGlide()
             slot.bounds = { x = bx, y = by, w = bw, h = bh }
             if slot.panel then
                 slot.panel:setPortraitBounds(bx, by, bw, bh)
+                if slot.walkingUntil and now >= slot.walkingUntil then
+                    slot.walkingUntil = nil
+                    if type(slot.panel.setWalking) == "function" then
+                        pcall(slot.panel.setWalking, slot.panel, false)
+                    end
+                    applyMemberStance(slot, self._alertActive == true, slot.isFront == true)
+                end
             end
         end
     end
@@ -454,9 +484,9 @@ function Stage:createAvatarSlot(member, index)
         portraitAnimation = true,
         animSetName = "zombie",
         stateName = "idle",
-        zoom = -17.5,
+        zoom = -5.8,
         xOffset = 0,
-        yOffset = -0.30,
+        yOffset = -0.44,
         padding = 0,
         screenVariant = "none",
     })
@@ -591,7 +621,10 @@ function Stage:buildSlots()
     self:layoutSlots(false)
     self:stepGlide()
     local activeSlot = self:getActiveSlot()
-    if activeSlot then
+    if activeSlot and activeSlot.panel and type(activeSlot.panel.setWalking) == "function" then
+        activeSlot.walkingUntil = nowMillis() + Stage.ENTRANCE_MS
+        pcall(activeSlot.panel.setWalking, activeSlot.panel, true, Stage.ENTRANCE_MS + 60)
+    elseif activeSlot then
         applyMemberStance(activeSlot, self._alertActive == true, true)
     end
 end
@@ -620,7 +653,9 @@ function Stage:selectMemberIndex(index)
     end
     self.activeActorID = slot.actorID
     self:layoutSlots(true)
-    applyMemberStance(slot, self._alertActive == true, true)
+    if not slot.walkingUntil then
+        applyMemberStance(slot, self._alertActive == true, true)
+    end
     if type(self.onSelectMember) == "function" then
         pcall(self.onSelectMember, slot.member, index, slot)
     end
