@@ -323,8 +323,39 @@ local PRECIP_STAGE_IDS = {
     [6] = true, -- STAGE_DRIZZLE
 }
 
+local function sharedEnvironment()
+    local env = PsychopatzCore and PsychopatzCore.Environment or nil
+    if env and type(env.ClassifyWeatherPeriod) == "function" then
+        return env
+    end
+    local ok, loaded = pcall(require, "PsychopatzCore/World/PsychopatzEnvironment")
+    if ok and type(loaded) == "table" then return loaded end
+    return nil
+end
+
 function EngineSignals.HandleWeatherPeriod(phase, weatherPeriod, stage)
     phase = tostring(phase or "stage")
+    local envSvc = sharedEnvironment()
+    if envSvc and type(envSvc.Invalidate) == "function" then
+        envSvc.Invalidate()
+    end
+    if envSvc and type(envSvc.ClassifyWeatherPeriod) == "function" then
+        local c = envSvc.ClassifyWeatherPeriod(phase, weatherPeriod, stage, nil)
+        return EngineSignals.Emit("WEATHER_PERIOD", {
+            phase = c.phase,
+            stageID = c.stageID,
+            weather = c.weather,
+            intensity = c.intensity or 0,
+            isRaining = c.isRaining,
+            isSnowing = c.isSnowing,
+            isStorm = c.isStorm,
+            isBlizzard = c.isBlizzard,
+            isFog = c.isFog,
+            weatherPeriod = weatherPeriod,
+            origin = WEATHER_PHASE_ORIGINS[phase] or "OnWeatherPeriodStage",
+            worldAgeHours = EngineSignals.GetWorldAgeHours(),
+        })
+    end
     local cm = type(getClimateManager) == "function" and getClimateManager() or nil
     local stageID = readNum(stage, "getStageID", "stageID")
         or readNum(weatherPeriod, "getCurrentStageID", "stageID")

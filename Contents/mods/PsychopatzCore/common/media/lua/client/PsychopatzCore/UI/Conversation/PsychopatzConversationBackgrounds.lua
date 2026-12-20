@@ -19,6 +19,20 @@ end
 
 function Backgrounds.ForWorldHour(hour)
     local h = tonumber(hour)
+    if h == nil then
+        local envSvc = PsychopatzCore and PsychopatzCore.Environment or nil
+        if not envSvc then
+            local ok, loaded = pcall(require, "PsychopatzCore/World/PsychopatzEnvironment")
+            if ok and type(loaded) == "table" then envSvc = loaded end
+        end
+        if envSvc and type(envSvc.Get) == "function" then
+            local snap = envSvc.Get(false)
+            if type(snap) == "table" and snap.timeBand then
+                return snap.timeBand
+            end
+            if type(snap) == "table" then h = tonumber(snap.timeOfDay) end
+        end
+    end
     if h == nil and getGameTime then
         local ok, gt = pcall(getGameTime)
         if ok and gt and type(gt.getTimeOfDay) == "function" then

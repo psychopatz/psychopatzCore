@@ -111,6 +111,14 @@ function Portrait:new(x, y, width, height, options)
     screenVariant = options.screenVariant
         or (portraitSpec and portraitSpec.screenVariant)
     o.screenVariant = Input.NormalizeScreenVariant(screenVariant)
+    local atm = Conversation and Conversation.Atmosphere or nil
+    if not atm then
+        local ok, loaded = pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzConversationAtmosphere")
+        if ok and type(loaded) == "table" then atm = loaded end
+    end
+    if atm and type(atm.NewState) == "function" then
+        o.atmosphereState = atm.NewState()
+    end
     o:setBackground(options.backgroundID or "twilight")
     return o
 end

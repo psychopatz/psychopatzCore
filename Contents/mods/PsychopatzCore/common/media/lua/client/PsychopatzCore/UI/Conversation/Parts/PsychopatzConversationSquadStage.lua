@@ -8,6 +8,7 @@
 
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackgrounds"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationAtmosphere"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationPart"
 
 PsychopatzConversationSquadStage = PsychopatzConversationPart:derive(
@@ -17,18 +18,9 @@ PsychopatzConversationSquadStage = PsychopatzConversationPart:derive(
 local Stage = PsychopatzConversationSquadStage
 local Conversation = PsychopatzCore.Conversation
 local Backgrounds = Conversation.Backgrounds
-
-local TravelConditions
-do
-    local ok, mod = pcall(
-        require,
-        "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTravelConditions"
-    )
-    if ok and type(mod) == "table" then TravelConditions = mod end
-end
+local Atmosphere = Conversation.Atmosphere
 
 Stage.MAX_AVATARS = 4
-Stage.ENV_REFRESH_MS = 2000
 Stage.THREAT_REFRESH_MS = 1500
 Stage.THREAT_RADIUS = 14
 Stage.MAX_ZOMBIE_SCAN = 32
@@ -91,62 +83,6 @@ local function nowMillis()
     return (getTimeInMillis and tonumber(getTimeInMillis())) or 0
 end
 
-local function sampleWeatherEnv(overrides)
-    if TravelConditions and type(TravelConditions.SampleEnvironment) == "function" then
-        local ok, env = pcall(TravelConditions.SampleEnvironment, overrides)
-        if ok and type(env) == "table" then
-            local tod = tonumber(env.timeOfDay) or 12
-            local nightStart = TravelConditions.NIGHT_START_HOUR or 21.0
-            local nightEnd = TravelConditions.NIGHT_END_HOUR or 5.5
-            env.isNight = (tod >= nightStart or tod < nightEnd)
-            return env
-        end
-    end
-    local tod = 12
-    local gt = getGameTime and getGameTime() or nil
-    if gt and type(gt.getTimeOfDay) == "function" then
-        local ok, val = pcall(gt.getTimeOfDay, gt)
-        if ok and tonumber(val) then tod = tonumber(val) end
-    end
-    return {
-        timeOfDay = tod,
-        rainIntensity = 0,
-        fogIntensity = 0,
-        isStorm = false,
-        isNight = (tod >= 21.0 or tod < 5.5),
-    }
-end
-
-local function weatherTintFor(baseTint, env)
-    local r = tonumber(baseTint and baseTint.r) or 0.85
-    local g = tonumber(baseTint and baseTint.g) or 0.90
-    local b = tonumber(baseTint and baseTint.b) or 0.95
-    if type(env) ~= "table" then return { r = r, g = g, b = b } end
-    local rain = tonumber(env.rainIntensity) or 0
-    local fog = tonumber(env.fogIntensity) or 0
-    if env.isStorm then
-        r = r * 0.62
-        g = g * 0.68
-        b = b * 0.82
-    elseif rain > 0.1 then
-        local f = math.min(1, rain)
-        r = r * (1 - 0.24 * f)
-        g = g * (1 - 0.18 * f)
-        b = b * (1 - 0.06 * f)
-    end
-    if fog > 0.25 then
-        local f = math.min(1, (fog - 0.25) / 0.75) * 0.30
-        r = r + (0.78 - r) * f
-        g = g + (0.82 - g) * f
-        b = b + (0.86 - b) * f
-    end
-    return {
-        r = math.max(0.2, math.min(1, r)),
-        g = math.max(0.2, math.min(1, g)),
-        b = math.max(0.2, math.min(1, b)),
-    }
-end
-
 local function detectNearbyZombieThreat(radius)
     local player = (getSpecificPlayer and getSpecificPlayer(0))
         or (getPlayer and getPlayer() or nil)
@@ -178,27 +114,16 @@ local function detectNearbyZombieThreat(radius)
     return false, nil
 end
 
-function Stage:refreshEnvironment(force, overrides)
-    local now = nowMillis()
-    if force ~= true and self._lastEnvAt and (now - self._lastEnvAt) < Stage.ENV_REFRESH_MS then
-        return self._env
-    end
-    self._lastEnvAt = now
-    local env = sampleWeatherEnv(overrides)
-    self._env = env
-    self._effectiveTint = weatherTintFor(self._backgroundTint, env)
-    if env.isStorm then
-        self._envLabel = "STORM"
-    elseif (tonumber(env.rainIntensity) or 0) > 0.1 then
-        self._envLabel = "RAIN"
-    elseif (tonumber(env.fogIntensity) or 0) > 0.25 then
-        self._envLabel = "FOG"
-    elseif env.isNight then
-        self._envLabel = "NIGHT"
-    else
-        self._envLabel = nil
-    end
-    return env
+function Stage:refreshEnvironment(force)
+    local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
+    if not atm or type(atm.Refresh) ~= "function" then return nil end
+    if not self.atmosphereState then self.atmosphereState = atm.NewState() end
+    local spec = self.owner and self.owner.spec or nil
+    atm.Refresh(self.atmosphereState, self._backgroundTint, spec, force)
+    self._env = self.atmosphereState.env
+    self._effectiveTint = self.atmosphereState.effectiveTint
+    self._envLabel = self.atmosphereState.label
+    return self._env
 end
 
 function Stage:applyAlertStance(alertActive)
@@ -499,52 +424,26 @@ function Stage:prerender()
     local headerH = self.headerHeight or 24
     if self._backgroundTexture and self.drawTextureScaled then
         local tint = self._effectiveTint or self._backgroundTint or { r = 1, g = 1, b = 1 }
+        local bgX, bgY = 3, headerH + 1
+        local bgW = math.max(1, self.width - 6)
+        local bgH = math.max(1, self.height - headerH - 4)
         self:drawTextureScaled(
             self._backgroundTexture,
-            3, headerH + 1,
-            math.max(1, self.width - 6),
-            math.max(1, self.height - headerH - 4),
+            bgX, bgY, bgW, bgH,
             alpha * 0.92, tint.r, tint.g, tint.b
         )
-        local env = self._env
-        -- Fog haze veil over backdrop when fog is dense.
-        if env and (tonumber(env.fogIntensity) or 0) > 0.25 then
-            local fogAlpha = math.min(0.28, (env.fogIntensity - 0.25) * 0.36) * alpha
-            self:drawRect(
-                3, headerH + 1,
-                math.max(1, self.width - 6),
-                math.max(1, self.height - headerH - 4),
-                fogAlpha, 0.72, 0.78, 0.80
-            )
-        end
         -- Subtle ground-plane vignette so full-body avatars feel grounded.
         local groundH = math.floor(self.height * 0.24)
         self:drawRect(
-            3, self.height - groundH,
-            math.max(1, self.width - 6),
-            math.max(1, groundH - 3),
+            bgX, self.height - groundH,
+            bgW, math.max(1, groundH - 3),
             alpha * 0.42, 0.01, 0.02, 0.02
         )
-        -- Ambient night campfire/lantern glow with gentle flicker.
-        if env and env.isNight then
-            local t = nowMillis()
-            local pulse = 0.88 + math.sin(t / 170) * 0.08 + math.sin(t / 310) * 0.04
-            local glowW = math.floor(self.width * 0.52)
-            local glowX = math.floor((self.width - glowW) * 0.5)
-            local glowH = math.max(36, math.floor(self.height * 0.32))
-            self:drawRect(
-                glowX, self.height - glowH - 36,
-                glowW, glowH,
-                alpha * 0.14 * pulse, 0.95, 0.50, 0.14
-            )
-            local coreW = math.floor(glowW * 0.55)
-            local coreX = math.floor((self.width - coreW) * 0.5)
-            local coreH = math.max(20, math.floor(glowH * 0.55))
-            self:drawRect(
-                coreX, self.height - coreH - 38,
-                coreW, coreH,
-                alpha * 0.18 * pulse, 1.0, 0.66, 0.22
-            )
+        local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
+        if atm and type(atm.StepAndDraw) == "function" and self.atmosphereState then
+            atm.StepAndDraw(self, self.atmosphereState, bgX, bgY, bgW, bgH, alpha, shouldPause, {
+                bottomOffset = 36,
+            })
         end
     end
     if self._alertActive then
@@ -653,6 +552,10 @@ function Stage:new(x, y, width, height, options)
     o.backgroundID = options.backgroundID or "auto"
     o.onSelectMember = options.onSelectMember
     o.slots = {}
+    local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
+    if atm and type(atm.NewState) == "function" then
+        o.atmosphereState = atm.NewState()
+    end
     -- Adapter table matching PsychopatzConversationPortrait.portrait so
     -- ConversationSession:append(...) automatically drives speaking/reaction anims.
     o.portrait = {

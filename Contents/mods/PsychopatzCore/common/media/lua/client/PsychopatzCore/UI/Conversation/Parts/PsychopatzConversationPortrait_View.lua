@@ -56,7 +56,15 @@ function Portrait:prerender()
         local visibleY = (self.height - visibleH) / 2
         self:setStencilRect(1, visibleY, self.width - 2, visibleH)
         if self.backgroundTexture and contentVisible then
-            local tint = self.backgroundDefinition.tint or { r = 1, g = 1, b = 1 }
+            local baseTint = self.backgroundDefinition.tint or { r = 1, g = 1, b = 1 }
+            local tint = baseTint
+            local atm = PsychopatzCore and PsychopatzCore.Conversation
+                and PsychopatzCore.Conversation.Atmosphere or nil
+            local shouldPause = (self.owner and (self.owner.closing == true or self.owner.paused == true))
+            if atm and type(atm.Refresh) == "function" and self.atmosphereState then
+                atm.Refresh(self.atmosphereState, baseTint, self.owner and self.owner.spec or nil, false)
+                tint = self.atmosphereState.effectiveTint or baseTint
+            end
             self:drawTextureScaled(
                 self.backgroundTexture,
                 2,
@@ -68,6 +76,13 @@ function Portrait:prerender()
                 tint.g or 1,
                 tint.b or 1
             )
+            if atm and type(atm.StepAndDraw) == "function" and self.atmosphereState then
+                atm.StepAndDraw(
+                    self, self.atmosphereState,
+                    2, 2, math.max(1, self.width - 4), math.max(1, self.height - 4),
+                    contentAlpha, shouldPause
+                )
+            end
         end
         if self.portrait and self.portrait.setVisible then
             self.portrait:setVisible(contentVisible)

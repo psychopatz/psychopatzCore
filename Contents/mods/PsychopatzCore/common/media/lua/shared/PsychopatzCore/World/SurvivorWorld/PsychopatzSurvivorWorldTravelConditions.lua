@@ -15,8 +15,35 @@ local function clamp(v, lo, hi)
     return math.max(lo, math.min(hi, tonumber(v) or lo))
 end
 
+local function sharedEnvironment()
+    local env = PsychopatzCore and PsychopatzCore.Environment or nil
+    if env and type(env.Get) == "function" then return env end
+    local ok, loaded = pcall(require, "PsychopatzCore/World/PsychopatzEnvironment")
+    if ok and type(loaded) == "table" then return loaded end
+    return nil
+end
+
 function Conditions.SampleEnvironment(overrides)
     overrides = type(overrides) == "table" and overrides or nil
+    local envSvc = sharedEnvironment()
+    if envSvc and type(envSvc.Get) == "function" then
+        local snap = overrides and envSvc.Get({ overrides = overrides }) or envSvc.Get(false)
+        if type(snap) == "table" then
+            return {
+                timeOfDay = tonumber(snap.timeOfDay) or 12.0,
+                rainIntensity = clamp(snap.rainIntensity or snap.precipIntensity or 0, 0, 1),
+                snowIntensity = clamp(snap.snowIntensity or 0, 0, 1),
+                fogIntensity = clamp(snap.fogIntensity or 0, 0, 1),
+                windIntensity = clamp(snap.windIntensity or 0, 0, 1),
+                temperatureC = snap.temperatureC,
+                isStorm = snap.isStorm == true,
+                isBlizzard = snap.isBlizzard == true,
+                isRaining = snap.isRaining == true,
+                isSnowing = snap.isSnowing == true,
+                weatherTag = snap.weatherTag,
+            }
+        end
+    end
     local timeOfDay = overrides and tonumber(overrides.timeOfDay) or nil
     if timeOfDay == nil then
         local gt = getGameTime and getGameTime() or nil
