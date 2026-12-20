@@ -10,26 +10,79 @@ local function initialisePart(view, part)
     return part
 end
 
+local function resolveSquadLayout(view)
+    local vw = math.max(1, tonumber(view.width) or 1280)
+    local vh = math.max(1, tonumber(view.height) or 720)
+    return {
+        portrait = {
+            x = math.floor(vw * 0.06),
+            y = math.floor(vh * 0.06),
+            width = math.floor(vw * 0.88),
+            height = math.floor(vh * 0.44),
+        },
+        history = {
+            x = math.floor(vw * 0.06),
+            y = math.floor(vh * 0.52),
+            width = math.floor(vw * 0.43),
+            height = math.floor(vh * 0.36),
+        },
+        choices = {
+            x = math.floor(vw * 0.51),
+            y = math.floor(vh * 0.52),
+            width = math.floor(vw * 0.43),
+            height = math.floor(vh * 0.36),
+        },
+        msgInput = {
+            x = math.floor(vw * 0.24),
+            y = math.floor(vh * 0.90),
+            width = math.floor(vw * 0.52),
+            height = math.floor(vh * 0.08),
+        },
+    }
+end
+
 function Internal.buildParts(view)
     local spec = view.spec
-    local portrait = Layout.Resolve("portrait", view.width, view.height)
-    local history = Layout.Resolve("history", view.width, view.height)
-    local choices = Layout.Resolve("choices", view.width, view.height)
+    local isSquad = spec and spec.sceneMode == "squad"
+        and type(spec.squadMembers) == "table"
+        and #spec.squadMembers > 0
+    local squadLayout = isSquad and resolveSquadLayout(view) or nil
+    local portrait = squadLayout and squadLayout.portrait or Layout.Resolve("portrait", view.width, view.height)
+    local history = squadLayout and squadLayout.history or Layout.Resolve("history", view.width, view.height)
+    local choices = squadLayout and squadLayout.choices or Layout.Resolve("choices", view.width, view.height)
 
-    view.portraitPart = initialisePart(view, PsychopatzConversationPortrait:new(
-        portrait.x, portrait.y, portrait.width, portrait.height,
-        {
-            owner = view,
-            character = spec.character,
-            portraitSpec = spec.portrait,
-            backgroundID = spec.backgroundID,
-            screenVariant = Internal.screenVariantFor(spec),
-            editLabel = {
-                key = "UI_PsychopatzConversation_Portrait",
-                fallback = "Portrait",
-            },
-        }
-    ))
+    if isSquad then
+        if type(PsychopatzConversationSquadStage) ~= "table" then
+            pcall(require, "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage")
+        end
+        view.squadStage = initialisePart(view, PsychopatzConversationSquadStage:new(
+            portrait.x, portrait.y, portrait.width, portrait.height,
+            {
+                owner = view,
+                members = spec.squadMembers,
+                activeActorID = spec.npcID,
+                backgroundID = spec.backgroundID or "auto",
+                title = { fallback = tostring(spec.sceneTitle or "ENCOUNTER") },
+                onSelectMember = spec.onSelectSquadMember,
+            }
+        ))
+        view.portraitPart = view.squadStage
+    else
+        view.portraitPart = initialisePart(view, PsychopatzConversationPortrait:new(
+            portrait.x, portrait.y, portrait.width, portrait.height,
+            {
+                owner = view,
+                character = spec.character,
+                portraitSpec = spec.portrait,
+                backgroundID = spec.backgroundID,
+                screenVariant = Internal.screenVariantFor(spec),
+                editLabel = {
+                    key = "UI_PsychopatzConversation_Portrait",
+                    fallback = "Portrait",
+                },
+            }
+        ))
+    end
     view.historyPart = initialisePart(view, PsychopatzConversationChat:new(
         history.x, history.y, history.width, history.height,
         {
@@ -65,7 +118,8 @@ function Internal.buildParts(view)
         if type(partID) == "string" and partID ~= ""
             and type(factory) == "function"
         then
-            local bounds = Layout.Resolve(partID, view.width, view.height)
+            local bounds = (squadLayout and squadLayout[partID])
+                or Layout.Resolve(partID, view.width, view.height)
             local part = factory(bounds, {
                 owner = view,
                 partID = partID,

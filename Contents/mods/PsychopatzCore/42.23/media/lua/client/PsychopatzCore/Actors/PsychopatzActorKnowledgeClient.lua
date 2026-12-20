@@ -46,29 +46,39 @@ end
 
 local function activeViewFor(actorID, sourceActorID)
     local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
-    local view = conv and conv.instance or nil
-    if not view or not view.spec then return nil end
-    local vID = tostring(view.spec.npcID or "")
-    local vSrc = tostring(view.spec.sourceActorID or "")
     local aKey = tostring(actorID or "")
     local sKey = tostring(sourceActorID or "")
-    if (aKey ~= "" and (vID == aKey or vSrc == aKey))
-        or (sKey ~= "" and (vID == sKey or vSrc == sKey))
-    then
+    local function matches(spec)
+        if type(spec) ~= "table" then return false end
+        local vID = tostring(spec.npcID or "")
+        local vSrc = tostring(spec.sourceActorID or "")
+        return (aKey ~= "" and (vID == aKey or vSrc == aKey))
+            or (sKey ~= "" and (vID == sKey or vSrc == sKey))
+    end
+    local view = conv and conv.instance or nil
+    if view and matches(view.spec) then
         return view
+    end
+    local inline = conv and conv.Inline and conv.Inline.active or nil
+    if inline and inline.host and matches(inline.spec) then
+        return inline.host, inline
     end
     return nil
 end
 
-local function syncViewContext(view, snapshot)
+local function syncViewContext(view, snapshot, inlineState)
     if not view or not view.spec or type(snapshot) ~= "table" then return end
     local ctx = type(view.spec.context) == "table" and view.spec.context or nil
     if not ctx then return end
+    local displayName = nil
     if snapshot.nameKnown == true and snapshot.knownName then
         ctx.npcName = snapshot.knownName
         ctx.knownName = snapshot.knownName
         ctx.identityState = "known"
         ctx.identityNameKnown = true
+        displayName = snapshot.knownName
+    elseif snapshot.nicknameKnown == true and snapshot.knownNickname then
+        displayName = snapshot.knownNickname
     end
     if snapshot.nicknameKnown == true and snapshot.knownNickname then
         ctx.nicknameKnown = true
@@ -87,6 +97,19 @@ local function syncViewContext(view, snapshot)
         for k, v in pairs(snapshot) do
             ctx.knowledge[k] = v
         end
+    end
+    if inlineState and displayName and displayName ~= "" then
+        inlineState.speakerName = displayName
+        if view.spec then view.spec.npcName = displayName end
+        local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+        if conv and conv.Inline and type(conv.Inline.RefreshTitle) == "function" then
+            conv.Inline.RefreshTitle()
+        end
+    end
+    if not inlineState and view.squadStage and displayName and displayName ~= ""
+        and type(view.squadStage.updateMemberDisplayName) == "function"
+    then
+        view.squadStage:updateMemberDisplayName(snapshot.actorID or view.spec.npcID, displayName)
     end
 end
 
@@ -142,8 +165,8 @@ function Client.ApplySnapshot(payload)
     if srcID and srcID ~= "" and srcID ~= actorID then
         Client.Store[srcID] = payload.knowledge
     end
-    local view = activeViewFor(actorID, srcID)
-    if view then syncViewContext(view, payload.knowledge) end
+    local view, inlineState = activeViewFor(actorID, srcID)
+    if view then syncViewContext(view, payload.knowledge, inlineState) end
     if not same then
         notifyListeners(actorID, payload.knowledge, srcID)
     end

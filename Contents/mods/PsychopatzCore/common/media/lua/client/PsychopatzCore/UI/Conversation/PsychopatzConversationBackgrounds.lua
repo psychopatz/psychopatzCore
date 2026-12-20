@@ -17,6 +17,23 @@ function Backgrounds.Get(id)
         or Backgrounds.registry.twilight
 end
 
+function Backgrounds.ForWorldHour(hour)
+    local h = tonumber(hour)
+    if h == nil and getGameTime then
+        local ok, gt = pcall(getGameTime)
+        if ok and gt and type(gt.getTimeOfDay) == "function" then
+            local okT, tod = pcall(gt.getTimeOfDay, gt)
+            if okT then h = tonumber(tod) end
+        end
+    end
+    h = tonumber(h) or 19
+    if h >= 5 and h < 7 then return "dawn" end
+    if h >= 7 and h < 16 then return "sunrise" end
+    if h >= 16 and h < 19 then return "sunset" end
+    if h >= 19 and h < 21 then return "dusk" end
+    return "twilight"
+end
+
 local root = "media/ui/Conversation/Backgrounds/"
 
 Backgrounds.Register("dawn", {

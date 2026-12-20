@@ -356,6 +356,13 @@ function Window:drawHome()
                 color.r, color.g, color.b)
         end
         local label = tab.label or shortTabLabel(tab.app)
+        if tab.w < 38 then
+            if label == "TRADE" then label = "TRD"
+            elseif label == "MENU" then label = "OPT"
+            elseif label == "CALL" then label = "CAL"
+            elseif label == "SAVE" then label = "SAV"
+            end
+        end
         local icon = (tab.kind == "tab" and tab.app and tab.app.icon) or nil
         local drawIcon = icon and tab.w >= 46 and self.drawSprite
         if drawIcon then

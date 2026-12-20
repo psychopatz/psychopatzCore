@@ -295,6 +295,16 @@ function Inline.IsActive()
     return Inline.active ~= nil and Inline.active.part ~= nil
 end
 
+function Inline.RefreshTitle()
+    local active = Inline.active
+    if not active or not active.part then return false end
+    local titleText = formatTitle(active.spec, active.speakerName, active.isRadio)
+    active.part.title = { fallback = titleText }
+    active.part._refreshDirty = true
+    active.dirty = true
+    return true
+end
+
 local function onTick()
     local active = Inline.active
     if not active then
