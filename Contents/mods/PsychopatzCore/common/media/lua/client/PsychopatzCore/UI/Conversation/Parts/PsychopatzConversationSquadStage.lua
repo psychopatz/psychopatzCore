@@ -84,32 +84,16 @@ local function nowMillis()
 end
 
 local function detectNearbyZombieThreat(radius)
-    local player = (getSpecificPlayer and getSpecificPlayer(0))
-        or (getPlayer and getPlayer() or nil)
-    if not player then return false, nil end
-    local px = player.getX and tonumber(player:getX()) or nil
-    local py = player.getY and tonumber(player:getY()) or nil
-    if not px or not py then return false, nil end
-    local cell = player.getCell and player:getCell() or nil
-    local list = cell and cell.getZombieList and cell:getZombieList() or nil
-    if not list or type(list.size) ~= "function" then return false, nil end
-    local r = tonumber(radius) or Stage.THREAT_RADIUS
-    local rSq = r * r
-    local count = math.min(tonumber(list:size()) or 0, Stage.MAX_ZOMBIE_SCAN)
-    local nearestSq = nil
-    for i = 0, count - 1 do
-        local z = list:get(i)
-        if z and z.getX and z.getY then
-            local dx = (tonumber(z:getX()) or 0) - px
-            local dy = (tonumber(z:getY()) or 0) - py
-            local dSq = dx * dx + dy * dy
-            if dSq <= rSq and (not nearestSq or dSq < nearestSq) then
-                nearestSq = dSq
-            end
-        end
+    local envSvc = PsychopatzCore and PsychopatzCore.Environment or nil
+    if not envSvc then
+        local ok, loaded = pcall(require, "PsychopatzCore/World/PsychopatzEnvironment")
+        if ok and type(loaded) == "table" then envSvc = loaded end
     end
-    if nearestSq then
-        return true, math.sqrt(nearestSq)
+    if envSvc and type(envSvc.GetNearbyThreat) == "function" then
+        return envSvc.GetNearbyThreat(nil, {
+            radius = radius or Stage.THREAT_RADIUS,
+            maxScan = Stage.MAX_ZOMBIE_SCAN,
+        })
     end
     return false, nil
 end

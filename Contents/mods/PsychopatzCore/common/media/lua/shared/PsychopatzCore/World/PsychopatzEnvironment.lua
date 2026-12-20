@@ -22,6 +22,9 @@ Environment.FOG_THRESHOLD = 0.25
 Environment.WIND_THRESHOLD = 0.60
 Environment.COLD_TEMP_C = 4.0
 Environment.HOT_TEMP_C = 28.0
+Environment.DEFAULT_THREAT_RADIUS = 14
+Environment.THREAT_TTL_MS = 1000
+Environment.MAX_ZOMBIE_SCAN = 32
 
 local PRECIP_STAGE_IDS = {
     [1] = true, -- STAGE_SHOWERS
@@ -32,6 +35,9 @@ local PRECIP_STAGE_IDS = {
 
 local cachedSnapshot = nil
 local cachedAtMs = -1
+local cachedThreat = nil
+local cachedThreatAtMs = -1
+local cachedThreatRadius = -1
 
 local function clamp(v, lo, hi)
     local n = tonumber(v) or lo
@@ -102,6 +108,32 @@ end
 function Environment.Invalidate()
     cachedSnapshot = nil
     cachedAtMs = -1
+    cachedThreat = nil
+    cachedThreatAtMs = -1
+    cachedThreatRadius = -1
+end
+
+function Environment.GetLocalPlayer()
+    if getSpecificPlayer then
+        local ok, p = pcall(getSpecificPlayer, 0)
+        if ok and p then return p end
+    end
+    if getPlayer then
+        local ok, p = pcall(getPlayer)
+        if ok and p then return p end
+    end
+    return nil
+end
+
+function Environment.GetWorldAgeHours()
+    if getGameTime then
+        local ok, gt = pcall(getGameTime)
+        if ok and gt then
+            local hours = readNum(gt, "getWorldAgeHours")
+            if hours ~= nil then return hours end
+        end
+    end
+    return 0
 end
 
 -- Shared classifier used by both PC_EngineSignals (event payloads) and
@@ -359,9 +391,7 @@ function Environment.GetExposure(actorOrPlayer, specOrOverrides)
         end
     end
 
-    local actor = actorOrPlayer
-        or (getSpecificPlayer and getSpecificPlayer(0))
-        or (getPlayer and getPlayer() or nil)
+    local actor = actorOrPlayer or Environment.GetLocalPlayer()
     if actor then
         local sq = safeMethod(actor, "getCurrentSquare")
         if sq then
@@ -398,6 +428,83 @@ function Environment.GetForCharacter(chr, options)
         end
     end
     return out
+end
+
+-- Bounded, cached zombie proximity query shared by Conversation SquadStage,
+-- safety guards, and ambient UI. Callers with a custom `options.filter` get a
+-- fresh bounded scan without mutating the shared ambient cache.
+function Environment.GetNearbyThreat(actorOrPlayer, options)
+    options = type(options) == "table" and options or nil
+    local radius = tonumber(options and options.radius) or Environment.DEFAULT_THREAT_RADIUS
+    local maxScan = math.max(1, math.floor(tonumber(options and options.maxScan) or Environment.MAX_ZOMBIE_SCAN))
+    local filter = options and options.filter or nil
+    local force = options and options.force == true or false
+    local ttl = tonumber(options and options.ttlMs) or Environment.THREAT_TTL_MS
+    local useCache = (filter == nil and actorOrPlayer == nil and not force)
+    local now = nowMillis()
+
+    if useCache and cachedThreat ~= nil and cachedThreatAtMs >= 0
+        and cachedThreatRadius == radius
+        and (now == 0 or (now - cachedThreatAtMs) < ttl)
+    then
+        return cachedThreat.threat, cachedThreat.distance, cachedThreat.scanned
+    end
+
+    local actor = actorOrPlayer or Environment.GetLocalPlayer()
+    if not actor then return false, nil, 0 end
+    local px = readNum(actor, "getX")
+    local py = readNum(actor, "getY")
+    if not px or not py then return false, nil, 0 end
+    local cell = safeMethod(actor, "getCell")
+        or (getCell and getCell() or nil)
+    local list = cell and safeMethod(cell, "getZombieList") or nil
+    if not list or type(list.size) ~= "function" then return false, nil, 0 end
+
+    local total = tonumber(safeMethod(list, "size")) or 0
+    local count = math.min(total, maxScan)
+    local rSq = radius * radius
+    local nearestSq = nil
+    local found = false
+    for i = 0, count - 1 do
+        local z = list:get(i)
+        if z then
+            if type(filter) == "function" then
+                if filter(z) == true then
+                    found = true
+                    local zx = readNum(z, "getX")
+                    local zy = readNum(z, "getY")
+                    if zx and zy then
+                        local dx = zx - px
+                        local dy = zy - py
+                        local dSq = dx * dx + dy * dy
+                        if not nearestSq or dSq < nearestSq then nearestSq = dSq end
+                    end
+                    if options and options.stopOnFirst ~= false then
+                        return true, nearestSq and math.sqrt(nearestSq) or nil, i + 1
+                    end
+                end
+            else
+                local zx = readNum(z, "getX")
+                local zy = readNum(z, "getY")
+                if zx and zy then
+                    local dx = zx - px
+                    local dy = zy - py
+                    local dSq = dx * dx + dy * dy
+                    if dSq <= rSq and (not nearestSq or dSq < nearestSq) then
+                        found = true
+                        nearestSq = dSq
+                    end
+                end
+            end
+        end
+    end
+    local dist = nearestSq and math.sqrt(nearestSq) or nil
+    if useCache then
+        cachedThreat = { threat = found, distance = dist, scanned = count }
+        cachedThreatAtMs = now
+        cachedThreatRadius = radius
+    end
+    return found, dist, count
 end
 
 return Environment
