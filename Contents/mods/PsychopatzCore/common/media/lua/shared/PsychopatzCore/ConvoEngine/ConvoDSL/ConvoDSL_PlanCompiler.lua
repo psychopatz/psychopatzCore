@@ -498,10 +498,15 @@ end
 
 function Compiler.Apply(scripts)
     if type(scripts) ~= "table" then return 0 end
-    local coreReg = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.FoundationRegistry or nil
+    local coreReg = (PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.FoundationRegistry) or nil
+    if not coreReg then
+        local okReq, loaded = pcall(require, "PsychopatzCore/ConvoEngine/FoundationRegistry")
+        if okReq and type(loaded) == "table" then
+            coreReg = loaded
+        end
+    end
     local pnc = rawget(_G, "PNC")
-    local hoomReg = (type(pnc) == "table" and type(pnc.ConvoEngine) == "table" and pnc.ConvoEngine.Registry)
-        or (package and type(package.loaded) == "table" and package.loaded["PNC/ConvoEngine/Registry"]) or nil
+    local hoomReg = (type(pnc) == "table" and type(pnc.ConvoEngine) == "table" and pnc.ConvoEngine.Registry) or nil
     local count = 0
     for sIdx = 1, #scripts do
         local script = scripts[sIdx]
