@@ -166,14 +166,44 @@ function Stage:setBackground(id)
     self:resolveBackdrop()
 end
 
-function Stage:layoutSlots()
+local function applySlotCamera(panel, targetZoom, targetYOffset, dirName, animate)
+    if not panel then return end
+    local dir = (IsoDirections and dirName and IsoDirections[dirName])
+        or (IsoDirections and IsoDirections.S)
+        or panel.direction
+    local now = (getTimeInMillis and tonumber(getTimeInMillis())) or 0
+    if animate and panel.getRenderedCamera then
+        local from = panel:getRenderedCamera(now)
+        if from then
+            panel.cameraTransition = {
+                startedAt = now,
+                from = {
+                    zoom = tonumber(from.zoom) or targetZoom,
+                    xOffset = tonumber(from.xOffset) or 0,
+                    yOffset = tonumber(from.yOffset) or targetYOffset,
+                },
+            }
+        end
+    else
+        panel.cameraTransition = nil
+    end
+    panel.zoom = targetZoom
+    panel.xOffset = 0
+    panel.yOffset = targetYOffset
+    panel.direction = dir
+    if type(panel.applyCameraState) == "function" then
+        pcall(panel.applyCameraState, panel, now)
+    end
+end
+
+function Stage:layoutSlots(animateCamera)
     local count = #self.slots
     if count == 0 then return end
     local layout = FORMATIONS[math.min(count, Stage.MAX_AVATARS)] or FORMATIONS[1]
     local headerH = self.headerHeight or 24
-    local innerTop = headerH + 4
-    local plateReserve = 36
-    local innerH = math.max(64, self.height - innerTop - plateReserve - 4)
+    local innerTop = headerH + 2
+    local plateReserve = 38
+    local innerH = math.max(80, self.height - innerTop - plateReserve)
     local activeID = tostring(self.activeActorID or "")
     -- Map formation slot 1 (front-center) to the active speaker in-place so
     -- switching speakers never destroys or recreates UI3DModel instances.
@@ -196,43 +226,40 @@ function Stage:layoutSlots()
     for i = 1, count do
         local slot = self.slots[i]
         local f = layout[formationOrder[i]] or layout[#layout]
-        local w = math.max(64, math.floor(self.width * f.w))
-        local h = math.max(64, math.floor(innerH * f.h))
+        local isFront = f.front == true
+        local w = math.max(96, math.floor(self.width * f.w))
+        local h = isFront and innerH or math.max(72, math.floor(innerH * 0.92))
         local x = math.floor(self.width * f.cx - w * 0.5)
-        local y = innerTop + math.floor(innerH * f.yBottom - h)
+        -- Anchor avatar panels flush to the bottom edge of the clipped viewport
+        -- so waist-up framing stays grounded with zero overflow past the frame.
+        local y = innerTop + innerH - h
         slot.bounds = { x = x, y = y, w = w, h = h }
-        slot.isFront = f.front == true
+        slot.cx = math.floor(self.width * f.cx)
+        slot.isFront = isFront
         if slot.panel then
             slot.panel:setPortraitBounds(x, y, w, h)
+            local dirName = "S"
+            if not isFront then
+                if f.cx < 0.45 then dirName = "SE"
+                elseif f.cx > 0.55 then dirName = "SW" end
+            end
+            local zoom = isFront and 3 or (f.cx == 0.36 and -1 or 0)
+            local yOffset = isFront and -0.56 or -0.46
+            applySlotCamera(slot.panel, zoom, yOffset, dirName, animateCamera == true)
         end
+    end
+    if self.nameplateLayer then
+        self.nameplateLayer:setX(0)
+        self.nameplateLayer:setY(self.height - plateReserve)
+        self.nameplateLayer:setWidth(self.width)
+        self.nameplateLayer:setHeight(plateReserve)
     end
 end
 
-function Stage:createAvatarSlot(member, index)
-    local panel = PsychopatzPortraitPanel:new(0, 0, 120, 180, {
-        showBackground = false,
-        showBorder = false,
-        faceOnly = false,
-        animate = true,
-        portraitAnimation = true,
-        animSetName = "zombie",
-        stateName = "idle",
-        zoom = -3,
-        xOffset = 0,
-        yOffset = 0,
-        padding = 0,
-        screenVariant = "none",
-    })
-    panel:initialise()
-    panel:instantiate()
-    local spec = cloneSpecAsFullBody(member.portraitSpec)
-    panel:setTarget(member.character, spec, true)
-    panel:setViewRegion("body", true, false)
-    -- Keep mouse clicks flowing to the squad stage so clicking any avatar selects it.
-    local stageSelf = self
-    local slotIndex = index
-    local baseMouseDown = panel.onMouseDown
-    function panel:onMouseDown(mx, my)
+local function installClickBridge(stageSelf, target, slotIndex)
+    if not target then return end
+    local baseMouseDown = target.onMouseDown
+    function target:onMouseDown(mx, my)
         if stageSelf:selectMemberIndex(slotIndex) then
             return true
         end
@@ -241,6 +268,32 @@ function Stage:createAvatarSlot(member, index)
         end
         return false
     end
+end
+
+function Stage:createAvatarSlot(member, index)
+    local panel = PsychopatzPortraitPanel:new(0, 0, 160, 220, {
+        showBackground = false,
+        showBorder = false,
+        faceOnly = false,
+        animate = true,
+        portraitAnimation = true,
+        animSetName = "zombie",
+        stateName = "idle",
+        zoom = 0,
+        xOffset = 0,
+        yOffset = -0.46,
+        padding = 0,
+        screenVariant = "none",
+    })
+    panel:initialise()
+    panel:instantiate()
+    local spec = cloneSpecAsFullBody(member.portraitSpec)
+    panel:setTarget(member.character, spec, true)
+    panel:setViewRegion("torso", true, false)
+    -- Attach click bridge on BOTH the wrapper panel AND inner ISUI3DModel so
+    -- Java's 3D viewport cannot swallow avatar clicks.
+    installClickBridge(self, panel, index)
+    installClickBridge(self, panel.modelView, index)
     self:addChild(panel)
     return {
         member = member,
@@ -248,9 +301,81 @@ function Stage:createAvatarSlot(member, index)
         role = tostring(member.role or "member"),
         displayName = tostring(member.displayName or member.name or "Stranger"),
         panel = panel,
-        bounds = { x = 0, y = 0, w = 120, h = 180 },
+        bounds = { x = 0, y = 0, w = 160, h = 220 },
+        cx = 80,
         isFront = false,
     }
+end
+
+function Stage:ensureNameplateLayer()
+    if not ISPanel or type(ISPanel.new) ~= "function" then return nil end
+    if self.nameplateLayer then
+        self:removeChild(self.nameplateLayer)
+        self:addChild(self.nameplateLayer)
+        return self.nameplateLayer
+    end
+    local stageSelf = self
+    local layer = ISPanel:new(0, self.height - 38, self.width, 38)
+    layer:initialise()
+    layer:instantiate()
+    layer.background = false
+    layer.backgroundColor = { r = 0, g = 0, b = 0, a = 0 }
+    layer.borderColor = { r = 0, g = 0, b = 0, a = 0 }
+    function layer:render()
+        local alpha = stageSelf:getContentOpacity()
+        if alpha <= 0.001 then return end
+        local accent = stageSelf:getAccentColor()
+        local activeID = tostring(stageSelf.activeActorID or "")
+        for i = 1, #(stageSelf.slots or {}) do
+            local slot = stageSelf.slots[i]
+            local b = slot and slot.bounds
+            if slot and b then
+                local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
+                local plateW = math.max(96, math.min(164, b.w - 10))
+                local plateH = 30
+                local cx = slot.cx or (b.x + math.floor(b.w * 0.5))
+                local px = math.max(6, math.min(self.width - plateW - 6, cx - math.floor(plateW * 0.5)))
+                local py = 4
+                slot.plateBounds = { x = px, y = py, w = plateW, h = plateH }
+                self:drawRect(px, py, plateW, plateH, alpha * (isActive and 0.94 or 0.72), 0.012, 0.028, 0.026)
+                self:drawRectBorder(px, py, plateW, plateH,
+                    alpha * (isActive and 0.95 or 0.38),
+                    accent.r, accent.g, accent.b)
+                if isActive then
+                    self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
+                end
+                self:drawTextCentre(
+                    tostring(slot.displayName or "Stranger"),
+                    px + math.floor(plateW * 0.5),
+                    py + 3,
+                    isActive and 0.97 or 0.80,
+                    isActive and 0.99 or 0.82,
+                    isActive and 0.95 or 0.78,
+                    alpha, UIFont.Small
+                )
+                self:drawTextCentre(
+                    string.upper(tostring(slot.role or "")),
+                    px + math.floor(plateW * 0.5),
+                    py + 16,
+                    accent.r, accent.g, accent.b,
+                    alpha * (isActive and 0.95 or 0.65),
+                    UIFont.Tiny or UIFont.Small
+                )
+            end
+        end
+    end
+    function layer:onMouseDown(mx, my)
+        for i = 1, #(stageSelf.slots or {}) do
+            local pb = stageSelf.slots[i] and stageSelf.slots[i].plateBounds
+            if pb and mx >= pb.x and mx <= pb.x + pb.w and my >= pb.y and my <= pb.y + pb.h then
+                return stageSelf:selectMemberIndex(i)
+            end
+        end
+        return false
+    end
+    self.nameplateLayer = layer
+    self:addChild(layer)
+    return layer
 end
 
 function Stage:buildSlots()
@@ -272,7 +397,8 @@ function Stage:buildSlots()
         local slot = self:createAvatarSlot(visible[i], i)
         self.slots[i] = slot
     end
-    self:layoutSlots()
+    self:ensureNameplateLayer()
+    self:layoutSlots(false)
     -- Trigger a friendly greeting wave on the active leader when the scene opens.
     local activeSlot = self:getActiveSlot()
     if activeSlot and activeSlot.panel and activeSlot.panel.playAnimation then
@@ -303,7 +429,7 @@ function Stage:selectMemberIndex(index)
         return true
     end
     self.activeActorID = slot.actorID
-    self:layoutSlots()
+    self:layoutSlots(true)
     if slot.panel and slot.panel.playAnimation then
         slot.panel:playAnimation("greeting.wavehi", 1400)
     end
@@ -318,7 +444,7 @@ function Stage:setActiveActor(actorID, opts)
     local changed = nextID ~= "" and tostring(self.activeActorID or "") ~= nextID
     self.activeActorID = nextID
     if changed and #(self.slots or {}) > 0 then
-        self:layoutSlots()
+        self:layoutSlots(true)
         local activeSlot = self:getActiveSlot()
         if opts and opts.animate == true and activeSlot and activeSlot.panel
             and activeSlot.panel.playAnimation
@@ -423,6 +549,20 @@ function Stage:prerender()
             bgW, math.max(1, groundH - 3),
             alpha * 0.42, 0.01, 0.02, 0.02
         )
+        -- Soft center spotlight behind active speaker to separate foreground depth.
+        local spotW = math.floor(bgW * 0.34)
+        local spotX = bgX + math.floor((bgW - spotW) * 0.5)
+        self:drawRect(
+            spotX, bgY,
+            spotW, bgH,
+            alpha * 0.09, accent and accent.r or 0.3, accent and accent.g or 0.8, accent and accent.b or 0.7
+        )
+        -- Ground-plane shadow bar backing the nameplate strip.
+        self:drawRect(
+            bgX, self.height - 38,
+            bgW, 35,
+            alpha * 0.72, 0.008, 0.018, 0.018
+        )
         local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
         if atm and type(atm.StepAndDraw) == "function" and self.atmosphereState then
             atm.StepAndDraw(self, self.atmosphereState, bgX, bgY, bgW, bgH, alpha, shouldPause, {
@@ -451,60 +591,53 @@ function Stage:render()
     local alpha = self:getContentOpacity()
     if alpha <= 0.001 then return end
     local accent = self:getAccentColor()
-    local activeID = tostring(self.activeActorID or "")
-    for i = 1, #(self.slots or {}) do
-        local slot = self.slots[i]
-        local b = slot and slot.bounds
-        if slot and b then
-            local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
-            local plateW = math.max(82, math.min(150, b.w - 8))
-            local plateH = 30
-            local px = b.x + math.floor((b.w - plateW) * 0.5)
-            local py = math.min(self.height - plateH - 6, b.y + b.h + 4)
-            self:drawRect(px, py, plateW, plateH, alpha * (isActive and 0.90 or 0.68), 0.01, 0.025, 0.022)
-            self:drawRectBorder(px, py, plateW, plateH,
-                alpha * (isActive and 0.95 or 0.35),
-                accent.r, accent.g, accent.b)
-            if isActive then
-                self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
+    -- Nameplates now live on self.nameplateLayer (added above all 3D models)
+    -- so avatars never overlap text. Keep fallback draw only if layer absent.
+    if not self.nameplateLayer then
+        local activeID = tostring(self.activeActorID or "")
+        for i = 1, #(self.slots or {}) do
+            local slot = self.slots[i]
+            local b = slot and slot.bounds
+            if slot and b then
+                local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
+                local plateW = math.max(96, math.min(164, b.w - 10))
+                local plateH = 30
+                local px = math.max(6, math.min(self.width - plateW - 6, (slot.cx or (b.x + math.floor(b.w * 0.5))) - math.floor(plateW * 0.5)))
+                local py = self.height - plateH - 6
+                self:drawRect(px, py, plateW, plateH, alpha * (isActive and 0.94 or 0.72), 0.012, 0.028, 0.026)
+                self:drawRectBorder(px, py, plateW, plateH,
+                    alpha * (isActive and 0.95 or 0.38),
+                    accent.r, accent.g, accent.b)
+                if isActive then
+                    self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
+                end
+                self:drawTextCentre(tostring(slot.displayName or "Stranger"), px + math.floor(plateW * 0.5), py + 3,
+                    isActive and 0.97 or 0.80, isActive and 0.99 or 0.82, isActive and 0.95 or 0.78, alpha, UIFont.Small)
+                self:drawTextCentre(string.upper(tostring(slot.role or "")), px + math.floor(plateW * 0.5), py + 16,
+                    accent.r, accent.g, accent.b, alpha * (isActive and 0.95 or 0.65), UIFont.Tiny or UIFont.Small)
             end
-            self:drawTextCentre(
-                tostring(slot.displayName or "Stranger"),
-                px + math.floor(plateW * 0.5),
-                py + 3,
-                isActive and 0.96 or 0.78,
-                isActive and 0.98 or 0.80,
-                isActive and 0.94 or 0.76,
-                alpha, UIFont.Small
-            )
-            self:drawTextCentre(
-                string.upper(tostring(slot.role or "")),
-                px + math.floor(plateW * 0.5),
-                py + 16,
-                accent.r, accent.g, accent.b,
-                alpha * (isActive and 0.95 or 0.65),
-                UIFont.Tiny or UIFont.Small
-            )
         end
     end
-    -- Compact status chips (weather/night + zombie proximity ALERT) in top-right header.
-    local chipRight = self.width - 10
+    -- Compact status chips (weather/night + zombie proximity ALERT) neatly inside header bar.
+    local chipRight = self.width - 12
+    local chipY = 4
+    local chipH = 15
     if self._alertActive then
         local chipW = 54
         local chipX = chipRight - chipW
-        self:drawRect(chipX, 4, chipW, 16, alpha * 0.88, 0.36, 0.07, 0.06)
-        self:drawRectBorder(chipX, 4, chipW, 16, alpha * 0.95, 0.95, 0.30, 0.24)
-        self:drawTextCentre("ALERT", chipX + math.floor(chipW * 0.5), 5,
+        self:drawRect(chipX, chipY, chipW, chipH, alpha * 0.92, 0.34, 0.06, 0.05)
+        self:drawRectBorder(chipX, chipY, chipW, chipH, alpha * 0.95, 0.95, 0.30, 0.24)
+        self:drawTextCentre("ALERT", chipX + math.floor(chipW * 0.5), chipY + 1,
             1.0, 0.82, 0.78, alpha, UIFont.Tiny or UIFont.Small)
         chipRight = chipX - 6
     end
     if self._envLabel then
-        local chipW = 52
+        local chipW = 58
         local chipX = chipRight - chipW
-        self:drawRect(chipX, 4, chipW, 16, alpha * 0.75, 0.03, 0.05, 0.06)
-        self:drawRectBorder(chipX, 4, chipW, 16, alpha * 0.70, accent.r, accent.g, accent.b)
-        self:drawTextCentre(self._envLabel, chipX + math.floor(chipW * 0.5), 5,
-            0.86, 0.92, 0.90, alpha, UIFont.Tiny or UIFont.Small)
+        self:drawRect(chipX, chipY, chipW, chipH, alpha * 0.86, 0.02, 0.04, 0.05)
+        self:drawRectBorder(chipX, chipY, chipW, chipH, alpha * 0.72, accent.r, accent.g, accent.b)
+        self:drawTextCentre(self._envLabel, chipX + math.floor(chipW * 0.5), chipY + 1,
+            0.88, 0.94, 0.92, alpha, UIFont.Tiny or UIFont.Small)
     end
 end
 

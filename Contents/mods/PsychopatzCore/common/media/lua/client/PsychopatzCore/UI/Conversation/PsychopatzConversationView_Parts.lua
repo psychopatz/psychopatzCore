@@ -16,27 +16,27 @@ local function resolveSquadLayout(view)
     return {
         portrait = {
             x = math.floor(vw * 0.06),
-            y = math.floor(vh * 0.06),
+            y = math.floor(vh * 0.055),
             width = math.floor(vw * 0.88),
-            height = math.floor(vh * 0.44),
+            height = math.floor(vh * 0.45),
         },
         history = {
             x = math.floor(vw * 0.06),
             y = math.floor(vh * 0.52),
             width = math.floor(vw * 0.43),
-            height = math.floor(vh * 0.36),
+            height = math.floor(vh * 0.345),
         },
         choices = {
             x = math.floor(vw * 0.51),
             y = math.floor(vh * 0.52),
             width = math.floor(vw * 0.43),
-            height = math.floor(vh * 0.36),
+            height = math.floor(vh * 0.345),
         },
         msgInput = {
             x = math.floor(vw * 0.24),
-            y = math.floor(vh * 0.90),
+            y = math.floor(vh * 0.885),
             width = math.floor(vw * 0.52),
-            height = math.floor(vh * 0.08),
+            height = math.floor(vh * 0.085),
         },
     }
 end

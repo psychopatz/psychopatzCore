@@ -1,6 +1,7 @@
--- Compact, non-blocking actor notification surface.
--- Payloads are provider-neutral; callers may add a faction badge and the
--- canonical portrait projection already available to the client.
+-- Sleek, compact, stackable floating HUD cards for actor notifications.
+-- Provider-neutral: replaces the heavy UI.Window dialog chrome with matching
+-- tactical dark-slate cards, live mini-portrait, accent bar, inline pills,
+-- and a clean vertical stack (up to MAX_VISIBLE simultaneous groups).
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ActorNotifications =
@@ -8,10 +9,19 @@ PsychopatzCore.ActorNotifications =
 
 local Notifications = PsychopatzCore.ActorNotifications
 Notifications.MAX_QUEUE = tonumber(Notifications.MAX_QUEUE) or 12
+Notifications.MAX_VISIBLE = tonumber(Notifications.MAX_VISIBLE) or 3
 Notifications.DISPLAY_MS = tonumber(Notifications.DISPLAY_MS) or 6500
+Notifications.CARD_W = 324
+Notifications.CARD_H = 68
+Notifications.CARD_GAP = 8
+Notifications.STACK_TOP_Y = 18
 Notifications.Queue = Notifications.Queue or {}
 Notifications.QueuedIDs = Notifications.QueuedIDs or {}
+Notifications.ActiveCards = Notifications.ActiveCards or {}
 Notifications.instance = Notifications.instance or nil
+
+local ACCENT = { r = 0.20, g = 0.80, b = 0.72 }
+local WARN_ACCENT = { r = 0.92, g = 0.70, b = 0.22 }
 
 local function nowMs()
     if type(getTimestampMs) == "function" then
@@ -43,176 +53,241 @@ local function resolvePortrait(spec)
     return nil
 end
 
-local function closeWindow(window)
-    if not window then return false end
-    if window.setVisible then window:setVisible(false) end
-    if window.removeFromUIManager then window:removeFromUIManager() end
-    if Notifications.instance == window then
-        Notifications.instance = nil
-    end
-    return true
+local function screenSize()
+    local core = getCore and getCore() or nil
+    local w = core and core.getScreenWidth and tonumber(core:getScreenWidth()) or 1280
+    local h = core and core.getScreenHeight and tonumber(core:getScreenHeight()) or 720
+    return w, h
 end
 
-local function createWindowSupport()
-    if Notifications._windowSupport then
-        return Notifications._windowSupport
+local function cardPosition(slotIndex)
+    local sw = screenSize()
+    local x = math.floor((sw - Notifications.CARD_W) * 0.5)
+    local y = Notifications.STACK_TOP_Y + (slotIndex - 1) * (Notifications.CARD_H + Notifications.CARD_GAP)
+    return x, y
+end
+
+local function destroyCard(card)
+    if not card then return end
+    if card.setVisible then card:setVisible(false) end
+    if card.removeFromUIManager then card:removeFromUIManager() end
+end
+
+local function reflowStack()
+    local list = Notifications.ActiveCards
+    for i = 1, #list do
+        local card = list[i]
+        local x, y = cardPosition(i)
+        card.slotIndex = i
+        if card.setX then card:setX(x) end
+        if card.setY then card:setY(y) end
+    end
+    Notifications.instance = list[1]
+end
+
+local function findCardByID(id)
+    for i = 1, #Notifications.ActiveCards do
+        local card = Notifications.ActiveCards[i]
+        if card and card.notification and tostring(card.notification.id or "") == id then
+            return card, i
+        end
+    end
+    return nil, nil
+end
+
+local function createCardSupport()
+    if Notifications._cardSupport then
+        return Notifications._cardSupport
     end
     if type(ISPanel) ~= "table" and type(ISPanel) ~= "function" then
         return nil
     end
-
-    local ok, UI = pcall(require, "PsychopatzCore/UI/PsychopatzUI")
-    if not ok or type(UI) ~= "table" or not UI.Window then return nil end
     local portraitOK, PortraitPanel = pcall(
         require,
         "PsychopatzCore/UI/Components/PsychopatzPortraitPanel"
     )
     if not portraitOK or not PortraitPanel then return nil end
-    if type(ISButton) ~= "table" and type(ISButton) ~= "function" then
-        pcall(require, "ISUI/ISButton")
+
+    local Card = ISPanel:derive("PsychopatzActorNotificationCard")
+
+    function Card:new(x, y, width, height)
+        local o = ISPanel:new(x, y, width, height)
+        setmetatable(o, self)
+        self.__index = self
+        o.background = false
+        o.backgroundColor = { r = 0, g = 0, b = 0, a = 0 }
+        o.borderColor = { r = 0, g = 0, b = 0, a = 0 }
+        o.actionHitboxes = {}
+        o.closeHitbox = { x = width - 22, y = 4, w = 18, h = 18 }
+        o.createdAt = nowMs()
+        o.expiresAt = 0
+        o.hoveredAction = nil
+        o.hoveredClose = false
+        return o
     end
 
-    local ToastWindow = UI.Window:derive(
-        "PsychopatzActorNotificationToastWindow")
-
-    function ToastWindow:createChildren()
-        UI.Window.createChildren(self)
-        self.portrait = PortraitPanel:new(
-            12, 12, 76, 76,
-            {
-                faceOnly = true,
-                showBackground = true,
-                showBorder = true,
-                animate = false,
-                animSetName = false,
-                includeCurrentClothing = true,
-                clothingMode = "current",
-                zoom = 16,
-                yOffset = -0.9,
-            }
-        )
+    function Card:createChildren()
+        ISPanel.createChildren(self)
+        self.portrait = PortraitPanel:new(10, 10, 48, 48, {
+            faceOnly = true,
+            showBackground = true,
+            showBorder = false,
+            animate = false,
+            animSetName = false,
+            includeCurrentClothing = true,
+            clothingMode = "current",
+            zoom = 16,
+            yOffset = -0.88,
+            screenVariant = "none",
+            padding = 0,
+        })
         if self.portrait.initialise then self.portrait:initialise() end
         if self.portrait.instantiate then self.portrait:instantiate() end
         self:addChild(self.portrait)
-        self:requestResponsiveLayout(true)
     end
 
-    function ToastWindow:buildActions(actions)
-        self.actionButtons = self.actionButtons or {}
-        for _, button in ipairs(self.actionButtons) do
-            if button.setVisible then button:setVisible(false) end
-        end
-        if type(ISButton) ~= "table" and type(ISButton) ~= "function" then
-            return
-        end
-        for index = 1, math.min(#(actions or {}), 2) do
-            local action = actions[index]
-            local width = 92
-            local x = 100 + (index - 1) * (width + 6)
-            local button = ISButton:new(
-                x,
-                78,
-                width,
-                24,
-                tostring(action.label),
-                self,
-                ToastWindow.onActionButton
-            )
-            button.internal = index
-            if button.initialise then button:initialise() end
-            if button.instantiate then button:instantiate() end
-            self:addChild(button)
-            self.actionButtons[#self.actionButtons + 1] = button
-        end
-    end
-
-    function ToastWindow:onActionButton(button)
-        local index = tonumber(button and button.internal)
-        Notifications.InvokeAction(self.notification, index)
-        if not (self.notification and self.notification.persistent == true) then
-            Notifications.Dismiss(
-                self.notification and self.notification.id,
-                self
-            )
-        end
-    end
-
-    function ToastWindow:onResponsiveLayout()
-        if not self.portrait then return end
-        self.portrait.x = 12
-        self.portrait.y = 12
-        self.portrait.width = 76
-        self.portrait.height = 76
-    end
-
-    function ToastWindow:applyNotification(definition)
+    function Card:applyNotification(definition)
         self.notification = definition
-        if self.setTitle then
-            self:setTitle(tostring(definition.name or "Notification"))
+        local spec = definition.portraitSpec
+        local key = spec and tostring(spec.key or spec.actorID or "") or ""
+        if self.portrait and self.portrait.setTarget and key ~= self._portraitKey then
+            self._portraitKey = key
+            self.portrait:setTarget(nil, spec, true)
         end
-        if self.portrait and self.portrait.setTarget then
-            self.portrait:setTarget(nil, definition.portraitSpec, true)
-        end
-        self:buildActions(definition.actions)
         self.startedAt = nowMs()
         if definition.persistent == true then
             self.expiresAt = 0
         else
-            local duration = tonumber(definition.durationMs)
-                or Notifications.DISPLAY_MS
-            duration = math.max(0, duration)
-            self.expiresAt = self.startedAt > 0
-                and self.startedAt + duration or 0
+            local duration = math.max(0, tonumber(definition.durationMs) or Notifications.DISPLAY_MS)
+            self.expiresAt = self.startedAt > 0 and (self.startedAt + duration) or 0
         end
-        self:requestResponsiveLayout(true)
-    end
-
-    function ToastWindow:prerender()
-        UI.Window.prerender(self)
-        if self.expiresAt > 0 and nowMs() >= self.expiresAt then
-            Notifications.Dismiss(
-                self.notification and self.notification.id,
-                self
-            )
-        end
-        local definition = self.notification or {}
-        local Theme = UI.Theme
-        local color = Theme and Theme.colors and Theme.colors.text
-            or { r = 1, g = 1, b = 1, a = 1 }
-        local x = 100
-        local width = math.max(60, (self:getWidth() or 300) - x - 12)
-        self:drawText(
-            boundedText(definition.message, 180, ""),
-            x,
-            48,
-            color.r,
-            color.g,
-            color.b,
-            color.a,
-            UIFont.Small
-        )
-        if definition.factionBadge and definition.factionBadge.glyph then
-            self:drawTextRight(
-                tostring(definition.factionBadge.glyph),
-                (self:getWidth() or 300) - 10,
-                12,
-                color.r,
-                color.g,
-                color.b,
-                color.a,
-                UIFont.Small
-            )
-        end
-        if self.drawCircle then
-            self:drawCircle(50, 50, 40, 0.9, 0.1, 0.1, 0.1)
+        self.actionHitboxes = {}
+        local actions = definition.actions or {}
+        local pillX = 68
+        local pillY = 44
+        for index = 1, math.min(#actions, 2) do
+            local label = string.upper(tostring(actions[index].label or "OK"))
+            local w = math.max(58, math.min(92, #label * 8 + 22))
+            self.actionHitboxes[index] = { x = pillX, y = pillY, w = w, h = 18, label = label }
+            pillX = pillX + w + 6
         end
     end
 
-    Notifications._windowSupport = {
-        Window = ToastWindow,
-        Layout = UI.Layout,
-    }
-    return Notifications._windowSupport
+    function Card:onMouseMove(dx, dy)
+        local mx = self:getMouseX()
+        local my = self:getMouseY()
+        self.hoveredAction = nil
+        for i = 1, #self.actionHitboxes do
+            local b = self.actionHitboxes[i]
+            if mx >= b.x and mx <= b.x + b.w and my >= b.y and my <= b.y + b.h then
+                self.hoveredAction = i
+                break
+            end
+        end
+        local c = self.closeHitbox
+        self.hoveredClose = (mx >= c.x and mx <= c.x + c.w and my >= c.y and my <= c.y + c.h)
+        return true
+    end
+
+    function Card:onMouseMoveOutside()
+        self.hoveredAction = nil
+        self.hoveredClose = false
+    end
+
+    function Card:onMouseDown(mx, my)
+        local c = self.closeHitbox
+        if mx >= c.x and mx <= c.x + c.w and my >= c.y and my <= c.y + c.h then
+            Notifications.Dismiss(self.notification and self.notification.id, self)
+            return true
+        end
+        for i = 1, #self.actionHitboxes do
+            local b = self.actionHitboxes[i]
+            if mx >= b.x and mx <= b.x + b.w and my >= b.y and my <= b.y + b.h then
+                Notifications.InvokeAction(self.notification, i)
+                if not (self.notification and self.notification.persistent == true) then
+                    Notifications.Dismiss(self.notification and self.notification.id, self)
+                end
+                return true
+            end
+        end
+        return true
+    end
+
+    function Card:prerender()
+        local now = nowMs()
+        if self.expiresAt > 0 and now >= self.expiresAt then
+            Notifications.Dismiss(self.notification and self.notification.id, self)
+            return
+        end
+        local age = self.startedAt and math.max(0, now - self.startedAt) or 200
+        local alpha = math.min(1, age / 180)
+        local def = self.notification or {}
+        local accent = def.persistent and WARN_ACCENT or ACCENT
+
+        -- Translucent dark-slate HUD card with hairline border & glowing left bar
+        self:drawRect(0, 0, self.width, self.height, alpha * 0.90, 0.03, 0.055, 0.068)
+        self:drawRectBorder(0, 0, self.width, self.height, alpha * 0.65, accent.r, accent.g, accent.b)
+        self:drawRect(0, 0, 3, self.height, alpha * 0.95, accent.r, accent.g, accent.b)
+        -- Portrait frame outline
+        self:drawRectBorder(9, 9, 50, 50, alpha * 0.72, accent.r, accent.g, accent.b)
+
+        -- Subtle corner ticks (matches Conversation UI aesthetic)
+        local tick = 7
+        self:drawRect(self.width - tick, 0, tick, 1, alpha * 0.9, accent.r, accent.g, accent.b)
+        self:drawRect(self.width - 1, 0, 1, tick, alpha * 0.9, accent.r, accent.g, accent.b)
+
+        -- Title & concise subtitle
+        local title = string.upper(boundedText(def.name, 26, "UNKNOWN"))
+        self:drawText(title, 68, 7, 0.96, 0.98, 0.96, alpha, UIFont.Small)
+        local msg = boundedText(def.message, 40, "")
+        self:drawText(msg, 68, 24, 0.70, 0.80, 0.82, alpha * 0.92, UIFont.Tiny or UIFont.Small)
+
+        -- Tiny dismiss X button
+        local cx, cy = self.closeHitbox.x, self.closeHitbox.y
+        self:drawTextCentre("×", cx + 9, cy + 1,
+            self.hoveredClose and 1.0 or 0.65,
+            self.hoveredClose and 0.45 or 0.74,
+            self.hoveredClose and 0.40 or 0.76,
+            alpha, UIFont.Small)
+
+        -- Inline pill buttons
+        for i = 1, #self.actionHitboxes do
+            local b = self.actionHitboxes[i]
+            local primary = (i == 1)
+            local hovered = (self.hoveredAction == i)
+            if primary then
+                self:drawRect(b.x, b.y, b.w, b.h, alpha * (hovered and 0.95 or 0.78), accent.r * 0.45, accent.g * 0.45, accent.b * 0.45)
+                self:drawRectBorder(b.x, b.y, b.w, b.h, alpha * 0.95, accent.r, accent.g, accent.b)
+            else
+                self:drawRect(b.x, b.y, b.w, b.h, alpha * (hovered and 0.34 or 0.16), accent.r, accent.g, accent.b)
+                self:drawRectBorder(b.x, b.y, b.w, b.h, alpha * (hovered and 0.85 or 0.45), accent.r, accent.g, accent.b)
+            end
+            self:drawTextCentre(b.label, b.x + math.floor(b.w * 0.5), b.y + 2,
+                0.96, 0.98, 0.97, alpha, UIFont.Tiny or UIFont.Small)
+        end
+
+        -- Show queued count badge on bottom card if more groups are waiting
+        local queuedCount = #Notifications.Queue
+        if queuedCount > 0 and self.slotIndex == #Notifications.ActiveCards then
+            local badge = "+" .. tostring(queuedCount) .. " MORE"
+            self:drawTextRight(badge, self.width - 10, 47, accent.r, accent.g, accent.b, alpha * 0.90, UIFont.Tiny or UIFont.Small)
+        end
+    end
+
+    function Card:render()
+        ISPanel.render(self)
+        local def = self.notification or {}
+        if def.factionBadge and def.factionBadge.glyph then
+            local badge = def.factionBadge
+            local bc = badge.color or ACCENT
+            self:drawRect(44, 44, 15, 15, 0.92, 0.02, 0.04, 0.05)
+            self:drawRectBorder(44, 44, 15, 15, 0.92, bc.r or ACCENT.r, bc.g or ACCENT.g, bc.b or ACCENT.b)
+            self:drawTextCentre(tostring(badge.glyph), 51, 44, 0.96, 0.98, 0.96, 1, UIFont.Tiny or UIFont.Small)
+        end
+    end
+
+    Notifications._cardSupport = { Card = Card }
+    return Notifications._cardSupport
 end
 
 local function notificationID(definition, fallback)
@@ -228,31 +303,17 @@ local function buildItem(definition, id)
     definition = type(definition) == "table" and definition or {}
     local item = {
         id = id,
-        actorID = boundedText(
-            definition.actorID or definition.actorId, 192, nil
-        ),
-        name = boundedText(
-            definition.name or definition.title,
-            96,
-            definition.actorID or "Actor"
-        ),
+        actorID = boundedText(definition.actorID or definition.actorId, 192, nil),
+        name = boundedText(definition.name or definition.title, 96, definition.actorID or "Actor"),
         message = boundedText(definition.message, 180, ""),
         secondary = boundedText(definition.secondary, 96, nil),
-        portraitSpec = resolvePortrait(
-            definition.portraitSpec or definition.actorID
-        ),
-        factionBadge = type(definition.factionBadge) == "table"
-            and definition.factionBadge or nil,
+        portraitSpec = resolvePortrait(definition.portraitSpec or definition.actorID),
+        factionBadge = type(definition.factionBadge) == "table" and definition.factionBadge or nil,
         persistent = definition.persistent == true,
-        durationMs = math.max(
-            0,
-            tonumber(definition.durationMs)
-                or Notifications.DISPLAY_MS
-        ),
+        durationMs = math.max(0, tonumber(definition.durationMs) or Notifications.DISPLAY_MS),
         actions = {},
         createdAt = nowMs(),
     }
-
     for index = 1, math.min(#(definition.actions or {}), 2) do
         local action = definition.actions[index]
         if type(action) == "table"
@@ -272,32 +333,19 @@ end
 function Notifications.InvokeAction(definition, index)
     definition = type(definition) == "table" and definition or {}
     index = tonumber(index)
-    local action = index and definition.actions
-        and definition.actions[index] or nil
+    local action = index and definition.actions and definition.actions[index] or nil
     if type(action) ~= "table" or type(action.callback) ~= "function" then
         return false, "notification_action_unavailable"
     end
-
-    local ok, accepted, reason = pcall(
-        action.callback,
-        definition
-    )
+    local ok, accepted, reason = pcall(action.callback, definition)
     if not ok then
-        print(
-            "[PsychopatzCore][WARN] actor_notification_action_failed"
-                .. " id=" .. tostring(definition.id or "")
-                .. " action=" .. tostring(action.id or index)
-                .. " error=" .. tostring(accepted)
-        )
+        print("[PsychopatzCore][WARN] actor_notification_action_failed id="
+            .. tostring(definition.id or "") .. " error=" .. tostring(accepted))
         return false, "notification_action_callback_error"
     end
     if accepted == false then
-        print(
-            "[PsychopatzCore][WARN] actor_notification_action_rejected"
-                .. " id=" .. tostring(definition.id or "")
-                .. " action=" .. tostring(action.id or index)
-                .. " reason=" .. tostring(reason or "rejected")
-        )
+        print("[PsychopatzCore][WARN] actor_notification_action_rejected id="
+            .. tostring(definition.id or "") .. " reason=" .. tostring(reason or "rejected"))
         return false, reason or "notification_action_rejected"
     end
     return true, reason
@@ -309,9 +357,7 @@ function Notifications.Show(definition)
     if Notifications.QueuedIDs[id] then
         return false, "duplicate"
     end
-
     local item = buildItem(definition, id)
-
     while #Notifications.Queue >= Notifications.MAX_QUEUE do
         local removed = table.remove(Notifications.Queue, 1)
         if removed and removed.id then
@@ -327,7 +373,6 @@ end
 function Notifications.Update(id, definition)
     id = notificationID({ id = id }, "")
     if id == "" then return false, "notification_id_required" end
-
     definition = type(definition) == "table" and definition or {}
     local item = buildItem(definition, id)
     for index = 1, #Notifications.Queue do
@@ -338,58 +383,36 @@ function Notifications.Update(id, definition)
             return true, item
         end
     end
-
-    local window = Notifications.instance
-    if window and window.notification
-        and tostring(window.notification.id or "") == id
-    then
-        window:applyNotification(item)
+    local card = findCardByID(id)
+    if card then
+        card:applyNotification(item)
         return true, item
     end
     return false, "notification_not_found"
 end
 
 function Notifications.ShowNext()
-    if Notifications.instance or #Notifications.Queue < 1 then
-        return false
+    while #Notifications.ActiveCards < Notifications.MAX_VISIBLE and #Notifications.Queue >= 1 do
+        local support = createCardSupport()
+        if not support then return false, "ui_unavailable" end
+        local definition = table.remove(Notifications.Queue, 1)
+        local slotIndex = #Notifications.ActiveCards + 1
+        local x, y = cardPosition(slotIndex)
+        local card = support.Card:new(x, y, Notifications.CARD_W, Notifications.CARD_H)
+        card.slotIndex = slotIndex
+        card:initialise()
+        card:instantiate()
+        card:applyNotification(definition)
+        card:addToUIManager()
+        if card.setAlwaysOnTop then card:setAlwaysOnTop(true) end
+        if card.bringToTop then card:bringToTop() end
+        Notifications.ActiveCards[#Notifications.ActiveCards + 1] = card
     end
-    local support = createWindowSupport()
-    if not support then return false, "ui_unavailable" end
-    local definition = table.remove(Notifications.Queue, 1)
-    local Layout = support.Layout
-    local bounds
-    local hasActions = definition.actions and #definition.actions > 0
-    if Layout and Layout.ResolveWindow then
-        bounds = Layout.ResolveWindow({
-            width = 430,
-            height = hasActions and 146 or 116,
-            minWidth = 340,
-            minHeight = hasActions and 130 or 100,
-            maxWidth = 620,
-            maxHeight = 180,
-            anchor = "top_right",
-        })
-    else
-        bounds = {
-            x = 20,
-            y = 20,
-            width = 430,
-            height = hasActions and 146 or 116,
-        }
-    end
-    local window = support.Window:new(
-        bounds.x, bounds.y, bounds.width, bounds.height)
-    window:initialise()
-    window:instantiate()
-    window:applyNotification(definition)
-    window:addToUIManager()
-    if window.setAlwaysOnTop then window:setAlwaysOnTop(true) end
-    window:bringToTop()
-    Notifications.instance = window
-    return true
+    reflowStack()
+    return #Notifications.ActiveCards > 0
 end
 
-function Notifications.Dismiss(id, window)
+function Notifications.Dismiss(id, targetCard)
     id = tostring(id or "")
     if id == "" then return false end
     local found = false
@@ -399,28 +422,43 @@ function Notifications.Dismiss(id, window)
             found = true
         end
     end
-    if Notifications.instance
-        and tostring(Notifications.instance.notification
-            and Notifications.instance.notification.id or "") == id
-    then
-        closeWindow(Notifications.instance)
+    local card, cardIndex = findCardByID(id)
+    if card then
+        destroyCard(card)
+        table.remove(Notifications.ActiveCards, cardIndex)
         found = true
-    elseif window and Notifications.instance == window then
-        closeWindow(window)
-        found = true
+    elseif targetCard then
+        for i = #Notifications.ActiveCards, 1, -1 do
+            if Notifications.ActiveCards[i] == targetCard then
+                destroyCard(targetCard)
+                table.remove(Notifications.ActiveCards, i)
+                found = true
+                break
+            end
+        end
     end
     if Notifications.QueuedIDs[id] then
         Notifications.QueuedIDs[id] = nil
         found = true
     end
+    reflowStack()
     if found then Notifications.ShowNext() end
     return found
+end
+
+function Notifications.IsShown(id)
+    local card = findCardByID(tostring(id or ""))
+    return card ~= nil
 end
 
 function Notifications.Clear()
     Notifications.Queue = {}
     Notifications.QueuedIDs = {}
-    closeWindow(Notifications.instance)
+    for i = #Notifications.ActiveCards, 1, -1 do
+        destroyCard(Notifications.ActiveCards[i])
+        Notifications.ActiveCards[i] = nil
+    end
+    Notifications.instance = nil
     return true
 end
 
