@@ -21,6 +21,9 @@ Notifications.ActiveCards = Notifications.ActiveCards or {}
 Notifications.Stored = Notifications.Stored or {}
 Notifications.MutedIDs = Notifications.MutedIDs or {}
 Notifications.Hidden = Notifications.Hidden == true
+Notifications.Suppressed = Notifications.Suppressed == true
+Notifications.PersistenceKey = "PsychopatzCore.ActorNotificationStack"
+Notifications.AnchorPos = Notifications.AnchorPos or nil
 Notifications.instance = Notifications.instance or nil
 
 local ACCENT = { r = 0.20, g = 0.80, b = 0.72 }
@@ -63,11 +66,49 @@ local function screenSize()
     return w, h
 end
 
+local function layoutAPI()
+    return PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.Layout or nil
+end
+
+local function loadSavedAnchor()
+    if Notifications.AnchorPos then return Notifications.AnchorPos end
+    local layout = layoutAPI()
+    if layout and type(layout.Load) == "function" then
+        local ok, saved = pcall(layout.Load, Notifications.PersistenceKey)
+        if ok and type(saved) == "table" and tonumber(saved.x) and tonumber(saved.y) then
+            local sw, sh = screenSize()
+            local cx = math.max(0, math.min(sw - Notifications.CARD_W, tonumber(saved.x)))
+            local cy = math.max(0, math.min(sh - Notifications.CARD_H, tonumber(saved.y)))
+            Notifications.AnchorPos = { x = math.floor(cx), y = math.floor(cy) }
+            return Notifications.AnchorPos
+        end
+    end
+    return nil
+end
+
+local function saveAnchor(x, y)
+    local sw, sh = screenSize()
+    local cx = math.floor(math.max(0, math.min(sw - Notifications.CARD_W, tonumber(x) or 0)))
+    local cy = math.floor(math.max(0, math.min(sh - Notifications.CARD_H, tonumber(y) or 0)))
+    Notifications.AnchorPos = { x = cx, y = cy }
+    local layout = layoutAPI()
+    if layout and type(layout.Save) == "function" then
+        pcall(layout.Save, Notifications.PersistenceKey, {
+            x = cx, y = cy, width = Notifications.CARD_W, height = Notifications.CARD_H,
+        }, sw, sh, true)
+    end
+end
+
 local function cardPosition(slotIndex)
-    local sw = screenSize()
-    local x = math.floor((sw - Notifications.CARD_W) * 0.5)
-    local y = Notifications.STACK_TOP_Y + (slotIndex - 1) * (Notifications.CARD_H + Notifications.CARD_GAP)
-    return x, y
+    local sw, sh = screenSize()
+    local anchor = loadSavedAnchor()
+    local baseX = anchor and anchor.x or math.floor((sw - Notifications.CARD_W) * 0.5)
+    local baseY = anchor and anchor.y or Notifications.STACK_TOP_Y
+    local y = baseY + (slotIndex - 1) * (Notifications.CARD_H + Notifications.CARD_GAP)
+    if y + Notifications.CARD_H > sh - 6 then
+        y = math.max(6, baseY - (slotIndex - 1) * (Notifications.CARD_H + Notifications.CARD_GAP))
+    end
+    return baseX, y
 end
 
 local function destroyCard(card)
@@ -126,6 +167,10 @@ local function createCardSupport()
         o.expiresAt = 0
         o.hoveredAction = nil
         o.hoveredClose = false
+        o.dragging = false
+        o.dragOffsetX = 0
+        o.dragOffsetY = 0
+        o.dragMoved = false
         return o
     end
 
@@ -177,6 +222,26 @@ local function createCardSupport()
     end
 
     function Card:onMouseMove(dx, dy)
+        if self.dragging and isMouseButtonDown and isMouseButtonDown(0) then
+            local screenX = getMouseX and getMouseX() or (self:getX() + self:getMouseX())
+            local screenY = getMouseY and getMouseY() or (self:getY() + self:getMouseY())
+            local newX = screenX - self.dragOffsetX
+            local newY = screenY - self.dragOffsetY
+            if math.abs(newX - (self.dragStartX or newX)) > 2
+                or math.abs(newY - (self.dragStartY or newY)) > 2
+            then
+                self.dragMoved = true
+            end
+            local baseY = newY - ((self.slotIndex or 1) - 1) * (Notifications.CARD_H + Notifications.CARD_GAP)
+            Notifications.AnchorPos = { x = math.floor(newX), y = math.floor(baseY) }
+            reflowStack()
+            return true
+        elseif self.dragging then
+            self.dragging = false
+            if self.dragMoved and Notifications.AnchorPos then
+                saveAnchor(Notifications.AnchorPos.x, Notifications.AnchorPos.y)
+            end
+        end
         local mx = self:getMouseX()
         local my = self:getMouseY()
         self.hoveredAction = nil
@@ -193,8 +258,28 @@ local function createCardSupport()
     end
 
     function Card:onMouseMoveOutside()
+        if self.dragging and isMouseButtonDown and isMouseButtonDown(0) then
+            self:onMouseMove(0, 0)
+            return
+        end
+        if self.dragging then
+            self.dragging = false
+            if self.dragMoved and Notifications.AnchorPos then
+                saveAnchor(Notifications.AnchorPos.x, Notifications.AnchorPos.y)
+            end
+        end
         self.hoveredAction = nil
         self.hoveredClose = false
+    end
+
+    function Card:onMouseUp()
+        if self.dragging then
+            self.dragging = false
+            if self.dragMoved and Notifications.AnchorPos then
+                saveAnchor(Notifications.AnchorPos.x, Notifications.AnchorPos.y)
+            end
+        end
+        return true
     end
 
     function Card:onMouseDown(mx, my)
@@ -213,6 +298,15 @@ local function createCardSupport()
                 return true
             end
         end
+        -- Drag anywhere on the card body to reposition the stack (persisted via UI.Layout).
+        self.dragging = true
+        self.dragMoved = false
+        local screenX = getMouseX and getMouseX() or (self:getX() + mx)
+        local screenY = getMouseY and getMouseY() or (self:getY() + my)
+        self.dragStartX = self:getX()
+        self.dragStartY = self:getY()
+        self.dragOffsetX = screenX - self:getX()
+        self.dragOffsetY = screenY - self:getY()
         return true
     end
 
@@ -245,9 +339,9 @@ local function createCardSupport()
         local msg = boundedText(def.message, 40, "")
         self:drawText(msg, 68, 24, 0.70, 0.80, 0.82, alpha * 0.92, UIFont.Tiny or UIFont.Small)
 
-        -- Tiny dismiss X button
+        -- Tiny ASCII dismiss X button (PZ bitmap fonts lack Unicode ×)
         local cx, cy = self.closeHitbox.x, self.closeHitbox.y
-        self:drawTextCentre("×", cx + 9, cy + 1,
+        self:drawTextCentre("X", cx + 9, cy + 1,
             self.hoveredClose and 1.0 or 0.65,
             self.hoveredClose and 0.45 or 0.74,
             self.hoveredClose and 0.40 or 0.76,
@@ -404,7 +498,7 @@ function Notifications.Update(id, definition)
 end
 
 function Notifications.ShowNext()
-    if Notifications.Hidden then return false end
+    if Notifications.Hidden or Notifications.Suppressed then return false end
     while #Notifications.ActiveCards < Notifications.MAX_VISIBLE and #Notifications.Queue >= 1 do
         local support = createCardSupport()
         if not support then return false, "ui_unavailable" end
@@ -491,6 +585,22 @@ end
 function Notifications.IsShown(id)
     local card = findCardByID(tostring(id or ""))
     return card ~= nil
+end
+
+function Notifications.SetSuppressed(suppressed)
+    suppressed = suppressed == true
+    if Notifications.Suppressed == suppressed then return true end
+    Notifications.Suppressed = suppressed
+    for i = 1, #Notifications.ActiveCards do
+        local card = Notifications.ActiveCards[i]
+        if card and card.setVisible then
+            card:setVisible(not suppressed)
+        end
+    end
+    if not suppressed and not Notifications.Hidden then
+        Notifications.ShowNext()
+    end
+    return true
 end
 
 function Notifications.SetHidden(hidden)

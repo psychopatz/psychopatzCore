@@ -69,7 +69,7 @@ end
 function PsychopatzConversationChoices:setChoices(choices)
     self:setHoveredChoice(nil)
     self.choices = choices or {}
-    self.scrollOffset = 0
+    self._scrollToTop = true
     self.layoutDirty = true
 end
 
@@ -82,21 +82,23 @@ function PsychopatzConversationChoices:buildLayout()
     for index = 1, #self.choices do
         local lines = wrap(Text.Resolve(self.choices[index].text or self.choices[index]),
             available)
-        local height = math.max(42, #lines * lineH + 19)
+        local height = math.max(32, #lines * lineH + 12)
         self.choiceLayout[index] = {
             y = y,
             height = height,
             lines = lines,
         }
-        y = y + height + 5
+        y = y + height + 4
     end
     self.contentHeight = y + self.padding
-    self.maximumScroll = math.max(
-        0,
-        self.contentHeight - self.height + (self.headerHeight or 24) + 5
-    )
-    self.scrollOffset = math.max(0,
-        math.min(self.maximumScroll, self.scrollOffset or 0))
+    self.maximumScroll = math.max(0, self.contentHeight - self.height)
+    if self._scrollToTop then
+        self.scrollOffset = self.maximumScroll
+        self._scrollToTop = false
+    else
+        self.scrollOffset = math.max(0,
+            math.min(self.maximumScroll, self.scrollOffset or 0))
+    end
     self.layoutDirty = false
 end
 

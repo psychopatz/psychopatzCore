@@ -41,10 +41,33 @@ function Conversation.Open(spec)
     -- control and the conversation diagnostics cannot be occluded.
     if view.setAlwaysOnTop then view:setAlwaysOnTop(true) end
     if view.bringToTop then view:bringToTop() end
+    -- Suppress floating nearby toast cards while the full-screen Encounter view is open.
+    local notifications = PsychopatzCore and PsychopatzCore.ActorNotifications or nil
+    if spec.sceneMode == "squad" and notifications and type(notifications.SetSuppressed) == "function" then
+        notifications.SetSuppressed(true)
+    end
     Conversation.instance = view
     view:start()
     if spec.editMode then view:toggleEditMode() end
     return view
+end
+
+function Conversation.Suspend()
+    local view = Conversation.instance
+    if not view then return false end
+    view.suspended = true
+    if view.setVisible then view:setVisible(false) end
+    return true
+end
+
+function Conversation.Resume()
+    local view = Conversation.instance
+    if not view then return false end
+    view.suspended = false
+    if view.setVisible then view:setVisible(true) end
+    if view.setAlwaysOnTop then view:setAlwaysOnTop(true) end
+    if view.bringToTop then view:bringToTop() end
+    return true
 end
 
 function Conversation.Close()

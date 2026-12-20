@@ -203,9 +203,10 @@ function Hub.Sync()
     return true
 end
 
--- Ensure the animated radio sidebar icon is available in standalone Core /
--- DTAbstract sessions without ProjectHoomans. Automatically hides itself if
--- an adopter (e.g. ProjectHoomans' PNC.ColonyJournal) registers its own button.
+-- Standalone Core / DTAbstract animated radio sidebar button: directly
+-- toggles persistent nearby encounter cards (NO empty Command Hub popup).
+-- Animates ONLY when nearby group(s) exist; static when none are present.
+-- Automatically hides itself when ProjectHoomans registers PNC.ColonyJournal.
 local function registerFallbackSidebarButton()
     local Sidebar = UI.Sidebar
     if not Sidebar or type(Sidebar.Register) ~= "function" then return end
@@ -229,11 +230,10 @@ local function registerFallbackSidebarButton()
         order = 900,
         title = "",
         image = function()
-            local rds = PsychopatzCore.RadioDeviceState
-            local player = getSpecificPlayer and getSpecificPlayer(0) or nil
-            local active = rds and type(rds.FindActivePlayerDevice) == "function"
-                and rds.FindActivePlayerDevice(player) ~= nil or false
-            return radioAnim and radioAnim:GetTexture(active) or nil
+            local n = PsychopatzCore.ActorNotifications
+            local hasNearby = n and type(n.GetPersistentCount) == "function"
+                and n.GetPersistentCount() > 0 or false
+            return radioAnim and radioAnim:GetTexture(hasNearby) or nil
         end,
         imageRefreshInterval = 200,
         tooltip = function()
@@ -241,9 +241,9 @@ local function registerFallbackSidebarButton()
             local count = n and type(n.GetPersistentCount) == "function"
                 and n.GetPersistentCount() or 0
             if count > 0 then
-                return "Open Command Hub (" .. tostring(count) .. " nearby)"
+                return "Toggle nearby encounters (" .. tostring(count) .. ")"
             end
-            return "Open Command Hub"
+            return "No nearby encounters"
         end,
         visible = function()
             return Sidebar.Get("PNC.ColonyJournal") == nil
@@ -252,7 +252,11 @@ local function registerFallbackSidebarButton()
         disabledVariant = "quiet",
         displayBackground = false,
         onClick = function()
-            return Hub.Toggle()
+            local n = PsychopatzCore.ActorNotifications
+            if n and type(n.ToggleTray) == "function" then
+                return n.ToggleTray()
+            end
+            return false
         end,
     })
 end

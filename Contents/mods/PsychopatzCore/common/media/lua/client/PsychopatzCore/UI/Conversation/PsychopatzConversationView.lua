@@ -431,6 +431,12 @@ function PsychopatzConversationView:destroy()
         self.pncRuntimeDebugOverlay:removeFromUIManager()
     end
     if Conversation.instance == self then Conversation.instance = nil end
+    local notifications = PsychopatzCore and PsychopatzCore.ActorNotifications or nil
+    if self.spec and self.spec.sceneMode == "squad"
+        and notifications and type(notifications.SetSuppressed) == "function"
+    then
+        notifications.SetSuppressed(false)
+    end
     self:setVisible(false)
     self:removeFromUIManager()
 end

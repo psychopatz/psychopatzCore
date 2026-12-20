@@ -1,10 +1,12 @@
--- Reusable panoramic squad stage for abstract/remote encounters.
+-- Reusable Diablo 2 campfire-style panoramic squad stage.
 --
--- Composes PsychopatzCore.Conversation.Backgrounds + up to MAX_AVATARS full-body
--- PsychopatzPortraitPanel slots inside the existing PsychopatzConversationView
--- so abstract squads (e.g. DTAbstract merchant + guards) get live animated
--- avatars, time-of-day backdrop, click-to-select switching, and knowledge-gated
--- nameplates without creating a second conversation window.
+-- Features:
+--   * Fixed semicircle slot ordering (clicking never reshuffles everyone).
+--   * Dynamic 1..6 visible avatars with < / > pagination for larger groups.
+--   * Smooth glide/zoom to center hero spotlight + subtle background pan.
+--   * Calibrated chest/waist-up framing (zero overflowing feet/knees).
+--   * Dedicated nameplate overlay layer added above all 3D models.
+--   * Shared Core Environment/Atmosphere + bounded zombie-proximity ALERT.
 
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackgrounds"
@@ -20,33 +22,16 @@ local Conversation = PsychopatzCore.Conversation
 local Backgrounds = Conversation.Backgrounds
 local Atmosphere = Conversation.Atmosphere
 
-Stage.MAX_AVATARS = 4
+Stage.MAX_AVATARS = 6
 Stage.THREAT_REFRESH_MS = 1500
 Stage.THREAT_RADIUS = 14
 Stage.MAX_ZOMBIE_SCAN = 32
+Stage.GLIDE_MS = 380
+Stage.PLATE_RESERVE = 38
 
--- Normalized formation slots for 1..4 visible avatars.
--- Primary/selected leader stands front-center slightly larger; guards flank behind.
-local FORMATIONS = {
-    [1] = {
-        { cx = 0.50, w = 0.36, h = 0.88, yBottom = 0.90, front = true },
-    },
-    [2] = {
-        { cx = 0.38, w = 0.32, h = 0.88, yBottom = 0.90, front = true },
-        { cx = 0.66, w = 0.28, h = 0.78, yBottom = 0.86, front = false },
-    },
-    [3] = {
-        { cx = 0.50, w = 0.32, h = 0.88, yBottom = 0.90, front = true },
-        { cx = 0.24, w = 0.26, h = 0.76, yBottom = 0.85, front = false },
-        { cx = 0.76, w = 0.26, h = 0.76, yBottom = 0.85, front = false },
-    },
-    [4] = {
-        { cx = 0.50, w = 0.30, h = 0.88, yBottom = 0.90, front = true },
-        { cx = 0.22, w = 0.24, h = 0.76, yBottom = 0.85, front = false },
-        { cx = 0.78, w = 0.24, h = 0.76, yBottom = 0.85, front = false },
-        { cx = 0.36, w = 0.22, h = 0.70, yBottom = 0.82, front = false },
-    },
-}
+local function nowMillis()
+    return (getTimeInMillis and tonumber(getTimeInMillis())) or 0
+end
 
 local function cloneSpecAsFullBody(spec)
     local out = {}
@@ -57,30 +42,53 @@ local function cloneSpecAsFullBody(spec)
     return out
 end
 
-local function orderedMembers(members, activeActorID)
-    local list = {}
-    local activeEntry = nil
-    for i = 1, #(members or {}) do
-        local m = members[i]
-        if type(m) == "table" then
-            if activeActorID and tostring(m.actorID or "") == tostring(activeActorID) and not activeEntry then
-                activeEntry = m
-            else
-                list[#list + 1] = m
-            end
-        end
-    end
-    local ordered = {}
-    if activeEntry then ordered[#ordered + 1] = activeEntry end
-    for i = 1, #list do
-        if #ordered >= Stage.MAX_AVATARS then break end
-        ordered[#ordered + 1] = list[i]
-    end
-    return ordered
+local function easeOutCubic(t)
+    t = math.max(0, math.min(1, t))
+    local inv = 1 - t
+    return 1 - inv * inv * inv
 end
 
-local function nowMillis()
-    return (getTimeInMillis and tonumber(getTimeInMillis())) or 0
+-- Returns normalized home slot (cx, widthFrac) for index `i` of `count` in a
+-- fixed left-to-right semicircle arc. Ordering NEVER changes on selection.
+local function homeSlotNorm(i, count)
+    if count <= 1 then
+        return 0.50, 0.28
+    end
+    local span = math.min(0.76, 0.22 * (count - 1))
+    local leftEdge = 0.50 - span * 0.5
+    local cx = leftEdge + (span * (i - 1) / (count - 1))
+    local wFrac = math.max(0.15, math.min(0.24, 0.90 / count))
+    return cx, wFrac
+end
+
+local function applySlotCamera(panel, targetZoom, targetYOffset, dirName, animate)
+    if not panel then return end
+    local dir = (IsoDirections and dirName and IsoDirections[dirName])
+        or (IsoDirections and IsoDirections.S)
+        or panel.direction
+    local now = nowMillis()
+    if animate and panel.getRenderedCamera then
+        local from = panel:getRenderedCamera(now)
+        if from then
+            panel.cameraTransition = {
+                startedAt = now,
+                from = {
+                    zoom = tonumber(from.zoom) or targetZoom,
+                    xOffset = tonumber(from.xOffset) or 0,
+                    yOffset = tonumber(from.yOffset) or targetYOffset,
+                },
+            }
+        end
+    else
+        panel.cameraTransition = nil
+    end
+    panel.zoom = targetZoom
+    panel.xOffset = 0
+    panel.yOffset = targetYOffset
+    panel.direction = dir
+    if type(panel.applyCameraState) == "function" then
+        pcall(panel.applyCameraState, panel, now)
+    end
 end
 
 local function detectNearbyZombieThreat(radius)
@@ -166,93 +174,134 @@ function Stage:setBackground(id)
     self:resolveBackdrop()
 end
 
-local function applySlotCamera(panel, targetZoom, targetYOffset, dirName, animate)
-    if not panel then return end
-    local dir = (IsoDirections and dirName and IsoDirections[dirName])
-        or (IsoDirections and IsoDirections.S)
-        or panel.direction
-    local now = (getTimeInMillis and tonumber(getTimeInMillis())) or 0
-    if animate and panel.getRenderedCamera then
-        local from = panel:getRenderedCamera(now)
-        if from then
-            panel.cameraTransition = {
-                startedAt = now,
-                from = {
-                    zoom = tonumber(from.zoom) or targetZoom,
-                    xOffset = tonumber(from.xOffset) or 0,
-                    yOffset = tonumber(from.yOffset) or targetYOffset,
-                },
-            }
-        end
-    else
-        panel.cameraTransition = nil
-    end
-    panel.zoom = targetZoom
-    panel.xOffset = 0
-    panel.yOffset = targetYOffset
-    panel.direction = dir
-    if type(panel.applyCameraState) == "function" then
-        pcall(panel.applyCameraState, panel, now)
-    end
+function Stage:pageCount()
+    local total = #(self.members or {})
+    return math.max(1, math.ceil(total / Stage.MAX_AVATARS))
 end
 
-function Stage:layoutSlots(animateCamera)
+function Stage:visibleSlice()
+    local total = #(self.members or {})
+    local pages = self:pageCount()
+    self.pageIndex = math.max(1, math.min(pages, tonumber(self.pageIndex) or 1))
+    local startIdx = (self.pageIndex - 1) * Stage.MAX_AVATARS + 1
+    local endIdx = math.min(total, startIdx + Stage.MAX_AVATARS - 1)
+    local slice = {}
+    for i = startIdx, endIdx do
+        slice[#slice + 1] = self.members[i]
+    end
+    return slice
+end
+
+function Stage:shiftPage(delta)
+    local pages = self:pageCount()
+    if pages <= 1 then return false end
+    local nextPage = ((self.pageIndex - 1 + delta) % pages) + 1
+    if nextPage == self.pageIndex then return false end
+    self.pageIndex = nextPage
+    self:buildSlots()
+    return true
+end
+
+function Stage:computeSlotTargets()
     local count = #self.slots
     if count == 0 then return end
-    local layout = FORMATIONS[math.min(count, Stage.MAX_AVATARS)] or FORMATIONS[1]
     local headerH = self.headerHeight or 24
     local innerTop = headerH + 2
-    local plateReserve = 38
-    local innerH = math.max(80, self.height - innerTop - plateReserve)
+    local innerH = math.max(80, self.height - innerTop - Stage.PLATE_RESERVE)
     local activeID = tostring(self.activeActorID or "")
-    -- Map formation slot 1 (front-center) to the active speaker in-place so
-    -- switching speakers never destroys or recreates UI3DModel instances.
-    local activeSlotIdx = 1
-    for i = 1, count do
-        if self.slots[i] and self.slots[i].actorID == activeID then
-            activeSlotIdx = i
-            break
-        end
-    end
-    local formationOrder = {}
-    formationOrder[activeSlotIdx] = 1
-    local nextPos = 2
-    for i = 1, count do
-        if i ~= activeSlotIdx then
-            formationOrder[i] = nextPos
-            nextPos = nextPos + 1
-        end
-    end
+    local now = nowMillis()
+
+    local activeHomeCx = 0.50
     for i = 1, count do
         local slot = self.slots[i]
-        local f = layout[formationOrder[i]] or layout[#layout]
-        local isFront = f.front == true
-        local w = math.max(96, math.floor(self.width * f.w))
-        local h = isFront and innerH or math.max(72, math.floor(innerH * 0.92))
-        local x = math.floor(self.width * f.cx - w * 0.5)
-        -- Anchor avatar panels flush to the bottom edge of the clipped viewport
-        -- so waist-up framing stays grounded with zero overflow past the frame.
-        local y = innerTop + innerH - h
-        slot.bounds = { x = x, y = y, w = w, h = h }
-        slot.cx = math.floor(self.width * f.cx)
-        slot.isFront = isFront
-        if slot.panel then
-            slot.panel:setPortraitBounds(x, y, w, h)
-            local dirName = "S"
-            if not isFront then
-                if f.cx < 0.45 then dirName = "SE"
-                elseif f.cx > 0.55 then dirName = "SW" end
-            end
-            local zoom = isFront and 3 or (f.cx == 0.36 and -1 or 0)
-            local yOffset = isFront and -0.56 or -0.46
-            applySlotCamera(slot.panel, zoom, yOffset, dirName, animateCamera == true)
+        local homeCx, wFrac = homeSlotNorm(i, count)
+        local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
+        if isActive then activeHomeCx = homeCx end
+
+        -- Keep everyone in their fixed semicircle order; active speaker steps
+        -- slightly forward (closer/taller hero spotlight), flanks stand slightly
+        -- higher back in the arc. All members face forward (S) toward player.
+        local w = math.max(96, math.floor(self.width * (isActive and math.max(wFrac, 0.24) or wFrac)))
+        local h = isActive and innerH or math.max(72, math.floor(innerH * 0.90))
+        local cx = math.floor(self.width * homeCx)
+        local tx = math.floor(cx - w * 0.5)
+        local ty = innerTop + innerH - h
+
+        slot.homeCx = homeCx
+        slot.cx = cx
+        slot.isFront = isActive
+        slot.targetBounds = { x = tx, y = ty, w = w, h = h }
+        if not slot.bounds then
+            slot.bounds = { x = tx, y = ty, w = w, h = h }
         end
+        slot.fromBounds = { x = slot.bounds.x, y = slot.bounds.y, w = slot.bounds.w, h = slot.bounds.h }
+        slot.glideStartAt = now
+
+        if slot.panel then
+            -- Higher negative yOffset anchors chest/shoulders/head inside the
+            -- panoramic viewport so hips/knees/feet NEVER overflow downward.
+            local zoom = isActive and 2 or -1
+            local yOffset = isActive and -0.78 or -0.68
+            applySlotCamera(slot.panel, zoom, yOffset, "S", self._animateNextLayout == true)
+        end
+    end
+
+    -- Subtle Diablo 2-style background parallax pan toward active speaker.
+    self._bgPanFrom = tonumber(self._bgPanCurrent) or 0
+    self._bgPanTarget = (0.50 - activeHomeCx) * 0.08
+    self._bgPanStartAt = now
+end
+
+function Stage:layoutSlots(animate)
+    self._animateNextLayout = animate == true
+    self:computeSlotTargets()
+    if animate ~= true then
+        for i = 1, #self.slots do
+            local slot = self.slots[i]
+            slot.bounds = {
+                x = slot.targetBounds.x,
+                y = slot.targetBounds.y,
+                w = slot.targetBounds.w,
+                h = slot.targetBounds.h,
+            }
+            slot.glideStartAt = nil
+            if slot.panel then
+                slot.panel:setPortraitBounds(slot.bounds.x, slot.bounds.y, slot.bounds.w, slot.bounds.h)
+            end
+        end
+        self._bgPanCurrent = self._bgPanTarget or 0
     end
     if self.nameplateLayer then
         self.nameplateLayer:setX(0)
-        self.nameplateLayer:setY(self.height - plateReserve)
+        self.nameplateLayer:setY(self.height - Stage.PLATE_RESERVE)
         self.nameplateLayer:setWidth(self.width)
-        self.nameplateLayer:setHeight(plateReserve)
+        self.nameplateLayer:setHeight(Stage.PLATE_RESERVE)
+    end
+end
+
+function Stage:stepGlide()
+    local now = nowMillis()
+    for i = 1, #(self.slots or {}) do
+        local slot = self.slots[i]
+        if slot and slot.glideStartAt and slot.targetBounds and slot.fromBounds then
+            local p = easeOutCubic((now - slot.glideStartAt) / Stage.GLIDE_MS)
+            local bx = math.floor(slot.fromBounds.x + (slot.targetBounds.x - slot.fromBounds.x) * p)
+            local by = math.floor(slot.fromBounds.y + (slot.targetBounds.y - slot.fromBounds.y) * p)
+            local bw = math.floor(slot.fromBounds.w + (slot.targetBounds.w - slot.fromBounds.w) * p)
+            local bh = math.floor(slot.fromBounds.h + (slot.targetBounds.h - slot.fromBounds.h) * p)
+            slot.bounds = { x = bx, y = by, w = bw, h = bh }
+            if slot.panel then
+                slot.panel:setPortraitBounds(bx, by, bw, bh)
+            end
+            if p >= 1 then
+                slot.glideStartAt = nil
+            end
+        end
+    end
+    if self._bgPanStartAt then
+        local p = easeOutCubic((now - self._bgPanStartAt) / Stage.GLIDE_MS)
+        self._bgPanCurrent = (self._bgPanFrom or 0) + ((self._bgPanTarget or 0) - (self._bgPanFrom or 0)) * p
+        if p >= 1 then self._bgPanStartAt = nil end
     end
 end
 
@@ -279,9 +328,9 @@ function Stage:createAvatarSlot(member, index)
         portraitAnimation = true,
         animSetName = "zombie",
         stateName = "idle",
-        zoom = 0,
+        zoom = -1,
         xOffset = 0,
-        yOffset = -0.46,
+        yOffset = -0.68,
         padding = 0,
         screenVariant = "none",
     })
@@ -290,8 +339,6 @@ function Stage:createAvatarSlot(member, index)
     local spec = cloneSpecAsFullBody(member.portraitSpec)
     panel:setTarget(member.character, spec, true)
     panel:setViewRegion("torso", true, false)
-    -- Attach click bridge on BOTH the wrapper panel AND inner ISUI3DModel so
-    -- Java's 3D viewport cannot swallow avatar clicks.
     installClickBridge(self, panel, index)
     installClickBridge(self, panel.modelView, index)
     self:addChild(panel)
@@ -315,7 +362,7 @@ function Stage:ensureNameplateLayer()
         return self.nameplateLayer
     end
     local stageSelf = self
-    local layer = ISPanel:new(0, self.height - 38, self.width, 38)
+    local layer = ISPanel:new(0, self.height - Stage.PLATE_RESERVE, self.width, Stage.PLATE_RESERVE)
     layer:initialise()
     layer:instantiate()
     layer.background = false
@@ -326,45 +373,52 @@ function Stage:ensureNameplateLayer()
         if alpha <= 0.001 then return end
         local accent = stageSelf:getAccentColor()
         local activeID = tostring(stageSelf.activeActorID or "")
+        -- Solid grounding bar so model waist/hem blends cleanly with zero overflow.
+        self:drawRect(3, 0, math.max(1, self.width - 6), self.height - 2, alpha * 0.94, 0.010, 0.020, 0.022)
+        self:drawRect(3, 0, math.max(1, self.width - 6), 1, alpha * 0.55, accent.r, accent.g, accent.b)
         for i = 1, #(stageSelf.slots or {}) do
             local slot = stageSelf.slots[i]
             local b = slot and slot.bounds
             if slot and b then
                 local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
-                local plateW = math.max(96, math.min(164, b.w - 10))
+                local plateW = math.max(88, math.min(156, b.w - 6))
                 local plateH = 30
                 local cx = slot.cx or (b.x + math.floor(b.w * 0.5))
-                local px = math.max(6, math.min(self.width - plateW - 6, cx - math.floor(plateW * 0.5)))
+                local px = math.max(30, math.min(self.width - plateW - 30, cx - math.floor(plateW * 0.5)))
                 local py = 4
                 slot.plateBounds = { x = px, y = py, w = plateW, h = plateH }
-                self:drawRect(px, py, plateW, plateH, alpha * (isActive and 0.94 or 0.72), 0.012, 0.028, 0.026)
+                self:drawRect(px, py, plateW, plateH, alpha * (isActive and 0.96 or 0.72), 0.012, 0.028, 0.026)
                 self:drawRectBorder(px, py, plateW, plateH,
-                    alpha * (isActive and 0.95 or 0.38),
-                    accent.r, accent.g, accent.b)
+                    alpha * (isActive and 0.95 or 0.38), accent.r, accent.g, accent.b)
                 if isActive then
                     self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
                 end
                 self:drawTextCentre(
                     tostring(slot.displayName or "Stranger"),
-                    px + math.floor(plateW * 0.5),
-                    py + 3,
-                    isActive and 0.97 or 0.80,
-                    isActive and 0.99 or 0.82,
-                    isActive and 0.95 or 0.78,
+                    px + math.floor(plateW * 0.5), py + 3,
+                    isActive and 0.97 or 0.80, isActive and 0.99 or 0.82, isActive and 0.95 or 0.78,
                     alpha, UIFont.Small
                 )
                 self:drawTextCentre(
                     string.upper(tostring(slot.role or "")),
-                    px + math.floor(plateW * 0.5),
-                    py + 16,
+                    px + math.floor(plateW * 0.5), py + 16,
                     accent.r, accent.g, accent.b,
                     alpha * (isActive and 0.95 or 0.65),
                     UIFont.Tiny or UIFont.Small
                 )
             end
         end
+        -- Pagination arrows for squads with > MAX_AVATARS members.
+        if stageSelf:pageCount() > 1 then
+            self:drawTextCentre("<", 16, 10, accent.r, accent.g, accent.b, alpha, UIFont.Medium or UIFont.Small)
+            self:drawTextCentre(">", self.width - 16, 10, accent.r, accent.g, accent.b, alpha, UIFont.Medium or UIFont.Small)
+        end
     end
     function layer:onMouseDown(mx, my)
+        if stageSelf:pageCount() > 1 then
+            if mx <= 28 then return stageSelf:shiftPage(-1) end
+            if mx >= self.width - 28 then return stageSelf:shiftPage(1) end
+        end
         for i = 1, #(stageSelf.slots or {}) do
             local pb = stageSelf.slots[i] and stageSelf.slots[i].plateBounds
             if pb and mx >= pb.x and mx <= pb.x + pb.w and my >= pb.y and my <= pb.y + pb.h then
@@ -391,18 +445,15 @@ function Stage:buildSlots()
         end
     end
     self.slots = {}
-    local visible = orderedMembers(self.members, self.activeActorID)
-    -- Add back slots first, primary/front slot last so front avatar draws on top.
-    for i = #visible, 1, -1 do
-        local slot = self:createAvatarSlot(visible[i], i)
-        self.slots[i] = slot
+    local visible = self:visibleSlice()
+    for i = 1, #visible do
+        self.slots[i] = self:createAvatarSlot(visible[i], i)
     end
     self:ensureNameplateLayer()
     self:layoutSlots(false)
-    -- Trigger a friendly greeting wave on the active leader when the scene opens.
     local activeSlot = self:getActiveSlot()
     if activeSlot and activeSlot.panel and activeSlot.panel.playAnimation then
-        activeSlot.panel:playAnimation("greeting.wavehi", 2200)
+        activeSlot.panel:playAnimation("greeting.wavehi", 2000)
     end
 end
 
@@ -413,7 +464,7 @@ function Stage:createChildren()
 end
 
 function Stage:getActiveSlot()
-    for i = 1, #self.slots do
+    for i = 1, #(self.slots or {}) do
         local s = self.slots[i]
         if s and s.actorID == tostring(self.activeActorID or "") then
             return s, i
@@ -444,7 +495,7 @@ function Stage:setActiveActor(actorID, opts)
     local changed = nextID ~= "" and tostring(self.activeActorID or "") ~= nextID
     self.activeActorID = nextID
     if changed and #(self.slots or {}) > 0 then
-        self:layoutSlots(true)
+        self:layoutSlots(opts and opts.animate == true)
         local activeSlot = self:getActiveSlot()
         if opts and opts.animate == true and activeSlot and activeSlot.panel
             and activeSlot.panel.playAnimation
@@ -463,15 +514,12 @@ function Stage:setTitle(title)
     end
 end
 
-function Stage:setScreenVariant()
-    -- Compatibility stub with ConversationPortrait part API.
-end
+function Stage:setScreenVariant() end
+function Stage:setTemporaryScreenVariant() end
 
 function Stage:updateMemberDisplayName(actorID, displayName)
     local key = tostring(actorID or "")
-    if key == "" or not displayName or tostring(displayName) == "" then
-        return false
-    end
+    if key == "" or not displayName or tostring(displayName) == "" then return false end
     local updated = false
     for i = 1, #(self.members or {}) do
         if tostring(self.members[i].actorID or "") == key then
@@ -504,79 +552,66 @@ end
 
 function Stage:onPartResize()
     PsychopatzConversationPart.onPartResize(self)
-    self:layoutSlots()
-end
-
-function Stage:setTemporaryScreenVariant()
-    -- Compatibility stub with ConversationPortrait part API.
+    self:layoutSlots(false)
 end
 
 function Stage:setTarget(character, spec)
-    -- Update active member descriptor if caller refreshes speaker state.
     local slot = self:getActiveSlot()
     if slot and slot.panel then
         slot.panel:setTarget(character, cloneSpecAsFullBody(spec), false)
-        slot.panel:setViewRegion("body", false, false)
+        slot.panel:setViewRegion("torso", false, false)
     end
 end
 
 function Stage:prerender()
     local shouldPause = (self.isVisible and not self:isVisible())
-        or (self.owner and (self.owner.closing == true or self.owner.paused == true))
+        or (self.owner and (self.owner.closing == true or self.owner.paused == true or self.owner.suspended == true))
     self:setAnimationsPaused(shouldPause)
     PsychopatzConversationPart.prerender(self)
     local alpha = self:getContentOpacity()
     if alpha <= 0.001 then return end
     if not shouldPause then
+        self:stepGlide()
         self:refreshEnvironment(false)
         self:refreshThreatState(false)
     end
     local headerH = self.headerHeight or 24
+    local bgX, bgY = 3, headerH + 1
+    local bgW = math.max(1, self.width - 6)
+    local bgH = math.max(1, self.height - headerH - 4)
     if self._backgroundTexture and self.drawTextureScaled then
         local tint = self._effectiveTint or self._backgroundTint or { r = 1, g = 1, b = 1 }
-        local bgX, bgY = 3, headerH + 1
-        local bgW = math.max(1, self.width - 6)
-        local bgH = math.max(1, self.height - headerH - 4)
+        local accent = self:getAccentColor()
+        -- Slightly wider texture with subtle parallax pan toward active speaker.
+        local overscan = math.floor(bgW * 0.12)
+        local panX = math.floor((self._bgPanCurrent or 0) * bgW)
+        if self.setStencilRect then self:setStencilRect(bgX, bgY, bgW, bgH) end
         self:drawTextureScaled(
             self._backgroundTexture,
-            bgX, bgY, bgW, bgH,
-            alpha * 0.92, tint.r, tint.g, tint.b
+            bgX - math.floor(overscan * 0.5) + panX, bgY,
+            bgW + overscan, bgH,
+            alpha * 0.94, tint.r, tint.g, tint.b
         )
-        -- Subtle ground-plane vignette so full-body avatars feel grounded.
-        local groundH = math.floor(self.height * 0.24)
+        -- Soft spotlight behind active speaker's semicircle column.
+        local activeSlot = self:getActiveSlot()
+        local spotW = math.floor(bgW * 0.28)
+        local spotCx = (activeSlot and activeSlot.cx) or math.floor(self.width * 0.5)
         self:drawRect(
-            bgX, self.height - groundH,
-            bgW, math.max(1, groundH - 3),
-            alpha * 0.42, 0.01, 0.02, 0.02
-        )
-        -- Soft center spotlight behind active speaker to separate foreground depth.
-        local spotW = math.floor(bgW * 0.34)
-        local spotX = bgX + math.floor((bgW - spotW) * 0.5)
-        self:drawRect(
-            spotX, bgY,
+            spotCx - math.floor(spotW * 0.5), bgY,
             spotW, bgH,
-            alpha * 0.09, accent and accent.r or 0.3, accent and accent.g or 0.8, accent and accent.b or 0.7
-        )
-        -- Ground-plane shadow bar backing the nameplate strip.
-        self:drawRect(
-            bgX, self.height - 38,
-            bgW, 35,
-            alpha * 0.72, 0.008, 0.018, 0.018
+            alpha * 0.10, accent.r, accent.g, accent.b
         )
         local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
         if atm and type(atm.StepAndDraw) == "function" and self.atmosphereState then
             atm.StepAndDraw(self, self.atmosphereState, bgX, bgY, bgW, bgH, alpha, shouldPause, {
-                bottomOffset = 36,
+                bottomOffset = Stage.PLATE_RESERVE,
             })
         end
+        if self.clearStencilRect then self:clearStencilRect() end
     end
     if self._alertActive then
         local pulse = 0.55 + math.abs(math.sin(nowMillis() / 280)) * 0.45
-        self:drawRect(
-            3, self.height - 6,
-            math.max(1, self.width - 6), 3,
-            alpha * 0.72 * pulse, 0.92, 0.24, 0.20
-        )
+        self:drawRect(bgX, self.height - 4, bgW, 2, alpha * 0.78 * pulse, 0.92, 0.24, 0.20)
     end
     for i = 1, #(self.slots or {}) do
         local slot = self.slots[i]
@@ -591,34 +626,7 @@ function Stage:render()
     local alpha = self:getContentOpacity()
     if alpha <= 0.001 then return end
     local accent = self:getAccentColor()
-    -- Nameplates now live on self.nameplateLayer (added above all 3D models)
-    -- so avatars never overlap text. Keep fallback draw only if layer absent.
-    if not self.nameplateLayer then
-        local activeID = tostring(self.activeActorID or "")
-        for i = 1, #(self.slots or {}) do
-            local slot = self.slots[i]
-            local b = slot and slot.bounds
-            if slot and b then
-                local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
-                local plateW = math.max(96, math.min(164, b.w - 10))
-                local plateH = 30
-                local px = math.max(6, math.min(self.width - plateW - 6, (slot.cx or (b.x + math.floor(b.w * 0.5))) - math.floor(plateW * 0.5)))
-                local py = self.height - plateH - 6
-                self:drawRect(px, py, plateW, plateH, alpha * (isActive and 0.94 or 0.72), 0.012, 0.028, 0.026)
-                self:drawRectBorder(px, py, plateW, plateH,
-                    alpha * (isActive and 0.95 or 0.38),
-                    accent.r, accent.g, accent.b)
-                if isActive then
-                    self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
-                end
-                self:drawTextCentre(tostring(slot.displayName or "Stranger"), px + math.floor(plateW * 0.5), py + 3,
-                    isActive and 0.97 or 0.80, isActive and 0.99 or 0.82, isActive and 0.95 or 0.78, alpha, UIFont.Small)
-                self:drawTextCentre(string.upper(tostring(slot.role or "")), px + math.floor(plateW * 0.5), py + 16,
-                    accent.r, accent.g, accent.b, alpha * (isActive and 0.95 or 0.65), UIFont.Tiny or UIFont.Small)
-            end
-        end
-    end
-    -- Compact status chips (weather/night + zombie proximity ALERT) neatly inside header bar.
+    -- Compact status chips neatly inside the 24px header bar.
     local chipRight = self.width - 12
     local chipY = 4
     local chipH = 15
@@ -657,24 +665,23 @@ function Stage:new(x, y, width, height, options)
     options.partID = "portrait"
     options.minimumWidth = options.minimumWidth or 320
     options.minimumHeight = options.minimumHeight or 200
-    options.title = options.title or {
-        fallback = "ENCOUNTER",
-    }
+    options.title = options.title or { fallback = "ENCOUNTER" }
     local o = PsychopatzConversationPart.new(self, x, y, width, height, options)
     setmetatable(o, self)
     self.__index = self
     o.members = type(options.members) == "table" and options.members or {}
     o.activeActorID = tostring(options.activeActorID
         or (o.members[1] and o.members[1].actorID) or "")
+    o.pageIndex = 1
     o.backgroundID = options.backgroundID or "auto"
     o.onSelectMember = options.onSelectMember
     o.slots = {}
+    o._bgPanCurrent = 0
+    o._bgPanTarget = 0
     local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
     if atm and type(atm.NewState) == "function" then
         o.atmosphereState = atm.NewState()
     end
-    -- Adapter table matching PsychopatzConversationPortrait.portrait so
-    -- ConversationSession:append(...) automatically drives speaking/reaction anims.
     o.portrait = {
         pulseSpeech = function(_, text)
             local active = o:getActiveSlot()
