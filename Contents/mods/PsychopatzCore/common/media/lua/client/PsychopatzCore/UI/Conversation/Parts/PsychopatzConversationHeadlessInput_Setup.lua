@@ -1,16 +1,16 @@
-local LLMInput = PsychopatzConversationLLMInput
+local HeadlessInput = PsychopatzConversationHeadlessInput
 
-function LLMInput:createChildren()
-    LLMInput.Internal.createChildren(self)
+function HeadlessInput:createChildren()
+    HeadlessInput.Internal.createChildren(self)
 end
 
-function LLMInput:new(x, y, width, height, options)
+function HeadlessInput:new(x, y, width, height, options)
     options = options or {}
-    options.partID = options.partID or "llmInput"
+    options.partID = options.partID or "headlessInput"
     options.minimumWidth = options.minimumWidth or 280
     options.minimumHeight = options.minimumHeight or 82
     options.title = options.title or {
-        key = "UI_PsychopatzConversation_Panel_LLMInput",
+        key = "UI_PsychopatzConversation_Panel_HeadlessInput",
         fallback = "TYPE TO TALK",
     }
     local object = PsychopatzConversationPart.new(
@@ -53,11 +53,21 @@ function LLMInput:new(x, y, width, height, options)
     object.inputHeight = 26
     object.lineHeight = math.max(12, tonumber(options.lineHeight) or 16)
     object.onClose = options.onClose
+    object.onExpand = options.onExpand
     object.onQuickReply = options.onQuickReply
+    object.quickReplyLayout = options.quickReplyLayout or "pills"
     object.quickReplyButtons = {}
     object.quickReplies = {}
+    object.transcript = {}
+    object.transcriptHeight = 0
+    object.maxTranscriptLines = math.max(0, tonumber(options.maxTranscriptLines) or 4)
+    object.draggable = options.draggable == true
+    object.onDragged = options.onDragged
     object.statusText = options.initialStatus or ""
+    object.showClose = options.showClose == true or options.onClose ~= nil
+    object._refreshSignature = nil
+    object._refreshDirty = true
     return object
 end
 
-return LLMInput
+return HeadlessInput

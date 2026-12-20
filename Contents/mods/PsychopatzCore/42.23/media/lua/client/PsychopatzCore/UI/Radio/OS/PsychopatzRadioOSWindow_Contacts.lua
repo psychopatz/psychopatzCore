@@ -134,7 +134,8 @@ function Window:ensureContacts(force)
         end
     end
     -- Keep clear separation: 1) Device Memory [M], 2) Contacts, 3) Vanilla Presets [CH]
-    table.sort(contacts, function(left, right)
+    local sorter = (PsychopatzCore and PsychopatzCore.Util and PsychopatzCore.Util.sort) or table.sort
+    sorter(contacts, function(left, right)
         local rank = function(e)
             if e.isMemory then return 1 end
             if not e.isPreset then return 2 end

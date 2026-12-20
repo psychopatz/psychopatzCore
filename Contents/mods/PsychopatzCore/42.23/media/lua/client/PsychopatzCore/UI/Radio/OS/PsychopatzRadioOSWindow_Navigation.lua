@@ -179,21 +179,29 @@ end
 function Window:updateAmbientRadioFlavor()
     if self._closed or self.presentationState == "hidden" then return end
     if not (self.context and self.context.powered) then return end
+    -- Don't spam overhead static chatter while the player is actively reading
+    -- or typing inside a conversation UI.
+    local convo = PsychopatzCore and PsychopatzCore.Conversation or nil
+    if convo and (convo.instance ~= nil
+        or (convo.Inline and type(convo.Inline.IsActive) == "function" and convo.Inline.IsActive()))
+    then
+        return
+    end
     local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
     if now <= 0 then return end
     if self._scanState then
-        self:emitRadioFlavor("scan", nil, 1800)
+        self:emitRadioFlavor("scan", nil, 2400)
         return
     end
     if not self._nextIdleFlavorAt then
-        self._nextIdleFlavorAt = now + 5500
+        self._nextIdleFlavorAt = now + 9000
         return
     end
     if now < self._nextIdleFlavorAt then return end
-    self._nextIdleFlavorAt = now + 8500
+    self._nextIdleFlavorAt = now + 18000
     local sig = self.cachedChannelSignal and self:cachedChannelSignal() or nil
     if not sig or (tonumber(sig.bars) or 0) <= 1 then
-        self:emitRadioFlavor("idle_static", nil, 4000)
+        self:emitRadioFlavor("idle_static", nil, 6000)
     end
 end
 

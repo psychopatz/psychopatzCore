@@ -212,7 +212,7 @@ end
 local function refreshExtensionInputControls(session)
     local view = session and session.view or nil
     local inputPart = view and view.extensionParts
-        and view.extensionParts.llmInput or nil
+        and view.extensionParts.headlessInput or nil
     if inputPart and type(inputPart.refreshControls) == "function" then
         inputPart:refreshControls()
     end

@@ -41,7 +41,7 @@ function Window:isResizeHandle(x, y)
 end
 
 function Window:isNearAnyControl(x, y, margin)
-    local pad = tonumber(margin) or 14
+    local pad = tonumber(margin) or 5
     for _, control in ipairs(self.skin and self.skin.interactiveComponents or {}) do
         local rect = self.controlRect and self:controlRect(control.id) or nil
         if rect then
@@ -61,8 +61,8 @@ function Window:isDragRegion(x, y)
     if x < 0 or y < 0 or x > width or y > height then return false end
     if self:isInside(self:screenRect(), x, y) then return false end
     if self:hitControl(x, y) then return false end
-    -- Protective 14px buffer around knobs/buttons so a slight miss never drags the radio.
-    if self:isNearAnyControl(x, y, 14) then return false end
+    -- Protective 5px buffer around knobs/buttons so small walkie bezels stay draggable.
+    if self:isNearAnyControl(x, y, 5) then return false end
     return true
 end
 
@@ -203,7 +203,7 @@ function Window:onMouseMove(dx, dy)
     self._hoverControl = self:hitControl(x, y)
     self._hoverScreenAction = self.hitScreenAction
         and self:hitScreenAction(x, y) or nil
-    self._hoverResize = self._layoutEditing and self:isResizeHandle(x, y)
+    self._hoverResize = self:isResizeHandle(x, y)
     return true
 end
 
@@ -310,7 +310,7 @@ function Window:onMouseDown(x, y)
         return true
     end
 
-    if self._layoutEditing and self:isResizeHandle(x, y) then
+    if self:isResizeHandle(x, y) then
         if activeDiagnostics and activeDiagnostics.RecordPointer then
             activeDiagnostics.RecordPointer(self, "down", {
                 branch = "resize", localX = x, localY = y,

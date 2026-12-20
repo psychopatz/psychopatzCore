@@ -132,7 +132,7 @@
   "UI_PsychopatzConversation_Panel_CurrentRelation": "CURRENT RELATION",
   "UI_PsychopatzConversation_Panel_CurrentRelationEdit": "Current relation",
   "UI_PsychopatzConversation_Panel_LLMInlineInput": "TALK TO",
-  "UI_PsychopatzConversation_Panel_LLMInput": "TYPE TO TALK",
+  "UI_PsychopatzConversation_Panel_HeadlessInput": "TYPE TO TALK",
   "UI_PsychopatzConversation_SettingsTitle": "Conversation Settings",
   "UI_PsychopatzConversation_Status_BlockUnavailable": "That topic is not available right now ({reason}).",
   "UI_PsychopatzConversation_Status_ChoiceRejected": "That choice was rejected ({reason})."

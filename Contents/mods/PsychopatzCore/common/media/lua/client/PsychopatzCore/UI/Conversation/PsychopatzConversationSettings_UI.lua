@@ -54,8 +54,8 @@ if PsychopatzCore.InGameSettings and not Settings.registered then
             slider("relationshipDetailOpacityLift", tr("UI_PsychopatzConversation_SettingRelationshipDetailLift"), -1, 1, 0.01),
             slider("choicesSurfaceOpacityLift", tr("UI_PsychopatzConversation_SettingChoicesSurfaceLift"), -1, 1, 0.01),
             slider("choicesDetailOpacityLift", tr("UI_PsychopatzConversation_SettingChoicesDetailLift"), -1, 1, 0.01),
-            slider("llmInputSurfaceOpacityLift", tr("UI_PsychopatzConversation_SettingLLMInputSurfaceLift"), -1, 1, 0.01),
-            slider("llmInputDetailOpacityLift", tr("UI_PsychopatzConversation_SettingLLMInputDetailLift"), -1, 1, 0.01),
+            slider("headlessInputSurfaceOpacityLift", tr("UI_PsychopatzConversation_SettingHeadlessInputSurfaceLift"), -1, 1, 0.01),
+            slider("headlessInputDetailOpacityLift", tr("UI_PsychopatzConversation_SettingHeadlessInputDetailLift"), -1, 1, 0.01),
             { id = "showEditorButton", key = "showEditorButton", type = "boolean", label = tr("UI_PsychopatzConversation_SettingEditorButton") },
             {
                 id = "editLayout",

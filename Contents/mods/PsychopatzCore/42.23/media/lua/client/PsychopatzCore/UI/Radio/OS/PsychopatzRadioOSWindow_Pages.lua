@@ -102,16 +102,50 @@ function Window:homeFaceplateLayout()
         end
     end
     local tabs = {}
-    local count = #bottomButtons
-    if count > 0 then
-        local gap = 2
-        local tabW = math.max(18, math.floor((metrics.width - gap * (count - 1)) / count))
-        for index = 1, count do
-            local tx = metrics.x + (index - 1) * (tabW + gap)
-            local w = index == count and (metrics.x + metrics.width - tx) or tabW
-            local btn = bottomButtons[index]
-            tabs[index] = {
-                index = index,
+    local signalButtons = {}
+    local navButtons = {}
+    for index, btn in ipairs(bottomButtons) do
+        if btn.kind == "tab" then
+            navButtons[#navButtons + 1] = { index = index, btn = btn }
+        else
+            signalButtons[#signalButtons + 1] = { index = index, btn = btn }
+        end
+    end
+    local presetY = freqY + metrics.fontHeight + 2
+    local signalRowH = math.max(metrics.fontHeight + 2, 13)
+    local signalRowY = presetY + metrics.fontHeight + 4
+    local splitSignalRow = (not compactInlineFreq)
+        and #signalButtons > 0
+        and #navButtons > 0
+        and (signalRowY + signalRowH + 2) <= tabY
+    if splitSignalRow then
+        local gap = 3
+        local sigW = math.max(24, math.floor((metrics.width - gap * (#signalButtons - 1)) / #signalButtons))
+        for sIdx, entry in ipairs(signalButtons) do
+            local sx = metrics.x + (sIdx - 1) * (sigW + gap)
+            local w = sIdx == #signalButtons and (metrics.x + metrics.width - sx) or sigW
+            local btn = entry.btn
+            tabs[entry.index] = {
+                index = entry.index,
+                kind = btn.kind,
+                app = btn.app,
+                label = btn.label,
+                freqKhz = btn.freqKhz,
+                isSignalAction = true,
+                x = sx,
+                y = signalRowY,
+                w = math.max(1, w),
+                h = signalRowH,
+            }
+        end
+        local navGap = 2
+        local tabW = math.max(18, math.floor((metrics.width - navGap * (#navButtons - 1)) / #navButtons))
+        for nIdx, entry in ipairs(navButtons) do
+            local tx = metrics.x + (nIdx - 1) * (tabW + navGap)
+            local w = nIdx == #navButtons and (metrics.x + metrics.width - tx) or tabW
+            local btn = entry.btn
+            tabs[entry.index] = {
+                index = entry.index,
                 kind = btn.kind,
                 app = btn.app,
                 label = btn.label,
@@ -122,12 +156,36 @@ function Window:homeFaceplateLayout()
                 h = tabH,
             }
         end
+    else
+        local count = #bottomButtons
+        if count > 0 then
+            local gap = 2
+            local tabW = math.max(18, math.floor((metrics.width - gap * (count - 1)) / count))
+            for index = 1, count do
+                local tx = metrics.x + (index - 1) * (tabW + gap)
+                local w = index == count and (metrics.x + metrics.width - tx) or tabW
+                local btn = bottomButtons[index]
+                tabs[index] = {
+                    index = index,
+                    kind = btn.kind,
+                    app = btn.app,
+                    label = btn.label,
+                    freqKhz = btn.freqKhz,
+                    x = tx,
+                    y = tabY,
+                    w = math.max(1, w),
+                    h = tabH,
+                }
+            end
+        end
     end
     return {
         metrics = metrics,
         header = header,
         apps = apps,
         tabs = tabs,
+        splitSignalRow = splitSignalRow,
+        signalRowBottomY = splitSignalRow and (signalRowY + signalRowH) or nil,
         freqDownRect = { x = metrics.x, y = freqY, w = 22, h = freqH },
         freqUpRect = { x = metrics.x + metrics.width - 22, y = freqY, w = 22, h = freqH },
         freqY = freqY,
@@ -228,10 +286,11 @@ function Window:drawHome()
         end
     end
 
-    -- Compact Volume bar + Mic live/muted badge (only when cleanly below status row and above tabs)
+    -- Compact Volume bar + Mic live/muted badge (only when cleanly below status/signal row and above tabs)
     local volY = fp.volRect.y
+    local minVolY = fp.signalRowBottomY and (fp.signalRowBottomY + 4) or (presetY + metrics.fontHeight + 3)
     local showVol = (volY + metrics.fontHeight + 2) <= fp.tabY
-        and volY >= (presetY + metrics.fontHeight + 3)
+        and volY >= minVolY
     if showVol then
         if volFocused or volEditing then
             if volEditing and self.drawRect then
@@ -295,11 +354,30 @@ function Window:drawHome()
                 color.r, color.g, color.b)
         end
         local label = tab.label or shortTabLabel(tab.app)
-        local lw = math.min(tab.w - 4, self:textWidth(label))
-        local tx = tab.x + math.floor((tab.w - lw) / 2)
-        local ty = tab.y + math.floor((tab.h - metrics.fontHeight) / 2)
-        local tc = selected and color or muted
-        self:drawTextClipped(label, tx, ty, math.max(1, tab.w - 4), tc)
+        local icon = (tab.kind == "tab" and tab.app and tab.app.icon) or nil
+        local drawIcon = icon and tab.w >= 46 and self.drawSprite
+        if drawIcon then
+            local iconSize = math.max(9, math.min(tab.h - 4, 12))
+            local lw = math.min(tab.w - iconSize - 8, self:textWidth(label))
+            local groupW = iconSize + 3 + lw
+            local gx = tab.x + math.max(2, math.floor((tab.w - groupW) / 2))
+            local iy = tab.y + math.floor((tab.h - iconSize) / 2)
+            local ty = tab.y + math.floor((tab.h - metrics.fontHeight) / 2)
+            local drew = self:drawSprite(icon, gx, iy, iconSize, iconSize, selected and 0.98 or 0.72)
+            if drew then
+                self:drawTextClipped(label, gx + iconSize + 3, ty,
+                    math.max(1, tab.x + tab.w - (gx + iconSize + 3) - 2), selected and color or muted)
+            else
+                local flw = math.min(tab.w - 4, self:textWidth(label))
+                self:drawTextClipped(label, tab.x + math.floor((tab.w - flw) / 2), ty,
+                    math.max(1, tab.w - 4), selected and color or muted)
+            end
+        else
+            local lw = math.min(tab.w - 4, self:textWidth(label))
+            local tx = tab.x + math.floor((tab.w - lw) / 2)
+            local ty = tab.y + math.floor((tab.h - metrics.fontHeight) / 2)
+            self:drawTextClipped(label, tx, ty, math.max(1, tab.w - 4), selected and color or muted)
+        end
     end
 end
 
@@ -357,8 +435,7 @@ end
 
 function Window:settingsRowAt(x, y)
     local actions = self:settingsActions()
-    local header = self:headerLayout(Text.Format(
-        "UI_PsychopatzCore_Radio_Scale", "SCALE %.1f", self.scale))
+    local header = self:headerLayout(nil)
     local layout = self:screenListLayout(#actions, 3,
         self.settingsIndex or 1, header)
     for offset = 0, layout.visible - 1 do

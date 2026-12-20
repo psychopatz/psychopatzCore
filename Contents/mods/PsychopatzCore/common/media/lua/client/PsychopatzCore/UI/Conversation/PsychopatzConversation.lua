@@ -28,6 +28,9 @@ end
 
 function Conversation.Open(spec)
     spec = spec or {}
+    if Conversation.Inline and type(Conversation.Inline.Close) == "function" then
+        Conversation.Inline.Close("full_view_opened")
+    end
     if Conversation.instance then Conversation.instance:destroy() end
     local view = PsychopatzConversationView:new(spec)
     view:initialise()

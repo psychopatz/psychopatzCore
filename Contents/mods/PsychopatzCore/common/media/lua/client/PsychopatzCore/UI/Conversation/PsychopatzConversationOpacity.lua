@@ -16,10 +16,10 @@ local PART_DEFAULTS = {
     history = { surface = 0.00, detail = 0.18 },
     relationship = { surface = 0.00, detail = 0.18 },
     choices = { surface = 0.00, detail = 0.18 },
-    llmInput = { surface = 0.00, detail = 0.18 },
+    headlessInput = { surface = 0.00, detail = 0.18 },
 }
 
-local PART_ORDER = { "portrait", "history", "relationship", "choices", "llmInput" }
+local PART_ORDER = { "portrait", "history", "relationship", "choices", "headlessInput" }
 
 local function clamp(value, minimum, maximum)
     return math.max(minimum, math.min(maximum, value))

@@ -1,5 +1,5 @@
-local LLMInput = PsychopatzConversationLLMInput
-local Internal = LLMInput.Internal
+local HeadlessInput = PsychopatzConversationHeadlessInput
+local Internal = HeadlessInput.Internal
 
 local UI = Internal.UI
 local Opacity = Internal.Opacity
@@ -13,7 +13,7 @@ local function runStage(part, stage, callback)
     return callback()
 end
 
-function LLMInput:refreshOpacity()
+function HeadlessInput:refreshOpacity()
     local signature = Opacity.GetSignature()
     local reveal = tonumber(self.reveal) or 1
     if self.lastConversationOpacitySignature == signature
@@ -32,6 +32,7 @@ function LLMInput:refreshOpacity()
     )
     applyControlOpacity(self.entry, contentAlpha)
     applyControlOpacity(self.sendButton, contentAlpha)
+    applyControlOpacity(self.expandButton, contentAlpha)
     applyControlOpacity(self.closeButton, contentAlpha)
     self.conversationPanelOpacity = panelAlpha
     self.conversationContentOpacity = contentAlpha
@@ -40,24 +41,23 @@ function LLMInput:refreshOpacity()
     return true
 end
 
-function LLMInput:prerender()
+function HeadlessInput:prerender()
     runStage(self, "prerender", function()
         PsychopatzConversationPart.prerender(self)
         self:refreshOpacity()
     end)
 end
 
-function LLMInput:update()
+function HeadlessInput:update()
     -- Full conversation views are driven by ISPanel.update(), while compact
     -- headless hosts refresh this part explicitly from their integration
-    -- heartbeat. Keep the native controls synchronized with the session in
-    -- both modes; otherwise the widget is initialized before the session is
-    -- created and its SEND button can remain disabled forever.
+    -- heartbeat. refreshControls() signature-gates updates so idle frames
+    -- do zero redundant button mutations.
     ISPanel.update(self)
     self:refreshControls()
 end
 
-function LLMInput:updateModeButtonStyles(event)
+function HeadlessInput:updateModeButtonStyles(event)
     for _, definition in ipairs(self.modeButtons or {}) do
         local desired = definition.mode == self.inputMode
             and "selected" or "quiet"
@@ -76,7 +76,7 @@ function LLMInput:updateModeButtonStyles(event)
     end
 end
 
-function LLMInput:updateToggleButton()
+function HeadlessInput:updateToggleButton()
     local toggle = self.toggleButton
     local definition = toggle and toggle.definition
     if not toggle or not definition then return end
@@ -95,7 +95,7 @@ function LLMInput:updateToggleButton()
     )
 end
 
-function LLMInput:refreshTheme()
+function HeadlessInput:refreshTheme()
     local theme = UI.Theme
     if not theme or not theme.GetRevision then return false end
     local revision = theme.GetRevision()
@@ -105,23 +105,63 @@ function LLMInput:refreshTheme()
     return true
 end
 
-function LLMInput:render()
+function HeadlessInput:render()
     runStage(self, "render", function()
         ISPanel.render(self)
+        local lines = self._transcriptLines
+        if type(lines) ~= "table" or #lines == 0 or not self.transcriptY then
+            return
+        end
         local accent = self:getAccentColor()
-        self:drawText(
-            tostring(self.statusText or ""),
-            11,
-            math.max(
-                (self.inputY or 30) + (self.inputHeight or 26) + 4,
-                self.height - 20
-            ),
-            accent.r,
-            accent.g,
-            accent.b,
-            self:getContentOpacity() * 0.9,
-            UIFont.Small
-        )
+        local contentAlpha = self:getContentOpacity()
+        local boxY = self.transcriptY
+        local boxH = math.max(18, tonumber(self.transcriptHeight) or 20)
+        local boxW = math.max(60, (self.width or 280) - 20)
+        if self.drawRect then
+            self:drawRect(10, boxY, boxW, boxH, contentAlpha * 0.28, 0.01, 0.02, 0.02)
+        end
+        if self.drawRectBorder then
+            self:drawRectBorder(10, boxY, boxW, boxH, contentAlpha * 0.28,
+                accent.r, accent.g, accent.b)
+        end
+        local clipped = false
+        if self.setStencilRect then
+            self:setStencilRect(12, boxY + 2, math.max(1, boxW - 4), math.max(1, boxH - 4))
+            clipped = true
+        end
+        local lineH = 15
+        local tm = type(getTextManager) == "function" and getTextManager() or nil
+        if tm and UIFont and UIFont.Small and type(tm.MeasureStringY) == "function" then
+            local ok, measured = pcall(tm.MeasureStringY, tm, UIFont.Small, "Ag")
+            if ok and tonumber(measured) and tonumber(measured) > 0 then
+                lineH = tonumber(measured)
+            end
+        end
+        for i = 1, #lines do
+            local entry = lines[i]
+            local speaker = entry and entry.speaker or "npc"
+            local r, g, b
+            if speaker == "player" then
+                r, g, b = 0.86, 0.90, 0.92
+            elseif speaker == "npc" then
+                r = math.min(1, accent.r + 0.18)
+                g = math.min(1, accent.g + 0.18)
+                b = math.min(1, accent.b + 0.18)
+            else
+                r, g, b = accent.r, accent.g, accent.b
+            end
+            self:drawText(
+                tostring(entry and entry.text or ""),
+                15,
+                boxY + 4 + (i - 1) * lineH,
+                r, g, b,
+                contentAlpha * 0.94,
+                UIFont.Small
+            )
+        end
+        if clipped and self.clearStencilRect then
+            self:clearStencilRect()
+        end
     end)
 end
 

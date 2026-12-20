@@ -1,5 +1,5 @@
-local LLMInput = PsychopatzConversationLLMInput
-local Internal = LLMInput.Internal
+local HeadlessInput = PsychopatzConversationHeadlessInput
+local Internal = HeadlessInput.Internal
 local UI = PsychopatzCore.UI
 
 local resolved = Internal.resolved
@@ -122,7 +122,7 @@ function Internal.createActionButtons(component, options)
             options.sendTitle or "SEND"
         ),
         target = component,
-        onclick = LLMInput.onSubmit,
+        onclick = HeadlessInput.onSubmit,
         variant = "primary",
         width = 76,
     })
@@ -132,7 +132,7 @@ function Internal.createActionButtons(component, options)
             id = "prevTarget",
             title = "<",
             target = component,
-            onclick = LLMInput.onPrevTargetPressed,
+            onclick = HeadlessInput.onPrevTargetPressed,
             variant = "quiet",
             width = 24,
         })
@@ -144,18 +144,29 @@ function Internal.createActionButtons(component, options)
             id = "nextTarget",
             title = ">",
             target = component,
-            onclick = LLMInput.onNextTargetPressed,
+            onclick = HeadlessInput.onNextTargetPressed,
             variant = "quiet",
             width = 24,
         })
         component.nextTargetButton.tooltip = "Talk to next nearby person"
+    end
+    if component.onExpand then
+        component.expandButton = UI.CreateButton(component, {
+            id = "expand",
+            title = options.expandTitle or "FULL",
+            target = component,
+            onclick = HeadlessInput.onExpandPressed,
+            variant = "quiet",
+            width = 38,
+        })
+        component.expandButton.tooltip = "Open full conversation view"
     end
     if component.onClose then
         component.closeButton = UI.CreateButton(component, {
             id = "close",
             title = options.closeTitle or "X",
             target = component,
-            onclick = LLMInput.onClosePressed,
+            onclick = HeadlessInput.onClosePressed,
             variant = "quiet",
             width = 20,
         })

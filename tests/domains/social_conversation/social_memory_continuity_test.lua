@@ -22,9 +22,9 @@ T.suite("social_conversation.social_memory_continuity", function()
 
         local widget = {}
         package.preload[
-            "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationLLMInput"
+            "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationHeadlessInput"
         ] = function()
-            PsychopatzConversationLLMInput = {
+            PsychopatzConversationHeadlessInput = {
                 new = function(_, x, y, width, height, options)
                     widget = {
                         x = x,
@@ -36,7 +36,7 @@ T.suite("social_conversation.social_memory_continuity", function()
                     return widget
                 end,
             }
-            return PsychopatzConversationLLMInput
+            return PsychopatzConversationHeadlessInput
         end
 
         local function equal(actual, expected, label)
@@ -125,11 +125,11 @@ T.suite("social_conversation.social_memory_continuity", function()
 
         local created = Input.CreatePart(
             { x = 4, y = 8, width = 320, height = 90 },
-            { definition = { partID = "llmInput" } }
+            { definition = { partID = "headlessInput" } }
         )
         equal(created, widget, "input widget created")
         equal(widget.x, 4, "widget x")
-        equal(widget.options.partID, "llmInput", "widget part id")
+        equal(widget.options.partID, "headlessInput", "widget part id")
         equal(widget.options.maxInputLength, 4000, "bounded input length")
 
         local accepted, reason = Input.Submit(

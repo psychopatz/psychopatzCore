@@ -20,7 +20,7 @@ local ACCENTS = {
     portrait = { r = 0.94, g = 0.53, b = 0.22 },
     history = { r = 0.28, g = 0.76, b = 0.62 },
     choices = { r = 0.20, g = 0.86, b = 0.68 },
-    llmInput = { r = 0.20, g = 0.86, b = 0.68 },
+    headlessInput = { r = 0.20, g = 0.86, b = 0.68 },
 }
 
 local function accentFor(partID)
@@ -201,7 +201,7 @@ function PsychopatzConversationPart:prerender()
         contentAlpha,
         UIFont.Small
     )
-    if alpha > 0.001 then
+    if alpha > 0.001 and not self.closeButton and self.showClose ~= true and not self.expandButton then
         local dot
         for dot = 0, 2 do
             self:drawRect(
@@ -223,18 +223,40 @@ function PsychopatzConversationPart:prerender()
 end
 
 function PsychopatzConversationPart:onMouseDown(x, y)
-    if not self.editMode then return false end
-    self.boundsStart = {
-        x = self:getX(),
-        y = self:getY(),
-        w = self:getWidth(),
-        h = self:getHeight(),
-    }
-    self.resizing = x >= self.width - 20 and y >= self.height - 20
-    self.dragging = not self.resizing
-    self.layoutPointer = LayoutPointer.Start(x, y, self.resizing)
-    self.capture = LayoutPointer.IsActive(self.layoutPointer)
-    return true
+    if self.editMode then
+        self.boundsStart = {
+            x = self:getX(),
+            y = self:getY(),
+            w = self:getWidth(),
+            h = self:getHeight(),
+        }
+        self.resizing = x >= self.width - 20 and y >= self.height - 20
+        self.dragging = not self.resizing
+        self.layoutPointer = LayoutPointer.Start(x, y, self.resizing)
+        self.capture = LayoutPointer.IsActive(self.layoutPointer)
+        return true
+    end
+    if self.draggable == true and y >= 0 and y <= (self.headerHeight or 24) then
+        local rightReserve = 8
+        if self.closeButton then rightReserve = rightReserve + 24 end
+        if self.expandButton then rightReserve = rightReserve + 42 end
+        if x <= (self.width - rightReserve) then
+            self.boundsStart = {
+                x = self:getX(),
+                y = self:getY(),
+                w = self:getWidth(),
+                h = self:getHeight(),
+            }
+            self.resizing = false
+            self.dragging = true
+            self._headerDragging = true
+            self.layoutPointer = LayoutPointer.Start(x, y, false)
+            self.capture = LayoutPointer.IsActive(self.layoutPointer)
+            if self.bringToTop then self:bringToTop() end
+            return true
+        end
+    end
+    return false
 end
 
 function PsychopatzConversationPart:applyPointerMove(dx, dy)
@@ -275,7 +297,14 @@ function PsychopatzConversationPart:finishPointer()
     self.capture = false
     self.dragging = false
     self.resizing = false
-    if self.owner and self.owner.savePartLayout then
+    local wasHeaderDrag = self._headerDragging == true
+    self._headerDragging = false
+    if wasHeaderDrag then
+        self.userMoved = true
+        if type(self.onDragged) == "function" then
+            self.onDragged(self, self:getX(), self:getY())
+        end
+    elseif self.owner and self.owner.savePartLayout then
         self.owner:savePartLayout(self)
     end
     return true

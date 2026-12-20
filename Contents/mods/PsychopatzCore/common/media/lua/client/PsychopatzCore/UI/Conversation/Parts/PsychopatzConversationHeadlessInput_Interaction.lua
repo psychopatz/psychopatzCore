@@ -1,12 +1,12 @@
-local LLMInput = PsychopatzConversationLLMInput
-local Internal = LLMInput.Internal
+local HeadlessInput = PsychopatzConversationHeadlessInput
+local Internal = HeadlessInput.Internal
 
 local UI = Internal.UI
 local resolved = Internal.resolved
 local optionTitle = Internal.optionTitle
 local notifyNativeControlState = Internal.notifyNativeControlState
 
-function LLMInput:setMode(mode, notify)
+function HeadlessInput:setMode(mode, notify)
     mode = mode or self.inputMode
     for _, definition in ipairs(self.modeButtons or {}) do
         if definition.mode == mode then
@@ -38,11 +38,11 @@ function LLMInput:setMode(mode, notify)
     return false
 end
 
-function LLMInput:onModePressed(mode)
+function HeadlessInput:onModePressed(mode)
     return self:setMode(mode, true)
 end
 
-function LLMInput:setToggle(value, notify)
+function HeadlessInput:setToggle(value, notify)
     if not self.toggleButton then return false end
     local previous = self.toggleValue
     self.toggleValue = value == true
@@ -62,11 +62,11 @@ function LLMInput:setToggle(value, notify)
     return true
 end
 
-function LLMInput:onTogglePressed()
+function HeadlessInput:onTogglePressed()
     return self:setToggle(not self.toggleValue, true)
 end
 
-function LLMInput:onSubmit()
+function HeadlessInput:onSubmit()
     local value = self.entry and self.entry:getText() or ""
     local accepted = type(self.submit) == "function"
         and self.submit(self.owner, value, self) == true
@@ -189,7 +189,7 @@ local function formatAutocompleteChipTitle(item, rawInput)
     return label
 end
 
-function LLMInput:applyAutocompleteSuggestion(item)
+function HeadlessInput:applyAutocompleteSuggestion(item)
     if type(item) ~= "table" or not self.entry then return false end
     local replacement = tostring(item.replacement or "")
     if replacement == "" then return false end
@@ -204,7 +204,7 @@ function LLMInput:applyAutocompleteSuggestion(item)
     return true
 end
 
-function LLMInput:clearAutocomplete()
+function HeadlessInput:clearAutocomplete()
     self._autocompleteItems = {}
     local prev = tonumber(self._visibleAutocompleteCount) or 0
     self._visibleAutocompleteCount = 0
@@ -221,7 +221,7 @@ function LLMInput:clearAutocomplete()
     return prev > 0
 end
 
-function LLMInput:refreshAutocomplete()
+function HeadlessInput:refreshAutocomplete()
     if self.options and self.options.enableAutocomplete == false then
         return self:clearAutocomplete()
     end
@@ -286,25 +286,31 @@ function LLMInput:refreshAutocomplete()
     return count ~= prevCount
 end
 
-function LLMInput:onClosePressed()
+function HeadlessInput:onClosePressed()
     if type(self.onClose) == "function" then
         self.onClose(self.owner, self)
     end
 end
 
-function LLMInput:onPrevTargetPressed()
+function HeadlessInput:onExpandPressed()
+    if type(self.onExpand) == "function" then
+        self.onExpand(self.owner, self)
+    end
+end
+
+function HeadlessInput:onPrevTargetPressed()
     if type(self.onPrevTarget) == "function" then
         self.onPrevTarget(self.owner, self)
     end
 end
 
-function LLMInput:onNextTargetPressed()
+function HeadlessInput:onNextTargetPressed()
     if type(self.onNextTarget) == "function" then
         self.onNextTarget(self.owner, self)
     end
 end
 
-function LLMInput:onQuickReplyPressed(choiceID)
+function HeadlessInput:onQuickReplyPressed(choiceID)
     if self.owner
         and type(self.owner.isConversationInteractive) == "function"
         and not self.owner:isConversationInteractive()
@@ -313,14 +319,41 @@ function LLMInput:onQuickReplyPressed(choiceID)
     end
     if type(self.onQuickReply) == "function" and choiceID and choiceID ~= "" then
         self.onQuickReply(self.owner, choiceID, self)
+        self._refreshDirty = true
         self:refreshControls()
     end
 end
 
-function LLMInput:syncQuickReplies(rows, enabled)
+local function transcriptSignature(entries)
+    if type(entries) ~= "table" or #entries == 0 then return "" end
+    local parts = {}
+    for i = 1, #entries do
+        local e = entries[i]
+        parts[i] = tostring(e and e.speaker or "") .. ":" .. tostring(e and e.text or "")
+    end
+    return table.concat(parts, "\n")
+end
+
+local function quickReplySignature(rows)
+    if type(rows) ~= "table" or #rows == 0 then return "" end
+    local parts = {}
+    for i = 1, #rows do
+        local r = rows[i]
+        parts[i] = tostring(r and r.id or "") .. "=" .. tostring(r and (r.label or r.text) or "")
+            .. ":" .. tostring(r and r.enabled ~= false)
+            .. ":" .. tostring(r and r.isFarewell == true)
+            .. ":" .. tostring(r and r.variant or "")
+    end
+    return table.concat(parts, "|")
+end
+
+function HeadlessInput:syncQuickReplies(rows, enabled)
     rows = type(rows) == "table" and rows or {}
     self.quickReplyButtons = self.quickReplyButtons or {}
     local previousCount = self._visibleQuickReplyCount or 0
+    local sig = quickReplySignature(rows)
+    local changed = (previousCount ~= #rows) or (self._quickReplySig ~= sig)
+    self._quickReplySig = sig
     local count = #rows
     for i = 1, count do
         local row = rows[i]
@@ -345,6 +378,7 @@ function LLMInput:syncQuickReplies(rows, enabled)
             self.quickReplyButtons[i] = button
         end
         button._quickReplyID = id
+        button._fullQuickReplyTitle = title
         if button.setTitle then button:setTitle(title) else button.title = title end
         local tip = type(row.tooltip) == "string" and row.tooltip ~= "" and row.tooltip or nil
         if button.setTooltip then
@@ -352,10 +386,22 @@ function LLMInput:syncQuickReplies(rows, enabled)
         else
             button.tooltip = tip
         end
+        local desiredVariant = isFarewell and "danger"
+            or (row.variant == "primary" or row.variant == "positive") and "primary"
+            or "quiet"
+        if button.psychopatzVariant ~= desiredVariant and UI and UI.SetButtonVariant then
+            UI.SetButtonVariant(button, desiredVariant)
+        end
         if isFarewell then
             button.backgroundColor = { r = 0.24, g = 0.05, b = 0.05, a = 0.90 }
             button.backgroundColorMouseOver = { r = 0.45, g = 0.09, b = 0.09, a = 0.96 }
             button.borderColor = { r = 0.88, g = 0.24, b = 0.24, a = 0.88 }
+        elseif UI and UI.SetButtonVariant then
+            -- Clear any stale farewell colors when a pooled button slot is reused
+            button.backgroundColor = nil
+            button.backgroundColorMouseOver = nil
+            button.borderColor = nil
+            UI.SetButtonVariant(button, desiredVariant)
         end
         button:setVisible(true)
         if button.setEnable then
@@ -366,15 +412,16 @@ function LLMInput:syncQuickReplies(rows, enabled)
         local button = self.quickReplyButtons[i]
         if button then
             button._quickReplyID = nil
+            button._fullQuickReplyTitle = nil
             button:setVisible(false)
         end
     end
     self._visibleQuickReplyCount = count
     self.quickReplies = rows
-    return previousCount ~= count
+    return changed
 end
 
-function LLMInput:refreshControls()
+function HeadlessInput:refreshControls(force)
     -- Compact inputs are standalone UI roots, so they do not receive
     -- the normal PsychopatzWindow theme traversal. Reconcile a changed theme
     -- before native ISButton:setEnable() can restore its enabled-color cache.
@@ -383,16 +430,35 @@ function LLMInput:refreshControls()
     local state = type(self.getStateCallback) == "function"
         and self.getStateCallback(self.owner, self) or {}
     local enabled = state.enabled == true
-    self:setVisible(state.visible ~= false)
+    local visible = state.visible ~= false
+    local showSwitch = state.hasMultipleTargets == true
+    local statusText = tostring(state.statusText or "")
+    local transcript = type(state.transcript) == "table" and state.transcript or nil
+    local tSig = transcriptSignature(transcript)
+    local rSig = quickReplySignature(state.quickReplies)
+    local sendKey = tostring(state.sendKey or self.options.sendKey or "UI_PsychopatzConversation_LLM_Send")
+    local sendTitle = tostring(state.sendTitle or self.options.sendTitle or "SEND")
+    local signature = tostring(visible) .. "|" .. tostring(enabled) .. "|"
+        .. tostring(showSwitch) .. "|" .. sendKey .. "|" .. sendTitle .. "|"
+        .. statusText .. "|" .. tSig .. "|" .. rSig .. "|"
+        .. tostring(self.inputMode or "") .. "|" .. tostring(self.toggleValue == true)
+    if not force and not themeChanged and not self._refreshDirty
+        and self._refreshSignature == signature
+    then
+        return false
+    end
+    self._refreshSignature = signature
+    self._refreshDirty = false
+
+    self:setVisible(visible)
     if self.entry and self.entry.setEditable then
         self.entry:setEditable(enabled)
     end
     if self.sendButton then
         self.sendButton:setTitle(resolved(
             self.resolveText,
-            state.sendKey or self.options.sendKey
-                or "UI_PsychopatzConversation_LLM_Send",
-            state.sendTitle or self.options.sendTitle or "SEND"
+            sendKey,
+            sendTitle
         ))
         notifyNativeControlState(self, "before_send_setEnable", self.sendButton)
         self.sendButton:setEnable(enabled)
@@ -403,7 +469,9 @@ function LLMInput:refreshControls()
         self.closeButton:setEnable(true)
         notifyNativeControlState(self, "after_close_setEnable", self.closeButton)
     end
-    local showSwitch = state.hasMultipleTargets == true
+    if self.expandButton then
+        self.expandButton:setEnable(visible)
+    end
     local switchChanged = (self._showTargetSwitch ~= showSwitch)
     self._showTargetSwitch = showSwitch
     if self.prevTargetButton then
@@ -414,11 +482,17 @@ function LLMInput:refreshControls()
         self.nextTargetButton:setVisible(showSwitch)
         self.nextTargetButton:setEnable(enabled and showSwitch)
     end
+    local transcriptChanged = (self._lastTranscriptSig ~= tSig)
+        or (self.statusText ~= statusText)
+    self._lastTranscriptSig = tSig
+    self.transcript = transcript or {}
+    self.statusText = statusText
     local repliesChanged = self:syncQuickReplies(state.quickReplies, enabled)
-    if (switchChanged or repliesChanged) and type(self.onPartResize) == "function" then
+    if (switchChanged or repliesChanged or transcriptChanged)
+        and type(self.onPartResize) == "function"
+    then
         self:onPartResize()
     end
-    self.statusText = state.statusText or ""
     for _, definition in ipairs(self.modeButtons or {}) do
         notifyNativeControlState(
             self,
@@ -451,9 +525,10 @@ function LLMInput:refreshControls()
     self:updateModeButtonStyles("controls_refresh")
     self:updateToggleButton()
     self:refreshOpacity()
+    return true
 end
 
-function LLMInput:focusInput(ignoreFirst)
+function HeadlessInput:focusInput(ignoreFirst)
     if not self.entry then return end
     if self.entry.setEditable then self.entry:setEditable(true) end
     if self.entry.focus then self.entry:focus() end
@@ -462,7 +537,7 @@ function LLMInput:focusInput(ignoreFirst)
     end
 end
 
-function LLMInput:blurInput()
+function HeadlessInput:blurInput()
     if self.entry and self.entry.unfocus then
         self.entry:unfocus()
         return true
