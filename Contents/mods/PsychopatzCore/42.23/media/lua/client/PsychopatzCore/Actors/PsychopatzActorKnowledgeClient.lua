@@ -109,6 +109,7 @@ local function syncViewContext(view, snapshot, inlineState)
     if not inlineState and view.squadStage and displayName and displayName ~= ""
         and type(view.squadStage.updateMemberDisplayName) == "function"
     then
+        view.spec.npcName = displayName
         view.squadStage:updateMemberDisplayName(snapshot.actorID or view.spec.npcID, displayName)
     end
 end
