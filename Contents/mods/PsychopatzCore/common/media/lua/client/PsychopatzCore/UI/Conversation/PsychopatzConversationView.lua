@@ -330,10 +330,16 @@ function PsychopatzConversationView:refreshConversationSpec(spec)
         end
         if node then
             self.session.currentNode = node
+            local nextChoices = node.choices
+            if type(nextChoices) == "function" then
+                local okC, evaluated = pcall(nextChoices, self.session.context, self.session)
+                nextChoices = okC and evaluated or {}
+            end
+            nextChoices = nextChoices or {}
             if self.session.pendingChoices then
-                self.session.pendingChoices = node.choices or {}
+                self.session.pendingChoices = nextChoices
             elseif self.session.busy ~= true then
-                self.session:setChoices(node.choices or {})
+                self.session:setChoices(nextChoices)
             end
         end
     end
@@ -428,7 +434,7 @@ function PsychopatzConversationView:update()
     if interruption and not self.closing then
         self:close(interruption)
     end
-    if not self.closing and not self.editMode
+    if not self.closing and not self.editMode and not self.suspended
         and type(self.spec.refreshPresentation) == "function"
     then
         local ok, refreshed = pcall(
