@@ -15,6 +15,10 @@ Layout.defaults = Layout.defaults or {
     history = { x = 0.40, y = 0.13, w = 0.50, h = 0.41 },
     choices = { x = 0.26, y = 0.64, w = 0.43, h = 0.27 },
     msgInput = { x = 0.26, y = 0.918, w = 0.43, h = 0.085 },
+    squad_portrait = { x = 0.06, y = 0.055, w = 0.88, h = 0.45 },
+    squad_history = { x = 0.06, y = 0.52, w = 0.43, h = 0.345 },
+    squad_choices = { x = 0.51, y = 0.52, w = 0.43, h = 0.345 },
+    squad_msgInput = { x = 0.24, y = 0.885, w = 0.52, h = 0.085 },
 }
 
 local function key(part, field)
@@ -84,11 +88,19 @@ function Layout.Reset(part, save)
 end
 
 function Layout.ResetAll(save)
-    Layout.Reset("portrait", false)
-    Layout.Reset("relationship", false)
-    Layout.Reset("history", false)
-    Layout.Reset("choices", save ~= false)
     local view = Conversation.instance
+    local isSquad = view and view.spec and view.spec.sceneMode == "squad"
+    if isSquad then
+        Layout.Reset("squad_portrait", false)
+        Layout.Reset("squad_history", false)
+        Layout.Reset("squad_choices", false)
+        Layout.Reset("squad_msgInput", save ~= false)
+    else
+        Layout.Reset("portrait", false)
+        Layout.Reset("relationship", false)
+        Layout.Reset("history", false)
+        Layout.Reset("choices", save ~= false)
+    end
     if view and view.applySavedLayout then view:applySavedLayout() end
 end
 

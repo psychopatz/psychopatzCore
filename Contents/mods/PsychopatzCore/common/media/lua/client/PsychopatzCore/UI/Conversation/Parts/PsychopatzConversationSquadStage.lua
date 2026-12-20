@@ -329,12 +329,10 @@ function Stage:computeSlotTargets()
         slot.glideStartAt = now
 
         if slot.panel then
-            -- Calibrated from PsychopatzPortraitPanel_Framing presets:
-            -- body={zoom=-3,yOffset=-0.50}, waist={yOffset=-0.48}, head={yOffset=-0.85}.
-            -- Less negative yOffset lifts the character UP inside the frame so
-            -- head-to-boots fits cleanly above the nameplate bar with zero leg overflow.
-            local zoom = isActive and -2 or -4
-            local yOffset = isActive and -0.44 or -0.42
+            -- Zoomed out & lifted so head-to-boots fits completely inside innerH
+            -- above the nameplate bar (UI3DModel does not clip to parent height).
+            local zoom = isActive and -5 or -6
+            local yOffset = isActive and -0.24 or -0.22
             applySlotCamera(slot.panel, zoom, yOffset, "S", self._animateNextLayout == true)
         end
     end
@@ -405,6 +403,9 @@ local function installClickBridge(stageSelf, target, slotIndex)
     if not target then return end
     local baseMouseDown = target.onMouseDown
     function target:onMouseDown(mx, my)
+        if stageSelf.editMode == true then
+            return false
+        end
         if stageSelf:selectMemberIndex(slotIndex) then
             return true
         end
@@ -424,9 +425,9 @@ function Stage:createAvatarSlot(member, index)
         portraitAnimation = true,
         animSetName = "zombie",
         stateName = "idle",
-        zoom = -4,
+        zoom = -6,
         xOffset = 0,
-        yOffset = -0.42,
+        yOffset = -0.22,
         padding = 0,
         screenVariant = "none",
     })
@@ -739,6 +740,9 @@ function Stage:render()
 end
 
 function Stage:onMouseDown(x, y)
+    if self.editMode == true then
+        return PsychopatzConversationPart.onMouseDown(self, x, y)
+    end
     for i = 1, #(self.slots or {}) do
         local slot = self.slots[i]
         local b = slot and slot.bounds

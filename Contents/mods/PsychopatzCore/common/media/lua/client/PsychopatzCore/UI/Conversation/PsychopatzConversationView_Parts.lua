@@ -10,46 +10,15 @@ local function initialisePart(view, part)
     return part
 end
 
-local function resolveSquadLayout(view)
-    local vw = math.max(1, tonumber(view.width) or 1280)
-    local vh = math.max(1, tonumber(view.height) or 720)
-    return {
-        portrait = {
-            x = math.floor(vw * 0.06),
-            y = math.floor(vh * 0.055),
-            width = math.floor(vw * 0.88),
-            height = math.floor(vh * 0.45),
-        },
-        history = {
-            x = math.floor(vw * 0.06),
-            y = math.floor(vh * 0.52),
-            width = math.floor(vw * 0.43),
-            height = math.floor(vh * 0.345),
-        },
-        choices = {
-            x = math.floor(vw * 0.51),
-            y = math.floor(vh * 0.52),
-            width = math.floor(vw * 0.43),
-            height = math.floor(vh * 0.345),
-        },
-        msgInput = {
-            x = math.floor(vw * 0.24),
-            y = math.floor(vh * 0.885),
-            width = math.floor(vw * 0.52),
-            height = math.floor(vh * 0.085),
-        },
-    }
-end
-
 function Internal.buildParts(view)
     local spec = view.spec
     local isSquad = spec and spec.sceneMode == "squad"
         and type(spec.squadMembers) == "table"
         and #spec.squadMembers > 0
-    local squadLayout = isSquad and resolveSquadLayout(view) or nil
-    local portrait = squadLayout and squadLayout.portrait or Layout.Resolve("portrait", view.width, view.height)
-    local history = squadLayout and squadLayout.history or Layout.Resolve("history", view.width, view.height)
-    local choices = squadLayout and squadLayout.choices or Layout.Resolve("choices", view.width, view.height)
+    local prefix = isSquad and "squad_" or ""
+    local portrait = Layout.Resolve(prefix .. "portrait", view.width, view.height)
+    local history = Layout.Resolve(prefix .. "history", view.width, view.height)
+    local choices = Layout.Resolve(prefix .. "choices", view.width, view.height)
 
     if isSquad then
         if type(PsychopatzConversationSquadStage) ~= "table" then
@@ -66,6 +35,7 @@ function Internal.buildParts(view)
                 onSelectMember = spec.onSelectSquadMember,
             }
         ))
+        if view.squadStage then view.squadStage.layoutKey = "squad_portrait" end
         view.portraitPart = view.squadStage
     else
         view.portraitPart = initialisePart(view, PsychopatzConversationPortrait:new(
@@ -93,6 +63,7 @@ function Internal.buildParts(view)
             },
         }
     ))
+    if isSquad and view.historyPart then view.historyPart.layoutKey = "squad_history" end
     view.choicesPart = initialisePart(view, PsychopatzConversationChoices:new(
         choices.x, choices.y, choices.width, choices.height,
         {
@@ -103,6 +74,7 @@ function Internal.buildParts(view)
             },
         }
     ))
+    if isSquad and view.choicesPart then view.choicesPart.layoutKey = "squad_choices" end
     -- Conversation definitions may opt out of the generic visual choice
     -- surface while retaining choicesPart as the session compatibility
     -- channel.  The choice renderer remains Core-owned; the definition owns
@@ -118,8 +90,8 @@ function Internal.buildParts(view)
         if type(partID) == "string" and partID ~= ""
             and type(factory) == "function"
         then
-            local bounds = (squadLayout and squadLayout[partID])
-                or Layout.Resolve(partID, view.width, view.height)
+            local layoutKey = isSquad and ("squad_" .. partID) or partID
+            local bounds = Layout.Resolve(layoutKey, view.width, view.height)
             local part = factory(bounds, {
                 owner = view,
                 partID = partID,
@@ -127,6 +99,7 @@ function Internal.buildParts(view)
                 spec = spec,
             })
             if part then
+                if isSquad then part.layoutKey = layoutKey end
                 part:initialise()
                 part:instantiate()
                 part:setVisible(definition.visible ~= false)

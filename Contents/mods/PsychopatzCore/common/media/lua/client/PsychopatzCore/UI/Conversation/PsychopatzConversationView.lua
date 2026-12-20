@@ -316,7 +316,7 @@ function PsychopatzConversationView:refreshConversationSpec(spec)
 end
 
 function PsychopatzConversationView:savePartLayout(part)
-    Layout.Save(part.partID, {
+    Layout.Save(part.layoutKey or part.partID, {
         x = part:getX(),
         y = part:getY(),
         width = part:getWidth(),
@@ -337,7 +337,7 @@ function PsychopatzConversationView:applySavedLayout()
     local part
     for id, part in pairs(parts) do
         if part then
-            local bounds = Layout.Resolve(id, self.width, self.height)
+            local bounds = Layout.Resolve(part.layoutKey or id, self.width, self.height)
             part:setX(bounds.x)
             part:setY(bounds.y)
             part:setWidth(bounds.width)
