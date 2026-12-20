@@ -334,6 +334,7 @@ function ISPsychopatzTradeWindow:setTransferEndpoint(endpoint, titleName)
     self.npcId = endpoint and endpoint.npcID or nil
     self.npcDisplayName = titleName
     self.tradeDraft = { buy = {}, sell = {} }
+    self.tradeSessionStats = { buys = 0, sells = 0, trades = 0 }
     self.tradePending = false
     self.tradeStateSignatureCache = {}
     self.tradeQuotesStale = false
@@ -549,6 +550,23 @@ function ISPsychopatzTradeWindow:applyTradeResult(result)
         self.transferEndpoint:setSnapshot(result.snapshot)
     end
     if result.accepted == true then
+        local stats = self.tradeSessionStats or { buys = 0, sells = 0, trades = 0 }
+        local buyQty = 0
+        local sellQty = 0
+        if type(self.tradeDraft) == "table" then
+            for _, qty in pairs(self.tradeDraft.buy or {}) do
+                buyQty = buyQty + math.max(0, math.floor(number(qty, 0)))
+            end
+            for _, qty in pairs(self.tradeDraft.sell or {}) do
+                sellQty = sellQty + math.max(0, math.floor(number(qty, 0)))
+            end
+        end
+        if buyQty == 0 then buyQty = math.max(0, math.floor(number(result.buyQuantity, 0))) end
+        if sellQty == 0 then sellQty = math.max(0, math.floor(number(result.sellQuantity, 0))) end
+        stats.buys = stats.buys + buyQty
+        stats.sells = stats.sells + sellQty
+        stats.trades = stats.trades + 1
+        self.tradeSessionStats = stats
         self.tradeDraft = { buy = {}, sell = {} }
         self.tradeStatusKind = "success"
         self.statusText = tr("UI_PNC_Trading_Complete", "Trade complete")
@@ -574,7 +592,7 @@ function ISPsychopatzTradeWindow:close()
     TradeWindow.instance = nil
     UI.Window.close(self)
     if type(onClose) == "function" then
-        pcall(onClose)
+        pcall(onClose, self.tradeSessionStats)
     end
 end
 
