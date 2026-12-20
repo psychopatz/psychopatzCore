@@ -18,6 +18,9 @@ Notifications.STACK_TOP_Y = 18
 Notifications.Queue = Notifications.Queue or {}
 Notifications.QueuedIDs = Notifications.QueuedIDs or {}
 Notifications.ActiveCards = Notifications.ActiveCards or {}
+Notifications.Stored = Notifications.Stored or {}
+Notifications.MutedIDs = Notifications.MutedIDs or {}
+Notifications.Hidden = Notifications.Hidden == true
 Notifications.instance = Notifications.instance or nil
 
 local ACCENT = { r = 0.20, g = 0.80, b = 0.72 }
@@ -358,6 +361,12 @@ function Notifications.Show(definition)
         return false, "duplicate"
     end
     local item = buildItem(definition, id)
+    if item.persistent then
+        Notifications.Stored[id] = item
+    end
+    if Notifications.Hidden or Notifications.MutedIDs[id] then
+        return true, item
+    end
     while #Notifications.Queue >= Notifications.MAX_QUEUE do
         local removed = table.remove(Notifications.Queue, 1)
         if removed and removed.id then
@@ -375,6 +384,9 @@ function Notifications.Update(id, definition)
     if id == "" then return false, "notification_id_required" end
     definition = type(definition) == "table" and definition or {}
     local item = buildItem(definition, id)
+    if item.persistent then
+        Notifications.Stored[id] = item
+    end
     for index = 1, #Notifications.Queue do
         if tostring(Notifications.Queue[index].id or "") == id then
             Notifications.Queue[index] = item
@@ -392,6 +404,7 @@ function Notifications.Update(id, definition)
 end
 
 function Notifications.ShowNext()
+    if Notifications.Hidden then return false end
     while #Notifications.ActiveCards < Notifications.MAX_VISIBLE and #Notifications.Queue >= 1 do
         local support = createCardSupport()
         if not support then return false, "ui_unavailable" end
@@ -412,7 +425,7 @@ function Notifications.ShowNext()
     return #Notifications.ActiveCards > 0
 end
 
-function Notifications.Dismiss(id, targetCard)
+function Notifications.Dismiss(id, targetCard, permanent)
     id = tostring(id or "")
     if id == "" then return false end
     local found = false
@@ -441,9 +454,38 @@ function Notifications.Dismiss(id, targetCard)
         Notifications.QueuedIDs[id] = nil
         found = true
     end
+    if permanent == true then
+        if Notifications.Stored[id] ~= nil then found = true end
+        Notifications.Stored[id] = nil
+        Notifications.MutedIDs[id] = nil
+    elseif Notifications.Stored[id] ~= nil then
+        -- Keep persistent alerts in Stored so the player can reopen them on
+        -- demand from the Command Hub instead of losing them forever.
+        Notifications.MutedIDs[id] = true
+    end
     reflowStack()
     if found then Notifications.ShowNext() end
     return found
+end
+
+function Notifications.Remove(id)
+    return Notifications.Dismiss(id, nil, true)
+end
+
+function Notifications.GetPersistentCount()
+    local count = 0
+    for _ in pairs(Notifications.Stored) do
+        count = count + 1
+    end
+    return count
+end
+
+function Notifications.IsStored(id)
+    return Notifications.Stored[tostring(id or "")] ~= nil
+end
+
+function Notifications.IsMuted(id)
+    return Notifications.MutedIDs[tostring(id or "")] == true
 end
 
 function Notifications.IsShown(id)
@@ -451,9 +493,68 @@ function Notifications.IsShown(id)
     return card ~= nil
 end
 
+function Notifications.SetHidden(hidden)
+    hidden = hidden == true
+    Notifications.Hidden = hidden
+    if hidden then
+        for i = #Notifications.ActiveCards, 1, -1 do
+            local card = Notifications.ActiveCards[i]
+            local cid = card and card.notification and tostring(card.notification.id or "") or ""
+            if cid ~= "" and Notifications.Stored[cid] then
+                -- Re-queue persistent card on restore; don't drop it.
+                Notifications.QueuedIDs[cid] = nil
+            end
+            destroyCard(card)
+            Notifications.ActiveCards[i] = nil
+        end
+        Notifications.instance = nil
+        return true
+    end
+    Notifications.RestoreAll()
+    return true
+end
+
+function Notifications.RestoreAll()
+    Notifications.Hidden = false
+    Notifications.MutedIDs = {}
+    for id, item in pairs(Notifications.Stored) do
+        if not findCardByID(id) and not Notifications.QueuedIDs[id] then
+            Notifications.Queue[#Notifications.Queue + 1] = item
+            Notifications.QueuedIDs[id] = true
+        end
+    end
+    Notifications.ShowNext()
+    return #Notifications.ActiveCards
+end
+
+function Notifications.ToggleTray()
+    local hasVisible = #Notifications.ActiveCards > 0
+    local storedCount = Notifications.GetPersistentCount()
+    if hasVisible and not Notifications.Hidden and storedCount <= #Notifications.ActiveCards then
+        Notifications.SetHidden(true)
+        return false
+    end
+    local anyMuted = false
+    for id in pairs(Notifications.Stored) do
+        if Notifications.MutedIDs[id] or not findCardByID(id) then
+            anyMuted = true
+            break
+        end
+    end
+    if hasVisible and not Notifications.Hidden and not anyMuted then
+        Notifications.SetHidden(true)
+        return false
+    end
+    Notifications.RestoreAll()
+    return true
+end
+
 function Notifications.Clear()
     Notifications.Queue = {}
     Notifications.QueuedIDs = {}
+    Notifications.Stored = {}
+    Notifications.MutedIDs = {}
+    Notifications.Hidden = false
     for i = #Notifications.ActiveCards, 1, -1 do
         destroyCard(Notifications.ActiveCards[i])
         Notifications.ActiveCards[i] = nil
@@ -461,5 +562,40 @@ function Notifications.Clear()
     Notifications.instance = nil
     return true
 end
+
+-- Register a single toggle entry in the shared Core Command Hub so players
+-- can hide/restore persistent nearby encounter cards on demand (works in
+-- DTAbstract standalone AND alongside ProjectHoomans with zero duplication).
+local function registerCommandHubToggle()
+    local hub = PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.CommandHub or nil
+    if not hub or type(hub.RegisterButton) ~= "function" then return end
+    if Notifications._hubButtonRegistered then return end
+    Notifications._hubButtonRegistered = true
+    hub.RegisterButton({
+        id = "PsychopatzCore.nearby_notifications",
+        source = "PsychopatzCore",
+        order = 45,
+        title = function()
+            local count = Notifications.GetPersistentCount()
+            local showing = #Notifications.ActiveCards > 0 and not Notifications.Hidden
+            if count > 0 then
+                return (showing and "Hide Nearby (" or "Show Nearby (") .. tostring(count) .. ")"
+            end
+            return showing and "Hide Alerts" or "Show Alerts"
+        end,
+        tooltip = "Toggle persistent nearby encounter cards on screen.",
+        visible = function()
+            return Notifications.GetPersistentCount() > 0 or #Notifications.ActiveCards > 0
+        end,
+        closeHub = false,
+        onClick = function()
+            Notifications.ToggleTray()
+            if hub.Sync then hub.Sync() end
+            return true
+        end,
+    })
+end
+
+registerCommandHubToggle()
 
 return Notifications

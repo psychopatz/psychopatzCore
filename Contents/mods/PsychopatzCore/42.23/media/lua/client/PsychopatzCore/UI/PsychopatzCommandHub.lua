@@ -203,4 +203,60 @@ function Hub.Sync()
     return true
 end
 
+-- Ensure the animated radio sidebar icon is available in standalone Core /
+-- DTAbstract sessions without ProjectHoomans. Automatically hides itself if
+-- an adopter (e.g. ProjectHoomans' PNC.ColonyJournal) registers its own button.
+local function registerFallbackSidebarButton()
+    local Sidebar = UI.Sidebar
+    if not Sidebar or type(Sidebar.Register) ~= "function" then return end
+    if Hub._sidebarButtonRegistered then return end
+    Hub._sidebarButtonRegistered = true
+    local radioAnimMod = PsychopatzCore.RadioImageAnimation
+    if not radioAnimMod then
+        local ok, loaded = pcall(require, "PsychopatzCore/Radio/PC_RadioImageAnimation")
+        if ok and type(loaded) == "table" then radioAnimMod = loaded end
+    end
+    local radioAnim = radioAnimMod
+        and type(radioAnimMod.New) == "function"
+        and radioAnimMod.New({
+            offPath = "media/ui/Radio/Signal_found/2.png",
+            searchPrefix = "media/ui/Radio/Signal_search/",
+            frameCount = 5,
+            frameDuration = 200,
+        }) or nil
+    Sidebar.Register({
+        id = "PsychopatzCore.CommandHub",
+        order = 900,
+        title = "",
+        image = function()
+            local rds = PsychopatzCore.RadioDeviceState
+            local player = getSpecificPlayer and getSpecificPlayer(0) or nil
+            local active = rds and type(rds.FindActivePlayerDevice) == "function"
+                and rds.FindActivePlayerDevice(player) ~= nil or false
+            return radioAnim and radioAnim:GetTexture(active) or nil
+        end,
+        imageRefreshInterval = 200,
+        tooltip = function()
+            local n = PsychopatzCore.ActorNotifications
+            local count = n and type(n.GetPersistentCount) == "function"
+                and n.GetPersistentCount() or 0
+            if count > 0 then
+                return "Open Command Hub (" .. tostring(count) .. " nearby)"
+            end
+            return "Open Command Hub"
+        end,
+        visible = function()
+            return Sidebar.Get("PNC.ColonyJournal") == nil
+        end,
+        variant = "primary",
+        disabledVariant = "quiet",
+        displayBackground = false,
+        onClick = function()
+            return Hub.Toggle()
+        end,
+    })
+end
+
+registerFallbackSidebarButton()
+
 return Hub
