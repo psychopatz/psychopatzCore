@@ -48,18 +48,34 @@ function Internal.renderRow(part, layout, contentAlpha, lineH, headerHeight)
                 typingX = x
                 typingY = y
             end
-            local npcName = part.owner
+            local ctx = part.owner
                 and part.owner.spec
                 and part.owner.spec.context
-                and part.owner.spec.context.npcName
+                or nil
+            local npcName = ctx and ctx.npcName
                 or Text.Resolve({
                     key = "UI_PsychopatzConversation_NPC",
                     fallback = "NPC",
                 })
-            if not player and layout.message
-                and layout.message.speakerName
-            then
-                npcName = layout.message.speakerName
+            if not player and layout.message then
+                local msgSpeakerID = layout.message.speakerID or layout.message.npcUUID
+                local activeNpcID = part.owner and part.owner.spec and part.owner.spec.npcID
+                local resolver = ctx and ctx.resolveSpeakerName
+                if type(resolver) == "function" and msgSpeakerID then
+                    local ok, resolved = pcall(resolver, msgSpeakerID)
+                    if ok and type(resolved) == "string" and resolved ~= "" then
+                        npcName = resolved
+                    end
+                elseif ctx and ctx.identityNameKnown == false
+                    and (not activeNpcID or not msgSpeakerID
+                        or tostring(msgSpeakerID) == tostring(activeNpcID))
+                then
+                    -- Never leak a stale persisted speakerName when live
+                    -- knowledge says the player does not know this person yet.
+                    npcName = ctx.npcName or npcName
+                elseif layout.message.speakerName then
+                    npcName = layout.message.speakerName
+                end
             end
             local playerName = part.owner
                 and part.owner.spec

@@ -154,9 +154,9 @@ local function applyMemberStance(slot, alertActive, triggerGreeting)
         end
         return
     end
-    if alertActive and slot.role ~= "merchant" and type(p.playAnimation) == "function" then
-        p:playAnimation("reaction.thumbsdown", 1600)
-    elseif triggerGreeting and type(p.playAnimation) == "function" then
+    -- Only trigger gesture animations on explicit greeting/selection or
+    -- hostile mood; never spam thumbsdown on unarmed guards during alerts.
+    if triggerGreeting and type(p.playAnimation) == "function" then
         if mood == "friendly" then
             p:playAnimation("greeting.wavehi", 1800)
         elseif mood == "hostile" then
@@ -229,6 +229,9 @@ function Stage:refreshThreatState(force, forcedThreat)
     local threat, dist
     if forcedThreat ~= nil then
         threat = forcedThreat == true
+    elseif self._env and self._env.indoors == true then
+        -- Indoors behind walls should not trigger a false zombie ALERT badge.
+        threat, dist = detectNearbyZombieThreat(6)
     else
         threat, dist = detectNearbyZombieThreat(Stage.THREAT_RADIUS)
     end
@@ -723,27 +726,15 @@ function Stage:render()
     ISPanel.render(self)
     local alpha = self:getContentOpacity()
     if alpha <= 0.001 then return end
-    local accent = self:getAccentColor()
-    -- Compact status chips neatly inside the 24px header bar.
-    local chipRight = self.width - 12
-    local chipY = 4
-    local chipH = 15
     if self._alertActive then
         local chipW = 54
-        local chipX = chipRight - chipW
+        local chipH = 15
+        local chipX = self.width - 12 - chipW
+        local chipY = 4
         self:drawRect(chipX, chipY, chipW, chipH, alpha * 0.92, 0.34, 0.06, 0.05)
         self:drawRectBorder(chipX, chipY, chipW, chipH, alpha * 0.95, 0.95, 0.30, 0.24)
         self:drawTextCentre("ALERT", chipX + math.floor(chipW * 0.5), chipY + 1,
             1.0, 0.82, 0.78, alpha, UIFont.Tiny or UIFont.Small)
-        chipRight = chipX - 6
-    end
-    if self._envLabel then
-        local chipW = 58
-        local chipX = chipRight - chipW
-        self:drawRect(chipX, chipY, chipW, chipH, alpha * 0.86, 0.02, 0.04, 0.05)
-        self:drawRectBorder(chipX, chipY, chipW, chipH, alpha * 0.72, accent.r, accent.g, accent.b)
-        self:drawTextCentre(self._envLabel, chipX + math.floor(chipW * 0.5), chipY + 1,
-            0.88, 0.94, 0.92, alpha, UIFont.Tiny or UIFont.Small)
     end
 end
 
