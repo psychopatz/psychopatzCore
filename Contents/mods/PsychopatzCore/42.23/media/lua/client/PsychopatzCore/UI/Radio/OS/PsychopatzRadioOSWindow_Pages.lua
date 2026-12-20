@@ -14,6 +14,8 @@ local function tr(key, fallback)
 end
 
 local SETTINGS_ACTIONS = {
+    { id = "logs", icon = "icon_logs",
+        key = "UI_PsychopatzCore_Radio_Logs", fallback = "Signal Log" },
     { id = "mic", icon = "icon_mic",
         key = "UI_PsychopatzCore_Radio_Mic", fallback = "Mic" },
     { id = "layout", icon = "icon_settings",
@@ -443,6 +445,52 @@ function Window:settingsRowAt(x, y)
         if self:isInside(row, x, y) then
             return { kind = "settings", index = layout.first + offset,
                 id = actions[layout.first + offset].id }
+        end
+    end
+    return nil
+end
+
+function Window:drawLogs()
+    local Signals = OS and OS.Signals
+    local player = self.context and self.context.player
+    local entries = (Signals and type(Signals.ListHeard) == "function")
+        and Signals.ListHeard(player) or {}
+    local header = self:drawScreenHeader(
+        tr("UI_PsychopatzCore_Radio_Logs", "LOGS"), nil)
+    if #entries == 0 then
+        self:drawTextClipped(
+            tr("UI_PsychopatzCore_Radio_NoLogs", "NO SIGNALS HEARD"),
+            header.metrics.x, header.contentY, header.metrics.width,
+            self:screenColors())
+        return
+    end
+    self.logsIndex = clamp(self.logsIndex or 1, 1, #entries)
+    local layout = self:screenListLayout(#entries, 3, self.logsIndex, header)
+    for offset = 0, layout.visible - 1 do
+        local index = layout.first + offset
+        local entry = entries[index]
+        local row = self:screenRowRect(layout, offset)
+        if not entry or not row then break end
+        local selected = (index == self.logsIndex)
+        local mhz = (tonumber(entry.freqKhz) or 0) / 1000
+        local tag = entry.bearing and (" " .. tostring(entry.bearing)) or ""
+        local label = string.format("%.1f%s %s", mhz, tag, tostring(entry.title or ""))
+        self:drawListRow(row, label, "icon_logs", selected, layout.metrics)
+    end
+end
+
+function Window:logsRowAt(x, y)
+    local Signals = OS and OS.Signals
+    local player = self.context and self.context.player
+    local entries = (Signals and type(Signals.ListHeard) == "function")
+        and Signals.ListHeard(player) or {}
+    if #entries == 0 then return nil end
+    local header = self:headerLayout(nil)
+    local layout = self:screenListLayout(#entries, 3, self.logsIndex or 1, header)
+    for offset = 0, layout.visible - 1 do
+        local row = self:screenRowRect(layout, offset)
+        if self:isInside(row, x, y) then
+            return { kind = "log_entry", index = layout.first + offset }
         end
     end
     return nil

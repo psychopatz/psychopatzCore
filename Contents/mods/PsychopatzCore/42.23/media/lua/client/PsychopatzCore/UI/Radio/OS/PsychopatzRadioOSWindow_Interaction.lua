@@ -20,6 +20,8 @@ function Window:hitScreenAction(x, y)
         return self:contactDetailActionAt(x, y)
     elseif self.page == "settings" and self.settingsRowAt then
         return self:settingsRowAt(x, y)
+    elseif self.page == "logs" and self.logsRowAt then
+        return self:logsRowAt(x, y)
     elseif self.page == "custom" and self.activeApp
         and type(self.activeApp.hitTest) == "function"
     then
@@ -61,6 +63,9 @@ function Window:activateScreenAction(action)
     elseif action.kind == "settings" then
         self.settingsIndex = tonumber(action.index) or self.settingsIndex
         return self:activateSettingsAction(action)
+    elseif action.kind == "log_entry" then
+        self.logsIndex = tonumber(action.index) or self.logsIndex
+        return self.selectLogEntry and self:selectLogEntry() or false
     elseif action.kind == "custom" and self.activeApp then
         local value = action.value
         if type(self.activeApp.onScreenClick) == "function" then

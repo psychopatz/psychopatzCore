@@ -17,6 +17,8 @@ local DEFAULT_FREQ_STEP = 200
 local MAX_SIGNALS_PER_PROVIDER = 64
 local MAX_EPHEMERAL_ACTIVE = 4
 local MAX_DISCOVERED_HISTORY = 256
+local MAX_HEARD_LOG = 12
+local COMPASS_POINTS = { "E", "SE", "S", "SW", "W", "NW", "N", "NE" }
 
 Signals._providers = Signals._providers or {}
 Signals._providerOrder = Signals._providerOrder or {}
@@ -217,6 +219,144 @@ local function currentTimeSeconds()
     return 0
 end
 
+function Signals.BearingAndDistance(dx, dy)
+    dx = tonumber(dx) or 0
+    dy = tonumber(dy) or 0
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist < 1 then
+        return "HERE", "0m", dist
+    end
+    local angle = math.atan2(dy, dx)
+    local idx = (math.floor((angle / (math.pi / 4)) + 0.5) % 8) + 1
+    local bearing = COMPASS_POINTS[idx] or "N"
+    local band
+    if dist < 100 then
+        band = string.format("~%dm", math.max(10, math.floor(dist / 10 + 0.5) * 10))
+    elseif dist < 1000 then
+        band = string.format("~%dm", math.floor(dist / 50 + 0.5) * 50)
+    else
+        band = string.format("~%.1fkm", dist / 1000)
+    end
+    return bearing, band, dist
+end
+
+function Signals.QualityLabel(bars, conditionRatio)
+    local b = math.floor(tonumber(bars) or 4)
+    local cond = tonumber(conditionRatio)
+    if cond ~= nil and cond < 0.35 then
+        return "DEGRADED"
+    end
+    if b <= 1 then return "WEAK" end
+    if b == 2 then return "FAIR" end
+    if b == 3 then return "GOOD" end
+    return "CLEAR"
+end
+
+function Signals.EmitRadioNoise(context, kind)
+    if type(addSound) ~= "function" then return false end
+    local player = context and context.player
+    local data = context and context.deviceData
+    if not player or not data then return false end
+    if safeCall(data, "getIsTurnedOn") == false then return false end
+    if safeCall(data, "getMicIsMuted") == true and kind ~= "scan" then return false end
+    -- Headsets/earpieces suppress external speaker noise.
+    if safeCall(data, "getHeadphoneType") ~= nil then
+        local hp = tonumber(safeCall(data, "getHeadphoneType")) or -1
+        if hp >= 0 then return false end
+    end
+    local vol = clamp(tonumber(safeCall(data, "getDeviceVolume")) or 0.5, 0, 1)
+    if vol <= 0.01 then return false end
+    local baseRadius = 10
+    if kind == "scan" then
+        baseRadius = 6
+    elseif kind == "hail" then
+        baseRadius = 12
+    elseif kind == "transmit" then
+        baseRadius = 9
+    end
+    local isPortable = safeCall(data, "getIsPortable")
+    if isPortable == false then
+        baseRadius = baseRadius + 4
+    end
+    local radius = math.max(3, math.floor(baseRadius * (0.4 + 0.8 * vol) + 0.5))
+    local soundVol = math.max(4, math.floor(radius * 1.2 + 0.5))
+    local x = tonumber(safeCall(player, "getX"))
+    local y = tonumber(safeCall(player, "getY"))
+    local z = tonumber(safeCall(player, "getZ")) or 0
+    if x == nil or y == nil then return false end
+    pcall(addSound, player, math.floor(x), math.floor(y), math.floor(z), radius, soundVol)
+    return true
+end
+
+function Signals.DrainBattery(context, amount)
+    local data = context and context.deviceData
+    if not data then return false end
+    -- Only drain battery-backed portable devices (skip wired/grid-powered radios).
+    if safeCall(data, "getIsBatteryPowered") == false then return false end
+    if safeCall(data, "getHasBattery") == false then return false end
+    local power = tonumber(safeCall(data, "getPower"))
+    if power == nil or power <= 0 then return false end
+    local drain = math.max(0, tonumber(amount) or 0.004)
+    if drain <= 0 then return false end
+    local nextPower = math.max(0, power - drain)
+    if type(data.setPower) == "function" then
+        pcall(data.setPower, data, nextPower)
+        return true
+    end
+    return false
+end
+
+local function heardLogStore(player)
+    if not player then return nil end
+    local modData = safeCall(player, "getModData")
+    if type(modData) ~= "table" then return nil end
+    if type(modData.pcRadioHeardLog) ~= "table" then
+        modData.pcRadioHeardLog = {}
+    end
+    return modData.pcRadioHeardLog
+end
+
+function Signals.RecordHeard(player, signal)
+    if type(signal) ~= "table" then return false end
+    local store = heardLogStore(player)
+    if not store then return false end
+    local freq = math.floor(tonumber(signal.freqKhz) or 0)
+    if freq <= 0 then return false end
+    local entry = {
+        freqKhz = freq,
+        id = validID(signal.id) and signal.id or nil,
+        title = Signals.PublicLabel(player, signal),
+        bars = math.floor(tonumber(signal.bars) or 4),
+        bearing = signal.bearing,
+        distBand = signal.distBand,
+        timeSec = currentTimeSeconds(),
+    }
+    -- Deduplicate by frequency and keep newest entry at index 1.
+    for i = #store, 1, -1 do
+        local row = store[i]
+        if type(row) == "table" and math.abs((tonumber(row.freqKhz) or 0) - freq) < 50 then
+            table.remove(store, i)
+        end
+    end
+    table.insert(store, 1, entry)
+    while #store > MAX_HEARD_LOG do
+        table.remove(store)
+    end
+    return true
+end
+
+function Signals.ListHeard(player)
+    local store = heardLogStore(player)
+    if not store then return {} end
+    local out = {}
+    for i = 1, #store do
+        if type(store[i]) == "table" and tonumber(store[i].freqKhz) then
+            out[#out + 1] = store[i]
+        end
+    end
+    return out
+end
+
 function Signals.GetDiscoveredSet(player)
     if not player then return {} end
     local modData = safeCall(player, "getModData")
@@ -263,6 +403,7 @@ local function normalizeSignal(providerID, raw, px, py, effRange, nowSec, includ
     end
     local isGlobal = raw.global == true or (raw.x == nil and raw.y == nil)
     local dist = 0
+    local bearing, distBand = nil, nil
     if not isGlobal then
         local dx = (tonumber(raw.x) or 0) - px
         local dy = (tonumber(raw.y) or 0) - py
@@ -270,7 +411,7 @@ local function normalizeSignal(providerID, raw, px, py, effRange, nowSec, includ
         if not includeOutOfRange and distSq > effRange * effRange then
             return nil
         end
-        dist = math.sqrt(distSq)
+        bearing, distBand, dist = Signals.BearingAndDistance(dx, dy)
     end
     local bars = Signals.SignalBars(dist, effRange, isGlobal)
     if not includeOutOfRange and bars <= 0 then return nil end
@@ -291,6 +432,8 @@ local function normalizeSignal(providerID, raw, px, py, effRange, nowSec, includ
         bars = bars,
         inRange = bars > 0,
         distance = dist,
+        bearing = bearing,
+        distBand = distBand,
         global = isGlobal,
         canSave = raw.canSave ~= false and persistence == "persistent",
         xpBase = tonumber(raw.xpBase),

@@ -630,6 +630,8 @@ function Window:drawScreenContent()
         self:drawContactDetail()
     elseif self.page == "settings" then
         self:drawSettings()
+    elseif self.page == "logs" then
+        self:drawLogs()
     else
         self:drawCustom()
     end

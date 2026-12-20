@@ -545,4 +545,13 @@ function MsgInput:blurInput()
     return false
 end
 
+function MsgInput:onKeyPress(key)
+    -- Panic drop: Escape immediately ends an active inline/radio call.
+    if Keyboard and key == Keyboard.KEY_ESCAPE and type(self.onClose) == "function" then
+        self:onClosePressed()
+        return true
+    end
+    return false
+end
+
 return Internal

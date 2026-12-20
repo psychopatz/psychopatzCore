@@ -105,8 +105,34 @@ local function formatTitle(spec, speakerName, isRadio)
     end
     if isRadio then
         local freqKhz = resolveChannelFreqKhz(spec)
+        local tag = nil
+        local sig = type(spec) == "table" and (spec.signalInfo or (spec.context and spec.context.signalInfo)) or nil
+        if type(sig) == "table" then
+            local parts = {}
+            if tonumber(sig.bars) then
+                parts[#parts + 1] = tostring(math.floor(tonumber(sig.bars))) .. "/4"
+            end
+            if sig.bearing and tostring(sig.bearing) ~= "" and tostring(sig.bearing) ~= "HERE" then
+                parts[#parts + 1] = tostring(sig.bearing)
+            end
+            if sig.distBand and tostring(sig.distBand) ~= "" then
+                parts[#parts + 1] = tostring(sig.distBand)
+            end
+            if sig.quality and (tostring(sig.quality) == "WEAK" or tostring(sig.quality) == "DEGRADED") then
+                parts[#parts + 1] = tostring(sig.quality)
+            end
+            if #parts > 0 then
+                tag = "[" .. table.concat(parts, " ") .. "]"
+            end
+        end
         if freqKhz then
+            if tag then
+                return string.format("CH %.1f %s  %s", freqKhz / 1000, tag, speakerName)
+            end
             return string.format("CH %.1f  %s", freqKhz / 1000, speakerName)
+        end
+        if tag then
+            return "RADIO " .. tag .. "  " .. speakerName
         end
         return "RADIO  " .. speakerName
     end
@@ -431,6 +457,9 @@ function Inline.Open(spec)
             submit = function(owner, value, widget)
                 if type(spec.onInlineSubmit) == "function" then
                     local ok, err = spec.onInlineSubmit(owner, value, widget, state)
+                    if ok ~= false and type(spec.onTransmit) == "function" then
+                        pcall(spec.onTransmit, value, state)
+                    end
                     state.dirty = true
                     return ok, err
                 end
@@ -439,6 +468,9 @@ function Inline.Open(spec)
                     return false, "actor_input_unavailable"
                 end
                 local ok, err = Input.Submit(owner, value, widget)
+                if ok ~= false and type(spec.onTransmit) == "function" then
+                    pcall(spec.onTransmit, value, state)
+                end
                 state.dirty = true
                 return ok, err
             end,

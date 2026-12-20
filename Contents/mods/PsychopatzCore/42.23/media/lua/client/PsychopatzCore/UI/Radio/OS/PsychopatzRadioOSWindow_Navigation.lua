@@ -233,6 +233,15 @@ function Window:contactActiveSignal()
     if Signals and Signals.MarkIdentified then
         Signals.MarkIdentified(player, sig.id)
     end
+    if Signals and Signals.RecordHeard then
+        Signals.RecordHeard(player, sig)
+    end
+    if Signals and Signals.EmitRadioNoise then
+        Signals.EmitRadioNoise(self.context, "hail")
+    end
+    if Signals and Signals.DrainBattery then
+        Signals.DrainBattery(self.context, 0.008)
+    end
     -- Upgrade saved memory slot label if this frequency is already saved on the device
     if Signals and Signals.FindMemorySlot and Signals.FindMemorySlot(self.context, sig.freqKhz) then
         Signals.SaveMemorySlot(self.context, sig.freqKhz, {
@@ -295,6 +304,9 @@ function Window:handleFrequencyLock(signal)
     if Signals and Signals.RecordDiscovery then
         isNew, xp = Signals.RecordDiscovery(player, signal)
     end
+    if Signals and Signals.RecordHeard then
+        Signals.RecordHeard(player, signal)
+    end
     if type(signal.onLock) == "function" then
         pcall(signal.onLock, self.context, self, signal)
     end
@@ -305,6 +317,9 @@ function Window:handleFrequencyLock(signal)
         or string.format("SIGNAL %.1f", freqMHz)
     local tag = isEph and "CHATTER" or (isNew and "NEW SIGNAL" or "LOCKED")
     local bannerText = string.format("%s %.1f", tag, freqMHz)
+    if signal.bearing and signal.bearing ~= "HERE" then
+        bannerText = bannerText .. " " .. tostring(signal.bearing)
+    end
     if isNew and xp > 0 then
         bannerText = bannerText .. string.format(" +%dXP", math.floor(xp + 0.5))
     end
@@ -532,6 +547,12 @@ function Window:startAutoScan(options)
     }
     self:setPage("home")
     self:showToast("SCANNING...", 2400)
+    if Signals and Signals.EmitRadioNoise then
+        Signals.EmitRadioNoise(self.context, "scan")
+    end
+    if Signals and Signals.DrainBattery then
+        Signals.DrainBattery(self.context, 0.006)
+    end
     self:emitRadioFlavor("scan", nil, 400)
     return true
 end
@@ -743,6 +764,13 @@ function Window:moveSelection(delta)
             self.settingsIndex = ((self.settingsIndex - 1 + delta)
                 % count) + 1
         end
+    elseif self.page == "logs" then
+        local Signals = OS and OS.Signals
+        local entries = (Signals and type(Signals.ListHeard) == "function")
+            and Signals.ListHeard(self.context and self.context.player) or {}
+        if #entries > 0 then
+            self.logsIndex = (((self.logsIndex or 1) - 1 + delta) % #entries) + 1
+        end
     elseif self.page == "contact_detail" then
         local actions = self.selectedContact
             and self.selectedContact.actions or {}
@@ -817,7 +845,11 @@ end
 
 function Window:activateSettingsAction(action)
     local id = type(action) == "table" and action.id or action
-    if id == "scan" then
+    if id == "logs" then
+        self.logsIndex = 1
+        self:setPage("logs")
+        return true
+    elseif id == "scan" then
         return self:startAutoScan()
     elseif id == "volume" then
         return self:stepVolume()
@@ -940,6 +972,9 @@ function Window:select()
         local action = actions[self.settingsIndex or 1]
         return self:activateSettingsAction(action)
     end
+    if self.page == "logs" then
+        return self:selectLogEntry()
+    end
     if self.page == "custom" and self.activeApp
         and type(self.activeApp.onSelect) == "function"
     then
@@ -957,9 +992,28 @@ function Window:select()
     return false
 end
 
+function Window:selectLogEntry()
+    local Signals = OS and OS.Signals
+    local entries = (Signals and type(Signals.ListHeard) == "function")
+        and Signals.ListHeard(self.context and self.context.player) or {}
+    local entry = entries[self.logsIndex or 1]
+    if not entry or not entry.freqKhz then return false end
+    local mhz = (tonumber(entry.freqKhz) or 0) / 1000
+    local tuned = self:tuneToFrequency(entry.freqKhz, string.format("TUNED %.1f", mhz))
+    if tuned then
+        self:setPage("home")
+        self:emitRadioFlavor("tune", nil, 600)
+    end
+    return tuned
+end
+
 function Window:back()
     if self._scanState then
         self:cancelAutoScan("SCAN CANCELLED")
+        return true
+    end
+    if self.page == "logs" then
+        self:setPage("settings")
         return true
     end
     if self.page == "home" then
