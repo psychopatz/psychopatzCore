@@ -133,13 +133,38 @@ local function listContainsItem(list, item)
     return false
 end
 
-local function isPlayerItemEquipped(player, item)
+local function addListItemsToSet(list, set)
+    if not list or not list.size or not list.get then return end
+    for index = 0, list:size() - 1 do
+        local entry = list:get(index)
+        local candidate = entry and entry.getItem and safeCall(entry, "getItem", nil)
+            or entry
+        if candidate ~= nil then set[candidate] = true end
+    end
+end
+
+local function buildEquippedSet(player)
+    if not player then return nil end
+    local set = {}
+    local primary = safeCall(player, "getPrimaryHandItem", nil)
+    if primary ~= nil then set[primary] = true end
+    local secondary = safeCall(player, "getSecondaryHandItem", nil)
+    if secondary ~= nil then set[secondary] = true end
+    addListItemsToSet(safeCall(player, "getWornItems", nil), set)
+    addListItemsToSet(safeCall(player, "getAttachedItems", nil), set)
+    return set
+end
+
+local function isPlayerItemEquipped(player, item, equippedSet)
     local method = player and player.isEquipped or nil
     local value
     if safeCall(item, "isEquipped", false) == true then return true end
     if type(method) == "function" then
         value = method(player, item)
         if value == true then return true end
+    end
+    if equippedSet ~= nil then
+        return equippedSet[item] == true
     end
     if safeCall(player, "getPrimaryHandItem", nil) == item
         or safeCall(player, "getSecondaryHandItem", nil) == item
@@ -298,10 +323,10 @@ end
 -- protection.  Keep it in the row model so click, drag, and bulk transfer all
 -- render and enforce the same eligibility decision.  The local editor copies
 -- eligible items; it never removes them from the player's inventory.
-function Model.GetPlayerItemTransferBlockReason(item, player)
+function Model.GetPlayerItemTransferBlockReason(item, player, equippedSet)
     if not item then return "item_missing" end
     if nativeFlag(item, "isFavorite") then return "favorite" end
-    if isPlayerItemEquipped(player, item) then return "equipped" end
+    if isPlayerItemEquipped(player, item, equippedSet) then return "equipped" end
     if nativeInteractionLocked(item) then return "item_off_limits" end
     if nativeContainerHasItems(item) then return "container_not_empty" end
     return nil
@@ -322,8 +347,19 @@ local function playerItemRow(
         local validator = Model._giftValidator
         giftValid = validator and validator(fullType, item) == true or false
     end
-    local restrictionReason = Model.GetPlayerItemTransferBlockReason(
-        item, player)
+    local equippedSet = options and options.equippedSet or nil
+    local favorite = safeCall(item, "isFavorite", false) == true
+    local equipped = isPlayerItemEquipped(player, item, equippedSet)
+    local restrictionReason
+    if favorite then
+        restrictionReason = "favorite"
+    elseif equipped then
+        restrictionReason = "equipped"
+    elseif nativeInteractionLocked(item) then
+        restrictionReason = "item_off_limits"
+    elseif nativeContainerHasItems(item) then
+        restrictionReason = "container_not_empty"
+    end
     local row = {
         source = "player",
         id = tostring(safeCall(item, "getID", "")),
@@ -337,8 +373,8 @@ local function playerItemRow(
         container = containerKey,
         stack = 1,
         conditionMax = metadata.conditionMax,
-        equipped = isPlayerItemEquipped(player, item),
-        favorite = safeCall(item, "isFavorite", false) == true,
+        equipped = equipped,
+        favorite = favorite,
         giftPreference = giftPreferences and giftPreferences[fullType] or nil,
         restricted = restrictionReason ~= nil,
         restrictionReason = restrictionReason,
@@ -370,6 +406,7 @@ end
 return {
     safeCall = safeCall,
     probe = probe,
+    buildEquippedSet = buildEquippedSet,
     canFastAggregate = canFastAggregate,
     isFastAggregateType = isFastAggregateType,
     nativeQuantity = nativeQuantity,

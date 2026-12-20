@@ -134,14 +134,19 @@ function Internal.refreshOpacityControls(view)
         if part and part.positionOpacityControl then
             part:positionOpacityControl()
         end
+        local ctrl = part and part.opacityControl or nil
+        local wasVisible = ctrl and ctrl.getIsVisible and ctrl:getIsVisible() == true or false
         if part and part.refreshOpacityControlVisibility then
             part:refreshOpacityControlVisibility()
         end
-        if part and part.opacityControl
-            and part.opacityControl.parent == view
-            and part.opacityControl.bringToTop
+        local isVisible = ctrl and ctrl.getIsVisible and ctrl:getIsVisible() == true or false
+        if ctrl and ctrl.parent == view and ctrl.bringToTop and isVisible
+            and (not wasVisible or not part._opacityControlTopSynced)
         then
-            part.opacityControl:bringToTop()
+            ctrl:bringToTop()
+            part._opacityControlTopSynced = true
+        elseif not isVisible and part then
+            part._opacityControlTopSynced = false
         end
     end
 end

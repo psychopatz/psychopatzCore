@@ -151,12 +151,17 @@ function Window:syncResizeWidgets(force)
     local windowHeight = self:getHeight()
     local corner = self.resizeWidget
     local bottom = self.resizeWidget2
-    local syncKey = tostring(windowWidth) .. ":" .. tostring(windowHeight)
-        .. ":" .. tostring(handleHeight)
-        .. ":" .. tostring(resizable) .. ":" .. tostring(bottomResize)
-        .. ":" .. tostring(corner ~= nil) .. ":" .. tostring(bottom ~= nil)
-    if not force and self.psychopatzResizeSyncKey == syncKey
+    local hasCorner = corner ~= nil
+    local hasBottom = bottom ~= nil
+    if not force
         and self.psychopatzResizeTopSynced == true
+        and self._rzW == windowWidth
+        and self._rzH == windowHeight
+        and self._rzHH == handleHeight
+        and self._rzResizable == resizable
+        and self._rzBottom == bottomResize
+        and self._rzHasCorner == hasCorner
+        and self._rzHasBottom == hasBottom
     then
         return
     end
@@ -203,7 +208,13 @@ function Window:syncResizeWidgets(force)
         bounds.height = bottom:getHeight()
     end
 
-    self.psychopatzResizeSyncKey = syncKey
+    self._rzW = windowWidth
+    self._rzH = windowHeight
+    self._rzHH = handleHeight
+    self._rzResizable = resizable
+    self._rzBottom = bottomResize
+    self._rzHasCorner = hasCorner
+    self._rzHasBottom = hasBottom
 
     -- Content controls are added after the native resize widgets. Keep both
     -- hit targets above those controls without re-queuing bringToTop() on

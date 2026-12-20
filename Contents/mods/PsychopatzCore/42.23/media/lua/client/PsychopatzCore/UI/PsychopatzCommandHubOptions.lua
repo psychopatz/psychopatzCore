@@ -265,12 +265,18 @@ function Options.GetContentOpacity(role)
     return clamp(Options.GetOpacity() + amount, 0.1, 1)
 end
 
+local _sigOpacity, _sigSurface, _sigDetail, _sigValue
+
 function Options.GetContentOpacitySignature()
-    return table.concat({
-        tostring(Options.GetOpacity()),
-        tostring(Options.GetSurfaceOpacityLift()),
-        tostring(Options.GetDetailOpacityLift()),
-    }, ":")
+    local op = Options.GetOpacity()
+    local surf = Options.GetSurfaceOpacityLift()
+    local det = Options.GetDetailOpacityLift()
+    if op == _sigOpacity and surf == _sigSurface and det == _sigDetail and _sigValue ~= nil then
+        return _sigValue
+    end
+    _sigOpacity, _sigSurface, _sigDetail = op, surf, det
+    _sigValue = tostring(op) .. ":" .. tostring(surf) .. ":" .. tostring(det)
+    return _sigValue
 end
 
 function Options.ResetGeometry(window)

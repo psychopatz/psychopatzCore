@@ -37,6 +37,15 @@ function Model.BuildPlayerRows(
     local currencyRow
     local container = containerEntry and containerEntry.container or nil
     local items = container and container.getItems and container:getItems() or nil
+    local equippedSet = Helpers.buildEquippedSet(player)
+    local rowOptions = type(options) == "table" and {} or { equippedSet = equippedSet }
+    if type(options) == "table" then
+        for k, v in pairs(options) do rowOptions[k] = v end
+        if rowOptions.equippedSet == nil then rowOptions.equippedSet = equippedSet end
+    end
+    local skipRestricted = rowOptions.skipRestrictedRows == true
+    local skipUnsupportedStacks = rowOptions.skipUnsupportedStacks == true
+    local itemFilter = type(rowOptions.itemFilter) == "function" and rowOptions.itemFilter or nil
     if items and items.size and items.get then
         for index = 0, items:size() - 1 do
             local item = items:get(index)
@@ -46,12 +55,24 @@ function Model.BuildPlayerRows(
             if giftOnly ~= true and Currency
                 and Currency.IsType(fullType)
             then
-                if not currencyRow then
-                    currencyRow = Helpers.newCurrencyRow(
-                        containerEntry.id, "player")
+                if not skipRestricted and not itemFilter then
+                    if not currencyRow then
+                        currencyRow = Helpers.newCurrencyRow(
+                            containerEntry.id, "player")
+                    end
+                    Helpers.addCurrencyValue(
+                        currencyRow, fullType, nativeQuantity(item), 1)
                 end
-                Helpers.addCurrencyValue(
-                    currencyRow, fullType, nativeQuantity(item), 1)
+            elseif skipUnsupportedStacks and nativeQuantity(item) > 1 then
+                -- Skip stacked entries before expensive tooltip state probing.
+            elseif skipRestricted
+                and Model.GetPlayerItemTransferBlockReason(item, player, equippedSet) ~= nil
+            then
+                -- Skip equipped/favorite/locked/non-empty containers before probing.
+            elseif itemFilter
+                and itemFilter(item, fullType, tostring(safeCall(item, "getID", ""))) ~= true
+            then
+                -- Caller excluded this item before row construction / StateSignature.
             elseif giftOnly ~= true and canFastAggregate(item, fullType) then
                 aggregateKey = tostring(containerEntry.id) .. "\031" .. fullType
                 aggregate = aggregateByKey[aggregateKey]
@@ -62,7 +83,7 @@ function Model.BuildPlayerRows(
                         player,
                         false,
                         giftPreferences,
-                        options
+                        rowOptions
                     )
                     aggregate.name = tostring(
                         Helpers.probe(fullType).name or aggregate.name)
@@ -82,7 +103,7 @@ function Model.BuildPlayerRows(
                     player,
                     giftOnly == true,
                     giftPreferences,
-                    options
+                    rowOptions
                 )
                 if not giftOnly or row.giftValid == true then
                     rows[#rows + 1] = row

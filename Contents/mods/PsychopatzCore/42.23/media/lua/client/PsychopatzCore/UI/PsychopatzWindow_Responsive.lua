@@ -70,7 +70,6 @@ end
 function Window:prerender()
     self:installRenderClip()
     self:refreshTheme()
-    self:syncWindowControls()
     -- ISCollapsableWindow uses this flag to stencil the current window bounds
     -- before its children render. Keep it enabled even when a derived window
     -- has changed the flag, otherwise collapsed children can bleed through.

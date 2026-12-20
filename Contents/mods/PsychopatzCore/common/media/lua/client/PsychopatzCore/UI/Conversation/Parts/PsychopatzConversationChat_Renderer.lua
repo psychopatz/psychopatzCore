@@ -6,6 +6,55 @@ local traceTypingRender = Internal.traceTypingRender
 local fontHeight = Internal.fontHeight
 local drawFormattedLine = Internal.drawFormattedLine
 
+local function resolveSpeakerLabelForLayout(part, layout)
+    local speaker = layout.message and layout.message.speaker or layout.speaker
+    local isPlayer = speaker == "player"
+    local ctx = part.owner and part.owner.spec and part.owner.spec.context or nil
+    if isPlayer then
+        local playerName = ctx and (ctx.playerName or ctx.playerFullName)
+        return string.upper(playerName or Text.Resolve({
+            key = "UI_PsychopatzConversation_You",
+            fallback = "YOU",
+        }))
+    end
+    local npcName = ctx and ctx.npcName
+        or Text.Resolve({
+            key = "UI_PsychopatzConversation_NPC",
+            fallback = "NPC",
+        })
+    if layout.message then
+        local msgSpeakerID = layout.message.speakerID or layout.message.npcUUID
+        local activeNpcID = part.owner and part.owner.spec and part.owner.spec.npcID
+        local resolver = ctx and ctx.resolveSpeakerName
+        if type(resolver) == "function" and msgSpeakerID then
+            local ok, resolved = pcall(resolver, msgSpeakerID)
+            if ok and type(resolved) == "string" and resolved ~= "" then
+                npcName = resolved
+            end
+        elseif ctx and ctx.identityNameKnown == false
+            and (not activeNpcID or not msgSpeakerID
+                or tostring(msgSpeakerID) == tostring(activeNpcID))
+        then
+            -- Never leak a stale persisted speakerName when live
+            -- knowledge says the player does not know this person yet.
+            npcName = ctx.npcName or npcName
+        elseif layout.message.speakerName then
+            npcName = layout.message.speakerName
+        end
+    end
+    return string.upper(tostring(npcName))
+end
+
+local function speakerContextSig(part)
+    local spec = part.owner and part.owner.spec or nil
+    local ctx = spec and spec.context or nil
+    return tostring(ctx and ctx.npcName or "")
+        .. "\031" .. tostring(ctx and ctx.identityNameKnown)
+        .. "\031" .. tostring(ctx and (ctx.playerName or ctx.playerFullName) or "")
+        .. "\031" .. tostring(spec and spec.npcID or "")
+        .. "\031" .. tostring(ctx and ctx.resolveSpeakerName or "")
+end
+
 function Internal.renderRow(part, layout, contentAlpha, lineH, headerHeight)
     local typingLayout
     local typingX
@@ -48,50 +97,13 @@ function Internal.renderRow(part, layout, contentAlpha, lineH, headerHeight)
                 typingX = x
                 typingY = y
             end
-            local ctx = part.owner
-                and part.owner.spec
-                and part.owner.spec.context
-                or nil
-            local npcName = ctx and ctx.npcName
-                or Text.Resolve({
-                    key = "UI_PsychopatzConversation_NPC",
-                    fallback = "NPC",
-                })
-            if not player and layout.message then
-                local msgSpeakerID = layout.message.speakerID or layout.message.npcUUID
-                local activeNpcID = part.owner and part.owner.spec and part.owner.spec.npcID
-                local resolver = ctx and ctx.resolveSpeakerName
-                if type(resolver) == "function" and msgSpeakerID then
-                    local ok, resolved = pcall(resolver, msgSpeakerID)
-                    if ok and type(resolved) == "string" and resolved ~= "" then
-                        npcName = resolved
-                    end
-                elseif ctx and ctx.identityNameKnown == false
-                    and (not activeNpcID or not msgSpeakerID
-                        or tostring(msgSpeakerID) == tostring(activeNpcID))
-                then
-                    -- Never leak a stale persisted speakerName when live
-                    -- knowledge says the player does not know this person yet.
-                    npcName = ctx.npcName or npcName
-                elseif layout.message.speakerName then
-                    npcName = layout.message.speakerName
-                end
+            local speakerUpper = layout.speakerLabelUpper
+            if not speakerUpper then
+                speakerUpper = resolveSpeakerLabelForLayout(part, layout)
+                layout.speakerLabelUpper = speakerUpper
             end
-            local playerName = part.owner
-                and part.owner.spec
-                and part.owner.spec.context
-                and (
-                    part.owner.spec.context.playerName
-                    or part.owner.spec.context.playerFullName
-                )
-            local speakerLabel = player
-                and (playerName or Text.Resolve({
-                        key = "UI_PsychopatzConversation_You",
-                        fallback = "YOU",
-                    }))
-                or tostring(npcName)
             part:drawText(
-                string.upper(speakerLabel),
+                speakerUpper,
                 x + 10,
                 y + 4,
                 accent.r,
@@ -136,8 +148,16 @@ function Internal.renderRows(part, contentAlpha, lineH, headerHeight)
     local typingLayout
     local typingX
     local typingY
-    for index = 1, #(part.messageLayout or {}) do
-        local layout = part.messageLayout[index]
+    local sig = speakerContextSig(part)
+    local layouts = part.messageLayout or {}
+    if part._speakerContextSig ~= sig then
+        for index = 1, #layouts do
+            layouts[index].speakerLabelUpper = nil
+        end
+        part._speakerContextSig = sig
+    end
+    for index = 1, #layouts do
+        local layout = layouts[index]
         local rowLayout, rowX, rowY = Internal.renderRow(
             part, layout, contentAlpha, lineH, headerHeight
         )

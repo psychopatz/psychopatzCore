@@ -403,29 +403,62 @@ local function utf8Prefix(value, byteCount)
     return ""
 end
 
+local ELLIPSIZE_CACHE = {}
+local ELLIPSIZE_CACHE_COUNT = 0
+local ELLIPSIZE_CACHE_MAX = 512
+local ELLIPSIZE_CACHE_MEASURE_FN = nil
+local ELLIPSIZE_CACHE_THEME_REV = nil
+
 function Layout.Ellipsize(value, font, maximumWidth)
     local text = tostring(value or "")
     local width = tonumber(maximumWidth) or 0
     if width <= 0 then return "" end
-    if Theme.TextWidth(font, text) <= width then return text end
+    local intWidth = math.floor(width)
+    local measureFn = Theme.TextWidth
+    local themeRev = Theme.GetRevision and Theme.GetRevision() or 0
+    if measureFn ~= ELLIPSIZE_CACHE_MEASURE_FN or themeRev ~= ELLIPSIZE_CACHE_THEME_REV then
+        ELLIPSIZE_CACHE = {}
+        ELLIPSIZE_CACHE_COUNT = 0
+        ELLIPSIZE_CACHE_MEASURE_FN = measureFn
+        ELLIPSIZE_CACHE_THEME_REV = themeRev
+    end
+    local fontKey = tostring(font or "")
+    local cacheKey = fontKey .. "\031" .. tostring(intWidth) .. "\031" .. text
+    local cached = ELLIPSIZE_CACHE[cacheKey]
+    if cached ~= nil then return cached end
 
-    local suffix = "..."
-    if Theme.TextWidth(font, suffix) > width then return "" end
-
-    -- Width checks are monotonic for a prefix, so binary search avoids a
-    -- measure call for every character in long item names and descriptions.
-    local low = 0
-    local high = #text
-    while low < high do
-        local middle = math.floor((low + high + 1) / 2)
-        local prefix = utf8Prefix(text, middle)
-        if Theme.TextWidth(font, prefix .. suffix) <= width then
-            low = middle
+    local result
+    if measureFn(font, text) <= width then
+        result = text
+    else
+        local suffix = "..."
+        if measureFn(font, suffix) > width then
+            result = ""
         else
-            high = middle - 1
+            -- Width checks are monotonic for a prefix, so binary search avoids a
+            -- measure call for every character in long item names and descriptions.
+            local low = 0
+            local high = #text
+            while low < high do
+                local middle = math.floor((low + high + 1) / 2)
+                local prefix = utf8Prefix(text, middle)
+                if measureFn(font, prefix .. suffix) <= width then
+                    low = middle
+                else
+                    high = middle - 1
+                end
+            end
+            result = utf8Prefix(text, low) .. suffix
         end
     end
-    return utf8Prefix(text, low) .. suffix
+
+    if ELLIPSIZE_CACHE_COUNT >= ELLIPSIZE_CACHE_MAX then
+        ELLIPSIZE_CACHE = {}
+        ELLIPSIZE_CACHE_COUNT = 0
+    end
+    ELLIPSIZE_CACHE[cacheKey] = result
+    ELLIPSIZE_CACHE_COUNT = ELLIPSIZE_CACHE_COUNT + 1
+    return result
 end
 
 return Layout

@@ -430,6 +430,7 @@ function ISPsychopatzTradeWindow:refreshInventory(force)
     end
     self.contextSignature = tostring(endpoint:revision()) .. "|" .. tostring(#playerRows) .. "|" .. tostring(#stockRows)
     self.tradeInventoryDirty = false
+    self.tradePresentationDirty = true
     self.tradeSnapshotRevision = endpointRevision
     self.tradePlayerContainerID = tostring(self.selectedPlayerContainer or "root")
 end
@@ -450,6 +451,26 @@ function ISPsychopatzTradeWindow:getTradeTotals()
     return output
 end
 
+function ISPsychopatzTradeWindow:updateTradeTotalsAndControls(side)
+    self.tradeTotals = self:getTradeTotals()
+    self.tradePresentationDirty = true
+    if self.tradeAcceptButton then
+        local hasRows = self.tradeTotals.buyQuantity > 0 or self.tradeTotals.sellQuantity > 0
+        self.tradeAcceptButton:setEnable(not self.tradePending and not self.tradeQuotesStale and hasRows)
+    end
+    local targetList = side == "sell" and self.playerList or side == "buy" and self.npcList or nil
+    if targetList then
+        if targetList.invalidateCatalogControls then targetList:invalidateCatalogControls() end
+    else
+        if self.playerList and self.playerList.invalidateCatalogControls then
+            self.playerList:invalidateCatalogControls()
+        end
+        if self.npcList and self.npcList.invalidateCatalogControls then
+            self.npcList:invalidateCatalogControls()
+        end
+    end
+end
+
 function ISPsychopatzTradeWindow:changeTradeQuantity(row, delta)
     if type(row) ~= "table" then return false end
     local side = row.tradeSide == "sell" and "sell" or "buy"
@@ -458,9 +479,10 @@ function ISPsychopatzTradeWindow:changeTradeQuantity(row, delta)
     self.tradeDraft = self.tradeDraft or { buy = {}, sell = {} }
     local current = math.floor(number(self.tradeDraft[side][key], 0))
     local nextQuantity = math.max(0, math.min(rowQuantity(row), current + math.floor(number(delta, 0))))
+    if nextQuantity == current then return true end
     self.tradeDraft[side][key] = nextQuantity
-    self:markTradeInventoryDirty()
-    self:refreshInventory(true)
+    applyDraft(row, self.tradeDraft[side])
+    self:updateTradeTotalsAndControls(side)
     return true
 end
 
@@ -531,9 +553,19 @@ function ISPsychopatzTradeWindow:onTradeReset()
     self.tradePending = false
     self.tradeStatusKind = nil
     self.statusText = nil
-    self:markTradeInventoryDirty()
     self.tradePlayerRowsReconcileRetries = 0
     self.tradePlayerRowsReconcileNextAt = nil
+    if not self.tradeInventoryDirty and self.tradePlayerRows and self.tradeStockRows then
+        for index = 1, #self.tradePlayerRows do
+            applyDraft(self.tradePlayerRows[index], self.tradeDraft.sell)
+        end
+        for index = 1, #self.tradeStockRows do
+            applyDraft(self.tradeStockRows[index], self.tradeDraft.buy)
+        end
+        self:updateTradeTotalsAndControls(nil)
+        return true
+    end
+    self:markTradeInventoryDirty()
     self:refreshInventory(true)
     return true
 end

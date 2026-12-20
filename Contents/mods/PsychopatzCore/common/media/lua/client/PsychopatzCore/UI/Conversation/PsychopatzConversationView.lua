@@ -411,15 +411,25 @@ end
 
 function PsychopatzConversationView:update()
     ISPanel.update(self)
-    self:refreshCRTDebugButton()
-    self:refreshOpacityControls()
-    if self.width ~= getCore():getScreenWidth()
-        or self.height ~= getCore():getScreenHeight()
-    then
-        self:setWidth(getCore():getScreenWidth())
-        self:setHeight(getCore():getScreenHeight())
+    local screenW = getCore():getScreenWidth()
+    local screenH = getCore():getScreenHeight()
+    if self.width ~= screenW or self.height ~= screenH then
+        self:setWidth(screenW)
+        self:setHeight(screenH)
         self:applySavedLayout()
     end
+    if self.suspended and not self.closing then
+        -- Suspended conversation (e.g. kept-visible CONVERSATION LOG behind
+        -- TradeWindow) skips per-frame z-order, button, and session ticks,
+        -- while keeping distance/combat interruption checks active.
+        local interruption = Lifecycle.Update(self)
+        if interruption and not self.closing then
+            self:close(interruption)
+        end
+        return
+    end
+    self:refreshCRTDebugButton()
+    self:refreshOpacityControls()
     if self.openingAnimationSkipped and not self.closing then
         -- Animator.Get is authoritative for normal staged openings.  A
         -- caller that opts out must remain authoritative on every update;

@@ -163,11 +163,22 @@ end
 function Model.BuildTradePlayerRows(
     containerEntry, player, expandedGroups, giftPreferences, options
 )
+    local quoteForItem = options and options.quoteForItem or nil
+    local itemFilter
+    if type(quoteForItem) == "function" then
+        itemFilter = function(_item, fullType, itemID)
+            return math.max(0, math.floor(number(
+                quoteForItem({ fullType = fullType, id = itemID }), 0))) > 0
+        end
+    end
     local source = Model.BuildPlayerRows(
         containerEntry, player, nil, false, giftPreferences,
         {
             stateSignatureCache = options
                 and options.stateSignatureCache or nil,
+            skipRestrictedRows = true,
+            skipUnsupportedStacks = true,
+            itemFilter = itemFilter,
         }
     )
     local rows = {}
@@ -180,8 +191,7 @@ function Model.BuildTradePlayerRows(
             -- itself the actionable trade row.
             row.groupHeader = nil
             row.expanded = nil
-            local quoteRows = splitByQuote(
-                row, options and options.quoteForItem or nil)
+            local quoteRows = splitByQuote(row, quoteForItem)
             for quoteIndex = 1, #quoteRows do
                 local quoteRowValue = quoteRows[quoteIndex]
                 rows[#rows + 1] = decorate(
