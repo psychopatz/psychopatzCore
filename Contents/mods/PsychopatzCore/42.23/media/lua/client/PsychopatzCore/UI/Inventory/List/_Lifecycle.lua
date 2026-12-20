@@ -1,3 +1,6 @@
+require "ISUI/ISScrollingListBox"
+ISPsychopatzInventoryList = ISPsychopatzInventoryList or ISScrollingListBox:derive("ISPsychopatzInventoryList")
+
 function ISPsychopatzInventoryList:selectedRow()
     local entry = self.items and self.items[self.selected or 0] or nil
     return entry and entry.item or nil

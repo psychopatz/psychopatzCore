@@ -326,10 +326,12 @@ function Stage:computeSlotTargets()
         slot.glideStartAt = now
 
         if slot.panel then
-            -- Higher negative yOffset anchors chest/shoulders/head inside the
-            -- panoramic viewport so hips/knees/feet NEVER overflow downward.
-            local zoom = isActive and 2 or -1
-            local yOffset = isActive and -0.78 or -0.68
+            -- Calibrated from PsychopatzPortraitPanel_Framing presets:
+            -- body={zoom=-3,yOffset=-0.50}, waist={yOffset=-0.48}, head={yOffset=-0.85}.
+            -- Less negative yOffset lifts the character UP inside the frame so
+            -- head-to-boots fits cleanly above the nameplate bar with zero leg overflow.
+            local zoom = isActive and -2 or -4
+            local yOffset = isActive and -0.44 or -0.42
             applySlotCamera(slot.panel, zoom, yOffset, "S", self._animateNextLayout == true)
         end
     end
@@ -355,6 +357,9 @@ function Stage:layoutSlots(animate)
             slot.glideStartAt = nil
             if slot.panel then
                 slot.panel:setPortraitBounds(slot.bounds.x, slot.bounds.y, slot.bounds.w, slot.bounds.h)
+                if type(slot.panel.applyCameraState) == "function" then
+                    pcall(slot.panel.applyCameraState, slot.panel, nowMillis())
+                end
             end
         end
         self._bgPanCurrent = self._bgPanTarget or 0
@@ -416,9 +421,9 @@ function Stage:createAvatarSlot(member, index)
         portraitAnimation = true,
         animSetName = "zombie",
         stateName = "idle",
-        zoom = -1,
+        zoom = -4,
         xOffset = 0,
-        yOffset = -0.68,
+        yOffset = -0.42,
         padding = 0,
         screenVariant = "none",
     })
@@ -431,7 +436,6 @@ function Stage:createAvatarSlot(member, index)
             and "aim" or "idle"
     end
     panel:setTarget(member.character, spec, true)
-    panel:setViewRegion("torso", true, false)
     installClickBridge(self, panel, index)
     installClickBridge(self, panel.modelView, index)
     self:addChild(panel)
@@ -693,7 +697,7 @@ function Stage:prerender()
         self:drawRect(
             spotCx - math.floor(spotW * 0.5), bgY,
             spotW, bgH,
-            alpha * 0.10, accent.r, accent.g, accent.b
+            alpha * 0.04, accent.r, accent.g, accent.b
         )
         local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
         if atm and type(atm.StepAndDraw) == "function" and self.atmosphereState then

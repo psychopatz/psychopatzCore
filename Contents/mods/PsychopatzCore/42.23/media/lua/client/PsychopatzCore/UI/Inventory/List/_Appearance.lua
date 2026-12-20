@@ -1,3 +1,6 @@
+require "ISUI/ISScrollingListBox"
+ISPsychopatzInventoryList = ISPsychopatzInventoryList or ISScrollingListBox:derive("ISPsychopatzInventoryList")
+
 local Layout = PsychopatzCore and PsychopatzCore.UI
     and PsychopatzCore.UI.Layout or nil
 

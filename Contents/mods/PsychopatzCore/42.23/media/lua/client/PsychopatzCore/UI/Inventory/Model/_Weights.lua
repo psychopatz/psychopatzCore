@@ -1,3 +1,7 @@
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.UI = PsychopatzCore.UI or {}
+PsychopatzCore.UI.InventoryModel = PsychopatzCore.UI.InventoryModel or {}
+
 local Helpers = require "PsychopatzCore/UI/Inventory/Model/_Native"
 local safeCall = Helpers.safeCall
 local probe = Helpers.probe

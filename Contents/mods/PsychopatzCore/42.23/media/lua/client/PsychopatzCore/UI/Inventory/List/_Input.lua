@@ -1,3 +1,6 @@
+require "ISUI/ISScrollingListBox"
+ISPsychopatzInventoryList = ISPsychopatzInventoryList or ISScrollingListBox:derive("ISPsychopatzInventoryList")
+
 function ISPsychopatzInventoryList:resolveMouse(x, y)
     if type(self.getMouseX) == "function"
         and type(self.getMouseY) == "function"

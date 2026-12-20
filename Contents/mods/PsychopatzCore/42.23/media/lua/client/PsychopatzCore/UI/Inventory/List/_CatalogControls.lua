@@ -1,3 +1,6 @@
+require "ISUI/ISScrollingListBox"
+ISPsychopatzInventoryList = ISPsychopatzInventoryList or ISScrollingListBox:derive("ISPsychopatzInventoryList")
+
 -- Reusable native buttons for catalog cells.
 --
 -- Rows describe controls; this component owns the native ISButton lifecycle,

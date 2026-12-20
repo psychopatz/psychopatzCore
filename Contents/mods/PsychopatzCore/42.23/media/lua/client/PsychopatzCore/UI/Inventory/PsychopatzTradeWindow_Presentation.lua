@@ -1,3 +1,6 @@
+require "PsychopatzCore/UI/PsychopatzUI"
+ISPsychopatzTradeWindow = ISPsychopatzTradeWindow or PsychopatzCore.UI.Window:derive("ISPsychopatzTradeWindow")
+
 local UI = PsychopatzCore.UI
 local Layout = UI.Layout
 

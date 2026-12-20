@@ -1,3 +1,7 @@
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.UI = PsychopatzCore.UI or {}
+PsychopatzCore.UI.InventoryModel = PsychopatzCore.UI.InventoryModel or {}
+
 local Model = PsychopatzCore.UI.InventoryModel
 local TooltipModel = require
     "PsychopatzCore/UI/Inventory/PsychopatzInventoryTooltipModel"
