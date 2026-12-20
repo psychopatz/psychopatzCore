@@ -18,7 +18,19 @@ local MAX_SIGNALS_PER_PROVIDER = 64
 local MAX_EPHEMERAL_ACTIVE = 4
 local MAX_DISCOVERED_HISTORY = 256
 local MAX_HEARD_LOG = 12
-local COMPASS_POINTS = { "E", "SE", "S", "SW", "W", "NW", "N", "NE" }
+local SpatialRelation = PsychopatzCore.SpatialRelation
+    or require "PsychopatzCore/Spatial/PsychopatzSpatialRelation"
+local DIRECTION_ABBR = {
+    SAME_AREA = "HERE",
+    NORTH = "N",
+    NORTHEAST = "NE",
+    EAST = "E",
+    SOUTHEAST = "SE",
+    SOUTH = "S",
+    SOUTHWEST = "SW",
+    WEST = "W",
+    NORTHWEST = "NW",
+}
 
 Signals._providers = Signals._providers or {}
 Signals._providerOrder = Signals._providerOrder or {}
@@ -222,13 +234,19 @@ end
 function Signals.BearingAndDistance(dx, dy)
     dx = tonumber(dx) or 0
     dy = tonumber(dy) or 0
-    local dist = math.sqrt(dx * dx + dy * dy)
-    if dist < 1 then
+    local rel = SpatialRelation.Between(
+        { x = 0, y = 0, z = 0 },
+        { x = dx, y = dy, z = 0 },
+        { sameAreaThreshold = 1.0 }
+    )
+    if not rel then
+        return "HERE", "0m", 0
+    end
+    local dist = tonumber(rel.horizontalDistance) or 0
+    local bearing = DIRECTION_ABBR[rel.direction8] or "HERE"
+    if rel.sameArea or dist < 1 then
         return "HERE", "0m", dist
     end
-    local angle = math.atan2(dy, dx)
-    local idx = (math.floor((angle / (math.pi / 4)) + 0.5) % 8) + 1
-    local bearing = COMPASS_POINTS[idx] or "N"
     local band
     if dist < 100 then
         band = string.format("~%dm", math.max(10, math.floor(dist / 10 + 0.5) * 10))

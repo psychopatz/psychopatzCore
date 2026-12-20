@@ -29,7 +29,7 @@ Keep this file limited to repository-wide rules that remain useful across unrela
 - **Deterministic readiness:** Gate world-anchored bootstrap on `PC_WorldReadiness` (`BOOTING -> PERSISTENCE_LOADED -> WORLD_ANCHORED -> SIMULATION_ACTIVE`); in SP, defer `OnCreatePlayer` until `OnGameStart` (after `IsoPlayer:updateUsername()`). Use `PC_Players` for authority player lookup.
 - **Unified transport & signals:** Route server↔client packets through `PC_Transport` (`SendToClient`/`SendToAuthority` with bounded non-reentrant `TickBus` loopback) and normalize SP/MP sound/world events through `PC_EngineSignals` and `PC_TickBus` (`TickBus`, `RenderBus`, `ZombieUpdateBus`, `ChunkLoadBus`).
 - **Kahlua2-native safety:** Use `PC_Util.sort` with static comparators (zero bare `table.sort`), zero hot-path allocations/closures, iterative loops, `PC_Util.hasMethod`/`className` over fragile `instanceof`, flat payloads (`assertFlatPayload`), `WorldAgeHours` simulation clocks, and boundary-only `PC_Util.safeBoundary` fault containment.
-- **Execution hygiene:** Work sequentially as a single agent (no swarms); use `codebase-memory-mcp` for structural discovery before broad reads.
+- **Execution hygiene:** Work sequentially as a single agent (no swarms); use `codebase-memory-mcp` for structural discovery before broad reads. Before implementing any helper, UI widget, math utility, or taxonomy (e.g. compass/spatial relations, translation resolution, inline input, item semantics), search existing Core/MarketSense/adopter modules and reuse them rather than creating duplicate or split systems.
 
 ## PZ Build 42 engine gotchas
 
