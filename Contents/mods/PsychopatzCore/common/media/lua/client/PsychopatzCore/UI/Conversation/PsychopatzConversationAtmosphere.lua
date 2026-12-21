@@ -215,28 +215,9 @@ function Atmosphere.StepAndDraw(panel, state, x, y, w, h, alpha, paused, options
     end
 
     if state.showNightGlow then
-        local t = nowMillis()
         if state.exposure == "indoors" then
-            -- Warm, subtle interior lantern tone (no outdoor campfire bloom).
-            panel:drawRect(x, y, w, h, alpha * 0.10, 0.90, 0.60, 0.26)
-        else
-            local pulse = 0.88 + math.sin(t / 170) * 0.08 + math.sin(t / 310) * 0.04
-            local glowW = math.floor(w * 0.52)
-            local glowX = x + math.floor((w - glowW) * 0.5)
-            local glowH = math.max(32, math.floor(h * 0.32))
-            panel:drawRect(
-                glowX, y + h - glowH - bottomOffset,
-                glowW, glowH,
-                alpha * 0.14 * pulse, 0.95, 0.50, 0.14
-            )
-            local coreW = math.floor(glowW * 0.55)
-            local coreX = x + math.floor((w - coreW) * 0.5)
-            local coreH = math.max(18, math.floor(glowH * 0.55))
-            panel:drawRect(
-                coreX, y + h - coreH - bottomOffset - 2,
-                coreW, coreH,
-                alpha * 0.18 * pulse, 1.0, 0.66, 0.22
-            )
+            -- Warm, subtle interior ambient tone.
+            panel:drawRect(x, y, w, h, alpha * 0.08, 0.90, 0.60, 0.26)
         end
     end
 

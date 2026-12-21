@@ -8,6 +8,7 @@ local Settings = Conversation.Settings or {}
 Conversation.Settings = Settings
 
 Settings.defaults = Settings.defaults or {
+    staticBackdropPerformanceMode = false,
     crtEnabled = true,
     squad_crtEnabled = true,
     crtIntensity = 1.0,
@@ -112,6 +113,14 @@ function Settings.SetCRTIntensity(isSquad, value, save)
     if val < 0.2 then val = 0.2 end
     if val > 1.0 then val = 1.0 end
     return Settings.Set(key, val, save ~= false)
+end
+
+function Settings.IsStaticBackdropMode()
+    return Settings.Get("staticBackdropPerformanceMode", false) == true
+end
+
+function Settings.SetStaticBackdropMode(enabled, save)
+    return Settings.Set("staticBackdropPerformanceMode", enabled == true, save ~= false)
 end
 
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSettings_UI"

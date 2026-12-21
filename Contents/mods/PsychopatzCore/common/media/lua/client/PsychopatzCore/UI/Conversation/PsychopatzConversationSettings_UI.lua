@@ -37,6 +37,15 @@ if PsychopatzCore.InGameSettings and not Settings.registered then
         title = tr("UI_PsychopatzConversation_SettingsTitle"),
         store = Settings.store,
         controls = {
+            {
+                id = "staticBackdropPerformanceMode",
+                key = "staticBackdropPerformanceMode",
+                type = "boolean",
+                label = tr(
+                    "UI_PsychopatzConversation_SettingStaticBackdrop",
+                    "Static Backdrop (Performance Mode)"
+                ),
+            },
             { id = "crtEnabled", key = "crtEnabled", type = "boolean", label = tr("UI_PsychopatzConversation_SettingCRT", "CRT Filter (Single)") },
             slider("crtIntensity", tr("UI_PsychopatzConversation_SettingCRTIntensity", "CRT Intensity (Single)"), 0.2, 1.0, 0.05),
             { id = "squad_crtEnabled", key = "squad_crtEnabled", type = "boolean", label = tr("UI_PsychopatzConversation_SettingSquadCRT", "CRT Filter (Squad)") },
@@ -90,6 +99,7 @@ if PsychopatzCore.InGameSettings and not Settings.registered then
             },
         },
         window = {
+            scrollableSections = true,
             width = 660,
             height = 760,
             minWidth = 520,

@@ -17,6 +17,11 @@ function Backgrounds.Get(id)
         or Backgrounds.registry.twilight
 end
 
+function Backgrounds.IsTimeBand(id)
+    local def = Backgrounds.registry[tostring(id or "")]
+    return type(def) == "table" and def.isTimeBand == true
+end
+
 function Backgrounds.ForWorldHour(hour)
     local h = tonumber(hour)
     if h == nil then
@@ -53,22 +58,27 @@ local root = "media/ui/Conversation/Backgrounds/"
 Backgrounds.Register("dawn", {
     texture = root .. "dawn.png",
     tint = { r = 0.90, g = 0.96, b = 1.0 },
+    isTimeBand = true,
 })
 Backgrounds.Register("sunrise", {
     texture = root .. "sunrise.png",
     tint = { r = 1.0, g = 0.92, b = 0.76 },
+    isTimeBand = true,
 })
 Backgrounds.Register("sunset", {
     texture = root .. "sunset.png",
     tint = { r = 1.0, g = 0.72, b = 0.50 },
+    isTimeBand = true,
 })
 Backgrounds.Register("dusk", {
     texture = root .. "dusk.png",
     tint = { r = 0.72, g = 0.82, b = 0.94 },
+    isTimeBand = true,
 })
 Backgrounds.Register("twilight", {
     texture = root .. "twilight.png",
     tint = { r = 0.64, g = 0.76, b = 0.88 },
+    isTimeBand = true,
 })
 
 return Backgrounds

@@ -133,6 +133,7 @@
   "UI_PsychopatzConversation_Panel_CurrentRelationEdit": "Kasalukuyang relasyon",
   "UI_PsychopatzConversation_Panel_LLMInlineInput": "KAusapin mo",
   "UI_PsychopatzConversation_Panel_MsgInput": "TYPE TO talk",
+  "UI_PsychopatzConversation_SettingStaticBackdrop": "Static na Backdrop (Performance Mode)",
   "UI_PsychopatzConversation_SettingsTitle": "Mga Setting ng Conversation",
   "UI_PsychopatzConversation_Status_BlockUnavailable": "Ang paksang iyon ay hindi available sa ngayon ({reason}).",
   "UI_PsychopatzConversation_Status_ChoiceRejected": "Tinanggihan ang pagpipiliang iyon ({reason})."

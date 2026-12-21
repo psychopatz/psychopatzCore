@@ -11,6 +11,7 @@
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackgrounds"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationAtmosphere"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationPart"
 
 PsychopatzConversationSquadStage = PsychopatzConversationPart:derive(
@@ -21,6 +22,7 @@ local Stage = PsychopatzConversationSquadStage
 local Conversation = PsychopatzCore.Conversation
 local Backgrounds = Conversation.Backgrounds
 local Atmosphere = Conversation.Atmosphere
+local Backdrop = Conversation.Backdrop
 
 Stage.MAX_AVATARS = 6
 Stage.THREAT_REFRESH_MS = 1500
@@ -108,10 +110,27 @@ local function detectNearbyZombieThreat(radius)
 end
 
 function Stage:refreshEnvironment(force)
+    local bd = Backdrop or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Backdrop)
+    local spec = self.owner and self.owner.spec or nil
+    if bd and type(bd.Refresh) == "function" then
+        if not self.backdropState and type(bd.NewState) == "function" then
+            self.backdropState = bd.NewState()
+        end
+        if self.backdropState then
+            bd.Refresh(self.backdropState, spec, force)
+            self.atmosphereState = self.backdropState.atmosphereState
+            self._env = self.backdropState.env
+            self._effectiveTint = self.backdropState.effectiveTint
+            self._envLabel = self.backdropState.label or self.backdropState.envLabel
+            self._resolvedBackgroundID = self.backdropState.resolvedBackgroundID
+            self._backgroundTexture = self.backdropState.staticTexture
+            self._backgroundTint = self.backdropState.staticTint
+            return self._env
+        end
+    end
     local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
     if not atm or type(atm.Refresh) ~= "function" then return nil end
     if not self.atmosphereState then self.atmosphereState = atm.NewState() end
-    local spec = self.owner and self.owner.spec or nil
     atm.Refresh(self.atmosphereState, self._backgroundTint, spec, force)
     self._env = self.atmosphereState.env
     self._effectiveTint = self.atmosphereState.effectiveTint
@@ -270,6 +289,25 @@ function Stage:refreshThreatState(force, forcedThreat)
 end
 
 function Stage:resolveBackdrop()
+    local bd = Backdrop or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Backdrop)
+    if bd and type(bd.Configure) == "function" then
+        if not self.backdropState and type(bd.NewState) == "function" then
+            self.backdropState = bd.NewState()
+        end
+        if self.backdropState then
+            local spec = self.owner and self.owner.spec or nil
+            bd.Configure(self.backdropState, {
+                backgroundID = self.backgroundID or "auto",
+                anchor = (spec and (spec.sceneAnchor or spec.character)) or nil,
+                lockAnchor = true,
+                halfU = bd.STAGE_HALF_U or 5,
+                halfV = bd.STAGE_HALF_V or 5,
+                maxCommands = bd.STAGE_MAX_COMMANDS or 180,
+            })
+            self:refreshEnvironment(true)
+            return
+        end
+    end
     local id = self.backgroundID
     if not id or id == "auto" then
         id = Backgrounds and Backgrounds.ForWorldHour and Backgrounds.ForWorldHour() or "twilight"
@@ -386,9 +424,9 @@ function Stage:computeSlotTargets()
         end
     end
 
-    -- Subtle Diablo 2-style background parallax pan toward active speaker.
+    -- Subtle coherent parallax pan toward active speaker without tearing wall seams.
     self._bgPanFrom = tonumber(self._bgPanCurrent) or 0
-    self._bgPanTarget = (0.50 - activeHomeCx) * 0.08
+    self._bgPanTarget = (0.50 - activeHomeCx) * 0.045
     self._bgPanStartAt = now
 end
 
@@ -461,6 +499,9 @@ function Stage:stepGlide()
                 local riseY = math.floor(20 * drift)
                 bx = bx + spreadX
                 by = by + riseY
+            end
+            if slot.walkingUntil and now < slot.walkingUntil then
+                by = by - math.floor(math.abs(math.sin(now / 95)) * 4)
             end
             slot.bounds = { x = bx, y = by, w = bw, h = bh }
             if slot.panel then
@@ -942,6 +983,7 @@ end
 
 function Stage:onPartResize()
     PsychopatzConversationPart.onPartResize(self)
+    self:ensureCRTOverlayLayer()
     self:layoutSlots(false)
 end
 
@@ -970,43 +1012,64 @@ function Stage:prerender()
     local bgX, bgY = 3, headerH + 1
     local bgW = math.max(1, self.width - 6)
     local bgH = math.max(1, self.height - headerH - 4)
-    if self._backgroundTexture and self.drawTextureScaled then
-        local ep = self:entranceProgress()
-        local tint = self._effectiveTint or self._backgroundTint or { r = 1, g = 1, b = 1 }
-        local accent = self:getAccentColor()
-        -- Slightly wider texture with subtle parallax pan toward active speaker
-        -- plus gentle entrance drift settle when SquadStage opens.
-        local overscan = math.floor(bgW * 0.12)
-        local introDrift = (1 - ep) * 0.025
-        local panX = math.floor(((self._bgPanCurrent or 0) + introDrift) * bgW)
-        if self.setStencilRect then self:setStencilRect(bgX, bgY, bgW, bgH) end
-        self:drawTextureScaled(
-            self._backgroundTexture,
-            bgX - math.floor(overscan * 0.5) + panX, bgY,
-            bgW + overscan, bgH,
-            alpha * 0.94 * ep, tint.r, tint.g, tint.b
-        )
-        -- Soft spotlight behind active speaker's semicircle column.
-        local activeSlot = self:getActiveSlot()
-        local spotW = math.floor(bgW * 0.28)
-        local spotCx = (activeSlot and activeSlot.cx) or math.floor(self.width * 0.5)
-        self:drawRect(
-            spotCx - math.floor(spotW * 0.5), bgY,
-            spotW, bgH,
-            alpha * 0.04, accent.r, accent.g, accent.b
-        )
-        local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
-        if atm and type(atm.StepAndDraw) == "function" and self.atmosphereState then
-            atm.StepAndDraw(self, self.atmosphereState, bgX, bgY, bgW, bgH, alpha, shouldPause, {
-                bottomOffset = Stage.PLATE_RESERVE,
-            })
-        end
-        if self.clearStencilRect then self:clearStencilRect() end
+    local bd = Backdrop or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Backdrop)
+    local ep = self:entranceProgress()
+    local accent = self:getAccentColor()
+    local overscan = math.floor(bgW * 0.12)
+    local introDrift = (1 - ep) * 0.025
+    local panX = math.floor(((self._bgPanCurrent or 0) + introDrift) * bgW)
+    local activeSlot = self:getActiveSlot()
+    local spotW = math.floor(bgW * 0.28)
+    local spotCx = (activeSlot and activeSlot.cx) or math.floor(self.width * 0.5)
+    if bd and type(bd.Draw) == "function" and self.backdropState then
+        local opts = self._backdropDrawOpts
+        local spot = opts.spotlight
+        opts.paused = shouldPause
+        opts.entranceProgress = ep
+        opts.overscan = overscan
+        opts.panX = panX
+        opts.bottomOffset = Stage.PLATE_RESERVE
+        opts.staticAlphaScale = 0.94
+        spot.cx = spotCx
+        spot.width = spotW
+        spot.accent = accent
+        bd.Draw(self, self.backdropState, bgX, bgY, bgW, bgH, alpha, opts)
+    end
+    if not self.backdropState or self.backdropState.exposure ~= "remote" then
+        self:drawGroundShadows(bgY + bgH - Stage.PLATE_RESERVE, alpha)
     end
     for i = 1, #(self.slots or {}) do
         local slot = self.slots[i]
         if slot and slot.panel and slot.panel.refreshAnimationState then
             slot.panel:refreshAnimationState()
+        end
+    end
+end
+
+function Stage:drawGroundShadows(_, alpha)
+    if not self.drawRect or alpha <= 0.001 then return end
+    local slots = self.slots
+    if not slots or #slots == 0 then return end
+    local now = nowMillis()
+    for i = 1, #slots do
+        local slot = slots[i]
+        local b = slot and slot.bounds
+        if b then
+            local isFront = slot.isFront == true
+            local walkPulse = 1.0
+            if slot.walkingUntil and now < slot.walkingUntil then
+                walkPulse = 1.0 + math.abs(math.sin(now / 95)) * 0.12
+            end
+            local cx = b.x + math.floor(b.w * 0.5)
+            -- Align shadow center directly onto AnimatedModel boot soles per slot camera.
+            local footY = b.y + math.floor(b.h * (isFront and 0.90 or 0.815))
+            local baseW = math.floor(b.w * (isFront and 0.34 or 0.27) * walkPulse)
+            local baseA = alpha * (isFront and 0.38 or 0.28)
+            self:drawRect(cx - math.floor(baseW * 0.5), footY - 2, baseW, 4, baseA * 0.42, 0.01, 0.01, 0.02)
+            local midW = math.floor(baseW * 0.72)
+            self:drawRect(cx - math.floor(midW * 0.5), footY - 3, midW, 6, baseA * 0.62, 0.01, 0.01, 0.02)
+            local coreW = math.floor(baseW * 0.44)
+            self:drawRect(cx - math.floor(coreW * 0.5), footY - 1, coreW, 3, baseA * 0.85, 0.0, 0.0, 0.01)
         end
     end
 end
@@ -1049,9 +1112,24 @@ function Stage:new(x, y, width, height, options)
     o.slots = {}
     o._bgPanCurrent = 0
     o._bgPanTarget = 0
-    local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
-    if atm and type(atm.NewState) == "function" then
-        o.atmosphereState = atm.NewState()
+    o._backdropDrawOpts = {
+        paused = false,
+        entranceProgress = 1,
+        overscan = 0,
+        panX = 0,
+        bottomOffset = Stage.PLATE_RESERVE,
+        staticAlphaScale = 0.94,
+        spotlight = { cx = 0, width = 0, accent = nil },
+    }
+    local bd = Backdrop or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Backdrop)
+    if bd and type(bd.NewState) == "function" then
+        o.backdropState = bd.NewState()
+        o.atmosphereState = o.backdropState.atmosphereState
+    else
+        local atm = Atmosphere or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Atmosphere)
+        if atm and type(atm.NewState) == "function" then
+            o.atmosphereState = atm.NewState()
+        end
     end
     o.portrait = {
         pulseSpeech = function(_, text)

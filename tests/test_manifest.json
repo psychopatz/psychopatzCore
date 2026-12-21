@@ -35,6 +35,7 @@
       "tests/domains/radio_os/radio_os_core_test.lua"
     ],
     "social_conversation": [
+      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
@@ -622,6 +623,15 @@
     "PsychopatzConversation": [
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
     ],
+    "PsychopatzConversationBackdrop": [
+      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
+    ],
+    "PsychopatzConversationBackdrop_Sampler": [
+      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
+    ],
+    "PsychopatzConversationBackgrounds": [
+      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
+    ],
     "PsychopatzConversationChannel": [
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
@@ -634,6 +644,9 @@
     ],
     "PsychopatzConversationMessage": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzConversationSettings": [
+      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
     "PsychopatzConvoInspector": [
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
@@ -677,6 +690,9 @@
     ],
     "PsychopatzDeterministicContent": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzEnvironment": [
+      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
     "PsychopatzEventMarkerHandler": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
@@ -1211,6 +1227,7 @@
       "tests/domains/inventory/inventory_framework_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
@@ -1635,8 +1652,8 @@
     "conversation": [
       {
         "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
-        "start": 1468,
-        "end": 2163
+        "start": 1462,
+        "end": 2157
       }
     ],
     "conversation_capability_isolation": [
@@ -1671,49 +1688,49 @@
       {
         "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
         "start": 333,
-        "end": 652
+        "end": 646
       }
     ],
     "conversation_layout_persistence": [
       {
         "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
-        "start": 654,
-        "end": 728
+        "start": 648,
+        "end": 722
       }
     ],
     "conversation_llm_input": [
       {
         "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
-        "start": 730,
-        "end": 923
+        "start": 724,
+        "end": 917
       }
     ],
     "conversation_opacity": [
       {
         "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
-        "start": 1062,
-        "end": 1135
+        "start": 1056,
+        "end": 1129
       }
     ],
     "conversation_opacity_control": [
       {
         "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
-        "start": 925,
-        "end": 1060
+        "start": 919,
+        "end": 1054
       }
     ],
     "conversation_portrait_edit": [
       {
         "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
-        "start": 1137,
-        "end": 1384
+        "start": 1131,
+        "end": 1378
       }
     ],
     "conversation_settings_location": [
       {
         "file": "tests/domains/social_conversation/conversation_ui_layout_test.lua",
-        "start": 1386,
-        "end": 1466
+        "start": 1380,
+        "end": 1460
       }
     ],
     "convo_dsl_and_spatial": [
@@ -2477,6 +2494,13 @@
         "file": "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
         "start": 132,
         "end": 172
+      }
+    ],
+    "rule_based_4wall_stage_isolation_dedup_unshear_anchor_lock_and_zero_alloc": [
+      {
+        "file": "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
+        "start": 149,
+        "end": 352
       }
     ],
     "runtime_role": [

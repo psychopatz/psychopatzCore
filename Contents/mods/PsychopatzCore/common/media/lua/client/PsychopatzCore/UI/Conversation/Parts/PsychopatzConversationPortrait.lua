@@ -1,6 +1,7 @@
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationPart"
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackgrounds"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop"
 
 PsychopatzConversationPortrait = PsychopatzConversationPart:derive(
     "PsychopatzConversationPortrait"

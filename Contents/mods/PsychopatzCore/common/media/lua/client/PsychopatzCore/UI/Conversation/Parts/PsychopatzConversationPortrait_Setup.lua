@@ -56,6 +56,13 @@ function Portrait:setTarget(character, spec)
     if type(spec) == "table" and spec.screenVariant ~= nil then
         self.screenVariant = Input.NormalizeScreenVariant(spec.screenVariant)
     end
+    local bd = Conversation and Conversation.Backdrop or nil
+    if bd and type(bd.Configure) == "function" and self.backdropState then
+        bd.Configure(self.backdropState, {
+            anchor = character,
+            lockAnchor = (character == nil),
+        })
+    end
     self:applyTarget()
 end
 
@@ -111,15 +118,30 @@ function Portrait:new(x, y, width, height, options)
     screenVariant = options.screenVariant
         or (portraitSpec and portraitSpec.screenVariant)
     o.screenVariant = Input.NormalizeScreenVariant(screenVariant)
-    local atm = Conversation and Conversation.Atmosphere or nil
-    if not atm then
-        local ok, loaded = pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzConversationAtmosphere")
-        if ok and type(loaded) == "table" then atm = loaded end
+    local bd = Conversation and Conversation.Backdrop or nil
+    if not bd then
+        local ok, loaded = pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop")
+        if ok and type(loaded) == "table" then bd = loaded end
     end
-    if atm and type(atm.NewState) == "function" then
-        o.atmosphereState = atm.NewState()
+    if bd and type(bd.NewState) == "function" then
+        o.backdropState = bd.NewState()
+        o.atmosphereState = o.backdropState.atmosphereState
+    else
+        local atm = Conversation and Conversation.Atmosphere or nil
+        if not atm then
+            local ok, loaded = pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzConversationAtmosphere")
+            if ok and type(loaded) == "table" then atm = loaded end
+        end
+        if atm and type(atm.NewState) == "function" then
+            o.atmosphereState = atm.NewState()
+        end
     end
-    o:setBackground(options.backgroundID or "twilight")
+    o._backdropDrawOpts = {
+        paused = false,
+        manageStencil = false,
+        staticAlphaScale = 1.0,
+    }
+    o:setBackground(options.backgroundID or "auto")
     return o
 end
 
