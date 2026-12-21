@@ -1,11 +1,24 @@
--- Core Character Window tabs: Info, Profile (Dossier), Interactions, plus
--- declarative disclaimer stubs for Project Hoomans-only immersive tabs.
+-- Core Character Window tabs with 1:1 Project Hoomans visual & formatting parity:
+--  1. Info     — portrait, Name + right-aligned Role/Archetype, divider,
+--                right-aligned labels (Faction, Traits icons, Status, Health,
+--                Stamina, Carry Weight, Weapon, Combat, Recruited, Owner,
+--                Inventory items) — ZERO raw developer IDs.
+--  2. Profile  — section headers with dividers, indented rows, bar support.
+--  3. Interactions — CURRENT RELATION (via Core RelationshipGraph attitude),
+--                PLAYER / NPC INTERACTIONS formatted identically to PH.
+--  4–7. Disclaimer stubs for Skills/Health/Protection/Temperature (replaced
+--       automatically when Project Hoomans is loaded).
 -- Kahlua2-safe Lua 5.1, zero bare table.sort.
+
+local Graph = require "PsychopatzCore/Actors/PsychopatzRelationshipGraph"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.CharacterWindow = PsychopatzCore.CharacterWindow or {}
 
 local CW = PsychopatzCore.CharacterWindow
+
+local DEFAULT_TRAIT_ICON = "media/ui/Traits/trait_generic.png"
+local TRAIT_ICON_SIZE = 18
 
 local function tr(key, fallback)
     if type(getText) == "function" and type(key) == "string" and key ~= "" then
@@ -17,19 +30,52 @@ local function tr(key, fallback)
     return tostring(fallback or key or "")
 end
 
+local function capitalize(value)
+    value = tostring(value or "")
+    if value == "" then return "" end
+    return string.upper(string.sub(value, 1, 1)) .. string.sub(value, 2)
+end
+
+local function humanizeEnum(value, fallback)
+    local text = tostring(value or "")
+    if text == "" then return tostring(fallback or "Unknown") end
+    text = string.gsub(text, "_", " ")
+    local words = {}
+    for w in string.gmatch(text, "%S+") do
+        words[#words + 1] = capitalize(string.lower(w))
+    end
+    return #words > 0 and table.concat(words, " ") or tostring(fallback or "Unknown")
+end
+
 local function attitudeLabel(approval, respect)
-    approval = tonumber(approval) or 0
-    respect = tonumber(respect) or 0
-    if approval <= -25 then return "Hostile" end
-    if approval <= -10 then return "Wary" end
-    if approval >= 40 and respect >= 20 then return "Trusted" end
-    if approval >= 25 then return "Friendly" end
-    if approval >= 10 then return "Warm" end
-    return "Neutral"
+    if Graph and type(Graph.ResolveAttitude) == "function" then
+        return capitalize(Graph.ResolveAttitude(approval, respect))
+    end
+    return "Indifferent"
 end
 
 local function signed(v)
     return string.format("%+.1f", tonumber(v) or 0)
+end
+
+local function fontHeight(font)
+    font = font or (UIFont and UIFont.Small)
+    if getTextManager then
+        local tm = getTextManager()
+        if tm and tm.getFontHeight and font then
+            return tm:getFontHeight(font)
+        end
+    end
+    return (UIFont and font == UIFont.Medium) and 18 or 14
+end
+
+local function ellipsize(text, font, maxWidth)
+    text = tostring(text or "")
+    local layout = PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.Layout or nil
+    if layout and type(layout.Ellipsize) == "function" then
+        return layout.Ellipsize(text, font, maxWidth)
+    end
+    return text
 end
 
 local function safeDrawText(view, text, x, y, r, g, b, a, font)
@@ -38,17 +84,18 @@ local function safeDrawText(view, text, x, y, r, g, b, a, font)
     end
 end
 
-local function canDebug()
-    local dbg = PsychopatzCore and PsychopatzCore.DebugClient or PsychopatzCore and PsychopatzCore.ActorDebugClient
-    if dbg and type(dbg.CanUseDebug) == "function" then
-        return dbg.CanUseDebug() == true
+local function safeDrawTextRight(view, text, x, y, r, g, b, a, font)
+    if view and type(view.drawTextRight) == "function" then
+        view:drawTextRight(tostring(text or ""), x, y, r, g, b, a, font or (UIFont and UIFont.Small))
+    else
+        safeDrawText(view, text, x - #tostring(text or "") * 6, y, r, g, b, a, font)
     end
-    local player = (getSpecificPlayer and getSpecificPlayer(0)) or (getPlayer and getPlayer()) or nil
-    if not player then return true end
-    if PsychopatzCore and PsychopatzCore.Debug and type(PsychopatzCore.Debug.CanUse) == "function" then
-        return PsychopatzCore.Debug.CanUse(player) == true
-    end
-    return false
+end
+
+local function drawLabelValue(view, label, value, x, y, labelWidth, valueAlpha)
+    safeDrawTextRight(view, tostring(label), x + labelWidth, y, 1, 1, 1, 1, UIFont and UIFont.Small)
+    safeDrawText(view, tostring(value), x + labelWidth + 10, y, 1, 1, 1, valueAlpha or 0.62, UIFont and UIFont.Small)
+    return y + fontHeight(UIFont and UIFont.Small) + 6
 end
 
 local function resolveThemeColors()
@@ -62,19 +109,95 @@ local function resolveThemeColors()
     }
 end
 
-local function lineHeightOf()
-    if getTextManager then
-        local tm = getTextManager()
-        if tm and tm.getFontHeight and UIFont then
-            return tm:getFontHeight(UIFont.Small) + 6
+local function drawTraitIcons(view, entries, x, y, availableWidth)
+    if type(entries) ~= "table" or #entries == 0 or availableWidth <= 0 then
+        return 0
+    end
+    local gap = 3
+    local columns = math.max(1, math.floor((availableWidth + gap) / (TRAIT_ICON_SIZE + gap)))
+    local drawn = 0
+    view.traitIconHitboxes = {}
+    for i = 1, #entries do
+        local entry = entries[i]
+        local texture = nil
+        if type(getTexture) == "function" then
+            if type(entry.iconPath) == "string" and entry.iconPath ~= "" then
+                texture = getTexture(entry.iconPath)
+            end
+            if not texture then
+                texture = getTexture(DEFAULT_TRAIT_ICON)
+            end
+        end
+        if texture then
+            local col = drawn % columns
+            local row = math.floor(drawn / columns)
+            local iconX = x + col * (TRAIT_ICON_SIZE + gap)
+            local iconY = y + row * (TRAIT_ICON_SIZE + gap)
+            if view.drawTextureScaledAspect then
+                view:drawTextureScaledAspect(texture, iconX, iconY, TRAIT_ICON_SIZE, TRAIT_ICON_SIZE, 1, 1, 1, 1)
+            elseif view.drawTextureScaled then
+                view:drawTextureScaled(texture, iconX, iconY, TRAIT_ICON_SIZE, TRAIT_ICON_SIZE, 1, 1, 1, 1)
+            end
+            view.traitIconHitboxes[#view.traitIconHitboxes + 1] = {
+                x = iconX, y = iconY, width = TRAIT_ICON_SIZE, height = TRAIT_ICON_SIZE, entry = entry,
+            }
+            drawn = drawn + 1
         end
     end
-    return 20
+    if drawn == 0 then return 0 end
+    return math.ceil(drawn / columns) * (TRAIT_ICON_SIZE + gap) - gap
+end
+
+local function hideTraitTooltip(view)
+    local tooltip = view and view.traitTooltip or nil
+    if tooltip and tooltip.getIsVisible and tooltip:getIsVisible() then
+        tooltip:setVisible(false)
+        tooltip:removeFromUIManager()
+    end
+end
+
+local function updateTraitTooltip(view)
+    local hitboxes = view and view.traitIconHitboxes or {}
+    if #hitboxes == 0 or not ISToolTip then
+        hideTraitTooltip(view)
+        return
+    end
+    local x = view and view.getMouseX and tonumber(view:getMouseX()) or -1
+    local y = view and view.getMouseY and tonumber(view:getMouseY()) or -1
+    local entry
+    for i = #hitboxes, 1, -1 do
+        local hb = hitboxes[i]
+        if x >= hb.x and x <= hb.x + hb.width and y >= hb.y and y <= hb.y + hb.height then
+            entry = hb.entry
+            break
+        end
+    end
+    if not entry then
+        hideTraitTooltip(view)
+        return
+    end
+    if not view.traitTooltip then
+        view.traitTooltip = ISToolTip:new()
+        view.traitTooltip:setOwner(view)
+        view.traitTooltip:setVisible(false)
+        view.traitTooltip:setAlwaysOnTop(true)
+        view.traitTooltip.maxLineWidth = 1000
+    end
+    if not view.traitTooltip:getIsVisible() then
+        view.traitTooltip:addToUIManager()
+        view.traitTooltip:setVisible(true)
+    end
+    if view.traitTooltip.setName then
+        view.traitTooltip:setName(tostring(entry.label or entry.id or "Trait"))
+    end
+    view.traitTooltip.description = tostring(entry.description or entry.label or "")
+    view.traitTooltip:setX(x + 23)
+    view.traitTooltip:setY(y + 23)
 end
 
 local function renderDisclaimer(def, view, _, _, topY)
     local colors = resolveThemeColors()
-    local lh = lineHeightOf()
+    local lh = fontHeight(UIFont and UIFont.Small) + 6
     local w = math.max(180, (view.width or 480) - 48)
     local boxX = 24
     local boxY = math.max(topY + 28, math.floor((view.height or 320) * 0.22))
@@ -98,8 +221,15 @@ end
 
 CW.RenderDisclaimer = renderDisclaimer
 
+local function formatInteractionTitle(ev)
+    local raw = tostring((ev and (ev.title or ev.interactionType or ev.actID or ev.kind)) or "CONVERSATION")
+    raw = string.gsub(raw, "^core%.social%.", "")
+    raw = string.gsub(raw, "_", " ")
+    return string.upper(raw)
+end
+
 function CW.RegisterCoreTabs()
-    -- 1. Info Tab (Core)
+    -- 1. Info Tab (exact Project Hoomans layout; zero raw dev IDs)
     CW.RegisterTab({
         id = "Info",
         labelKey = "UI_PC_Character_Tab_Info",
@@ -107,11 +237,13 @@ function CW.RegisterCoreTabs()
         order = 10,
         isCoreDefault = true,
         create = function(view)
-            -- Only mount the 3D portrait panel when a portrait spec is actually
-            -- available on context, avoiding unbound UI3DModel NPEs.
+            -- Only mount 3D portrait panel once context.portraitSpec exists
+            -- so unbound UI3DModel never throws SetForceDir NPEs.
             view.portraitPanel = nil
+            view.traitIconHitboxes = {}
         end,
         setContext = function(view, context)
+            view.traitIconHitboxes = {}
             local spec = context and context.portraitSpec or nil
             if not spec then
                 if view.portraitPanel and view.portraitPanel.setVisible then
@@ -124,7 +256,7 @@ function CW.RegisterCoreTabs()
                 local cls = (ok and type(panelMod) == "table" and panelMod.new and panelMod)
                     or (PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.PortraitPanel)
                 if cls and type(cls.new) == "function" then
-                    local panel = cls:new(12, 12, 132, 240, {
+                    local panel = cls:new(12, 12, 132, 264, {
                         zoom = -3, yOffset = 0, stateName = "idle", animate = true,
                         animSetName = false,
                         direction = IsoDirections and IsoDirections.S,
@@ -144,51 +276,113 @@ function CW.RegisterCoreTabs()
         end,
         layout = function(view)
             if not view.portraitPanel then return end
-            local pw = math.max(110, math.min(168, math.floor((view.width or 480) * 0.30)))
-            local ph = math.max(200, math.min(300, (view.height or 360) - 24))
+            local layout = PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.Layout or nil
+            local scale = (layout and layout.Scale and layout.Scale()) or 1
+            local pad = 12 * scale
+            local pw = math.max(118, math.min(170, math.floor((view.width or 480) * 0.31)))
+            local ph = math.min(math.max(230, (view.height or 360) - pad * 2), 310)
             if view.portraitPanel.setPortraitBounds then
-                view.portraitPanel:setPortraitBounds(12, 12, pw, ph)
+                view.portraitPanel:setPortraitBounds(math.floor(pad), math.floor(pad), pw, math.floor(ph))
             end
         end,
+        onMouseMove = function(view) updateTraitTooltip(view) end,
+        onMouseMoveOutside = function(view) hideTraitTooltip(view) end,
         render = function(view, context, topY)
-            local colors = resolveThemeColors()
-            local lh = lineHeightOf()
-            local leftX = (view.portraitPanel and view.portraitPanel.isVisible and view.portraitPanel:isVisible()) and 164 or 16
+            local padding = 12
+            local hasPortrait = view.portraitPanel and view.portraitPanel.isVisible and view.portraitPanel:isVisible()
+            local portraitRight = hasPortrait
+                and ((view.portraitPanel.getRight and view.portraitPanel:getRight())
+                    or ((view.portraitPanel.x or 12) + (view.portraitPanel.width or 132)))
+                or 0
+            local x = hasPortrait and (portraitRight + padding) or padding
+            local width = math.max(100, (view.width or 480) - x - padding)
+            local labelWidth = math.min(112, math.floor(width * 0.42))
             local y = topY
-            local name = tostring((context and (context.displayName or context.name)) or view.actorID or "Unknown")
-            safeDrawText(view, name, leftX, y, colors.text.r, colors.text.g, colors.text.b, 1, UIFont and UIFont.Medium)
-            y = y + lh + 4
-            local rows = {
-                { "Actor ID", tostring(view.actorID or "-") },
-                { "Role", tostring((context and context.role) or "-") },
-                { "Provider", tostring((context and context.provider) or "-") },
-                { "State", tostring((context and context.presenceState) or "abstract") },
-                { "Faction", tostring((context and context.factionName) or "-") },
-            }
-            local socialClient = PsychopatzCore and PsychopatzCore.ActorSocialClient or nil
-            local st = (socialClient and type(socialClient.GetState) == "function")
-                and socialClient.GetState(view.actorID) or nil
-            if st then
-                rows[#rows + 1] = { "Attitude", attitudeLabel(st.approval, st.respect) }
+
+            local name = tostring((context and (context.displayName or context.name)) or tr("UI_PC_Character_Info_Unknown", "Unknown"))
+            local archetype = tostring((context and (context.archetype or context.roleLabel or context.role)) or "")
+            if archetype ~= "" then archetype = humanizeEnum(archetype, archetype) end
+            local archetypeWidth = math.floor(width * 0.42)
+            local medH = fontHeight(UIFont and UIFont.Medium)
+            local smallH = fontHeight(UIFont and UIFont.Small)
+
+            safeDrawText(view, ellipsize(name, UIFont and UIFont.Medium, width - archetypeWidth - 10),
+                x, y, 1, 1, 1, 1, UIFont and UIFont.Medium)
+            if archetype ~= "" then
+                safeDrawTextRight(view, ellipsize(archetype, UIFont and UIFont.Small, archetypeWidth),
+                    x + width, y + 2, 1, 1, 1, 1, UIFont and UIFont.Small)
             end
-            for i = 1, #rows do
-                safeDrawText(view, rows[i][1] .. ":", leftX, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
-                safeDrawText(view, rows[i][2], leftX + 96, y, colors.text.r, colors.text.g, colors.text.b, 1)
-                y = y + lh
+            y = y + medH + 3
+            if view.drawRect then
+                view:drawRect(x, y, width, 1, 0.8, 0.5, 0.5, 0.5)
             end
+            y = y + 14
+
+            local unknown = tr("UI_PC_Character_Info_Unknown", "Unknown")
+            local faction = (context and context.factionName and context.factionName ~= "")
+                and tostring(context.factionName) or unknown
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_Faction", "Faction"), faction, x, y, labelWidth)
+
+            -- Traits row (matches PH icon grid + tooltip, Unknown / None fallback)
+            local traits = context and type(context.traits) == "table" and context.traits or nil
+            local traitLabel = tr("UI_PC_Character_Traits", "Traits")
+            local traitY = y
+            safeDrawTextRight(view, traitLabel, x + labelWidth, traitY, 1, 1, 1, 1, UIFont and UIFont.Small)
+            local iconHeight = 0
+            if traits == nil then
+                safeDrawText(view, unknown, x + labelWidth + 10, traitY, 1, 1, 1, 0.62, UIFont and UIFont.Small)
+            elseif #traits == 0 then
+                safeDrawText(view, tr("UI_PC_Character_Traits_None", "None"),
+                    x + labelWidth + 10, traitY, 1, 1, 1, 0.62, UIFont and UIFont.Small)
+            else
+                iconHeight = drawTraitIcons(view, traits, x + labelWidth + 10, traitY, width - labelWidth - 10)
+                if iconHeight == 0 then
+                    local names = {}
+                    for i = 1, #traits do
+                        names[#names + 1] = tostring(traits[i].label or traits[i].id or traits[i])
+                    end
+                    safeDrawText(view, ellipsize(table.concat(names, ", "), UIFont and UIFont.Small, width - labelWidth - 10),
+                        x + labelWidth + 10, traitY, 1, 1, 1, 0.62, UIFont and UIFont.Small)
+                end
+            end
+            updateTraitTooltip(view)
+            y = traitY + math.max(smallH + 6, iconHeight > 0 and (iconHeight + 4) or 0)
+
+            local statusText = (context and context.statusLabel and context.statusLabel ~= "")
+                and tostring(context.statusLabel) or "Idle"
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_Status", "Status"), statusText, x, y, labelWidth)
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_Health", "Health"),
+                (context and context.healthText) or unknown, x, y, labelWidth)
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_Stamina", "Stamina"),
+                (context and context.staminaText) or unknown, x, y, labelWidth)
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_CarryWeight", "Carry Weight"),
+                (context and context.carryWeightText) or unknown, x, y, labelWidth)
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_Weapon", "Weapon"),
+                (context and context.weaponText) or tr("UI_PC_Character_Info_BareHands", "Bare hands"), x, y, labelWidth)
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_Combat", "Combat"),
+                (context and context.combatText) or "Melee", x, y, labelWidth)
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_Recruited", "Recruited"),
+                (context and context.recruited == true) and "Yes" or "No", x, y, labelWidth)
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_Owner", "Owner"),
+                (context and context.ownerName and context.ownerName ~= "") and tostring(context.ownerName) or "-", x, y, labelWidth)
+            y = drawLabelValue(view, tr("UI_PC_Character_Info_ItemCount", "Inventory items"),
+                tostring((context and context.itemCount) or 0), x, y, labelWidth)
+
             if context and type(context.extraInfoRows) == "table" then
                 for i = 1, #context.extraInfoRows do
                     local r = context.extraInfoRows[i]
-                    safeDrawText(view, tostring(r.label or "") .. ":", leftX, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
-                    safeDrawText(view, tostring(r.value or ""), leftX + 96, y, colors.text.r, colors.text.g, colors.text.b, 1)
-                    y = y + lh
+                    if r and r.label and r.value ~= nil and tostring(r.value) ~= "" then
+                        y = drawLabelValue(view, tostring(r.label), tostring(r.value), x, y, labelWidth)
+                    end
                 end
             end
-            return math.max(y + 12, view.portraitPanel and 270 or 0)
+            local portraitBottom = (hasPortrait and view.portraitPanel.getBottom and view.portraitPanel:getBottom())
+                or (hasPortrait and 280) or y
+            return math.max(y, portraitBottom) + padding
         end,
     })
 
-    -- 2. Profile / Dossier Tab (Core)
+    -- 2. Profile / Dossier Tab (matches PH section/divider/bar layout)
     CW.RegisterTab({
         id = "Dossier",
         labelKey = "UI_PC_Character_Tab_Profile",
@@ -197,43 +391,72 @@ function CW.RegisterCoreTabs()
         isCoreDefault = true,
         render = function(view, context, topY)
             local colors = resolveThemeColors()
-            local lh = lineHeightOf()
-            local y = topY
-            local knowledge = context and context.knowledge or nil
-            local rows = {}
-            if knowledge and type(knowledge.nameKnown) == "boolean" then
-                rows[#rows + 1] = { "Name Known", knowledge.nameKnown and "Yes" or "No" }
+            local pad = 12
+            local inset = 10
+            local scrollWidth = view.vscroll and view.vscroll.getWidth and view.vscroll:getWidth() or 0
+            local contentWidth = math.max(120, (view.width or 480) - pad * 2 - scrollWidth)
+            local y = topY + 8
+            local smallH = fontHeight(UIFont and UIFont.Small)
+            local rowHeight = smallH + 6
+            local labelX = pad + inset
+            local valueX = pad + math.min(210, math.floor(contentWidth * 0.43))
+
+            local sections = {}
+            if type(context and context.dossierSections) == "table" then
+                sections = context.dossierSections
+            elseif type(context and context.dossierRows) == "table" and #context.dossierRows > 0 then
+                sections = { { title = tr("UI_PC_Character_Dossier_Profile", "PROFILE"), rows = context.dossierRows } }
             end
-            if knowledge and type(knowledge.facts) == "table" then
-                for k, v in pairs(knowledge.facts) do
-                    rows[#rows + 1] = { tostring(k), tostring(v) }
-                end
-            end
-            if type(context and context.dossierRows) == "table" then
-                for i = 1, #context.dossierRows do
-                    local r = context.dossierRows[i]
-                    rows[#rows + 1] = { tostring(r.label or ""), tostring(r.value or "") }
-                end
-            end
-            if #rows == 0 then
+            if #sections == 0 then
                 safeDrawText(view, tr("UI_PC_Character_NoObservations", "NO OBSERVATIONS YET"),
-                    16, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
-                y = y + lh
-                safeDrawText(view, tr("UI_PC_Character_DossierHint",
-                    "Talk to or spend time with this character to discover more."),
-                    16, y, colors.text.r, colors.text.g, colors.text.b, 1)
-                return y + lh + 12
+                    pad, y, colors.muted.r, colors.muted.g, colors.muted.b, 1, UIFont and UIFont.Small)
+                y = y + rowHeight
+                safeDrawText(view, ellipsize(tr("UI_PC_Character_DossierHint",
+                    "Talk to, watch, or spend time with this character to build their dossier."),
+                    UIFont and UIFont.Small, contentWidth),
+                    pad, y, colors.text.r, colors.text.g, colors.text.b, 1, UIFont and UIFont.Small)
+                return y + rowHeight + pad
             end
-            for i = 1, #rows do
-                safeDrawText(view, rows[i][1], 16, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
-                safeDrawText(view, rows[i][2], 180, y, colors.text.r, colors.text.g, colors.text.b, 1)
-                y = y + lh
+            for s = 1, #sections do
+                local section = sections[s]
+                safeDrawText(view, tostring(section.title or ""), pad, y, colors.text.r, colors.text.g, colors.text.b, 1)
+                y = y + rowHeight
+                if view.drawRect then
+                    view:drawRect(pad, y - 3, contentWidth, 1, 0.35, colors.muted.r, colors.muted.g, colors.muted.b)
+                end
+                local rows = section.rows or {}
+                for i = 1, #rows do
+                    local row = rows[i]
+                    safeDrawText(view, ellipsize(tostring(row.label or ""), UIFont and UIFont.Small, valueX - labelX - inset),
+                        labelX, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
+                    local availW = pad + contentWidth - valueX
+                    if row.bar and view.drawRect then
+                        local barW = math.min(170, math.floor(availW * 0.65))
+                        local barH = 10
+                        local barY = y + math.floor((smallH - barH) / 2)
+                        view:drawRect(valueX, barY, barW, barH, 0.65, 0.12, 0.15, 0.17)
+                        view:drawRect(valueX + 1, barY + 1, math.floor((barW - 2) * math.max(0, math.min(1, row.bar))),
+                            barH - 2, row.qualifier and 0.55 or 0.95, 0.38, 0.66, 0.69)
+                        if view.drawRectBorder then
+                            view:drawRectBorder(valueX, barY, barW, barH, 0.7, 0.39, 0.47, 0.51)
+                        end
+                        if row.qualifier then
+                            safeDrawText(view, ellipsize(tostring(row.qualifier), UIFont and UIFont.Small, availW - barW - 8),
+                                valueX + barW + 8, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
+                        end
+                    else
+                        safeDrawText(view, ellipsize(tostring(row.value or ""), UIFont and UIFont.Small, availW),
+                            valueX, y, colors.text.r, colors.text.g, colors.text.b, 1)
+                    end
+                    y = y + rowHeight
+                end
+                y = y + pad
             end
-            return y + 12
+            return y
         end,
     })
 
-    -- 3. Interactions Tab (Core — live social state + bounded diary ring)
+    -- 3. Interactions Tab (matches PH CURRENT RELATION + PLAYER / NPC INTERACTIONS)
     CW.RegisterTab({
         id = "Interactions",
         labelKey = "UI_PC_Character_Tab_Interactions",
@@ -242,8 +465,10 @@ function CW.RegisterCoreTabs()
         isCoreDefault = true,
         render = function(view, context, topY)
             local colors = resolveThemeColors()
-            local lh = lineHeightOf()
-            local y = topY
+            local pad = 12
+            local lineHeight = 18
+            local width = math.max(100, (view.width or 480) - pad * 2)
+            local y = topY + 6
             local socialClient = PsychopatzCore and PsychopatzCore.ActorSocialClient or nil
             local st = (context and context.socialState)
                 or ((socialClient and type(socialClient.GetState) == "function") and socialClient.GetState(view.actorID) or nil)
@@ -251,47 +476,76 @@ function CW.RegisterCoreTabs()
                 or ((socialClient and type(socialClient.GetDiary) == "function") and socialClient.GetDiary(view.actorID) or {})
 
             safeDrawText(view, tr("UI_PC_CurrentRelationship", "CURRENT RELATION"),
-                16, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
-            y = y + lh
-            if st then
-                safeDrawText(view, attitudeLabel(st.approval, st.respect),
-                    24, y, colors.accent.r, colors.accent.g, colors.accent.b, 1)
-                y = y + lh
-                if canDebug() then
-                    safeDrawText(view,
-                        "Approval " .. signed(st.approval)
-                            .. "   Respect " .. signed(st.respect)
-                            .. "   Familiarity " .. signed(st.familiarity)
-                            .. "   Hostility " .. tostring(tonumber(st.hostilityCount) or 0),
-                        24, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
-                    y = y + lh
-                end
-            else
-                safeDrawText(view, "Neutral", 24, y, colors.text.r, colors.text.g, colors.text.b, 1)
-                y = y + lh
-            end
-            y = y + 8
-            safeDrawText(view, tr("UI_PC_InteractionHistory", "RECENT INTERACTIONS"),
-                16, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
-            y = y + lh
+                pad, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
+            y = y + lineHeight + 4
+            local approval = st and (tonumber(st.approval) or 0) or 0
+            local respect = st and (tonumber(st.respect) or 0) or 0
+            local familiarity = st and (tonumber(st.familiarity) or 0) or 0
+            safeDrawText(view, attitudeLabel(approval, respect),
+                pad, y, colors.text.r, colors.text.g, colors.text.b, 1)
+            y = y + lineHeight
+            safeDrawText(view,
+                tr("UI_PC_RelationshipApproval", "Approval") .. " " .. signed(approval)
+                    .. "   " .. tr("UI_PC_RelationshipRespect", "Respect") .. " " .. signed(respect),
+                pad + 10, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
+            y = y + lineHeight
+            safeDrawText(view,
+                tr("UI_PC_RelationshipFamiliarity", "Familiarity") .. " " .. signed(familiarity),
+                pad + 10, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
+            y = y + lineHeight + 12
+
             if #diary == 0 then
                 safeDrawText(view, tr("UI_PC_NoPlayerInteractions", "NO PLAYER INTERACTIONS RECORDED"),
-                    24, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
-                return y + lh + 12
+                    pad, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
+                y = y + lineHeight * 2
+                safeDrawText(view, tr("UI_PC_InteractionHistoryHint",
+                    "Conversation choices, gifts, and recruitment attempts"),
+                    pad, y, colors.text.r, colors.text.g, colors.text.b, 1)
+                return y + lineHeight + pad
             end
+
+            safeDrawText(view, tr("UI_PC_PlayerNPCInteractions", "PLAYER / NPC INTERACTIONS"),
+                pad, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
+            y = y + lineHeight + 4
             for i = #diary, 1, -1 do
-                local ev = diary[i]
-                local line = tostring(ev.actID or ev.kind or "EVENT")
-                if ev.appliedDelta and canDebug() then
-                    line = line .. " (app " .. signed(ev.appliedDelta.approval)
-                        .. ", res " .. signed(ev.appliedDelta.respect) .. ")"
-                elseif ev.outcome then
-                    line = line .. " - " .. tostring(ev.outcome)
+                local ev = diary[i] or {}
+                local delta = ev.appliedDelta or ev.delta or {}
+                local dApp = tonumber(delta.approval) or 0
+                local dRes = tonumber(delta.respect) or 0
+                local dFam = tonumber(delta.familiarity) or 0
+                local positive = (dApp + dRes + dFam) >= 0
+                if view.drawRect then
+                    view:drawRect(pad, y - 3, width, 1, 0.55, 0.45, 0.45, 0.45)
                 end
-                safeDrawText(view, line, 24, y, colors.text.r, colors.text.g, colors.text.b, 1)
-                y = y + lh
+                safeDrawText(view, formatInteractionTitle(ev),
+                    pad, y, colors.text.r, colors.text.g, colors.text.b, 1)
+                y = y + lineHeight
+                if ev.playerText then
+                    safeDrawText(view, ellipsize("YOU: " .. tostring(ev.playerText), UIFont and UIFont.Small, width),
+                        pad + 10, y, 0.35, 0.92, 0.72, 1)
+                    y = y + lineHeight
+                end
+                if ev.npcText then
+                    safeDrawText(view, ellipsize("NPC: " .. tostring(ev.npcText), UIFont and UIFont.Small, width),
+                        pad + 10, y, colors.text.r, colors.text.g, colors.text.b, 1)
+                    y = y + lineHeight
+                end
+                if ev.itemSummary then
+                    safeDrawText(view, ellipsize("Items: " .. tostring(ev.itemSummary), UIFont and UIFont.Small, width),
+                        pad + 10, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
+                    y = y + lineHeight
+                end
+                safeDrawText(view, ellipsize(
+                    "Reputation: Approval " .. signed(dApp) .. "   Respect " .. signed(dRes) .. "   Familiarity " .. signed(dFam),
+                    UIFont and UIFont.Small, width),
+                    pad + 10, y,
+                    positive and 0.42 or 0.92,
+                    positive and 0.88 or 0.42,
+                    positive and 0.58 or 0.42,
+                    1)
+                y = y + lineHeight + 8
             end
-            return y + 12
+            return y + pad
         end,
     })
 

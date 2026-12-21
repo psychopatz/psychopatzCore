@@ -589,24 +589,28 @@ function Stage:ensureNameplateLayer()
                     alpha * (isActive and 0.95 or 0.38), accent.r, accent.g, accent.b)
                 if isActive then
                     self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
-                    -- Place Talk and View Character side by side with plenty of width for full text.
+                    -- Measure exact text widths so "Talk" and "View Character" never clip.
                     local btnGap = 4
                     local btnY = py + plateH + 4
                     local btnH = 20
-                    local totalW = math.max(198, plateW + 30)
+                    local talkLabel = "Talk"
+                    local viewLabel = "View Character"
+                    local tm = getTextManager and getTextManager() or nil
+                    local talkW = math.max(54, ((tm and tm.MeasureStringX and tm:MeasureStringX(UIFont.Small, talkLabel)) or (#talkLabel * 7)) + 18)
+                    local viewW = math.max(120, ((tm and tm.MeasureStringX and tm:MeasureStringX(UIFont.Small, viewLabel)) or (#viewLabel * 7)) + 20)
+                    local totalW = math.max(talkW + btnGap + viewW, plateW + 30)
                     local totalX = math.max(16, math.min(self.width - totalW - 16, cx - math.floor(totalW * 0.5)))
-                    local talkW = 54
-                    local viewW = totalW - talkW - btnGap
+                    viewW = totalW - talkW - btnGap
                     local viewX = totalX + talkW + btnGap
                     slot.talkBounds = { x = totalX, y = btnY, w = talkW, h = btnH }
                     slot.viewCharBounds = { x = viewX, y = btnY, w = viewW, h = btnH }
                     self:drawRect(totalX, btnY, talkW, btnH, alpha * 0.95, 0.04, 0.18, 0.18)
                     self:drawRectBorder(totalX, btnY, talkW, btnH, alpha * 0.95, accent.r, accent.g, accent.b)
-                    self:drawTextCentre("Talk", totalX + math.floor(talkW * 0.5), btnY + 3,
+                    self:drawTextCentre(talkLabel, totalX + math.floor(talkW * 0.5), btnY + 3,
                         0.96, 0.99, 0.97, alpha, UIFont.Small)
                     self:drawRect(viewX, btnY, viewW, btnH, alpha * 0.92, 0.02, 0.07, 0.08)
                     self:drawRectBorder(viewX, btnY, viewW, btnH, alpha * 0.80, accent.r, accent.g, accent.b)
-                    self:drawTextCentre("View Character", viewX + math.floor(viewW * 0.5), btnY + 3,
+                    self:drawTextCentre(viewLabel, viewX + math.floor(viewW * 0.5), btnY + 3,
                         0.88, 0.94, 0.94, alpha, UIFont.Small)
                 else
                     slot.talkBounds = nil
