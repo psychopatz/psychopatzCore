@@ -1,6 +1,8 @@
 -- Unified, self-registering actor trait registry & deterministic generator.
--- Shared across PsychopatzCore, ProjectHoomans, DynamicTrading, and addons.
--- Mods register traits & generation groups without editing Core.
+-- Supports BOTH NPCs and Players (via PsychopatzCore.Traits.RegisterCatalog),
+-- mod-activation gating (`requiresMod`), conflict exclusions, and expandable
+-- modifier channels (`commerce`, `personality`, `speechStyle`, `behavior`).
+-- Core itself stays domain-agnostic; mods register their own trait catalogs.
 -- Kahlua2-safe Lua 5.1, zero bare table.sort.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
@@ -43,6 +45,7 @@ local function humanize(value)
     local text = tostring(value or "")
     text = string.gsub(text, "^core_", "")
     text = string.gsub(text, "^pnc_", "")
+    text = string.gsub(text, "^dt_", "")
     text = string.gsub(text, "_", " ")
     local words = {}
     for w in string.gmatch(text, "%S+") do
@@ -68,6 +71,42 @@ local function stableHash(text)
         hash = ((hash * 33) + string.byte(text, i)) % 2147483647
     end
     return hash
+end
+
+function Traits.IsModActive(modID)
+    if modID == nil or modID == "" then return true end
+    local target = tostring(modID)
+    -- Check loaded Lua globals first (fast & works in headless tests).
+    if type(_G[target]) == "table" then return true end
+    if type(getActivatedMods) == "function" then
+        local ok, mods = pcall(getActivatedMods)
+        if ok and mods and type(mods.contains) == "function" then
+            if mods:contains(target) or mods:contains("\\" .. target) then
+                return true
+            end
+            return false
+        end
+    end
+    return true
+end
+
+local function appliesToTarget(def, target)
+    if not target then return true end
+    local list = def and def.appliesTo or nil
+    if type(list) ~= "table" or #list == 0 then return true end
+    for i = 1, #list do
+        if string.lower(tostring(list[i])) == string.lower(target) then
+            return true
+        end
+    end
+    return false
+end
+
+function Traits.IsEnabled(def, target)
+    if type(def) ~= "table" then return false end
+    if not Traits.IsModActive(def.requiresMod) then return false end
+    if not appliesToTarget(def, target) then return false end
+    return true
 end
 
 function Traits.RegisterGenerationGroup(definition, options)
@@ -125,6 +164,9 @@ function Traits.Register(definition, options)
         and spec.iconPath or ("media/ui/Traits/trait_" .. id .. ".png")
     spec.priority = tonumber(spec.priority) or 100
     spec.source = tostring(spec.source or "core")
+    spec.namespace = tostring(spec.namespace or spec.source)
+    spec.appliesTo = type(spec.appliesTo) == "table" and spec.appliesTo or { "npc", "player" }
+    spec.cost = tonumber(spec.cost) or 0
     spec.excludes = type(spec.excludes) == "table" and spec.excludes or {}
     spec.effects = type(spec.effects) == "table" and spec.effects or {}
     if spec.generation and type(spec.generation) == "table" then
@@ -153,6 +195,44 @@ function Traits.Register(definition, options)
     return true, id
 end
 
+-- Single-call registration for future mods: registers into BOTH ActorTraits
+-- (NPC rolling + CharacterWindow display + modifiers) and Core's Build 42
+-- player trait registry (PsychopatzCore.Traits.RegisterCatalog).
+function Traits.RegisterCatalog(owner, definitions, exclusions, options)
+    options = type(options) == "table" and options or {}
+    if type(owner) ~= "string" or owner == "" or type(definitions) ~= "table" then
+        return false, "invalid_catalog"
+    end
+    local playerDefs = {}
+    for i = 1, #definitions do
+        local def = definitions[i]
+        if type(def) == "table" then
+            if def.requiresMod == nil and options.requiresMod then
+                def.requiresMod = options.requiresMod
+            end
+            Traits.Register(def, { override = options.override == true })
+            if Traits.IsEnabled(Traits.Definitions[normalizeID(def.id)], "player")
+                and type(def.resource) == "string" and def.resource ~= ""
+            then
+                playerDefs[#playerDefs + 1] = {
+                    id = normalizeID(def.id),
+                    resource = def.resource,
+                    labelKey = def.labelKey,
+                    descriptionKey = def.descriptionKey,
+                    cost = tonumber(def.cost) or 0,
+                    profession = def.profession == true,
+                    hidden = def.hidden == true,
+                }
+            end
+        end
+    end
+    local playerTraits = PsychopatzCore and PsychopatzCore.Traits or nil
+    if #playerDefs > 0 and playerTraits and type(playerTraits.RegisterCatalog) == "function" then
+        pcall(playerTraits.RegisterCatalog, owner, playerDefs, exclusions or {})
+    end
+    return true, #definitions
+end
+
 function Traits.NormalizeID(value)
     local id = normalizeID(value)
     return id and (Traits.Aliases[id] or (Traits.Definitions[id] and id)) or nil
@@ -169,11 +249,33 @@ function Traits.List(filter)
     local out = {}
     for i = 1, #Traits.Ordered do
         local def = Traits.Definitions[Traits.Ordered[i]]
-        if def then
+        if def and Traits.IsEnabled(def, filter and filter.target or nil) then
             local ok = true
             if filter and filter.source and def.source ~= filter.source then ok = false end
             if filter and filter.group and (not def.generation or def.generation.group ~= filter.group) then ok = false end
             if ok then out[#out + 1] = copy(def) end
+        end
+    end
+    return out
+end
+
+-- Read all registered traits active on a player object (IsoPlayer).
+function Traits.GetPlayerTraits(player)
+    local out = {}
+    if not player then return out end
+    local coreTraits = PsychopatzCore and PsychopatzCore.Traits or nil
+    for i = 1, #Traits.Ordered do
+        local def = Traits.Definitions[Traits.Ordered[i]]
+        if def and Traits.IsEnabled(def, "player") then
+            local has = false
+            if coreTraits and type(coreTraits.Has) == "function" then
+                local ok, result = pcall(coreTraits.Has, player, def.id)
+                has = ok and result == true
+            elseif type(player.HasTrait) == "function" then
+                local ok, result = pcall(player.HasTrait, player, def.id)
+                has = ok and result == true
+            end
+            if has then out[#out + 1] = def.id end
         end
     end
     return out
@@ -197,8 +299,6 @@ local function conflictsWithAny(candidateDef, pickedSet)
     return false
 end
 
--- Deterministic seeded generation across registered generation groups.
--- options.groups = { "trade_style", "trade_temperament" } filters groups.
 function Traits.Generate(seed, options)
     options = type(options) == "table" and options or {}
     local allowedGroups = nil
@@ -219,7 +319,8 @@ function Traits.Generate(seed, options)
             local totalWeight = tonumber(group.noneWeight) or 0
             for ti = 1, #Traits.Ordered do
                 local def = Traits.Definitions[Traits.Ordered[ti]]
-                if def and def.generation and def.generation.group == group.id
+                if def and Traits.IsEnabled(def, "npc")
+                    and def.generation and def.generation.group == group.id
                     and (tonumber(def.generation.weight) or 0) > 0
                     and not conflictsWithAny(def, pickedSet)
                 then
@@ -247,9 +348,6 @@ function Traits.Generate(seed, options)
     return picked
 end
 
--- Aggregate numeric effects across a trait ID list for a channel
--- ("commerce", "personality", "speechStyle", "behavior", etc.).
--- Keys ending in "Mult" multiply together (identity 1.0); others sum (identity 0.0).
 function Traits.AggregateModifiers(traitIDs, channel)
     local out = {}
     if type(traitIDs) ~= "table" or type(channel) ~= "string" then return out end
@@ -257,7 +355,7 @@ function Traits.AggregateModifiers(traitIDs, channel)
         local raw = traitIDs[i]
         local id = Traits.NormalizeID(type(raw) == "table" and raw.id or raw)
         local def = id and Traits.Definitions[id] or nil
-        local bucket = def and def.effects and def.effects[channel] or nil
+        local bucket = def and Traits.IsEnabled(def, nil) and def.effects and def.effects[channel] or nil
         if type(bucket) == "table" then
             for k, v in pairs(bucket) do
                 local num = tonumber(v)
@@ -274,7 +372,6 @@ function Traits.AggregateModifiers(traitIDs, channel)
     return out
 end
 
--- Build UI-ready entries for PsychopatzCharacterWindow Info tab.
 function Traits.ResolvePresentationList(traitIDs)
     if type(traitIDs) ~= "table" then return nil end
     local out = {}
@@ -318,139 +415,6 @@ function Traits.ResolvePresentationList(traitIDs)
         return tostring(a.label or "") < tostring(b.label or "")
     end)
     return out
-end
-
--- Default reusable trade & social generation groups and definitions.
-local CORE_GROUPS = {
-    { id = "trade_style", noneWeight = 20, priority = 70 },
-    { id = "trade_temperament", noneWeight = 30, priority = 80 },
-    { id = "trade_focus", noneWeight = 45, priority = 90 },
-}
-
-local CORE_TRADE_TRAITS = {
-    {
-        id = "core_shrewd",
-        labelKey = "UI_PC_Trait_Shrewd",
-        label = "Shrewd",
-        descriptionKey = "UI_PC_Trait_Shrewd_Description",
-        description = "Drives a hard bargain. Higher sell prices and lower buy offers.",
-        source = "commerce",
-        aliases = { "shrewd", "hard_bargainer" },
-        excludes = { "core_generous" },
-        generation = { group = "trade_style", weight = 28 },
-        effects = {
-            commerce = { sellPriceMult = 1.12, buyPriceMult = 0.90, haggleBonus = 0.12 },
-            personality = { greed = 0.12 },
-        },
-    },
-    {
-        id = "core_generous",
-        labelKey = "UI_PC_Trait_Generous",
-        label = "Generous",
-        descriptionKey = "UI_PC_Trait_Generous_Description",
-        description = "Offers fairer prices and softens penalties during hard times.",
-        source = "commerce",
-        aliases = { "generous", "fair_dealer" },
-        excludes = { "core_shrewd" },
-        generation = { group = "trade_style", weight = 22 },
-        effects = {
-            commerce = { sellPriceMult = 0.92, buyPriceMult = 1.08, haggleBonus = 0.10 },
-            personality = { forgiveness = 0.12, sociability = 0.06 },
-        },
-    },
-    {
-        id = "core_thrifty",
-        labelKey = "UI_PC_Trait_Thrifty",
-        label = "Thrifty",
-        descriptionKey = "UI_PC_Trait_Thrifty_Description",
-        description = "Watches every dollar closely and dislikes overpaying for stock.",
-        source = "commerce",
-        aliases = { "thrifty" },
-        generation = { group = "trade_style", weight = 20 },
-        effects = {
-            commerce = { buyPriceMult = 0.88, sellPriceMult = 1.05 },
-            personality = { greed = 0.08 },
-        },
-    },
-    {
-        id = "core_suspicious",
-        labelKey = "UI_PC_Trait_Suspicious",
-        label = "Suspicious",
-        descriptionKey = "UI_PC_Trait_Suspicious_Description",
-        description = "Slow to trust strangers; harder to haggle with until proven reliable.",
-        source = "social",
-        aliases = { "suspicious" },
-        excludes = { "core_trusting" },
-        generation = { group = "trade_temperament", weight = 22 },
-        effects = {
-            commerce = { haggleBonus = -0.15, trustGainMult = 0.80 },
-            personality = { sociability = -0.08 },
-        },
-    },
-    {
-        id = "core_trusting",
-        labelKey = "UI_PC_Trait_Trusting",
-        label = "Trusting",
-        descriptionKey = "UI_PC_Trait_Trusting_Description",
-        description = "Gives newcomers the benefit of the doubt and warms up quickly.",
-        source = "social",
-        aliases = { "trusting" },
-        excludes = { "core_suspicious" },
-        generation = { group = "trade_temperament", weight = 20 },
-        effects = {
-            commerce = { haggleBonus = 0.12, trustGainMult = 1.25 },
-            personality = { sociability = 0.10, forgiveness = 0.06 },
-        },
-    },
-    {
-        id = "core_chatty",
-        labelKey = "UI_PC_Trait_Chatty",
-        label = "Chatty",
-        descriptionKey = "UI_PC_Trait_Chatty_Description",
-        description = "Loves sharing rumors, road warnings, and market gossip.",
-        source = "social",
-        aliases = { "chatty", "rumor_monger" },
-        generation = { group = "trade_temperament", weight = 18 },
-        effects = {
-            commerce = { gossipShareMult = 1.40 },
-            personality = { sociability = 0.12 },
-        },
-    },
-    {
-        id = "core_collector",
-        labelKey = "UI_PC_Trait_Collector",
-        label = "Collector",
-        descriptionKey = "UI_PC_Trait_Collector_Description",
-        description = "Pays extra for rare finds and unusual salvage.",
-        source = "commerce",
-        aliases = { "collector" },
-        excludes = { "core_pragmatic" },
-        generation = { group = "trade_focus", weight = 18 },
-        effects = {
-            commerce = { rareValueMult = 1.18, buyPriceMult = 1.04 },
-        },
-    },
-    {
-        id = "core_pragmatic",
-        labelKey = "UI_PC_Trait_Pragmatic",
-        label = "Pragmatic",
-        descriptionKey = "UI_PC_Trait_Pragmatic_Description",
-        description = "Values practical survival gear over trinkets or luxury goods.",
-        source = "commerce",
-        aliases = { "pragmatic" },
-        excludes = { "core_collector" },
-        generation = { group = "trade_focus", weight = 22 },
-        effects = {
-            commerce = { utilityValueMult = 1.12, rareValueMult = 0.92 },
-        },
-    },
-}
-
-for i = 1, #CORE_GROUPS do
-    Traits.RegisterGenerationGroup(CORE_GROUPS[i])
-end
-for i = 1, #CORE_TRADE_TRAITS do
-    Traits.Register(CORE_TRADE_TRAITS[i])
 end
 
 return Traits

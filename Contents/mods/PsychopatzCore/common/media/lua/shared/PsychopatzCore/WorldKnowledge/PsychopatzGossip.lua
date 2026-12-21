@@ -15,6 +15,8 @@ Gossip.MAX_RECENT = 64
 Gossip.SENTIMENTS = { positive = true, negative = true, neutral = true, mixed = true }
 
 Gossip._topics = Gossip._topics or {}
+Gossip._factKindToTopic = Gossip._factKindToTopic or {}
+Gossip._banter = Gossip._banter or {}
 Gossip._byID = Gossip._byID or {}
 Gossip._byCode = Gossip._byCode or {}
 Gossip._byEvent = Gossip._byEvent or {}
@@ -67,7 +69,49 @@ function Gossip.RegisterTopic(id, definition)
     def.defaultSentiment = Gossip.SENTIMENTS[tostring(def.defaultSentiment or "neutral")]
         and tostring(def.defaultSentiment) or "neutral"
     Gossip._topics[id] = def
+    if type(def.factKinds) == "table" then
+        for i = 1, #def.factKinds do
+            local fk = tostring(def.factKinds[i] or "")
+            if fk ~= "" then
+                Gossip._factKindToTopic[fk] = id
+            end
+        end
+    end
+    if def.isBanter == true then
+        local exists = false
+        for i = 1, #Gossip._banter do
+            if Gossip._banter[i].topic == id then
+                Gossip._banter[i] = {
+                    topic = id,
+                    subjectLabel = tostring(def.subjectLabel or def.label or id),
+                    maxDepth = tonumber(def.maxDepth) or 1,
+                }
+                exists = true
+                break
+            end
+        end
+        if not exists then
+            Gossip._banter[#Gossip._banter + 1] = {
+                topic = id,
+                subjectLabel = tostring(def.subjectLabel or def.label or id),
+                maxDepth = tonumber(def.maxDepth) or 1,
+            }
+        end
+    end
     return true, def
+end
+
+function Gossip.ResolveTopicForFactKind(factKind)
+    if factKind == nil then return nil end
+    return Gossip._factKindToTopic[tostring(factKind)]
+end
+
+function Gossip.ListBanter()
+    local out = {}
+    for i = 1, #Gossip._banter do
+        out[i] = copy(Gossip._banter[i])
+    end
+    return out
 end
 
 function Gossip.GetTopic(id)

@@ -20,39 +20,7 @@ end
 local ROLLING_THREAT_HOURS = 168 -- 7 in-game days
 local DEFAULT_MAX_DEPTH = 2
 
--- Map canonical WorldKnowledge fact kinds / semanticTypes to ConvoDSL topic IDs.
-local SEMANTIC_TO_TOPIC = {
-    ["discovery.vehicle_story.ambulance_crash"] = "medical_wreck",
-    ["discovery.vehicle_story.police_blockade"] = "police_blockade",
-    ["discovery.vehicle_story.bandit_road"] = "bandit_activity",
-    ["discovery.vehicle_story.crash_horde"] = "horde_sighting",
-    ["world.helicopter_overflight"] = "helicopter_event",
-    ["utility.electricity_cutoff"] = "aebs_utilities",
-    ["utility.water_cutoff"] = "aebs_utilities",
-    ["radio.aebs_air_activity"] = "aebs_air_activity",
-    ["radio.aebs_power_warning"] = "aebs_power_warning",
-    ["radio.aebs_weather_warning"] = "aebs_weather_warning",
-    ["radio.aebs_utilities"] = "aebs_utilities",
-    ["radio.military_comms"] = "military_comms",
-    ["radio.survivor_radio"] = "survivor_radio",
-    ["radio.news_outbreak"] = "news_outbreak",
-    ["radio.news_general"] = "news_general",
-    ["radio.skill_show"] = "skill_show",
-    ["radio.home_vhs"] = "home_vhs",
-    ["radio.music_radio"] = "music_radio",
-    ["radio.entertainment_tv"] = "entertainment_tv",
-    ["radio.open_band_looter_trap"] = "open_band_looter_trap",
-    ["radio.open_band_trader"] = "open_band_trader",
-    ["radio.open_band_refugee"] = "open_band_refugee",
-    ["radio.open_band_settlement"] = "open_band_settlement",
-    ["radio.open_band_conflict"] = "open_band_conflict",
-    ["radio.numbers_station"] = "numbers_station",
-    ["radio.cannibal_radio"] = "cannibal_radio",
-    ["radio.pastor_radio"] = "pastor_radio",
-    ["radio.broadcast"] = "radio_broadcast",
-    ["meta.gunshot"] = "meta_gunshot",
-    ["meta.scream"] = "meta_scream",
-}
+local Gossip = require "PsychopatzCore/WorldKnowledge/PsychopatzVanillaGossip"
 
 local THREAT_KINDS = {
     ["raid"] = true,
@@ -64,14 +32,7 @@ local THREAT_KINDS = {
     ["world.raider_surge"] = true,
 }
 
-local MUNDANE_BANTER = {
-    { topic = "banter_sunset", subjectLabel = "the sunset", maxDepth = 1 },
-    { topic = "banter_coffee", subjectLabel = "real coffee", maxDepth = 1 },
-    { topic = "banter_belief", subjectLabel = "getting through this", maxDepth = 1 },
-    { topic = "banter_quiet", subjectLabel = "ordinary noise", maxDepth = 1 },
-    { topic = "banter_music", subjectLabel = "old music", maxDepth = 1 },
-    { topic = "banter_home", subjectLabel = "home", maxDepth = 1 },
-}
+-- Mundane banter topics live in PsychopatzCore.Gossip (PsychopatzVanillaGossip).
 
 local function deterministicHash(seed)
     local s = tostring(seed or "0")
@@ -94,7 +55,9 @@ end
 local function mapFactTopic(fact)
     local payload = type(fact.payload) == "table" and fact.payload or {}
     local sem = tostring(payload.semanticType or fact.kind or "")
-    if SEMANTIC_TO_TOPIC[sem] then return SEMANTIC_TO_TOPIC[sem] end
+    local mapped = Gossip and type(Gossip.ResolveTopicForFactKind) == "function"
+        and Gossip.ResolveTopicForFactKind(sem) or nil
+    if mapped then return mapped end
     if string.find(sem, "ambulance", 1, true) then return "medical_wreck" end
     if string.find(sem, "police", 1, true) then return "police_blockade" end
     if string.find(sem, "bandit", 1, true) or string.find(sem, "raid", 1, true) then return "bandit_activity" end
@@ -262,8 +225,13 @@ function Topics.PickBanter(observer)
     observer = type(observer) == "table" and observer or {}
     local seed = tostring(observer.identitySeed or observer.npcID or observer.actorID or "0")
         .. ":" .. tostring(observer.worldDay or 0)
-    local idx = (deterministicHash(seed) % #MUNDANE_BANTER) + 1
-    local entry = MUNDANE_BANTER[idx]
+    local banterList = (Gossip and type(Gossip.ListBanter) == "function")
+        and Gossip.ListBanter() or {}
+    if #banterList == 0 then
+        banterList = { { topic = "banter_quiet", subjectLabel = "ordinary noise", maxDepth = 1 } }
+    end
+    local idx = (deterministicHash(seed) % #banterList) + 1
+    local entry = banterList[idx]
     return {
         id = "banter:" .. entry.topic,
         topic = entry.topic,
