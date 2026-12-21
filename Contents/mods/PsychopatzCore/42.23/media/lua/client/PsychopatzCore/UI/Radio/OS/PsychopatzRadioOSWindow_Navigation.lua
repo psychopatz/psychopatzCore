@@ -20,6 +20,8 @@ function Window:beginPowerTransition(powered)
     }
 end
 
+local syncDeviceState
+
 function Window:isDeviceBroken()
     local device = self.context and (self.context.device or self.context.activatedDevice) or nil
     if not device then return false end
@@ -185,7 +187,7 @@ function Window:readRadioTelemetry()
     }
 end
 
-local function syncDeviceState(window, data)
+syncDeviceState = function(window, data)
     if not data then return end
     -- Propagate power/volume/channel/mute changes to PZ's audio emitter and
     -- multiplayer server (critical for placed world HAM IsoWaveSignal devices).
