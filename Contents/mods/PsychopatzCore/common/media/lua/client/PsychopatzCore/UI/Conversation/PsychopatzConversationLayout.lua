@@ -94,14 +94,41 @@ function Layout.ResetAll(save)
         Layout.Reset("squad_portrait", false)
         Layout.Reset("squad_history", false)
         Layout.Reset("squad_choices", false)
-        Layout.Reset("squad_msgInput", save ~= false)
+        Layout.Reset("squad_msgInput", false)
+        Settings.Set("squad_crtEnabled", true, false)
+        Settings.Set("squad_crtIntensity", 1.0, false)
+        Settings.Set("squad_conversationOpacityBase", 0.82, false)
+        Settings.Set("squad_portraitSurfaceOpacityLift", 0.10, false)
+        Settings.Set("squad_portraitDetailOpacityLift", 0.18, false)
+        Settings.Set("squad_historySurfaceOpacityLift", 0.00, false)
+        Settings.Set("squad_historyDetailOpacityLift", 0.18, false)
+        Settings.Set("squad_choicesSurfaceOpacityLift", 0.00, false)
+        Settings.Set("squad_choicesDetailOpacityLift", 0.18, false)
+        Settings.Set("squad_msgInputSurfaceOpacityLift", 0.00, false)
+        Settings.Set("squad_msgInputDetailOpacityLift", 0.18, save ~= false)
     else
         Layout.Reset("portrait", false)
         Layout.Reset("relationship", false)
         Layout.Reset("history", false)
-        Layout.Reset("choices", save ~= false)
+        Layout.Reset("choices", false)
+        Settings.Set("crtEnabled", true, false)
+        Settings.Set("crtIntensity", 1.0, false)
+        Settings.Set("conversationOpacityBase", 0.82, false)
+        Settings.Set("portraitSurfaceOpacityLift", 0.10, false)
+        Settings.Set("portraitDetailOpacityLift", 0.18, false)
+        Settings.Set("historySurfaceOpacityLift", 0.00, false)
+        Settings.Set("historyDetailOpacityLift", 0.18, false)
+        Settings.Set("relationshipSurfaceOpacityLift", 0.00, false)
+        Settings.Set("relationshipDetailOpacityLift", 0.18, false)
+        Settings.Set("choicesSurfaceOpacityLift", 0.00, false)
+        Settings.Set("choicesDetailOpacityLift", 0.18, false)
+        Settings.Set("msgInputSurfaceOpacityLift", 0.00, false)
+        Settings.Set("msgInputDetailOpacityLift", 0.18, save ~= false)
     end
-    if view and view.applySavedLayout then view:applySavedLayout() end
+    if view then
+        if view.applySavedLayout then view:applySavedLayout() end
+        if view.refreshCRTDebugButton then view:refreshCRTDebugButton() end
+    end
 end
 
 return Layout

@@ -10,6 +10,8 @@ Conversation.Settings = Settings
 Settings.defaults = Settings.defaults or {
     crtEnabled = true,
     squad_crtEnabled = true,
+    crtIntensity = 1.0,
+    squad_crtIntensity = 1.0,
     animationScale = 1.0,
     typingCharactersPerSecond = 38,
     typingMinimumMs = 320,
@@ -94,6 +96,22 @@ end
 function Settings.SetCRTEnabled(isSquad, enabled, save)
     local key = Settings.GetCRTKey(isSquad == true)
     return Settings.Set(key, enabled == true, save ~= false)
+end
+
+function Settings.GetCRTIntensity(isSquad)
+    local key = isSquad and "squad_crtIntensity" or "crtIntensity"
+    local val = tonumber(Settings.Get(key, 1.0)) or 1.0
+    if val < 0.2 then return 0.2 end
+    if val > 1.0 then return 1.0 end
+    return val
+end
+
+function Settings.SetCRTIntensity(isSquad, value, save)
+    local key = isSquad and "squad_crtIntensity" or "crtIntensity"
+    local val = tonumber(value) or 1.0
+    if val < 0.2 then val = 0.2 end
+    if val > 1.0 then val = 1.0 end
+    return Settings.Set(key, val, save ~= false)
 end
 
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSettings_UI"

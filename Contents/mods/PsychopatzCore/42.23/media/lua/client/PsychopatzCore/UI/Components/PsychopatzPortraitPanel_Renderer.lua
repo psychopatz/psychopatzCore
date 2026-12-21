@@ -75,12 +75,15 @@ function Window:render()
     ISPanel.render(self)
     if variant == "none" or not self.crtTexture then return end
     if variant == "crt" then
+        local settings = PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Settings or nil
+        local intensity = (settings and type(settings.GetCRTIntensity) == "function")
+            and settings.GetCRTIntensity(false) or 1.0
         time = tonumber(getTimeInMillis and getTimeInMillis() or 0) or 0
-        alpha = tonumber(self.crtOpacity) or 0.52
+        alpha = (tonumber(self.crtOpacity) or 0.52) * intensity
         alpha = alpha * (0.91 + math.sin(time / 83) * 0.055
             + math.sin(time / 211) * 0.035)
-        offsetX = offsetX + math.floor(math.sin(time / 127) * 1.5)
-        offsetY = offsetY + math.floor(math.sin(time / 173) * 1.0)
+        offsetX = offsetX + math.floor(math.sin(time / 127) * 1.5 * intensity)
+        offsetY = offsetY + math.floor(math.sin(time / 173) * 1.0 * intensity)
     else
         alpha = tonumber(self.subtleOpacity) or 0.18
     end

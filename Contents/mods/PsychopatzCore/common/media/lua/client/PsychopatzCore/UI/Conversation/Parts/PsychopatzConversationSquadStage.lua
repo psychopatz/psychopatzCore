@@ -873,9 +873,12 @@ function Stage:ensureCRTOverlayLayer()
         local ox = 0
         local oy = 0
         if variant == "crt" then
-            alpha = 0.42 * (0.91 + math.sin(time / 83) * 0.055 + math.sin(time / 211) * 0.035)
-            ox = math.floor(math.sin(time / 127) * 1.2)
-            oy = math.floor(math.sin(time / 173) * 0.8)
+            local settings = PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Settings or nil
+            local intensity = (settings and type(settings.GetCRTIntensity) == "function")
+                and settings.GetCRTIntensity(true) or 1.0
+            alpha = 0.42 * intensity * (0.91 + math.sin(time / 83) * 0.055 + math.sin(time / 211) * 0.035)
+            ox = math.floor(math.sin(time / 127) * 1.2 * intensity)
+            oy = math.floor(math.sin(time / 173) * 0.8 * intensity)
         else
             alpha = 0.14
         end
