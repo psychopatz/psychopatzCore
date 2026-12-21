@@ -91,19 +91,18 @@ function Internal.buildParts(view)
         }
     ))
     if isSquad and view.choicesPart then view.choicesPart.layoutKey = "squad_choices" end
-    -- Conversation definitions may opt out of the generic visual choice
-    -- surface while retaining choicesPart as the session compatibility
-    -- channel.  Squad scenes omit RESPONSE CHANNEL by default so TYPE TO TALK
-    -- acts identically to Project Hoomans' headless "/" input.
-    local hideChoices = (spec.choicePartVisible == false)
-        or (isSquad and spec.choicePartVisible ~= true)
-    if view.choicesPart and hideChoices then
+    -- Conversation definitions may explicitly opt out of the visual choice
+    -- surface via `choicePartVisible = false`. Both single-NPC and squad modes
+    -- keep the organized 2-column CONVERSATION LOG + RESPONSE CHANNEL layout by default.
+    if view.choicesPart and spec.choicePartVisible == false then
         view.choicesPart:setVisible(false)
     end
 
     view.extensionParts = {}
+    local hasRelationshipPart = false
     for _, definition in ipairs(spec.extensionParts or {}) do
         local partID = definition and definition.partID
+        if partID == "relationship" then hasRelationshipPart = true end
         local factory = definition and definition.factory
         if type(partID) == "string" and partID ~= ""
             and type(factory) == "function"
@@ -123,6 +122,31 @@ function Internal.buildParts(view)
                 part:setVisible(definition.visible ~= false)
                 view:addChild(part)
                 view.extensionParts[partID] = part
+            end
+        end
+    end
+    -- Mount Core's 2D Relationship Grid below the portrait in single-NPC mode
+    -- whenever no adopter (like ProjectHoomans) provides its own richer graph.
+    if (not isSquad) and (not hasRelationshipPart) then
+        if type(PsychopatzConversationRelationshipPanel) ~= "table" then
+            pcall(require, "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationRelationshipPanel")
+        end
+        if type(PsychopatzConversationRelationshipPanel) == "table" then
+            local relBounds = Layout.Resolve("relationship", view.width, view.height)
+            local relPart = initialisePart(view, PsychopatzConversationRelationshipPanel:new(
+                relBounds.x, relBounds.y, relBounds.width, relBounds.height,
+                {
+                    owner = view,
+                    relationship = spec.context and spec.context.relationship or nil,
+                    editLabel = {
+                        key = "UI_PsychopatzConversation_Relationship",
+                        fallback = "Relationship",
+                    },
+                }
+            ))
+            if relPart then
+                view.extensionParts["relationship"] = relPart
+                view.relationshipPart = relPart
             end
         end
     end

@@ -270,6 +270,9 @@ function PsychopatzConversationView:syncVisualPartsForSpec(spec)
         self.portraitPart:setTarget(spec.character, spec.portrait)
         self.portraitPart:setBackground(spec.backgroundID)
     end
+    if self.relationshipPart and type(self.relationshipPart.setRelationship) == "function" then
+        self.relationshipPart:setRelationship(spec.context and spec.context.relationship or nil)
+    end
 end
 
 -- Consumers may learn new presentation-safe information while a conversation
