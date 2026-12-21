@@ -238,6 +238,8 @@ function Model.BuildTradeStockRows(items)
                 unitWeight = number(item.unitWeight, metadata.weight),
                 stack = quantity,
                 stateful = true,
+                priceTagText = item.priceTagText,
+                priceTooltip = item.priceTooltip,
             }
             decorate(row, "buy", quantity, item.unitPrice)
             rows[#rows + 1] = row

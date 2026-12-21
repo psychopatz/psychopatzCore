@@ -107,6 +107,34 @@ function Endpoint.New(traderID, options)
         return false, "trade_endpoint_requires_accept"
     end
 
+    function endpoint:quoteRowTotal(side, row, quantity)
+        local qty = math.max(0, math.floor(tonumber(quantity) or 0))
+        if qty <= 0 then return 0 end
+        if type(options.quoteRowTotal) == "function" then
+            local quoted = tonumber(options.quoteRowTotal(side, row, qty, self))
+            if quoted ~= nil and quoted == quoted and quoted >= 0 then
+                return math.floor(quoted)
+            end
+        end
+        local unit = math.max(0, math.floor(tonumber(row and row.unitPrice) or 0))
+        return qty * unit
+    end
+
+    function endpoint:decorateRow(side, row)
+        if type(options.decorateRow) == "function" and type(row) == "table" then
+            options.decorateRow(side, row, self)
+        end
+        if type(row) == "table" and row.priceTagText and tostring(row.priceTagText) ~= "" then
+            row.catalogCells = type(row.catalogCells) == "table" and row.catalogCells or {}
+            row.catalogCells.unitPrice = "$" .. tostring(math.max(0, math.floor(tonumber(row.unitPrice) or 0)))
+                .. " [" .. tostring(row.priceTagText) .. "]"
+        end
+        if type(row) == "table" and row.priceTooltip and tostring(row.priceTooltip) ~= "" then
+            row.tooltipText = tostring(row.priceTooltip)
+        end
+        return row
+    end
+
     function endpoint:commit(buyRows, sellRows)
         if type(options.commit) ~= "function" then
             return false, "trade_commit_unavailable"

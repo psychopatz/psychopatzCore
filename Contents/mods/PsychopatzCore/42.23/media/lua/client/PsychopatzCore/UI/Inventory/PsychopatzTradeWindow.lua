@@ -407,8 +407,16 @@ function ISPsychopatzTradeWindow:refreshInventory(force)
     end
     local playerRows = buildPlayerRows(self, player, playerContainer)
     local stockRows = endpoint:rows()
+    for index = 1, #playerRows do
+        if type(endpoint.decorateRow) == "function" then
+            endpoint:decorateRow("sell", playerRows[index])
+        end
+    end
     for index = 1, #stockRows do
         applyDraft(stockRows[index], self.tradeDraft.buy)
+        if type(endpoint.decorateRow) == "function" then
+            endpoint:decorateRow("buy", stockRows[index])
+        end
     end
     self.tradePlayerRows = playerRows
     self.tradeStockRows = stockRows
@@ -437,15 +445,29 @@ end
 
 function ISPsychopatzTradeWindow:getTradeTotals()
     local output = { buyQuantity = 0, sellQuantity = 0, buyTotal = 0, sellTotal = 0 }
+    local endpoint = self.transferEndpoint
+    local hasQuoter = endpoint and type(endpoint.quoteRowTotal) == "function"
     for _, row in ipairs(self.tradePlayerRows or {}) do
         local quantity = math.max(0, math.floor(number(row.selectedQuantity, 0)))
         output.sellQuantity = output.sellQuantity + quantity
-        output.sellTotal = output.sellTotal + quantity * math.max(0, math.floor(number(row.unitPrice, 0)))
+        if quantity > 0 then
+            if hasQuoter then
+                output.sellTotal = output.sellTotal + math.max(0, math.floor(number(endpoint:quoteRowTotal("sell", row, quantity), 0)))
+            else
+                output.sellTotal = output.sellTotal + quantity * math.max(0, math.floor(number(row.unitPrice, 0)))
+            end
+        end
     end
     for _, row in ipairs(self.tradeStockRows or {}) do
         local quantity = math.max(0, math.floor(number(row.selectedQuantity, 0)))
         output.buyQuantity = output.buyQuantity + quantity
-        output.buyTotal = output.buyTotal + quantity * math.max(0, math.floor(number(row.unitPrice, 0)))
+        if quantity > 0 then
+            if hasQuoter then
+                output.buyTotal = output.buyTotal + math.max(0, math.floor(number(endpoint:quoteRowTotal("buy", row, quantity), 0)))
+            else
+                output.buyTotal = output.buyTotal + quantity * math.max(0, math.floor(number(row.unitPrice, 0)))
+            end
+        end
     end
     output.netTotal = output.buyTotal - output.sellTotal
     return output
@@ -678,6 +700,8 @@ function TradeWindow.Open(traderID, snapshot, options)
         snapshot = snapshot,
         requestSnapshot = options.requestSnapshot,
         commit = options.commit,
+        quoteRowTotal = options.quoteRowTotal,
+        decorateRow = options.decorateRow,
     })
     window:setTransferEndpoint(endpoint, options.titleName)
     window:bringToTop()
