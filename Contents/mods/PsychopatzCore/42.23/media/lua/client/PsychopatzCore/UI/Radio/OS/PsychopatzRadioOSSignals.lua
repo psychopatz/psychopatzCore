@@ -359,6 +359,16 @@ function Signals.DrainBattery(context, amount)
     return false
 end
 
+local function kahluaRandFloat()
+    if type(ZombRand) == "function" then
+        return ZombRand(10000) / 10000
+    end
+    if math and type(math.random) == "function" then
+        return math.random()
+    end
+    return 0.5
+end
+
 function Signals.ApplyScanWear(context, opts)
     opts = type(opts) == "table" and opts or {}
     local target = (context and (context.device or context.activatedDevice)) or nil
@@ -665,16 +675,6 @@ function Signals.EvaluateFrequency(context, freqKhz, presets)
         end
     end
     return { bars = 0, signal = nil, title = nil, persistence = "none" }
-end
-
-local function kahluaRandFloat()
-    if type(ZombRand) == "function" then
-        return ZombRand(10000) / 10000
-    end
-    if math and type(math.random) == "function" then
-        return math.random()
-    end
-    return 0.5
 end
 
 function Signals.SelectScanTarget(context, currentFreqKhz, options)

@@ -2266,6 +2266,12 @@ T.suite("radio_os.radio_os_core", function()
         })
         assert(missed == false and mStatus == "no_wear" and item._c == 6, "high roll skips wear")
 
+        -- 6. Default roll path (without opts.rollFn) must call local kahluaRandFloat safely
+        local okDefault = pcall(Signals.ApplyScanWear, { device = item }, {
+            trackingLevel = 0, maintenanceLevel = 0,
+        })
+        assert(okDefault == true, "ApplyScanWear default roll path succeeds without nil call")
+
         isClient, isServer, SandboxVars, getTimeInMillis = prevClient, prevServer, prevSandbox, prevGetTime
     end)
 
