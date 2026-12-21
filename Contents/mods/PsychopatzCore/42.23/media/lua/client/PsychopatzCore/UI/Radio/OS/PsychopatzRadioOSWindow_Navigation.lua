@@ -689,6 +689,21 @@ function Window:stepAutoScan()
         scan.pauseMs = Signals and Signals.ListenPauseMs(lvl) or scan.pauseMs
         local found = Signals and Signals.SelectScanTarget
             and Signals.SelectScanTarget(self.context, nextFreq, scan.options) or nil
+        if Signals and type(Signals.ApplyScanWear) == "function" then
+            local worn, wearStatus, wearResult = Signals.ApplyScanWear(self.context, {
+                trackingLevel = lvl,
+            })
+            if worn then
+                if type(wearResult) == "table" and wearResult.broken == true then
+                    self._scanState = nil
+                    safeDeviceCall(info.data, "setIsTurnedOn", false)
+                    syncDeviceState(self, info.data)
+                    self:showToast("RADIO DAMAGED", 2200)
+                    return false
+                end
+                self:showToast("STATIC WEAR", 1200)
+            end
+        end
         local burstChance = (Signals and Signals.BurstLockChance and Signals.BurstLockChance(lvl)) or 0.5
         local roll = randFloat()
         if found and roll <= burstChance then
@@ -1161,10 +1176,45 @@ function Window:activateControl(name)
     elseif name == "ok" or name == "center" or name == "select" then
         self:select()
     elseif name == "ptt" then
+        -- Agnostic: if an inline radio conversation is already active on this
+        -- frequency/window, pulse TX and focus input without resetting history.
+        local convo = PsychopatzCore and PsychopatzCore.Conversation or nil
+        local inline = convo and convo.Inline or nil
+        local active = inline and inline.GetActive and inline.GetActive() or nil
+        if active and active.isRadio then
+            self:pulseTransmit(380)
+            if active.part and active.part.entry and type(active.part.entry.focus) == "function" then
+                pcall(active.part.entry.focus, active.part.entry)
+            end
+            return true
+        end
         local ev = self.cachedChannelSignal and self:cachedChannelSignal() or nil
         if ev and ev.signal and type(ev.signal.onContact) == "function" then
+            self:pulseTransmit(420)
             self:contactActiveSignal()
         end
+    end
+    return true
+end
+
+function Window:isTransmitActive()
+    if self._pttHeld == true then return true end
+    local untilMs = tonumber(self._pttPulseUntil) or 0
+    if untilMs <= 0 then return false end
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    if now <= 0 then return false end
+    if now < untilMs then return true end
+    self._pttPulseUntil = nil
+    return false
+end
+
+function Window:pulseTransmit(durationMs)
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    if now <= 0 then return false end
+    local dur = math.max(120, tonumber(durationMs) or 420)
+    local target = now + dur
+    if target > (tonumber(self._pttPulseUntil) or 0) then
+        self._pttPulseUntil = target
     end
     return true
 end

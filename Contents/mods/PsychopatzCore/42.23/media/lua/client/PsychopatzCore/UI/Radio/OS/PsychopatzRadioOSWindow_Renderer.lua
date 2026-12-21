@@ -246,13 +246,15 @@ function Window:componentState(component)
             return self.context.audible and "on" or "off"
         end
         if string.find(lower, "tx", 1, true) then
-            return self._pttHeld and self.context and self.context.powered
+            local txActive = (self.isTransmitActive and self:isTransmitActive()) or self._pttHeld
+            return txActive and self.context and self.context.powered
                 and "on" or "off"
         end
         return "off"
     end
     if kind == "hold" or kind == "ptt" then
-        return self._pttHeld and "held" or "idle"
+        local txActive = (self.isTransmitActive and self:isTransmitActive()) or self._pttHeld
+        return txActive and "held" or "idle"
     end
     if states.idle then return "idle" end
     for stateName, _ in pairs(states) do return stateName end

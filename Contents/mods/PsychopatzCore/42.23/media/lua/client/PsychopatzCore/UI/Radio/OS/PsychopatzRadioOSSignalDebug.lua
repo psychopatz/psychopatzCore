@@ -51,7 +51,7 @@ end
 
 function Panel:createChildren()
     ISCollapsableWindow.createChildren(self)
-    local top = self:titleBarHeight() + 110
+    local top = self:titleBarHeight() + 128
     local btnH = 24
     local pad = 10
     local listH = math.max(120, self.height - top - btnH - pad * 2)
@@ -200,6 +200,23 @@ function Panel:refreshData()
         "Signals: %d total (%d in range, %d OOR) | %s",
         #allSignals, inRangeCount, #allSignals - inRangeCount, rollLine
     )
+    local maintLvl = Signals.GetMaintenanceLevel and Signals.GetMaintenanceLevel(ctx.player) or 0
+    local wearPct, baseWearPct, maintMult, trackMult = 0, 0, 1, 1
+    if Signals.EffectiveScanWearChance then
+        wearPct, baseWearPct, maintMult, trackMult = Signals.EffectiveScanWearChance(lvl, maintLvl)
+    end
+    local durInfo = (PsychopatzCore and PsychopatzCore.ItemDurability and ctx.device)
+        and PsychopatzCore.ItemDurability.Get(ctx.device) or nil
+    self._summaryLines[5] = string.format(
+        "Wear/Burst: %.2f%% (base %.1f%% * M:%.2f[Lv%d] * T:%.2f[Lv%d]) | Cond: %s",
+        wearPct,
+        baseWearPct,
+        maintMult,
+        maintLvl,
+        trackMult,
+        lvl,
+        durInfo and string.format("%d/%d", durInfo.current, durInfo.max) or "n/a"
+    )
     local player = ctx.player
     for _, sig in ipairs(allSignals) do
         local discovered = Signals.IsDiscovered and Signals.IsDiscovered(player, sig.id) == true
@@ -290,7 +307,7 @@ function SignalDebug.Open(radioWindow)
         existing:bringToTop()
         return existing
     end
-    local w, h = 760, 450
+    local w, h = 760, 470
     local sw = getCore and getCore():getScreenWidth() or 1280
     local sh = getCore and getCore():getScreenHeight() or 720
     local panel = Panel:new(math.floor((sw - w) / 2), math.floor((sh - h) / 2), w, h, radioWindow)

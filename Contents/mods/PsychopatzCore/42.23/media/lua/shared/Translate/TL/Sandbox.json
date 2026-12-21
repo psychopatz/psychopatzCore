@@ -1,0 +1,5 @@
+{
+    "Sandbox_PsychopatzCore": "Psychopatz Core",
+    "Sandbox_PsychopatzCore.RadioScanWearChance": "Tsansa ng Pagkasira sa Radio Scan (%)",
+    "Sandbox_PsychopatzCore.RadioScanWearChance_tooltip": "Pangunahing porsiyento ng tsansa bawat Radio OS auto-scan burst na bumaba ng 1 ang kondisyon ng radyo. Nababawasan ng Maintenance (5% bawat level) at Tracking (2% bawat level). Ilagay sa 0 para i-off."
+}

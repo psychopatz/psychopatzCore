@@ -2204,6 +2204,70 @@ T.suite("radio_os.radio_os_core", function()
 
         print("psychopatz_radio_os_window_smoke: ok")
     end)
+
+    T.test("item_durability_and_scan_wear_and_ptt_pulse", function()
+        T.addPackagePaths({ { "PsychopatzCore", "client" }, { "PsychopatzCore", "shared" } })
+        local prevClient, prevServer, prevSandbox = isClient, isServer, SandboxVars
+        local prevGetTime = getTimeInMillis
+        isClient = function() return false end
+        isServer = function() return false end
+        SandboxVars = { PsychopatzCore = { RadioScanWearChance = 4.0 } }
+        local nowMs = 1000
+        getTimeInMillis = function() return nowMs end
+
+        local Durability = require "PsychopatzCore/Inventory/PsychopatzItemDurability"
+        local Signals = require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSSignals"
+
+        -- 1. Inventory item mutation
+        local item = {
+            _c = 10, _m = 10, _broken = false,
+            getID = function() return 42 end,
+            getCondition = function(self) return self._c end,
+            getConditionMax = function(self) return self._m end,
+            setCondition = function(self, v) self._c = v end,
+            setConditionNoSound = function(self, v) self._c = v end,
+            isBroken = function(self) return self._broken end,
+            setBroken = function(self, b) self._broken = b end,
+        }
+        local ok, status, res = Durability.Mutate(item, -2, { minCondition = 0 })
+        assert(ok and status == "applied" and res.current == 8, "inventory item degraded to 8")
+
+        -- 2. Ground world item unwrapping
+        local worldItemObj = { getItem = function() return item end }
+        local okW, stW, resW = Durability.Mutate(worldItemObj, -1, { minCondition = 0 })
+        assert(okW and stW == "applied" and resW.current == 7, "world item degraded via wrapper")
+
+        -- 3. Placed IsoObject / IsoWaveSignal via modData
+        local transmitted = 0
+        local placedRadio = {
+            _md = {},
+            getModData = function(self) return self._md end,
+            transmitModData = function() transmitted = transmitted + 1 end,
+        }
+        local okO, stO, resO = Durability.Mutate(placedRadio, -1, { defaultMax = 10 })
+        assert(okO and stO == "applied" and resO.current == 9 and transmitted == 1,
+            "placed world object degraded and transmitted modData")
+
+        -- 4. Sandbox base wear chance + Maintenance & Tracking reductions
+        local eff0 = Signals.EffectiveScanWearChance(0, 0)
+        local eff5 = Signals.EffectiveScanWearChance(5, 5)
+        local eff10 = Signals.EffectiveScanWearChance(10, 10)
+        assert(math.abs(eff0 - 4.0) < 0.001, "Lv 0/0 uses sandbox 4.0%")
+        assert(eff5 < eff0 and eff10 < eff5, "Maintenance and Tracking reduce wear")
+        assert(math.abs(eff10 - (4.0 * 0.50 * 0.80)) < 0.001, "Lv 10/10 exact formula")
+
+        -- 5. ApplyScanWear hits durability primitive on roll inside threshold
+        local worn, wStatus = Signals.ApplyScanWear({ device = item }, {
+            trackingLevel = 0, maintenanceLevel = 0, rollFn = function() return 0.01 end,
+        })
+        assert(worn == true and wStatus == "applied" and item._c == 6, "scan wear reduced item to 6")
+        local missed, mStatus = Signals.ApplyScanWear({ device = item }, {
+            trackingLevel = 0, maintenanceLevel = 0, rollFn = function() return 0.99 end,
+        })
+        assert(missed == false and mStatus == "no_wear" and item._c == 6, "high roll skips wear")
+
+        isClient, isServer, SandboxVars, getTimeInMillis = prevClient, prevServer, prevSandbox, prevGetTime
+    end)
 end)
 
 return T.finish("radio_os.radio_os_core")

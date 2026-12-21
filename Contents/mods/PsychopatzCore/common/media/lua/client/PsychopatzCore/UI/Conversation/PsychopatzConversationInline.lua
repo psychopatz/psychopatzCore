@@ -258,7 +258,7 @@ local function positionPart(part, forceAnchor, state)
         x = math.max(8, math.min(sw - w - 8, math.floor(tonumber(saved.x))))
         y = math.max(8, math.min(sh - h - 8, math.floor(tonumber(saved.y))))
     elseif state and state.isRadio then
-        -- Attach cleanly beside the open Radio OS handheld device.
+        -- Attach cleanly beside the open Radio OS handheld device without clipping.
         local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
         local win = radioOS and type(radioOS.GetOpenWindow) == "function"
             and radioOS.GetOpenWindow(0) or nil
@@ -267,10 +267,12 @@ local function positionPart(part, forceAnchor, state)
             local ry = tonumber(win:getY()) or 0
             local rw = tonumber(win.getWidth and win:getWidth() or win.width) or 300
             local rh = tonumber(win.getHeight and win:getHeight() or win.height) or 420
+            local actualW = math.max(w, tonumber(part.getWidth and part:getWidth()) or w)
             x = rx + rw + 10
-            if x + w + 8 > sw then
-                x = math.max(8, rx - w - 10)
+            if x + actualW + 12 > sw then
+                x = math.max(8, rx - actualW - 10)
             end
+            x = math.max(8, math.min(sw - actualW - 12, x))
             y = math.max(24, math.min(sh - h - 24, math.floor(ry + (rh - h) * 0.55)))
         end
     end
@@ -500,6 +502,30 @@ function Inline.Open(spec)
         end
     end
 
+    local function emitRadioTransmit(value)
+        if isRadio then
+            local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
+            local win = radioOS and type(radioOS.GetOpenWindow) == "function"
+                and radioOS.GetOpenWindow(0) or nil
+            if win and type(win.pulseTransmit) == "function" then
+                pcall(win.pulseTransmit, win, 450)
+            end
+            local signals = radioOS and radioOS.Signals or nil
+            local ctx = win and win.context or nil
+            if ctx and signals then
+                if type(signals.EmitRadioNoise) == "function" then
+                    pcall(signals.EmitRadioNoise, ctx, "transmit")
+                end
+                if type(signals.DrainBattery) == "function" then
+                    pcall(signals.DrainBattery, ctx, 0.004)
+                end
+            end
+        end
+        if type(spec.onTransmit) == "function" then
+            pcall(spec.onTransmit, value, state)
+        end
+    end
+
     local part = PsychopatzConversationMsgInput:new(
         0, 0,
         tonumber(spec.inlineWidth) or DEFAULT_WIDTH,
@@ -517,8 +543,8 @@ function Inline.Open(spec)
             submit = function(owner, value, widget)
                 if type(spec.onInlineSubmit) == "function" then
                     local ok, err = spec.onInlineSubmit(owner, value, widget, state)
-                    if ok ~= false and type(spec.onTransmit) == "function" then
-                        pcall(spec.onTransmit, value, state)
+                    if ok ~= false then
+                        emitRadioTransmit(value)
                     end
                     state.dirty = true
                     return ok, err
@@ -528,8 +554,8 @@ function Inline.Open(spec)
                     return false, "actor_input_unavailable"
                 end
                 local ok, err = Input.Submit(owner, value, widget)
-                if ok ~= false and type(spec.onTransmit) == "function" then
-                    pcall(spec.onTransmit, value, state)
+                if ok ~= false then
+                    emitRadioTransmit(value)
                 end
                 state.dirty = true
                 return ok, err
@@ -576,6 +602,9 @@ function Inline.Open(spec)
             onQuickReply = function(_, choiceID)
                 if type(spec.onInlineQuickReply) == "function" then
                     local handled = spec.onInlineQuickReply(host, choiceID, state)
+                    if handled ~= false then
+                        emitRadioTransmit(choiceID)
+                    end
                     state.dirty = true
                     if host.closed == true and Inline.active == state then
                         Inline.Close("choice_closed")
@@ -602,6 +631,9 @@ function Inline.Open(spec)
                     return false
                 end
                 local selected = host.session:selectChoice(matched._choice)
+                if selected ~= false then
+                    emitRadioTransmit(choiceID)
+                end
                 state.dirty = true
                 if host.closed == true and Inline.active == state then
                     Inline.Close("choice_closed")

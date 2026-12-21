@@ -105,6 +105,30 @@ function Signals.GetTrackingLevel(player)
     return clamp(math.floor(tonumber(lvl) or 0), 0, 10)
 end
 
+function Signals.GetMaintenanceLevel(player)
+    if not player or not Perks or not Perks.Maintenance then return 0 end
+    local lvl = safeCall(player, "getPerkLevel", Perks.Maintenance)
+    return clamp(math.floor(tonumber(lvl) or 0), 0, 10)
+end
+
+function Signals.GetBaseScanWearChance()
+    local vars = SandboxVars and SandboxVars.PsychopatzCore or nil
+    local raw = vars and tonumber(vars.RadioScanWearChance) or nil
+    if raw == nil then raw = 3.0 end
+    return clamp(raw, 0, 50)
+end
+
+function Signals.EffectiveScanWearChance(trackingLevel, maintenanceLevel, baseChancePct)
+    local tLvl = clamp(math.floor(tonumber(trackingLevel) or 0), 0, 10)
+    local mLvl = clamp(math.floor(tonumber(maintenanceLevel) or 0), 0, 10)
+    local basePct = baseChancePct ~= nil and clamp(tonumber(baseChancePct) or 0, 0, 50)
+        or Signals.GetBaseScanWearChance()
+    local maintMult = 1.0 - 0.05 * mLvl
+    local trackMult = 1.0 - 0.02 * tLvl
+    local effectivePct = clamp(basePct * maintMult * trackMult, 0, 100)
+    return effectivePct, basePct, maintMult, trackMult
+end
+
 function Signals.ScanStepMs(trackingLevel)
     local lvl = clamp(math.floor(tonumber(trackingLevel) or 0), 0, 10)
     return math.max(50, 220 - 17 * lvl)
@@ -322,6 +346,45 @@ function Signals.DrainBattery(context, amount)
         return true
     end
     return false
+end
+
+function Signals.ApplyScanWear(context, opts)
+    opts = type(opts) == "table" and opts or {}
+    local target = (context and (context.device or context.activatedDevice)) or nil
+    if not target then return false, "no_device" end
+    local player = context and context.player or nil
+    local tLvl = opts.trackingLevel ~= nil and opts.trackingLevel or Signals.GetTrackingLevel(player)
+    local mLvl = opts.maintenanceLevel ~= nil and opts.maintenanceLevel or Signals.GetMaintenanceLevel(player)
+    local effPct, basePct, maintMult, trackMult = Signals.EffectiveScanWearChance(
+        tLvl, mLvl, opts.baseChancePct
+    )
+    if effPct <= 0 then
+        return false, "disabled", { effectivePct = 0, basePct = basePct, maintMult = maintMult, trackMult = trackMult }
+    end
+    local rollPct = (type(opts.rollFn) == "function" and opts.rollFn() or kahluaRandFloat()) * 100
+    if rollPct >= effPct then
+        return false, "no_wear", { rollPct = rollPct, effectivePct = effPct, basePct = basePct, maintMult = maintMult, trackMult = trackMult }
+    end
+    local durability = (PsychopatzCore and PsychopatzCore.ItemDurability)
+        or (pcall(require, "PsychopatzCore/Inventory/PsychopatzItemDurability")
+            and PsychopatzCore.ItemDurability or nil)
+    if not durability or type(durability.Mutate) ~= "function" then
+        return false, "durability_unavailable"
+    end
+    local ok, status, result = durability.Mutate(target, -1, {
+        player = player,
+        minCondition = 0,
+        allowBreak = false,
+        silent = true,
+        reason = "radio_scan",
+    })
+    return ok and (status == "applied" or status == "requested"), status, result, {
+        rollPct = rollPct,
+        effectivePct = effPct,
+        basePct = basePct,
+        maintMult = maintMult,
+        trackMult = trackMult,
+    }
 end
 
 local function heardLogStore(player)

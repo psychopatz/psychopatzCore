@@ -25,6 +25,7 @@ require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldDiscoveryServ
 require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldBootstrapServer"
 require "PsychopatzCore/WorldEvents/PsychopatzPZWorldEventAdapter"
 require "PsychopatzCore/WorldEvents/PsychopatzVanillaDiscoveryAdapter"
+require "PsychopatzCore/Inventory/PsychopatzItemDurabilityServer"
 
 if RuntimeRole and RuntimeRole.IsServer and RuntimeRole.IsServer() then
     local Bootstrap = require "PsychopatzCore/Profiler/PsychopatzProfilerBootstrap"
