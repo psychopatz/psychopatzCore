@@ -148,7 +148,9 @@ function Panel:refreshData()
     local swirlMs = Signals.SwirlStepMs and Signals.SwirlStepMs(lvl) or 0
     local pauseMs = Signals.ListenPauseMs and Signals.ListenPauseMs(lvl) or 0
     local overshootPct = (lvl < 5) and 55 or 0
-    local condRatio = tonumber(ctx.conditionRatio)
+    local durInfo = (PsychopatzCore and PsychopatzCore.ItemDurability and ctx.device)
+        and PsychopatzCore.ItemDurability.Get(ctx.device) or nil
+    local condRatio = durInfo and tonumber(durInfo.ratio) or tonumber(ctx.conditionRatio)
     if condRatio == nil then
         local c = tonumber(ctx.condition)
         local cm = tonumber(ctx.conditionMax)
@@ -334,9 +336,18 @@ function Panel:applyDebugDurability(delta)
     else
         self._lastDurDebug = entry
     end
-    if win and type(res) == "table" and res.broken == true and ctx and ctx.deviceData then
-        safeCall(ctx.deviceData, "setIsTurnedOn", false)
-        if win.showToast then win:showToast("RADIO DAMAGED", 2000) end
+    if win and win.context and type(res) == "table" then
+        win.context.condition = res.current
+        win.context.conditionMax = res.max
+        win.context.conditionRatio = res.ratio
+    end
+    if win and type(res) == "table" and res.broken == true then
+        if type(win.enforceBrokenState) == "function" then
+            win:enforceBrokenState(true)
+        elseif ctx and ctx.deviceData then
+            safeCall(ctx.deviceData, "setIsTurnedOn", false)
+            if win.showToast then win:showToast("RADIO BROKEN", 2000) end
+        end
     end
     self:refreshData()
 end

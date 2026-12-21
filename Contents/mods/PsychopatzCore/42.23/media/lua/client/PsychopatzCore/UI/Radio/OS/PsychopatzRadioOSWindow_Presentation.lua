@@ -465,6 +465,12 @@ function Window:putAway(reason, options)
     if self._closed then return false end
     if self._layoutEditing then return false end
     if self.cancelAutoScan then self:cancelAutoScan() end
+    local convo = PsychopatzCore and PsychopatzCore.Conversation or nil
+    local inline = convo and convo.Inline or nil
+    local activeInline = inline and inline.GetActive and inline.GetActive() or nil
+    if activeInline and activeInline.isRadio and inline.Close then
+        inline.Close("radio_hidden")
+    end
     options = type(options) == "table" and options or {}
     local _, screenHeight = Geometry.GetScreenSize()
     local targetY = Geometry.HiddenY(screenHeight,

@@ -20,6 +20,45 @@ function Window:beginPowerTransition(powered)
     }
 end
 
+function Window:isDeviceBroken()
+    local device = self.context and (self.context.device or self.context.activatedDevice) or nil
+    if not device then return false end
+    local durability = PsychopatzCore and PsychopatzCore.ItemDurability or nil
+    if not durability or type(durability.Get) ~= "function" then return false end
+    local info = durability.Get(device)
+    if not info then return false end
+    self.context.conditionRatio = info.ratio
+    self.context.condition = info.current
+    self.context.conditionMax = info.max
+    return info.broken == true or (tonumber(info.current) or 1) <= 0
+end
+
+function Window:enforceBrokenState(showToast)
+    local data = self.context and self.context.deviceData or nil
+    if data and type(data.setIsTurnedOn) == "function" then
+        pcall(data.setIsTurnedOn, data, false)
+        syncDeviceState(self, data)
+    end
+    if self.context then
+        self.context.powered = false
+    end
+    self._lastPoweredVisual = false
+    self._powerAnim = nil
+    self._pttPulseUntil = nil
+    self._pttHeld = false
+    if self.cancelAutoScan then self:cancelAutoScan() end
+    local convo = PsychopatzCore and PsychopatzCore.Conversation or nil
+    local inline = convo and convo.Inline or nil
+    local active = inline and inline.GetActive and inline.GetActive() or nil
+    if active and active.isRadio and inline.Close then
+        inline.Close("radio_broken")
+    end
+    if showToast ~= false then
+        self:showToast("RADIO BROKEN", 2000)
+    end
+    return true
+end
+
 function Window:refreshPowerState(force)
     local data = self.context and self.context.deviceData
     if not data or type(data.getIsTurnedOn) ~= "function" then return false end
@@ -30,6 +69,18 @@ function Window:refreshPowerState(force)
         return false
     end
     if now then self._lastPowerPoll = now end
+    if self:isDeviceBroken() then
+        local wasPowered = self.context and self.context.powered == true
+        local okA, actualA = pcall(data.getIsTurnedOn, data)
+        if wasPowered or (okA and actualA == true) or self._powerAnim ~= nil then
+            self:enforceBrokenState(wasPowered)
+        else
+            self.context.powered = false
+            self._lastPoweredVisual = false
+            self._powerAnim = nil
+        end
+        return true
+    end
     local ok, actual = pcall(data.getIsTurnedOn, data)
     if not ok then return false end
     local powered = actual == true
@@ -707,10 +758,7 @@ function Window:stepAutoScan()
             end
             if worn then
                 if type(wearResult) == "table" and wearResult.broken == true then
-                    self._scanState = nil
-                    safeDeviceCall(info.data, "setIsTurnedOn", false)
-                    syncDeviceState(self, info.data)
-                    self:showToast("RADIO DAMAGED", 2200)
+                    self:enforceBrokenState(true)
                     return false
                 end
                 self:showToast("STATIC WEAR", 1200)
@@ -1134,6 +1182,10 @@ function Window:togglePower()
     then
         self.statusText = Text.Get(
             "UI_PsychopatzCore_Radio_ActionUnavailable", "POWER UNAVAILABLE")
+        return false
+    end
+    if self:isDeviceBroken() then
+        self:enforceBrokenState(true)
         return false
     end
     local ok, current = pcall(data.getIsTurnedOn, data)

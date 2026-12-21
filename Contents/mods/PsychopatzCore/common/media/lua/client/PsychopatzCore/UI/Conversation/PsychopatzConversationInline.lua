@@ -254,11 +254,9 @@ local function positionPart(part, forceAnchor, state)
     local h = tonumber(part.height) or DEFAULT_HEIGHT
     local saved = Inline._savedPosition
     local x, y
-    if saved and tonumber(saved.x) and tonumber(saved.y) then
-        x = math.max(8, math.min(sw - w - 8, math.floor(tonumber(saved.x))))
-        y = math.max(8, math.min(sh - h - 8, math.floor(tonumber(saved.y))))
-    elseif state and state.isRadio then
-        -- Attach cleanly beside the open Radio OS handheld device without clipping.
+    if state and state.isRadio and part.userMoved ~= true then
+        -- Always dock beside the open Radio OS handheld device so dragging the
+        -- radio carries the inline conversation along with it.
         local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
         local win = radioOS and type(radioOS.GetOpenWindow) == "function"
             and radioOS.GetOpenWindow(0) or nil
@@ -274,7 +272,11 @@ local function positionPart(part, forceAnchor, state)
             end
             x = math.max(8, math.min(sw - actualW - 12, x))
             y = math.max(24, math.min(sh - h - 24, math.floor(ry + (rh - h) * 0.55)))
+            state._lastRadioRect = { x = rx, y = ry, w = rw, h = rh }
         end
+    elseif saved and tonumber(saved.x) and tonumber(saved.y) then
+        x = math.max(8, math.min(sw - w - 8, math.floor(tonumber(saved.x))))
+        y = math.max(8, math.min(sh - h - 8, math.floor(tonumber(saved.y))))
     end
     if not x or not y then
         x = math.max(16, math.floor((sw - w) * 0.5))
@@ -384,6 +386,58 @@ local function onTick()
     end
     if host.session and type(host.session.update) == "function" then
         pcall(host.session.update, host.session)
+    end
+    if active.isRadio then
+        -- Parity with Radio OS close: hiding, closing, or breaking the radio
+        -- immediately dismisses the inline radio conversation, and dragging
+        -- the radio carries the docked chat box along with it.
+        local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
+        local win = radioOS and type(radioOS.GetOpenWindow) == "function"
+            and radioOS.GetOpenWindow(0) or nil
+        local hidden = (not win)
+            or win._closed == true
+            or win.presentationState == "hidden"
+            or win.presentationState == "hiding"
+            or (win.isVisible and win:isVisible() == false)
+            or (win.context and win.context.powered == false)
+        if hidden then
+            Inline.Close("radio_hidden")
+            return
+        end
+        if active.part and active.part.userMoved ~= true and win.getX and win.getY then
+            local rx = tonumber(win:getX()) or 0
+            local ry = tonumber(win:getY()) or 0
+            local rw = tonumber(win.getWidth and win:getWidth() or win.width) or 300
+            local rh = tonumber(win.getHeight and win:getHeight() or win.height) or 420
+            local prev = active._lastRadioRect
+            if not prev or prev.x ~= rx or prev.y ~= ry or prev.w ~= rw or prev.h ~= rh then
+                positionPart(active.part, false, active)
+            end
+        end
+    end
+    if active.spec and type(active.spec.refreshPresentation) == "function" then
+        local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+        if now == 0 or (now - (active._lastPresRefreshAt or 0)) >= 500 then
+            active._lastPresRefreshAt = now
+            local okP, refreshed = pcall(active.spec.refreshPresentation, active.host)
+            if okP and type(refreshed) == "table" then
+                active.spec.knowledge = refreshed.knowledge or active.spec.knowledge
+                active.spec.knowledgeKey = refreshed.knowledgeKey or active.spec.knowledgeKey
+                active.spec.publicName = refreshed.publicName or active.spec.publicName
+                Inline.RefreshTitle()
+                if active.host and active.host.session
+                    and active.host.session.busy ~= true
+                    and type(active.host.session.setChoices) == "function"
+                then
+                    local curNodeID = active.host.session.currentNodeID or "landing"
+                    local nextNode = type(refreshed.nodes) == "table" and refreshed.nodes[curNodeID] or nil
+                    if nextNode and nextNode.choices then
+                        active.host.session.currentNode = nextNode
+                        pcall(active.host.session.setChoices, active.host.session, nextNode.choices)
+                    end
+                end
+            end
+        end
     end
     if active.dirty and active.part
         and type(active.part.refreshControls) == "function"

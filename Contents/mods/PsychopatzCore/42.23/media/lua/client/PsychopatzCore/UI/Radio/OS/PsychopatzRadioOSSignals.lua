@@ -173,7 +173,18 @@ function Signals.EffectiveRange(context, trackingLevel)
     local baseRange = tonumber(safeCall(data, "getTransmitRange"))
         or DEFAULT_BASE_RANGE
     baseRange = math.max(100, baseRange)
-    local condRatio = tonumber(context and context.conditionRatio)
+    local condRatio = nil
+    local durability = PsychopatzCore and PsychopatzCore.ItemDurability or nil
+    local device = context and (context.device or context.activatedDevice) or nil
+    if durability and type(durability.Get) == "function" and device then
+        local dur = durability.Get(device)
+        if dur and tonumber(dur.ratio) ~= nil then
+            condRatio = clamp(tonumber(dur.ratio), 0, 1)
+        end
+    end
+    if condRatio == nil then
+        condRatio = tonumber(context and context.conditionRatio)
+    end
     if condRatio == nil then
         local c = tonumber(context and context.condition)
         local cm = tonumber(context and context.conditionMax)
