@@ -205,7 +205,39 @@ local function buildQuickReplies(choices, maxReplies)
     return rows
 end
 
-local function positionPart(part, forceAnchor)
+local function resolveSpeakerLabel(spec, isRadio)
+    if type(spec) == "table" then
+        local ctx = type(spec.context) == "table" and spec.context or nil
+        local know = type(spec.knowledge) == "table" and spec.knowledge or nil
+        if know and know.nameKnown ~= true then
+            local role = tostring(spec.role or (ctx and ctx.role) or "")
+            local roleLabel = (role == "guard" or role == "caravan_guard") and "Guard"
+                or (role == "merchant" and "Merchant") or nil
+            if (know.roleKnown == true or (ctx and ctx.roleKnown == true)) and roleLabel then
+                return "Stranger | " .. roleLabel
+            end
+            return "Stranger"
+        end
+        if know and know.nameKnown == true and know.knownName and tostring(know.knownName) ~= "" then
+            return tostring(know.knownName)
+        end
+        if spec.publicName and tostring(spec.publicName) ~= "" then
+            return tostring(spec.publicName)
+        end
+        if ctx and ctx.publicName and tostring(ctx.publicName) ~= "" then
+            return tostring(ctx.publicName)
+        end
+        if spec.npcName and tostring(spec.npcName) ~= "" then
+            return tostring(spec.npcName)
+        end
+        if ctx and ctx.npcName and tostring(ctx.npcName) ~= "" then
+            return tostring(ctx.npcName)
+        end
+    end
+    return isRadio and "Radio Contact" or "Contact"
+end
+
+local function positionPart(part, forceAnchor, state)
     if not part then return end
     if part.userMoved == true and not forceAnchor then
         local sw, sh = screenBounds()
@@ -225,7 +257,24 @@ local function positionPart(part, forceAnchor)
     if saved and tonumber(saved.x) and tonumber(saved.y) then
         x = math.max(8, math.min(sw - w - 8, math.floor(tonumber(saved.x))))
         y = math.max(8, math.min(sh - h - 8, math.floor(tonumber(saved.y))))
-    else
+    elseif state and state.isRadio then
+        -- Attach cleanly beside the open Radio OS handheld device.
+        local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
+        local win = radioOS and type(radioOS.GetOpenWindow) == "function"
+            and radioOS.GetOpenWindow(0) or nil
+        if win and not win._closed and win.getX and win.getY then
+            local rx = tonumber(win:getX()) or 0
+            local ry = tonumber(win:getY()) or 0
+            local rw = tonumber(win.getWidth and win:getWidth() or win.width) or 300
+            local rh = tonumber(win.getHeight and win:getHeight() or win.height) or 420
+            x = rx + rw + 10
+            if x + w + 8 > sw then
+                x = math.max(8, rx - w - 10)
+            end
+            y = math.max(24, math.min(sh - h - 24, math.floor(ry + (rh - h) * 0.55)))
+        end
+    end
+    if not x or not y then
         x = math.max(16, math.floor((sw - w) * 0.5))
         y = math.max(24, math.floor(sh - h - 104))
     end
@@ -298,6 +347,7 @@ end
 function Inline.RefreshTitle()
     local active = Inline.active
     if not active or not active.part then return false end
+    active.speakerName = resolveSpeakerLabel(active.spec, active.isRadio)
     local titleText = formatTitle(active.spec, active.speakerName, active.isRadio)
     active.part.title = { fallback = titleText }
     active.part._refreshDirty = true
@@ -339,7 +389,7 @@ local function onTick()
         active.dirty = false
         active.part._refreshDirty = true
         pcall(active.part.refreshControls, active.part, true)
-        positionPart(active.part)
+        positionPart(active.part, false, active)
     end
 end
 
@@ -391,11 +441,7 @@ function Inline.Open(spec)
 
     local mode = normalizeMode(spec)
     local isRadio = (mode == "radio")
-    local speakerName = tostring(
-        spec.npcName
-        or (type(spec.context) == "table" and spec.context.npcName)
-        or (isRadio and "Radio Contact" or "Contact")
-    )
+    local speakerName = resolveSpeakerLabel(spec, isRadio)
     local state = {
         host = host,
         part = nil,
@@ -419,7 +465,11 @@ function Inline.Open(spec)
             local text = tostring(message.text or Inline.ResolveText(message.payload, ""))
             if text == "" then return end
             local kind = tostring(message.speaker or "npc")
-            local name = tostring(message.speakerName or state.speakerName)
+            local currentLabel = resolveSpeakerLabel(state.spec, state.isRadio)
+            state.speakerName = currentLabel
+            local name = (kind == "player")
+                and tostring(message.speakerName or "You")
+                or currentLabel
             appendTranscript(state, kind, name, text)
             if kind ~= "player" then
                 state.lastStatus = name .. ": " .. text
@@ -527,7 +577,7 @@ function Inline.Open(spec)
                 if type(spec.onInlineQuickReply) == "function" then
                     local handled = spec.onInlineQuickReply(host, choiceID, state)
                     state.dirty = true
-                    if host.closed == true then
+                    if host.closed == true and Inline.active == state then
                         Inline.Close("choice_closed")
                     end
                     return handled
@@ -553,7 +603,7 @@ function Inline.Open(spec)
                 end
                 local selected = host.session:selectChoice(matched._choice)
                 state.dirty = true
-                if host.closed == true then
+                if host.closed == true and Inline.active == state then
                     Inline.Close("choice_closed")
                 end
                 return selected ~= false
@@ -574,7 +624,7 @@ function Inline.Open(spec)
     if type(part.addToUIManager) == "function" then part:addToUIManager() end
     if type(part.setReveal) == "function" then part:setReveal(1) end
     if type(part.setAlwaysOnTop) == "function" then part:setAlwaysOnTop(true) end
-    positionPart(part, true)
+    positionPart(part, true, state)
 
     if not spec.existingHost and type(host.session.start) == "function" then
         host.session:start()
@@ -584,7 +634,7 @@ function Inline.Open(spec)
         part._refreshDirty = true
         part:refreshControls(true)
     end
-    positionPart(part)
+    positionPart(part, false, state)
     if type(part.bringToTop) == "function" then part:bringToTop() end
     if part.entry and type(part.entry.focus) == "function" then
         pcall(part.entry.focus, part.entry)
