@@ -1774,6 +1774,135 @@ T.suite("inventory.inventory_framework", function()
         _G.sendRemoveItemsFromContainer = savedRemoveBatch
         _G.sendReplaceItemInContainer = savedReplace
     end)
+
+    T.test("trade_ui_generic_hooks", function()
+        T.addPackagePaths()
+        local clientRoot = T.layerRoot("runtime_client")
+        package.path = clientRoot .. "?.lua;" .. package.path
+
+        local savedUI = _G.PsychopatzCore
+        local savedWindow = _G.ISPsychopatzTradeWindow
+        local savedISScrollingListBox = _G.ISScrollingListBox
+        local savedISButton = _G.ISButton
+        local savedLoaded = {
+            ["ISUI/ISButton"] = package.loaded["ISUI/ISButton"],
+            ["ISUI/ISScrollingListBox"] = package.loaded["ISUI/ISScrollingListBox"],
+            ["ISUI/ISContextMenu"] = package.loaded["ISUI/ISContextMenu"],
+            ["PsychopatzCore/UI/PsychopatzUI"] = package.loaded["PsychopatzCore/UI/PsychopatzUI"],
+            ["PsychopatzCore/UI/Catalog/PsychopatzCatalogHeader"] = package.loaded["PsychopatzCore/UI/Catalog/PsychopatzCatalogHeader"],
+            ["PsychopatzCore/UI/Inventory/PsychopatzInventoryList"] = package.loaded["PsychopatzCore/UI/Inventory/PsychopatzInventoryList"],
+            ["PsychopatzCore/UI/Inventory/PsychopatzCommandHubOptions"] = package.loaded["PsychopatzCore/UI/PsychopatzCommandHubOptions"],
+            ["PsychopatzCore/UI/PsychopatzCommandHubOptions"] = package.loaded["PsychopatzCore/UI/PsychopatzCommandHubOptions"],
+            ["PsychopatzCore/UI/Inventory/PsychopatzInventoryTooltipHost"] = package.loaded["PsychopatzCore/UI/Inventory/PsychopatzInventoryTooltipHost"],
+        }
+
+        local function dummyClass(name)
+            local cls = { _name = name }
+            cls.__index = cls
+            function cls:derive(sub)
+                local d = { _name = sub }
+                d.__index = d
+                setmetatable(d, { __index = self })
+                return d
+            end
+            function cls:new()
+                return setmetatable({}, self)
+            end
+            return cls
+        end
+
+        package.loaded["ISUI/ISButton"] = {}
+        package.loaded["ISUI/ISScrollingListBox"] = {}
+        package.loaded["ISUI/ISContextMenu"] = {}
+        package.loaded["PsychopatzCore/UI/Catalog/PsychopatzCatalogHeader"] = {}
+        package.loaded["PsychopatzCore/UI/Inventory/PsychopatzInventoryList"] = {}
+        package.loaded["PsychopatzCore/UI/PsychopatzCommandHubOptions"] = {}
+        package.loaded["PsychopatzCore/UI/Inventory/PsychopatzInventoryTooltipHost"] = {}
+        _G.PsychopatzCore = {
+            UI = {
+                Window = dummyClass("Window"),
+                Layout = { Ellipsize = function(s) return s end },
+                CatalogHeader = {},
+                InventoryList = {},
+            },
+        }
+        package.loaded["PsychopatzCore/UI/PsychopatzUI"] = _G.PsychopatzCore.UI
+        package.loaded["PsychopatzCore/UI/Inventory/PsychopatzTradeEndpoint"] = nil
+        package.loaded["PsychopatzCore/UI/Inventory/PsychopatzTradeWindow"] = nil
+        package.loaded["PsychopatzCore/UI/Inventory/Model/_TradeRows"] = nil
+        package.loaded["PsychopatzCore/UI/Inventory/PsychopatzInventoryModel"] = nil
+
+        local Endpoint = require "PsychopatzCore/UI/Inventory/PsychopatzTradeEndpoint"
+        local ep = Endpoint.New("t:1", {})
+        local refusedRow = { unitPrice = 0, refused = true, refusedReason = "Spoiled", catalogCells = {}, catalogColors = {} }
+        ep:decorateRow("sell", refusedRow)
+        T.truthy(refusedRow.restricted == true, "refused row marked restricted")
+        T.equal(refusedRow.catalogCells.unitPrice, "Spoiled", "refused reason shown in unitPrice cell")
+        T.equal(refusedRow.catalogColors.unitPrice, "muted", "refused cell marked muted")
+
+        local fallbackRefused = { unitPrice = 0, refused = true }
+        ep:decorateRow("sell", fallbackRefused)
+        T.equal(fallbackRefused.catalogCells.unitPrice, "Refused", "refused fallback label")
+
+        local normalRow = { unitPrice = 42, priceTagText = "Specialty", catalogCells = {} }
+        ep:decorateRow("sell", normalRow)
+        T.equal(normalRow.catalogCells.unitPrice, "$42 [Specialty]", "normal priceTagText preserved")
+
+        local Model = require "PsychopatzCore/UI/Inventory/PsychopatzInventoryModel"
+        local origBuildPlayerRows = Model.BuildPlayerRows
+        Model.BuildPlayerRows = function(_c, _p, _e, _g, _gp, opts)
+            local all = {
+                { id = "1", fullType = "Base.Apple", name = "Apple", stack = 5 },
+                { id = "2", fullType = "Base.Compost", name = "Compost", stack = 1 },
+                { id = "3", fullType = "Base.Trash", name = "Trash", stack = 1 },
+            }
+            local out = {}
+            for i = 1, #all do
+                if not opts.itemFilter or opts.itemFilter(nil, all[i].fullType, all[i].id) then
+                    out[#out + 1] = all[i]
+                end
+            end
+            return out
+        end
+        local built = Model.BuildTradePlayerRows(nil, nil, nil, nil, {
+            quoteForItem = function(item) return item.fullType == "Base.Apple" and 10 or 0 end,
+            includeItem = function(_i, ft) return ft == "Base.Compost" end,
+        })
+        Model.BuildPlayerRows = origBuildPlayerRows
+        T.equal(#built, 2, "priced + explicitly included refused row kept, unquoted excluded")
+        T.equal(built[1].fullType, "Base.Apple", "priced row present")
+        T.equal(built[2].fullType, "Base.Compost", "refused row included via includeItem")
+
+        local TradeWindow = require "PsychopatzCore/UI/Inventory/PsychopatzTradeWindow"
+        T.truthy(TradeWindow and _G.ISPsychopatzTradeWindow, "TradeWindow loaded")
+        local win = setmetatable({
+            tradeDraft = { buy = {}, sell = {} },
+            updateTradeTotalsAndControls = function() end,
+        }, { __index = _G.ISPsychopatzTradeWindow })
+        local cappedRow = {
+            tradeSide = "sell", tradeKey = "k_apple", fullType = "Base.Apple",
+            availableQuantity = 5, maxAcceptQty = 2, selectedQuantity = 0,
+        }
+        T.truthy(win:changeTradeQuantity(cappedRow, 1), "increment 1")
+        T.equal(cappedRow.selectedQuantity, 1, "selected 1")
+        T.truthy(win:changeTradeQuantity(cappedRow, 5), "increment clamped")
+        T.equal(cappedRow.selectedQuantity, 2, "clamped to maxAcceptQty=2")
+        T.falsy(cappedRow.catalogControls.action[3].enabled, "plus disabled at maxAcceptQty")
+        T.truthy(cappedRow.catalogControls.action[1].enabled, "minus enabled at maxAcceptQty")
+
+        local blockedRow = {
+            tradeSide = "sell", tradeKey = "k_compost", fullType = "Base.Compost",
+            availableQuantity = 3, refused = true, refusedReason = "Not my line", selectedQuantity = 0,
+        }
+        T.falsy(win:changeTradeQuantity(blockedRow, 1), "refused row rejects increment")
+        T.equal(blockedRow.selectedQuantity, 0, "refused row stays at 0")
+
+        _G.PsychopatzCore = savedUI
+        _G.ISPsychopatzTradeWindow = savedWindow
+        _G.ISScrollingListBox = savedISScrollingListBox
+        _G.ISButton = savedISButton
+        for k, v in pairs(savedLoaded) do package.loaded[k] = v end
+    end)
 end)
 
 return T.finish("inventory.inventory_framework")

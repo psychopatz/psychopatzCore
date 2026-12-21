@@ -124,7 +124,13 @@ function Endpoint.New(traderID, options)
         if type(options.decorateRow) == "function" and type(row) == "table" then
             options.decorateRow(side, row, self)
         end
-        if type(row) == "table" and row.priceTagText and tostring(row.priceTagText) ~= "" then
+        if type(row) == "table" and row.refused == true then
+            row.restricted = true
+            row.catalogCells = type(row.catalogCells) == "table" and row.catalogCells or {}
+            row.catalogCells.unitPrice = tostring(row.refusedReason or "Refused")
+            row.catalogColors = type(row.catalogColors) == "table" and row.catalogColors or {}
+            row.catalogColors.unitPrice = "muted"
+        elseif type(row) == "table" and row.priceTagText and tostring(row.priceTagText) ~= "" then
             row.catalogCells = type(row.catalogCells) == "table" and row.catalogCells or {}
             row.catalogCells.unitPrice = "$" .. tostring(math.max(0, math.floor(tonumber(row.unitPrice) or 0)))
                 .. " [" .. tostring(row.priceTagText) .. "]"

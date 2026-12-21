@@ -164,11 +164,18 @@ function Model.BuildTradePlayerRows(
     containerEntry, player, expandedGroups, giftPreferences, options
 )
     local quoteForItem = options and options.quoteForItem or nil
+    local includeItem = options and options.includeItem or nil
     local itemFilter
-    if type(quoteForItem) == "function" then
-        itemFilter = function(_item, fullType, itemID)
-            return math.max(0, math.floor(number(
-                quoteForItem({ fullType = fullType, id = itemID }), 0))) > 0
+    if type(quoteForItem) == "function" or type(includeItem) == "function" then
+        itemFilter = function(item, fullType, itemID)
+            if type(includeItem) == "function" and includeItem(item, fullType, itemID) == true then
+                return true
+            end
+            if type(quoteForItem) == "function" then
+                return math.max(0, math.floor(number(
+                    quoteForItem({ fullType = fullType, id = itemID }), 0))) > 0
+            end
+            return true
         end
     end
     local source = Model.BuildPlayerRows(

@@ -59,25 +59,63 @@ local function rowQuantity(row)
     return math.max(0, math.floor(number(row and row.availableQuantity, 0)))
 end
 
+local function rowMaxQuantity(row)
+    if type(row) ~= "table" or row.refused == true then return 0 end
+    local available = rowQuantity(row)
+    local cap = tonumber(row.maxAcceptQty)
+    if cap ~= nil then
+        return math.max(0, math.min(available, math.floor(cap)))
+    end
+    return available
+end
+
 local function quoteKey(fullType, itemID)
     return tostring(fullType or "") .. "\031" .. tostring(itemID or "")
 end
 
-local function buildSellQuoteIndex(endpoint)
-    local index = {}
+local function buildSellIndex(endpoint)
+    local quoteIndex = {}
+    local metaIndex = {}
     local snapshot = endpoint and endpoint.snapshot or {}
     for _, sellRow in ipairs(snapshot.sellRows or {}) do
         local fullType = tostring(sellRow.fullType or "")
         local unitPrice = math.max(0, math.floor(number(sellRow.unitPrice, 0)))
+        local meta = {
+            unitPrice = unitPrice,
+            maxAcceptQty = sellRow.maxAcceptQty ~= nil and math.max(0, math.floor(number(sellRow.maxAcceptQty, 0))) or nil,
+            refused = sellRow.refused == true,
+            refusedReason = sellRow.refusedReason ~= nil and tostring(sellRow.refusedReason) or nil,
+        }
         if fullType ~= "" and type(sellRow.itemIDs) == "table" then
             for _, itemID in ipairs(sellRow.itemIDs) do
                 if tostring(itemID or "") ~= "" then
-                    index[quoteKey(fullType, itemID)] = unitPrice
+                    local key = quoteKey(fullType, itemID)
+                    quoteIndex[key] = unitPrice
+                    metaIndex[key] = meta
                 end
             end
         end
     end
-    return index
+    return quoteIndex, metaIndex
+end
+
+local function findRowSellMeta(row, metaIndex)
+    if type(row) ~= "table" or type(metaIndex) ~= "table" then return nil end
+    local ids = row.itemIDs
+    if type(ids) == "table" then
+        local firstMeta = nil
+        for i = 1, #ids do
+            local meta = metaIndex[quoteKey(row.fullType, ids[i])]
+            if meta then
+                if not firstMeta then firstMeta = meta end
+                if row.refused == true and meta.refused == true then return meta end
+                if row.unitPrice == 0 and meta.refused == true then return meta end
+                if row.unitPrice and row.unitPrice > 0 and meta.refused ~= true then return meta end
+            end
+        end
+        return firstMeta
+    end
+    return metaIndex[quoteKey(row.fullType, row.id)]
 end
 
 local function playerSellPrice(endpoint, row)
@@ -93,18 +131,25 @@ end
 local function applyDraft(row, draft)
     local key = tostring(row and row.tradeKey or "")
     local quantity = math.max(0, math.floor(number(draft and draft[key], 0)))
-    local maximum = rowQuantity(row)
-    row.selectedQuantity = math.min(maximum, quantity)
+    local maximum = rowMaxQuantity(row)
+    local refused = row and row.refused == true
+    row.selectedQuantity = refused and 0 or math.min(maximum, quantity)
     row.catalogCells = row.catalogCells or {}
+    row.catalogColors = row.catalogColors or {}
+    if refused then
+        row.restricted = true
+        row.catalogCells.unitPrice = tostring(row.refusedReason or "Refused")
+        row.catalogColors.unitPrice = "muted"
+    end
     row.catalogCells.action = tostring(row.selectedQuantity)
     row.catalogControls = {
         action = {
             { id = "trade_minus", title = "-", command = "decrement",
-                enabled = row.selectedQuantity > 0, variant = "quiet" },
+                enabled = not refused and row.selectedQuantity > 0, variant = "quiet" },
             { id = "trade_value", title = tostring(row.selectedQuantity),
                 enabled = false, variant = "quiet" },
             { id = "trade_plus", title = "+", command = "increment",
-                enabled = row.selectedQuantity < maximum, variant = "primary" },
+                enabled = not refused and row.selectedQuantity < maximum, variant = "primary" },
         },
     }
 end
@@ -133,7 +178,7 @@ end
 
 local function buildPlayerRows(window, player, container)
     local endpoint = window.transferEndpoint
-    local quoteIndex = buildSellQuoteIndex(endpoint)
+    local quoteIndex, metaIndex = buildSellIndex(endpoint)
     local rows = Model.BuildTradePlayerRows(
         container, player, nil, nil,
         {
@@ -144,21 +189,48 @@ local function buildPlayerRows(window, player, container)
                     item and item.id
                 )] or 0
             end,
+            includeItem = function(_item, fullType, itemID)
+                local key = quoteKey(fullType, itemID)
+                local meta = metaIndex[key]
+                return (quoteIndex[key] or 0) > 0 or (meta ~= nil and meta.refused == true)
+            end,
         }
     )
     local pricedRows = {}
+    local refusedRows = {}
     for index = 1, #rows do
         local row = rows[index]
         row.unitPrice = math.max(0, math.floor(number(
             playerSellPrice(endpoint, row), 0)))
-        row.catalogCells = row.catalogCells or {}
-        row.catalogCells.unitPrice = "$" .. tostring(row.unitPrice)
-        row.catalogColors = row.catalogColors or {}
-        row.catalogColors.unitPrice = "success"
-        applyDraft(row, window.tradeDraft and window.tradeDraft.sell)
-        if row.unitPrice > 0 then
-            pricedRows[#pricedRows + 1] = row
+        local meta = findRowSellMeta(row, metaIndex)
+        if meta then
+            if meta.maxAcceptQty ~= nil then
+                row.maxAcceptQty = meta.maxAcceptQty
+            end
+            if meta.refused == true then
+                row.refused = true
+                row.refusedReason = meta.refusedReason
+            end
         end
+        row.catalogCells = row.catalogCells or {}
+        row.catalogColors = row.catalogColors or {}
+        if row.refused == true then
+            row.restricted = true
+            row.catalogCells.unitPrice = tostring(row.refusedReason or "Refused")
+            row.catalogColors.unitPrice = "muted"
+            applyDraft(row, window.tradeDraft and window.tradeDraft.sell)
+            refusedRows[#refusedRows + 1] = row
+        else
+            row.catalogCells.unitPrice = "$" .. tostring(row.unitPrice)
+            row.catalogColors.unitPrice = "success"
+            applyDraft(row, window.tradeDraft and window.tradeDraft.sell)
+            if row.unitPrice > 0 then
+                pricedRows[#pricedRows + 1] = row
+            end
+        end
+    end
+    for index = 1, #refusedRows do
+        pricedRows[#pricedRows + 1] = refusedRows[index]
     end
     return pricedRows
 end
@@ -407,10 +479,35 @@ function ISPsychopatzTradeWindow:refreshInventory(force)
     end
     local playerRows = buildPlayerRows(self, player, playerContainer)
     local stockRows = endpoint:rows()
+    local acceptedSellRows, refusedSellRows = nil, nil
     for index = 1, #playerRows do
+        local row = playerRows[index]
         if type(endpoint.decorateRow) == "function" then
-            endpoint:decorateRow("sell", playerRows[index])
+            endpoint:decorateRow("sell", row)
+            if row.refused == true or row.maxAcceptQty ~= nil then
+                applyDraft(row, self.tradeDraft.sell)
+            end
         end
+        if row.refused == true then
+            if not refusedSellRows then refusedSellRows = {} end
+            refusedSellRows[#refusedSellRows + 1] = row
+        elseif refusedSellRows then
+            if not acceptedSellRows then
+                acceptedSellRows = {}
+                for prev = 1, index - 1 do
+                    if playerRows[prev].refused ~= true then
+                        acceptedSellRows[#acceptedSellRows + 1] = playerRows[prev]
+                    end
+                end
+            end
+            acceptedSellRows[#acceptedSellRows + 1] = row
+        end
+    end
+    if refusedSellRows and acceptedSellRows then
+        for index = 1, #refusedSellRows do
+            acceptedSellRows[#acceptedSellRows + 1] = refusedSellRows[index]
+        end
+        playerRows = acceptedSellRows
     end
     for index = 1, #stockRows do
         applyDraft(stockRows[index], self.tradeDraft.buy)
@@ -494,13 +591,13 @@ function ISPsychopatzTradeWindow:updateTradeTotalsAndControls(side)
 end
 
 function ISPsychopatzTradeWindow:changeTradeQuantity(row, delta)
-    if type(row) ~= "table" then return false end
+    if type(row) ~= "table" or row.refused == true then return false end
     local side = row.tradeSide == "sell" and "sell" or "buy"
     local key = tostring(row.tradeKey or row.fullType or row.id or "")
     if key == "" then return false end
     self.tradeDraft = self.tradeDraft or { buy = {}, sell = {} }
     local current = math.floor(number(self.tradeDraft[side][key], 0))
-    local nextQuantity = math.max(0, math.min(rowQuantity(row), current + math.floor(number(delta, 0))))
+    local nextQuantity = math.max(0, math.min(rowMaxQuantity(row), current + math.floor(number(delta, 0))))
     if nextQuantity == current then return true end
     self.tradeDraft[side][key] = nextQuantity
     applyDraft(row, self.tradeDraft[side])
