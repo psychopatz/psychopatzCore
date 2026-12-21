@@ -2494,8 +2494,6 @@ T.suite("radio_os.radio_os_core", function()
         local OS = PsychopatzCore.RadioOS
         local prevGetOpen = OS.GetOpenWindow
         local prevActive = Inline.active
-        local prevOffsets = Inline._radioRelativeOffsets
-        Inline._radioRelativeOffsets = {}
 
         -- HamRadioMakeShift has 230px left / 231px right / 150px top transparent padding.
         local win = setmetatable({
@@ -2514,7 +2512,7 @@ T.suite("radio_os.radio_os_core", function()
 
         OS.GetOpenWindow = function() return win end
         local part = {
-            x = 0, y = 0, width = 460, height = 140, userMoved = false,
+            x = 0, y = 0, width = 460, height = 140, userMoved = false, draggable = false,
             getX = function(self) return self.x end,
             getY = function(self) return self.y end,
             getWidth = function(self) return self.width end,
@@ -2540,25 +2538,21 @@ T.suite("radio_os.radio_os_core", function()
         equal(part.y, math.floor((win.y + lcd.y + lcd.h * 0.5) - part.height * 0.5),
             "chat box follows radio Y delta")
 
-        -- User custom relative offset persists and follows subsequent radio drags.
-        Inline._radioRelativeOffsets["ham_makeshift"] = { dx = 50, dy = -150 }
-        Inline.active._lastRadioRect = nil
-        equal(Inline.SyncToRadio(win), true, "custom offset applies")
-        equal(part.x, body2.x + 50, "custom X offset relative to body")
-        equal(part.y, body2.y - 150, "custom Y offset relative to body")
+        -- Even if userMoved were somehow toggled externally, radio remains sole authority.
+        part.userMoved = true
         win.x = win.x - 60
         win.y = win.y + 30
-        equal(Inline.SyncToRadio(win), true, "subsequent radio drag keeps custom offset")
+        equal(Inline.SyncToRadio(win), true, "radio remains sole position authority")
         local body3 = win:visibleBodyRect()
-        equal(part.x, body3.x + 50, "follows X with custom offset")
-        equal(part.y, body3.y - 150, "follows Y with custom offset")
+        equal(part.x, body3.x + body3.w + 6, "still locked to radio X")
+        equal(part.y, math.floor((win.y + lcd.y + lcd.h * 0.5) - part.height * 0.5),
+            "still locked to radio Y")
 
         -- Unchanged rect hits cache (no-op).
         equal(Inline.SyncToRadio(win), false, "unchanged rect skips reposition")
 
         OS.GetOpenWindow = prevGetOpen
         Inline.active = prevActive
-        Inline._radioRelativeOffsets = prevOffsets
         getCore = prevCore
     end)
 end)

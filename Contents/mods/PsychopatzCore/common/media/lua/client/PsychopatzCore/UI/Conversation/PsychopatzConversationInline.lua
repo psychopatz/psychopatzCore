@@ -23,7 +23,6 @@ local TICK_SUB_ID = "PsychopatzCore.Conversation.Inline"
 Inline.active = Inline.active or nil
 Inline._tickRegistered = Inline._tickRegistered or false
 Inline._savedPosition = Inline._savedPosition or nil
-Inline._radioRelativeOffsets = Inline._radioRelativeOffsets or {}
 
 local function currentPlayer()
     if type(getSpecificPlayer) == "function" then
@@ -238,16 +237,6 @@ local function resolveSpeakerLabel(spec, isRadio)
     return isRadio and "Radio Contact" or "Contact"
 end
 
-local function radioSkinKey(win)
-    if win and win.skin and win.skin.id and tostring(win.skin.id) ~= "" then
-        return tostring(win.skin.id)
-    end
-    if win and win.context and win.context.fullType and tostring(win.context.fullType) ~= "" then
-        return tostring(win.context.fullType)
-    end
-    return "default"
-end
-
 local function radioBodyRect(win)
     if not win then return nil end
     if type(win.visibleBodyRect) == "function" then
@@ -275,42 +264,33 @@ local function positionPart(part, forceAnchor, state)
     local actualW = math.max(w, tonumber(part.getWidth and part:getWidth()) or w)
     local actualH = math.max(h, tonumber(part.getHeight and part:getHeight()) or h)
     if state and state.isRadio then
-        -- Always keep radio inline comms anchored relative to the visible
-        -- radio body so dragging the radio carries the box on the same frame
-        -- and user repositioning persists as a relative offset per device skin.
+        -- Radio inline comms are non-draggable and strictly anchored to the
+        -- visible radio body so only the radio window influences their position.
         local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
         local win = radioOS and type(radioOS.GetOpenWindow) == "function"
             and radioOS.GetOpenWindow(0) or nil
         local body = (win and not win._closed) and radioBodyRect(win) or nil
         if body then
-            local key = radioSkinKey(win)
-            local offset = Inline._radioRelativeOffsets
-                and Inline._radioRelativeOffsets[key] or nil
             local x, y
-            if offset and tonumber(offset.dx) and tonumber(offset.dy) then
-                x = body.x + math.floor(tonumber(offset.dx) + 0.5)
-                y = body.y + math.floor(tonumber(offset.dy) + 0.5)
+            local gap = 6
+            if (body.x + body.w + gap + actualW + 8) <= sw then
+                x = body.x + body.w + gap
+            elseif (body.x - gap - actualW) >= 8 then
+                x = body.x - gap - actualW
             else
-                local gap = 6
-                if (body.x + body.w + gap + actualW + 8) <= sw then
-                    x = body.x + body.w + gap
-                elseif (body.x - gap - actualW) >= 8 then
-                    x = body.x - gap - actualW
+                x = math.floor(body.x + (body.w - actualW) * 0.5)
+                y = math.max(12, body.y - actualH - gap)
+            end
+            if not y then
+                -- Align vertical center with the radio LCD when available so
+                -- walkies with tall antennas dock cleanly beside the screen.
+                local lcd = type(win.screenRect) == "function" and win:screenRect() or nil
+                if type(lcd) == "table" and tonumber(lcd.y) and tonumber(lcd.h) then
+                    local winY = tonumber(win.getY and win:getY() or win.y) or body.y
+                    local lcdCenterY = winY + lcd.y + lcd.h * 0.5
+                    y = math.floor(lcdCenterY - actualH * 0.5)
                 else
-                    x = math.floor(body.x + (body.w - actualW) * 0.5)
-                    y = math.max(12, body.y - actualH - gap)
-                end
-                if not y then
-                    -- Align vertical center with the radio LCD when available so
-                    -- walkies with tall antennas dock cleanly beside the screen.
-                    local lcd = type(win.screenRect) == "function" and win:screenRect() or nil
-                    if type(lcd) == "table" and tonumber(lcd.y) and tonumber(lcd.h) then
-                        local winY = tonumber(win.getY and win:getY() or win.y) or body.y
-                        local lcdCenterY = winY + lcd.y + lcd.h * 0.5
-                        y = math.floor(lcdCenterY - actualH * 0.5)
-                    else
-                        y = math.floor(body.y + (body.h - actualH) * 0.5)
-                    end
+                    y = math.floor(body.y + (body.h - actualH) * 0.5)
                 end
             end
             x = math.max(8, math.min(sw - actualW - 8, x))
@@ -348,7 +328,6 @@ end
 function Inline.SyncToRadio(win)
     local active = Inline.active
     if not active or not active.isRadio or not active.part then return false end
-    if active.part._headerDragging or active.part.dragging then return false end
     local body = (win and not win._closed) and radioBodyRect(win) or nil
     if not body then return false end
     local pw = tonumber(active.part.getWidth and active.part:getWidth() or active.part.width) or DEFAULT_WIDTH
@@ -659,30 +638,10 @@ function Inline.Open(spec)
             title = { fallback = titleText },
             quickReplyLayout = spec.quickReplyLayout or "pills",
             maxTranscriptLines = spec.maxTranscriptLines or 4,
-            draggable = spec.draggable ~= false,
-            onDragged = function(dragPart, nx, ny)
-                if state.isRadio then
-                    local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
-                    local win = radioOS and type(radioOS.GetOpenWindow) == "function"
-                        and radioOS.GetOpenWindow(0) or nil
-                    local body = (win and not win._closed) and radioBodyRect(win) or nil
-                    if body then
-                        dragPart.userMoved = false
-                        Inline._radioRelativeOffsets[radioSkinKey(win)] = {
-                            dx = (tonumber(nx) or 0) - body.x,
-                            dy = (tonumber(ny) or 0) - body.y,
-                        }
-                        local pw = tonumber(dragPart.getWidth and dragPart:getWidth() or dragPart.width) or DEFAULT_WIDTH
-                        local ph = tonumber(dragPart.getHeight and dragPart:getHeight() or dragPart.height) or DEFAULT_HEIGHT
-                        state._lastRadioRect = {
-                            x = body.x, y = body.y, w = body.w, h = body.h,
-                            pw = pw, ph = ph,
-                        }
-                        return
-                    end
-                end
+            draggable = (not isRadio) and (spec.draggable ~= false),
+            onDragged = (not isRadio) and function(_, nx, ny)
                 Inline._savedPosition = { x = nx, y = ny }
-            end,
+            end or nil,
             submit = function(owner, value, widget)
                 if type(spec.onInlineSubmit) == "function" then
                     local ok, err = spec.onInlineSubmit(owner, value, widget, state)
