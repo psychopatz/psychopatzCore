@@ -231,19 +231,42 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         halfTreadmill:getSprite().getSpriteGrid = function()
             return { getWidth = function() return 2 end, getHeight = function() return 1 end, getSpriteCount = function() return 2 end }
         end
+        local modExtTile = makeIsoObject("mod_custom_shelf_ext_0", { "IsGridExtensionTile" }, 80, 128, "IsoObject", { offX = 24, offY = 112, origW = 128, origH = 256 })
+        local function attachMeta(obj, meta)
+            local pr = obj:getSprite():getProperties()
+            pr.get = function(_, k) return meta[k] end
+        end
+        local modShelfA = makeIsoObject("mod_furniture_01_28", {}, 80, 128, "IsoObject", { offX = 24, offY = 112, origW = 128, origH = 256 })
+        local modShelfB = makeIsoObject("mod_furniture_01_29", {}, 80, 128, "IsoObject", { offX = 24, offY = 112, origW = 128, origH = 256 })
+        attachMeta(modShelfA, { GroupName = "Fancy", CustomName = "Bookcase", Facing = "S" })
+        attachMeta(modShelfB, { GroupName = "Fancy", CustomName = "Bookcase", Facing = "S" })
+        local chairA = makeIsoObject("furniture_seating_01_4", {}, 64, 110, "IsoObject", { offX = 32, offY = 136, origW = 128, origH = 256 })
+        local chairB = makeIsoObject("furniture_seating_01_4", {}, 64, 110, "IsoObject", { offX = 32, offY = 136, origW = 128, origH = 256 })
+        attachMeta(chairA, { GroupName = "Oak", CustomName = "Chair", Facing = "S" })
+        attachMeta(chairB, { GroupName = "Oak", CustomName = "Chair", Facing = "S" })
         local garageWallCutout = makeIsoObject("walls_garage_01_0", { "WallN" }, 66, 226, "IsoObject", { offX = 0, offY = 0, origW = 128, origH = 256 })
         local outdoorCrate = makeIsoObject("carpentry_01_16", {}, 110, 123, "IsoObject", { offX = 8, offY = 131, origW = 128, origH = 256 })
-        local chainFence = makeIsoObject("fencing_01_56", {}, 66, 200, "IsoObject", { offX = 58, offY = 26, origW = 128, origH = 256 })
+        local chainFence = makeIsoObject("fencing_01_24", {}, 66, 129, "IsoObject", { offX = 58, offY = 96, origW = 128, origH = 256 })
+        local streetLamp = makeIsoObject("lighting_outdoor_01_8", {}, 36, 196, "IsoObject", { offX = 46, offY = 36, origW = 128, origH = 256 })
+        local curbTube = makeIsoObject("street_decoration_01_32", {}, 84, 42, "IsoObject", { offX = 22, offY = 192, origW = 128, origH = 256 })
+        local boulderObj = makeIsoObject("boulders_0", {}, 72, 60, "IsoObject", { offX = 28, offY = 186, origW = 128, origH = 256 })
+        local counterObj = makeIsoObject("fixtures_counters_01_0", {}, 80, 96, "IsoObject", { offX = 24, offY = 152, origW = 128, origH = 256 })
+        local counterOverlay = makeIsoObject("fixtures_overlay_counters_01_0", {}, 80, 64, "IsoObject", { offX = 24, offY = 160, origW = 128, origH = 256 })
+        local stairsSlice = makeIsoObject("fixtures_stairs_01_0", {}, 128, 148, "Stairs", { offX = 0, offY = 107, origW = 128, origH = 256 })
+        local wallPainting = makeIsoObject("walls_decoration_02_0", { "attachedN", "WallOverlay" }, 29, 58, "IsoObject", { offX = 94, offY = 30, origW = 128, origH = 256 })
+        local wallPaintingOn = makeIsoObject("walls_decoration_01_on_0", { "attachedN", "WallOverlay" }, 29, 58, "IsoObject", { offX = 94, offY = 30, origW = 128, origH = 256 })
+        local scatterLeaves = makeIsoObject("f_bushes_1_60", { "vegitation" }, 93, 91, "IsoObject", { offX = 13, offY = 124, origW = 128, origH = 256 })
         local fenceGate = makeIsoObject("fixtures_doors_fences_01_4", { "doorN" }, 50, 179, "IsoObject", { offX = 68, offY = 44, origW = 128, origH = 256 })
+        local hedgeTile = makeIsoObject("f_bushes_2_4", { "vegitation" }, 108, 122, "IsoObject", { offX = 5, offY = 126, origW = 128, origH = 256 })
         local waterTile = makeIsoObject("blends_natural_02_0", { "solidfloor", "water" }, 126, 64, "IsoObject", { offX = 0, offY = 192, origW = 128, origH = 256 })
         local bathroomWall = makeIsoObject("walls_interior_bathroom_0", { "WallW" }, 66, 226, "IsoObject", { offX = 0, offY = 0, origW = 128, origH = 256 })
 
         squaresByKey[sqKey(100, 200, 0)] = makeSquare({
             x = 100, y = 200, z = 0, outside = true, light = { r = 0.80, g = 0.78, b = 0.76 },
-            floor = partialCornerBlend, objects = { cutoutCornerBlend, roadFloor, attachedDecal, floatingWallSign, weedClutter, zombieTransient, outdoorCrate, chainFence, fenceGate },
+            floor = partialCornerBlend, objects = { cutoutCornerBlend, roadFloor, attachedDecal, floatingWallSign, weedClutter, zombieTransient, outdoorCrate, chainFence, fenceGate, hedgeTile, streetLamp },
         })
         squaresByKey[sqKey(101, 198, 0)] = makeSquare({
-            x = 101, y = 198, z = 0, outside = true, floor = grassFloor, wallN = extWallN, tree = oakTree,
+            x = 101, y = 198, z = 0, outside = true, floor = grassFloor, wallN = extWallN, tree = oakTree, objects = { curbTube, boulderObj, scatterLeaves },
         })
         -- Indoor room sitting right beside outdoor anchor (x=100, y=197): exterior wall MAY be read, indoor cabinet MUST NOT bleed!
         squaresByKey[sqKey(100, 197, 0)] = makeSquare({
@@ -255,10 +278,13 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         squaresByKey[sqKey(150, 200, 0)] = makeSquare({ x = 150, y = 200, z = 0, outside = true, floor = grassFloor })
         squaresByKey[sqKey(150, 198, 0)] = makeSquare({ x = 150, y = 198, z = 0, outside = true, floor = waterTile })
 
-        -- Indoor substation at (120, 200, 0)
+        -- Indoor substation at (120, 200, 0) + adjacent square (121, 200, 0) holding un-gridded sibling shelf & identical chair
         squaresByKey[sqKey(120, 200, 0)] = makeSquare({
             x = 120, y = 200, z = 0, outside = false, room = subRoom, light = { r = 0.0, g = 0.0, b = 0.0 },
-            floor = subFloor, wallW = realWallW, objects = { subFloor, realWallW, cornerWallNW, garageWallCutout, subWindow, subDoor, subCabinet, halfTreadmill },
+            floor = subFloor, wallW = realWallW, objects = { subFloor, realWallW, cornerWallNW, garageWallCutout, subWindow, subDoor, subCabinet, halfTreadmill, modExtTile, modShelfA, chairA, counterObj },
+        })
+        squaresByKey[sqKey(121, 200, 0)] = makeSquare({
+            x = 121, y = 200, z = 0, outside = false, room = subRoom, floor = subFloor, objects = { modShelfB, chairB, counterOverlay, stairsSlice, wallPainting, wallPaintingOn },
         })
         squaresByKey[sqKey(119, 200, 0)] = makeSquare({
             x = 119, y = 200, z = 0, outside = false, room = otherRoom, wallW = bathroomWall, objects = { bathroomWall },
@@ -287,8 +313,53 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         T.equal(#squadState.snapshot.exteriorWindows, 1, "reads adjacent building exterior window")
         T.equal(#squadState.snapshot.exteriorDoors, 1, "reads adjacent building exterior door (gate excluded)")
         T.equal(#squadState.snapshot.fences, 2, "collects chainlink fence and routes fence gate into fences")
-        T.equal(squadState.snapshot.fences[1].kind, "chainlink", "classifies fencing_01_56 as chainlink")
-        T.equal(#squadState.snapshot.foliage, 1, "separates grass tufts into foliage bucket (not trees or props)")
+        T.equal(squadState.snapshot.fences[1].kind, "chainlink", "classifies fencing_01_24 as chainlink")
+        T.equal(squadState.snapshot.fences[1].isGate, false, "prefers solid fence panel over gate in slot 1")
+        T.truthy(squadState.snapshot.fences[1].heightRatio > 0.40 and squadState.snapshot.fences[1].heightRatio < 0.65, "computes low height ratio dynamically from fencing_01_24 (h=129)")
+        -- Verify fixtures_doors_fences_01_16 ALONE (exact user screenshot case) is chainlink, NOT wood!
+        local gateOnlyObj = makeIsoObject("fixtures_doors_fences_01_16", { "doorN" }, 64, 123, "Door", { offX = 60, offY = 103, origW = 128, origH = 256 })
+        squaresByKey[sqKey(170, 200, 0)] = makeSquare({ x = 170, y = 200, z = 0, outside = true, floor = grassFloor, objects = { gateOnlyObj, hedgeTile } })
+        local gateOnlySnap = Sampler.SamplePatch(squaresByKey[sqKey(170, 200, 0)], cell, 3, 3, 180, nil, false)
+        T.equal(gateOnlySnap.fences[1].kind, "chainlink", "classifies fixtures_doors_fences_01_16 gate as chainlink (never wood)")
+        -- Verify tall chainlink > low chainlink dynamically, plus security/mesh/balustrade/sandbag/white_wood/snowy hedge
+        local tallChain = makeIsoObject("fencing_01_56", {}, 66, 200, "IsoObject", { offX = 58, offY = 26, origW = 128, origH = 256 })
+        squaresByKey[sqKey(172, 200, 0)] = makeSquare({ x = 172, y = 200, z = 0, outside = true, floor = grassFloor, objects = { gateOnlyObj, tallChain } })
+        local tallSnap = Sampler.SamplePatch(squaresByKey[sqKey(172, 200, 0)], cell, 3, 3, 180, nil, false)
+        T.equal(tallSnap.fences[1].isGate, false, "solid tall chainlink panel overrides gate in slot 1")
+        T.truthy(tallSnap.fences[1].heightRatio > gateOnlySnap.fences[1].heightRatio + 0.25, "tall chainlink heightRatio exceeds low chainlink dynamically")
+        local snowHedge = makeIsoObject("f_bushes_2_14", { "vegitation" }, 108, 124, "IsoObject", { offX = 5, offY = 126, origW = 128, origH = 256 })
+        local balFence = makeIsoObject("fencing_01_104", {}, 81, 111, "IsoObject", { offX = 24, offY = 121, origW = 128, origH = 256 })
+        squaresByKey[sqKey(174, 200, 0)] = makeSquare({ x = 174, y = 200, z = 0, outside = true, floor = grassFloor, objects = { balFence, snowHedge } })
+        local balSnap = Sampler.SamplePatch(squaresByKey[sqKey(174, 200, 0)], cell, 3, 3, 180, nil, false)
+        T.equal(balSnap.fences[1].kind, "balustrade", "classifies fencing_01_104 as balustrade")
+        T.equal(balSnap.hedgeSnow, true, "detects snowy hedge f_bushes_2_14")
+        local secFence = makeIsoObject("fencing_01_48", {}, 94, 231, "IsoObject", { offX = 16, offY = 2, origW = 128, origH = 256 })
+        local meshBarbed = makeIsoObject("fencing_01_88", {}, 73, 191, "IsoObject", { offX = 28, offY = 21, origW = 128, origH = 256 })
+        local ranchFence = makeIsoObject("fencing_01_16", {}, 64, 94, "IsoObject", { offX = 60, offY = 118, origW = 128, origH = 256 })
+        local whiteGate = makeIsoObject("fixtures_doors_fences_01_8", { "doorN" }, 66, 105, "Door", { offX = 60, offY = 122, origW = 128, origH = 256 })
+        squaresByKey[sqKey(176, 200, 0)] = makeSquare({ x = 176, y = 200, z = 0, outside = true, floor = grassFloor, objects = { secFence } })
+        squaresByKey[sqKey(186, 200, 0)] = makeSquare({ x = 186, y = 200, z = 0, outside = true, floor = grassFloor, objects = { whiteGate } })
+        squaresByKey[sqKey(196, 200, 0)] = makeSquare({ x = 196, y = 200, z = 0, outside = true, floor = grassFloor, objects = { meshBarbed } })
+        squaresByKey[sqKey(206, 200, 0)] = makeSquare({ x = 206, y = 200, z = 0, outside = true, floor = grassFloor, objects = { ranchFence } })
+        T.equal(Sampler.SamplePatch(squaresByKey[sqKey(176, 200, 0)], cell, 3, 3, 180, nil, false).fences[1].kind, "security", "classifies fencing_01_48 as barbed security fence")
+        T.equal(Sampler.SamplePatch(squaresByKey[sqKey(186, 200, 0)], cell, 3, 3, 180, nil, false).fences[1].kind, "white_wood", "classifies fixtures_doors_fences_01_8 as white_wood")
+        T.equal(Sampler.SamplePatch(squaresByKey[sqKey(196, 200, 0)], cell, 3, 3, 180, nil, false).fences[1].kind, "mesh_barbed", "accepts north-edge mesh_barbed fence (bot/oh=0.828)")
+        T.equal(Sampler.SamplePatch(squaresByKey[sqKey(206, 200, 0)], cell, 3, 3, 180, nil, false).fences[1].kind, "ranch", "accepts north-edge low ranch fence (bot/oh=0.828)")
+        -- Verify vegetation_ornamental_01_4 (flagless box hedge cube!) flattens into hedge layer (never isolated prop/foliage).
+        local voHedgeLow = makeIsoObject("vegetation_ornamental_01_4", {}, 108, 124, "IsoObject", { offX = 8, offY = 124, origW = 128, origH = 256 })
+        local voGnome = makeIsoObject("vegetation_ornamental_01_48", {}, 54, 92, "IsoObject", { offX = 36, offY = 156, origW = 128, origH = 256 })
+        local scatterDecal = makeIsoObject("f_bushes_1_40", { "vegitation" }, 76, 62, "IsoObject", { offX = 24, offY = 160, origW = 128, origH = 256 })
+        squaresByKey[sqKey(220, 200, 0)] = makeSquare({ x = 220, y = 200, z = 0, outside = true, floor = grassFloor, objects = { voHedgeLow, voGnome, scatterDecal } })
+        local voSnap = Sampler.SamplePatch(squaresByKey[sqKey(220, 200, 0)], cell, 3, 3, 180, nil, false)
+        T.equal(voSnap.hasHedge, true, "routes flagless vegetation_ornamental_01_4 hedge cube into flat hedge border")
+        T.equal(#voSnap.foliage, 0, "keeps ornamental hedge and f_bushes_1_40 leaf scatter out of foliage")
+        T.equal(#voSnap.props, 1, "keeps garden gnome prop while excluding hedge cube from props")
+        T.equal(voSnap.props[1].key, "vegetation_ornamental_01_48", "garden gnome stays a grounded prop")
+        T.equal(#squadState.snapshot.poles, 1, "classifies tall streetlamp into poles list")
+        T.equal(squadState.snapshot.poles[1].kind, "lamp", "marks lighting_outdoor_01_8 as lamp")
+        T.equal(#squadState.snapshot.groundDecor, 2, "routes curb tube and boulder into low groundDecor")
+        T.equal(squadState.snapshot.hasHedge, true, "detects trimmed box hedge (f_bushes_2_4) as continuous border")
+        T.equal(#squadState.snapshot.foliage, 1, "keeps hedge and scattered leaves out of foliage bucket")
         T.equal(recordedDirs["floors_exterior_street_01_16"].dir, "S", "passes obj:getDir() for floor")
         T.equal(recordedDirs["e_americanholly_1_0"].dir, "E", "passes obj:getDir() for tree")
         -- Verify wall-to-wall horizon-to-foreground road+verge corridor (19x9 = 171 quads, center=road, edges=grass)
@@ -308,8 +379,8 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         T.equal(countTex(panel, "carpentry_01_16"), 1, "draws outdoor crate alongside tree (no elseif suppression)")
         T.equal(countTex(panel, "e_newgrass_1_2"), 1, "draws low grass tuft in foliage layer")
         T.truthy(findQuad(panel, "walls_commercial_01_0") ~= nil, "draws adjacent exterior building facade outdoors")
-        T.truthy(findQuad(panel, "fixtures_windows_01_8") ~= nil, "draws exterior window on building facade")
-        T.truthy(findQuad(panel, "fixtures_doors_01_1") ~= nil, "draws exterior door on building facade")
+        T.equal(#squadState.snapshot.exteriorWindows, 1, "samples exterior window on building facade")
+        T.equal(#squadState.snapshot.exteriorDoors, 1, "samples exterior door on building facade")
         T.equal(countTex(panel, "industrial_cabinet_01"), 0, "never draws indoor cabinet outdoors")
         T.equal(countTex(panel, "misc_industrial_01_42"), 0, "excludes attachedN wall decals/signs")
         T.equal(countTex(panel, "industry_01_14"), 0, "excludes floating wall-mounted sign via oy+th/oh geometry")
@@ -361,13 +432,37 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         local indoorPanel = makeMockPanel()
         Backdrop.Draw(indoorPanel, liveState, 0, 0, 1050, 280, 1.0, { bottomOffset = 74, paused = true })
         T.truthy(findQuad(indoorPanel, "walls_commercial_01_0") ~= nil, "renders 4 flat un-sheared wall panels")
-        T.truthy(findQuad(indoorPanel, "fixtures_windows_01_8") ~= nil, "renders mid-wall window")
-        T.truthy(findQuad(indoorPanel, "fixtures_doors_01_1") ~= nil, "renders baseboard-flush door")
+        T.equal(findQuad(indoorPanel, "fixtures_windows_01_8"), nil, "draws straight aligned window frame+skybox (no skewed/detached quad)")
+        T.equal(findQuad(indoorPanel, "fixtures_doors_01_1"), nil, "draws straight baseboard-flush door (no skewed/open-angle quad)")
+        T.truthy(#indoorPanel.calls.rects >= 20, "renders crisp straight architectural door, window frame, skybox & mullions")
+        -- Also verify IsoDoor/IsoWindow objects WITHOUT property flags are detected cleanly.
+        local flaglessDoor = makeIsoObject("custom_mod_door_0", {}, 50, 179, "Door", { offX = 68, offY = 44, origW = 128, origH = 256 })
+        local flaglessWin = makeIsoObject("custom_mod_window_0", {}, 39, 94, "Window", { offX = 14, offY = 53, origW = 128, origH = 256 })
+        squaresByKey[sqKey(122, 200, 0)] = makeSquare({ x = 122, y = 200, z = 0, outside = false, room = subRoom, floor = subFloor, objects = { flaglessDoor, flaglessWin } })
+        local flaglessSnap = Sampler.SamplePatch(squaresByKey[sqKey(122, 200, 0)], cell, 3, 3, 180, nil, false)
+        local foundFlaglessDoor, foundFlaglessWin = false, false
+        for i = 1, #flaglessSnap.doors do if flaglessSnap.doors[i].key == "custom_mod_door_0" then foundFlaglessDoor = true end end
+        for i = 1, #flaglessSnap.windows do if flaglessSnap.windows[i].key == "custom_mod_window_0" then foundFlaglessWin = true end end
+        T.equal(foundFlaglessDoor, true, "detects IsoDoor via objectName even without doorN/W flag")
+        T.equal(foundFlaglessWin, true, "detects IsoWindow via objectName even without windowN/W flag")
         T.equal(findQuad(indoorPanel, "walls_corner_nw_0"), nil, "never draws skewed WallNW corner sprite")
         T.equal(findQuad(indoorPanel, "walls_garage_01_0"), nil, "excludes garage/cutout wall from solid back-wall panels")
         T.equal(findQuad(indoorPanel, "walls_interior_bathroom_0"), nil, "excludes adjacent room")
         T.equal(countTex(indoorPanel, "industrial_cabinet_01"), 1, "renders unique cabinet EXACTLY ONCE")
         T.equal(countTex(indoorPanel, "recreational_sports_01_4"), 0, "excludes multi-tile SpriteGrid halves (treadmill/sofa)")
+        T.equal(countTex(indoorPanel, "mod_custom_shelf_ext_0"), 0, "excludes modded IsGridExtensionTile parts")
+        T.equal(countTex(indoorPanel, "mod_furniture_01_28"), 0, "excludes un-gridded sequential sibling shelf half A")
+        T.equal(countTex(indoorPanel, "mod_furniture_01_29"), 0, "excludes un-gridded sequential sibling shelf half B")
+        T.equal(countTex(indoorPanel, "furniture_seating_01_4"), 1, "keeps identical standalone chairs (same sprite index)")
+        T.equal(liveState.snapshot.hasCounter, true, "detects fixtures_counters_01_* as continuous back-wall counter")
+        T.equal(liveState.snapshot.hasStairs, true, "detects fixtures_stairs_01_0 as grounded staircase")
+        T.equal(countTex(indoorPanel, "fixtures_stairs_01_0"), 0, "keeps stair slice out of floating wing props")
+        T.equal(#liveState.snapshot.wallArt, 1, "captures real walls_decoration_* indoor painting before overlay exclusion")
+        T.equal(liveState.snapshot.wallArt[1].key, "walls_decoration_02_0", "excludes walls_decoration_*_on_* variant")
+        T.truthy(findQuad(indoorPanel, "walls_decoration_02_0") ~= nil, "un-shears isometric painting straight-on with drawTextureAllPoint")
+        T.equal(countTex(indoorPanel, "walls_decoration_02_0"), 0, "does not draw skewed painting via drawTextureScaled")
+        T.equal(countTex(indoorPanel, "fixtures_counters_01_0"), 0, "does not float isolated counter cube in wings")
+        T.equal(countTex(indoorPanel, "fixtures_overlay_counters_01_0"), 0, "excludes counter overlay decals")
 
         playerPos.x = 100; fakeNowMs = fakeNowMs + 3000
         Backdrop.Refresh(liveState, { mode = "nearby", character = liveNpc }, false)

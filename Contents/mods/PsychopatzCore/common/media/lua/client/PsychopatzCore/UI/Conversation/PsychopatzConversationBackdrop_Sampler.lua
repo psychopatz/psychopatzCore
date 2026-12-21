@@ -163,18 +163,84 @@ local function isCleanSingleFaceWall(pr, tw, th, ts, key)
     return true
 end
 
-local function isMultiTilePart(sp, pr)
-    -- Skip multi-tile SpriteGrid halves (2-tile treadmills, sofas, beds, desks, benches).
-    if sp and type(sp.getSpriteGrid) == "function" then
-        local grid = sp:getSpriteGrid()
-        if grid then
-            local gw = tonumber(methodVal(grid, "getWidth")) or 1
-            local gh = tonumber(methodVal(grid, "getHeight")) or 1
-            local gc = tonumber(methodVal(grid, "getSpriteCount")) or 1
-            if gw > 1 or gh > 1 or gc > 1 then return true end
+local function getPropStr(pr, name)
+    local fn = pr and pr.get or nil
+    if type(fn) ~= "function" then return nil end
+    local v = fn(pr, name)
+    if type(v) == "string" and v ~= "" then return v end
+    return nil
+end
+
+local function hasPropKey(pr, name)
+    if not pr then return false end
+    local fn = pr.has
+    if type(fn) == "function" and fn(pr, name) == true then return true end
+    return getPropStr(pr, name) ~= nil
+end
+
+local function splitSpriteSheetAndIndex(name)
+    if type(name) ~= "string" then return nil, nil end
+    local pref, num = name:match("^(.*_)(%d+)$")
+    if pref and num then return pref, tonumber(num) end
+    return nil, nil
+end
+
+-- Mod-agnostic neighbor detector for un-gridded multi-tile objects (vanilla + custom mods):
+-- flags a prop when a cardinal neighbor holds a DIFFERENT sequential index on the SAME
+-- sprite sheet with identical GroupName + CustomName + Facing (e.g. shelf_28 next to shelf_29).
+-- Identical standalone props (chair_4 next to chair_4) are NOT flagged.
+local function hasAdjacentMultiTileSibling(cell, sq, spName, pr)
+    if not cell or not sq or not pr then return false end
+    local pref, idx = splitSpriteSheetAndIndex(spName)
+    if not pref or idx == nil then return false end
+    local gName = getPropStr(pr, "GroupName")
+    local cName = getPropStr(pr, "CustomName")
+    if not gName and not cName then return false end
+    local facing = getPropStr(pr, "Facing")
+    local sx = tonumber(methodVal(sq, "getX")) or 0
+    local sy = tonumber(methodVal(sq, "getY")) or 0
+    local sz = tonumber(methodVal(sq, "getZ")) or 0
+    local oxs = { -1, 1, 0, 0 }
+    local oys = { 0, 0, -1, 1 }
+    for d = 1, 4 do
+        local nsq = getSquareAt(cell, sx + oxs[d], sy + oys[d], sz)
+        if nsq then
+            local objs = methodVal(nsq, "getObjects")
+            local n = math.min(tonumber(methodVal(objs, "size")) or 0, Sampler.MAX_INSPECT_PER_SQUARE)
+            for i = 0, n - 1 do
+                local nObj = getObjectAt(objs, i)
+                local nSp = nObj and methodVal(nObj, "getSprite") or nil
+                local nName = nSp and methodVal(nSp, "getName") or nil
+                if nName and nName ~= spName then
+                    local nPref, nIdx = splitSpriteSheetAndIndex(nName)
+                    if nPref == pref and nIdx ~= nil and math.abs(nIdx - idx) <= 3 then
+                        local nPr = methodVal(nSp, "getProperties")
+                        if nPr and getPropStr(nPr, "GroupName") == gName
+                            and getPropStr(nPr, "CustomName") == cName
+                            and getPropStr(nPr, "Facing") == facing
+                        then
+                            return true
+                        end
+                    end
+                end
+            end
         end
     end
-    if hasFlag(pr, "SpriteGridPos") then return true end
+    return false
+end
+
+local function isMultiTilePart(sp, pr, cell, sq, spName)
+    -- 1. Official PZ ISMoveableSpriteProps check: ANY IsoSpriteGrid marks a multi-sprite object.
+    if sp and type(sp.getSpriteGrid) == "function" then
+        if sp:getSpriteGrid() ~= nil then return true end
+    end
+    -- 2. Official PZ + modded PropertyContainer multi-tile flags.
+    if hasPropKey(pr, "IsGridExtensionTile") or hasPropKey(pr, "SpriteGridPos")
+        or hasPropKey(pr, "MultiTile") or hasPropKey(pr, "IsMultiTile")
+        or hasPropKey(pr, "SpriteGrid")
+    then return true end
+    -- 3. Universal neighbor check for un-gridded vanilla/modded multi-tile slices (runs once on sample).
+    if hasAdjacentMultiTileSibling(cell, sq, spName, pr) then return true end
     return false
 end
 
@@ -184,11 +250,44 @@ local function isWaterLike(pr, key)
     return lk:find("water", 1, true) ~= nil or lk:find("blends_natural_02_", 1, true) ~= nil
 end
 
+local function isHedgeKey(key)
+    local lk = string.lower(key or "")
+    if lk:find("hedge", 1, true) ~= nil or lk:find("boxwood", 1, true) ~= nil then return true, false, false end
+    -- Verified against Tiles2x.pack (hedges_all.png):
+    -- 0..3 tall green, 4..7 low green, 10..13/20..21 tall snowy, 14..17/22..23 low snowy;
+    -- 8,9,18,19 are conifer shrubs (keep in foliage).
+    local idx = tonumber(lk:match("f_bushes_2_(%d+)"))
+    if idx ~= nil then
+        if idx >= 0 and idx <= 3 then return true, true, false end
+        if idx >= 4 and idx <= 7 then return true, false, false end
+        if (idx >= 10 and idx <= 13) or idx == 20 or idx == 21 then return true, true, true end
+        if (idx >= 14 and idx <= 17) or idx == 22 or idx == 23 then return true, false, true end
+        return false, false, false
+    end
+    -- Verified against Tiles2x.pack (vo_0_15.png):
+    -- vegetation_ornamental_01_0..3/10..11 tall hedges, 4..7/12..13 low hedges; 8,9 conifers; 24+ flamingos/gnomes.
+    local vIdx = tonumber(lk:match("vegetation_ornamental_%d+_(%d+)"))
+    if vIdx ~= nil then
+        if (vIdx >= 0 and vIdx <= 3) or vIdx == 10 or vIdx == 11 then return true, true, false end
+        if (vIdx >= 4 and vIdx <= 7) or vIdx == 12 or vIdx == 13 then return true, false, false end
+    end
+    return false, false, false
+end
+
 local function isFoliageKey(key)
     local lk = string.lower(key or "")
-    return lk:find("newgrass", 1, true) ~= nil or lk:find("bushes", 1, true) ~= nil
-        or lk:find("d_plants", 1, true) ~= nil or lk:find("weed", 1, true) ~= nil
-        or lk:find("fern", 1, true) ~= nil or lk:find("hedge", 1, true) ~= nil
+    if lk:find("newgrass", 1, true) ~= nil or lk:find("bushes", 1, true) ~= nil
+        or lk:find("flowerbed", 1, true) ~= nil or lk:find("d_plants", 1, true) ~= nil
+        or lk:find("weed", 1, true) ~= nil or lk:find("fern", 1, true) ~= nil
+        or lk:find("hedge", 1, true) ~= nil or lk:find("vegetation_foliage", 1, true) ~= nil
+        or lk:find("vegetation_gardening", 1, true) ~= nil or lk:find("vegetation_farm", 1, true) ~= nil
+        or lk:find("clover", 1, true) ~= nil or lk:find("wildflower", 1, true) ~= nil
+    then return true end
+    local vIdx = tonumber(lk:match("vegetation_ornamental_%d+_(%d+)"))
+    if vIdx ~= nil and (vIdx == 8 or vIdx == 9 or (vIdx >= 16 and vIdx <= 23) or (vIdx >= 32 and vIdx <= 39)) then
+        return true
+    end
+    return false
 end
 
 local function isFloatingWallMount(oy, th, oh)
@@ -209,17 +308,173 @@ local function isInvalidFloorTile(tw, th, ts, key)
     return false
 end
 
+local function computeFenceHeightRatio(th, oh, key)
+    local realTs = (oh and oh >= 192) and 2 or 1
+    local rawH = tonumber(th) or (96 * realTs)
+    local lk = string.lower(key or "")
+    -- Some damaged sprites carry padded transparent 256px canvas; guard against blowing them up.
+    if lk:find("fencing_damaged_01_", 1, true) and rawH > 236 * (realTs * 0.5) then
+        local idx = tonumber(lk:match("fencing_damaged_01_(%d+)"))
+        if idx and idx >= 8 and idx <= 15 then rawH = 54 * realTs end
+    end
+    local effH = math.max(24 * realTs, rawH - 16 * realTs)
+    return math.max(0.28, math.min(0.98, effH / (96 * realTs)))
+end
+
 local function classifyFenceStyle(key)
     local lk = string.lower(key or "")
-    if lk:find("brick", 1, true) or lk:find("stone", 1, true) or lk:find("concrete", 1, true) then return "brick" end
-    if lk:find("iron", 1, true) or lk:find("metal", 1, true) or lk:find("chain", 1, true) or lk:find("wire", 1, true) then return "chainlink" end
+    if lk:find("sandbag", 1, true) or lk:find("gabion", 1, true) then return "sandbag" end
+    if lk:find("balustrade", 1, true) then return "balustrade" end
+    if lk:find("barbed", 1, true) or lk:find("razor", 1, true) then return "mesh_barbed" end
+    if lk:find("brick", 1, true) or lk:find("stone", 1, true) then return "brick" end
+    if lk:find("concrete", 1, true) then return "concrete" end
+    if lk:find("chain", 1, true) or lk:find("wire", 1, true) then return "chainlink" end
+    if lk:find("iron", 1, true) then return "iron" end
+    if lk:find("white", 1, true) and (lk:find("wood", 1, true) or lk:find("picket", 1, true) or lk:find("fence", 1, true)) then return "white_wood" end
     if lk:find("carpentry", 1, true) or lk:find("wood", 1, true) or lk:find("picket", 1, true) or lk:find("plank", 1, true) then return "wood" end
-    if lk:find("fencing_01_", 1, true) then
-        local idx = tonumber(lk:match("fencing_01_(%d+)")) or 0
-        if idx >= 48 then return "chainlink" end
+    -- Verified against Tiles2x.pack (fdf_01_all.png):
+    local gIdx = tonumber(lk:match("fixtures_doors_fences_%d+_(%d+)"))
+    if gIdx ~= nil then
+        if gIdx >= 128 then return "chainlink" end
+        if gIdx >= 112 then return "ranch_metal" end
+        if gIdx >= 96 then return "wood" end
+        if gIdx >= 80 then return "iron" end
+        if gIdx >= 64 then return "chainlink" end
+        if gIdx >= 48 then return "wood" end
+        if gIdx >= 24 then return "iron" end
+        if gIdx >= 16 then return "chainlink" end
+        if gIdx >= 8 then return "white_wood" end
+        return "iron"
+    end
+    -- Verified against Tiles2x.pack (fencing_01_all.png):
+    local idx = tonumber(lk:match("fencing_01_(%d+)"))
+    if idx ~= nil then
+        if idx >= 120 then return "wood" end
+        if idx >= 112 then return "barrier" end
+        if idx >= 104 then return "balustrade" end
+        if idx >= 96 then return "sandbag" end
+        if idx >= 88 then return "mesh_barbed" end
+        if idx >= 80 then return "mesh_panel" end
+        if idx >= 72 then return "wood" end
+        if idx >= 64 then return "iron" end
+        if idx >= 56 then return "chainlink" end
+        if idx >= 48 then return "security" end
+        if idx >= 40 then return "concrete" end
+        if idx >= 32 then return "wood" end
+        if idx >= 24 then return "chainlink" end
+        if idx >= 16 then return "ranch" end
+        if idx >= 8 then return "wood" end
+        return "iron"
+    end
+    -- Verified against Tiles2x.pack (fences_damaged_sample.png):
+    if lk:find("fencing_burnt_", 1, true) then return "burnt_wood" end
+    if lk:find("fencing_damaged_06_", 1, true) then return "mesh_barbed" end
+    if lk:find("fencing_damaged_05_", 1, true) then return "mesh_panel" end
+    if lk:find("fencing_damaged_04_", 1, true) then return "iron" end
+    if lk:find("fencing_damaged_03_", 1, true) or lk:find("fencing_damaged_01b_", 1, true) then return "white_wood" end
+    if lk:find("fencing_damaged_02_", 1, true) then return "chainlink" end
+    local dIdx = tonumber(lk:match("fencing_damaged_01_(%d+)"))
+    if dIdx ~= nil then
+        if (dIdx >= 0 and dIdx <= 7) or (dIdx >= 96 and dIdx <= 103) then return "iron" end
+        if dIdx >= 8 and dIdx <= 15 then return "white_wood" end
+        if dIdx >= 24 and dIdx <= 39 then return "chainlink" end
         return "wood"
     end
+    local rIdx = tonumber(lk:match("fixtures_railings_01_(%d+)"))
+    if rIdx ~= nil then
+        if (rIdx >= 64 and rIdx <= 79) or (rIdx >= 128 and rIdx <= 143) then return "white_wood" end
+        if (rIdx >= 32 and rIdx <= 63) or (rIdx >= 80 and rIdx <= 111) then return "wood" end
+        return "iron"
+    end
     return "wood"
+end
+
+local function pushFenceAsset(snap, tex, tw, th, key, ox, oy, oh, ts, isN, sideSign, isGate)
+    if not tex or isKeyIn(snap.fenceKeys, key) then return false end
+    local style = classifyFenceStyle(key)
+    local hr = computeFenceHeightRatio(th, oh, key)
+    local entry = {
+        tex = tex, tw = tw, th = th, ox = ox or 0, oy = oy or 0, oh = oh or th,
+        ts = ts or 2, isNorth = isN, sideSign = sideSign or 0, key = key,
+        kind = style, heightRatio = hr, isGate = (isGate == true),
+    }
+    -- Prefer solid fence panels over gates in slot 1 so the run mirrors the actual fence type & height.
+    if (not isGate) and #snap.fences >= 1 and snap.fences[1].isGate == true then
+        if #snap.fences < 2 then
+            snap.fences[2], snap.fenceKeys[2] = snap.fences[1], snap.fenceKeys[1]
+        end
+        snap.fences[1], snap.fenceKeys[1] = entry, key
+        return true
+    end
+    if #snap.fences >= 2 then return false end
+    local idx = #snap.fences + 1
+    snap.fences[idx], snap.fenceKeys[idx] = entry, key
+    return true
+end
+
+local function isPoleOrLampKey(key, tw, th, ts)
+    local lk = string.lower(key or "")
+    if lk:find("lighting_outdoor_01", 1, true) then
+        local idx = tonumber(lk:match("lighting_outdoor_01_(%d+)"))
+        -- Skip wall-mounted sconces (24..47)
+        if idx ~= nil and idx >= 24 and idx <= 47 then return false end
+        return th >= 52 * ts
+    end
+    if lk:find("street_decoration_01_", 1, true) then
+        local idx = tonumber(lk:match("street_decoration_01_(%d+)"))
+        -- 0..31: stop signs, mailboxes, flagpoles, metal posts (skip 32..47 curb stops, 48..55 floating street sign)
+        if idx ~= nil and idx >= 0 and idx <= 31 and th >= 42 * ts then return true end
+        return false
+    end
+    if lk:find("lamppost", 1, true) or lk:find("streetlight", 1, true) or lk:find("flagpole", 1, true) then
+        return th >= 48 * ts
+    end
+    return false
+end
+
+local function isGroundDecorKey(key)
+    local lk = string.lower(key or "")
+    if lk:find("boulders_", 1, true) or lk:find("stone", 1, true) or lk:find("rock", 1, true) then return "stone" end
+    if lk:find("street_decoration_01_", 1, true) then
+        local idx = tonumber(lk:match("street_decoration_01_(%d+)"))
+        if idx ~= nil and idx >= 32 and idx <= 47 then return "tube" end
+    end
+    if lk:find("wheelstop", 1, true) or lk:find("curb", 1, true) or lk:find("pipe", 1, true) or lk:find("tube", 1, true) then
+        return "tube"
+    end
+    return nil
+end
+
+local function isStairsKey(objName, key)
+    if objName == "Stairs" then return true end
+    local lk = string.lower(key or "")
+    return lk:find("fixtures_stairs", 1, true) ~= nil or lk:find("stairs", 1, true) ~= nil
+end
+
+local function isWallArtKey(key)
+    local lk = string.lower(key or "")
+    if lk:find("walls_decoration_%d+_on", 1, false) or lk:find("_on_", 1, true) then return false end
+    return lk:find("walls_decoration_", 1, true) ~= nil
+        or lk:find("painting", 1, true) ~= nil or lk:find("picture", 1, true) ~= nil
+        or lk:find("poster", 1, true) ~= nil or lk:find("tapestry", 1, true) ~= nil
+        or lk:find("banner", 1, true) ~= nil or lk:find("art_", 1, true) ~= nil
+end
+
+local function isExcludedScatterKey(key)
+    local lk = string.lower(key or "")
+    -- Floating scattered leaf decals (f_bushes_1_32..63, 88..95, 120..125) and counter surface overlays.
+    if lk:find("overlay_counters", 1, true) ~= nil then return true end
+    local bIdx = tonumber(lk:match("f_bushes_1_(%d+)"))
+    if bIdx ~= nil and ((bIdx >= 32 and bIdx <= 63) or (bIdx >= 88 and bIdx <= 95) or (bIdx >= 120 and bIdx <= 125)) then
+        return true
+    end
+    return false
+end
+
+local function isCounterKey(key)
+    local lk = string.lower(key or "")
+    return lk:find("fixtures_counters_", 1, true) ~= nil
+        or (lk:find("counter", 1, true) ~= nil and lk:find("overlay", 1, true) == nil)
 end
 
 local function isFenceKey(key)
@@ -295,6 +550,8 @@ local function recordWater(snap, tex, tw, th, ox, oy, oh, ts, key, rx, ry, sideS
     end
 end
 
+local sampleOpening
+
 local function sampleBuildingBoundary(snap, sq, indoors, sideSign, ts)
     if indoors then return end
     local wN, wW = getWallAt(sq, true), getWallAt(sq, false)
@@ -321,16 +578,9 @@ local function sampleBuildingBoundary(snap, sq, indoors, sideSign, ts)
             local sp = methodVal(obj, "getSprite")
             local pr = sp and methodVal(sp, "getProperties") or nil
             if not hasAnyFlag(pr, EXCLUDED_OVERLAY_FLAGS) then
-                if hasAnyFlag(pr, WINDOW_FLAGS) then
-                    local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                    if tex and tw <= 42 * ts and not isSmallSignOrSliver(tw, th, key) then
-                        pushAsset(snap.exteriorWindows, snap.extWinKeys, tex, tw, th, key, 2, ox, oy, oh, ts, inferWallIsNorth(ox, tw, ts), sideSign, "window")
-                    end
-                elseif hasAnyFlag(pr, DOOR_FLAGS) then
-                    local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                    if tex and tw <= 42 * ts and not isSmallSignOrSliver(tw, th, key) then
-                        pushAsset(snap.exteriorDoors, snap.extDoorKeys, tex, tw, th, key, 1, ox, oy, oh, ts, inferWallIsNorth(ox, tw, ts), sideSign, "door")
-                    end
+                local objName = methodVal(obj, "getObjectName")
+                if sampleOpening(snap, obj, sp, pr, ts, sideSign, true, objName) then
+                    -- Caught exterior windows/doors (incl. IsoDoor/IsoWindow without property flags).
                 elseif hasAnyFlag(pr, WALL_FLAGS) then
                     local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
                     if tex and isCleanSingleFaceWall(pr, tw, th, ts, key) and not isSmallSignOrSliver(tw, th, key) then
@@ -345,9 +595,14 @@ local function sampleBuildingBoundary(snap, sq, indoors, sideSign, ts)
     end
 end
 
-local function sampleOpening(snap, obj, sp, pr, ts, sideSign, isExt)
-    local isWin = hasAnyFlag(pr, WINDOW_FLAGS)
-    local isDoor = (not isWin) and hasAnyFlag(pr, DOOR_FLAGS)
+sampleOpening = function(snap, obj, sp, pr, ts, sideSign, isExt, objName)
+    local spName = string.lower(sp and tostring(methodVal(sp, "getName") or "") or "")
+    -- Skip empty doorframe trim sprites.
+    if spName:find("doors_frames", 1, true) then return true end
+    local isWin = (objName == "Window") or hasAnyFlag(pr, WINDOW_FLAGS)
+        or (spName:find("fixtures_windows_", 1, true) ~= nil)
+    local isDoor = (not isWin) and ((objName == "Door") or hasAnyFlag(pr, DOOR_FLAGS)
+        or (spName:find("fixtures_doors_", 1, true) ~= nil))
     if not isWin and not isDoor then return false end
     local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
     if tex and tw <= 42 * ts and not isSmallSignOrSliver(tw, th, key) then
@@ -358,8 +613,9 @@ local function sampleOpening(snap, obj, sp, pr, ts, sideSign, isExt)
         else
             local style = classifyDoorStyle(key)
             if style == "gate" then
-                if isExt then pushAsset(snap.fences, snap.fenceKeys, tex, tw, th, key, 2, ox, oy, oh, ts, isN, sideSign, classifyFenceStyle(key)) end
+                if isExt then pushFenceAsset(snap, tex, tw, th, key, ox, oy, oh, ts, isN, sideSign, true) end
             elseif isExt then
+                if style == "garage" then snap.hasGarage = true end
                 pushAsset(snap.exteriorDoors, snap.extDoorKeys, tex, tw, th, key, 1, ox, oy, oh, ts, isN, sideSign, style)
             else
                 pushAsset(snap.doors, snap.doorKeys, tex, tw, th, key, 2, ox, oy, oh, ts, isN, sideSign, style)
@@ -369,7 +625,7 @@ local function sampleOpening(snap, obj, sp, pr, ts, sideSign, isExt)
     return true
 end
 
-local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts)
+local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
     local sideSign = ((rx - ry) < 0) and -1 or 1
     local sqIndoors = (methodVal(sq, "isOutside") == false)
     -- RULE 1: Strict isolation for floors & furniture. Outdoors may read ONLY exterior shell walls/openings.
@@ -409,7 +665,7 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts)
     if treeObj then
         local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(treeObj)
         if tex and th >= 64 then
-            pushAsset(snap.trees, snap.treeKeys, tex, tw, th, key, 4, ox, oy, oh, ts, true, sideSign, "tree")
+            pushAsset(snap.trees, snap.treeKeys, tex, tw, th, key, 6, ox, oy, oh, ts, true, sideSign, "tree")
             snap.seenTreeCount = snap.seenTreeCount + 1
         end
     end
@@ -424,8 +680,21 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts)
             if not TRANSIENT_NAMES[name] then
                 local sp = methodVal(obj, "getSprite")
                 local pr = sp and methodVal(sp, "getProperties") or nil
-                if not hasAnyFlag(pr, EXCLUDED_OVERLAY_FLAGS) then
-                    local spName = sp and tostring(methodVal(sp, "getName") or "") or ""
+                local spName = sp and tostring(methodVal(sp, "getName") or "") or ""
+                -- Capture indoor wall art/paintings BEFORE overlay exclusion (they carry attachedN/WallOverlay!).
+                if indoors and isWallArtKey(spName) then
+                    local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+                    if tex and tw >= 16 and th >= 16 then
+                        if pushAsset(snap.wallArt, snap.wallArtKeys, tex, tw, th, key, 3, ox, oy, oh, ts, inferWallIsNorth(ox, tw, ts), sideSign, "art") then
+                            snap.wallArt[#snap.wallArt].isIsoWallArt = (string.lower(key or ""):find("walls_decoration_", 1, true) ~= nil)
+                        end
+                    end
+                elseif isStairsKey(name, spName) then
+                    if indoors then
+                        snap.hasStairs = true
+                        snap.stairsSide = sideSign
+                    end
+                elseif not hasAnyFlag(pr, EXCLUDED_OVERLAY_FLAGS) then
                     if (not indoors) and isWaterLike(pr, spName) then
                         local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
                         if tex then recordWater(snap, tex, tw, th, ox, oy, oh, ts, key, rx, ry, sideSign) end
@@ -434,23 +703,58 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts)
                     elseif name == "Tree" then
                         local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
                         if tex and th >= 64 then
-                            pushAsset(snap.trees, snap.treeKeys, tex, tw, th, key, 4, ox, oy, oh, ts, true, sideSign, "tree")
+                            pushAsset(snap.trees, snap.treeKeys, tex, tw, th, key, 6, ox, oy, oh, ts, true, sideSign, "tree")
                             snap.seenTreeCount = snap.seenTreeCount + 1
                         end
+                    elseif isExcludedScatterKey(spName) then
+                        -- Skip scattered leaf decals (f_bushes_1_60) and counter overlays.
+                    elseif indoors and isCounterKey(spName) then
+                        snap.hasCounter = true
+                        snap.counterStyle = (string.lower(snap.roomName or ""):find("diner", 1, true)
+                            or string.lower(snap.roomName or ""):find("store", 1, true)
+                            or string.lower(snap.roomName or ""):find("shop", 1, true)
+                            or string.lower(snap.roomName or ""):find("bar", 1, true)) and "commercial" or "wood"
                     elseif hasFlag(pr, "vegitation") or isFoliageKey(spName) then
                         if not indoors then
-                            local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                            if tex and tw >= 20 and th >= 20 then
-                                local kind = (string.lower(key):find("bush", 1, true) ~= nil) and "bush" or "grass"
-                                pushAsset(snap.foliage, snap.foliageKeys, tex, tw, th, key, 4, ox, oy, oh, ts, true, sideSign, kind)
+                            local isHedge, isTallHedge, isSnowHedge = isHedgeKey(spName)
+                            if isHedge then
+                                snap.hasHedge = true
+                                if isTallHedge then snap.hedgeTall = true end
+                                if isSnowHedge then snap.hedgeSnow = true end
+                            else
+                                local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+                                local h2, t2, s2 = isHedgeKey(key)
+                                if h2 then
+                                    snap.hasHedge = true
+                                    if t2 then snap.hedgeTall = true end
+                                    if s2 then snap.hedgeSnow = true end
+                                elseif tex and tw >= 14 and th >= 14 then
+                                    local lk = string.lower(key)
+                                    local kind = (lk:find("flower", 1, true) or lk:find("bush", 1, true) or lk:find("ornamental", 1, true)) and "bush" or "grass"
+                                    pushAsset(snap.foliage, snap.foliageKeys, tex, tw, th, key, 8, ox, oy, oh, ts, true, sideSign, kind)
+                                end
                             end
                         end
-                    elseif sampleOpening(snap, obj, sp, pr, ts, sideSign, not indoors) then
+                    elseif sampleOpening(snap, obj, sp, pr, ts, sideSign, not indoors, name) then
                         -- Handled cleanly into windows/doors/fences (or exterior* outdoors).
-                    elseif (not indoors) and isFenceKey(spName) then
+                    elseif (not indoors) and isFenceKey(spName) and (not string.lower(spName):find("fencing_burnt_01_1", 1, true)) then
                         local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        if tex and not isSmallSignOrSliver(tw, th, key) and not isFloatingWallMount(oy, th, oh) then
-                            pushAsset(snap.fences, snap.fenceKeys, tex, tw, th, key, 2, ox, oy, oh, ts, inferWallIsNorth(ox, tw, ts), sideSign, classifyFenceStyle(key))
+                        -- North/West-edge fences sit at bot/oh ~ 0.80..0.88 in Tiles2x.pack (higher than front-corner props).
+                        local groundedFence = (not oh or oh < 64) or (((oy or 0) + th) >= (oh * 0.72))
+                        if tex and not isSmallSignOrSliver(tw, th, key) and groundedFence then
+                            pushFenceAsset(snap, tex, tw, th, key, ox, oy, oh, ts, inferWallIsNorth(ox, tw, ts), sideSign, false)
+                        end
+                    elseif (not indoors) and isGroundDecorKey(spName) then
+                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+                        if tex and tw >= 16 and th >= 12 then
+                            pushAsset(snap.groundDecor, snap.groundDecorKeys, tex, tw, th, key, 5, ox, oy, oh, ts, true, sideSign, isGroundDecorKey(spName))
+                        end
+                    elseif (not indoors) and (not isMultiTilePart(sp, pr, cell, sq, spName)) and isPoleOrLampKey(spName, 0, 120 * ts, ts) then
+                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+                        local realTs = (oh >= 192) and 2 or 1
+                        if tex and isPoleOrLampKey(key, tw, th, realTs) and not isFloatingWallMount(oy, th, oh) then
+                            local pKind = string.lower(key):find("lighting_outdoor", 1, true) and "lamp" or "pole"
+                            pushAsset(snap.poles, snap.poleKeys, tex, tw, th, key, 2, ox, oy, oh, realTs, true, sideSign, pKind)
                         end
                     elseif hasAnyFlag(pr, WALL_FLAGS) then
                         local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
@@ -458,14 +762,22 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts)
                             pushAsset(snap.walls, snap.wallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, inferWallIsNorth(ox, tw, ts), sideSign, "wall")
                         end
                         snap.seenWallCount = snap.seenWallCount + 1
-                    elseif not isMultiTilePart(sp, pr) then
+                    elseif not isMultiTilePart(sp, pr, cell, sq, spName) then
                         local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        local realTs = (oh >= 192) and 2 or 1
-                        if tex and not isSmallSignOrSliver(tw, th, key) and not isFloatingWallMount(oy, th, oh) and th >= minPropH then
-                            local aspect = tw / th
-                            local isFlatSlab = (aspect > 1.65 and th < 44 * realTs)
-                            if not isFlatSlab and aspect >= 0.30 and aspect <= 1.85 then
-                                pushAsset(snap.props, snap.propKeys, tex, tw, th, key, 4, ox, oy, oh, realTs, true, sideSign, "prop")
+                        -- Catch any trimmed hedge box lacking vegitation flag (e.g. vegetation_ornamental_01_0..13) or empty spName!
+                        local hProp, hTall, hSnow = isHedgeKey(key)
+                        if (not indoors) and hProp then
+                            snap.hasHedge = true
+                            if hTall then snap.hedgeTall = true end
+                            if hSnow then snap.hedgeSnow = true end
+                        else
+                            local realTs = (oh >= 192) and 2 or 1
+                            if tex and not isSmallSignOrSliver(tw, th, key) and not isFloatingWallMount(oy, th, oh) and th >= minPropH then
+                                local aspect = tw / th
+                                local isFlatSlab = (aspect > 1.65 and th < 44 * realTs)
+                                if not isFlatSlab and aspect >= 0.30 and aspect <= 1.85 then
+                                    pushAsset(snap.props, snap.propKeys, tex, tw, th, key, 6, ox, oy, oh, realTs, true, sideSign, "prop")
+                                end
                             end
                         end
                     end
@@ -535,8 +847,11 @@ function Sampler.NewSnapshot()
         floors = {}, floorKeys = {}, walls = {}, wallKeys = {},
         exteriorWalls = {}, extWallKeys = {}, exteriorWindows = {}, extWinKeys = {}, exteriorDoors = {}, extDoorKeys = {},
         windows = {}, windowKeys = {}, doors = {}, doorKeys = {}, fences = {}, fenceKeys = {},
+        poles = {}, poleKeys = {}, groundDecor = {}, groundDecorKeys = {}, wallArt = {}, wallArtKeys = {},
         trees = {}, treeKeys = {}, foliage = {}, foliageKeys = {}, props = {}, propKeys = {},
         hasWater = false, waterAsset = nil, waterDist = 99, waterSideSum = 0, waterSide = 0, waterCount = 0,
+        hasHedge = false, hedgeTall = false, hedgeSnow = false, hasGarage = false, hasStairs = false, stairsSide = -1,
+        hasCounter = false, counterStyle = "wood",
         buildingSideSum = 0, buildingSide = 0, buildingWallHits = 0,
         seenWallCount = 0, seenTreeCount = 0, floorQuads = {}, floorQuadCount = 0, hasAnyAsset = false,
     }
@@ -562,21 +877,24 @@ function Sampler.SamplePatch(anchorSq, cell, radius, _, _, reuseSnap, isNight)
     snap.lightR, snap.lightG, snap.lightB = readAnchorLight(anchorSq, isNight == true)
     snap.seenWallCount, snap.seenTreeCount = 0, 0
     snap.hasWater, snap.waterAsset, snap.waterDist, snap.waterSideSum, snap.waterSide, snap.waterCount = false, nil, 99, 0, 0, 0
+    snap.hasHedge, snap.hedgeTall, snap.hedgeSnow, snap.hasGarage, snap.hasStairs, snap.stairsSide = false, false, false, false, false, -1
+    snap.hasCounter, snap.counterStyle = false, "wood"
     snap.buildingSideSum, snap.buildingSide, snap.buildingWallHits = 0, 0, 0
     clearList(snap.floors, snap.floorKeys); clearList(snap.walls, snap.wallKeys)
     clearList(snap.exteriorWalls, snap.extWallKeys); clearList(snap.exteriorWindows, snap.extWinKeys); clearList(snap.exteriorDoors, snap.extDoorKeys)
     clearList(snap.windows, snap.windowKeys); clearList(snap.doors, snap.doorKeys)
-    clearList(snap.fences, snap.fenceKeys)
+    clearList(snap.fences, snap.fenceKeys); clearList(snap.poles, snap.poleKeys); clearList(snap.groundDecor, snap.groundDecorKeys)
+    clearList(snap.wallArt, snap.wallArtKeys)
     clearList(snap.trees, snap.treeKeys); clearList(snap.foliage, snap.foliageKeys); clearList(snap.props, snap.propKeys)
 
     local ts = getTileScale()
-    sampleSquare(snap, anchorSq, 0, 0, indoors, anchorRoom, ts)
+    sampleSquare(snap, anchorSq, 0, 0, indoors, anchorRoom, ts, cell)
     if cell then
         for ry = -r, r do
             for rx = -r, r do
                 if rx ~= 0 or ry ~= 0 then
                     local sq = getSquareAt(cell, ax + rx, ay + ry, az)
-                    if sq then sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts) end
+                    if sq then sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell) end
                 end
             end
         end
@@ -586,7 +904,8 @@ function Sampler.SamplePatch(anchorSq, cell, radius, _, _, reuseSnap, isNight)
     snap.role = classifyRole(snap)
     buildFloorCorridor(snap)
     snap.hasAnyAsset = (#snap.floors > 0) or (#snap.walls > 0) or (#snap.exteriorWalls > 0)
-        or (#snap.fences > 0) or (#snap.trees > 0) or (#snap.foliage > 0) or (#snap.props > 0) or snap.hasWater
+        or (#snap.fences > 0) or (#snap.poles > 0) or (#snap.groundDecor > 0) or (#snap.wallArt > 0)
+        or snap.hasHedge or snap.hasCounter or snap.hasStairs or (#snap.trees > 0) or (#snap.foliage > 0) or (#snap.props > 0) or snap.hasWater
     return snap
 end
 

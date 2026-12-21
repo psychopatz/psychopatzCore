@@ -237,12 +237,24 @@ def main():
         "fixtures_windows_01_1",
         "fixtures_doors_01_1",
         "fencing_01_8",
+        "fencing_01_24",
         "fencing_01_56",
+        "lighting_outdoor_01_8",
+        "street_decoration_01_0",
+        "street_decoration_01_32",
+        "boulders_0",
         "e_americanholly_1_0",
         "e_newgrass_1_0",
         "f_bushes_1_0",
+        "f_bushes_2_4",
         "d_plants_1_0",
         "carpentry_01_16",
+        "fixtures_counters_01_0",
+        "fixtures_stairs_01_0",
+        "walls_decoration_01_0",
+        "walls_decoration_02_0",
+        "walls_decoration_02_1",
+        "walls_decoration_02_8",
         "appliances_misc_01_0",
         "industry_01_14",
         "location_restaurant_diner_01_",
@@ -321,11 +333,15 @@ _G.IsoFlagType = {
 _G.getTimeInMillis = function() return 10000 end
 _G.getTexture = function(p) return makeTex(tostring(p)) end
 local currentHour = 17.5
+local currentRain, currentSnow, currentFog = 0, 0, 0
 _G.getGameTime = function() return { getTimeOfDay = function() return currentHour end, getHour = function() return math.floor(currentHour) end, getMinutes = function() return 30 end, getWorldAgeHours = function() return 48 end } end
-_G.getClimateManager = function() return { getRainIntensity=function() return 0 end, getSnowIntensity=function() return 0 end, getFogIntensity=function() return 0 end, getWindIntensity=function() return 0.1 end, getTemperature=function() return 18 end, getPrecipitationIntensity=function() return 0 end, isRaining=function() return false end, isSnowing=function() return false end, getSeasonName=function() return "Summer" end } end
+_G.getClimateManager = function() return { getRainIntensity=function() return currentRain end, getSnowIntensity=function() return currentSnow end, getFogIntensity=function() return currentFog end, getWindIntensity=function() return currentRain > 0.5 and 0.8 or 0.15 end, getTemperature=function() return currentSnow > 0 and -2 or 18 end, getPrecipitationIntensity=function() return math.max(currentRain, currentSnow) end, isRaining=function() return currentRain > 0.05 end, isSnowing=function() return currentSnow > 0.05 end, getSeasonName=function() return currentSnow > 0 and "Winter" or "Summer" end } end
 
-local function runScenario(label, squares, ax, ay, hour, vw, vh)
+local function runScenario(label, squares, ax, ay, hour, vw, vh, wx)
     currentHour = hour or 17.5
+    currentRain = wx and wx.rain or 0
+    currentSnow = wx and wx.snow or 0
+    currentFog = wx and wx.fog or 0
     vw, vh = vw or 1050, vh or 280
     local map = {}
     for _, s in ipairs(squares) do map[s:getX()..":"..s:getY()] = s end
@@ -346,13 +362,14 @@ local function runScenario(label, squares, ax, ay, hour, vw, vh)
         drawTextureAllPoint = function(_, tex, x1,y1,x2,y2,x3,y3,x4,y4,r,g,b,a) calls[#calls+1] = string.format('{"k":"quad","tex":"%s","x1":%.1f,"y1":%.1f,"x2":%.1f,"y2":%.1f,"x3":%.1f,"y3":%.1f,"x4":%.1f,"y4":%.1f,"r":%.3f,"g":%.3f,"b":%.3f,"a":%.3f}', tex:getName(), x1,y1,x2,y2,x3,y3,x4,y4,r,g,b,a) end,
         setStencilRect = function() end, clearStencilRect = function() end,
     }
-    Backdrop.Draw(panel, st, 0, 0, vw, vh, 1.0, { bottomOffset = 74, panX = 0, paused = true })
+    Backdrop.Draw(panel, st, 0, 0, vw, vh, 1.0, { bottomOffset = 74, panX = 0, paused = (wx == nil) })
     local sn = st.snapshot
-    return string.format('{"label":"%s","vw":%d,"vh":%d,"role":"%s","indoors":%s,"walls":%d,"extWalls":%d,"win":%d,"doors":%d,"fences":%d,"props":%d,"trees":%d,"foliage":%d,"water":%s,"calls":[%s]}',
+    return string.format('{"label":"%s","vw":%d,"vh":%d,"role":"%s","indoors":%s,"walls":%d,"extWalls":%d,"win":%d,"doors":%d,"fences":%d,"poles":%d,"decor":%d,"art":%d,"stairs":%s,"props":%d,"trees":%d,"foliage":%d,"water":%s,"calls":[%s]}',
         label, vw, vh, tostring(sn and sn.role or "none"), tostring(sn and sn.indoors or false),
         sn and #sn.walls or 0, sn and #sn.exteriorWalls or 0,
         sn and (#sn.windows + #sn.exteriorWindows) or 0, sn and (#sn.doors + #sn.exteriorDoors) or 0,
-        sn and #sn.fences or 0,
+        sn and #sn.fences or 0, sn and #sn.poles or 0, sn and #sn.groundDecor or 0,
+        sn and #sn.wallArt or 0, tostring(sn and sn.hasStairs or false),
         sn and #sn.props or 0, sn and #sn.trees or 0, sn and #sn.foliage or 0,
         tostring(sn and sn.hasWater or false),
         table.concat(calls, ","))
@@ -371,12 +388,23 @@ local houseWall = makeObj(N["walls_interior_house_01_1"], {"WallN"})
 local win = makeObj(N["fixtures_windows_01_1"], {"windowN"})
 local door = makeObj(N["fixtures_doors_01_1"], {"doorN"})
 local woodFence = makeObj(N["fencing_01_8"], {})
-local chainFence = makeObj(N["fencing_01_56"], {})
+local chainFence = makeObj(N["fencing_01_24"], {})
+local streetLamp = makeObj(N["lighting_outdoor_01_8"], {})
+local stopSign = makeObj(N["street_decoration_01_0"], {})
+local curbTube = makeObj(N["street_decoration_01_32"], {})
+local stoneObj = makeObj(N["boulders_0"], {})
 local tree = makeObj(N["e_americanholly_1_0"], {"vegitation"}, "Tree")
 local grassTuft = makeObj(N["e_newgrass_1_0"], {"vegitation"})
 local bush = makeObj(N["f_bushes_1_0"], {"vegitation"})
+local hedgeTile = makeObj(N["f_bushes_2_4"], {"vegitation"})
 local plant = makeObj(N["d_plants_1_0"], {"vegitation"})
 local crate = makeObj(N["carpentry_01_16"], {})
+local counterObj = makeObj(N["fixtures_counters_01_0"], {})
+local stairsObj = makeObj(N["fixtures_stairs_01_0"], {}, "Stairs")
+local wallMirror = makeObj(N["walls_decoration_01_0"], {"attachedN", "WallOverlay"})
+local wallArtA = makeObj(N["walls_decoration_02_0"], {"attachedN", "WallOverlay"})
+local wallArtB = makeObj(N["walls_decoration_02_1"], {"attachedN", "WallOverlay"})
+local wallArtC = makeObj(N["walls_decoration_02_8"], {"attachedW", "WallOverlay"})
 local cab = makeObj(N["appliances_misc_01_0"], {})
 local wallSign = makeObj(N["industry_01_14"], {})
 local subRoom = { getName = function() return "substation_main" end }
@@ -384,27 +412,27 @@ local dinerRoom = { getName = function() return "diner_main" end }
 local houseRoom = { getName = function() return "livingroom" end }
 
 local out = {}
--- 1. Outdoor substation w/ REAL blends_street_01_96 path + chainlink fence + gable roof + NO floating sign!
-out[#out+1] = runScenario("1_substation_chainlink", {
-    makeSq({ x=100, y=200, outside=true, light={r=0.82,g=0.80,b=0.76}, floor=cornerBlend, objects={ wallSign, chainFence } }),
-    makeSq({ x=101, y=200, outside=true, floor=concretePath }),
-    makeSq({ x=99, y=200, outside=true, floor=grass, objects={ bush } }),
+-- 1. Night storm street w/ F_24 chainlink + streetlamp glow + curb tube + stop sign + slanted rain!
+out[#out+1] = runScenario("1_night_storm_lamp_chainlink", {
+    makeSq({ x=100, y=200, outside=true, light={r=0.32,g=0.34,b=0.44}, floor=cornerBlend, objects={ wallSign, chainFence, curbTube } }),
+    makeSq({ x=101, y=200, outside=true, floor=concretePath, objects={ streetLamp } }),
+    makeSq({ x=99, y=200, outside=true, floor=grass, objects={ bush, stopSign, stoneObj } }),
     makeSq({ x=98, y=198, outside=true, floor=grass, tree=tree, objects={ grassTuft } }),
     makeSq({ x=102, y=198, outside=false, room=subRoom, floor=conc, wallN=commWall, objects={ commWall, win, door, cab } }),
-}, 100, 200, 14.0)
--- 2. Residential house w/ gable roof, centered wood door w/ stoop, shutters, wood fence w/ gate!
+}, 100, 200, 22.5, 1050, 280, { rain = 0.9, fog = 0.45 })
+-- 2. Residential house w/ gable roof, centered wood door w/ stoop, shutters, wood fence + trimmed HEDGE row!
 out[#out+1] = runScenario("2_house_wood_fence", {
-    makeSq({ x=100, y=200, outside=true, light={r=0.88,g=0.84,b=0.76}, floor=concretePath, objects={ woodFence, crate } }),
+    makeSq({ x=100, y=200, outside=true, light={r=0.88,g=0.84,b=0.76}, floor=concretePath, objects={ woodFence, hedgeTile, crate } }),
     makeSq({ x=99, y=200, outside=true, floor=grass, objects={ bush } }),
     makeSq({ x=98, y=198, outside=true, floor=grass, tree=tree, objects={ grassTuft } }),
     makeSq({ x=102, y=198, outside=false, room=houseRoom, floor=woodFloor, wallN=extHouseWall, objects={ extHouseWall, win, door, cab } }),
 }, 100, 200, 13.5)
--- 3. Outdoor forest with low grass & bushes
-out[#out+1] = runScenario("3_outdoor_forest_foliage", {
-    makeSq({ x=100, y=200, outside=true, light={r=0.84,g=0.80,b=0.74}, floor=grass, tree=tree, objects={ grassTuft } }),
+-- 3. Outdoor forest SNOW with low grass & bushes
+out[#out+1] = runScenario("3_outdoor_forest_snow", {
+    makeSq({ x=100, y=200, outside=true, light={r=0.78,g=0.82,b=0.90}, floor=grass, tree=tree, objects={ grassTuft, stoneObj } }),
     makeSq({ x=101, y=199, outside=true, floor=grass, tree=tree, objects={ bush } }),
     makeSq({ x=98, y=199, outside=true, floor=grass, tree=tree, objects={ plant } }),
-}, 100, 200, 14.0)
+}, 100, 200, 14.0, 1050, 280, { snow = 0.85, fog = 0.35 })
 -- 4. Outdoor shoreline / near body of water at sunset
 out[#out+1] = runScenario("4_outdoor_water_sunset", {
     makeSq({ x=100, y=200, outside=true, light={r=0.82,g=0.74,b=0.66}, floor=grass, objects={ grassTuft } }),
@@ -414,9 +442,9 @@ out[#out+1] = runScenario("4_outdoor_water_sunset", {
     makeSq({ x=101, y=197, outside=true, floor=waterTile }),
     makeSq({ x=99, y=197, outside=true, floor=waterTile }),
 }, 100, 200, 17.8)
--- 5. Indoor substation (affine-safe concrete floor + lit window + door + grounded generator + crate)
+-- 5. Indoor substation w/ continuous counter run (stops at doorway!) + grounded generator + crate
 out[#out+1] = runScenario("5_indoor_substation_props", {
-    makeSq({ x=120, y=200, outside=false, room=subRoom, light={r=0.65,g=0.65,b=0.70}, floor=conc, wallN=commWall, objects={ commWall, cab } }),
+    makeSq({ x=120, y=200, outside=false, room=subRoom, light={r=0.72,g=0.72,b=0.76}, floor=conc, wallN=commWall, objects={ commWall, cab, counterObj } }),
     makeSq({ x=121, y=200, outside=false, room=subRoom, floor=conc, wallN=commWall, objects={ win, door } }),
     makeSq({ x=119, y=200, outside=false, room=subRoom, floor=conc, wallN=commWall, objects={ crate } }),
 }, 120, 200, 17.5)
@@ -434,9 +462,15 @@ out[#out+1] = runScenario("7_resized_compact_substation", {
 }, 100, 200, 14.0, 640, 220)
 -- 8. Narrow portrait indoor check
 out[#out+1] = runScenario("8_portrait_indoor", {
-    makeSq({ x=140, y=200, outside=false, room=dinerRoom, light={r=0.90,g=0.82,b=0.72}, floor=woodFloor, wallN=houseWall, objects={ houseWall, cab } }),
+    makeSq({ x=140, y=200, outside=false, room=dinerRoom, light={r=0.90,g=0.82,b=0.72}, floor=woodFloor, wallN=houseWall, objects={ houseWall, cab, wallArtA } }),
     makeSq({ x=141, y=200, outside=false, room=dinerRoom, floor=woodFloor, wallN=houseWall, objects={ win } }),
 }, 140, 200, 17.0, 340, 320)
+-- 9. Indoor living room w/ grounded 6-step staircase, wainscoting & un-sheared wall paintings/mirror!
+out[#out+1] = runScenario("9_livingroom_stairs_paintings", {
+    makeSq({ x=160, y=200, outside=false, room=houseRoom, light={r=0.86,g=0.82,b=0.76}, floor=woodFloor, wallN=houseWall, objects={ houseWall, stairsObj, wallArtA, wallArtB, plant } }),
+    makeSq({ x=161, y=200, outside=false, room=houseRoom, floor=woodFloor, wallN=houseWall, objects={ win, wallMirror } }),
+    makeSq({ x=162, y=200, outside=false, room=houseRoom, floor=woodFloor, wallN=houseWall, objects={ door, wallArtC, cab } }),
+}, 161, 200, 15.0)
 
 print("[" .. table.concat(out, ",") .. "]")
 '''
@@ -455,7 +489,7 @@ print("[" .. table.concat(out, ",") .. "]")
     imgs = []
     for sc in scenarios:
         vw, vh = sc.get("vw", 1050), sc.get("vh", 280)
-        summary = f"role={sc['role']} w={sc['walls']}/{sc['extWalls']} win={sc['win']} door={sc['doors']} fence={sc['fences']} prop={sc['props']} tree={sc['trees']} fol={sc['foliage']} water={sc['water']}"
+        summary = f"role={sc['role']} w={sc['walls']}/{sc['extWalls']} f={sc['fences']} p={sc['poles']} d={sc['decor']} art={sc.get('art',0)} st={sc.get('stairs',False)} prop={sc['props']} fol={sc['foliage']} water={sc['water']}"
         print(f"  [{sc['label']}] {summary} calls={len(sc['calls'])}")
         img = render_calls_to_image(vw, vh, sc["calls"], sprites, draw_actors=(vw >= 600))
         d = ImageDraw.Draw(img)
