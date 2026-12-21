@@ -39,6 +39,19 @@ function Window:lcdBackdropRect()
     return scaledRect(lcd.aperture or lcd.backing or lcd.content, self.scale)
 end
 
+function Window:visibleBodyRect()
+    local wx = tonumber(self.getX and self:getX() or self.x) or 0
+    local wy = tonumber(self.getY and self:getY() or self.y) or 0
+    local ww = tonumber(self.getWidth and self:getWidth() or self.width) or 300
+    local wh = tonumber(self.getHeight and self:getHeight() or self.height) or 420
+    local cb = self.skin and self.skin.contentBounds or nil
+    if type(cb) == "table" and tonumber(cb.w) and tonumber(cb.h) then
+        local r = scaledRect(cb, self.scale)
+        return { x = wx + r.x, y = wy + r.y, w = r.w, h = r.h }
+    end
+    return { x = wx, y = wy, w = ww, h = wh }
+end
+
 function Window:controlRect(name)
     for _, control in ipairs(self.skin and self.skin.interactiveComponents or {}) do
         if control.id == name then return scaledRect(control.hitbox, self.scale) end
@@ -790,6 +803,11 @@ function Window:prerender()
     self:drawLCDOverlays()
     self:drawScreen()
     self:layoutPortrait()
+    local convo = PsychopatzCore and PsychopatzCore.Conversation or nil
+    local inline = convo and convo.Inline or nil
+    if inline and type(inline.SyncToRadio) == "function" then
+        inline.SyncToRadio(self)
+    end
     if diagnostics and diagnostics.EndFrame then
         diagnostics.EndFrame(self, performanceToken)
     end

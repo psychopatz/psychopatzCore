@@ -107,6 +107,19 @@ local function normalizeComponent(raw)
     }
 end
 
+local DEFAULT_CONTENT_BOUNDS = {
+    ham_1            = { x = 205, y = 223, w = 1126, h = 801 },
+    ham_2            = { x = 206, y = 212, w = 1124, h = 812 },
+    ham_makeshift    = { x = 230, y = 150, w = 1075, h = 874 },
+    manpack          = { x = 92,  y = 55,  w = 799,  h = 1389 },
+    walkie_1         = { x = 180, y = 74,  w = 625,  h = 1361 },
+    walkie_2         = { x = 257, y = 97,  w = 502,  h = 1329 },
+    walkie_3         = { x = 248, y = 85,  w = 514,  h = 1354 },
+    walkie_4         = { x = 260, y = 82,  w = 496,  h = 1354 },
+    walkie_5         = { x = 267, y = 76,  w = 484,  h = 1383 },
+    walkie_makeshift = { x = 207, y = 76,  w = 582,  h = 1402 },
+}
+
 local function normalizeDevice(raw)
     if type(raw) ~= "table" or type(raw.id) ~= "string"
         or type(raw.fullType) ~= "string"
@@ -125,6 +138,7 @@ local function normalizeDevice(raw)
             height = number(canvas.height, 0),
             origin = tostring(canvas.origin or "top_left"),
         },
+        contentBounds = rect(raw.content_bounds) or DEFAULT_CONTENT_BOUNDS[tostring(raw.id or "")],
         lcd = {},
         chassis = {},
         shell = {},

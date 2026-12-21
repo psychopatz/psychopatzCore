@@ -2463,6 +2463,104 @@ T.suite("radio_os.radio_os_core", function()
         equal(OS.RefreshWindowCondition(win), true, "placed radio detects modData repair")
         equal(win.variant, "pristine", "placed radio at 10/10 restores pristine")
     end)
+
+    T.test("inline_radio_relative_docking", function()
+        T.addPackagePaths({ { "PsychopatzCore", "client" }, { "PsychopatzCore", "shared" } })
+        local function equal(actual, expected, label)
+            if actual ~= expected then
+                error((label or "equal") .. ": expected=" .. tostring(expected)
+                    .. " actual=" .. tostring(actual))
+            end
+        end
+        local prevCore = getCore
+        getCore = function()
+            return { getScreenWidth = function() return 1920 end, getScreenHeight = function() return 1080 end }
+        end
+
+        local prevPanelPreload = package.preload["ISUI/ISPanel"]
+        local prevISPanel = _G.ISPanel
+        local BasePanel = { derive = function(_, name) local cls = { Type = name }; cls.__index = cls; return cls end }
+        package.preload["ISUI/ISPanel"] = function()
+            _G.ISPanel = BasePanel
+            return BasePanel
+        end
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSDevice"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow_Renderer"
+        local Inline = require "PsychopatzCore/UI/Conversation/PsychopatzConversationInline"
+        package.preload["ISUI/ISPanel"] = prevPanelPreload
+        _G.ISPanel = prevISPanel
+
+        local OS = PsychopatzCore.RadioOS
+        local prevGetOpen = OS.GetOpenWindow
+        local prevActive = Inline.active
+        local prevOffsets = Inline._radioRelativeOffsets
+        Inline._radioRelativeOffsets = {}
+
+        -- HamRadioMakeShift has 230px left / 231px right / 150px top transparent padding.
+        local win = setmetatable({
+            x = -80, y = 200, width = 1328, height = 885, scale = 0.8645833333,
+            _closed = false,
+            skin = {
+                id = "ham_makeshift",
+                contentBounds = { x = 230, y = 150, w = 1075, h = 874 },
+                lcd = { content = { x = 713, y = 378, w = 409, h = 128 } },
+            },
+            getX = function(self) return self.x end,
+            getY = function(self) return self.y end,
+            getWidth = function(self) return self.width end,
+            getHeight = function(self) return self.height end,
+        }, { __index = OS.Window })
+
+        OS.GetOpenWindow = function() return win end
+        local part = {
+            x = 0, y = 0, width = 460, height = 140, userMoved = false,
+            getX = function(self) return self.x end,
+            getY = function(self) return self.y end,
+            getWidth = function(self) return self.width end,
+            getHeight = function(self) return self.height end,
+            setX = function(self, v) self.x = v end,
+            setY = function(self, v) self.y = v end,
+        }
+        Inline.active = { isRadio = true, part = part, _lastRadioRect = nil }
+
+        local body = win:visibleBodyRect()
+        equal(Inline.SyncToRadio(win), true, "initial sync docks beside visible body")
+        equal(part.x, body.x + body.w + 6, "docks 6px past visible crate, ignoring 200px PNG padding")
+        local lcd = win:screenRect()
+        equal(part.y, math.floor((win.y + lcd.y + lcd.h * 0.5) - part.height * 0.5),
+            "aligns vertical center with LCD center")
+
+        -- Moving the radio carries the chat box by the exact same delta.
+        win.x = win.x + 120
+        win.y = win.y - 40
+        equal(Inline.SyncToRadio(win), true, "radio drag triggers sync")
+        local body2 = win:visibleBodyRect()
+        equal(part.x, body2.x + body2.w + 6, "chat box follows radio X delta")
+        equal(part.y, math.floor((win.y + lcd.y + lcd.h * 0.5) - part.height * 0.5),
+            "chat box follows radio Y delta")
+
+        -- User custom relative offset persists and follows subsequent radio drags.
+        Inline._radioRelativeOffsets["ham_makeshift"] = { dx = 50, dy = -150 }
+        Inline.active._lastRadioRect = nil
+        equal(Inline.SyncToRadio(win), true, "custom offset applies")
+        equal(part.x, body2.x + 50, "custom X offset relative to body")
+        equal(part.y, body2.y - 150, "custom Y offset relative to body")
+        win.x = win.x - 60
+        win.y = win.y + 30
+        equal(Inline.SyncToRadio(win), true, "subsequent radio drag keeps custom offset")
+        local body3 = win:visibleBodyRect()
+        equal(part.x, body3.x + 50, "follows X with custom offset")
+        equal(part.y, body3.y - 150, "follows Y with custom offset")
+
+        -- Unchanged rect hits cache (no-op).
+        equal(Inline.SyncToRadio(win), false, "unchanged rect skips reposition")
+
+        OS.GetOpenWindow = prevGetOpen
+        Inline.active = prevActive
+        Inline._radioRelativeOffsets = prevOffsets
+        getCore = prevCore
+    end)
 end)
 
 return T.finish("radio_os.radio_os_core")
