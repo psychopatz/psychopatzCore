@@ -338,9 +338,13 @@ function Session:clearChoices(reason)
 end
 
 function Session:setChoices(choices)
+    choices = evaluate(choices, self.context, self.currentNode, self)
+    if type(choices) ~= "table" then
+        choices = {}
+    end
     local output = {}
     local index
-    for index = 1, #(choices or {}) do
+    for index = 1, #choices do
         local choice = choices[index]
         local visible = evaluate(choice.visible, self.context, choice, self) ~= false
         if visible then

@@ -76,26 +76,49 @@ end
 
 function Window:readRadioTelemetry()
     local data = self.context and self.context.deviceData or nil
-    local freq = tonumber(safeDeviceCall(data, "getChannel")) or DEFAULT_MIN_KHZ
-    local minFreq = tonumber(safeDeviceCall(data, "getMinChannelRange")) or DEFAULT_MIN_KHZ
-    local maxFreq = tonumber(safeDeviceCall(data, "getMaxChannelRange")) or DEFAULT_MAX_KHZ
+    local scan = self._scanState
+    local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
+    local pCache = self._presetCache
+    local minFreq, maxFreq, presets
+    if pCache and pCache.data == data and now > 0 and (now - (pCache.at or 0)) < 1500 then
+        minFreq = pCache.minFreq
+        maxFreq = pCache.maxFreq
+        presets = pCache.presets
+    else
+        minFreq = tonumber(safeDeviceCall(data, "getMinChannelRange")) or DEFAULT_MIN_KHZ
+        maxFreq = tonumber(safeDeviceCall(data, "getMaxChannelRange")) or DEFAULT_MAX_KHZ
+        presets = {}
+        local presetObj = safeDeviceCall(data, "getDevicePresets")
+        local list = safeDeviceCall(presetObj, "getPresets")
+        local count = tonumber(safeDeviceCall(list, "size")) or 0
+        for index = 0, count - 1 do
+            local entry = safeDeviceCall(list, "get", index)
+            local pFreq = tonumber(safeDeviceCall(entry, "getFrequency"))
+            local pName = safeDeviceCall(entry, "getName")
+            if pFreq then
+                presets[#presets + 1] = { freq = pFreq, name = tostring(pName or "") }
+            end
+        end
+        self._presetCache = {
+            data = data,
+            at = now,
+            minFreq = minFreq,
+            maxFreq = maxFreq,
+            presets = presets,
+        }
+    end
+    local freq = (scan and tonumber(scan.displayFreq))
+        or tonumber(safeDeviceCall(data, "getChannel"))
+        or DEFAULT_MIN_KHZ
     local volume = tonumber(safeDeviceCall(data, "getDeviceVolume")) or 0.5
     local power = tonumber(safeDeviceCall(data, "getPower")) or 1.0
     local micMuted = safeDeviceCall(data, "getMicIsMuted") == true
     local presetName = nil
-    local presets = {}
-    local presetObj = safeDeviceCall(data, "getDevicePresets")
-    local list = safeDeviceCall(presetObj, "getPresets")
-    local count = tonumber(safeDeviceCall(list, "size")) or 0
-    for index = 0, count - 1 do
-        local entry = safeDeviceCall(list, "get", index)
-        local pFreq = tonumber(safeDeviceCall(entry, "getFrequency"))
-        local pName = safeDeviceCall(entry, "getName")
-        if pFreq then
-            presets[#presets + 1] = { freq = pFreq, name = tostring(pName or "") }
-            if math.abs(pFreq - freq) < 50 then
-                presetName = tostring(pName or "")
-            end
+    for index = 1, #presets do
+        local p = presets[index]
+        if math.abs(p.freq - freq) < 50 then
+            presetName = p.name
+            break
         end
     end
     return {
@@ -468,6 +491,9 @@ function Window:toggleMicMute()
 end
 
 function Window:cachedChannelSignal(info)
+    if self._scanState then
+        return { bars = 0, signal = nil, title = nil, persistence = "none" }
+    end
     local Signals = OS and OS.Signals
     if not Signals or type(Signals.EvaluateFrequency) ~= "function" then
         return nil
@@ -485,8 +511,15 @@ function Window:cachedChannelSignal(info)
 end
 
 function Window:cancelAutoScan(toastMsg)
-    if not self._scanState then return false end
+    local scan = self._scanState
+    if not scan then return false end
+    local data = self.context and self.context.deviceData or nil
+    if data and tonumber(scan.displayFreq) ~= nil then
+        safeDeviceCall(data, "setChannel", math.floor(scan.displayFreq))
+        syncDeviceState(self, data)
+    end
     self._scanState = nil
+    self._signalCache = nil
     if toastMsg then self:showToast(toastMsg, 1200) end
     return true
 end
@@ -537,6 +570,7 @@ function Window:startAutoScan(options)
         pauseMs = pauseMs,
         minFreq = info.minFreq,
         maxFreq = info.maxFreq,
+        displayFreq = info.freq,
         burstDir = firstDir,
         burstRemaining = firstBurst,
         target = nil,
@@ -577,6 +611,7 @@ function Window:stepAutoScan()
         self._scanState = nil
         return false
     end
+    local curFreq = tonumber(scan.displayFreq) or info.freq
 
     -- Phase 1: Brief human listening pause between left/right dial twists
     if scan.phase == "pause" then
@@ -608,20 +643,20 @@ function Window:stepAutoScan()
                 local overFreq = snapChannelKhz(
                     scan.targetFreq + dir * FREQ_STEP_KHZ,
                     scan.minFreq, scan.maxFreq, FREQ_STEP_KHZ)
-                safeDeviceCall(info.data, "setChannel", overFreq)
-                self._signalCache = nil
+                scan.displayFreq = overFreq
                 scan.nextStepAt = now + math.max(90, math.floor(scan.pauseMs * 0.5))
                 return true
             end
+            local lockedFreq = math.floor(scan.target.freqKhz)
             self._scanState = nil
-            safeDeviceCall(info.data, "setChannel", math.floor(scan.target.freqKhz))
+            safeDeviceCall(info.data, "setChannel", lockedFreq)
             syncDeviceState(self, info.data)
             self._signalCache = nil
             self:handleFrequencyLock(scan.target)
             return false
         end
 
-        local diff = scan.targetFreq - info.freq
+        local diff = scan.targetFreq - curFreq
         if dir > 0 and diff <= 0 then
             diff = diff + math.max(FREQ_STEP_KHZ, scan.maxFreq - scan.minFreq)
         elseif dir < 0 and diff >= 0 then
@@ -629,23 +664,20 @@ function Window:stepAutoScan()
         end
         local stepKhz = math.floor((diff / (scan.homingSteps + 1)) / FREQ_STEP_KHZ + 0.5) * FREQ_STEP_KHZ
         if stepKhz == 0 then stepKhz = dir * FREQ_STEP_KHZ end
-        local nextFreq = snapChannelKhz(info.freq + stepKhz, scan.minFreq, scan.maxFreq, FREQ_STEP_KHZ)
-        safeDeviceCall(info.data, "setChannel", nextFreq)
-        self._signalCache = nil
+        scan.displayFreq = snapChannelKhz(curFreq + stepKhz, scan.minFreq, scan.maxFreq, FREQ_STEP_KHZ)
         scan.nextStepAt = now + scan.swirlMs
         return true
     end
 
-    -- Phase 3: Erratic left/right fast swirl burst
+    -- Phase 3: Erratic left/right fast swirl burst (pure Lua frequency sweep; zero Java spam)
     local dir = scan.burstDir or 1
     self._knobDetents = self._knobDetents or {}
     self._knobDetents["tune"] = (tonumber(self._knobDetents["tune"]) or 0) + dir
     self._knobAnim = self._knobAnim or {}
     self._knobAnim["tune"] = nil
 
-    local nextFreq = snapChannelKhz(info.freq + dir * FREQ_STEP_KHZ, scan.minFreq, scan.maxFreq, FREQ_STEP_KHZ)
-    safeDeviceCall(info.data, "setChannel", nextFreq)
-    self._signalCache = nil
+    local nextFreq = snapChannelKhz(curFreq + dir * FREQ_STEP_KHZ, scan.minFreq, scan.maxFreq, FREQ_STEP_KHZ)
+    scan.displayFreq = nextFreq
     scan.burstRemaining = (tonumber(scan.burstRemaining) or 1) - 1
 
     if scan.burstRemaining <= 0 then
@@ -657,7 +689,20 @@ function Window:stepAutoScan()
         scan.pauseMs = Signals and Signals.ListenPauseMs(lvl) or scan.pauseMs
         local found = Signals and Signals.SelectScanTarget
             and Signals.SelectScanTarget(self.context, nextFreq, scan.options) or nil
-        if found and randFloat() <= (Signals.BurstLockChance and Signals.BurstLockChance(lvl) or 0.5) then
+        local burstChance = (Signals and Signals.BurstLockChance and Signals.BurstLockChance(lvl)) or 0.5
+        local roll = randFloat()
+        if found and roll <= burstChance then
+            local overshootChance = (lvl < 5) and 0.55 or 0
+            local willOvershoot = (lvl < 5) and (randFloat() < overshootChance)
+            self._lastScanDebug = {
+                outcome = willOvershoot and "LOCK+OVERSHOOT" or "LOCK",
+                targetID = tostring(found.id or ""),
+                targetFreqKhz = found.freqKhz,
+                targetBars = found.bars,
+                roll = roll,
+                chance = burstChance,
+                trackingLevel = lvl,
+            }
             scan.phase = "homing"
             scan.target = found
             scan.targetFreq = found.freqKhz
@@ -667,10 +712,19 @@ function Window:stepAutoScan()
             local ccw = (nextFreq - found.freqKhz) % span
             scan.burstDir = (cw <= ccw) and 1 or -1
             scan.homingSteps = math.max(3, math.min(6, math.floor(math.min(cw, ccw) / FREQ_STEP_KHZ + 0.5)))
-            scan.overshoot = (lvl < 5) and (randFloat() < 0.55)
+            scan.overshoot = willOvershoot
             scan.nextStepAt = now + scan.swirlMs
             return true
         end
+        self._lastScanDebug = {
+            outcome = found and "MISS" or "NO_TARGET",
+            targetID = found and tostring(found.id or "") or nil,
+            targetFreqKhz = found and found.freqKhz or nil,
+            targetBars = found and found.bars or nil,
+            roll = found and roll or nil,
+            chance = burstChance,
+            trackingLevel = lvl,
+        }
         scan.phase = "pause"
         scan.nextStepAt = now + scan.pauseMs
         return true

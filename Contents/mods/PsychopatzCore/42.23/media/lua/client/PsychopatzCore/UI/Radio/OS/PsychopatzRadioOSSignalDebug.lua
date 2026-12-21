@@ -51,7 +51,7 @@ end
 
 function Panel:createChildren()
     ISCollapsableWindow.createChildren(self)
-    local top = self:titleBarHeight() + 74
+    local top = self:titleBarHeight() + 110
     local btnH = 24
     local pad = 10
     local listH = math.max(120, self.height - top - btnH - pad * 2)
@@ -133,29 +133,72 @@ function Panel:refreshData()
         modNames[#modNames + 1] = tostring(p.ownerModID or p.id)
     end
     local scanPhase = win._scanState and string.upper(tostring(win._scanState.phase or "swirl")) or "IDLE"
+    local burstRem = win._scanState and tonumber(win._scanState.burstRemaining) or nil
     local baseRange = tonumber(safeCall(ctx.deviceData, "getTransmitRange")) or 0
+    local burstChance = Signals.BurstLockChance and Signals.BurstLockChance(lvl) or 0
+    local fringeChance = Signals.FringeLockChance and Signals.FringeLockChance(lvl) or 0
+    local swirlMs = Signals.SwirlStepMs and Signals.SwirlStepMs(lvl) or 0
+    local pauseMs = Signals.ListenPauseMs and Signals.ListenPauseMs(lvl) or 0
+    local overshootPct = (lvl < 5) and 55 or 0
+    local condRatio = tonumber(ctx.conditionRatio)
+    if condRatio == nil then
+        local c = tonumber(ctx.condition)
+        local cm = tonumber(ctx.conditionMax)
+        condRatio = (c ~= nil and cm ~= nil and cm > 0) and math.max(0, math.min(1, c / cm)) or 1.0
+    end
+    local condMult = 0.70 + 0.30 * condRatio
+    local skillMult = 1.0 + 0.025 * lvl
     local inRangeCount = 0
     for _, sig in ipairs(allSignals) do
         if sig.inRange then inRangeCount = inRangeCount + 1 end
     end
     self._summaryLines[1] = string.format(
-        "Device: %s  |  Freq: %.1f MHz  |  Scan: %s  |  Tracking Lv %d (Lock %.0f%%)",
+        "Device: %s | Freq: %.1f MHz | Scan: %s%s",
         tostring(ctx.fullType or "?"),
         (tonumber(info.freq) or 0) / 1000,
         scanPhase,
-        lvl,
-        (Signals.BurstLockChance and Signals.BurstLockChance(lvl) or 0) * 100
+        burstRem and string.format(" (burst %d)", burstRem) or ""
     )
     self._summaryLines[2] = string.format(
-        "Range: %.0f / base %.0f tiles  |  Providers (%d): %s",
-        effRange,
-        baseRange,
-        #providers,
-        #modNames > 0 and table.concat(modNames, ", ") or "none registered"
+        "Tracking Lv %d | BurstLock: %.0f%% | Fringe(1b): %.0f%% | Step: %dms / Pause: %dms | Overshoot: %d%%",
+        lvl,
+        burstChance * 100,
+        fringeChance * 100,
+        swirlMs,
+        pauseMs,
+        overshootPct
     )
     self._summaryLines[3] = string.format(
-        "Signals: %d total (%d in range, %d out of range)",
-        #allSignals, inRangeCount, #allSignals - inRangeCount
+        "Range: %.0f = %.0f * %.2f(cond %.0f%%) * %.3f(skill +%d%%) | Providers (%d): %s",
+        effRange,
+        baseRange,
+        condMult,
+        condRatio * 100,
+        skillMult,
+        math.floor(lvl * 2.5 + 0.5),
+        #providers,
+        #modNames > 0 and table.concat(modNames, ", ") or "none"
+    )
+    local last = win._lastScanDebug
+    local rollLine
+    if last then
+        if last.roll ~= nil then
+            rollLine = string.format(
+                "Last Roll: %s | rolled %.1f%% <= %.0f%%%s",
+                tostring(last.outcome),
+                last.roll * 100,
+                (tonumber(last.chance) or 0) * 100,
+                last.targetFreqKhz and string.format(" (%.1f MHz %db)", last.targetFreqKhz / 1000, last.targetBars or 0) or ""
+            )
+        else
+            rollLine = string.format("Last Roll: %s (no eligible in-range target)", tostring(last.outcome))
+        end
+    else
+        rollLine = "Last Roll: (start SCAN to observe Tracking rolls)"
+    end
+    self._summaryLines[4] = string.format(
+        "Signals: %d total (%d in range, %d OOR) | %s",
+        #allSignals, inRangeCount, #allSignals - inRangeCount, rollLine
     )
     local player = ctx.player
     for _, sig in ipairs(allSignals) do
@@ -164,14 +207,19 @@ function Panel:refreshData()
         local statusTag = sig.inRange
             and string.format("%d/4", sig.bars)
             or "OOR"
+        local effLockPct = 0
+        if sig.inRange then
+            effLockPct = (sig.bars >= 2 and burstChance or (burstChance * fringeChance)) * 100
+        end
         local kindTag = (sig.persistence == "ephemeral") and "TEMP" or "PERM"
         local discTag = discovered and "KNOWN" or "NEW"
         local distText = sig.global and "GLOBAL" or string.format("%.0ft", sig.distance)
         local line = string.format(
-            "[%s] %.1f MHz  %-20s  [%s|%s|%s]  %s  (%s)",
+            "[%s] %.1f MHz | Lk:%2.0f%% | %-18s [%s|%s|%s] %s (%s)",
             statusTag,
             sig.freqKhz / 1000,
-            string.sub(tostring(sig.title or sig.id), 1, 20),
+            effLockPct,
+            string.sub(tostring(sig.title or sig.id), 1, 18),
             kindTag,
             discTag,
             tostring(sig.ownerModID or sig.providerID),
@@ -242,7 +290,7 @@ function SignalDebug.Open(radioWindow)
         existing:bringToTop()
         return existing
     end
-    local w, h = 680, 420
+    local w, h = 760, 450
     local sw = getCore and getCore():getScreenWidth() or 1280
     local sh = getCore and getCore():getScreenHeight() or 720
     local panel = Panel:new(math.floor((sw - w) / 2), math.floor((sh - h) / 2), w, h, radioWindow)
