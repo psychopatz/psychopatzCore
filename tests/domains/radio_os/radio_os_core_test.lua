@@ -2268,6 +2268,106 @@ T.suite("radio_os.radio_os_core", function()
 
         isClient, isServer, SandboxVars, getTimeInMillis = prevClient, prevServer, prevSandbox, prevGetTime
     end)
+
+    T.test("broken_radio_physical_controls", function()
+        T.addPackagePaths({ { "PsychopatzCore", "client" }, { "PsychopatzCore", "shared" } })
+        local function equal(actual, expected, label)
+            if actual ~= expected then
+                error((label or "equal") .. ": expected=" .. tostring(expected)
+                    .. " actual=" .. tostring(actual))
+            end
+        end
+        local prevGetTime = getTimeInMillis
+        local nowMs = 5000
+        getTimeInMillis = function() return nowMs end
+
+        local prevPanelPreload = package.preload["ISUI/ISPanel"]
+        local prevISPanel = _G.ISPanel
+        local BasePanel = { derive = function(_, name) local cls = { Type = name }; cls.__index = cls; return cls end }
+        package.preload["ISUI/ISPanel"] = function()
+            _G.ISPanel = BasePanel
+            return BasePanel
+        end
+        require "PsychopatzCore/Inventory/PsychopatzItemDurability"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow_Navigation"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow_Renderer"
+        package.preload["ISUI/ISPanel"] = prevPanelPreload
+        _G.ISPanel = prevISPanel
+
+        local brokenItem = {
+            _c = 0, _m = 10, _broken = true,
+            getCondition = function(self) return self._c end,
+            getConditionMax = function(self) return self._m end,
+            setCondition = function(self, v) self._c = v end,
+            isBroken = function(self) return self._broken end,
+            setBroken = function(self, b) self._broken = b end,
+        }
+        local data = {
+            _on = false, _vol = 0.5,
+            getIsTurnedOn = function(self) return self._on end,
+            setIsTurnedOn = function(self, v) self._on = v == true end,
+            getDeviceVolume = function(self) return self._vol end,
+            setDeviceVolume = function(self, v) self._vol = v end,
+        }
+        local powerSwitch = { id = "power", kind = "switch", states = { off = {}, mid = {}, on = {} } }
+        local pwrLed = { id = "led_pwr", kind = "led", states = { off = {}, on = {} } }
+        local volKnob = {
+            id = "volume", kind = "rotary", action = "volume", detents = 8,
+            states = { detent_0 = {}, detent_1 = {}, detent_2 = {}, detent_3 = {}, detent_4 = {}, detent_5 = {}, detent_6 = {}, detent_7 = {} },
+        }
+        local win = setmetatable({
+            context = { device = brokenItem, deviceData = data, powered = false },
+            skin = { components = { powerSwitch, pwrLed, volKnob } },
+            _knobDetents = {}, _knobAnim = {},
+            showToast = function() end,
+            emitRadioFlavor = function() end,
+            cancelAutoScan = function() end,
+        }, { __index = PsychopatzCore.RadioOS.Window })
+
+        equal(win:componentState(powerSwitch), "off", "broken switch starts off")
+        equal(win:togglePower(), false, "broken radio refuses to power on")
+        equal(data._on, false, "deviceData stays off")
+        equal(win.context.powered, false, "context stays unpowered")
+        equal(win._powerAnim, nil, "no LCD power animation on broken toggle")
+        equal(win:componentState(pwrLed), "off", "PWR LED stays dark")
+        nowMs = 5050
+        equal(win:componentState(powerSwitch), "mid", "broken switch passes through mid state")
+        nowMs = 5200
+        equal(win:componentState(powerSwitch), "on", "broken switch visually flips to on")
+        equal(win:componentState(pwrLed), "off", "PWR LED stays dark with switch on")
+
+        equal(win:togglePower(), false, "second toggle still refuses power")
+        nowMs = 5400
+        equal(win:componentState(powerSwitch), "off", "broken switch visually flips back to off")
+
+        -- Break while powered ON keeps physical switch at ON while killing power/LED.
+        brokenItem._c = 5
+        brokenItem._broken = false
+        data._on = true
+        win:refreshPowerState(true)
+        equal(win.context.powered, true, "healthy radio powers on")
+        brokenItem._c = 0
+        brokenItem._broken = true
+        win:refreshPowerState(true)
+        equal(win.context.powered, false, "breaking kills power")
+        equal(win:componentState(powerSwitch), "on", "physical switch stays on where left")
+        equal(win:componentState(pwrLed), "off", "LED dies immediately")
+
+        -- Repair reconciles switch back to actual device power (off).
+        brokenItem._c = 5
+        brokenItem._broken = false
+        win:refreshPowerState(true)
+        equal(win:componentState(powerSwitch), "off", "repair reconciles physical switch to real power")
+
+        -- Volume knob rotates freely visually when unpowered without changing device volume.
+        win:turnRotaryControl("volume", 2)
+        equal(data._vol, 0.5, "volume knob does not alter device volume while off")
+        nowMs = 5700
+        equal(win:componentState(volKnob), "detent_6", "volume knob updates visual detent while off")
+
+        getTimeInMillis = prevGetTime
+    end)
 end)
 
 return T.finish("radio_os.radio_os_core")

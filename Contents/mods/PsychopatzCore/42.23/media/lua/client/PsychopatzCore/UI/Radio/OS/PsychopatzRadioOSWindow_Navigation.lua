@@ -41,6 +41,9 @@ function Window:enforceBrokenState(showToast)
         pcall(data.setIsTurnedOn, data, false)
         syncDeviceState(self, data)
     end
+    if self._powerSwitchVisual == nil and self.context and self.context.powered == true then
+        self._powerSwitchVisual = true
+    end
     if self.context then
         self.context.powered = false
     end
@@ -85,6 +88,8 @@ function Window:refreshPowerState(force)
     end
     local ok, actual = pcall(data.getIsTurnedOn, data)
     if not ok then return false end
+    self._powerSwitchVisual = nil
+    self._switchAnim = nil
     local powered = actual == true
     if self._lastPoweredVisual ~= nil and self._lastPoweredVisual ~= powered then
         self:beginPowerTransition(powered)
@@ -1187,9 +1192,30 @@ function Window:togglePower()
         return false
     end
     if self:isDeviceBroken() then
-        self:enforceBrokenState(true)
+        -- Allow the physical switch/dial to flip freely between OFF and ON
+        -- even on a dead radio, while keeping electrical power strictly off.
+        self._powerSwitchVisual = not (self._powerSwitchVisual == true)
+        local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
+        if now then
+            self._switchAnim = { startMs = now, durationMs = 130 }
+        end
+        local okState, currentState = pcall(data.getIsTurnedOn, data)
+        if okState and currentState == true then
+            self:enforceBrokenState(true)
+        else
+            if self.context then self.context.powered = false end
+            self._lastPoweredVisual = false
+            self._powerAnim = nil
+            self._pttPulseUntil = nil
+            self._pttHeld = false
+            if self.cancelAutoScan then self:cancelAutoScan() end
+            self:emitRadioFlavor("power_off", nil, 300)
+            self:showToast("RADIO BROKEN", 2000)
+        end
         return false
     end
+    self._powerSwitchVisual = nil
+    self._switchAnim = nil
     local ok, current = pcall(data.getIsTurnedOn, data)
     if not ok then return false end
     local target = current ~= true
@@ -1314,7 +1340,9 @@ function Window:turnRotaryControl(id, delta)
         local t = math.max(0, math.min(1, (now - prevAnim.startMs) / math.max(1, prevAnim.durationMs)))
         local ease = 1 - (1 - t) * (1 - t) * (1 - t)
         startPos = (tonumber(prevAnim.from) or 0) + ((tonumber(prevAnim.to) or 0) - (tonumber(prevAnim.from) or 0)) * ease
-    elseif isVol then
+    elseif isVol and ((self.context and self.context.powered)
+        or self._knobDetents[id] == nil)
+    then
         local info = self.readRadioTelemetry and self:readRadioTelemetry() or nil
         local vol = math.max(0, math.min(1, tonumber(info and info.volume) or 0.5))
         startPos = vol * (detents - 1)
@@ -1337,9 +1365,13 @@ function Window:turnRotaryControl(id, delta)
 
     local targetPos = startPos + steps
     if isVol then
-        local info = self.readRadioTelemetry and self:readRadioTelemetry() or nil
-        local vol = math.max(0, math.min(1, tonumber(info and info.volume) or 0.5))
-        targetPos = vol * (detents - 1)
+        if self.context and self.context.powered then
+            local info = self.readRadioTelemetry and self:readRadioTelemetry() or nil
+            local vol = math.max(0, math.min(1, tonumber(info and info.volume) or 0.5))
+            targetPos = vol * (detents - 1)
+        else
+            targetPos = math.max(0, math.min(detents - 1, targetPos))
+        end
     end
     self._knobDetents[id] = targetPos
 

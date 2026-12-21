@@ -76,6 +76,8 @@ function Window:new(x, y, width, height, context, options)
     object.touchscreen = options.touchscreen == true
         or (object.skin and object.skin.touchscreen == true)
     object._powerAnim = nil
+    object._switchAnim = nil
+    object._powerSwitchVisual = nil
     object._lastPoweredVisual = object.context.powered == true
     object._buttonAnim = nil
     object._knobDetents = {}

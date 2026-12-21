@@ -154,6 +154,14 @@ end
 function Window:hasActiveAnimations()
     local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
     if self._powerAnim or self._scanState then return true end
+    if self._switchAnim then
+        local started = tonumber(self._switchAnim.startMs) or 0
+        local duration = math.max(1, tonumber(self._switchAnim.durationMs) or 130)
+        if now and now < (started + duration) then
+            return true
+        end
+        self._switchAnim = nil
+    end
     if self.activeDiscoveryBanner and self:activeDiscoveryBanner() then return true end
     if self.activeToast and self:activeToast() then return true end
     if self._buttonAnim then
@@ -186,7 +194,9 @@ function Window:componentState(component)
             local t = math.max(0, math.min(1, (now - anim.startMs) / math.max(1, anim.durationMs)))
             local ease = 1 - (1 - t) * (1 - t) * (1 - t)
             pos = (tonumber(anim.from) or 0) + ((tonumber(anim.to) or 0) - (tonumber(anim.from) or 0)) * ease
-        elseif isVol then
+        elseif isVol and ((self.context and self.context.powered)
+            or (self._knobDetents or {})[id] == nil)
+        then
             local info = self.readRadioTelemetry and self:readRadioTelemetry() or nil
             local vol = math.max(0, math.min(1, tonumber(info and info.volume) or 0.5))
             pos = vol * (detents - 1)
@@ -207,7 +217,7 @@ function Window:componentState(component)
     -- Switch art has an authored on/mid/off state. During the first 120ms of a
     -- power transition, smoothly pass through the mid-flip frame from A to B.
     if kind == "switch" or id == "power" then
-        local pAnim = self._powerAnim
+        local pAnim = self._powerAnim or self._switchAnim
         local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
         if pAnim and now and states.mid then
             local started = tonumber(pAnim.startMs) or tonumber(pAnim.startedAt) or now
@@ -216,8 +226,11 @@ function Window:componentState(component)
                 return "mid"
             end
         end
-        local stateName = self.context and self.context.powered
-            and "on" or "off"
+        local switchOn = self._powerSwitchVisual
+        if switchOn == nil then
+            switchOn = self.context and self.context.powered == true
+        end
+        local stateName = switchOn and "on" or "off"
         if states[stateName] then return stateName end
     end
     if (self._pressedControl == id or self:isButtonAnimActive(id))
