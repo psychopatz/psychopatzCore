@@ -35,8 +35,8 @@ local cachedEnvService = nil
 local TREE_LEFT = { { xFrac = 0.07, scale = 0.92, parallax = 0.34, fog = 0.14 }, { xFrac = 0.21, scale = 0.72, parallax = 0.24, fog = 0.30 }, { xFrac = 0.34, scale = 0.56, parallax = 0.16, fog = 0.44 } }
 local TREE_RIGHT = { { xFrac = 0.93, scale = 0.94, parallax = 0.34, fog = 0.14 }, { xFrac = 0.79, scale = 0.72, parallax = 0.24, fog = 0.30 }, { xFrac = 0.66, scale = 0.56, parallax = 0.16, fog = 0.44 } }
 -- Kept strictly in outer wings behind NPC depth plane (never collides with SquadStage slots 0.28 / 0.50 / 0.72!).
-local PROP_LEFT = { { xFrac = 0.06, scale = 0.78, depthFrac = 0.08, parallax = 0.30, fog = 0.08 }, { xFrac = 0.16, scale = 0.68, depthFrac = 0.04, parallax = 0.24, fog = 0.14 } }
-local PROP_RIGHT = { { xFrac = 0.94, scale = 0.78, depthFrac = 0.08, parallax = 0.30, fog = 0.08 }, { xFrac = 0.84, scale = 0.68, depthFrac = 0.04, parallax = 0.24, fog = 0.14 } }
+local PROP_LEFT = { { xFrac = 0.06, scale = 0.78, depthFrac = 0.08, parallax = 0.30, fog = 0.08 }, { xFrac = 0.16, scale = 0.68, depthFrac = 0.04, parallax = 0.24, fog = 0.14 }, { xFrac = 0.11, scale = 0.60, depthFrac = 0.16, parallax = 0.34, fog = 0.06 } }
+local PROP_RIGHT = { { xFrac = 0.94, scale = 0.78, depthFrac = 0.08, parallax = 0.30, fog = 0.08 }, { xFrac = 0.84, scale = 0.68, depthFrac = 0.04, parallax = 0.24, fog = 0.14 }, { xFrac = 0.89, scale = 0.60, depthFrac = 0.16, parallax = 0.34, fog = 0.06 } }
 local POLE_LEFT = { { xFrac = 0.14, scale = 0.96, depthFrac = 0.14, parallax = 0.44, fog = 0.12 } }
 local POLE_RIGHT = { { xFrac = 0.86, scale = 0.96, depthFrac = 0.14, parallax = 0.44, fog = 0.12 } }
 local DECOR_LEFT = { { xFrac = 0.15, depthFrac = 0.18, parallax = 0.46, fog = 0.10 }, { xFrac = 0.29, depthFrac = 0.11, parallax = 0.36, fog = 0.16 }, { xFrac = 0.41, depthFrac = 0.07, parallax = 0.26, fog = 0.22 } }
@@ -336,7 +336,7 @@ local function drawGroundedItems(panel, items, leftSlots, rightSlots, x, w, seam
                 else drawH = max(36, floor(refH * slot.scale)) end
                 local drawW
                 if withShadow and a.heroKind then
-                    drawW = max(22, floor(drawH * Props.AspectFor(a.heroKind)))
+                    drawW = max(22, floor(drawH * Props.AspectFor(a.heroKind, a.spanTiles)))
                 else
                     drawW = max(isFoliage and 22 or 20, floor(drawH * clamp(a.tw / a.th, 0.30, isFoliage and 1.90 or (withShadow and 1.55 or 1.65))))
                 end
@@ -346,7 +346,14 @@ local function drawGroundedItems(panel, items, leftSlots, rightSlots, x, w, seam
                 local cr, cg, cb = lerp(lr,hR,fog), lerp(lg,hG,fog), lerp(lb,hB,fog)
                 if withShadow and a.heroKind then
                     drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha)
-                    Props.Draw(panel, a.heroKind, drawX, footY - drawH, drawW, drawH, cr, cg, cb, alpha)
+                    Props.Draw(panel, a.heroKind, drawX, footY - drawH, drawW, drawH,
+                        cr * (a.matR or 1), cg * (a.matG or 1), cb * (a.matB or 1), alpha)
+                elseif withShadow and a.isPlanar and type(drawQuad) == "function" then
+                    local padFrac = clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.28)
+                    local drawY = footY - drawH + floor(drawH * (padFrac + 0.04))
+                    drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha)
+                    local skew = min(floor(drawH * 0.22), max(0, floor((a.tw - 2 * realTs) * 0.34)))
+                    drawQuad(panel, a.tex, drawX, drawY - skew, drawX + drawW, drawY + skew, drawX + drawW, drawY + drawH + skew, drawX, drawY + drawH - skew, cr, cg, cb, alpha)
                 else
                     local padFrac = clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.28)
                     local drawY = footY - drawH + floor(drawH * (padFrac + (withShadow and 0.06 or 0)))
@@ -376,6 +383,22 @@ local function findForegroundPropIndex(snap)
     return nil
 end
 
+local function ensureLayout(state, y, w, h, bottomOffset, indoors)
+    local lay = state.layout
+    if lay.w ~= w or lay.h ~= h or lay.bottomOffset ~= bottomOffset or lay.indoors ~= indoors then
+        local playH = max(48, h - bottomOffset)
+        local fov = max(w * 0.72, playH * 1.45)
+        -- Generous ~25% floor strip so back-row NPCs & active hero both stand solidly BELOW seamY!
+        local hOff = floor(playH * (indoors and 0.49 or 0.48))
+        local seamOff = hOff + floor((EYE_H / FAR_Z) * fov)
+        lay.w, lay.h, lay.bottomOffset, lay.indoors = w, h, bottomOffset, indoors
+        lay.playH, lay.fov, lay.hOff, lay.seamOff = playH, fov, hOff, seamOff
+        lay.skyH, lay.floorH = max(24, seamOff), max(36, playH - seamOff)
+        lay.mistH, lay.vigH = max(12, floor(playH * 0.12)), max(14, floor(h * 0.14))
+    end
+    return lay
+end
+
 -- Render a subtle low foreground prop in the far outer corner IN FRONT of the NPC layer (zero occlusion!).
 function Backdrop.DrawForeground(panel, state, x, y, w, h, alpha, opts)
     if not panel or type(state) ~= "table" or alpha <= 0.001 or w < 520 or h <= 0 then return end
@@ -391,12 +414,13 @@ function Backdrop.DrawForeground(panel, state, x, y, w, h, alpha, opts)
     local footY = y + lay.playH - 2
     local hRatio = clamp(a.heightRatio or 0.42, 0.24, 0.50)
     local drawH = max(28, floor(lay.skyH * hRatio * 0.90))
-    local drawW = max(24, floor(drawH * Props.AspectFor(a.heroKind)))
+    local drawW = max(24, floor(drawH * Props.AspectFor(a.heroKind, a.spanTiles)))
     local onLeft = (a.sideSign or 1) < 0
     local xFrac = onLeft and 0.055 or 0.945
     local drawX = x + floor(w * xFrac - drawW * 0.5 + panX * 0.72)
     drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha * 0.90)
-    Props.Draw(panel, a.heroKind, drawX, footY - drawH, drawW, drawH, snap.lightR * 0.88, snap.lightG * 0.88, snap.lightB * 0.90, alpha * 0.96)
+    Props.Draw(panel, a.heroKind, drawX, footY - drawH, drawW, drawH,
+        snap.lightR * 0.88 * (a.matR or 1), snap.lightG * 0.88 * (a.matG or 1), snap.lightB * 0.90 * (a.matB or 1), alpha * 0.96)
 end
 
 local function drawPoles(panel, poles, x, w, seamY, floorH, floorBotY, skyH, panX, alpha, lr,lg,lb, hR,hG,hB, isNight)
@@ -442,22 +466,6 @@ local function drawGroundDecor(panel, items, x, w, seamY, floorH, floorBotY, ref
             panel:drawTextureScaled(a.tex, drawX, drawY, drawW, drawH, alpha, lerp(lr,hR,slot.fog), lerp(lg,hG,slot.fog), lerp(lb,hB,slot.fog))
         end
     end
-end
-
-local function ensureLayout(state, y, w, h, bottomOffset, indoors)
-    local lay = state.layout
-    if lay.w ~= w or lay.h ~= h or lay.bottomOffset ~= bottomOffset or lay.indoors ~= indoors then
-        local playH = max(48, h - bottomOffset)
-        local fov = max(w * 0.72, playH * 1.45)
-        -- Generous ~25% floor strip so back-row NPCs & active hero both stand solidly BELOW seamY!
-        local hOff = floor(playH * (indoors and 0.49 or 0.48))
-        local seamOff = hOff + floor((EYE_H / FAR_Z) * fov)
-        lay.w, lay.h, lay.bottomOffset, lay.indoors = w, h, bottomOffset, indoors
-        lay.playH, lay.fov, lay.hOff, lay.seamOff = playH, fov, hOff, seamOff
-        lay.skyH, lay.floorH = max(24, seamOff), max(36, playH - seamOff)
-        lay.mistH, lay.vigH = max(12, floor(playH * 0.12)), max(14, floor(h * 0.14))
-    end
-    return lay
 end
 
 -- Single source of truth for the baseboard/horizon seam line so NPC shadows never float on walls!

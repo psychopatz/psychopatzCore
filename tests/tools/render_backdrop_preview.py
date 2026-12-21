@@ -258,6 +258,8 @@ def main():
         "appliances_misc_01_0",
         "industry_01_14",
         "location_restaurant_diner_01_",
+        "furniture_seating_outdoor_01_20",
+        "trashcontainers_01_16",
     ])
 
     sprites = {}
@@ -407,6 +409,9 @@ local wallArtB = makeObj(N["walls_decoration_02_1"], {"attachedN", "WallOverlay"
 local wallArtC = makeObj(N["walls_decoration_02_8"], {"attachedW", "WallOverlay"})
 local cab = makeObj(N["appliances_misc_01_0"], {})
 local wallSign = makeObj(N["industry_01_14"], {})
+local parkBench = makeObj(N["furniture_seating_outdoor_01_20"], {})
+local parkBin = makeObj(N["trashcontainers_01_16"], {})
+parkBench:getSprite().getSpriteGrid = function() return { getWidth = function() return 2 end, getHeight = function() return 1 end } end
 local subRoom = { getName = function() return "substation_main" end }
 local dinerRoom = { getName = function() return "diner_main" end }
 local houseRoom = { getName = function() return "livingroom" end }
@@ -471,6 +476,12 @@ out[#out+1] = runScenario("9_livingroom_stairs_paintings", {
     makeSq({ x=161, y=200, outside=false, room=houseRoom, floor=woodFloor, wallN=houseWall, objects={ win, wallMirror } }),
     makeSq({ x=162, y=200, outside=false, room=houseRoom, floor=woodFloor, wallN=houseWall, objects={ door, wallArtC, cab } }),
 }, 161, 200, 15.0)
+-- 10. Park bench (multi-tile SpriteGrid!) + concrete trash bin + lamppost + sunset (exact user screenshot repro!)
+out[#out+1] = runScenario("10_park_bench_bin_lamp", {
+    makeSq({ x=180, y=200, outside=true, light={r=0.82,g=0.72,b=0.64}, floor=conc, objects={ parkBin } }),
+    makeSq({ x=179, y=200, outside=true, floor=grass, objects={ parkBench, bush } }),
+    makeSq({ x=181, y=200, outside=true, floor=conc, objects={ streetLamp, grassTuft } }),
+}, 180, 200, 18.2, 1050, 280, { rain = 0.25 })
 
 print("[" .. table.concat(out, ",") .. "]")
 '''

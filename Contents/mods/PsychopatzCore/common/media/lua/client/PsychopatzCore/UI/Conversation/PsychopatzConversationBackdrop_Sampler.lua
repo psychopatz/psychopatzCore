@@ -176,6 +176,25 @@ local function hasAdjacentMultiTileSibling(cell, sq, spName, pr)
     return false
 end
 
+local function tryMultiTileHeroSig(sp, pr, spName, key)
+    -- For recognized vanilla multi-tile objects (park benches, sofas, beds, picnic tables, pews, dumpsters),
+    -- emit ONCE per logical signature instead of dropping every half!
+    local heroKind = Taxonomy.ClassifyHeroProp(key or spName, pr)
+    if not heroKind then return nil, nil end
+    local grid = sp and type(sp.getSpriteGrid) == "function" and sp:getSpriteGrid() or nil
+    if grid ~= nil then
+        local gw = tonumber(methodVal(grid, "getWidth")) or 1
+        local gh = tonumber(methodVal(grid, "getHeight")) or 1
+        local span = math.max(1, math.min(3, math.max(gw, gh)))
+        return "grid:" .. heroKind .. ":" .. tostring(getPropStr(pr, "Facing") or ""), span
+    end
+    local gn, cn = getPropStr(pr, "GroupName"), getPropStr(pr, "CustomName")
+    if gn or cn then
+        return "mt:" .. heroKind .. ":" .. tostring(gn or "") .. ":" .. tostring(cn or "") .. ":" .. tostring(getPropStr(pr, "Facing") or ""), 2
+    end
+    return "mt:" .. heroKind .. ":" .. tostring(spName or ""), 2
+end
+
 local function isMultiTilePart(sp, pr, cell, sq, spName)
     if sp and type(sp.getSpriteGrid) == "function" and sp:getSpriteGrid() ~= nil then return true end
     if hasPropKey(pr, "IsGridExtensionTile") or hasPropKey(pr, "SpriteGridPos")
@@ -456,14 +475,40 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
                         else
                             local ow = tonumber(methodVal(tex, "getWidthOrig")) or 0
                             local realTs, hRatio, _, placement = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
-                            if tex and not Taxonomy.IsSmallSignOrSliver(tw, th, key) and placement ~= "wall" and th >= minPropH then
+                            local heroKind = Taxonomy.ClassifyHeroProp(key, pr)
+                            local isPlanar = (not heroKind) and Taxonomy.IsPlanarSignKey(key)
+                            local allowTiny = (heroKind ~= nil) or isPlanar
+                            if tex and (allowTiny or not Taxonomy.IsSmallSignOrSliver(tw, th, key)) and placement ~= "wall" and th >= minPropH then
                                 local aspect = tw / th
-                                if not (aspect > 1.65 and th < 44 * realTs) and aspect >= 0.30 and aspect <= 1.85 then
-                                    if pushAsset(snap.props, snap.propKeys, tex, tw, th, key, 6, ox, oy, oh, realTs, true, sideSign, "prop") then
+                                if heroKind or isPlanar or (not (aspect > 1.65 and th < 44 * realTs) and aspect >= 0.30 and aspect <= 1.85) then
+                                    if pushAsset(snap.props, snap.propKeys, tex, tw, th, key, 8, ox, oy, oh, realTs, true, sideSign, "prop") then
                                         local entry = snap.props[#snap.props]
                                         entry.heightRatio = hRatio
-                                        entry.heroKind = Taxonomy.ClassifyHeroProp(key, pr)
+                                        entry.heroKind = heroKind
+                                        entry.isPlanar = isPlanar
+                                        entry.spanTiles = 1
+                                        entry.dist = math.sqrt(rx * rx + ry * ry)
+                                        entry.matR, entry.matG, entry.matB = Taxonomy.MaterialTint(pr)
                                     end
+                                end
+                            end
+                        end
+                    elseif not hasPropKey(pr, "IsGridExtensionTile") then
+                        -- Logical multi-tile hero object recovery (park benches, sofas, double beds, tables, dumpsters, pews).
+                        local mtSig, spanTiles = tryMultiTileHeroSig(sp, pr, spName, spName)
+                        if mtSig and not isKeyIn(snap.propKeys, mtSig) then
+                            local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+                            local heroKind = tex and Taxonomy.ClassifyHeroProp(key, pr) or nil
+                            if heroKind and th >= minPropH then
+                                if pushAsset(snap.props, snap.propKeys, tex, tw, th, mtSig, 8, ox, oy, oh, ts, true, sideSign, "prop") then
+                                    local entry = snap.props[#snap.props]
+                                    local ow = tonumber(methodVal(tex, "getWidthOrig")) or 0
+                                    local _, hRatio = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
+                                    entry.heightRatio = hRatio
+                                    entry.heroKind = heroKind
+                                    entry.spanTiles = spanTiles or 2
+                                    entry.dist = math.sqrt(rx * rx + ry * ry)
+                                    entry.matR, entry.matG, entry.matB = Taxonomy.MaterialTint(pr)
                                 end
                             end
                         end
@@ -540,7 +585,9 @@ function Sampler.NewSnapshot()
 end
 
 local function cmpPropHeightDesc(a, b)
-    return (a.heightRatio or 0.5) > (b.heightRatio or 0.5)
+    local ha, hb = a.heightRatio or 0.5, b.heightRatio or 0.5
+    if math.abs(ha - hb) > 0.08 then return ha > hb end
+    return (a.dist or 9) < (b.dist or 9)
 end
 
 local function sortByHeightBackToFront(list)

@@ -1,10 +1,13 @@
 -- Pure Build 42 & mod-agnostic sprite classification taxonomy for PsychopatzConversationBackdrop.
 -- Zero world mutation, zero per-frame allocations, Kahlua2-safe Lua 5.1.
 
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Catalog"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 
 local Conversation = PsychopatzCore.Conversation
+local Catalog = Conversation.BackdropCatalog
 local Taxonomy = Conversation.BackdropTaxonomy or {}
 Conversation.BackdropTaxonomy = Taxonomy
 
@@ -77,10 +80,29 @@ function Taxonomy.ClassifyHeroProp(key, pr)
     local gn = string.lower(getPropStr(pr, "GroupName") or "")
     local mat = string.lower(getPropStr(pr, "Material") or "")
     local all = cn .. " " .. gn .. " " .. lk
+    -- Exact multi-purpose vanilla sheet index overrides first (trashcontainers, street_decoration, park, lighting_indoor).
+    local idxKind = Catalog.ClassifyIndexOverride(key)
+    if idxKind == false then return nil end
+    if idxKind then return idxKind end
     if all:find("cardboard", 1, true) or cn:find("moving box", 1, true) then return "cardboard_box" end
+    if all:find("dumpster", 1, true) then return "dumpster" end
+    if all:find("picnic", 1, true) then return "picnic_table" end
+    if all:find("bench", 1, true) then return "bench" end
+    if all:find("pew", 1, true) then return "pew" end
     if all:find("trash", 1, true) or all:find("garbage", 1, true) or cn:find("bin", 1, true)
         or lk:find("fixtures_bathroom_01_5", 1, true) or lk:find("location_community_school_01_3", 1, true)
-    then return "trash_bin" end
+    then return (mat:find("concrete", 1, true) or mat:find("stone", 1, true)) and "concrete_bin" or "trash_bin" end
+    if all:find("mailbox", 1, true) or all:find("postbox", 1, true) then return "mailbox" end
+    if all:find("hydrant", 1, true) then return "hydrant" end
+    if all:find("gas pump", 1, true) or all:find("fuel pump", 1, true) then return "gas_pump" end
+    if all:find("atm", 1, true) then return "atm" end
+    if all:find("tombstone", 1, true) or all:find("gravestone", 1, true) or all:find("headstone", 1, true) then return "tombstone" end
+    if all:find("tent", 1, true) then return "tent" end
+    if all:find("campfire", 1, true) then return "campfire" end
+    if all:find("hay", 1, true) and all:find("bale", 1, true) then return "hay_bale" end
+    if all:find("pallet", 1, true) then return "pallet" end
+    if all:find("planter", 1, true) then return "planter" end
+    if all:find("water tank", 1, true) then return "water_tank" end
     if all:find("barrel", 1, true) or all:find("drum", 1, true) then return "barrel" end
     if all:find("generator", 1, true) or lk:find("appliances_misc_01_", 1, true) then return "generator" end
     if all:find("vending", 1, true) or all:find("arcade", 1, true) or all:find("pop machine", 1, true) then return "vending" end
@@ -114,7 +136,25 @@ function Taxonomy.ClassifyHeroProp(key, pr)
         if not mat:find("cardboard", 1, true) then return "crate" end
         return "cardboard_box"
     end
+    -- Complete 282-family vanilla Build 42 catalog fallback (eliminates diamond-tilted cubes!).
+    local tier = Catalog.Lookup(key)
+    if type(tier) == "string" and tier:sub(1, 5) == "hero:" then
+        return tier:sub(6)
+    end
     return nil
+end
+
+function Taxonomy.IsPlanarSignKey(key)
+    local tier = Catalog.Lookup(key)
+    return tier == "planar"
+end
+
+function Taxonomy.IsCatalogExcluded(key)
+    return Catalog.Lookup(key) == "exclude"
+end
+
+function Taxonomy.MaterialTint(pr)
+    return Catalog.MaterialTint(pr)
 end
 
 function Taxonomy.HasFlag(props, flagName)
@@ -363,7 +403,7 @@ function Taxonomy.IsExcludedScatterKey(key)
     if bIdx ~= nil and ((bIdx >= 32 and bIdx <= 63) or (bIdx >= 88 and bIdx <= 95) or (bIdx >= 120 and bIdx <= 125)) then
         return true
     end
-    return false
+    return Catalog.Lookup(key) == "exclude"
 end
 
 function Taxonomy.IsCounterKey(key)

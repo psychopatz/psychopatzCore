@@ -549,6 +549,40 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         local pyMid = Backdrop.ProjectDepthY(squadState.layout, 10, 0.5)
         local py1 = Backdrop.ProjectDepthY(squadState.layout, 10, 1.0)
         T.truthy(py0 >= pSeam + 2 and py0 < pyMid and pyMid < py1 and py1 <= 10 + squadState.layout.playH - 2, "ProjectDepthY is monotonic within floor plane")
+        -- 7. Complete 282-family vanilla catalog + multi-tile park bench/concrete bin recovery
+        local Catalog = PsychopatzCore.Conversation.BackdropCatalog
+        T.equal(Taxonomy.ClassifyHeroProp("trashcontainers_01_16", nil), "concrete_bin", "classifies concrete park trash bin")
+        T.equal(Taxonomy.ClassifyHeroProp("trashcontainers_01_10", nil), "dumpster", "classifies dumpster")
+        T.equal(Taxonomy.ClassifyHeroProp("street_decoration_01_8", nil), "concrete_bin", "classifies street concrete bin")
+        T.equal(Taxonomy.ClassifyHeroProp("furniture_seating_outdoor_01_20", nil), "bench", "classifies park bench")
+        T.equal(Taxonomy.IsPlanarSignKey("street_roadsigns_01_0"), true, "marks road signs as planar un-sheared")
+        T.equal(Catalog.Lookup("object_snow_overlay_01_0"), "exclude", "excludes snow overlay decal")
+        local benchGrid = { getWidth = function() return 2 end, getHeight = function() return 1 end }
+        local benchObj1 = makeIsoObject("furniture_seating_outdoor_01_20", {}, 97, 72, "IsoObject", { offX = 15, offY = 178, origW = 128, origH = 256 })
+        benchObj1:getSprite().getSpriteGrid = function() return benchGrid end
+        local benchObj2 = makeIsoObject("furniture_seating_outdoor_01_21", {}, 99, 74, "IsoObject", { offX = 9, offY = 174, origW = 128, origH = 256 })
+        benchObj2:getSprite().getSpriteGrid = function() return benchGrid end
+        local binObj = makeIsoObject("trashcontainers_01_16", {}, 59, 88, "IsoObject", { offX = 34, offY = 151, origW = 128, origH = 256 })
+        local parkFloor = makeIsoObject("floors_exterior_tilesandstone_01_0", { "solidfloor" }, 126, 64, "IsoObject", { offX = 0, offY = 192, origW = 128, origH = 256 })
+        local parkSq1 = makeSquare({ x = 240, y = 200, z = 0, outside = true, floor = parkFloor, objects = { benchObj1, binObj } })
+        local parkSq2 = makeSquare({ x = 241, y = 200, z = 0, outside = true, floor = parkFloor, objects = { benchObj2 } })
+        squaresByKey[sqKey(240, 200, 0)] = parkSq1
+        squaresByKey[sqKey(241, 200, 0)] = parkSq2
+        local parkSnap = Sampler.SamplePatch(parkSq1, cell, 3, 3, 180, nil, false)
+        local benchCount, binCount, benchSpan = 0, 0, 0
+        for i = 1, #parkSnap.props do
+            if parkSnap.props[i].heroKind == "bench" then benchCount = benchCount + 1; benchSpan = parkSnap.props[i].spanTiles end
+            if parkSnap.props[i].heroKind == "concrete_bin" then binCount = binCount + 1 end
+        end
+        T.equal(benchCount, 1, "emits multi-tile SpriteGrid park bench ONCE (no drop, no duplicate)")
+        T.equal(benchSpan, 2, "preserves logical spanTiles=2 width on park bench")
+        T.equal(binCount, 1, "emits concrete outdoor trash bin as straight 2D concrete_bin")
+        -- Exercise DrawForeground directly on a 2+ prop scene (catches lexical ordering bugs like ensureLayout!).
+        local fgState = Backdrop.NewState()
+        fgState.resolvedMode, fgState.snapshot = "environment", parkSnap
+        local fgPanel = { rects = {}, drawRect = function(s) s.rects[#s.rects + 1] = true end }
+        Backdrop.DrawForeground(fgPanel, fgState, 0, 0, 960, 260, 1.0, { bottomOffset = 74, panX = 0 })
+        T.truthy(#fgPanel.rects > 0, "DrawForeground renders foreground corner prop cleanly without nil error")
     end)
 end)
 

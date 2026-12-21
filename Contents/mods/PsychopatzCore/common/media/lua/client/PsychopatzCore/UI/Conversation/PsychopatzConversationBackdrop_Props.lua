@@ -4,10 +4,13 @@
 -- vending machines, fridges, stoves, washers, desks, chairs, sofas, generators, TVs, speakers.
 -- Zero per-frame allocations, zero hot-path pcalls, Kahlua2-safe Lua 5.1.
 
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Props_Exterior"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 
 local Conversation = PsychopatzCore.Conversation
+local PropsExt = Conversation.BackdropPropsExterior
 local Props = Conversation.BackdropProps or {}
 Conversation.BackdropProps = Props
 
@@ -22,14 +25,21 @@ local ASPECT_MAP = {
     bed = 1.52, toilet = 0.62, sink = 0.82, floor_lamp = 0.44,
 }
 
-function Props.AspectFor(kind)
-    return ASPECT_MAP[kind] or 0.90
+function Props.AspectFor(kind, spanTiles)
+    local base = ASPECT_MAP[kind] or (PropsExt.ASPECT_MAP and PropsExt.ASPECT_MAP[kind]) or 0.90
+    local span = tonumber(spanTiles) or 1
+    if span > 1 then
+        -- Wide multi-tile benches/sofas/beds/tables expand gently without colliding with NPCs.
+        return min(2.35, base * (1.0 + (span - 1) * 0.24))
+    end
+    return base
 end
 
 -- Compact low props safe to render in the outer foreground corners IN FRONT of NPCs.
 function Props.IsForegroundEligible(kind, heightRatio)
     if kind == "crate" or kind == "cardboard_box" or kind == "trash_bin"
         or kind == "barrel" or kind == "generator" or kind == "chair"
+        or (PropsExt.FOREGROUND_KINDS and PropsExt.FOREGROUND_KINDS[kind])
     then return true end
     return (tonumber(heightRatio) or 1) <= 0.48
 end
@@ -192,12 +202,13 @@ function Props.Draw(panel, kind, dx, dy, dw, dh, lr, lg, lb, alpha)
         panel:drawRect(poleX, dy + floor(dh * 0.26), 4, floor(dh * 0.74) - 4, alpha * 0.98, lr * 0.42, lg * 0.36, lb * 0.26)
         panel:drawRect(dx + 2, dy, max(12, dw - 4), floor(dh * 0.28), alpha * 0.98, lr * 0.88, lg * 0.78, lb * 0.56)
         panel:drawRect(dx, dy + floor(dh * 0.26), dw, 2, alpha * 0.55, 0.28, 0.22, 0.14)
-    else
-        -- speaker
+    elseif kind == "speaker" then
         panel:drawRect(dx, dy, dw, dh, alpha * 0.98, 0.12, 0.12, 0.14)
         local c1 = max(8, floor(dw * 0.56))
         panel:drawRect(dx + floor((dw - c1) * 0.5), dy + floor(dh * 0.18), c1, c1, alpha * 0.86, 0.24, 0.24, 0.28)
         panel:drawRect(dx + floor((dw - c1) * 0.5), dy + floor(dh * 0.54), c1, c1, alpha * 0.86, 0.24, 0.24, 0.28)
+    else
+        PropsExt.Draw(panel, kind, dx, dy, dw, dh, lr, lg, lb, alpha)
     end
 end
 
