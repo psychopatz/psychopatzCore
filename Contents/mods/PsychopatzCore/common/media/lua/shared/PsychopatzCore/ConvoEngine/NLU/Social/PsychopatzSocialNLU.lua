@@ -1,0 +1,356 @@
+-- Shared portable social NLU concepts and patterns owned by PsychopatzCore.
+-- Used identically by ProjectHoomans, DynamicTrading (standalone & expanded),
+-- and any future adopter mod so insults, profanity, threats, apologies,
+-- compliments, thanks, complaints, and self-reflection work everywhere.
+-- Kahlua2 / Lua 5.1 safe.
+
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+
+local Semantic = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
+local Registry = Semantic.Registry
+
+local SocialNLU = PsychopatzCore.ConvoEngine.SocialNLU or {}
+PsychopatzCore.ConvoEngine.SocialNLU = SocialNLU
+
+SocialNLU.VERSION = 1
+SocialNLU.OWNER = "PsychopatzCore"
+
+local function registerConcept(id, aliases, priority)
+    return Registry.RegisterConcept({
+        id = id,
+        aliases = aliases,
+        priority = priority or 0,
+        owner = SocialNLU.OWNER,
+        metadata = { domain = "social" },
+    })
+end
+
+local function registerSpeechAct(id)
+    return Registry.RegisterSpeechAct({
+        id = id,
+        owner = SocialNLU.OWNER,
+        metadata = { domain = "social" },
+    })
+end
+
+local function registerPattern(id, match, emit, confidence, priority, options)
+    local def = {
+        id = id,
+        match = match,
+        emit = emit,
+        confidence = confidence,
+        priority = priority or 0,
+        owner = SocialNLU.OWNER,
+    }
+    for k, v in pairs(type(options) == "table" and options or {}) do
+        def[k] = v
+    end
+    return Registry.RegisterPattern(def)
+end
+
+local function directedEmit(speechAct, intensity, valence, affiliative)
+    return {
+        intent = speechAct,
+        speechAct = speechAct,
+        subject = "RECIPIENT",
+        modifiers = { directed = true },
+        emotionalState = {
+            valence = valence or "negative",
+            intensity = intensity or "moderate",
+        },
+        socialContext = {
+            directed = true,
+            hostility = (valence == "negative") and (intensity or "moderate") or nil,
+            affiliative = affiliative == true or nil,
+        },
+    }
+end
+
+local function registerDirectedPattern(id, match, speechAct, intensity, valence, confidence, priority, affiliative)
+    local fullMatch = {}
+    for i = 1, #match do fullMatch[i] = match[i] end
+    fullMatch[#fullMatch + 1] = {
+        kind = "any_phrase",
+        minTokens = 1,
+        maxTokens = 8,
+        allowVerbForms = true,
+        optional = true,
+    }
+    return registerPattern(id, fullMatch, directedEmit(speechAct, intensity, valence, affiliative), confidence, priority)
+end
+
+local function literalPattern(words)
+    local out = {}
+    for i = 1, #words do out[i] = { kind = "literal", value = words[i] } end
+    return out
+end
+
+local COMPLIMENT_INTENSIFIERS = { "really", "so", "very" }
+local COMPLIMENT_PREFIXES = {
+    { id = "you_look", words = { "you", "look" } },
+    { id = "you_are", words = { "you", "are" } },
+    { id = "youre", words = { "you're" } },
+    { id = "you_seem", words = { "you", "seem" } },
+    { id = "i_think_you_look", words = { "i", "think", "you", "look" } },
+    { id = "i_think_you_are", words = { "i", "think", "you", "are" } },
+    { id = "i_think_youre", words = { "i", "think", "you're" } },
+}
+
+local RELATIONSHIP_STATUS_QUESTIONS = {
+    { id = "single", words = { "are", "you", "single" } },
+    { id = "still_single", words = { "are", "you", "still", "single" } },
+    { id = "single_right_now", words = { "are", "you", "single", "right", "now" } },
+    { id = "taken", words = { "are", "you", "taken" } },
+    { id = "seeing_anyone", words = { "are", "you", "seeing", "anyone" } },
+    { id = "seeing_anybody", words = { "are", "you", "seeing", "anybody" } },
+    { id = "seeing_someone", words = { "are", "you", "seeing", "someone" } },
+    { id = "dating_anyone", words = { "are", "you", "dating", "anyone" } },
+    { id = "dating_someone", words = { "are", "you", "dating", "someone" } },
+    { id = "with_someone", words = { "are", "you", "with", "someone" } },
+    { id = "already_with_someone", words = { "are", "you", "already", "with", "someone" } },
+    { id = "relationship", words = { "are", "you", "in", "a", "relationship" } },
+    { id = "relationship_now", words = { "are", "you", "in", "a", "relationship", "right", "now" } },
+    { id = "married", words = { "are", "you", "married" } },
+    { id = "have_partner", words = { "do", "you", "have", "a", "partner" } },
+    { id = "have_boyfriend", words = { "do", "you", "have", "a", "boyfriend" } },
+    { id = "have_girlfriend", words = { "do", "you", "have", "a", "girlfriend" } },
+    { id = "have_spouse", words = { "do", "you", "have", "a", "spouse" } },
+    { id = "have_someone", words = { "do", "you", "have", "someone" } },
+    { id = "wondering_are_single", words = { "i", "was", "wondering", "if", "you", "are", "single" } },
+    { id = "wondering_youre_single", words = { "i", "was", "wondering", "if", "you're", "single" } },
+    { id = "ask_are_single", words = { "can", "i", "ask", "if", "you", "are", "single" } },
+    { id = "ask_youre_single", words = { "can", "i", "ask", "if", "you're", "single" } },
+    { id = "someone_in_your_life", words = { "is", "there", "someone", "in", "your", "life" } },
+}
+
+local function registerCompliments()
+    local emit = directedEmit("COMPLIMENT", "mild", "positive", true)
+    for _, p in ipairs(COMPLIMENT_PREFIXES) do
+        local m = literalPattern(p.words)
+        m[#m + 1] = { kind = "concept", id = "COMPLIMENT_ADJECTIVE" }
+        registerPattern("core.social.compliment_" .. p.id, m, emit, 0.98, 118)
+        for _, intens in ipairs(COMPLIMENT_INTENSIFIERS) do
+            local mi = literalPattern(p.words)
+            mi[#mi + 1] = { kind = "literal", value = intens }
+            mi[#mi + 1] = { kind = "concept", id = "COMPLIMENT_ADJECTIVE" }
+            registerPattern("core.social.compliment_" .. p.id .. "_" .. intens, mi, emit, 0.98, 117)
+        end
+    end
+    for _, spec in ipairs({
+        { id = "you_have_feature", words = { "you", "have" }, article = true, pri = 116 },
+        { id = "you_got_feature", words = { "you", "got" }, article = true, pri = 119 },
+        { id = "i_like_your_adjective_feature", words = { "i", "like", "your" }, article = false, pri = 116 },
+    }) do
+        local m = literalPattern(spec.words)
+        m[#m + 1] = { kind = "concept", id = "COMPLIMENT_ADJECTIVE" }
+        m[#m + 1] = { kind = "concept", id = "COMPLIMENT_FEATURE" }
+        registerPattern("core.social.compliment_" .. spec.id, m, emit, 0.97, spec.pri)
+        for _, intens in ipairs(COMPLIMENT_INTENSIFIERS) do
+            local mi = literalPattern(spec.words)
+            mi[#mi + 1] = { kind = "literal", value = intens }
+            mi[#mi + 1] = { kind = "concept", id = "COMPLIMENT_ADJECTIVE" }
+            mi[#mi + 1] = { kind = "concept", id = "COMPLIMENT_FEATURE" }
+            registerPattern("core.social.compliment_" .. spec.id .. "_" .. intens, mi, emit, 0.97, spec.pri - 1)
+        end
+        if spec.article then
+            for _, art in ipairs({ "a", "an" }) do
+                local ma = literalPattern(spec.words)
+                ma[#ma + 1] = { kind = "literal", value = art }
+                ma[#ma + 1] = { kind = "concept", id = "COMPLIMENT_ADJECTIVE" }
+                ma[#ma + 1] = { kind = "concept", id = "COMPLIMENT_FEATURE" }
+                registerPattern("core.social.compliment_" .. spec.id .. "_" .. art, ma, emit, 0.97, spec.pri - 1)
+            end
+        end
+    end
+    for _, p in ipairs({
+        { id = "i_like_your_feature", words = { "i", "like", "your" } },
+        { id = "i_really_like_your_feature", words = { "i", "really", "like", "your" } },
+    }) do
+        local m = literalPattern(p.words)
+        m[#m + 1] = { kind = "concept", id = "COMPLIMENT_FEATURE" }
+        registerPattern("core.social.compliment_" .. p.id, m, emit, 0.97, 116)
+    end
+    registerPattern("core.social.compliment_adjective_feature", {
+        { kind = "concept", id = "COMPLIMENT_ADJECTIVE" },
+        { kind = "concept", id = "COMPLIMENT_FEATURE" },
+    }, emit, 0.97, 114)
+    for _, det in ipairs({ "your", "that" }) do
+        for _, cop in ipairs({ "is", "looks" }) do
+            registerPattern("core.social.compliment_" .. det .. "_" .. cop .. "_feature", {
+                { kind = "literal", value = det },
+                { kind = "concept", id = "COMPLIMENT_FEATURE" },
+                { kind = "literal", value = cop },
+                { kind = "concept", id = "COMPLIMENT_ADJECTIVE" },
+            }, emit, 0.97, 115)
+        end
+    end
+end
+
+function SocialNLU.Register(force)
+    if SocialNLU.registered and not force and SocialNLU.registryRevision == Registry.GetRevision() then
+        return true, SocialNLU.registryRevision
+    end
+    for _, act in ipairs({
+        "INSULT", "HOSTILE_REMARK", "THREATEN", "SELF_REFLECTION",
+        "COMPLIMENT", "COMPLAIN", "APOLOGIZE", "THANK",
+    }) do
+        registerSpeechAct(act)
+    end
+
+    registerConcept("INSULT", {
+        "fuck you", "fuck u", "f u", "f*ck you", "f**k you", "f*** you",
+        "f***k you", "fuck-you", "screw you", "screw u", "you suck",
+        "you are useless", "you're useless", "you idiot", "idiot",
+        "you jerk", "jerk", "asshole", "you asshole", "you're an asshole",
+        "you are an asshole", "bastard", "you bastard", "bitch",
+        "you bitch", "moron", "you moron", "stupid", "you are stupid",
+        "you're stupid", "dumb", "you are dumb", "you're dumb", "pathetic",
+        "you are pathetic", "you're pathetic", "worthless", "you are worthless",
+        "you're worthless", "loser", "you are a loser", "you're a loser",
+        "dumbass", "jackass", "dickhead", "asshat", "dipshit", "prick",
+        "twat", "wanker", "cunt", "douchebag", "fuckface", "fucker",
+        "motherfucker", "piece of shit", "you piece of shit", "son of a bitch",
+        "you son of a bitch", "fucking idiot", "you fucking idiot",
+        "fucking moron", "you fucking moron", "fucking asshole",
+        "you fucking asshole",
+    }, 3)
+    registerConcept("HOSTILE_REMARK", {
+        "shut up", "shut the fuck up", "fuck off", "get lost", "back off",
+        "leave me alone", "don't come closer", "go away",
+        "go to hell", "piss off", "screw off", "go fuck yourself",
+        "get the fuck out", "leave me the fuck alone", "shut your mouth",
+        "shut your fucking mouth", "stop talking to me", "i hate you",
+        "i hate your guts", "get away from me",
+    }, 2)
+    registerConcept("PROFANITY", {
+        "fuck", "f*ck", "f**k", "f***", "f***k", "f*****", "fuckin",
+        "fucking", "fucked", "shit", "sh*t", "s**t", "shitty", "bullshit",
+        "bullsh*t", "horseshit", "damn", "dammit", "goddamn", "hell",
+        "crap", "ass", "arse", "piss", "pissed", "pissing", "cock",
+    }, 1)
+    registerConcept("THREATEN", {
+        "i will kill you", "i'll kill you", "i am going to kill you",
+        "i'm going to kill you", "you are going to die", "you're going to die",
+    }, 4)
+    registerConcept("APOLOGIZE", {
+        "sorry", "i'm sorry", "i am sorry", "my bad", "my apologies",
+        "i apologize", "forgive me", "didn't mean that", "didnt mean that",
+        "sorry about that", "sorry for that",
+    }, 3)
+    registerConcept("THANK", {
+        "thanks", "thank you", "thank u", "thx", "appreciate it",
+        "i appreciate it", "much appreciated", "cheers",
+    }, 3)
+    registerConcept("DEATH_OUTCOME", { "die", "dead" }, 4)
+    registerConcept("NEGATIVE_ASSESSMENT", { "bad", "awful", "terrible", "horrible" }, 3)
+    registerConcept("SELF_BLAME", {
+        "my fault", "it was my fault", "i messed up", "i screwed up",
+        "i made a mistake", "i'm to blame", "i am to blame",
+    }, 4)
+    registerConcept("COMPLIMENT_ADJECTIVE", {
+        "amazing", "beautiful", "cute", "gorgeous", "great", "handsome",
+        "kind", "lovely", "nice", "pretty", "sweet", "wonderful",
+    }, 3)
+    registerConcept("COMPLIMENT_FEATURE", {
+        "appearance", "attire", "boots", "blouse", "clothes",
+        "coat", "dress", "eyes", "hair", "hat", "jacket", "jeans",
+        "look", "outfit", "pants", "shirt", "shoes", "skirt", "smile", "style",
+        "suit", "uniform", "voice",
+    }, 2)
+
+    registerCompliments()
+
+    local relStatusEmit = {
+        intent = "QUESTION", speechAct = "QUESTION", subject = "RELATIONSHIP_STATUS",
+        modifiers = { directed = true },
+        socialContext = { directed = true, personalQuestion = true },
+    }
+    for _, q in ipairs(RELATIONSHIP_STATUS_QUESTIONS) do
+        registerPattern("core.social.relationship_status_" .. q.id, literalPattern(q.words), relStatusEmit, 0.99, 150)
+    end
+
+    local function selfEmit(refl)
+        return {
+            intent = "SELF_REFLECTION", speechAct = "SELF_REFLECTION", subject = "SELF",
+            modifiers = { directed = false, selfDirected = true },
+            emotionalState = { valence = "negative", intensity = "moderate" },
+            socialContext = { directed = false, selfDirected = true, target = "SELF", reflectionType = refl },
+        }
+    end
+    registerPattern("core.social.self_mockery_im", { { kind = "literal", value = "i'm" }, { kind = "literal", value = "an", optional = true }, { kind = "concept", id = "INSULT" } }, selfEmit("SELF_MOCKERY"), 0.98, 145)
+    registerPattern("core.social.self_mockery_i_am", { { kind = "literal", value = "i" }, { kind = "literal", value = "am" }, { kind = "literal", value = "an", optional = true }, { kind = "concept", id = "INSULT" } }, selfEmit("SELF_MOCKERY"), 0.98, 145)
+    registerPattern("core.social.self_mockery_im_plain", { { kind = "literal", value = "im" }, { kind = "literal", value = "an", optional = true }, { kind = "concept", id = "INSULT" } }, selfEmit("SELF_MOCKERY"), 0.98, 145)
+    registerPattern("core.social.self_blame", { "@SELF_BLAME" }, selfEmit("SELF_BLAME"), 0.97, 145)
+
+    local worldEmitHigh = {
+        intent = "COMPLAIN", speechAct = "COMPLAIN", subject = "WORLD",
+        modifiers = { directed = false, worldDirected = true },
+        emotionalState = { valence = "negative", intensity = "high" },
+        socialContext = { directed = false, worldDirected = true, target = "WORLD" },
+        slots = { complaintTarget = { type = "TEXT", value = "$capture.worldSubject.text" } },
+    }
+    registerPattern("core.social.world_complaint_profanity_hate", {
+        { kind = "literal", value = "i" }, { kind = "concept", id = "PROFANITY" },
+        { kind = "literal", value = "hate" }, { kind = "literal", value = "this", optional = true },
+        { kind = "any_phrase", capture = "worldSubject", minTokens = 1, maxTokens = 4 },
+    }, worldEmitHigh, 0.98, 158)
+
+    local worldEmitMod = {
+        intent = "COMPLAIN", speechAct = "COMPLAIN", subject = "WORLD",
+        modifiers = { directed = false, worldDirected = true },
+        emotionalState = { valence = "negative", intensity = "moderate" },
+        socialContext = { directed = false, worldDirected = true, target = "WORLD" },
+        slots = { complaintTarget = { type = "TEXT", value = "$capture.worldSubject.text" } },
+    }
+    registerPattern("core.social.world_complaint_hate", {
+        { kind = "literal", value = "i" }, { kind = "literal", value = "hate" },
+        { kind = "literal", value = "this", optional = true },
+        { kind = "any_phrase", capture = "worldSubject", minTokens = 1, maxTokens = 4 },
+    }, worldEmitMod, 0.96, 157)
+
+    local wishEmit = directedEmit("HOSTILE_REMARK", "high", "negative", false)
+    wishEmit.socialContext.maliciousWish = true
+    wishEmit.socialContext.threat = false
+    registerPattern("core.social.malicious_wish_death", {
+        { kind = "literal", value = "i" }, { kind = "literal", value = "hope" },
+        { kind = "literal", value = "that", optional = true },
+        { kind = "literal", value = "you" }, { kind = "concept", id = "DEATH_OUTCOME" },
+    }, wishEmit, 0.98, 160)
+
+    local negatedEmit = directedEmit("COMPLIMENT", "mild", "positive", true)
+    negatedEmit.modifiers.negated = true
+    negatedEmit.socialContext.negatedNegative = true
+    registerPattern("core.social.negated_negative_youre", {
+        { kind = "literal", value = "you're" }, { kind = "literal", value = "not" }, { kind = "concept", id = "NEGATIVE_ASSESSMENT" },
+    }, negatedEmit, 0.98, 159)
+    registerPattern("core.social.negated_negative_you_are", {
+        { kind = "literal", value = "you" }, { kind = "literal", value = "are" }, { kind = "literal", value = "not" }, { kind = "concept", id = "NEGATIVE_ASSESSMENT" },
+    }, negatedEmit, 0.98, 159)
+
+    registerDirectedPattern("core.social.insult_you_are", {
+        { kind = "literal", value = "you" }, { kind = "literal", value = "are" },
+        { kind = "literal", value = "a", optional = true }, { kind = "literal", value = "an", optional = true },
+        { kind = "concept", id = "INSULT" },
+    }, "INSULT", "high", "negative", 0.98, 140)
+    registerDirectedPattern("core.social.insult_youre", {
+        { kind = "literal", value = "you're" },
+        { kind = "literal", value = "a", optional = true }, { kind = "literal", value = "an", optional = true },
+        { kind = "concept", id = "INSULT" },
+    }, "INSULT", "high", "negative", 0.98, 140)
+    registerDirectedPattern("core.social.insult_you", { { kind = "literal", value = "you" }, { kind = "concept", id = "INSULT" } }, "INSULT", "high", "negative", 0.97, 139)
+    registerDirectedPattern("core.social.insult", { "@INSULT" }, "INSULT", "high", "negative", 0.96, 100)
+    registerDirectedPattern("core.social.insult_prefixed", { { kind = "literal", value = "hey", optional = true }, { kind = "concept", id = "INSULT" } }, "INSULT", "high", "negative", 0.90, 90)
+    registerDirectedPattern("core.social.hostile_remark", { "@HOSTILE_REMARK" }, "HOSTILE_REMARK", "high", "negative", 0.96, 100)
+    registerDirectedPattern("core.social.hostile_remark_prefixed", { { kind = "literal", value = "hey", optional = true }, { kind = "concept", id = "HOSTILE_REMARK" } }, "HOSTILE_REMARK", "high", "negative", 0.90, 90)
+    registerDirectedPattern("core.social.threaten", { "@THREATEN" }, "THREATEN", "critical", "negative", 0.97, 120)
+    registerDirectedPattern("core.social.apologize", { "@APOLOGIZE" }, "APOLOGIZE", "mild", "positive", 0.95, 110, true)
+    registerDirectedPattern("core.social.thank", { "@THANK" }, "THANK", "mild", "positive", 0.95, 110, true)
+
+    SocialNLU.registered = true
+    SocialNLU.registryRevision = Registry.GetRevision()
+    return true, SocialNLU.registryRevision
+end
+
+SocialNLU.Register()
+return SocialNLU

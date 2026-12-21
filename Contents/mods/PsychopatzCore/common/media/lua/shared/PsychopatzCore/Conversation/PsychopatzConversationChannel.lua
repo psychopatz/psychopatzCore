@@ -16,10 +16,17 @@ local MEDIUMS = Channel._mediums or {
         capabilities = {
             physicalTrade = true,
             physicalExchange = true,
+            physicalGift = true,
             followOrders = true,
             remoteSummon = false,
+            remoteHangup = false,
             remoteIntel = true,
             squadSwitch = true,
+        },
+        transit = {
+            maxUtteranceChars = 320,
+            supportsSignalFlavor = false,
+            escalationExit = "walk_away",
         },
     },
     radio = {
@@ -28,10 +35,17 @@ local MEDIUMS = Channel._mediums or {
         capabilities = {
             physicalTrade = false,
             physicalExchange = false,
+            physicalGift = false,
             followOrders = false,
             remoteSummon = true,
+            remoteHangup = true,
             remoteIntel = true,
             squadSwitch = false,
+        },
+        transit = {
+            maxUtteranceChars = 180,
+            supportsSignalFlavor = true,
+            escalationExit = "disconnect_channel",
         },
     },
 }
@@ -114,6 +128,40 @@ local function matchesCapabilityRule(channel, capRule, invert)
     return invert and (not has) or has
 end
 
+local function copyTransit(src, overrides)
+    local out = {
+        maxUtteranceChars = 320,
+        supportsSignalFlavor = false,
+        escalationExit = "end_conversation",
+    }
+    if type(src) == "table" then
+        for k, v in pairs(src) do out[k] = v end
+    end
+    if type(overrides) == "table" then
+        for k, v in pairs(overrides) do out[k] = v end
+    end
+    return out
+end
+
+local function hashPick(list, seed)
+    if type(list) ~= "table" or #list == 0 then return nil end
+    local text = tostring(seed or "")
+    local h = 5381
+    for i = 1, #text do
+        h = (h * 33 + string.byte(text, i)) % 2147483647
+    end
+    return list[(h % #list) + 1]
+end
+
+local WEAK_SIGNAL_SUFFIXES = {
+    " ...*kssht*... copy?",
+    " *static* ...breaking up.",
+}
+local DEGRADED_SIGNAL_SUFFIXES = {
+    " ...*crackle*",
+    " ...*bzzt*",
+}
+
 function Channel.RegisterMedium(mediumID, defaults)
     if type(mediumID) ~= "string" or mediumID == "" then
         return false, "invalid_medium_id"
@@ -124,6 +172,7 @@ function Channel.RegisterMedium(mediumID, defaults)
         isRemote = defaults.isRemote == true,
         defaultSurface = tostring(defaults.defaultSurface or (defaults.isRemote and "inline_radio" or "full")),
         capabilities = copyCapabilities(defaults.capabilities, nil),
+        transit = copyTransit(defaults.transit, defaults.isRemote and { supportsSignalFlavor = true } or nil),
     }
     MEDIUMS[id] = entry
     local engine = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
@@ -244,6 +293,7 @@ function Channel.Resolve(input, options)
         end
     end
 
+    local transit = copyTransit(def.transit, rawChannel and rawChannel.transit or nil)
     return {
         _isConversationChannel = true,
         medium = mediumID,
@@ -253,7 +303,35 @@ function Channel.Resolve(input, options)
         freqKhz = freqKhz,
         callsign = callsign,
         capabilities = capabilities,
+        transit = transit,
     }
+end
+
+function Channel.GetEscalationExit(channel)
+    local resolved = Channel.Resolve(channel)
+    local transit = resolved and resolved.transit or nil
+    if type(transit) == "table" and type(transit.escalationExit) == "string" and transit.escalationExit ~= "" then
+        return transit.escalationExit
+    end
+    return resolved.isRemote and "disconnect_channel" or "walk_away"
+end
+
+-- One-shot transport flavor wrapper applied once at delivery time so .convo
+-- packs do not need to duplicate every line for weak/degraded/clear signals.
+function Channel.WrapDelivery(text, channel, seed)
+    if type(text) ~= "string" or text == "" then return text end
+    local resolved = Channel.Resolve(channel)
+    local transit = resolved and resolved.transit or nil
+    if not transit or transit.supportsSignalFlavor ~= true then
+        return text
+    end
+    local q = resolved.signalQuality
+    if q == "weak" then
+        return text .. (hashPick(WEAK_SIGNAL_SUFFIXES, seed) or " ...*kssht*")
+    elseif q == "degraded" then
+        return text .. (hashPick(DEGRADED_SIGNAL_SUFFIXES, seed) or " ...*crackle*")
+    end
+    return text
 end
 
 function Channel.HasCapability(channel, capID)

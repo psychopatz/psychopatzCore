@@ -1,0 +1,19 @@
+# Core social act reactions: HOSTILE_REMARK.
+language EN
+namespace core
+
+dialogue social.act.hostile_remark
+  say [channel.medium=radio, npc.fed_up=true] as hostile_radio_fed_up:
+    "Fine. Find another channel. *click*"
+  say [channel.medium=radio, npc.annoyed=true] as hostile_radio_annoyed:
+    "One more crack like that and I'm shutting the radio off."
+  say [channel.medium=radio] as hostile_radio:
+    "Keep it civil on the band or switch off."
+    "Take a breath and try that again."
+  say [channel.medium=in_person, npc.fed_up=true] as hostile_live_fed_up:
+    "Alright, enough. I'm walking away."
+  say [channel.medium=in_person, npc.annoyed=true] as hostile_live_annoyed:
+    "Last warning - lower your voice."
+  say [default] as hostile_default:
+    "Easy. Nobody needs that kind of attitude."
+    "Back off with the attitude."

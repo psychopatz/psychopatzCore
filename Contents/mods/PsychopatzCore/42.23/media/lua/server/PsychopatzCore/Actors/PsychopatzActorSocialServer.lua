@@ -1,0 +1,368 @@
+-- Server-authoritative portable social act & gift handler.
+-- Shared by ProjectHoomans and DynamicTrading (DTAbstract & DTHoomans) over
+-- PsychopatzCore.Transport. Applies deltas via SocialActRegistry +
+-- ActorSocialAuthority, selects transit-aware .convo reactions, wraps signal
+-- flavor via Channel.WrapDelivery, and emits SocialActRegistry.EmitApplied.
+-- Kahlua2-safe Lua 5.1.
+
+require "PsychopatzCore/00_PsychopatzCore_Init"
+
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+if not RuntimeRole.HasServerAuthority() then return end
+
+local Transport = require "PsychopatzCore/Runtime/PC_Transport"
+local SocialActRegistry = require "PsychopatzCore/ConvoEngine/Social/SocialActRegistry"
+local SocialAuthority = require "PsychopatzCore/Actors/PsychopatzActorSocialAuthority"
+local GiftService = require "PsychopatzCore/Actors/PsychopatzActorGiftService"
+local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
+local ConvoDSL = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL"
+
+PsychopatzCore.ActorSocialServer = PsychopatzCore.ActorSocialServer or {}
+local Server = PsychopatzCore.ActorSocialServer
+
+Server.COMMAND_SOCIAL_ACT = "ActorSocialActRequest"
+Server.COMMAND_SOCIAL_RESULT = "ActorSocialActResult"
+Server.COMMAND_GIFT_OFFER = "ActorGiftOfferRequest"
+Server.COMMAND_GIFT_RESULT = "ActorGiftOfferResult"
+Server.FallbackSocial = Server.FallbackSocial or {}
+
+local FALLBACK_REPLIES = {
+    INSULT = {
+        radio = "Watch your mouth over the airwaves, stranger.",
+        radio_fed_up = "That's it. You're done on this frequency. *click*",
+        in_person = "Watch how you talk to me.",
+        in_person_fed_up = "I'm done listening to you. We're through here.",
+    },
+    HOSTILE_REMARK = {
+        radio = "Keep it civil on the band or switch off.",
+        radio_fed_up = "Fine. Find another channel. *click*",
+        in_person = "Easy. Nobody needs that kind of attitude.",
+        in_person_fed_up = "Alright, enough. I'm walking away.",
+    },
+    THREATEN = {
+        radio = "Big talk over a radio. Watch yourself out there.",
+        radio_fed_up = "Threaten me again and I'll remember your signal. Channel closed. *click*",
+        in_person = "Careful what you say next.",
+        in_person_fed_up = "You just made a serious mistake. We're done talking.",
+    },
+    APOLOGIZE = {
+        radio = "Copy that. Forget about it - what do you need?",
+        in_person = "Alright, forget about it. Let's move on.",
+    },
+    COMPLIMENT = {
+        radio = "Appreciate that. Nice to hear something decent on the band.",
+        in_person = "Thanks, I appreciate that.",
+    },
+    THANK = {
+        radio = "Anytime. Stay safe out there.",
+        in_person = "No problem.",
+    },
+    GIFT = {
+        radio = "Can't hand things through a radio - hold onto it until we meet up.",
+        in_person = "Hey, I appreciate that.",
+    },
+    COMPLAIN = {
+        radio = "Tell me about it. Rough out there on every frequency.",
+        in_person = "Yeah, things have been rough lately.",
+    },
+    SELF_REFLECTION = {
+        radio = "Don't beat yourself up. Everybody slips up out here.",
+        in_person = "Hey, don't be too hard on yourself.",
+    },
+}
+
+local function commandModule()
+    return PsychopatzCore.COMMAND_MODULE or "PsychopatzCore"
+end
+
+local function worldAgeHours()
+    local signals = PsychopatzCore and PsychopatzCore.EngineSignals or nil
+    if signals and type(signals.GetWorldAgeHours) == "function" then
+        return tonumber(signals.GetWorldAgeHours()) or 0
+    end
+    local gt = getGameTime and getGameTime() or nil
+    if gt and type(gt.getWorldAgeHours) == "function" then
+        return tonumber(gt:getWorldAgeHours()) or 0
+    end
+    return 0
+end
+
+local function playerKeyFor(player)
+    if type(player) == "table" and type(player.characterUUID) == "string" and player.characterUUID ~= "" then
+        return "player:" .. player.characterUUID
+    end
+    if player then
+        if type(player.getOnlineID) == "function" then
+            local ok, oid = pcall(player.getOnlineID, player)
+            if ok and tonumber(oid) ~= nil and tonumber(oid) >= 0 then
+                return "player:online_" .. tostring(math.floor(tonumber(oid)))
+            end
+        end
+        if type(player.getUsername) == "function" then
+            local ok, uname = pcall(player.getUsername, player)
+            if ok and type(uname) == "string" and uname ~= "" then
+                return "player:" .. uname
+            end
+        end
+    end
+    return "player:local"
+end
+
+local function relTierFrom(approval)
+    approval = tonumber(approval) or 0
+    if approval <= -15 then return "hostile" end
+    if approval < 0 then return "wary" end
+    if approval >= 25 then return "friendly" end
+    return "stranger"
+end
+
+local function sendResult(player, command, payload)
+    return Transport.SendToClient(player, commandModule(), command, payload, {
+        immediate = not Transport.HasTickLoop(),
+    }) == true
+end
+
+local function selectReactionText(act, channel, result, args, seed)
+    local hostility = tonumber(result and result.hostilityCount) or 0
+    local threshold = tonumber(act.escalationThreshold) or 0
+    local fedUp = threshold > 0 and hostility >= threshold
+    local annoyed = threshold > 0 and hostility >= math.max(1, threshold - 1) and not fedUp
+
+    local ctx = {
+        npcID = tostring(args.actorID or ""),
+        relTier = relTierFrom(result and result.approval),
+        relationshipTier = relTierFrom(result and result.approval),
+        actorRole = args.actorRole and string.lower(tostring(args.actorRole)) or nil,
+        actorVoiceRegister = args.voiceRegister,
+        npcAnnoyed = annoyed,
+        npcFedUp = fedUp,
+    }
+    Channel.ToDSLContext(channel, ctx)
+
+    local poolID = act.poolID
+    local engine = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
+    local catalog = engine and engine.ResponseCatalog or nil
+    local text = nil
+    if catalog and type(catalog.Select) == "function" then
+        if ConvoDSL and type(ConvoDSL.EnsurePoolLoaded) == "function" then
+            pcall(ConvoDSL.EnsurePoolLoaded, poolID)
+        end
+        local ok, variant = pcall(catalog.Select, poolID, ctx, seed)
+        if ok and type(variant) == "table" and type(variant.fallback) == "string" and variant.fallback ~= "" then
+            text = variant.fallback
+        end
+    end
+    if not text then
+        local fb = FALLBACK_REPLIES[act.id]
+        if fb then
+            local key = channel.isRemote and "radio" or "in_person"
+            if fedUp and fb[key .. "_fed_up"] then
+                text = fb[key .. "_fed_up"]
+            else
+                text = fb[key]
+            end
+        end
+    end
+    text = text or "Understood."
+    return Channel.WrapDelivery(text, channel, seed), fedUp, annoyed
+end
+
+local function resolveAndMutate(actorID, targetKey, spec)
+    local registry = PsychopatzCore.Actors and PsychopatzCore.Actors.DefaultRegistry or nil
+    if registry and type(registry.Get) == "function" and registry:Get(actorID) then
+        local committed, status, res = SocialAuthority.ApplySocialEvent(actorID, targetKey, spec)
+        if committed then return true, status, res end
+    end
+    local knowledgeSrv = PsychopatzCore.ActorKnowledgeServer
+    local fbActor = knowledgeSrv and knowledgeSrv.FallbackActors and knowledgeSrv.FallbackActors[actorID] or nil
+    if type(fbActor) == "table" then
+        fbActor.social = type(fbActor.social) == "table" and fbActor.social or {}
+        return SocialAuthority.ApplySocialEventOnTable(fbActor.social, targetKey, spec)
+    end
+    Server.FallbackSocial[actorID] = type(Server.FallbackSocial[actorID]) == "table"
+        and Server.FallbackSocial[actorID] or {}
+    return SocialAuthority.ApplySocialEventOnTable(Server.FallbackSocial[actorID], targetKey, spec)
+end
+
+function Server.HandleSocialAct(player, args)
+    args = type(args) == "table" and args or {}
+    local actorID = tostring(args.actorID or "")
+    local act = SocialActRegistry.Get(args.actID)
+    if actorID == "" or not act then
+        return false, "invalid_social_act"
+    end
+    local channel = Channel.Resolve({
+        mode = args.medium or args.mode or "in_person",
+        signalQuality = args.signalQuality,
+    })
+    if act.requiredCapability and not Channel.HasCapability(channel, act.requiredCapability) then
+        local blockedText = selectReactionText(act, channel, { approval = 0, hostilityCount = 0 }, args, args.requestID)
+        sendResult(player, Server.COMMAND_SOCIAL_RESULT, {
+            requestID = args.requestID,
+            actorID = actorID,
+            sourceActorID = args.sourceActorID,
+            actID = act.id,
+            accepted = false,
+            reason = "capability_unavailable:" .. tostring(act.requiredCapability),
+            responseText = blockedText,
+            shouldClose = false,
+        })
+        return false, "capability_unavailable"
+    end
+
+    local targetKey = playerKeyFor(player)
+    local ok, status, res = resolveAndMutate(actorID, targetKey, {
+        eventID = args.requestID,
+        worldAgeHours = worldAgeHours(),
+        memoryType = act.memoryType,
+        approvalDelta = act.approvalDelta,
+        respectDelta = act.respectDelta,
+        familiarityDelta = act.familiarityDelta,
+        moraleDelta = act.moraleDelta,
+        hostilityDelta = act.hostilityDelta,
+        resetsHostility = act.resetsHostility,
+        cooldownHours = act.cooldownHours,
+        saturationMax = act.saturationMax,
+    })
+    if not ok then
+        return false, status
+    end
+
+    local seed = tostring(args.requestID or actorID) .. ":" .. tostring(act.id)
+    local replyText, fedUp, annoyed = selectReactionText(act, channel, res, args, seed)
+    local escalationExit = fedUp and Channel.GetEscalationExit(channel) or nil
+
+    local event = {
+        requestID = args.requestID,
+        actorID = actorID,
+        sourceActorID = args.sourceActorID,
+        targetKey = targetKey,
+        actID = act.id,
+        valence = act.valence,
+        channel = channel,
+        approval = res.approval,
+        respect = res.respect,
+        familiarity = res.familiarity,
+        state = res.state,
+        hostilityCount = res.hostilityCount,
+        appliedDelta = res.appliedDelta,
+        fedUp = fedUp,
+        annoyed = annoyed,
+        escalationExit = escalationExit,
+        shouldClose = fedUp == true,
+    }
+    SocialActRegistry.EmitApplied(event)
+
+    sendResult(player, Server.COMMAND_SOCIAL_RESULT, {
+        requestID = args.requestID,
+        actorID = actorID,
+        sourceActorID = args.sourceActorID,
+        actID = act.id,
+        accepted = true,
+        status = status,
+        approval = res.approval,
+        respect = res.respect,
+        familiarity = res.familiarity,
+        state = res.state,
+        hostilityCount = res.hostilityCount,
+        fedUp = fedUp,
+        annoyed = annoyed,
+        shouldClose = fedUp == true,
+        escalationExit = escalationExit,
+        responseText = replyText,
+    })
+    return true, event
+end
+
+function Server.HandleGiftOffer(player, args)
+    args = type(args) == "table" and args or {}
+    local actorID = tostring(args.actorID or "")
+    local itemType = tostring(args.itemType or "")
+    if actorID == "" or itemType == "" then
+        return false, "invalid_gift_offer"
+    end
+    local act = SocialActRegistry.Get("GIFT")
+    local channel = Channel.Resolve({
+        mode = args.medium or args.mode or "in_person",
+        signalQuality = args.signalQuality,
+    })
+    if not Channel.HasCapability(channel, "physicalGift") then
+        local blockedText = selectReactionText(act, channel, { approval = 0, hostilityCount = 0 }, args, args.requestID)
+        sendResult(player, Server.COMMAND_GIFT_RESULT, {
+            requestID = args.requestID,
+            actorID = actorID,
+            sourceActorID = args.sourceActorID,
+            itemType = itemType,
+            accepted = false,
+            reason = "physical_gift_unavailable",
+            responseText = blockedText,
+        })
+        return false, "physical_gift_unavailable"
+    end
+
+    local eval = GiftService.EvaluateDisposition(itemType, args.actorProfile)
+    local targetKey = playerKeyFor(player)
+    local ok, status, res = resolveAndMutate(actorID, targetKey, {
+        eventID = args.requestID,
+        worldAgeHours = worldAgeHours(),
+        memoryType = "social_gift",
+        approvalDelta = eval.approvalDelta,
+        respectDelta = eval.respectDelta,
+        familiarityDelta = eval.familiarityDelta,
+        moraleDelta = eval.moraleDelta,
+        cooldownHours = act.cooldownHours,
+        saturationMax = act.saturationMax,
+    })
+    if not ok then return false, status end
+
+    local replyText = selectReactionText(act, channel, res, args, tostring(args.requestID or itemType))
+    local event = {
+        requestID = args.requestID,
+        actorID = actorID,
+        sourceActorID = args.sourceActorID,
+        targetKey = targetKey,
+        actID = "GIFT",
+        itemType = itemType,
+        disposition = eval.disposition,
+        channel = channel,
+        approval = res.approval,
+        respect = res.respect,
+        familiarity = res.familiarity,
+        state = res.state,
+        hostilityCount = res.hostilityCount,
+        appliedDelta = res.appliedDelta,
+    }
+    SocialActRegistry.EmitApplied(event)
+
+    sendResult(player, Server.COMMAND_GIFT_RESULT, {
+        requestID = args.requestID,
+        actorID = actorID,
+        sourceActorID = args.sourceActorID,
+        itemType = itemType,
+        disposition = eval.disposition,
+        accepted = true,
+        status = status,
+        approval = res.approval,
+        respect = res.respect,
+        familiarity = res.familiarity,
+        state = res.state,
+        responseText = replyText,
+    })
+    return true, event
+end
+
+local function onClientCommand(module, command, player, args)
+    if module ~= commandModule() then return end
+    if command == Server.COMMAND_SOCIAL_ACT then
+        Server.HandleSocialAct(player, args)
+    elseif command == Server.COMMAND_GIFT_OFFER then
+        Server.HandleGiftOffer(player, args)
+    end
+end
+
+if Events and Events.OnClientCommand and Events.OnClientCommand.Add and not Server._commandHook then
+    Server._commandHook = true
+    Events.OnClientCommand.Add(onClientCommand)
+end
+
+return Server

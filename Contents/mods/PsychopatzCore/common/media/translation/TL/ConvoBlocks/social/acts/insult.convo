@@ -1,0 +1,14 @@
+language TL
+namespace core
+
+dialogue social.act.insult
+  say [channel.medium=radio, npc.fed_up=true] as insult_radio_fed_up:
+    "Tama na. Tapos na tayo sa linyang ito. *click*"
+  say [channel.medium=radio, npc.annoyed=true] as insult_radio_annoyed:
+    "Isang bastos pa at puputulin ko na ang channel na ito."
+  say [channel.medium=radio] as insult_radio:
+    "Ayusin mo pananalita mo sa radyo, estranghero."
+  say [channel.medium=in_person, npc.fed_up=true] as insult_live_fed_up:
+    "Sawa na akong makinig sa'yo. Tapos na tayo."
+  say [default] as insult_default:
+    "Ayusin mo ang pananalita mo sa akin."

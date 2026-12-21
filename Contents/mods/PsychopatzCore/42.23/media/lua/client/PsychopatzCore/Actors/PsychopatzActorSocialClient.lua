@@ -1,0 +1,184 @@
+-- Client transport and state cache for portable social acts & gift offers.
+-- Mirrors PsychopatzActorKnowledgeClient over PsychopatzCore.Transport.
+-- Shared by ProjectHoomans and DynamicTrading (DTAbstract & DTHoomans).
+-- Kahlua2-safe Lua 5.1.
+
+require "PsychopatzCore/00_PsychopatzCore_Init"
+
+PsychopatzCore.ActorSocialClient = PsychopatzCore.ActorSocialClient or {}
+local Client = PsychopatzCore.ActorSocialClient
+
+Client.COMMAND_SOCIAL_ACT = "ActorSocialActRequest"
+Client.COMMAND_SOCIAL_RESULT = "ActorSocialActResult"
+Client.COMMAND_GIFT_OFFER = "ActorGiftOfferRequest"
+Client.COMMAND_GIFT_RESULT = "ActorGiftOfferResult"
+
+Client.State = Client.State or {}
+Client.Listeners = Client.Listeners or {}
+Client._reqSeq = Client._reqSeq or 0
+
+local function commandModule()
+    return PsychopatzCore.COMMAND_MODULE or "PsychopatzCore"
+end
+
+local function localPlayer()
+    return (getSpecificPlayer and getSpecificPlayer(0))
+        or (getPlayer and getPlayer()) or nil
+end
+
+local function nextRequestID(prefix)
+    Client._reqSeq = (tonumber(Client._reqSeq) or 0) + 1
+    return tostring(prefix or "soc") .. ":" .. tostring(Client._reqSeq)
+end
+
+local function dispatchToServer(command, args, serverMethodName)
+    local player = localPlayer()
+    local role = PsychopatzCore and PsychopatzCore.RuntimeRole or nil
+    local isRemoteClient = role and type(role.HasServerAuthority) == "function"
+        and (not role.HasServerAuthority())
+        or (type(isClient) == "function" and isClient() == true and not (type(isServer) == "function" and isServer() == true))
+    if not isRemoteClient then
+        local server = PsychopatzCore and PsychopatzCore.ActorSocialServer or nil
+        if server and type(server[serverMethodName]) == "function" then
+            local ok, accepted, res = pcall(server[serverMethodName], player, args)
+            if ok then return accepted == true, res end
+            return false, "social_server_dispatch_error"
+        end
+    end
+    local transport = PsychopatzCore and PsychopatzCore.Transport or nil
+    if transport and type(transport.SendToAuthority) == "function" then
+        transport.SendToAuthority(commandModule(), command, args)
+        return true, "dispatched"
+    end
+    if player and type(sendClientCommand) == "function" then
+        sendClientCommand(player, commandModule(), command, args)
+        return true, "dispatched"
+    end
+    return false, "client_transport_unavailable"
+end
+
+local function notifyListeners(args)
+    for i = 1, #Client.Listeners do
+        local fn = Client.Listeners[i]
+        if type(fn) == "function" then
+            pcall(fn, args)
+        end
+    end
+end
+
+function Client.Subscribe(listener)
+    if type(listener) ~= "function" then return function() end end
+    Client.Listeners[#Client.Listeners + 1] = listener
+    return function()
+        for i = #Client.Listeners, 1, -1 do
+            if Client.Listeners[i] == listener then
+                table.remove(Client.Listeners, i)
+            end
+        end
+    end
+end
+
+function Client.GetState(actorID)
+    actorID = tostring(actorID or "")
+    if actorID == "" then return nil end
+    return Client.State[actorID]
+end
+
+function Client.GetHostilityCount(actorID)
+    local st = Client.GetState(actorID)
+    return st and (tonumber(st.hostilityCount) or 0) or 0
+end
+
+function Client.SubmitSocialAct(actorID, actID, options)
+    actorID = tostring(actorID or "")
+    actID = string.upper(tostring(actID or ""))
+    if actorID == "" or actID == "" then return false, "invalid_social_act" end
+    options = type(options) == "table" and options or {}
+    local args = {
+        requestID = options.requestID or nextRequestID("core_soc"),
+        actorID = actorID,
+        sourceActorID = options.sourceActorID,
+        actID = actID,
+        mode = options.mode or options.medium or "in_person",
+        medium = options.medium or options.mode or "in_person",
+        signalQuality = options.signalQuality,
+        actorRole = options.actorRole,
+        voiceRegister = options.voiceRegister,
+    }
+    return dispatchToServer(Client.COMMAND_SOCIAL_ACT, args, "HandleSocialAct")
+end
+
+function Client.SubmitGiftOffer(actorID, itemType, options)
+    actorID = tostring(actorID or "")
+    itemType = tostring(itemType or "")
+    if actorID == "" or itemType == "" then return false, "invalid_gift_offer" end
+    options = type(options) == "table" and options or {}
+    local args = {
+        requestID = options.requestID or nextRequestID("core_gift"),
+        actorID = actorID,
+        sourceActorID = options.sourceActorID,
+        itemType = itemType,
+        mode = options.mode or options.medium or "in_person",
+        medium = options.medium or options.mode or "in_person",
+        signalQuality = options.signalQuality,
+        actorRole = options.actorRole,
+        actorProfile = options.actorProfile,
+    }
+    return dispatchToServer(Client.COMMAND_GIFT_OFFER, args, "HandleGiftOffer")
+end
+
+function Client.ApplyResult(args)
+    if type(args) ~= "table" then return end
+    local actorID = tostring(args.actorID or "")
+    if actorID ~= "" then
+        Client.State[actorID] = {
+            lastActID = args.actID,
+            lastOutcome = args.status or (args.accepted and "applied" or args.reason),
+            approval = tonumber(args.approval),
+            respect = tonumber(args.respect),
+            familiarity = tonumber(args.familiarity),
+            state = args.state,
+            hostilityCount = tonumber(args.hostilityCount) or 0,
+            fedUp = args.fedUp == true,
+            annoyed = args.annoyed == true,
+            escalationExit = args.escalationExit,
+        }
+    end
+    local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+    local host = conv and type(conv.GetActiveHost) == "function"
+        and conv.GetActiveHost(args.actorID, args.sourceActorID) or nil
+    if host then
+        host._lastSocialAct = args.actID
+        host._hostilityCount = tonumber(args.hostilityCount) or host._hostilityCount or 0
+        host._lastSocialState = Client.State[actorID]
+        if type(args.responseText) == "string" and args.responseText ~= "" and host.session then
+            if type(host.session.queueMessage) == "function" then
+                host.session:queueMessage("npc", { text = args.responseText, fallback = args.responseText })
+            elseif type(host.session.append) == "function" then
+                host.session:append("npc", { text = args.responseText, fallback = args.responseText })
+            end
+        end
+        if args.shouldClose == true and host.session then
+            host.session.pendingClose = true
+            host.session.pendingCloseReason = args.escalationExit or "social_escalation"
+        end
+        if type(host.markDirty) == "function" then
+            host:markDirty(actorID)
+        end
+    end
+    notifyListeners(args)
+end
+
+local function onServerCommand(module, command, args)
+    if module ~= commandModule() then return end
+    if command == Client.COMMAND_SOCIAL_RESULT or command == Client.COMMAND_GIFT_RESULT then
+        Client.ApplyResult(args)
+    end
+end
+
+if Events and Events.OnServerCommand and Events.OnServerCommand.Add and not Client._serverHook then
+    Client._serverHook = true
+    Events.OnServerCommand.Add(onServerCommand)
+end
+
+return Client

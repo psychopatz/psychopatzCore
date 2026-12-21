@@ -350,7 +350,9 @@ function Inspector.GetBrainSnapshot(providerFilter)
                     .. " npc=" .. tostring(d.npcID or "?")
                     .. " rev=" .. tostring(d.knowledgeRevision or 0)
                     .. " busy=" .. tostring(d.busy == true)
-                    .. " choices=" .. tostring(#(d.activeChoiceIDs or {})),
+                    .. " choices=" .. tostring(#(d.activeChoiceIDs or {}))
+                    .. (d.lastSocialAct and (" act=" .. tostring(d.lastSocialAct)) or "")
+                    .. ((tonumber(d.hostilityCount) or 0) > 0 and (" host=" .. tostring(d.hostilityCount)) or ""),
             }
         end
     end

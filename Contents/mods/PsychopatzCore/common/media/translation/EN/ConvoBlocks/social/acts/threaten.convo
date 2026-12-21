@@ -1,0 +1,15 @@
+# Core social act reactions: THREATEN.
+language EN
+namespace core
+
+dialogue social.act.threaten
+  say [channel.medium=radio, npc.fed_up=true] as threaten_radio_fed_up:
+    "Threaten me again and I'll remember your signal. Channel closed. *click*"
+  say [channel.medium=radio] as threaten_radio:
+    "Big talk over a radio. Watch yourself out there."
+    "Keep threatening me and you're cut off."
+  say [channel.medium=in_person, npc.fed_up=true] as threaten_live_fed_up:
+    "You just made a serious mistake. We're done talking."
+  say [default] as threaten_default:
+    "Careful what you say next."
+    "Don't threaten me."

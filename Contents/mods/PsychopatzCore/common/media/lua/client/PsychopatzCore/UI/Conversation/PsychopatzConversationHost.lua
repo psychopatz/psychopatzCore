@@ -664,6 +664,9 @@ function Host:getDiagnostics()
         pendingChoicesCount = pendingCount,
         activeChoiceIDs = activeChoiceIDs,
         dirty = self._dirty == true,
+        lastSocialAct = self._lastSocialAct,
+        hostilityCount = tonumber(self._hostilityCount) or 0,
+        lastSocialState = self._lastSocialState,
     }
 end
 

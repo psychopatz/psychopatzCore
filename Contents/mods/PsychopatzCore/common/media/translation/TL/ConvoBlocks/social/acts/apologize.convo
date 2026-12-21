@@ -1,0 +1,8 @@
+language TL
+namespace core
+
+dialogue social.act.apologize
+  say [channel.medium=radio] as apologize_radio:
+    "Sige, kalimutan na natin. Ano ang kailangan mo?"
+  say [default] as apologize_default:
+    "Sige, ayos na. Magpatuloy na tayo."

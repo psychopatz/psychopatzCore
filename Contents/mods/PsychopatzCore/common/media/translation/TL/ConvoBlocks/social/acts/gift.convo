@@ -1,0 +1,8 @@
+language TL
+namespace core
+
+dialogue social.act.gift
+  say [channel.medium=radio] as gift_radio:
+    "Hindi maipapasa ang gamit sa radyo - itabi mo hanggang magkita tayo."
+  say [default] as gift_default:
+    "Salamat - malaking tulong ito."

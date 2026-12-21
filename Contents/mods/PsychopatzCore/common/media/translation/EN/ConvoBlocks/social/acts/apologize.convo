@@ -1,0 +1,15 @@
+# Core social act reactions: APOLOGIZE.
+language EN
+namespace core
+
+dialogue social.act.apologize
+  say [channel.medium=radio, rel.tier=hostile] as apologize_radio_hostile:
+    "Words are cheap over a radio, but alright - let's start over."
+  say [channel.medium=radio] as apologize_radio:
+    "Copy that. Forget about it - what do you need?"
+    "Fair enough. Apology accepted, let's keep the channel clean."
+  say [rel.tier=hostile] as apologize_live_hostile:
+    "Hmm. Watch yourself next time, and maybe we'll call it even."
+  say [default] as apologize_default:
+    "Alright, forget about it. Let's move on."
+    "Fair enough - we're good."

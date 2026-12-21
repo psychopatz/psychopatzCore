@@ -1,0 +1,12 @@
+language TL
+namespace core
+
+dialogue social.act.hostile_remark
+  say [channel.medium=radio, npc.fed_up=true] as hostile_radio_fed_up:
+    "Sige. Humanap ka ng ibang channel. *click*"
+  say [channel.medium=radio] as hostile_radio:
+    "Maging magalang ka sa linya o patayin mo na."
+  say [channel.medium=in_person, npc.fed_up=true] as hostile_live_fed_up:
+    "Tama na. Aalis na ako."
+  say [default] as hostile_default:
+    "Kalma lang. Hindi natin kailangan niyan."

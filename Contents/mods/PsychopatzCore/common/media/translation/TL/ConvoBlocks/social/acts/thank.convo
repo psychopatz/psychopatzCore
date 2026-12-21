@@ -1,0 +1,8 @@
+language TL
+namespace core
+
+dialogue social.act.thank
+  say [channel.medium=radio] as thank_radio:
+    "Walang anuman. Mag-ingat ka sa labas."
+  say [default] as thank_default:
+    "Walang anuman."

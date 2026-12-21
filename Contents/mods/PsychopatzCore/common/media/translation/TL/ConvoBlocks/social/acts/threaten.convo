@@ -1,0 +1,10 @@
+language TL
+namespace core
+
+dialogue social.act.threaten
+  say [channel.medium=radio, npc.fed_up=true] as threaten_radio_fed_up:
+    "Pagbabantaan mo pa ako? Sarado na ang channel. *click*"
+  say [channel.medium=radio] as threaten_radio:
+    "Matapang ka lang sa radyo. Mag-ingat ka diyan."
+  say [default] as threaten_default:
+    "Mag-ingat ka sa susunod mong sasabihin."

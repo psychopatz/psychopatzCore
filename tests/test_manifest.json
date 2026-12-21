@@ -40,6 +40,7 @@
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua",
       "tests/domains/social_conversation/voice_profile_registry_test.lua"
     ],
     "storage_persistence": [
@@ -294,7 +295,8 @@
     "ConvoDSL": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
     "ConvoDSL_Schema": [
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
@@ -496,6 +498,9 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
+    "PsychopatzActorGiftService": [
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua"
+    ],
     "PsychopatzActorIdentity": [
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua"
@@ -558,6 +563,12 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
+    "PsychopatzActorSocialClient": [
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua"
+    ],
+    "PsychopatzActorSocialServer": [
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua"
+    ],
     "PsychopatzActorWorld": [
       "tests/domains/world_survivors/survivor_world_core_test.lua"
     ],
@@ -597,7 +608,11 @@
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
     ],
     "PsychopatzConversationChannel": [
-      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua"
+    ],
+    "PsychopatzConversationHost": [
+      "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
     ],
     "PsychopatzConversationInline": [
       "tests/domains/radio_os/radio_os_core_test.lua"
@@ -771,7 +786,8 @@
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PsychopatzRadioOSDevice": [
-      "tests/domains/radio_os/radio_os_core_test.lua"
+      "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
     ],
     "PsychopatzRadioOSGeometry": [
       "tests/domains/radio_os/radio_os_core_test.lua"
@@ -780,7 +796,8 @@
       "tests/domains/radio_os/radio_os_core_test.lua"
     ],
     "PsychopatzRadioOSWindow": [
-      "tests/domains/radio_os/radio_os_core_test.lua"
+      "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
     ],
     "PsychopatzRadioOSWindow_Navigation": [
       "tests/domains/radio_os/radio_os_core_test.lua"
@@ -793,6 +810,7 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzSemanticClausePreParser": [
@@ -827,6 +845,9 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzSocialNLU": [
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
     "PsychopatzSocialPolicy": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
@@ -1022,6 +1043,9 @@
     "SessionEnvelope": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
+    "SocialActRegistry": [
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua"
+    ],
     "SpeechTransport": [
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
     ],
@@ -1173,6 +1197,7 @@
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua",
       "tests/domains/social_conversation/voice_profile_registry_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
@@ -1298,21 +1323,21 @@
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
         "start": 156,
-        "end": 261
+        "end": 266
       }
     ],
     "actor_conversation_restore": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 263,
-        "end": 337
+        "start": 268,
+        "end": 342
       }
     ],
     "actor_conversation_service": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 339,
-        "end": 495
+        "start": 344,
+        "end": 500
       }
     ],
     "actor_gc_mark_sweep": [
@@ -1347,7 +1372,7 @@
       {
         "file": "tests/domains/actors/actor_lifecycle_gc_test.lua",
         "start": 595,
-        "end": 767
+        "end": 775
       }
     ],
     "actor_large_registry": [
@@ -1360,8 +1385,8 @@
     "actor_lifecycle_tombstone": [
       {
         "file": "tests/domains/actors/actor_lifecycle_gc_test.lua",
-        "start": 769,
-        "end": 1139
+        "start": 777,
+        "end": 1147
       }
     ],
     "actor_map_journey_parity": [
@@ -1430,8 +1455,8 @@
     "actor_social_authority": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 497,
-        "end": 614
+        "start": 502,
+        "end": 619
       }
     ],
     "actor_spatial_and_extension_query": [
@@ -1535,8 +1560,8 @@
     "channel_descriptor_and_standalone_convo_dsl_medium_selection": [
       {
         "file": "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
-        "start": 107,
-        "end": 167
+        "start": 186,
+        "end": 246
       }
     ],
     "character_creation_extension": [
@@ -1584,8 +1609,8 @@
     "conversation_capability_isolation": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 616,
-        "end": 865
+        "start": 621,
+        "end": 870
       }
     ],
     "conversation_content_opacity": [
@@ -1696,8 +1721,8 @@
     "core_host_has_no_hardcoded_role_labels_and_unifies_full_and_world_inline": [
       {
         "file": "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
-        "start": 326,
-        "end": 367
+        "start": 411,
+        "end": 455
       }
     ],
     "corpse_items": [
@@ -2200,8 +2225,8 @@
     "npc_social": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 867,
-        "end": 999
+        "start": 872,
+        "end": 1004
       }
     ],
     "object_name_debug_context": [
@@ -2306,7 +2331,7 @@
       {
         "file": "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
         "start": 8,
-        "end": 97
+        "end": 145
       }
     ],
     "pure_mp_client_loading_core_server_files_attaches_zero_server_hooks": [
@@ -2333,8 +2358,8 @@
     "radio_busy_identity_reveal_updates_pending_choices_and_persists_on_landing": [
       {
         "file": "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
-        "start": 169,
-        "end": 324
+        "start": 248,
+        "end": 409
       }
     ],
     "radio_device_state": [
@@ -2599,15 +2624,15 @@
     "social_autonomy_seam": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 1001,
-        "end": 1282
+        "start": 1006,
+        "end": 1287
       }
     ],
     "social_extension": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 1284,
-        "end": 1419
+        "start": 1289,
+        "end": 1424
       }
     ],
     "social_flavor_client_preserves_active_thread_and_scene_continuations": [
@@ -2620,8 +2645,8 @@
     "social_flavor_lanes": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 1421,
-        "end": 1698
+        "start": 1426,
+        "end": 1703
       }
     ],
     "social_lifecycle_semantic_projection": [
@@ -2634,50 +2659,57 @@
     "social_memory_bank_migration": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 1700,
-        "end": 2153
+        "start": 1705,
+        "end": 2158
       }
     ],
     "social_mp_continuity_matrix": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 2155,
-        "end": 2573
+        "start": 2160,
+        "end": 2578
+      }
+    ],
+    "social_nlu_acts_transit_wrap_escalation_and_gift_service": [
+      {
+        "file": "tests/domains/social_conversation/unified_social_pipeline_test.lua",
+        "start": 4,
+        "end": 132
       }
     ],
     "social_policy_reference_strength": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 2575,
-        "end": 2730
+        "start": 2580,
+        "end": 2735
       }
     ],
     "social_retention_consolidation": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 2732,
-        "end": 2944
+        "start": 2737,
+        "end": 2949
       }
     ],
     "social_scale_stress": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 2946,
-        "end": 3281
+        "start": 2951,
+        "end": 3286
       }
     ],
     "social_single_persistence_authority": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 3283,
-        "end": 3688
+        "start": 3288,
+        "end": 3693
       }
     ],
     "social_thought_stacking": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
-        "start": 3690,
-        "end": 3824
+        "start": 3695,
+        "end": 3829
       }
     ],
     "sp_and_listen_host_readiness_and_loopback_parity": [

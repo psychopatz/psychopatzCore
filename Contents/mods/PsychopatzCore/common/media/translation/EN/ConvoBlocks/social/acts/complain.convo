@@ -1,0 +1,17 @@
+# Core social act reactions: COMPLAIN & SELF_REFLECTION.
+language EN
+namespace core
+
+dialogue social.act.complain
+  say [channel.medium=radio] as complain_radio:
+    "Tell me about it. Rough out there on every frequency."
+  say [default] as complain_default:
+    "Yeah, things have been rough lately."
+    "Can't blame you for feeling that way."
+
+dialogue social.act.self_reflection
+  say [channel.medium=radio] as self_radio:
+    "Don't beat yourself up. Everybody slips up out here."
+  say [default] as self_default:
+    "Hey, don't be too hard on yourself."
+    "We all make mistakes out here."

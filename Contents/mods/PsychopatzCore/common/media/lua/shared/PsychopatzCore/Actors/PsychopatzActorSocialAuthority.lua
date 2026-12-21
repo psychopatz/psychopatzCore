@@ -240,4 +240,148 @@ function Authority.RemoveMemory(actorID, memoryID, core, expectedActorRevision)
     return commitSocial(actorID, social, core, expectedActorRevision)
 end
 
+-- Domain-neutral atomic social-act mutation primitive with duplicate-event
+-- dedup, cooldowns, saturation caps, hostilityCount escalation tracking, and
+-- optional direct-table fallback for lightweight/standalone actor stores.
+function Authority.ApplySocialEventOnTable(socialState, targetKey, spec)
+    spec = type(spec) == "table" and spec or {}
+    local target = tostring(targetKey or "player:local")
+    local eventID = tostring(spec.eventID or "")
+    local at = math.max(0, tonumber(spec.worldAgeHours) or 0)
+    local memoryType = tostring(spec.memoryType or "social_event")
+    local satKey = tostring(spec.saturationKey or memoryType)
+
+    socialState = type(socialState) == "table" and socialState or {}
+    socialState.relationships = type(socialState.relationships) == "table" and socialState.relationships or {}
+    socialState.recentEventIDs = type(socialState.recentEventIDs) == "table" and socialState.recentEventIDs or {}
+
+    if eventID ~= "" then
+        for i = 1, #socialState.recentEventIDs do
+            if socialState.recentEventIDs[i] == eventID then
+                return false, "duplicate_event", nil
+            end
+        end
+    end
+
+    local rel = type(socialState.relationships[target]) == "table" and socialState.relationships[target] or {}
+    rel.approval = tonumber(rel.approval) or 0
+    rel.respect = tonumber(rel.respect) or 0
+    rel.familiarity = tonumber(rel.familiarity) or 0
+    rel.hostilityCount = math.max(0, tonumber(rel.hostilityCount) or 0)
+    rel.cooldowns = type(rel.cooldowns) == "table" and rel.cooldowns or {}
+    rel.saturation = type(rel.saturation) == "table" and rel.saturation or {}
+    socialState.relationships[target] = rel
+
+    local cooldownUntil = tonumber(rel.cooldowns[satKey]) or 0
+    local onCooldown = cooldownUntil > 0 and at < cooldownUntil
+    local sat = type(rel.saturation[satKey]) == "table" and rel.saturation[satKey] or { approval = 0, respect = 0 }
+    local satMax = math.max(0, tonumber(spec.saturationMax) or 100)
+
+    local appDelta = onCooldown and 0 or (tonumber(spec.approvalDelta) or 0)
+    local resDelta = onCooldown and 0 or (tonumber(spec.respectDelta) or 0)
+    local famDelta = onCooldown and 0 or (tonumber(spec.familiarityDelta) or 0)
+    local morDelta = onCooldown and 0 or (tonumber(spec.moraleDelta) or 0)
+
+    if satMax > 0 and appDelta ~= 0 then
+        local usedApp = math.abs(tonumber(sat.approval) or 0)
+        local remApp = math.max(0, satMax - usedApp)
+        if math.abs(appDelta) > remApp then
+            appDelta = appDelta > 0 and remApp or -remApp
+        end
+    end
+    if satMax > 0 and resDelta ~= 0 then
+        local usedRes = math.abs(tonumber(sat.respect) or 0)
+        local remRes = math.max(0, satMax - usedRes)
+        if math.abs(resDelta) > remRes then
+            resDelta = resDelta > 0 and remRes or -remRes
+        end
+    end
+
+    rel.approval = math.max(-100, math.min(100, rel.approval + appDelta))
+    rel.respect = math.max(-100, math.min(100, rel.respect + resDelta))
+    rel.familiarity = math.max(0, math.min(100, rel.familiarity + famDelta))
+    rel.lastInteractionAt = math.max(tonumber(rel.lastInteractionAt) or 0, at)
+
+    local hostDelta = tonumber(spec.hostilityDelta) or 0
+    if spec.resetsHostility == true then
+        rel.hostilityCount = math.max(0, rel.hostilityCount + (hostDelta < 0 and hostDelta or -1))
+    elseif hostDelta ~= 0 then
+        rel.hostilityCount = math.max(0, rel.hostilityCount + hostDelta)
+    end
+
+    local cdHours = math.max(0, tonumber(spec.cooldownHours) or 0)
+    if cdHours > 0 and not onCooldown then
+        rel.cooldowns[satKey] = at + cdHours
+    end
+    sat.approval = (tonumber(sat.approval) or 0) + appDelta
+    sat.respect = (tonumber(sat.respect) or 0) + resDelta
+    rel.saturation[satKey] = sat
+
+    if rel.approval <= -15 then
+        rel.state = "enemy"
+    elseif rel.approval <= -5 then
+        rel.state = "rival"
+    elseif rel.approval >= 25 then
+        rel.state = "friend"
+    else
+        rel.state = rel.state or "neutral"
+    end
+
+    socialState.morale = math.max(-100, math.min(100, (tonumber(socialState.morale) or 0) + morDelta))
+
+    if eventID ~= "" then
+        socialState.recentEventIDs[#socialState.recentEventIDs + 1] = eventID
+        local maxEvents = Social.MAX_RECENT_EVENTS or 128
+        while #socialState.recentEventIDs > maxEvents do
+            table.remove(socialState.recentEventIDs, 1)
+        end
+    end
+
+    return true, onCooldown and "cooldown_suppressed" or "applied", {
+        targetKey = target,
+        approval = rel.approval,
+        respect = rel.respect,
+        familiarity = rel.familiarity,
+        state = rel.state,
+        hostilityCount = rel.hostilityCount,
+        morale = socialState.morale,
+        appliedDelta = {
+            approval = appDelta,
+            respect = resDelta,
+            familiarity = famDelta,
+            morale = morDelta,
+        },
+        onCooldown = onCooldown,
+    }
+end
+
+function Authority.ApplySocialEvent(actorID, targetKey, spec, core, expectedActorRevision)
+    local actor, reason = Authority.Get(actorID, core)
+    if not actor then return nil, reason end
+    local social = Social.NewState(actor.social)
+    if not social then return nil, "social_state_invalid" end
+    local ok, status, result = Authority.ApplySocialEventOnTable(social, targetKey, spec)
+    if not ok then return nil, status end
+    local committed, commitErr = commitSocial(actorID, social, core, expectedActorRevision)
+    if not committed then return nil, commitErr end
+    return committed, status, result
+end
+
+function Authority.ApplyConversationEffect(actorID, targetKey, effect, context, core)
+    effect = type(effect) == "table" and effect or {}
+    context = type(context) == "table" and context or {}
+    return Authority.ApplySocialEvent(actorID, targetKey, {
+        eventID = context.eventID,
+        worldAgeHours = context.worldAgeHours,
+        memoryType = effect.memoryType or "conversation_outcome",
+        approvalDelta = effect.approval,
+        respectDelta = effect.respect,
+        familiarityDelta = effect.familiarity,
+        moraleDelta = effect.morale,
+        hostilityDelta = effect.hostility,
+        cooldownHours = context.cooldownHours,
+        saturationMax = effect.saturationMax or 100,
+    }, core)
+end
+
 return Authority
