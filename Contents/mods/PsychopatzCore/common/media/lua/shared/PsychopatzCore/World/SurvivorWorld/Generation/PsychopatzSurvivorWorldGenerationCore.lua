@@ -138,7 +138,52 @@ function Generation.WeightedChoice(weights, seed)
     return keys[#keys]
 end
 
-function Generation.EntityID(kind, worldSeed, sectorID, serial)
+local BASE36_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz"
+local SLUG_STOPWORDS = {
+    the = true, of = true, and_ = true, group = true, survivor = true,
+    survivors = true, trading = true, caravan = true, camp = true, ky = true,
+    dt = true, pnc = true, core = true,
+}
+
+function Generation.Slug(hint)
+    local raw = string.lower(tostring(hint or ""))
+    if raw == "" then return "gen" end
+    raw = string.gsub(raw, "[^%w]+", " ")
+    local picked = nil
+    for word in string.gmatch(raw, "%S+") do
+        if not SLUG_STOPWORDS[word] and #word >= 2 then
+            picked = word
+            break
+        end
+    end
+    if not picked then return "gen" end
+    if picked == "" then return "gen" end
+    if #picked > 5 then picked = string.sub(picked, 1, 5) end
+    return picked
+end
+
+function Generation.Base36(value, width)
+    width = math.max(1, math.floor(tonumber(width) or 5))
+    local n = math.abs(math.floor(tonumber(value) or 0))
+    local chars = {}
+    for i = width, 1, -1 do
+        local idx = (n % 36) + 1
+        chars[i] = string.sub(BASE36_CHARS, idx, idx)
+        n = math.floor(n / 36)
+    end
+    return table.concat(chars)
+end
+
+local ENTITY_PREFIXES = {
+    faction = "fc",
+    community = "cm",
+    group = "gr",
+    location = "lc",
+    actor = "n",
+    trader = "tr",
+}
+
+function Generation.EntityID(kind, worldSeed, sectorID, serial, factionHint)
     worldSeed = Generation.ResolveWorldSeed(worldSeed)
     local generationSeed = Generation.GenerationSeed(
         worldSeed,
@@ -148,14 +193,10 @@ function Generation.EntityID(kind, worldSeed, sectorID, serial)
         "ENTITY_ID"
     )
     local normalizedKind = tostring(kind or "entity")
-    local prefix = ({
-        faction = "faction_",
-        community = "community_",
-        group = "agroup_",
-        location = "aloc_",
-        actor = "npc_",
-    })[normalizedKind] or (normalizedKind .. "_")
-    return prefix .. tostring(generationSeed)
+    local prefix = ENTITY_PREFIXES[normalizedKind] or normalizedKind
+    local slug = Generation.Slug(factionHint)
+    local code = Generation.Base36(generationSeed, 5)
+    return prefix .. "_" .. slug .. "_" .. code
 end
 
 function I.Copy(value, seen)

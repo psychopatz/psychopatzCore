@@ -1504,9 +1504,9 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
             Generation.BuildCommunityPlan(communityRequest))
         equal(Json.Encode(communityA), Json.Encode(communityB),
             "community plan deterministic")
-        truthy(communityA.factionID:match("^faction_"),
+        truthy(communityA.factionID:match("^fc_[a-z0-9]+_[a-z0-9]+$"),
             "community faction id prefix")
-        truthy(communityA.communityID:match("^community_"),
+        truthy(communityA.communityID:match("^cm_[a-z0-9]+_[a-z0-9]+$"),
             "community id prefix")
         equal(#communityA.memberActorIDs,
             communityA.initialPopulation, "community actor plan count")
@@ -1525,14 +1525,14 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
         local groupB = assert(Generation.BuildGroupPlan(groupRequest))
         equal(Json.Encode(groupA), Json.Encode(groupB),
             "group plan deterministic")
-        truthy(groupA.groupID:match("^agroup_"),
+        truthy(groupA.groupID:match("^gr_[a-z0-9]+_[a-z0-9]+$"),
             "group id prefix")
         equal(#groupA.memberActorIDs, groupA.memberCount,
             "group actor plan count")
         equal(groupA.leaderActorID, groupA.memberActorIDs[1],
             "group leader actor")
         for _, actorID in ipairs(groupA.memberActorIDs) do
-            truthy(actorID:match("^npc_"), "actor id prefix")
+            truthy(actorID:match("^n_[a-z0-9]+_[a-z0-9]+$"), "actor id prefix")
         end
 
         local existingMemberPlan = assert(Generation.BuildGroupPlan({
@@ -2112,6 +2112,43 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
         World.Presentation.UnregisterEntryFilter("test:proximity_visibility")
 
         print("psychopatz_survivor_world_map_distribution_smoke: PASS")
+    end)
+
+    T.test("unified_archetypes_and_compact_ids", function()
+        T.addPackagePaths()
+        local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+        local Reg = require "PsychopatzCore/Definitions/Archetypes/LoadBuiltins"
+        T.equal(Reg, Actors.Archetypes, "LoadBuiltins registers into Actors.Archetypes singleton")
+        T.truthy(Reg:Count() >= 13, "all 13 canonical base archetypes registered")
+        for _, id in ipairs({
+            "general", "medic", "mechanic", "provisioner", "builder", "scavenger",
+            "arms", "quartermaster", "outfitter", "tech", "drifter",
+            "guard.shotgun", "guard.sidearm",
+        }) do
+            T.truthy(Reg:Has(id), "missing canonical archetype: " .. id)
+        end
+
+        local okExt, extReason = Reg:Extend("medic", {
+            extensions = { ["test.domain"] = { tier = "specialist", weight = 2 } },
+            tags = { "test_tag" },
+        })
+        T.truthy(okExt and extReason == "extended", "Extend attaches namespaced extension")
+        local okAgain, againReason = Reg:Extend("medic", {
+            extensions = { ["test.domain"] = { tier = "specialist", weight = 2 } },
+            tags = { "test_tag" },
+        })
+        T.truthy(okAgain and againReason == "already_extended", "Extend is idempotent")
+        local matched = Reg:ListByExtension("test.domain")
+        T.equal(#matched, 1, "ListByExtension returns only matching archetypes")
+        T.equal(matched[1].id, "medic", "ListByExtension returns medic")
+
+        local Gen = require "PsychopatzCore/World/SurvivorWorld/Generation/PsychopatzSurvivorWorldGenerationCore"
+        T.equal(Gen.Slug("Redstone Trading Caravan"), "redst", "slug strips boilerplate")
+        T.equal(Gen.Slug("The Survivor Group"), "gen", "slug falls back when only boilerplate")
+        local idA = Gen.EntityID("trader", 12345, "sec_1", 1, "Redstone Trading Caravan")
+        local idB = Gen.EntityID("trader", 12345, "sec_1", 2, "Redstone Trading Caravan")
+        T.truthy(idA:match("^tr_redst_[a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9]$"), "compact trader id format: " .. tostring(idA))
+        T.truthy(idA ~= idB, "serial produces distinct collision-free ids")
     end)
 end)
 

@@ -320,6 +320,89 @@ function Registry:ResolvePlan(value, options)
     }
 end
 
+function Registry:Extend(id, patch)
+    local key = normalizeAlias(id)
+    if not key or not self.definitions[key] then
+        local resolved = self:ResolveID(key)
+        if not resolved then
+            self.errors[#self.errors + 1] = {
+                id = key,
+                reason = "archetype_not_found",
+            }
+            return false, "archetype_not_found"
+        end
+        key = resolved
+    end
+    if type(patch) ~= "table" then return false, "archetype_patch_invalid" end
+
+    local def = self.definitions[key]
+    local changed = false
+
+    -- Attach/merge namespaced domain extensions without overwriting base appearance/skills/loadout.
+    if type(patch.extensions) == "table" then
+        def.extensions = def.extensions or {}
+        for extKey, extVal in pairs(patch.extensions) do
+            if not Util.isNamespacedKey(extKey) then
+                return false, "extension_namespace_invalid"
+            end
+            if not Util.isSerializable(extVal) then
+                return false, "extension_not_serializable"
+            end
+            local prev = def.extensions[extKey]
+            if not prev or not sameDefinition(prev, extVal) then
+                def.extensions[extKey] = Util.clone(extVal)
+                changed = true
+            end
+        end
+    end
+
+    if type(patch.tags) == "table" then
+        def.tags = def.tags or {}
+        local seen = {}
+        for i = 1, #def.tags do seen[def.tags[i]] = true end
+        for i = 1, #patch.tags do
+            local tag = Util.text(patch.tags[i], nil)
+            if tag and not seen[tag] then
+                seen[tag] = true
+                def.tags[#def.tags + 1] = tag
+                changed = true
+            end
+        end
+    end
+
+    if patch.role ~= nil and (def.role == nil or def.role == "") then
+        def.role = Util.text(patch.role, nil)
+        changed = true
+    end
+    if patch.visualProfile ~= nil and (def.visualProfile == nil or def.visualProfile == "") then
+        def.visualProfile = Util.text(patch.visualProfile, nil)
+        changed = true
+    end
+
+    if changed then
+        self.revision = self.revision + 1
+        return true, "extended"
+    end
+    return true, "already_extended"
+end
+
+function Registry:ListByExtension(extKey)
+    local key = Util.text(extKey, nil)
+    if not key then return {} end
+    local ids = {}
+    for id, def in pairs(self.definitions) do
+        if type(def.extensions) == "table" and def.extensions[key] ~= nil then
+            ids[#ids + 1] = id
+        end
+    end
+    table.sort(ids, _sortAsc)
+    local output = {}
+    for i = 1, #ids do
+        output[#output + 1] = Util.clone(self.definitions[ids[i]])
+    end
+    return output
+end
+
 function Registry:List()
     local output = {}
     local ids = {}

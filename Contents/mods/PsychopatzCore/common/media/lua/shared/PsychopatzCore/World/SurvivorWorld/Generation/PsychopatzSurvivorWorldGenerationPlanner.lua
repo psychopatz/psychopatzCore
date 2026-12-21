@@ -20,7 +20,8 @@ local function actorIDs(
     sectorID,
     serial,
     count,
-    scope
+    scope,
+    factionHint
 )
     local output = {}
     for index = 1, count do
@@ -29,7 +30,8 @@ local function actorIDs(
             worldSeed,
             tostring(sectorID) .. ":" .. tostring(scope)
                 .. ":" .. tostring(serial),
-            index
+            index,
+            factionHint
         )
     end
     return output
@@ -114,14 +116,15 @@ function Planner.BuildCommunityPlan(request)
     local factionName = request.factionName
     local factionPlan
     if not factionID then
+        factionName = factionName
+            or Profiles.FactionName(archetype, seed)
         factionID = Generation.EntityID(
             "faction",
             worldSeed,
             sectorID,
-            serial
+            serial,
+            factionName or archetype
         )
-        factionName = factionName
-            or Profiles.FactionName(archetype, seed)
         factionPlan = {
             id = factionID,
             seed = Generation.GenerationSeed(
@@ -151,7 +154,8 @@ function Planner.BuildCommunityPlan(request)
             "community",
             worldSeed,
             sectorID,
-            serial
+            serial,
+            factionName or archetype
         )
     local communityName = request.communityName
         or Profiles.CommunityName(archetype, factionName, seed)
@@ -252,14 +256,15 @@ function Planner.BuildGroupPlan(request)
     local factionName = request.factionName
     local factionPlan
     if not factionID then
+        factionName = factionName
+            or Profiles.FactionName(archetype, seed)
         factionID = Generation.EntityID(
             "faction",
             worldSeed,
             tostring(sectorID) .. ":group",
-            serial
+            serial,
+            factionName or archetype
         )
-        factionName = factionName
-            or Profiles.FactionName(archetype, seed)
         factionPlan = {
             id = factionID,
             seed = Generation.GenerationSeed(
@@ -304,7 +309,8 @@ function Planner.BuildGroupPlan(request)
             sectorID,
             serial,
             count,
-            "group"
+            "group",
+            factionName or archetype
         )
     end
     local count = #members
@@ -329,7 +335,8 @@ function Planner.BuildGroupPlan(request)
                 "group",
                 worldSeed,
                 sectorID,
-                serial
+                serial,
+                factionName or archetype
             ),
         groupType = groupType,
         initialMission = tostring(

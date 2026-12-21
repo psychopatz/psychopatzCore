@@ -5,6 +5,7 @@
   "contracts": [],
   "domains": {
     "actors": [
+      "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua"
@@ -440,6 +441,7 @@
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PC_Transport": [
+      "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
@@ -501,9 +503,11 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PsychopatzActorKnowledgeClient": [
+      "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_lifecycle_gc_test.lua"
     ],
     "PsychopatzActorKnowledgeServer": [
+      "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_lifecycle_gc_test.lua"
     ],
     "PsychopatzActorLifecycle": [
@@ -639,6 +643,9 @@
     "PsychopatzInventoryDisplayState": [
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
+    "PsychopatzInventoryModel": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
     "PsychopatzInventoryRoundTripTester": [
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
@@ -717,6 +724,7 @@
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
     ],
     "PsychopatzPlayerIdentity": [
+      "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -830,6 +838,7 @@
       "tests/domains/world_survivors/survivor_world_core_test.lua"
     ],
     "PsychopatzSurvivorWorldClient": [
+      "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -892,6 +901,12 @@
     ],
     "PsychopatzTeleportServer": [
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
+    ],
+    "PsychopatzTradeEndpoint": [
+      "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzTradeWindow": [
+      "tests/domains/inventory/inventory_framework_test.lua"
     ],
     "PsychopatzTravel": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
@@ -1097,6 +1112,7 @@
       "tests/domains/actors/actor_services_providers_extended_test.lua"
     ],
     "kernel": [
+      "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua",
@@ -1804,6 +1820,13 @@
         "end": 327
       }
     ],
+    "fallback_moddata_persistence_and_referral_ascii_labels": [
+      {
+        "file": "tests/domains/actors/actor_knowledge_pipeline_test.lua",
+        "start": 149,
+        "end": 220
+      }
+    ],
     "food_state": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -2249,49 +2272,49 @@
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
         "start": 881,
-        "end": 915
+        "end": 916
       }
     ],
     "radio_os_action": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 917,
-        "end": 1023
+        "start": 918,
+        "end": 1024
       }
     ],
     "radio_os_diagnostics": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1025,
-        "end": 1148
+        "start": 1026,
+        "end": 1149
       }
     ],
     "radio_os_lifecycle": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1150,
-        "end": 1215
+        "start": 1151,
+        "end": 1216
       }
     ],
     "radio_os_registry": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1217,
-        "end": 1333
+        "start": 1218,
+        "end": 1334
       }
     ],
     "radio_os_vanilla_bridge": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1335,
-        "end": 1436
+        "start": 1336,
+        "end": 1473
       }
     ],
     "radio_os_window": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1438,
-        "end": 2156
+        "start": 1475,
+        "end": 2206
       }
     ],
     "rc4_modstorage_parity_diagnostics_orphan_prune_and_single_slot_fast_path": [
@@ -2665,6 +2688,13 @@
         "end": 1017
       }
     ],
+    "survivor_world_client_flags_raw_fallback": [
+      {
+        "file": "tests/domains/actors/actor_knowledge_pipeline_test.lua",
+        "start": 222,
+        "end": 234
+      }
+    ],
     "survivor_world_client_knowledge": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
@@ -2719,6 +2749,13 @@
         "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
         "start": 966,
         "end": 1058
+      }
+    ],
+    "survivor_world_faction_sigil_and_role_disclosure": [
+      {
+        "file": "tests/domains/actors/actor_knowledge_pipeline_test.lua",
+        "start": 28,
+        "end": 147
       }
     ],
     "survivor_world_generation": [
@@ -2819,6 +2856,13 @@
         "end": 1476
       }
     ],
+    "trade_ui_generic_hooks": [
+      {
+        "file": "tests/domains/inventory/inventory_framework_test.lua",
+        "start": 1778,
+        "end": 1905
+      }
+    ],
     "trait_recovery": [
       {
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
@@ -2865,7 +2909,7 @@
       {
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
         "start": 1579,
-        "end": 1763
+        "end": 1765
       }
     ],
     "ui_theme": [
@@ -2976,8 +3020,8 @@
     "world_metadata_extractor": [
       {
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
-        "start": 1765,
-        "end": 1984
+        "start": 1767,
+        "end": 1986
       }
     ],
     "zombie_kill_detector_client": [
