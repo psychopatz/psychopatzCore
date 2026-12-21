@@ -256,7 +256,7 @@ local function sampleBuildingBoundary(snap, sq, indoors, sideSign, ts)
             local pr = sp and methodVal(sp, "getProperties") or nil
             if tex and not hasAnyFlag(pr, Taxonomy.EXCLUDED_OVERLAY_FLAGS) then
                 if Taxonomy.IsCleanSingleFaceWall(pr, tw, th, ts, key) and not Taxonomy.IsSmallSignOrSliver(tw, th, key) then
-                    pushAsset(snap.exteriorWalls, snap.extWallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts), sideSign, "extWall")
+                    pushAsset(snap.exteriorWalls, snap.extWallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts, pr), sideSign, "extWall")
                 end
                 snap.seenWallCount = snap.seenWallCount + 1
                 snap.buildingSideSum = snap.buildingSideSum + sideSign
@@ -350,7 +350,7 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
             local pr = sp and methodVal(sp, "getProperties") or nil
             if tex and not hasAnyFlag(pr, Taxonomy.EXCLUDED_OVERLAY_FLAGS) and not (indoors and hasFlag(pr, "WallSE")) then
                 if Taxonomy.IsCleanSingleFaceWall(pr, tw, th, ts, key) and not Taxonomy.IsSmallSignOrSliver(tw, th, key) then
-                    pushAsset(snap.walls, snap.wallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts), sideSign, "wall")
+                    pushAsset(snap.walls, snap.wallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts, pr), sideSign, "wall")
                 end
                 snap.seenWallCount = snap.seenWallCount + 1
             end
@@ -384,7 +384,7 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
                 if indoors and Taxonomy.IsWallArtKey(spName) then
                     local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
                     if tex and tw >= 16 and th >= 16 then
-                        if pushAsset(snap.wallArt, snap.wallArtKeys, tex, tw, th, key, 3, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts), sideSign, "art") then
+                        if pushAsset(snap.wallArt, snap.wallArtKeys, tex, tw, th, key, 3, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts, pr), sideSign, "art") then
                             snap.wallArt[#snap.wallArt].isIsoWallArt = (string.lower(key or ""):find("walls_decoration_", 1, true) ~= nil)
                         end
                     end
@@ -446,7 +446,7 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
                     elseif hasAnyFlag(pr, Taxonomy.WALL_FLAGS) then
                         local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
                         if tex and Taxonomy.IsCleanSingleFaceWall(pr, tw, th, ts, key) and not Taxonomy.IsSmallSignOrSliver(tw, th, key) and not (indoors and hasFlag(pr, "WallSE")) then
-                            pushAsset(snap.walls, snap.wallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts), sideSign, "wall")
+                            pushAsset(snap.walls, snap.wallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts, pr), sideSign, "wall")
                         end
                         snap.seenWallCount = snap.seenWallCount + 1
                     elseif not isMultiTilePart(sp, pr, cell, sq, spName) then
@@ -539,6 +539,15 @@ function Sampler.NewSnapshot()
     }
 end
 
+local function cmpPropHeightDesc(a, b)
+    return (a.heightRatio or 0.5) > (b.heightRatio or 0.5)
+end
+
+local function sortByHeightBackToFront(list)
+    if not list or #list < 2 then return end
+    table.sort(list, cmpPropHeightDesc)
+end
+
 local function clearList(a, b)
     for i = #a, 1, -1 do a[i] = nil end
     for i = #b, 1, -1 do b[i] = nil end
@@ -594,6 +603,7 @@ function Sampler.SamplePatch(anchorSq, cell, radius, _, _, reuseSnap, isNight)
     end
     if snap.buildingWallHits > 0 then snap.buildingSide = (snap.buildingSideSum < 0) and -1 or 1 end
     snap.role = classifyRole(snap)
+    sortByHeightBackToFront(snap.props)
     buildFloorCorridor(snap)
     snap.hasAnyAsset = (#snap.floors > 0) or (#snap.walls > 0) or (#snap.exteriorWalls > 0)
         or (#snap.fences > 0) or (#snap.poles > 0) or (#snap.groundDecor > 0) or (#snap.wallArt > 0)

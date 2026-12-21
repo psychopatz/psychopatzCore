@@ -67,7 +67,8 @@ function Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, isFlatEdge)
     return realTs, heightRatio, elevRatio, placement
 end
 
--- Property-first hero boxy prop classifier (for symmetrical 2-face iso cubes rendered flat-on instead of diamond-tilted!).
+-- Property-first hero furniture classifier: renders universal boxy/standing iso items
+-- as crisp straight 2D front elevations instead of diamond-tilted blocks!
 function Taxonomy.ClassifyHeroProp(key, pr)
     local lk = string.lower(key or "")
     local custom = matchCustomRule("hero", lk)
@@ -75,16 +76,44 @@ function Taxonomy.ClassifyHeroProp(key, pr)
     local cn = string.lower(getPropStr(pr, "CustomName") or "")
     local gn = string.lower(getPropStr(pr, "GroupName") or "")
     local mat = string.lower(getPropStr(pr, "Material") or "")
-    if cn:find("cardboard", 1, true) or gn:find("cardboard", 1, true) or lk:find("cardboard", 1, true) then return "cardboard_box" end
-    if cn:find("trash", 1, true) or cn:find("garbage", 1, true) or cn:find("bin", 1, true)
-        or lk:find("fixtures_bathroom_01_5", 1, true) or lk:find("trashcan", 1, true)
-        or lk:find("location_community_school_01_3", 1, true)
+    local all = cn .. " " .. gn .. " " .. lk
+    if all:find("cardboard", 1, true) or cn:find("moving box", 1, true) then return "cardboard_box" end
+    if all:find("trash", 1, true) or all:find("garbage", 1, true) or cn:find("bin", 1, true)
+        or lk:find("fixtures_bathroom_01_5", 1, true) or lk:find("location_community_school_01_3", 1, true)
     then return "trash_bin" end
-    if cn:find("barrel", 1, true) or cn:find("drum", 1, true) or lk:find("barrel", 1, true) then return "barrel" end
-    if cn:find("crate", 1, true) or gn:find("crate", 1, true) or lk:find("carpentry_01_16", 1, true)
+    if all:find("barrel", 1, true) or all:find("drum", 1, true) then return "barrel" end
+    if all:find("generator", 1, true) or lk:find("appliances_misc_01_", 1, true) then return "generator" end
+    if all:find("vending", 1, true) or all:find("arcade", 1, true) or all:find("pop machine", 1, true) then return "vending" end
+    if all:find("fridge", 1, true) or all:find("refrigerat", 1, true) or all:find("freezer", 1, true) then return "fridge" end
+    if all:find("stove", 1, true) or all:find("oven", 1, true) or all:find("appliances_cooking", 1, true) then return "stove" end
+    if all:find("washer", 1, true) or all:find("dryer", 1, true) or all:find("appliances_laundry", 1, true) then return "washer" end
+    if all:find("locker", 1, true) or lk:find("location_community_school_01_0", 1, true)
+        or lk:find("location_community_school_01_1", 1, true)
+    then return "locker" end
+    if all:find("bookcase", 1, true) or all:find("bookshelf", 1, true) or all:find("shelv", 1, true)
+        or lk:find("furniture_shelving_", 1, true)
+    then return "bookshelf" end
+    if all:find("cabinet", 1, true) or all:find("filing", 1, true) or all:find("dresser", 1, true)
+        or all:find("drawers", 1, true) or all:find("nightstand", 1, true)
+        or lk:find("furniture_storage_", 1, true)
+    then return "cabinet" end
+    if all:find("television", 1, true) or cn == "tv" or lk:find("appliances_television", 1, true) then return "tv" end
+    if all:find("speaker", 1, true) or all:find("stereo", 1, true) then return "speaker" end
+    if all:find("sofa", 1, true) or all:find("couch", 1, true) or all:find("armchair", 1, true) or all:find("loveseat", 1, true) then return "sofa" end
+    if all:find("bed", 1, true) and not all:find("flowerbed", 1, true) then return "bed" end
+    if all:find("toilet", 1, true) or lk:find("fixtures_bathroom_01_0", 1, true) or lk:find("fixtures_bathroom_01_1", 1, true) then return "toilet" end
+    if all:find("sink", 1, true) or lk:find("fixtures_sinks_", 1, true) then return "sink" end
+    if (all:find("lamp", 1, true) and not all:find("lighting_outdoor", 1, true))
+        or lk:find("lighting_indoor_01_56", 1, true) or lk:find("lighting_indoor_01_57", 1, true) or lk:find("lighting_indoor_01_58", 1, true)
+        or lk:find("lighting_indoor_03_2", 1, true) or lk:find("lighting_indoor_03_3", 1, true) or lk:find("lighting_indoor_03_5", 1, true)
+    then return "floor_lamp" end
+    if all:find("desk", 1, true) or all:find("workbench", 1, true) then return "desk" end
+    if all:find("crate", 1, true) or lk:find("carpentry_01_16", 1, true)
         or lk:find("carpentry_01_17", 1, true) or lk:find("carpentry_01_18", 1, true)
-        or (lk:find("crate", 1, true) and not mat:find("cardboard", 1, true))
-    then return "crate" end
+    then
+        if not mat:find("cardboard", 1, true) then return "crate" end
+        return "cardboard_box"
+    end
     return nil
 end
 
@@ -102,8 +131,18 @@ function Taxonomy.HasAnyFlag(props, list)
     return false
 end
 
-function Taxonomy.InferWallIsNorth(ox, tw, ts)
-    return (ox + tw * 0.5) >= (32 * ts)
+function Taxonomy.InferWallIsNorth(ox, tw, ts, pr)
+    -- Prefer real ox geometry when present; fall back to explicit WallN/WallW flags on custom/mod walls.
+    if ox ~= nil and tw ~= nil then
+        local center = (ox or 0) + (tw or 0) * 0.5
+        if center >= (32 * ts) then return true end
+        if (ox or 0) <= 8 * ts and (tw or 0) >= 24 * ts then return false end
+    end
+    if pr then
+        if Taxonomy.HasFlag(pr, "WallN") and not Taxonomy.HasFlag(pr, "WallW") then return true end
+        if Taxonomy.HasFlag(pr, "WallW") and not Taxonomy.HasFlag(pr, "WallN") then return false end
+    end
+    return ((ox or 0) + (tw or 0) * 0.5) >= (32 * ts)
 end
 
 function Taxonomy.IsCleanSingleFaceWall(pr, tw, th, ts, key)

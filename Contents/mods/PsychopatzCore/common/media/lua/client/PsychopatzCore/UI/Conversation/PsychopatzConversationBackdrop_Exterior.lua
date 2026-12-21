@@ -71,7 +71,7 @@ function Ext.DrawSkyline(panel, x, w, horizonY, skyH, panX, alpha, profile, r, g
     end
 end
 
-function Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky)
+function Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap)
     if #snap.exteriorWalls <= 0 then return end
     local facH = max(48, floor(skyH * 0.78))
     local facY = seamY - facH
@@ -88,19 +88,29 @@ function Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, 
     end
     local roofH = max(12, floor(skyH * 0.18))
     local rR, rG, rB = lr * 0.18, lg * 0.20, lb * 0.22
+    if isSnowCap then rR, rG, rB = lr * 0.80, lg * 0.84, lb * 0.90 end
     if snap.hasGarage then
         local paraH = max(8, floor(roofH * 0.56))
         panel:drawRect(facX - 6, max(y + 1, facY - paraH), facW + 12, paraH + 2, alpha * 0.98, rR, rG, rB)
-        panel:drawRect(facX - 8, max(y + 1, facY - paraH - 2), facW + 16, 4, alpha * 0.98, lr * 0.48, lg * 0.50, lb * 0.54)
+        panel:drawRect(facX - 8, max(y + 1, facY - paraH - 2), facW + 16, 4, alpha * 0.98, isSnowCap and (lr*0.88) or (lr*0.48), isSnowCap and (lg*0.92) or (lg*0.50), isSnowCap and (lb*0.98) or (lb*0.54))
     else
         local tierH = max(4, floor(roofH / 3))
         panel:drawRect(facX - 8, max(y + 1, facY - tierH), facW + 16, tierH + 2, alpha * 0.98, rR, rG, rB)
-        panel:drawRect(facX + floor(facW * 0.08), max(y + 1, facY - tierH * 2), floor(facW * 0.84), tierH + 2, alpha * 0.98, rR * 1.15, rG * 1.15, rB * 1.18)
-        panel:drawRect(facX + floor(facW * 0.20), max(y + 1, facY - tierH * 3), floor(facW * 0.60), tierH + 2, alpha * 0.98, rR * 1.28, rG * 1.28, rB * 1.30)
+        panel:drawRect(facX + floor(facW * 0.08), max(y + 1, facY - tierH * 2), floor(facW * 0.84), tierH + 2, alpha * 0.98, min(1, rR * 1.15), min(1, rG * 1.15), min(1, rB * 1.18))
+        panel:drawRect(facX + floor(facW * 0.20), max(y + 1, facY - tierH * 3), floor(facW * 0.60), tierH + 2, alpha * 0.98, min(1, rR * 1.28), min(1, rG * 1.28), min(1, rB * 1.30))
     end
     panel:drawRect(facX - 8, facY, facW + 16, 2, alpha * 0.65, lr * 0.68, lg * 0.68, lb * 0.72)
     panel:drawRect(facX, seamY - 4, facW, 4, alpha * 0.55, 0.03, 0.03, 0.04)
     Arch.DrawOpeningsOnWall(panel, snap.exteriorDoors, snap.exteriorWindows, facX, facW, seamY, facH, panX * 0.25, alpha, lr * 0.94, lg * 0.94, lb * 0.96, sky, true)
+end
+
+local function drawHedgeSegment(panel, hx, hw, hy, hH, seamY, step, alpha, tR, tG, tB, mR, mG, mB, bR, bG, bB)
+    if hw <= 4 then return end
+    panel:drawRect(hx, seamY + 2, hw, 5, alpha * 0.38, 0.01, 0.02, 0.01)
+    panel:drawRect(hx, hy, hw, hH, alpha * 0.98, mR, mG, mB)
+    panel:drawRect(hx, hy, hw, max(4, floor(hH * 0.26)), alpha * 0.98, tR, tG, tB)
+    panel:drawRect(hx, hy + floor(hH * 0.72), hw, max(4, ceil(hH * 0.28)), alpha * 0.96, bR, bG, bB)
+    for px = hx + 3, hx + hw - 6, step do panel:drawRect(px, hy + 4, max(6, floor(step * 0.55)), max(4, floor(hH * 0.34)), alpha * 0.28, mR * 1.30, mG * 1.28, mB * 1.18) end
 end
 
 local function drawHedgeWings(panel, x, w, leftW, gx2, rightW, seamY, skyH, isTall, isSnow, alpha, lr, lg, lb)
@@ -111,20 +121,8 @@ local function drawHedgeWings(panel, x, w, leftW, gx2, rightW, seamY, skyH, isTa
     local bR, bG, bB = lr * 0.12, lg * 0.22, lb * 0.08
     if isSnow then tR, tG, tB = lr * 0.86, lg * 0.90, lb * 0.96 end
     local step = max(16, floor(w * 0.024))
-    if leftW > 4 then
-        panel:drawRect(x, seamY + 2, leftW, 5, alpha * 0.38, 0.01, 0.02, 0.01)
-        panel:drawRect(x, hy, leftW, hH, alpha * 0.98, mR, mG, mB)
-        panel:drawRect(x, hy, leftW, max(4, floor(hH * 0.26)), alpha * 0.98, tR, tG, tB)
-        panel:drawRect(x, hy + floor(hH * 0.72), leftW, max(4, ceil(hH * 0.28)), alpha * 0.96, bR, bG, bB)
-        for px = x + 3, x + leftW - 6, step do panel:drawRect(px, hy + 4, max(6, floor(step * 0.55)), max(4, floor(hH * 0.34)), alpha * 0.28, mR * 1.30, mG * 1.28, mB * 1.18) end
-    end
-    if rightW > 4 then
-        panel:drawRect(gx2, seamY + 2, rightW, 5, alpha * 0.38, 0.01, 0.02, 0.01)
-        panel:drawRect(gx2, hy, rightW, hH, alpha * 0.98, mR, mG, mB)
-        panel:drawRect(gx2, hy, rightW, max(4, floor(hH * 0.26)), alpha * 0.98, tR, tG, tB)
-        panel:drawRect(gx2, hy + floor(hH * 0.72), rightW, max(4, ceil(hH * 0.28)), alpha * 0.96, bR, bG, bB)
-        for px = gx2 + 3, gx2 + rightW - 6, step do panel:drawRect(px, hy + 4, max(6, floor(step * 0.55)), max(4, floor(hH * 0.34)), alpha * 0.28, mR * 1.30, mG * 1.28, mB * 1.18) end
-    end
+    drawHedgeSegment(panel, x, leftW, hy, hH, seamY, step, alpha, tR, tG, tB, mR, mG, mB, bR, bG, bB)
+    drawHedgeSegment(panel, gx2, rightW, hy, hH, seamY, step, alpha, tR, tG, tB, mR, mG, mB, bR, bG, bB)
 end
 
 local function drawFenceWing(panel, style, wx, ww, fy, fH, alpha, lr, lg, lb)
@@ -223,7 +221,7 @@ local function drawFenceWing(panel, style, wx, ww, fy, fH, alpha, lr, lg, lb)
     end
 end
 
-function Ext.DrawFenceRun(panel, snap, x, w, seamY, skyH, panX, alpha, lr, lg, lb)
+function Ext.DrawFenceRun(panel, snap, x, w, seamY, skyH, panX, alpha, lr, lg, lb, isSnowCap)
     local hasFence, hasHedge = (snap.fences and #snap.fences > 0), (snap.hasHedge == true)
     if not hasFence and not hasHedge and snap.role ~= "suburban" then return end
     local gateW = floor(w * ((w < 460) and 0.36 or 0.24))
@@ -231,7 +229,7 @@ function Ext.DrawFenceRun(panel, snap, x, w, seamY, skyH, panX, alpha, lr, lg, l
     local gx2 = gx1 + gateW
     local leftW, rightW = max(0, gx1 - x), max(0, x + w - gx2)
     if hasHedge then
-        drawHedgeWings(panel, x, w, leftW, gx2, rightW, seamY, skyH, snap.hedgeTall == true, snap.hedgeSnow == true, alpha, lr, lg, lb)
+        drawHedgeWings(panel, x, w, leftW, gx2, rightW, seamY, skyH, snap.hedgeTall == true, (snap.hedgeSnow == true) or (isSnowCap == true), alpha, lr, lg, lb)
     end
     if hasFence or snap.role == "suburban" then
         local style = hasFence and (snap.fences[1].kind or "wood") or "wood"
@@ -293,9 +291,12 @@ function Ext.DrawLawnTufts(panel, snap, x, w, seamY, floorH, panX, alpha, lr, lg
     local gR, gG, gB = Ext.SeasonFoliageRGB(seasonName, lr, lg, lb, isSnow)
     local dR, dG, dB = gR * 0.74, gG * 0.78, gB * 0.72
     local step = (w < 420) and 2 or 1
+    local minTy, maxTy = seamY + 4, max(seamY + 4, seamY + floorH - 2)
     for i = 1, #LAWN_TUFT_POOL, step do
         local tf = LAWN_TUFT_POOL[i]
-        local tx, ty, th = x + floor(tf.x * w + panX * tf.p), seamY + floor(tf.d * floorH), tf.h
+        local ty = seamY + floor(tf.d * floorH)
+        if ty < minTy then ty = minTy elseif ty > maxTy then ty = maxTy end
+        local tx, th = x + floor(tf.x * w + panX * tf.p), tf.h
         panel:drawRect(tx - 4, ty - floor(th * 0.75), 2, floor(th * 0.80), alpha * 0.68, dR, dG, dB)
         panel:drawRect(tx, ty - th, 2, th, alpha * 0.76, gR, gG, gB)
         panel:drawRect(tx + 4, ty - floor(th * 0.65), 2, floor(th * 0.70), alpha * 0.62, dR, dG, dB)

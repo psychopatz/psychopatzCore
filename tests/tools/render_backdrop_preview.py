@@ -205,8 +205,8 @@ def render_calls_to_image(w, h, calls, sprite_map, draw_actors=True):
         d = ImageDraw.Draw(canvas)
         for cx_frac, is_front, col in [(0.28, True, (110, 125, 95, 220)), (0.50, False, (95, 65, 115, 220)), (0.72, False, (205, 190, 60, 220))]:
             cx = int(w * cx_frac)
-            foot_y = int((h - 74) * (0.90 if is_front else 0.815))
-            bh = int((h - 74) * (0.72 if is_front else 0.62))
+            foot_y = int((h - 74) * (0.94 if is_front else 0.82))
+            bh = int((h - 74) * (0.78 if is_front else 0.62))
             bw = int(bh * 0.22)
             # Shadow
             d.ellipse([cx - bw, foot_y - 4, cx + bw, foot_y + 4], fill=(0, 0, 0, 110))

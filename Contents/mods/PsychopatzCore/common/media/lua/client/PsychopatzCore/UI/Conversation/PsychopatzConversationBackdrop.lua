@@ -8,6 +8,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationAtmosphere"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Sampler"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Architecture"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Exterior"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Props"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
@@ -15,6 +16,7 @@ PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 local Conversation = PsychopatzCore.Conversation
 local Arch = Conversation.BackdropArchitecture
 local Ext = Conversation.BackdropExterior
+local Props = Conversation.BackdropProps
 local Backdrop = Conversation.Backdrop or {}
 Conversation.Backdrop = Backdrop
 
@@ -26,14 +28,15 @@ Backdrop.PORTRAIT_MAX_COMMANDS, Backdrop.STAGE_MAX_COMMANDS = 180, 180
 local floor, max, min, abs, sin = math.floor, math.max, math.min, math.abs, math.sin
 local EMPTY_OPTS, DEFAULT_TINT = {}, { r = 0.85, g = 0.90, b = 0.95 }
 local SKY_STRIPS, NEAR_Z = 10, 0.45
-local EYE_H, CAM_BACK, FAR_Z = 1.02, 3.40, 12.40
+local EYE_H, CAM_BACK, FAR_Z = 1.02, 3.40, 13.80
 local FQ_STRIDE = Conversation.BackdropSampler.FLOOR_QUAD_STRIDE
 local cachedEnvService = nil
 
 local TREE_LEFT = { { xFrac = 0.07, scale = 0.92, parallax = 0.34, fog = 0.14 }, { xFrac = 0.21, scale = 0.72, parallax = 0.24, fog = 0.30 }, { xFrac = 0.34, scale = 0.56, parallax = 0.16, fog = 0.44 } }
 local TREE_RIGHT = { { xFrac = 0.93, scale = 0.94, parallax = 0.34, fog = 0.14 }, { xFrac = 0.79, scale = 0.72, parallax = 0.24, fog = 0.30 }, { xFrac = 0.66, scale = 0.56, parallax = 0.16, fog = 0.44 } }
-local PROP_LEFT = { { xFrac = 0.08, scale = 0.78, depthFrac = 0.62, parallax = 0.56, fog = 0.04 }, { xFrac = 0.19, scale = 0.64, depthFrac = 0.38, parallax = 0.38, fog = 0.15 }, { xFrac = 0.31, scale = 0.52, depthFrac = 0.16, parallax = 0.24, fog = 0.28 } }
-local PROP_RIGHT = { { xFrac = 0.92, scale = 0.78, depthFrac = 0.62, parallax = 0.56, fog = 0.04 }, { xFrac = 0.81, scale = 0.64, depthFrac = 0.38, parallax = 0.38, fog = 0.15 }, { xFrac = 0.69, scale = 0.52, depthFrac = 0.16, parallax = 0.24, fog = 0.28 } }
+-- Kept strictly in outer wings behind NPC depth plane (never collides with SquadStage slots 0.28 / 0.50 / 0.72!).
+local PROP_LEFT = { { xFrac = 0.06, scale = 0.78, depthFrac = 0.08, parallax = 0.30, fog = 0.08 }, { xFrac = 0.16, scale = 0.68, depthFrac = 0.04, parallax = 0.24, fog = 0.14 } }
+local PROP_RIGHT = { { xFrac = 0.94, scale = 0.78, depthFrac = 0.08, parallax = 0.30, fog = 0.08 }, { xFrac = 0.84, scale = 0.68, depthFrac = 0.04, parallax = 0.24, fog = 0.14 } }
 local POLE_LEFT = { { xFrac = 0.14, scale = 0.96, depthFrac = 0.14, parallax = 0.44, fog = 0.12 } }
 local POLE_RIGHT = { { xFrac = 0.86, scale = 0.96, depthFrac = 0.14, parallax = 0.44, fog = 0.12 } }
 local DECOR_LEFT = { { xFrac = 0.15, depthFrac = 0.18, parallax = 0.46, fog = 0.10 }, { xFrac = 0.29, depthFrac = 0.11, parallax = 0.36, fog = 0.16 }, { xFrac = 0.41, depthFrac = 0.07, parallax = 0.26, fog = 0.22 } }
@@ -284,110 +287,132 @@ local function drawGroundShadow(panel, cx, footY, width, alpha)
     panel:drawRect(cx - floor(sw * 0.22), footY - 1, floor(sw * 0.44), 2, alpha * 0.68, 0.00, 0.00, 0.01)
 end
 
--- Crisp straight 2D front elevations for hero boxy props (eliminates awkward diamond-pointed iso crates!).
-local function drawHeroProp(panel, kind, dx, dy, dw, dh, lr, lg, lb, alpha)
-    if kind == "crate" then
-        local wR, wG, wB = lr * 0.44, lg * 0.30, lb * 0.16
-        local fR, fG, fB = lr * 0.32, lg * 0.21, lb * 0.11
-        local bR, bG, bB = lr * 0.50, lg * 0.52, lb * 0.54
-        panel:drawRect(dx, dy, dw, dh, alpha * 0.98, wR, wG, wB)
-        -- Outer timber frame + plank seams + corner brackets.
-        panel:drawRect(dx, dy, dw, 4, alpha * 0.98, fR, fG, fB)
-        panel:drawRect(dx, dy + dh - 4, dw, 4, alpha * 0.98, fR, fG, fB)
-        panel:drawRect(dx, dy, 4, dh, alpha * 0.98, fR, fG, fB)
-        panel:drawRect(dx + dw - 4, dy, 4, dh, alpha * 0.98, fR, fG, fB)
-        local pStep = max(6, floor((dh - 8) / 3))
-        for py = dy + 4 + pStep, dy + dh - 6, pStep do panel:drawRect(dx + 4, py, dw - 8, 1, alpha * 0.46, 0.04, 0.02, 0.01) end
-        panel:drawRect(dx + 4, dy + floor(dh * 0.46), dw - 8, 3, alpha * 0.64, fR, fG, fB)
-        local cSz = max(4, floor(min(dw, dh) * 0.14))
-        panel:drawRect(dx, dy, cSz, cSz, alpha * 0.95, bR, bG, bB)
-        panel:drawRect(dx + dw - cSz, dy, cSz, cSz, alpha * 0.95, bR, bG, bB)
-        panel:drawRect(dx, dy + dh - cSz, cSz, cSz, alpha * 0.95, bR, bG, bB)
-        panel:drawRect(dx + dw - cSz, dy + dh - cSz, cSz, cSz, alpha * 0.95, bR, bG, bB)
-    elseif kind == "cardboard_box" then
-        local cR, cG, cB = lr * 0.60, lg * 0.46, lb * 0.28
-        panel:drawRect(dx, dy, dw, dh, alpha * 0.98, cR, cG, cB)
-        panel:drawRect(dx, dy, dw, 4, alpha * 0.96, cR * 0.80, cG * 0.80, cB * 0.80)
-        panel:drawRect(dx + floor(dw * 0.44), dy, max(5, floor(dw * 0.12)), floor(dh * 0.36), alpha * 0.82, lr * 0.72, lg * 0.62, lb * 0.44)
-        panel:drawRect(dx, dy + dh - 3, dw, 3, alpha * 0.38, 0.06, 0.04, 0.02)
-    elseif kind == "trash_bin" then
-        local mR, mG, mB = lr * 0.40, lg * 0.44, lb * 0.46
-        panel:drawRect(dx + 2, dy + 6, dw - 4, dh - 6, alpha * 0.98, mR, mG, mB)
-        panel:drawRect(dx, dy, dw, 7, alpha * 0.98, mR * 1.15, mG * 1.15, mB * 1.15)
-        panel:drawRect(dx + floor(dw * 0.34), dy - 3, max(8, floor(dw * 0.32)), 3, alpha * 0.96, mR * 0.85, mG * 0.85, mB * 0.85)
-        for px = dx + 6, dx + dw - 6, 6 do panel:drawRect(px, dy + 9, 1, dh - 12, alpha * 0.32, 0.06, 0.06, 0.08) end
-    else
-        -- Metal barrel / drum
-        local dR, dG, dB = lr * 0.30, lg * 0.38, lb * 0.44
-        panel:drawRect(dx, dy, dw, dh, alpha * 0.98, dR, dG, dB)
-        panel:drawRect(dx - 1, dy + floor(dh * 0.30), dw + 2, 3, alpha * 0.92, dR * 1.25, dG * 1.25, dB * 1.25)
-        panel:drawRect(dx - 1, dy + floor(dh * 0.68), dw + 2, 3, alpha * 0.92, dR * 1.25, dG * 1.25, dB * 1.25)
-        panel:drawRect(dx, dy, dw, 3, alpha * 0.96, dR * 0.72, dG * 0.72, dB * 0.72)
-    end
+-- Shared floor-plane clamp so NO grounded object (prop, tree, pole, decor, foliage)
+-- can ever float onto walls above seamY or clip behind the nameplate bar.
+local function clampFootY(rawY, seamY, floorBotY, minInset)
+    local lo = seamY + (minInset or 2)
+    local hi = max(lo, floorBotY - 2)
+    if rawY < lo then return lo end
+    if rawY > hi then return hi end
+    return rawY
 end
 
-local function drawGroundedItems(panel, items, leftSlots, rightSlots, x, w, seamY, floorH, refH, panX, alpha, lr,lg,lb, hR,hG,hB, narrow, withShadow, isFoliage)
+-- Project a normalized depth z in [0..1] (0=horizon seam, 1=foreground) along the floor corridor curve.
+function Backdrop.ProjectDepthY(lay, y, zNorm)
+    local z = lerp(FAR_Z, CAM_BACK + 0.65, clamp(zNorm, 0, 1))
+    return clampFootY(y + lay.hOff + floor((EYE_H / z) * lay.fov), y + lay.seamOff, y + lay.playH, 2)
+end
+
+-- Shared wing slot selector eliminating duplicated branch logic across props/trees/poles/decor.
+local function pickSlot(a, li, ri, maxSide, leftSlots, rightSlots)
+    if ((a.sideSign < 0 and li < maxSide) or (ri >= maxSide)) and li < maxSide then
+        li = li + 1; return leftSlots[li], li, ri, true
+    elseif ri < maxSide then
+        ri = ri + 1; return rightSlots[ri], li, ri, false
+    end
+    return nil, li, ri, false
+end
+
+local function drawGroundedItems(panel, items, leftSlots, rightSlots, x, w, seamY, floorH, floorBotY, refH, panX, alpha, lr,lg,lb, hR,hG,hB, narrow, withShadow, isFoliage, skipHeroFgIdx)
     if not items or #items <= 0 or (not panel.drawTextureScaled and not panel.drawTextureAllPoint) then return end
     local li, ri, maxSide = 0, 0, narrow and 1 or #leftSlots
     local drawQuad = panel.drawTextureAllPoint
     for i = 1, #items do
-        local a = items[i]
-        local slot, isLeft = nil, false
-        if ((a.sideSign < 0 and li < maxSide) or (ri >= maxSide)) and li < maxSide then li = li + 1; slot, isLeft = leftSlots[li], true
-        elseif ri < maxSide then ri = ri + 1; slot, isLeft = rightSlots[ri], false end
-        if slot then
-            local oh = (a.oh and a.oh > 0) and a.oh or a.th
-            local realTs = (oh >= 192) and 2 or 1
-            local drawH
-            if isFoliage then drawH = max(18, floor(refH * ((a.kind == "bush") and 0.28 or 0.18)))
-            elseif withShadow then
-                local hRatio = a.heightRatio or clamp((a.th or 64) / (96 * realTs), 0.24, 0.86)
-                drawH = max(24, floor(refH * hRatio * (slot.scale / 0.78) * 0.92))
-            else drawH = max(36, floor(refH * slot.scale)) end
-            local drawW
-            if withShadow and a.heroKind then
-                drawW = max(26, floor(drawH * ((a.heroKind == "barrel" or a.heroKind == "trash_bin") and 0.72 or 1.02)))
-            else
-                drawW = max(isFoliage and 22 or 20, floor(drawH * clamp(a.tw / a.th, 0.30, isFoliage and 1.90 or (withShadow and 1.55 or 1.65))))
-            end
-            local drawX = x + floor(w * slot.xFrac - drawW * 0.5 + panX * slot.parallax)
-            local footY = seamY + (slot.depthFrac and floor(floorH * slot.depthFrac) or 4)
-            local fog = slot.fog or 0
-            local cr, cg, cb = lerp(lr,hR,fog), lerp(lg,hG,fog), lerp(lb,hB,fog)
-            if withShadow and a.heroKind then
-                -- Flat 2D hero prop sits flush directly on footY with zero transparent diamond gap!
-                drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha)
-                drawHeroProp(panel, a.heroKind, drawX, footY - drawH, drawW, drawH, cr, cg, cb, alpha)
-            else
-                local padFrac = clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.32)
-                local drawY = footY - drawH + floor(drawH * (padFrac + (withShadow and 0.08 or 0)))
-                if withShadow then drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha) end
-                -- Inward horizontal mirror flip for 3/4 wing props so they orient naturally toward the NPCs!
-                local flipX = withShadow and isLeft and (type(drawQuad) == "function")
-                if flipX then
-                    drawQuad(panel, a.tex, drawX + drawW, drawY, drawX, drawY, drawX, drawY + drawH, drawX + drawW, drawY + drawH, cr, cg, cb, alpha)
-                elseif panel.drawTextureScaled then
-                    panel:drawTextureScaled(a.tex, drawX, drawY, drawW, drawH, alpha, cr, cg, cb)
+        if i ~= skipHeroFgIdx then
+            local a = items[i]
+            local slot, isLeft
+            slot, li, ri, isLeft = pickSlot(a, li, ri, maxSide, leftSlots, rightSlots)
+            if slot then
+                local oh = (a.oh and a.oh > 0) and a.oh or a.th
+                local realTs = (oh >= 192) and 2 or 1
+                local dFrac = slot.depthFrac or 0.06
+                -- Gentle floor-depth perspective scale (matches NPC flank-vs-front camera & floor corridor).
+                local depthScale = 0.90 + clamp(dFrac, 0, 1) * 0.16
+                local drawH
+                if isFoliage then drawH = max(18, floor(refH * ((a.kind == "bush") and 0.28 or 0.18) * depthScale))
+                elseif withShadow then
+                    local hRatio = a.heightRatio or clamp((a.th or 64) / (96 * realTs), 0.24, 0.86)
+                    drawH = max(24, floor(refH * hRatio * (slot.scale / 0.78) * 0.94 * depthScale))
+                else drawH = max(36, floor(refH * slot.scale)) end
+                local drawW
+                if withShadow and a.heroKind then
+                    drawW = max(22, floor(drawH * Props.AspectFor(a.heroKind)))
+                else
+                    drawW = max(isFoliage and 22 or 20, floor(drawH * clamp(a.tw / a.th, 0.30, isFoliage and 1.90 or (withShadow and 1.55 or 1.65))))
+                end
+                local drawX = x + floor(w * slot.xFrac - drawW * 0.5 + panX * slot.parallax)
+                local footY = clampFootY(seamY + floor(floorH * dFrac), seamY, floorBotY, withShadow and 4 or 2)
+                local fog = slot.fog or 0
+                local cr, cg, cb = lerp(lr,hR,fog), lerp(lg,hG,fog), lerp(lb,hB,fog)
+                if withShadow and a.heroKind then
+                    drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha)
+                    Props.Draw(panel, a.heroKind, drawX, footY - drawH, drawW, drawH, cr, cg, cb, alpha)
+                else
+                    local padFrac = clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.28)
+                    local drawY = footY - drawH + floor(drawH * (padFrac + (withShadow and 0.06 or 0)))
+                    if withShadow then drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha) end
+                    local flipX = withShadow and isLeft and (type(drawQuad) == "function")
+                    if flipX then
+                        drawQuad(panel, a.tex, drawX + drawW, drawY, drawX, drawY, drawX, drawY + drawH, drawX + drawW, drawY + drawH, cr, cg, cb, alpha)
+                    elseif panel.drawTextureScaled then
+                        panel:drawTextureScaled(a.tex, drawX, drawY, drawW, drawH, alpha, cr, cg, cb)
+                    end
                 end
             end
         end
     end
 end
 
-local function drawPoles(panel, poles, x, w, seamY, floorH, skyH, panX, alpha, lr,lg,lb, hR,hG,hB, isNight)
+-- Pick one low compact hero prop (crate, box, bin, barrel, generator) to draw in front of NPCs.
+local function findForegroundPropIndex(snap)
+    local items = snap and snap.props or nil
+    if not items or #items < 2 then return nil end
+    for i = #items, 1, -1 do
+        local a = items[i]
+        if a and a.heroKind and Props.IsForegroundEligible(a.heroKind, a.heightRatio) then
+            return i
+        end
+    end
+    return nil
+end
+
+-- Render a subtle low foreground prop in the far outer corner IN FRONT of the NPC layer (zero occlusion!).
+function Backdrop.DrawForeground(panel, state, x, y, w, h, alpha, opts)
+    if not panel or type(state) ~= "table" or alpha <= 0.001 or w < 520 or h <= 0 then return end
+    if state.resolvedMode ~= "environment" or not state.snapshot then return end
+    local snap = state.snapshot
+    local fgIdx = findForegroundPropIndex(snap)
+    if not fgIdx then return end
+    opts = (type(opts) == "table") and opts or EMPTY_OPTS
+    local bottomOffset = tonumber(opts.bottomOffset) or 0
+    local panX = tonumber(opts.panX) or 0
+    local lay = ensureLayout(state, y, w, h, bottomOffset, snap.indoors == true)
+    local a = snap.props[fgIdx]
+    local footY = y + lay.playH - 2
+    local hRatio = clamp(a.heightRatio or 0.42, 0.24, 0.50)
+    local drawH = max(28, floor(lay.skyH * hRatio * 0.90))
+    local drawW = max(24, floor(drawH * Props.AspectFor(a.heroKind)))
+    local onLeft = (a.sideSign or 1) < 0
+    local xFrac = onLeft and 0.055 or 0.945
+    local drawX = x + floor(w * xFrac - drawW * 0.5 + panX * 0.72)
+    drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha * 0.90)
+    Props.Draw(panel, a.heroKind, drawX, footY - drawH, drawW, drawH, snap.lightR * 0.88, snap.lightG * 0.88, snap.lightB * 0.90, alpha * 0.96)
+end
+
+local function drawPoles(panel, poles, x, w, seamY, floorH, floorBotY, skyH, panX, alpha, lr,lg,lb, hR,hG,hB, isNight)
     if not poles or #poles <= 0 or not panel.drawTextureScaled then return end
     local li, ri = 0, 0
     for i = 1, #poles do
-        local a, slot = poles[i], nil
-        if ((a.sideSign < 0 and li < 1) or ri >= 1) and li < 1 then li = li + 1; slot = POLE_LEFT[1]
-        elseif ri < 1 then ri = ri + 1; slot = POLE_RIGHT[1] end
+        local a = poles[i]
+        local slot
+        slot, li, ri = pickSlot(a, li, ri, 1, POLE_LEFT, POLE_RIGHT)
         if slot then
             local drawH = max(54, floor(skyH * slot.scale))
             local drawW = max(14, floor(drawH * clamp(a.tw / a.th, 0.16, 0.56)))
             local drawX = x + floor(w * slot.xFrac - drawW * 0.5 + panX * slot.parallax)
-            local footY = seamY + floor(floorH * slot.depthFrac)
+            local footY = clampFootY(seamY + floor(floorH * slot.depthFrac), seamY, floorBotY, 4)
             local oh = (a.oh and a.oh > 0) and a.oh or a.th
-            local drawY = footY - drawH + floor(drawH * (clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.30) + 0.04))
+            local drawY = footY - drawH + floor(drawH * (clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.28) + 0.04))
             drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, max(18, drawW), alpha * 0.72)
             if isNight and a.kind == "lamp" then
                 local gSz = floor(drawH * 0.44)
@@ -399,20 +424,20 @@ local function drawPoles(panel, poles, x, w, seamY, floorH, skyH, panX, alpha, l
     end
 end
 
-local function drawGroundDecor(panel, items, x, w, seamY, floorH, refH, panX, alpha, lr,lg,lb, hR,hG,hB, narrow)
+local function drawGroundDecor(panel, items, x, w, seamY, floorH, floorBotY, refH, panX, alpha, lr,lg,lb, hR,hG,hB, narrow)
     if not items or #items <= 0 or not panel.drawTextureScaled then return end
     local li, ri, maxSide = 0, 0, narrow and 1 or #DECOR_LEFT
     for i = 1, #items do
-        local a, slot = items[i], nil
-        if ((a.sideSign < 0 and li < maxSide) or ri >= maxSide) and li < maxSide then li = li + 1; slot = DECOR_LEFT[li]
-        elseif ri < maxSide then ri = ri + 1; slot = DECOR_RIGHT[ri] end
+        local a = items[i]
+        local slot
+        slot, li, ri = pickSlot(a, li, ri, maxSide, DECOR_LEFT, DECOR_RIGHT)
         if slot then
             local drawH = max(12, floor(refH * ((a.kind == "tube") and 0.14 or 0.24)))
             local drawW = max(18, floor(drawH * clamp(a.tw / a.th, 0.70, 2.20)))
             local drawX = x + floor(w * slot.xFrac - drawW * 0.5 + panX * slot.parallax)
-            local footY = seamY + floor(floorH * slot.depthFrac)
+            local footY = clampFootY(seamY + floor(floorH * slot.depthFrac), seamY, floorBotY, 4)
             local oh = (a.oh and a.oh > 0) and a.oh or a.th
-            local drawY = footY - drawH + floor(drawH * (clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.30) + 0.08))
+            local drawY = footY - drawH + floor(drawH * (clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.28) + 0.06))
             drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha * 0.65)
             panel:drawTextureScaled(a.tex, drawX, drawY, drawW, drawH, alpha, lerp(lr,hR,slot.fog), lerp(lg,hG,slot.fog), lerp(lb,hB,slot.fog))
         end
@@ -424,7 +449,8 @@ local function ensureLayout(state, y, w, h, bottomOffset, indoors)
     if lay.w ~= w or lay.h ~= h or lay.bottomOffset ~= bottomOffset or lay.indoors ~= indoors then
         local playH = max(48, h - bottomOffset)
         local fov = max(w * 0.72, playH * 1.45)
-        local hOff = floor(playH * (indoors and 0.57 or 0.55))
+        -- Generous ~25% floor strip so back-row NPCs & active hero both stand solidly BELOW seamY!
+        local hOff = floor(playH * (indoors and 0.49 or 0.48))
         local seamOff = hOff + floor((EYE_H / FAR_Z) * fov)
         lay.w, lay.h, lay.bottomOffset, lay.indoors = w, h, bottomOffset, indoors
         lay.playH, lay.fov, lay.hOff, lay.seamOff = playH, fov, hOff, seamOff
@@ -434,7 +460,19 @@ local function ensureLayout(state, y, w, h, bottomOffset, indoors)
     return lay
 end
 
-local function drawDirectedScene(panel, state, x, y, w, h, alpha, panX, bottomOffset, paused, nowMs)
+-- Single source of truth for the baseboard/horizon seam line so NPC shadows never float on walls!
+function Backdrop.GetFloorSeamY(state, y, w, h, bottomOffset)
+    local indoors = (state and state.snapshot and state.snapshot.indoors == true) or false
+    if state and state.layout then
+        local lay = ensureLayout(state, y, w, h, bottomOffset, indoors)
+        return y + lay.seamOff
+    end
+    local playH = max(48, h - (bottomOffset or 0))
+    local fov = max(w * 0.72, playH * 1.45)
+    return y + floor(playH * (indoors and 0.49 or 0.48)) + floor((EYE_H / FAR_Z) * fov)
+end
+
+local function drawDirectedScene(panel, state, x, y, w, h, alpha, panX, bottomOffset, paused, nowMs, useForeground)
     local snap, sky, env = state.snapshot, state.skyPalette, state.env
     local lr, lg, lb = snap.lightR, snap.lightG, snap.lightB
     local lay = ensureLayout(state, y, w, h, bottomOffset, snap.indoors == true)
@@ -444,6 +482,7 @@ local function drawDirectedScene(panel, state, x, y, w, h, alpha, panX, bottomOf
     local isNight = (env and env.isNight == true) or false
     local seasonName = (env and env.season) or "Summer"
     local isSnow = (env and env.isSnowing == true) or false
+    local isSnowCap = isSnow or (env and tonumber(env.temperatureC) ~= nil and tonumber(env.temperatureC) <= 0) or false
 
     if snap.indoors then
         Arch.DrawFourWallRoom(panel, snap, x, y, w, seamY, panX, alpha, lr, lg, lb, sky, isNight, paused and 0 or (nowMs * 0.001))
@@ -451,23 +490,28 @@ local function drawDirectedScene(panel, state, x, y, w, h, alpha, panX, bottomOf
         Arch.DrawGradient(panel, x, y, w, seamY - y, alpha, SKY_STRIPS, sky.topR,sky.topG,sky.topB, sky.midR,sky.midG,sky.midB, sky.horR,sky.horG,sky.horB)
         Ext.DrawCelestialSky(panel, state, sky, x, y, w, skyH, alpha, paused, nowMs)
         local isOrganic = (snap.role == "forest" or snap.role == "open_field" or snap.role == "shoreline")
-        local rR, rG, rB = Ext.SeasonFoliageRGB(seasonName, lr, lg, lb, isSnow)
+        local rR, rG, rB = Ext.SeasonFoliageRGB(seasonName, lr, lg, lb, isSnowCap)
         Ext.DrawSkyline(panel, x, w, seamY, skyH, panX, alpha * 0.72, isOrganic and Ext.RIDGE_FOREST or Ext.RIDGE_URBAN, lerp(sky.horR,rR*0.72,0.46), lerp(sky.horG,rG*0.72,0.46), lerp(sky.horB,rB*0.80,0.46), 0.12, 0.72, isOrganic)
         Ext.DrawSkyline(panel, x, w, seamY, skyH, panX, alpha * 0.90, Ext.RIDGE_FOREST, lerp(sky.horR,rR*0.58,0.68), lerp(sky.horG,rG*0.58,0.68), lerp(sky.horB,rB*0.62,0.68), 0.22, 0.42, true)
         Ext.DrawWaterBand(panel, snap, x, w, seamY, playH, alpha, sky, lr, lg, lb)
-        Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky)
-        Ext.DrawFenceRun(panel, snap, x, w, seamY, skyH, panX, alpha, lr, lg, lb)
+        Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap)
+        Ext.DrawFenceRun(panel, snap, x, w, seamY, skyH, panX, alpha, lr, lg, lb, isSnowCap)
     end
     drawFloorCorridor(panel, snap, x, y, w, h, horizonY, seamY, fov, panX, alpha * 0.98, lr,lg,lb, hR,hG,hB)
+    -- Subtle wall-to-floor ambient occlusion contact strip gluing walls/fences/props to the ground.
+    panel:drawRect(x, seamY, w, 5, alpha * 0.22, 0.01, 0.01, 0.02)
+    panel:drawRect(x, seamY, w, 2, alpha * 0.30, 0.01, 0.01, 0.02)
     local narrow = (w < 420)
+    local floorBotY = y + playH
     if not snap.indoors then
         Ext.DrawLawnTufts(panel, snap, x, w, seamY, floorH, panX, alpha * 0.90, lr, lg, lb, seasonName, isSnow)
-        drawGroundedItems(panel, snap.trees, TREE_LEFT, TREE_RIGHT, x, w, seamY, floorH, skyH, panX, alpha * 0.92, lr,lg,lb, hR,hG,hB, narrow, false, false)
-        drawPoles(panel, snap.poles, x, w, seamY, floorH, skyH, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, isNight)
-        drawGroundedItems(panel, snap.foliage, FOLIAGE_LEFT, FOLIAGE_RIGHT, x, w, seamY, floorH, skyH, panX, alpha * 0.94, lr,lg,lb, hR,hG,hB, narrow, false, true)
-        drawGroundDecor(panel, snap.groundDecor, x, w, seamY, floorH, skyH, panX, alpha * 0.94, lr,lg,lb, hR,hG,hB, narrow)
+        drawGroundedItems(panel, snap.trees, TREE_LEFT, TREE_RIGHT, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.92, lr,lg,lb, hR,hG,hB, narrow, false, false)
+        drawPoles(panel, snap.poles, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, isNight)
+        drawGroundedItems(panel, snap.foliage, FOLIAGE_LEFT, FOLIAGE_RIGHT, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.94, lr,lg,lb, hR,hG,hB, narrow, false, true)
+        drawGroundDecor(panel, snap.groundDecor, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.94, lr,lg,lb, hR,hG,hB, narrow)
     end
-    drawGroundedItems(panel, snap.props, PROP_LEFT, PROP_RIGHT, x, w, seamY, floorH, skyH, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, narrow, true, false)
+    local fgIdx = (useForeground and not narrow) and findForegroundPropIndex(snap) or nil
+    drawGroundedItems(panel, snap.props, PROP_LEFT, PROP_RIGHT, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, narrow, true, false, fgIdx)
 
     panel:drawRect(x, seamY - floor(lay.mistH * 0.55), w, lay.mistH, alpha * (snap.indoors and 0.08 or 0.21), hR, hG, hB)
     panel:drawRect(x, y, w, h, alpha * 0.11, 0.02, 0.03, 0.04)
@@ -493,7 +537,7 @@ function Backdrop.Draw(panel, state, x, y, w, h, alpha, opts)
     local nowMs = (opts.paused ~= true) and nowMillis() or 0
     if opts.paused ~= true then panX = panX + sin(nowMs * 0.00045) * 5 end
     if state.resolvedMode == "environment" and state.snapshot and state.snapshot.hasAnyAsset then
-        drawDirectedScene(panel, state, x, y, w, h, drawAlpha * 0.96, panX, bottomOffset, opts.paused == true, nowMs)
+        drawDirectedScene(panel, state, x, y, w, h, drawAlpha * 0.96, panX, bottomOffset, opts.paused == true, nowMs, opts.useForeground == true)
     else drawStaticStage(panel, state, x, y, w, h, drawAlpha * (opts.staticAlphaScale or 0.94), overscan, panX) end
     local spot = opts.spotlight
     if type(spot) == "table" and spot.accent then

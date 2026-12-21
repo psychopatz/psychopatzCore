@@ -33,6 +33,8 @@ function Arch.DrawGradient(panel, x, y, w, h, alpha, strips, r1,g1,b1, r2,g2,b2,
     end
 end
 
+-- Exact 2:1 affine un-shear for ANY single-face PZ wall sprite (WallN or WallW, vanilla or modded).
+-- NEVER clamps y1..y4 (clamping caused diagonal sawtooth gaps above the baseboard!).
 function Arch.DrawUnshearedPanel(panel, asset, panelX, panelY, panelW, panelH, lr, lg, lb, alpha)
     local drawQuad = panel.drawTextureAllPoint
     if type(drawQuad) ~= "function" then
@@ -41,16 +43,21 @@ function Arch.DrawUnshearedPanel(panel, asset, panelX, panelY, panelW, panelH, l
     end
     local oh = (asset.oh and asset.oh > 0) and asset.oh or (asset.th or 256)
     local ts = (oh >= 192) and 2 or 1
-    local hw, hh, wh = 32 * ts, 16 * ts, 96 * ts
-    local ox, oy, tw, th = asset.ox or 0, asset.oy or 0, asset.tw or hw, asset.th or (wh + hh * 2)
-    local wallTop = max(0, oh - (wh + hh * 2))
+    local tw = max(1, asset.tw or (32 * ts))
+    local th = max(1, asset.th or (96 * ts))
+    -- Real Tiles2x.pack wall slant is (tw - 4*ts) * 0.48 (~28px on 66x227 walls).
+    local skewPx = min(th * 0.34, max(0, tw - 4 * ts) * 0.48)
+    local skewFrac = skewPx / th
+    local shiftY = panelH * skewFrac / max(0.25, 1.0 - skewFrac)
     local isN = (asset.isNorth ~= false)
-    local s1 = isN and ((ox - hw) / hw) or (1 - ox / hw)
-    local s2 = isN and ((ox + tw - hw) / hw) or (1 - (ox + tw) / hw)
-    local y1 = panelY + clamp((oy - wallTop - hh * s1) / wh, -0.02, 1.02) * panelH
-    local y2 = panelY + clamp((oy - wallTop - hh * s2) / wh, -0.02, 1.02) * panelH
-    local y3 = panelY + clamp((oy + th - wallTop - hh * s2) / wh, -0.02, 1.02) * panelH
-    local y4 = panelY + clamp((oy + th - wallTop - hh * s1) / wh, -0.02, 1.02) * panelH
+    local y1, y2, y3, y4
+    if isN then
+        -- WallN slants DOWN right (L=[1,196] R=[29,224]): lift right side up.
+        y1, y2, y3, y4 = panelY, panelY - shiftY, panelY + panelH, panelY + panelH + shiftY
+    else
+        -- WallW slants UP right (L=[29,224] R=[1,196]): lift left side up.
+        y1, y2, y3, y4 = panelY - shiftY, panelY, panelY + panelH + shiftY, panelY + panelH
+    end
     drawQuad(panel, asset.tex, panelX, y1, panelX + panelW, y2, panelX + panelW, y3, panelX, y4, lr, lg, lb, alpha)
 end
 
@@ -136,6 +143,16 @@ function Arch.DrawOpeningsOnWall(panel, doors, windows, zoneX, zoneW, wallBotY, 
     end
 end
 
+local function drawCounterSegment(panel, rx, rw, cy, cH, wallBotY, step, alpha, bR, bG, bB, tR, tG, tB)
+    if rw <= 8 then return end
+    panel:drawRect(rx, cy, rw, cH, alpha * 0.98, bR, bG, bB)
+    panel:drawRect(rx, cy - 3, rw, 5, alpha * 0.98, tR, tG, tB)
+    panel:drawRect(rx, cy + 2, rw, 2, alpha * 0.40, 0.02, 0.02, 0.02)
+    panel:drawRect(rx, cy + floor(cH * 0.26), rw, 2, alpha * 0.34, 0.02, 0.02, 0.02)
+    panel:drawRect(rx, wallBotY - 5, rw, 5, alpha * 0.72, 0.02, 0.02, 0.02)
+    for px = rx + step, rx + rw - 4, step do panel:drawRect(px, cy + 4, 2, cH - 9, alpha * 0.32, 0.02, 0.02, 0.02) end
+end
+
 local function drawCounterRun(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
     if not snap.hasCounter then return end
     local cH = max(24, floor(wallH * 0.36))
@@ -153,26 +170,10 @@ local function drawCounterRun(panel, snap, backX, backW, wallBotY, wallH, panX, 
         gapStart, gapEnd = dx - 4, dx + dW + 4
     end
     local step = max(24, floor(backW * 0.06))
-    local lW = max(0, min(backX + backW, gapStart) - backX)
-    if lW > 8 then
-        panel:drawRect(backX, cy, lW, cH, alpha * 0.98, bR, bG, bB)
-        panel:drawRect(backX, cy - 3, lW, 5, alpha * 0.98, tR, tG, tB)
-        panel:drawRect(backX, cy + 2, lW, 2, alpha * 0.40, 0.02, 0.02, 0.02)
-        panel:drawRect(backX, cy + floor(cH * 0.26), lW, 2, alpha * 0.34, 0.02, 0.02, 0.02)
-        panel:drawRect(backX, wallBotY - 5, lW, 5, alpha * 0.72, 0.02, 0.02, 0.02)
-        for px = backX + step, backX + lW - 4, step do panel:drawRect(px, cy + 4, 2, cH - 9, alpha * 0.32, 0.02, 0.02, 0.02) end
-    end
+    drawCounterSegment(panel, backX, max(0, min(backX + backW, gapStart) - backX), cy, cH, wallBotY, step, alpha, bR, bG, bB, tR, tG, tB)
     if hasDoor and gapEnd < backX + backW then
         local rX = max(backX, gapEnd)
-        local rW = (backX + backW) - rX
-        if rW > 8 then
-            panel:drawRect(rX, cy, rW, cH, alpha * 0.98, bR, bG, bB)
-            panel:drawRect(rX, cy - 3, rW, 5, alpha * 0.98, tR, tG, tB)
-            panel:drawRect(rX, cy + 2, rW, 2, alpha * 0.40, 0.02, 0.02, 0.02)
-            panel:drawRect(rX, cy + floor(cH * 0.26), rW, 2, alpha * 0.34, 0.02, 0.02, 0.02)
-            panel:drawRect(rX, wallBotY - 5, rW, 5, alpha * 0.72, 0.02, 0.02, 0.02)
-            for px = rX + step, rX + rW - 4, step do panel:drawRect(px, cy + 4, 2, cH - 9, alpha * 0.32, 0.02, 0.02, 0.02) end
-        end
+        drawCounterSegment(panel, rX, (backX + backW) - rX, cy, cH, wallBotY, step, alpha, bR, bG, bB, tR, tG, tB)
     end
 end
 

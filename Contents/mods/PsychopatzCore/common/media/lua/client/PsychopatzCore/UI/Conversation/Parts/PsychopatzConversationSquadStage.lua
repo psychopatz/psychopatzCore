@@ -364,7 +364,7 @@ end
 local function computeSlotCamera(slotW, slotH, isActive)
     slotW = math.max(64, tonumber(slotW) or 160)
     slotH = math.max(64, tonumber(slotH) or 200)
-    local targetSizeV = isActive and 26.8 or 30.8
+    local targetSizeV = isActive and 23.8 or 29.6
     local xScale = slotW / slotH
     -- Keep full shoulder + rifle width inside narrow resized slots.
     local minAspect = isActive and 0.62 or 0.56
@@ -372,8 +372,8 @@ local function computeSlotCamera(slotW, slotH, isActive)
         targetSizeV = targetSizeV * (minAspect / math.max(0.25, xScale))
     end
     local zoom = math.max(-22, math.min(6, 25 - targetSizeV))
-    -- Anchor feet onto the road behind the nameplate bar (slightly higher for flanks).
-    local yOffset = isActive and -0.49 or -0.44
+    -- Anchor feet solidly onto the floor plane (active hero steps visibly closer toward screen!).
+    local yOffset = isActive and -0.52 or -0.45
     return zoom, yOffset
 end
 
@@ -1030,6 +1030,7 @@ function Stage:prerender()
         opts.panX = panX
         opts.bottomOffset = Stage.PLATE_RESERVE
         opts.staticAlphaScale = 0.94
+        opts.useForeground = true
         spot.cx = spotCx
         spot.width = spotW
         spot.accent = accent
@@ -1061,8 +1062,13 @@ function Stage:drawGroundShadows(_, alpha)
                 walkPulse = 1.0 + math.abs(math.sin(now / 95)) * 0.12
             end
             local cx = b.x + math.floor(b.w * 0.5)
-            -- Align shadow center directly onto AnimatedModel boot soles per slot camera.
-            local footY = b.y + math.floor(b.h * (isFront and 0.90 or 0.815))
+            -- Pin shadow center strictly BELOW Backdrop seamY so NPCs never float on walls!
+            local bd = Backdrop or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Backdrop)
+            local seamY = (bd and type(bd.GetFloorSeamY) == "function" and self.backdropState)
+                and bd.GetFloorSeamY(self.backdropState, (self.headerHeight or 24) + 1, math.max(1, self.width - 6), math.max(1, self.height - (self.headerHeight or 24) - 4), Stage.PLATE_RESERVE)
+                or (b.y + math.floor(b.h * 0.75))
+            local footY = math.max(seamY + (isFront and 14 or 6), b.y + math.floor(b.h * (isFront and 0.94 or 0.82)))
+            footY = math.min(b.y + b.h - 2, footY)
             local baseW = math.floor(b.w * (isFront and 0.34 or 0.27) * walkPulse)
             local baseA = alpha * (isFront and 0.38 or 0.28)
             self:drawRect(cx - math.floor(baseW * 0.5), footY - 2, baseW, 4, baseA * 0.42, 0.01, 0.01, 0.02)
@@ -1076,6 +1082,13 @@ end
 
 function Stage:render()
     ISPanel.render(self)
+    local alpha = self:getContentOpacity()
+    if alpha <= 0.001 or not self.backdropState then return end
+    local bd = Backdrop or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Backdrop)
+    if bd and type(bd.DrawForeground) == "function" then
+        local headerH = self.headerHeight or 24
+        bd.DrawForeground(self, self.backdropState, 3, headerH + 1, math.max(1, self.width - 6), math.max(1, self.height - headerH - 4), alpha, self._backdropDrawOpts)
+    end
 end
 
 function Stage:onMouseDown(x, y)
