@@ -9,6 +9,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Sampler"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Architecture"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Exterior"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Props"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Schema"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
@@ -17,6 +18,7 @@ local Conversation = PsychopatzCore.Conversation
 local Arch = Conversation.BackdropArchitecture
 local Ext = Conversation.BackdropExterior
 local Props = Conversation.BackdropProps
+local Schema = Conversation.BackdropSchema
 local Backdrop = Conversation.Backdrop or {}
 Conversation.Backdrop = Backdrop
 
@@ -502,6 +504,7 @@ local function drawDirectedScene(panel, state, x, y, w, h, alpha, panX, bottomOf
         Ext.DrawSkyline(panel, x, w, seamY, skyH, panX, alpha * 0.72, isOrganic and Ext.RIDGE_FOREST or Ext.RIDGE_URBAN, lerp(sky.horR,rR*0.72,0.46), lerp(sky.horG,rG*0.72,0.46), lerp(sky.horB,rB*0.80,0.46), 0.12, 0.72, isOrganic)
         Ext.DrawSkyline(panel, x, w, seamY, skyH, panX, alpha * 0.90, Ext.RIDGE_FOREST, lerp(sky.horR,rR*0.58,0.68), lerp(sky.horG,rG*0.58,0.68), lerp(sky.horB,rB*0.62,0.68), 0.22, 0.42, true)
         Ext.DrawWaterBand(panel, snap, x, w, seamY, playH, alpha, sky, lr, lg, lb)
+        Ext.DrawFarTreeLine(panel, snap, x, w, seamY, skyH, panX, alpha, sky, lr, lg, lb, seasonName, isSnowCap)
         Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap)
         Ext.DrawFenceRun(panel, snap, x, w, seamY, skyH, panX, alpha, lr, lg, lb, isSnowCap)
     end
@@ -511,15 +514,18 @@ local function drawDirectedScene(panel, state, x, y, w, h, alpha, panX, bottomOf
     panel:drawRect(x, seamY, w, 2, alpha * 0.30, 0.01, 0.01, 0.02)
     local narrow = (w < 420)
     local floorBotY = y + playH
+    -- Single NPC-relative wall unit (1.75m NPC = 0.76 * 2.40m wall -> NO miniature toy fridges/stoves!).
+    local wallUnitPx = Schema.WallUnitPx(playH, skyH)
     if not snap.indoors then
         Ext.DrawLawnTufts(panel, snap, x, w, seamY, floorH, panX, alpha * 0.90, lr, lg, lb, seasonName, isSnow)
         drawGroundedItems(panel, snap.trees, TREE_LEFT, TREE_RIGHT, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.92, lr,lg,lb, hR,hG,hB, narrow, false, false)
+        Ext.DrawOverheadWires(panel, snap.poles, x, w, seamY, skyH, panX, alpha, lr, lg, lb)
         drawPoles(panel, snap.poles, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, isNight)
         drawGroundedItems(panel, snap.foliage, FOLIAGE_LEFT, FOLIAGE_RIGHT, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.94, lr,lg,lb, hR,hG,hB, narrow, false, true)
         drawGroundDecor(panel, snap.groundDecor, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.94, lr,lg,lb, hR,hG,hB, narrow)
     end
     local fgIdx = (useForeground and not narrow) and findForegroundPropIndex(snap) or nil
-    drawGroundedItems(panel, snap.props, PROP_LEFT, PROP_RIGHT, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, narrow, true, false, fgIdx)
+    drawGroundedItems(panel, snap.props, PROP_LEFT, PROP_RIGHT, x, w, seamY, floorH, floorBotY, wallUnitPx, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, narrow, true, false, fgIdx)
 
     panel:drawRect(x, seamY - floor(lay.mistH * 0.55), w, lay.mistH, alpha * (snap.indoors and 0.08 or 0.21), hR, hG, hB)
     panel:drawRect(x, y, w, h, alpha * 0.11, 0.02, 0.03, 0.04)

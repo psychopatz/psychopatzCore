@@ -9,12 +9,18 @@
 --   5. Deduplicate every prop/tree/foliage by key + preserve ox/oy/oh baselines.
 
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Taxonomy"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Schema"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Props_Mounts"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Roofing"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Taxonomy = Conversation.BackdropTaxonomy
+local Schema = Conversation.BackdropSchema
+local Mounts = Conversation.BackdropPropsMounts
+local Roofing = Conversation.BackdropRoofing
 local Sampler = Conversation.BackdropSampler or {}
 Conversation.BackdropSampler = Sampler
 
@@ -265,8 +271,60 @@ end
 
 local sampleOpening
 
-local function sampleBuildingBoundary(snap, sq, indoors, sideSign, ts)
+local function pushMountProp(list, keys, kind, key, sideSign, elevRatio, limit)
+    if not kind or #list >= limit or isKeyIn(keys, key) then return false end
+    local idx = #list + 1
+    list[idx] = { kind = kind, key = key, sideSign = sideSign or 0, elevRatio = elevRatio or 0.5 }
+    keys[idx] = key
+    return true
+end
+
+local function probeBuildingProfile(snap, sq, cell, ax, ay, az)
+    local b = snap.building
+    if not b then return end
+    if b.probedCount >= Schema.BUDGET.maxBoundaryProbes then return end
+    b.probedCount = b.probedCount + 1
+    if b.footprintW == 0 then
+        local def = methodVal(sq, "getBuildingDef")
+        if def then
+            b.footprintW = tonumber(methodVal(def, "getW")) or 0
+            b.footprintH = tonumber(methodVal(def, "getH")) or 0
+            local rooms = methodVal(def, "getRooms")
+            local rCount = math.min(tonumber(methodVal(rooms, "size")) or 0, 8)
+            local rStr = ""
+            for ri = 0, rCount - 1 do
+                local rm = getObjectAt(rooms, ri)
+                local rn = rm and methodVal(rm, "getName") or nil
+                if type(rn) == "string" and rn ~= "" then rStr = rStr .. " " .. rn end
+            end
+            b.roomsStr = rStr
+            if string.lower(rStr):find("fireplace", 1, true) or string.lower(rStr):find("living", 1, true) then b.hasChimney = true end
+        end
+    end
+    -- Vertical story & roof probe ONLY on <= 4 boundary columns (max 8 extra square reads!).
+    local sx = math.floor(tonumber(methodVal(sq, "getX")) or ax)
+    local sy = math.floor(tonumber(methodVal(sq, "getY")) or ay)
+    if cell then
+        for dz = 1, 2 do
+            local upSq = getSquareAt(cell, sx, sy, az + dz)
+            if upSq then
+                local upWall = getWallAt(upSq, true) or getWallAt(upSq, false)
+                if upWall and dz == 1 then b.stories = 2 end
+                local upFloor = methodVal(upSq, "getFloor")
+                if upFloor and not b.roofKey then
+                    local upSp = methodVal(upFloor, "getSprite")
+                    local upName = upSp and tostring(methodVal(upSp, "getName") or "") or ""
+                    local ln = string.lower(upName)
+                    if ln:find("roof", 1, true) then b.roofKey = upName end
+                end
+            end
+        end
+    end
+end
+
+local function sampleBuildingBoundary(snap, sq, indoors, sideSign, ts, cell, ax, ay, az)
     if indoors then return end
+    probeBuildingProfile(snap, sq, cell, ax, ay, az)
     local wN, wW = getWallAt(sq, true), getWallAt(sq, false)
     for side = 1, 2 do
         local w = (side == 1) and wN or wW
@@ -345,7 +403,7 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
     local sideSign = ((rx - ry) < 0) and -1 or 1
     local sqIndoors = (methodVal(sq, "isOutside") == false)
     if sqIndoors ~= indoors then
-        if not indoors and sqIndoors then sampleBuildingBoundary(snap, sq, indoors, sideSign, ts) end
+        if not indoors and sqIndoors then sampleBuildingBoundary(snap, sq, indoors, sideSign, ts, cell, snap.anchorX, snap.anchorY, snap.anchorZ) end
         return
     end
     if indoors and anchorRoom ~= nil and methodVal(sq, "getRoom") ~= anchorRoom then return end
@@ -423,10 +481,19 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
                         end
                     elseif Taxonomy.IsExcludedScatterKey(spName) then
                         -- Skip floating leaf decals & counter overlays.
+                    elseif indoors and string.lower(spName):find("fixtures_windows_curtains", 1, true) then
+                        snap.hasCurtains = true
                     elseif indoors and Taxonomy.IsCounterKey(spName) then
-                        snap.hasCounter = true
-                        local lrn = string.lower(snap.roomName or "")
-                        snap.counterStyle = (lrn:find("diner", 1, true) or lrn:find("store", 1, true) or lrn:find("shop", 1, true) or lrn:find("bar", 1, true)) and "commercial" or "wood"
+                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+                        local ow = tex and (tonumber(methodVal(tex, "getWidthOrig")) or 0) or 0
+                        local _, _, elevRatio = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
+                        if elevRatio > 0.36 then
+                            pushMountProp(snap.upperCabs, snap.upperCabKeys, "upper_cab", key or spName, sideSign, elevRatio, Schema.BUDGET.maxUpperCabs)
+                        else
+                            snap.hasCounter = true
+                            local lrn = string.lower(snap.roomName or "")
+                            snap.counterStyle = (lrn:find("diner", 1, true) or lrn:find("store", 1, true) or lrn:find("shop", 1, true) or lrn:find("bar", 1, true)) and "commercial" or "wood"
+                        end
                     elseif hasFlag(pr, "vegitation") or Taxonomy.IsFoliageKey(spName) then
                         if not indoors then
                             local ih, it, is_ = Taxonomy.IsHedgeKey(spName)
@@ -474,21 +541,35 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
                         if (not indoors) and hp then recordHedge(snap, ht, hs)
                         else
                             local ow = tonumber(methodVal(tex, "getWidthOrig")) or 0
-                            local realTs, hRatio, _, placement = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
-                            local heroKind = Taxonomy.ClassifyHeroProp(key, pr)
-                            local isPlanar = (not heroKind) and Taxonomy.IsPlanarSignKey(key)
-                            local allowTiny = (heroKind ~= nil) or isPlanar
-                            if tex and (allowTiny or not Taxonomy.IsSmallSignOrSliver(tw, th, key)) and placement ~= "wall" and th >= minPropH then
-                                local aspect = tw / th
-                                if heroKind or isPlanar or (not (aspect > 1.65 and th < 44 * realTs) and aspect >= 0.30 and aspect <= 1.85) then
-                                    if pushAsset(snap.props, snap.propKeys, tex, tw, th, key, 8, ox, oy, oh, realTs, true, sideSign, "prop") then
-                                        local entry = snap.props[#snap.props]
-                                        entry.heightRatio = hRatio
-                                        entry.heroKind = heroKind
-                                        entry.isPlanar = isPlanar
-                                        entry.spanTiles = 1
-                                        entry.dist = math.sqrt(rx * rx + ry * ry)
-                                        entry.matR, entry.matG, entry.matB = Taxonomy.MaterialTint(pr)
+                            local realTs, hRatio, elevRatio, placement = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
+                            local tier = Schema.ClassifyTier(elevRatio, th, realTs)
+                            local mountKind = indoors and (tier == "HIGH_WALL_CAB" or tier == "MID_WALL_MOUNT" or tier == "SURFACE_TOP")
+                                and Mounts.ClassifyMount(key, tier) or nil
+                            if indoors and mountKind then
+                                if tier == "HIGH_WALL_CAB" then
+                                    pushMountProp(snap.upperCabs, snap.upperCabKeys, mountKind, key, sideSign, elevRatio, Schema.BUDGET.maxUpperCabs)
+                                elseif tier == "SURFACE_TOP" then
+                                    pushMountProp(snap.surfaceProps, snap.surfacePropKeys, mountKind, key, sideSign, elevRatio, Schema.BUDGET.maxSurfaceProps)
+                                else
+                                    pushMountProp(snap.wallMounts, snap.wallMountKeys, mountKind, key, sideSign, elevRatio, Schema.BUDGET.maxWallMounts)
+                                end
+                            else
+                                local heroKind = Taxonomy.ClassifyHeroProp(key, pr)
+                                local isPlanar = (not heroKind) and Taxonomy.IsPlanarSignKey(key)
+                                local allowTiny = (heroKind ~= nil) or isPlanar
+                                if tex and (allowTiny or not Taxonomy.IsSmallSignOrSliver(tw, th, key)) and placement ~= "wall" and th >= minPropH then
+                                    local aspect = tw / th
+                                    if heroKind or isPlanar or (not (aspect > 1.65 and th < 44 * realTs) and aspect >= 0.30 and aspect <= 1.85) then
+                                        if pushAsset(snap.props, snap.propKeys, tex, tw, th, key, 8, ox, oy, oh, realTs, true, sideSign, "prop") then
+                                            local entry = snap.props[#snap.props]
+                                            entry.heightRatio = heroKind and Schema.CanonicalHeightRatio(heroKind, hRatio) or hRatio
+                                            entry.heroKind = heroKind
+                                            entry.isPlanar = isPlanar
+                                            entry.spanTiles = 1
+                                            entry.tier = tier
+                                            entry.dist = math.sqrt(rx * rx + ry * ry)
+                                            entry.matR, entry.matG, entry.matB = Taxonomy.MaterialTint(pr)
+                                        end
                                     end
                                 end
                             end
@@ -504,7 +585,7 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
                                     local entry = snap.props[#snap.props]
                                     local ow = tonumber(methodVal(tex, "getWidthOrig")) or 0
                                     local _, hRatio = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
-                                    entry.heightRatio = hRatio
+                                    entry.heightRatio = Schema.CanonicalHeightRatio(heroKind, hRatio)
                                     entry.heroKind = heroKind
                                     entry.spanTiles = spanTiles or 2
                                     entry.dist = math.sqrt(rx * rx + ry * ry)
@@ -576,6 +657,9 @@ function Sampler.NewSnapshot()
         windows = {}, windowKeys = {}, doors = {}, doorKeys = {}, fences = {}, fenceKeys = {},
         poles = {}, poleKeys = {}, groundDecor = {}, groundDecorKeys = {}, wallArt = {}, wallArtKeys = {},
         trees = {}, treeKeys = {}, foliage = {}, foliageKeys = {}, props = {}, propKeys = {},
+        surfaceProps = {}, surfacePropKeys = {}, wallMounts = {}, wallMountKeys = {}, upperCabs = {}, upperCabKeys = {},
+        hasCurtains = false, hasFarTrees = false, farTreeCount = 0, hasFarBuildings = false, hasFarTower = false,
+        building = { archType = "house", stories = 1, roofKey = nil, hasChimney = false, footprintW = 0, footprintH = 0, roomsStr = "", probedCount = 0 },
         hasWater = false, waterAsset = nil, waterDist = 99, waterLeft = 0, waterRight = 0, waterSide = 0, waterCount = 0,
         hasHedge = false, hedgeTall = false, hedgeSnow = false, hasGarage = false, hasStairs = false, stairsSide = -1,
         hasCounter = false, counterStyle = "wood", hasAmbientLight = false, ambientLightKind = nil, ambientLightSide = -1,
@@ -598,6 +682,33 @@ end
 local function clearList(a, b)
     for i = #a, 1, -1 do a[i] = nil end
     for i = #b, 1, -1 do b[i] = nil end
+end
+
+local function sampleFarRing(snap, cell, ax, ay, az, indoors)
+    if indoors or not cell then return end
+    local radii = Schema.BUDGET.farRingRadii
+    for ri = 1, #radii do
+        local rad = radii[ri]
+        local step = (rad >= 10) and 4 or 3
+        for ry = -rad, rad, step do
+            for rx = -rad, rad, step do
+                if math.abs(rx) == rad or math.abs(ry) == rad then
+                    local sq = getSquareAt(cell, ax + rx, ay + ry, az)
+                    if sq then
+                        if methodVal(sq, "isOutside") == false then
+                            snap.hasFarBuildings = true
+                            if snap.buildingWallHits == 0 then
+                                snap.buildingSideSum = snap.buildingSideSum + (((rx - ry) < 0) and -1 or 1)
+                            end
+                        elseif methodVal(sq, "getTree") ~= nil then
+                            snap.hasFarTrees = true
+                            snap.farTreeCount = snap.farTreeCount + 1
+                        end
+                    end
+                end
+            end
+        end
+    end
 end
 
 function Sampler.SamplePatch(anchorSq, cell, radius, _, _, reuseSnap, isNight)
@@ -625,6 +736,10 @@ function Sampler.SamplePatch(anchorSq, cell, radius, _, _, reuseSnap, isNight)
     clearList(snap.fences, snap.fenceKeys); clearList(snap.poles, snap.poleKeys); clearList(snap.groundDecor, snap.groundDecorKeys)
     clearList(snap.wallArt, snap.wallArtKeys)
     clearList(snap.trees, snap.treeKeys); clearList(snap.foliage, snap.foliageKeys); clearList(snap.props, snap.propKeys)
+    clearList(snap.surfaceProps, snap.surfacePropKeys); clearList(snap.wallMounts, snap.wallMountKeys); clearList(snap.upperCabs, snap.upperCabKeys)
+    snap.hasCurtains, snap.hasFarTrees, snap.farTreeCount, snap.hasFarBuildings, snap.hasFarTower = false, false, 0, false, false
+    local b = snap.building
+    b.archType, b.stories, b.roofKey, b.hasChimney, b.footprintW, b.footprintH, b.roomsStr, b.probedCount = "house", 1, nil, false, 0, 0, "", 0
 
     local ts = getTileScale()
     sampleSquare(snap, anchorSq, 0, 0, indoors, anchorRoom, ts, cell)
@@ -649,11 +764,14 @@ function Sampler.SamplePatch(anchorSq, cell, radius, _, _, reuseSnap, isNight)
         else snap.waterSide = 1 end
     end
     if snap.buildingWallHits > 0 then snap.buildingSide = (snap.buildingSideSum < 0) and -1 or 1 end
+    sampleFarRing(snap, cell, ax, ay, az, indoors)
+    snap.building.archType = Roofing.ClassifyArchType(snap.building.roomsStr ~= "" and snap.building.roomsStr or snap.roomName, snap.hasGarage, snap.extWallKeys[1])
     snap.role = classifyRole(snap)
     sortByHeightBackToFront(snap.props)
     buildFloorCorridor(snap)
     snap.hasAnyAsset = (#snap.floors > 0) or (#snap.walls > 0) or (#snap.exteriorWalls > 0)
         or (#snap.fences > 0) or (#snap.poles > 0) or (#snap.groundDecor > 0) or (#snap.wallArt > 0)
+        or (#snap.upperCabs > 0) or (#snap.wallMounts > 0) or (#snap.surfaceProps > 0)
         or snap.hasHedge or snap.hasCounter or snap.hasStairs or (#snap.trees > 0) or (#snap.foliage > 0) or (#snap.props > 0) or snap.hasWater
     return snap
 end

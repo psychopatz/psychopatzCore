@@ -5,12 +5,14 @@
 -- Zero per-frame table allocations, zero hot-path pcalls, Kahlua2-safe Lua 5.1.
 
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Architecture"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Roofing"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Arch = Conversation.BackdropArchitecture
+local Roofing = Conversation.BackdropRoofing
 local Ext = Conversation.BackdropExterior or {}
 Conversation.BackdropExterior = Ext
 
@@ -72,36 +74,45 @@ function Ext.DrawSkyline(panel, x, w, horizonY, skyH, panX, alpha, profile, r, g
 end
 
 function Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap)
-    if #snap.exteriorWalls <= 0 then return end
-    local facH = max(48, floor(skyH * 0.78))
-    local facY = seamY - facH
-    local facW = floor(w * ((w < 460) and 0.76 or 0.56))
-    local facX = (snap.buildingSide < 0) and (x + floor(panX * 0.16)) or (x + w - facW + floor(panX * 0.16))
-    local panelCount = (w < 460) and 2 or 3
-    local stepW = floor(facW / panelCount)
-    local panelW = stepW + 6
-    local wallOver = floor(facH * 0.16)
-    local panelY, panelH = facY + wallOver, max(20, facH - wallOver)
-    panel:drawRect(facX, facY, facW, facH, alpha * 0.98, lr * 0.44, lg * 0.44, lb * 0.46)
-    for i = 0, panelCount - 1 do
-        Arch.DrawUnshearedPanel(panel, snap.exteriorWalls[(i % #snap.exteriorWalls) + 1], facX + i * stepW, panelY, panelW, panelH, lr * 0.92, lg * 0.92, lb * 0.94, alpha * 0.98)
+    Roofing.DrawFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap)
+end
+
+-- Soft aerial-perspective distant tree line & neighbor gables (FAR depth band -> zero barrenness!).
+local FAR_TREE_X = { 0.08, 0.22, 0.36, 0.64, 0.78, 0.92 }
+function Ext.DrawFarTreeLine(panel, snap, x, w, seamY, skyH, panX, alpha, sky, lr, lg, lb, seasonName, isSnowCap)
+    local role = snap.role
+    if role ~= "open_field" and role ~= "forest" and role ~= "suburban" and role ~= "shoreline" and not snap.hasFarTrees then return end
+    local rR, rG, rB = Ext.SeasonFoliageRGB(seasonName, lr, lg, lb, isSnowCap)
+    local fR, fG, fB = lerp(sky.horR, rR * 0.72, 0.48), lerp(sky.horG, rG * 0.74, 0.48), lerp(sky.horB, rB * 0.76, 0.48)
+    local tR, tG, tB = lerp(sky.horR, lr * 0.24, 0.44), lerp(sky.horG, lg * 0.18, 0.44), lerp(sky.horB, lb * 0.14, 0.44)
+    local count = (w < 460) and 3 or ((role == "forest" or (snap.farTreeCount or 0) >= 3) and 6 or 4)
+    for i = 1, count do
+        local fx = FAR_TREE_X[((i - 1) % #FAR_TREE_X) + 1]
+        local th = max(32, floor(skyH * (0.42 + ((i * 7) % 3) * 0.09)))
+        local cw = max(24, floor(th * 0.72))
+        local cx = x + floor(w * fx + panX * 0.10)
+        local trunkH = max(10, floor(th * 0.36))
+        panel:drawRect(cx - 2, seamY - trunkH, 5, trunkH, alpha * 0.62, tR, tG, tB)
+        panel:drawRect(cx - floor(cw * 0.50), seamY - trunkH - floor(th * 0.42), cw, floor(th * 0.46), alpha * 0.66, fR, fG, fB)
+        panel:drawRect(cx - floor(cw * 0.36), seamY - trunkH - floor(th * 0.62), floor(cw * 0.72), floor(th * 0.30), alpha * 0.60, fR * 1.08, fG * 1.08, fB * 1.08)
     end
-    local roofH = max(12, floor(skyH * 0.18))
-    local rR, rG, rB = lr * 0.18, lg * 0.20, lb * 0.22
-    if isSnowCap then rR, rG, rB = lr * 0.80, lg * 0.84, lb * 0.90 end
-    if snap.hasGarage then
-        local paraH = max(8, floor(roofH * 0.56))
-        panel:drawRect(facX - 6, max(y + 1, facY - paraH), facW + 12, paraH + 2, alpha * 0.98, rR, rG, rB)
-        panel:drawRect(facX - 8, max(y + 1, facY - paraH - 2), facW + 16, 4, alpha * 0.98, isSnowCap and (lr*0.88) or (lr*0.48), isSnowCap and (lg*0.92) or (lg*0.50), isSnowCap and (lb*0.98) or (lb*0.54))
-    else
-        local tierH = max(4, floor(roofH / 3))
-        panel:drawRect(facX - 8, max(y + 1, facY - tierH), facW + 16, tierH + 2, alpha * 0.98, rR, rG, rB)
-        panel:drawRect(facX + floor(facW * 0.08), max(y + 1, facY - tierH * 2), floor(facW * 0.84), tierH + 2, alpha * 0.98, min(1, rR * 1.15), min(1, rG * 1.15), min(1, rB * 1.18))
-        panel:drawRect(facX + floor(facW * 0.20), max(y + 1, facY - tierH * 3), floor(facW * 0.60), tierH + 2, alpha * 0.98, min(1, rR * 1.28), min(1, rG * 1.28), min(1, rB * 1.30))
+end
+
+-- Gentle sagging overhead utility wire connecting left & right street poles.
+function Ext.DrawOverheadWires(panel, poles, x, w, seamY, skyH, panX, alpha, lr, lg, lb)
+    if not poles or #poles < 2 or w < 460 then return end
+    local wireY = seamY - floor(skyH * 0.84)
+    local segs = 10
+    local x1 = x + floor(w * 0.14 + panX * 0.44)
+    local x2 = x + floor(w * 0.86 + panX * 0.44)
+    local span = x2 - x1
+    if span <= 40 then return end
+    local segW = ceil(span / segs) + 1
+    for i = 0, segs - 1 do
+        local u = (i + 0.5) / segs
+        local sag = floor(4.0 * u * (1.0 - u) * max(6, floor(skyH * 0.10)))
+        panel:drawRect(x1 + floor(i * span / segs), wireY + sag, segW, 1, alpha * 0.56, lr * 0.12, lg * 0.13, lb * 0.15)
     end
-    panel:drawRect(facX - 8, facY, facW + 16, 2, alpha * 0.65, lr * 0.68, lg * 0.68, lb * 0.72)
-    panel:drawRect(facX, seamY - 4, facW, 4, alpha * 0.55, 0.03, 0.03, 0.04)
-    Arch.DrawOpeningsOnWall(panel, snap.exteriorDoors, snap.exteriorWindows, facX, facW, seamY, facH, panX * 0.25, alpha, lr * 0.94, lg * 0.94, lb * 0.96, sky, true)
 end
 
 local function drawHedgeSegment(panel, hx, hw, hy, hH, seamY, step, alpha, tR, tG, tB, mR, mG, mB, bR, bG, bB)
@@ -238,6 +249,19 @@ function Ext.DrawFenceRun(panel, snap, x, w, seamY, skyH, panX, alpha, lr, lg, l
         local fy = seamY - fH + 4
         drawFenceWing(panel, style, x, leftW, fy, fH, alpha, lr, lg, lb)
         drawFenceWing(panel, style, gx2, rightW, fy, fH, alpha, lr, lg, lb)
+        -- Real matching gate leaf whenever a gate sprite was sampled (no mysterious empty hole!).
+        local hasGate = false
+        if snap.fences then
+            for fi = 1, #snap.fences do
+                if snap.fences[fi].isGate == true then hasGate = true; break end
+            end
+        end
+        if hasGate and gateW > 18 then
+            local leafW = max(12, floor(gateW * 0.50) - 2)
+            drawFenceWing(panel, style, gx1 + 2, leafW, fy + 2, max(14, fH - 2), alpha * 0.94, lr, lg, lb)
+            drawFenceWing(panel, style, gx2 - leafW - 2, leafW, fy + 2, max(14, fH - 2), alpha * 0.94, lr, lg, lb)
+            panel:drawRect(gx1 + leafW - 1, fy + floor(fH * 0.45), 6, 4, alpha * 0.96, lr * 0.72, lg * 0.74, lb * 0.76)
+        end
         panel:drawRect(gx1 - 4, fy - 4, 6, fH + 6, alpha * 0.96, lr * 0.24, lg * 0.24, lb * 0.26)
         panel:drawRect(gx2 - 2, fy - 4, 6, fH + 6, alpha * 0.96, lr * 0.24, lg * 0.24, lb * 0.26)
     end

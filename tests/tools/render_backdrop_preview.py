@@ -260,6 +260,12 @@ def main():
         "location_restaurant_diner_01_",
         "furniture_seating_outdoor_01_20",
         "trashcontainers_01_16",
+        "appliances_cooking_01_0",
+        "appliances_cooking_01_24",
+        "appliances_cooking_01_69",
+        "appliances_refrigeration_01_0",
+        "fixtures_counters_01_18",
+        "fixtures_doors_fences_01_16",
     ])
 
     sprites = {}
@@ -310,7 +316,7 @@ local function makeSq(opts)
     local l = opts.light or { r = 0.85, g = 0.80, b = 0.72 }
     local lo = { getR = function() return l.r end, getG = function() return l.g end, getB = function() return l.b end }
     return {
-        getX = function() return opts.x end, getY = function() return opts.y end, getZ = function() return 0 end,
+        getX = function() return opts.x end, getY = function() return opts.y end, getZ = function() return opts.z or 0 end,
         isOutside = function() return opts.outside ~= false end,
         getRoom = function() return opts.room end,
         getLightInfo = function() return lo end,
@@ -346,9 +352,9 @@ local function runScenario(label, squares, ax, ay, hour, vw, vh, wx)
     currentFog = wx and wx.fog or 0
     vw, vh = vw or 1050, vh or 280
     local map = {}
-    for _, s in ipairs(squares) do map[s:getX()..":"..s:getY()] = s end
-    local cell = { getGridSquare = function(_, x, y) return map[x..":"..y] end }
-    local pl = { getCurrentSquare = function() return map[ax..":"..ay] end, getCell = function() return cell end }
+    for _, s in ipairs(squares) do map[s:getX()..":"..s:getY()..":"..s:getZ()] = s end
+    local cell = { getGridSquare = function(_, x, y, z) return map[x..":"..y..":"..(z or 0)] end }
+    local pl = { getCurrentSquare = function() return map[ax..":"..ay..":0"] end, getCell = function() return cell end }
     _G.getCell = function() return cell end
     _G.getSpecificPlayer = function() return pl end
     _G.getPlayer = function() return pl end
@@ -412,6 +418,14 @@ local wallSign = makeObj(N["industry_01_14"], {})
 local parkBench = makeObj(N["furniture_seating_outdoor_01_20"], {})
 local parkBin = makeObj(N["trashcontainers_01_16"], {})
 parkBench:getSprite().getSpriteGrid = function() return { getWidth = function() return 2 end, getHeight = function() return 1 end } end
+local stoveObj = makeObj(N["appliances_cooking_01_0"], {})
+local microObj = makeObj(N["appliances_cooking_01_24"], {})
+local hoodObj = makeObj(N["appliances_cooking_01_69"], {})
+local fridgeObj = makeObj(N["appliances_refrigeration_01_0"], {})
+local upperCabObj = makeObj(N["fixtures_counters_01_18"], {})
+local chainGateObj = makeObj(N["fixtures_doors_fences_01_16"], {"doorN"})
+local kitchenRoom = { getName = function() return "kitchen" end }
+local commRoom = { getName = function() return "store" end }
 local subRoom = { getName = function() return "substation_main" end }
 local dinerRoom = { getName = function() return "diner_main" end }
 local houseRoom = { getName = function() return "livingroom" end }
@@ -482,6 +496,32 @@ out[#out+1] = runScenario("10_park_bench_bin_lamp", {
     makeSq({ x=179, y=200, outside=true, floor=grass, objects={ parkBench, bush } }),
     makeSq({ x=181, y=200, outside=true, floor=conc, objects={ streetLamp, grassTuft } }),
 }, 180, 200, 18.2, 1050, 280, { rain = 0.25 })
+-- 11. Kitchen full vertical tiers (counter + upper cabs + range hood + microwave + fridge + stove + curtains!)
+out[#out+1] = runScenario("11_kitchen_full_tiers", {
+    makeSq({ x=200, y=200, outside=false, room=kitchenRoom, light={r=0.88,g=0.84,b=0.78}, floor=woodFloor, wallN=houseWall, objects={ houseWall, counterObj, upperCabObj, microObj, stoveObj } }),
+    makeSq({ x=201, y=200, outside=false, room=kitchenRoom, floor=woodFloor, wallN=houseWall, objects={ fridgeObj, hoodObj, win } }),
+    makeSq({ x=199, y=200, outside=false, room=kitchenRoom, floor=woodFloor, wallN=houseWall, objects={ door, wallArtA } }),
+}, 200, 200, 14.5)
+-- 12. 2-story house w/ procedural gable roof + upper windows + chimney + matching chainlink GATE leaf!
+out[#out+1] = runScenario("12_two_story_house_gate", {
+    makeSq({ x=220, y=200, outside=true, light={r=0.86,g=0.82,b=0.76}, floor=concretePath, objects={ chainFence, chainGateObj } }),
+    makeSq({ x=219, y=200, outside=true, floor=grass, objects={ bush, hedgeTile } }),
+    makeSq({ x=222, y=198, outside=false, room=houseRoom, floor=woodFloor, wallN=extHouseWall, objects={ extHouseWall, win, door } }),
+    makeSq({ x=222, y=198, z=1, outside=false, room=houseRoom, floor=woodFloor, wallN=extHouseWall, objects={ extHouseWall, win } }),
+}, 220, 200, 15.0)
+-- 13. Commercial flat parapet roof w/ HVAC units + rooftop vents + storefront glass/metal!
+out[#out+1] = runScenario("13_commercial_flat_roof", {
+    makeSq({ x=240, y=200, outside=true, light={r=0.80,g=0.82,b=0.84}, floor=road, objects={ streetLamp } }),
+    makeSq({ x=242, y=198, outside=false, room=commRoom, floor=conc, wallN=commWall, objects={ commWall } }),
+    makeSq({ x=241, y=200, outside=true, floor=road, objects={ streetLamp } }),
+}, 240, 200, 16.5)
+-- 14. Far-ring layered misty trees & lush open field (NO barren horizon!).
+out[#out+1] = runScenario("14_far_trees_field", {
+    makeSq({ x=260, y=200, outside=true, light={r=0.88,g=0.84,b=0.76}, floor=grass, objects={ grassTuft } }),
+    makeSq({ x=267, y=200, outside=true, floor=grass, tree=tree }),
+    makeSq({ x=253, y=200, outside=true, floor=grass, tree=tree }),
+    makeSq({ x=260, y=193, outside=true, floor=grass, tree=tree }),
+}, 260, 200, 13.0)
 
 print("[" .. table.concat(out, ",") .. "]")
 '''

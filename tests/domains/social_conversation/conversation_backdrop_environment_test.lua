@@ -583,6 +583,24 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         local fgPanel = { rects = {}, drawRect = function(s) s.rects[#s.rects + 1] = true end }
         Backdrop.DrawForeground(fgPanel, fgState, 0, 0, 960, 260, 1.0, { bottomOffset = 74, panX = 0 })
         T.truthy(#fgPanel.rects > 0, "DrawForeground renders foreground corner prop cleanly without nil error")
+        -- 8. Unified Schema, Roofing styles, vertical mount tiers & 2-story house probe
+        local Schema = PsychopatzCore.Conversation.BackdropSchema
+        local Roofing = PsychopatzCore.Conversation.BackdropRoofing
+        local Mounts = PsychopatzCore.Conversation.BackdropPropsMounts
+        T.equal(Schema.ClassifyTier(0.70, 96, 2), "HIGH_WALL_CAB", "routes elev>0.62 to HIGH_WALL_CAB")
+        T.equal(Schema.ClassifyTier(0.48, 80, 2), "MID_WALL_MOUNT", "routes elev 0.36..0.62 to MID_WALL_MOUNT")
+        T.equal(Schema.ClassifyTier(0.24, 60, 2), "SURFACE_TOP", "routes elev 0.14..0.36 to SURFACE_TOP")
+        T.equal(Schema.ClassifyTier(0.05, 172, 2), "TALL_STANDING", "routes fridge-height ground sprite to TALL_STANDING")
+        T.equal(Mounts.ClassifyMount("fixtures_counters_01_18", "HIGH_WALL_CAB"), "upper_cab", "classifies upper kitchen cabinet")
+        T.equal(Mounts.ClassifyMount("appliances_cooking_01_69", "HIGH_WALL_CAB"), "range_hood", "classifies range hood")
+        T.equal(Mounts.ClassifyMount("appliances_cooking_01_24", "SURFACE_TOP"), "microwave", "classifies countertop microwave")
+        T.equal(Roofing.ClassifyArchType("garage warehouse", true, "walls_commercial_01_0"), "garage", "detects garage/warehouse archType")
+        T.equal(Roofing.ClassifyArchType("livingroom kitchen", false, "walls_exterior_house_01_0"), "house", "detects residential house archType")
+        local rStyle, rPal = Roofing.ClassifyRoofStyle("roofs_02_0", "house", false)
+        T.equal(rStyle, "gable", "selects gable roof for house")
+        T.equal(rPal, "brown", "selects brown shingle palette for roofs_02")
+        local fStyle = Roofing.ClassifyRoofStyle("roofs_05_0", "commercial", false)
+        T.equal(fStyle, "flat_parapet", "selects flat_parapet roof for commercial")
     end)
 end)
 

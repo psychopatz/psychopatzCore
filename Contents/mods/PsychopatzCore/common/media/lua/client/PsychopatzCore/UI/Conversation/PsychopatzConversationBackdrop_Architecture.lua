@@ -4,10 +4,13 @@
 -- with vertical stacking, wainscoting, and night ambient lamp/TV/fire glows.
 -- Zero per-frame table allocations, zero hot-path pcalls, Kahlua2-safe Lua 5.1.
 
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Props_Mounts"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 
 local Conversation = PsychopatzCore.Conversation
+local Mounts = Conversation.BackdropPropsMounts
 local Arch = Conversation.BackdropArchitecture or {}
 Conversation.BackdropArchitecture = Arch
 
@@ -94,7 +97,7 @@ local function drawCleanDoor(panel, door, dx, dy, dW, dH, wallBotY, alpha, lr, l
     end
 end
 
-function Arch.DrawOpeningsOnWall(panel, doors, windows, zoneX, zoneW, wallBotY, wallH, panX, alpha, lr, lg, lb, sky, isHouseExterior)
+function Arch.DrawOpeningsOnWall(panel, doors, windows, zoneX, zoneW, wallBotY, wallH, panX, alpha, lr, lg, lb, sky, isHouseExterior, hasCurtains)
     local narrow = (zoneW < 340)
     if doors and #doors > 0 then
         local dLim = (narrow or isHouseExterior) and 1 or min(#doors, #DOOR_SLOTS)
@@ -139,6 +142,13 @@ function Arch.DrawOpeningsOnWall(panel, doors, windows, zoneX, zoneW, wallBotY, 
             panel:drawRect(wx + floor(winW * 0.5) - 1, gy, 3, gh, alpha * 0.94, fColR * 1.15, fColG * 1.15, fColB * 1.15)
             panel:drawRect(gx, wy + floor(winH * 0.5) - 1, gw, 3, alpha * 0.94, fColR * 1.15, fColG * 1.15, fColB * 1.15)
             panel:drawRect(wx - 4, sillY - 1, winW + 8, 5, alpha * 0.92, lr * 0.56, lg * 0.54, lb * 0.52)
+            if (not isHouseExterior) and hasCurtains then
+                local cW = max(6, floor(winW * 0.24))
+                local cR, cG, cB = lr * 0.68, lg * 0.64, lb * 0.56
+                panel:drawRect(wx - cW + 2, wy - 4, cW, winH + 10, alpha * 0.94, cR, cG, cB)
+                panel:drawRect(wx + winW - 2, wy - 4, cW, winH + 10, alpha * 0.94, cR, cG, cB)
+                panel:drawRect(wx - cW, wy - 5, winW + cW * 2, 3, alpha * 0.96, lr * 0.30, lg * 0.24, lb * 0.18)
+            end
         end
     end
 end
@@ -225,6 +235,7 @@ end
 local function drawWallArt(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
     local art = snap.wallArt
     if not art or #art <= 0 then return end
+    if snap.upperCabs and #snap.upperCabs >= 2 then return end
     local narrow = (backW < 340)
     local hasWin = (snap.windows and #snap.windows > 0)
     local hasDoor = (snap.doors and #snap.doors > 0)
@@ -297,22 +308,99 @@ local function drawInteriorAmbientGlow(panel, snap, backX, backW, y, wallH, alph
     panel:drawRect(gcx - rInner, max(y, gcy - floor(rInner * 0.65)), rInner * 2, min(wallH, floor(rInner * 1.3)), alpha * 0.13 * pulse, gR, gG, gB)
 end
 
+local function isWallSlotBlocked(snap, frac, narrow)
+    if narrow then return false end
+    if snap.hasStairs and ((snap.stairsSide < 0 and frac < 0.26) or (snap.stairsSide >= 0 and frac > 0.74)) then return true end
+    if snap.doors and #snap.doors > 0 and abs(frac - DOOR_SLOTS[1]) < 0.12 then return true end
+    if snap.windows and #snap.windows > 0 and abs(frac - WINDOW_SLOTS[1]) < 0.12 then return true end
+    return false
+end
+
+local function drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
+    local narrow = (backW < 340)
+    -- 1. HIGH_WALL_CAB tier (upper kitchen cabinets & range hoods aligned above counter line!).
+    local upper = snap.upperCabs
+    if upper and #upper > 0 then
+        local cabH = max(24, floor(wallH * 0.30))
+        local cabY = wallBotY - floor(wallH * 0.92)
+        local lim = narrow and 2 or min(#upper, 5)
+        local slots = { 0.16, 0.30, 0.64, 0.78, 0.89 }
+        local used = 0
+        for s = 1, #slots do
+            if used >= lim then break end
+            local frac = slots[s]
+            if not isWallSlotBlocked(snap, frac, narrow) then
+                used = used + 1
+                local a = upper[used]
+                local dw = max(26, floor(cabH * Mounts.AspectFor(a.kind)))
+                local dx = backX + floor(backW * frac - dw * 0.5 + panX * 0.22)
+                Mounts.Draw(panel, a.kind, dx, cabY, dw, cabH, lr, lg, lb, alpha)
+            end
+        end
+    end
+    -- 2. SURFACE_TOP tier (microwaves, coffee makers, toasters, radios, lamps seated FLUSH on counter top!).
+    local surf = snap.surfaceProps
+    if surf and #surf > 0 and snap.hasCounter then
+        local cH = max(24, floor(wallH * 0.38))
+        local counterTopY = wallBotY - cH - 3
+        local lim = narrow and 2 or min(#surf, 4)
+        local slots = { 0.16, 0.30, 0.72, 0.86 }
+        local used = 0
+        for s = 1, #slots do
+            if used >= lim then break end
+            local frac = slots[s]
+            if not (snap.doors and #snap.doors > 0 and abs(frac - DOOR_SLOTS[1]) < 0.11) then
+                used = used + 1
+                local a = surf[used]
+                local dh = max(16, floor(wallH * 0.18))
+                local dw = max(16, floor(dh * Mounts.AspectFor(a.kind)))
+                local dx = backX + floor(backW * frac - dw * 0.5 + panX * 0.24)
+                panel:drawRect(dx + 1, counterTopY - 2, dw - 2, 3, alpha * 0.38, 0.02, 0.02, 0.03)
+                Mounts.Draw(panel, a.kind, dx, counterTopY - dh, dw, dh, lr, lg, lb, alpha)
+            end
+        end
+    end
+    -- 3. MID_WALL_MOUNT tier (wall TVs, shelves, clocks, mirrors in collision-free slots!).
+    local mounts = snap.wallMounts
+    if mounts and #mounts > 0 then
+        local lim = narrow and 1 or min(#mounts, 4)
+        local slots = { 0.20, 0.38, 0.68, 0.84 }
+        local used = 0
+        for s = 1, #slots do
+            if used >= lim then break end
+            local frac = slots[s]
+            if not isWallSlotBlocked(snap, frac, narrow) then
+                used = used + 1
+                local a = mounts[used]
+                local dh = max(20, floor(wallH * ((a.kind == "clock") and 0.18 or 0.26)))
+                local dw = max(18, floor(dh * Mounts.AspectFor(a.kind)))
+                local cy = wallBotY - floor(wallH * 0.62)
+                local dx = backX + floor(backW * frac - dw * 0.5 + panX * 0.24)
+                Mounts.Draw(panel, a.kind, dx, cy - floor(dh * 0.5), dw, dh, lr, lg, lb, alpha)
+            end
+        end
+    end
+end
+
 function Arch.DrawFourWallRoom(panel, snap, x, y, w, wallBotY, panX, alpha, lr, lg, lb, sky, isNight, tSec)
     local wallH = max(24, wallBotY - y)
     Arch.DrawGradient(panel, x, y, w, wallH, alpha, CEIL_STRIPS, lr*0.16,lg*0.17,lb*0.19, lr*0.30,lg*0.30,lb*0.32)
     local sideW = floor(w * 0.08)
     local backX, backW = x + sideW, w - sideW * 2
-    local stepW = floor(backW / 4)
+    -- Aspect-correct natural wall tiling (eliminates 3x horizontal stretch!).
+    local targetTileW = max(72, floor(wallH * 0.64))
+    local panelCount = max(4, min(12, ceil(backW / targetTileW)))
+    local stepW = floor(backW / panelCount)
     local panelW = stepW + 8
     local wallShift = floor(panX * 0.22)
     panel:drawRect(backX - 2, y, backW + 4, wallH, alpha * 0.98, lr * 0.42, lg * 0.42, lb * 0.44)
     if #snap.walls > 0 then
         local primaryWall = snap.walls[1]
-        for i = 0, 3 do Arch.DrawUnshearedPanel(panel, primaryWall, backX + i * stepW + wallShift, y, panelW, wallH, lr, lg, lb, alpha * 0.98) end
+        for i = 0, panelCount - 1 do Arch.DrawUnshearedPanel(panel, primaryWall, backX + i * stepW + wallShift, y, panelW, wallH, lr, lg, lb, alpha * 0.98) end
         Arch.DrawUnshearedPanel(panel, primaryWall, x, y, sideW + 4, wallH, lr * 0.82, lg * 0.82, lb * 0.84, alpha * 0.98)
         Arch.DrawUnshearedPanel(panel, primaryWall, x + w - sideW - 4, y, sideW + 6, wallH, lr * 0.82, lg * 0.82, lb * 0.84, alpha * 0.98)
     else
-        for i = 0, 3 do
+        for i = 0, panelCount - 1 do
             local px = backX + i * stepW + wallShift
             panel:drawRect(px, y, panelW, wallH, alpha * 0.94, lr * 0.34, lg * 0.35, lb * 0.37)
             panel:drawRect(px, y, 2, wallH, alpha * 0.35, 0.02, 0.02, 0.03)
@@ -333,9 +421,10 @@ function Arch.DrawFourWallRoom(panel, snap, x, y, w, wallBotY, panX, alpha, lr, 
     drawInteriorAmbientGlow(panel, snap, backX, backW, y, wallH, alpha, isNight, tSec or 0)
     panel:drawRect(backX - 2, y, 3, wallH, alpha * 0.42, 0.02, 0.02, 0.03)
     panel:drawRect(backX + backW - 1, y, 3, wallH, alpha * 0.42, 0.02, 0.02, 0.03)
-    Arch.DrawOpeningsOnWall(panel, snap.doors, snap.windows, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb, sky, false)
+    Arch.DrawOpeningsOnWall(panel, snap.doors, snap.windows, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb, sky, false, snap.hasCurtains == true)
     drawWallArt(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
     drawCounterRun(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
+    drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
     drawStaircase(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
     panel:drawRect(x, y, w, 5, alpha * 0.65, 0.02, 0.02, 0.03)
     panel:drawRect(x, wallBotY - 5, w, 6, alpha * 0.72, 0.02, 0.02, 0.03)
