@@ -1,6 +1,9 @@
 # Handoff — Unified Actor Debug, Character Sheet & Trader Routing
 
-- **State:** `DIRTY_RESUMABLE`
-- **Current Phase:** `R1` (`DynamicTrading`)
-- **Commit Vector:** `psychopatzCore@e6c2648b`, `ProjectHoomans@c4fa9024e`, `DynamicTrading@063c8d32`
-- **Next Action:** Complete `R1` (`DTCommon_CommercialRouting.lua`, `recentSettlements` ring, `journeyKind = "rendezvous"` fix, `DTAbstract` `scoreDestination`, `DTHoomans` rendezvous + thin adapter), verify, commit, then proceed to `C1`–`C6`.
+- **State:** `READY FOR USER LIVE TEST`
+- **Current Phase:** `C6` complete (awaiting user SP/MP live playtest)
+- **Implementation Commit Vector (local `main`, unpushed):**
+  - `psychopatzCore@fbdc0bb1` (plus this `C6` docs closure commit)
+  - `ProjectHoomans@5a500a4bf`
+  - `DynamicTrading@707a3802` (`R1`), `2b7c6029` (`C5`)
+- **Next Action:** Run the live SP/MP playtest checklist covering `R1` + `C1`–`C5` before pushing.
