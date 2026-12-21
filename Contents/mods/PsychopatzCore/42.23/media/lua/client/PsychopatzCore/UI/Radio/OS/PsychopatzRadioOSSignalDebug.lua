@@ -51,7 +51,7 @@ end
 
 function Panel:createChildren()
     ISCollapsableWindow.createChildren(self)
-    local top = self:titleBarHeight() + 128
+    local top = self:titleBarHeight() + 146
     local btnH = 24
     local pad = 10
     local listH = math.max(120, self.height - top - btnH - pad * 2)
@@ -87,16 +87,24 @@ function Panel:createChildren()
     self:addChild(self.listBox)
 
     local btnY = self.height - btnH - pad
-    local btnW = math.floor((self.width - pad * 4) / 3)
+    local btnW = math.floor((self.width - pad * 6) / 5)
     self.btnTune = ISButton:new(pad, btnY, btnW, btnH, "Tune Selected", self, Panel.onTuneSelected)
     self.btnTune:initialise()
     self:addChild(self.btnTune)
 
-    self.btnRefresh = ISButton:new(pad * 2 + btnW, btnY, btnW, btnH, "Refresh", self, Panel.refreshData)
+    self.btnWear = ISButton:new(pad * 2 + btnW, btnY, btnW, btnH, "Test Wear (-1)", self, Panel.onTestWear)
+    self.btnWear:initialise()
+    self:addChild(self.btnWear)
+
+    self.btnRepair = ISButton:new(pad * 3 + btnW * 2, btnY, btnW, btnH, "Repair (+1)", self, Panel.onTestRepair)
+    self.btnRepair:initialise()
+    self:addChild(self.btnRepair)
+
+    self.btnRefresh = ISButton:new(pad * 4 + btnW * 3, btnY, btnW, btnH, "Refresh", self, Panel.refreshData)
     self.btnRefresh:initialise()
     self:addChild(self.btnRefresh)
 
-    self.btnClear = ISButton:new(pad * 3 + btnW * 2, btnY, btnW, btnH, "Clear Discovered", self, Panel.onClearDiscovered)
+    self.btnClear = ISButton:new(pad * 5 + btnW * 4, btnY, btnW, btnH, "Clear Discovered", self, Panel.onClearDiscovered)
     self.btnClear:initialise()
     self:addChild(self.btnClear)
 
@@ -208,15 +216,43 @@ function Panel:refreshData()
     local durInfo = (PsychopatzCore and PsychopatzCore.ItemDurability and ctx.device)
         and PsychopatzCore.ItemDurability.Get(ctx.device) or nil
     self._summaryLines[5] = string.format(
-        "Wear/Burst: %.2f%% (base %.1f%% * M:%.2f[Lv%d] * T:%.2f[Lv%d]) | Cond: %s",
+        "Wear/Burst: %.2f%% = %.1f%% * M:%.2f[Lv%d] * T:%.2f[Lv%d] | Cond: %s",
         wearPct,
         baseWearPct,
         maintMult,
         maintLvl,
         trackMult,
         lvl,
-        durInfo and string.format("%d/%d", durInfo.current, durInfo.max) or "n/a"
+        durInfo and string.format("%d/%d (%.0f%% %s)", durInfo.current, durInfo.max, durInfo.ratio * 100, tostring(durInfo.kind)) or "n/a"
     )
+    local wdbg = self._lastDurDebug or win._lastWearDebug
+    if type(wdbg) == "table" then
+        if wdbg.rollPct ~= nil then
+            self._summaryLines[6] = string.format(
+                "Durability [%s]: %s | rolled %.2f%% < %.2f%%%s",
+                tostring(wdbg.source or "scan"),
+                tostring(wdbg.status or "?"),
+                wdbg.rollPct,
+                tonumber(wdbg.effectivePct) or 0,
+                (wdbg.previous ~= nil and wdbg.current ~= nil)
+                    and string.format(" | %d->%d/%d (%s)", wdbg.previous, wdbg.current, wdbg.max or 0, tostring(wdbg.kind or "?"))
+                    or ""
+            )
+        else
+            self._summaryLines[6] = string.format(
+                "Durability [%s]: %s | delta=%+d | %s->%s/%s | kind=%s",
+                tostring(wdbg.source or "debug"),
+                tostring(wdbg.status or "?"),
+                tonumber(wdbg.delta) or 0,
+                tostring(wdbg.previous or "?"),
+                tostring(wdbg.current or "?"),
+                tostring(wdbg.max or "?"),
+                tostring(wdbg.kind or "?")
+            )
+        end
+    else
+        self._summaryLines[6] = "Durability: (click Test Wear (-1) / Repair (+1) or run SCAN to inspect wear math)"
+    end
     local player = ctx.player
     for _, sig in ipairs(allSignals) do
         local discovered = Signals.IsDiscovered and Signals.IsDiscovered(player, sig.id) == true
@@ -264,6 +300,55 @@ function Panel:onTuneSelected()
     self:refreshData()
 end
 
+function Panel:applyDebugDurability(delta)
+    local win, ctx = self:activeContext()
+    local target = ctx and (ctx.device or ctx.activatedDevice) or nil
+    local durability = (PsychopatzCore and PsychopatzCore.ItemDurability)
+        or (pcall(require, "PsychopatzCore/Inventory/PsychopatzItemDurability")
+            and PsychopatzCore.ItemDurability or nil)
+    if not target or not durability or type(durability.Mutate) ~= "function" then
+        self._lastDurDebug = { source = "debug", status = "unavailable", delta = delta }
+        self:refreshData()
+        return
+    end
+    local before = durability.Get(target)
+    local ok, status, res = durability.Mutate(target, delta, {
+        player = ctx and ctx.player or nil,
+        minCondition = 0,
+        allowBreak = false,
+        silent = true,
+        reason = "radio_debug_test",
+    })
+    local entry = {
+        source = "debug",
+        status = ok and tostring(status or "applied") or ("err:" .. tostring(status)),
+        delta = delta,
+        previous = (type(res) == "table" and res.previous) or (before and before.current) or nil,
+        current = (type(res) == "table" and res.current) or (before and before.current) or nil,
+        max = (type(res) == "table" and res.max) or (before and before.max) or nil,
+        kind = (type(res) == "table" and res.kind) or (before and before.kind) or nil,
+    }
+    if win then
+        win._lastWearDebug = entry
+        self._lastDurDebug = nil
+    else
+        self._lastDurDebug = entry
+    end
+    if win and type(res) == "table" and res.broken == true and ctx and ctx.deviceData then
+        safeCall(ctx.deviceData, "setIsTurnedOn", false)
+        if win.showToast then win:showToast("RADIO DAMAGED", 2000) end
+    end
+    self:refreshData()
+end
+
+function Panel:onTestWear()
+    self:applyDebugDurability(-1)
+end
+
+function Panel:onTestRepair()
+    self:applyDebugDurability(1)
+end
+
 function Panel:onClearDiscovered()
     local _, ctx = self:activeContext()
     local player = ctx and ctx.player or nil
@@ -307,7 +392,7 @@ function SignalDebug.Open(radioWindow)
         existing:bringToTop()
         return existing
     end
-    local w, h = 760, 470
+    local w, h = 760, 490
     local sw = getCore and getCore():getScreenWidth() or 1280
     local sh = getCore and getCore():getScreenHeight() or 720
     local panel = Panel:new(math.floor((sw - w) / 2), math.floor((sh - h) / 2), w, h, radioWindow)

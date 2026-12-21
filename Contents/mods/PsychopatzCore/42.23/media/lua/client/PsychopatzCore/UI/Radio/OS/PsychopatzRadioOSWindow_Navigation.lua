@@ -690,9 +690,21 @@ function Window:stepAutoScan()
         local found = Signals and Signals.SelectScanTarget
             and Signals.SelectScanTarget(self.context, nextFreq, scan.options) or nil
         if Signals and type(Signals.ApplyScanWear) == "function" then
-            local worn, wearStatus, wearResult = Signals.ApplyScanWear(self.context, {
+            local worn, wearStatus, wearResult, wearMeta = Signals.ApplyScanWear(self.context, {
                 trackingLevel = lvl,
             })
+            if type(wearMeta) == "table" then
+                self._lastWearDebug = {
+                    source = "scan_burst",
+                    status = tostring(wearStatus or (worn and "applied" or "no_wear")),
+                    rollPct = wearMeta.rollPct,
+                    effectivePct = wearMeta.effectivePct,
+                    kind = type(wearResult) == "table" and wearResult.kind or nil,
+                    previous = type(wearResult) == "table" and wearResult.previous or nil,
+                    current = type(wearResult) == "table" and wearResult.current or nil,
+                    max = type(wearResult) == "table" and wearResult.max or nil,
+                }
+            end
             if worn then
                 if type(wearResult) == "table" and wearResult.broken == true then
                     self._scanState = nil
