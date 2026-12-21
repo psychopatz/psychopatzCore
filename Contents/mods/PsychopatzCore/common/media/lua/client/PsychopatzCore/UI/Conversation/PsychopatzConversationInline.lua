@@ -85,8 +85,13 @@ local function resolveSurfaceProfile(spec, channel)
 end
 
 local function formatTitle(spec, channel, speakerName, isRadio)
-    if type(spec) == "table" and spec.inlineTitle and tostring(spec.inlineTitle) ~= "" then
-        return tostring(spec.inlineTitle)
+    if type(spec) == "table" and spec.inlineTitle ~= nil then
+        if type(spec.inlineTitle) == "table" then
+            return spec.inlineTitle
+        end
+        if tostring(spec.inlineTitle) ~= "" then
+            return tostring(spec.inlineTitle)
+        end
     end
     if not isRadio then
         return speakerName
@@ -342,8 +347,8 @@ end
 local function syncTitleForState(state)
     if not state or not state.part or not state.host then return false end
     state.speakerName = state.host:resolveSpeakerLabel()
-    local titleText = formatTitle(state.host.spec, state.host.channel, state.speakerName, state.isRadio)
-    state.part.title = { fallback = titleText }
+    local titleVal = formatTitle(state.host.spec, state.host.channel, state.speakerName, state.isRadio)
+    state.part.title = type(titleVal) == "table" and titleVal or { fallback = titleVal }
     state.part._refreshDirty = true
     state.dirty = true
     return true
@@ -582,7 +587,7 @@ function Inline.Open(spec)
         end
     end
 
-    local titleText = formatTitle(host.spec, host.channel, state.speakerName, isRadio)
+    local titleVal = formatTitle(host.spec, host.channel, state.speakerName, isRadio)
     local onExpand = nil
     if type(spec.onExpandFullView) == "function" then
         onExpand = function()
@@ -599,7 +604,7 @@ function Inline.Open(spec)
         {
             owner = host,
             partID = "msgInput",
-            title = { fallback = titleText },
+            title = type(titleVal) == "table" and titleVal or { fallback = titleVal },
             quickReplyLayout = spec.quickReplyLayout or "pills",
             maxTranscriptLines = spec.maxTranscriptLines ~= nil and spec.maxTranscriptLines or 4,
             draggable = (not isRadio) and (spec.draggable ~= false),
@@ -619,11 +624,15 @@ function Inline.Open(spec)
                 return ok, err
             end,
             getState = function(owner)
+                local liveSpec = host.spec or spec
+                if type(liveSpec.getInlineState) == "function" then
+                    local custom = liveSpec.getInlineState(owner, state)
+                    if type(custom) == "table" then return custom end
+                end
                 local interactive = owner
                     and type(owner.isConversationInteractive) == "function"
                     and owner:isConversationInteractive() == true or false
                 local replies = state.quickReplies
-                local liveSpec = host.spec or spec
                 if type(liveSpec.getInlineQuickReplies) == "function" then
                     local override = liveSpec.getInlineQuickReplies(owner, state)
                     if type(override) == "table" then replies = override end
@@ -637,9 +646,12 @@ function Inline.Open(spec)
                     sendKey = liveSpec.sendKey or "UI_PsychopatzConversation_LLM_Send",
                 }
             end,
-            resolveText = function(key, fallback)
+            resolveText = spec.resolveText or function(key, fallback)
                 return Inline.ResolveText(key, fallback)
             end,
+            tooltipKey = spec.tooltipKey,
+            sendKey = spec.sendKey,
+            sendTitle = spec.sendTitle,
             maxInputLength = tonumber(spec.maxInputLength) or 4000,
             submitOnEnter = true,
             maxInputLines = tonumber(spec.maxInputLines) or 4,
@@ -647,6 +659,9 @@ function Inline.Open(spec)
             modeButtons = spec.modeButtons,
             initialMode = spec.initialMode,
             onModeChanged = spec.onModeChanged,
+            onModeCommitted = spec.onModeCommitted,
+            onVisualRefresh = spec.onVisualRefresh,
+            onNativeControlState = spec.onNativeControlState,
             toggleButton = spec.toggleButton,
             initialToggleValue = spec.initialToggleValue,
             onToggleChanged = spec.onToggleChanged,
@@ -655,7 +670,7 @@ function Inline.Open(spec)
             showClose = true,
             closeTitle = "X",
             onExpand = onExpand,
-            onClose = function()
+            onClose = spec.onInlineCloseButton or function()
                 Inline.Close("user_closed")
             end,
             onQuickReply = function(_, choiceID)
@@ -730,7 +745,9 @@ function Inline.Open(spec)
         pcall(part.entry.focus, part.entry)
     end
 
-    ensureTickHook()
+    if spec.skipInlineTick ~= true then
+        ensureTickHook()
+    end
     return host
 end
 
