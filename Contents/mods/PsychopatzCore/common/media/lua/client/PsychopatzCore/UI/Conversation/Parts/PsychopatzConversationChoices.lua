@@ -41,13 +41,22 @@ local function wrap(value, maximumWidth)
     return lines
 end
 
-local function notifyHighlight(choice, highlighted)
-    if type(choice) ~= "table"
-        or type(choice.onHighlightChanged) ~= "function"
-    then
-        return
+local function notifyHighlight(panel, choice, highlighted)
+    if type(choice) ~= "table" then return end
+    if type(choice.onHighlightChanged) == "function" then
+        choice.onHighlightChanged(choice, highlighted == true)
     end
-    choice.onHighlightChanged(choice, highlighted == true)
+    if choice.requirement ~= nil then
+        local view = panel and panel.owner or nil
+        local relPart = view and view.extensionParts and view.extensionParts.relationship or nil
+        if relPart and type(relPart.setRequirement) == "function" then
+            if highlighted then
+                relPart:setRequirement(choice.requirement, choice.requirementContext)
+            else
+                relPart:setRequirement("inspect")
+            end
+        end
+    end
 end
 
 local Internal = {
@@ -61,8 +70,8 @@ function PsychopatzConversationChoices:setHoveredChoice(index)
         and self.choices[self.hoveredChoice] or nil
     local current = index and self.choices and self.choices[index] or nil
     self.hoveredChoice = index
-    notifyHighlight(previous, false)
-    notifyHighlight(current, true)
+    notifyHighlight(self, previous, false)
+    notifyHighlight(self, current, true)
     return true
 end
 

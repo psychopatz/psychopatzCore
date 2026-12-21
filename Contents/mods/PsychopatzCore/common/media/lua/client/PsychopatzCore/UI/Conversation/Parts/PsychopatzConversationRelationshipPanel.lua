@@ -1,12 +1,14 @@
--- Core-owned 2D Relationship Graph matching Project Hoomans' exact
--- ISPNCConversationRelationshipPanel + ISPNCRelationshipGraphPanel (graphOnly)
--- visual design: edge-to-edge square map, zero footer labels, PITY/ADMIRE/
--- DESPISE/FEAR quadrants, X = Respect (-100..+100), Y = Approval (+100..-100),
--- white diamond marker, hover tooltip, and optional requirement/departure
--- threshold overlays.
+-- Unified draggable conversation framing around PsychopatzRelationshipGraphPanel.
+-- Used directly by ProjectHoomans (with domain requirements) and standalone
+-- DynamicTrading (with live Core social state and optional requirements).
 -- Kahlua2-safe Lua 5.1.
 
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationPart"
+local Graph = require "PsychopatzCore/Actors/PsychopatzRelationshipGraph"
+require "PsychopatzCore/UI/Components/PsychopatzRelationshipGraphPanel"
+
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 
 PsychopatzConversationRelationshipPanel = PsychopatzConversationPart:derive(
     "PsychopatzConversationRelationshipPanel"
@@ -14,60 +16,13 @@ PsychopatzConversationRelationshipPanel = PsychopatzConversationPart:derive(
 
 local Panel = PsychopatzConversationRelationshipPanel
 
-local NEUTRAL_BAND = 10
-
-local COLORS = {
-    background = { 0.96, 0.055, 0.055, 0.055 },
-    pity = { 0.90, 0.42, 0.22, 0.25 },
-    admire = { 0.90, 0.16, 0.32, 0.20 },
-    despise = { 0.90, 0.12, 0.31, 0.34 },
-    fear = { 0.90, 0.16, 0.26, 0.32 },
-    success = { 0.56, 0.05, 0.82, 0.20 },
-    grid = { 0.72, 0.62, 0.68, 0.72 },
-    border = { 0.95, 0.34, 0.76, 0.48 },
-    departure = { 0.98, 0.10, 0.10, 0.92 },
-}
-
-local function clamp(value, lo, hi)
-    value = tonumber(value) or 0
-    if value < lo then return lo end
-    if value > hi then return hi end
-    return value
-end
-
 local function signed(value)
     return string.format("%+.1f", tonumber(value) or 0)
 end
 
-local function capitalize(value)
-    value = tostring(value or "indifferent")
-    return string.upper(string.sub(value, 1, 1)) .. string.sub(value, 2)
-end
-
-local function classifyAxis(value)
-    value = clamp(value, -100, 100)
-    if value >= NEUTRAL_BAND then return 1 end
-    if value <= -NEUTRAL_BAND then return -1 end
-    return 0
-end
-
-local function resolveAttitude(approval, respect)
-    local approvalAxis = classifyAxis(approval)
-    local respectAxis = classifyAxis(respect)
-    if approvalAxis > 0 and respectAxis > 0 then return "admire" end
-    if approvalAxis > 0 and respectAxis < 0 then return "pity" end
-    if approvalAxis < 0 and respectAxis > 0 then return "fear" end
-    if approvalAxis < 0 and respectAxis < 0 then return "despise" end
-    if approvalAxis > 0 then return "sympathetic" end
-    if approvalAxis < 0 then return "dislikes" end
-    if respectAxis > 0 then return "impressed" end
-    if respectAxis < 0 then return "dismissive" end
-    return "indifferent"
-end
-
 local function previewText(evaluation)
     local requirement = evaluation and evaluation.requirement or nil
-    if type(requirement) ~= "table" then return nil end
+    if not requirement then return nil end
     local id = string.upper(tostring(requirement.id or ""))
     if id == "" then return nil end
     if requirement.enabled ~= true then
@@ -76,13 +31,120 @@ local function previewText(evaluation)
     return "REQ " .. id .. " >= " .. signed(evaluation.threshold)
 end
 
-local function relationshipToScreen(approval, respect, gx, gy, size)
-    local nx = (clamp(respect, -100, 100) + 100) / 200
-    local ny = (100 - clamp(approval, -100, 100)) / 200
-    return gx + nx * size, gy + ny * size
+local function partCoordinate(part, panel, value, axis)
+    local coordinate = tonumber(value) or 0
+    local current = panel
+    while current and current ~= part do
+        local getter = axis == "x" and current.getX or current.getY
+        local offset = getter and getter(current) or current[axis]
+        coordinate = coordinate + (tonumber(offset) or 0)
+        current = current.getParent and current:getParent() or current.parent
+    end
+    return coordinate
 end
 
-function Panel:resolveRelationship()
+local function routeLayoutPointer(part, original, method, panel, x, y)
+    if part and part.editMode then
+        if method == "onMouseDown" then
+            local result = part[method](
+                part,
+                partCoordinate(part, panel, x, "x"),
+                partCoordinate(part, panel, y, "y")
+            )
+            if result and panel.setCapture then panel:setCapture(true) end
+            part.layoutPointerPanel = panel
+            return result
+        end
+        local result = part[method](part, x, y)
+        if method == "onMouseUp" or method == "onMouseUpOutside" then
+            if panel.setCapture then panel:setCapture(false) end
+            if part.layoutPointerPanel == panel then part.layoutPointerPanel = nil end
+        end
+        return result
+    end
+    return original and original(panel, x, y) or false
+end
+
+local function installLayoutPointerBridge(part, panel)
+    if not panel or panel.layoutPointerBridgeInstalled then return end
+    panel.layoutPointerBridgeInstalled = true
+    local originalMouseDown = panel.onMouseDown
+    local originalMouseMove = panel.onMouseMove
+    local originalMouseMoveOutside = panel.onMouseMoveOutside
+    local originalMouseUp = panel.onMouseUp
+    local originalMouseUpOutside = panel.onMouseUpOutside
+    panel.onMouseDown = function(element, x, y)
+        return routeLayoutPointer(part, originalMouseDown, "onMouseDown", element, x, y)
+    end
+    panel.onMouseMove = function(element, x, y)
+        return routeLayoutPointer(part, originalMouseMove, "onMouseMove", element, x, y)
+    end
+    panel.onMouseMoveOutside = function(element, x, y)
+        return routeLayoutPointer(part, originalMouseMoveOutside, "onMouseMoveOutside", element, x, y)
+    end
+    panel.onMouseUp = function(element, x, y)
+        return routeLayoutPointer(part, originalMouseUp, "onMouseUp", element, x, y)
+    end
+    panel.onMouseUpOutside = function(element, x, y)
+        return routeLayoutPointer(part, originalMouseUpOutside, "onMouseUpOutside", element, x, y)
+    end
+end
+
+local ResizeGrip = ISPanel:derive("PsychopatzConversationRelationshipResizeGrip")
+
+function ResizeGrip:initialise()
+    ISPanel.initialise(self)
+    self.background = false
+    self.backgroundColor = { r = 0, g = 0, b = 0, a = 0 }
+    self.borderColor = { r = 0, g = 0, b = 0, a = 0 }
+end
+
+function ResizeGrip:prerender()
+    if not self.owner or not self.owner.editMode then return end
+    self:drawRect(0, 0, self.width, self.height, 0.85, 0.30, 0.82, 1.0)
+end
+
+function ResizeGrip:onMouseDown(x, y)
+    if not self.owner or not self.owner.editMode then return false end
+    local accepted = self.owner:onMouseDown(self.x + x, self.y + y)
+    if accepted and self.setCapture then self:setCapture(true) end
+    if accepted then self.owner.layoutPointerPanel = self end
+    return accepted
+end
+
+function ResizeGrip:onMouseMove(dx, dy)
+    if not self.owner or not self.owner.editMode then return false end
+    return self.owner:onMouseMove(dx, dy)
+end
+
+function ResizeGrip:onMouseMoveOutside(dx, dy)
+    if not self.owner or not self.owner.editMode then return false end
+    return self.owner:onMouseMoveOutside(dx, dy)
+end
+
+function ResizeGrip:onMouseUp(x, y)
+    if not self.owner then return false end
+    local accepted = self.owner:onMouseUp(self.x + x, self.y + y)
+    if self.setCapture then self:setCapture(false) end
+    if self.owner.layoutPointerPanel == self then self.owner.layoutPointerPanel = nil end
+    return accepted
+end
+
+function ResizeGrip:onMouseUpOutside(x, y)
+    if not self.owner then return false end
+    local accepted = self.owner:onMouseUpOutside(self.x + x, self.y + y)
+    if self.setCapture then self:setCapture(false) end
+    if self.owner.layoutPointerPanel == self then self.owner.layoutPointerPanel = nil end
+    return accepted
+end
+
+function ResizeGrip:new(x, y, width, height, owner)
+    local o = ISPanel.new(self, x, y, width, height)
+    o.owner = owner
+    return o
+end
+
+function Panel:resolveLiveRelationship()
     local owner = self.owner
     local spec = owner and owner.spec or nil
     local actorID = tostring((spec and spec.npcID) or "")
@@ -90,157 +152,131 @@ function Panel:resolveRelationship()
     local live = (actorID ~= "" and socialClient and type(socialClient.GetState) == "function")
         and socialClient.GetState(actorID) or nil
     local ctx = spec and type(spec.context) == "table" and spec.context or nil
-    local base = (ctx and type(ctx.relationship) == "table" and ctx.relationship)
-        or (self.relationship) or {}
-    local approval = clamp(tonumber(live and live.approval) or tonumber(base.approval) or 0, -100, 100)
-    local respect = clamp(tonumber(live and live.respect) or tonumber(base.respect) or 0, -100, 100)
-    return approval, respect
+    local base = (type(self.relationship) == "table" and self.relationship)
+        or (ctx and type(ctx.relationship) == "table" and ctx.relationship)
+        or {}
+    return {
+        exists = base.exists == true or live ~= nil,
+        approval = tonumber(live and live.approval) or tonumber(base.approval) or 0,
+        respect = tonumber(live and live.respect) or tonumber(base.respect) or 0,
+        familiarity = tonumber(live and live.familiarity) or tonumber(base.familiarity) or 0,
+        departurePreview = base.departurePreview,
+    }
 end
 
-function Panel:setRelationship(rel)
-    if type(rel) == "table" then
-        self.relationship = rel
+function Panel:evaluateCurrent(summary, requirement, context)
+    if type(self.evaluationBuilder) == "function" then
+        return self.evaluationBuilder(summary, requirement, context)
     end
+    summary = type(summary) == "table" and summary or self:resolveLiveRelationship()
+    return Graph.Evaluate(
+        summary.approval,
+        summary.respect,
+        requirement or self.requirement or "inspect",
+        context or self.requirementContext
+    )
 end
 
-function Panel:setEvaluation(evaluation)
-    if type(evaluation) == "table" then
-        self.evaluation = evaluation
+function Panel:createChildren()
+    PsychopatzConversationPart.createChildren(self)
+    local headerH = tonumber(self.headerHeight) or 24
+    local graphClass = self.graphClass or PsychopatzRelationshipGraphPanel
+    self.graph = graphClass:new(
+        5, headerH + 4,
+        self.width - 10, self.height - headerH - 9
+    )
+    self.graph:initialise()
+    self.graph:instantiate()
+    self.graph:setGraphOnly(true)
+    installLayoutPointerBridge(self, self.graph)
+    self:addChild(self.graph)
+    self.resizeGrip = ResizeGrip:new(self.width - 14, self.height - 14, 14, 14, self)
+    self.resizeGrip:initialise()
+    self.resizeGrip:instantiate()
+    self.resizeGrip:setVisible(self.editMode == true)
+    self:addChild(self.resizeGrip)
+    self:setRelationship(self.relationship)
+end
+
+function Panel:prerender()
+    PsychopatzConversationPart.prerender(self)
+    if self.graph then
+        if self.graph.setOpacity then
+            self.graph:setOpacity(self:getBackgroundOpacity(), self:getContentOpacity())
+        end
+        -- Keep Core standalone panels synced with live ActorSocialClient updates.
+        if not self.evaluationBuilder and self.graph.setEvaluation then
+            self.graph:setEvaluation(self:evaluateCurrent())
+        end
     end
+    local evaluation = self.graph and self.graph.getEvaluation
+        and self.graph:getEvaluation() or nil
+    local text = previewText(evaluation)
+    if not text then return end
+    local accent = self:getAccentColor()
+    local color = accent
+    if evaluation.requirement.id == "departure" then
+        color = { r = 0.98, g = 0.10, b = 0.10 }
+    elseif evaluation.requirement.enabled == true then
+        color = evaluation.insideSuccessRegion
+            and { r = 0.35, g = 0.92, b = 0.48 }
+            or { r = 0.96, g = 0.58, b = 0.35 }
+    end
+    local x = math.max(112, self.width - 18 - #text * 7)
+    self:drawText(text, x, 5, color.r, color.g, color.b, self:getContentOpacity(), UIFont.Small)
 end
 
-function Panel:setRequirement(requirement, context)
-    self.requirement = requirement
-    self.requirementContext = type(context) == "table" and context or {}
-    return true
+function Panel:setRelationship(summary)
+    if type(self.summaryNormalizer) == "function" then
+        self.relationship = self.summaryNormalizer(summary)
+    else
+        self.relationship = type(summary) == "table" and summary or self.relationship
+    end
+    self.departurePreview = type(summary) == "table" and summary.departurePreview or nil
+    if self.graph then
+        if self.graph.setDeparturePreview then
+            self.graph:setDeparturePreview(self.departurePreview)
+        end
+        self.graph:setEvaluation(
+            self:evaluateCurrent(self.relationship, self.requirement or "inspect", self.requirementContext)
+        )
+    end
 end
 
 function Panel:setDeparturePreview(preview)
     self.departurePreview = type(preview) == "table" and preview or nil
+    if self.graph and self.graph.setDeparturePreview then
+        self.graph:setDeparturePreview(self.departurePreview)
+    end
 end
 
-function Panel:drawColorRect(x, y, width, height, color, contentOpacity)
-    self:drawRect(
-        x, y,
-        math.max(0, width),
-        math.max(0, height),
-        contentOpacity * color[1],
-        color[2], color[3], color[4]
+function Panel:syncResizeGrip()
+    if not self.resizeGrip then return end
+    self.resizeGrip:setX(math.max(0, self.width - 14))
+    self.resizeGrip:setY(math.max(0, self.height - 14))
+end
+
+function Panel:setEditMode(enabled)
+    if not enabled and self.layoutPointerPanel and self.layoutPointerPanel.setCapture then
+        self.layoutPointerPanel:setCapture(false)
+        self.layoutPointerPanel = nil
+    end
+    PsychopatzConversationPart.setEditMode(self, enabled)
+    if self.resizeGrip then
+        self.resizeGrip:setVisible(enabled == true)
+    end
+end
+
+function Panel:setRequirement(requirement, context)
+    self.requirement = requirement or "inspect"
+    self.requirementContext = type(context) == "table" and context or {}
+    if not self.graph or not self.graph.setEvaluation then
+        return false, "relationship_graph_unavailable"
+    end
+    self.graph:setEvaluation(
+        self:evaluateCurrent(self.relationship, self.requirement, self.requirementContext)
     )
-end
-
-function Panel:drawDiamond(x, y, alpha)
-    local rows = {
-        { -1, 2 }, { -3, 6 }, { -5, 10 },
-        { -3, 6 }, { -1, 2 },
-    }
-    for i = 1, #rows do
-        self:drawRect(x + rows[i][1], y - 3 + i, rows[i][2], 1, alpha, 1, 1, 1)
-    end
-end
-
-function Panel:drawSuccessRegion(gx, gy, size, evaluation, contentOpacity)
-    local requirement = evaluation and evaluation.requirement or nil
-    if type(requirement) ~= "table" or requirement.enabled ~= true then return end
-    local approvalWeight = tonumber(requirement.approvalWeight) or 0
-    local respectWeight = tonumber(requirement.respectWeight) or 0
-    local threshold = tonumber(evaluation.threshold) or tonumber(requirement.threshold) or 0
-    local bonus = tonumber(evaluation.contextBonus) or 0
-    local minApproval = requirement.minimumApproval
-    local minRespect = requirement.minimumRespect
-    local strips = math.max(24, math.floor(size / 6))
-    local stripWidth = size / strips
-    for index = 0, strips - 1 do
-        local respect = -100 + ((index + 0.5) / strips) * 200
-        if minRespect == nil or respect >= minRespect then
-            local drawY
-            local drawHeight
-            if math.abs(approvalWeight) >= 0.0001 then
-                local boundary = (threshold - bonus - respectWeight * respect) / approvalWeight
-                if minApproval ~= nil then
-                    boundary = math.max(boundary, minApproval)
-                end
-                boundary = clamp(boundary, -100, 100)
-                local boundaryY = gy + ((100 - boundary) / 200) * size
-                if approvalWeight > 0 then
-                    drawY = gy
-                    drawHeight = boundaryY - gy
-                else
-                    drawY = boundaryY
-                    drawHeight = gy + size - boundaryY
-                end
-            elseif (respectWeight * respect + bonus) >= threshold then
-                drawY = gy
-                drawHeight = size
-            end
-            if drawY and drawHeight and drawHeight > 0 then
-                self:drawColorRect(
-                    gx + index * stripWidth, drawY,
-                    stripWidth + 1, drawHeight,
-                    COLORS.success, contentOpacity
-                )
-            end
-        end
-    end
-end
-
-function Panel:drawDepartureThreshold(gx, gy, size, evaluation, contentOpacity)
-    local preview = self.departurePreview
-    local req = evaluation and evaluation.requirement or nil
-    if type(preview) ~= "table" or type(req) ~= "table" then return end
-    if req.id ~= "recruit" and req.id ~= "departure" then return end
-    local approval = clamp(preview.approvalThreshold ~= nil and preview.approvalThreshold or -60, -100, 100)
-    local respect = clamp(preview.respectThreshold ~= nil and preview.respectThreshold or -60, -100, 100)
-    local _, approvalY = relationshipToScreen(approval, -100, gx, gy, size)
-    local respectX = relationshipToScreen(0, respect, gx, gy, size)
-    self:drawRect(gx, approvalY, size, 2, contentOpacity * COLORS.departure[1],
-        COLORS.departure[2], COLORS.departure[3], COLORS.departure[4])
-    self:drawRect(respectX, gy, 2, size, contentOpacity * COLORS.departure[1],
-        COLORS.departure[2], COLORS.departure[3], COLORS.departure[4])
-end
-
-function Panel:drawHover(gx, gy, size, markerX, markerY, approval, respect, attitude, evaluation, contentOpacity)
-    if type(self.isMouseOver) ~= "function" or not self:isMouseOver() then return end
-    if type(self.getMouseX) ~= "function" or type(self.getMouseY) ~= "function" then return end
-    local mouseX = self:getMouseX()
-    local mouseY = self:getMouseY()
-    local lines
-    if math.abs(mouseX - markerX) <= 10 and math.abs(mouseY - markerY) <= 10 then
-        lines = {
-            "Current relationship",
-            "Approval: " .. signed(approval),
-            "Respect: " .. signed(respect),
-            "Attitude: " .. capitalize(attitude),
-        }
-    elseif self.departurePreview and evaluation and evaluation.requirement
-        and (evaluation.requirement.id == "recruit" or evaluation.requirement.id == "departure")
-        and mouseX >= gx and mouseX <= gx + size
-        and mouseY >= gy and mouseY <= gy + size
-    then
-        local hRespect = -100 + ((mouseX - gx) / size) * 200
-        local hApproval = 100 - ((mouseY - gy) / size) * 200
-        local aThr = tonumber(self.departurePreview.approvalThreshold) or -60
-        local rThr = tonumber(self.departurePreview.respectThreshold) or -60
-        if hApproval <= aThr and hRespect <= rThr then
-            lines = {
-                "DISBAND THRESHOLD",
-                "Approval: " .. signed(aThr) .. " or lower",
-                "Respect: " .. signed(rThr) .. " or lower",
-                "Both lines must be crossed; personality modifies them.",
-            }
-        end
-    end
-    if not lines then return end
-    local w = 260
-    local h = 12 + #lines * 18
-    local tx = math.min(self.width - w - 6, math.max(6, mouseX + 14))
-    local ty = math.min(self.height - h - 6, math.max(6, mouseY + 14))
-    self:drawRect(tx, ty, w, h, contentOpacity * 0.96, 0.03, 0.03, 0.03)
-    self:drawRectBorder(tx, ty, w, h, contentOpacity * 0.90, 0.4, 0.8, 0.55)
-    for i = 1, #lines do
-        self:drawText(lines[i], tx + 8, ty + 5 + (i - 1) * 18,
-            0.94, 0.96, 0.97, contentOpacity, UIFont.Small)
-    end
+    return true
 end
 
 function Panel:onPartResize()
@@ -253,81 +289,14 @@ function Panel:onPartResize()
     if desiredHeight > 0 and self.height ~= desiredHeight then
         self:setHeight(desiredHeight)
     end
+    if self.graph then
+        self.graph:setX(5)
+        self.graph:setY(headerH + 4)
+        self.graph:setWidth(math.max(120, self.width - 10))
+        self.graph:setHeight(math.max(150, self.height - headerH - 9))
+    end
+    self:syncResizeGrip()
     PsychopatzConversationPart.onPartResize(self)
-end
-
-function Panel:prerender()
-    PsychopatzConversationPart.prerender(self)
-    local text = previewText(self.evaluation)
-    if not text then return end
-    local contentOpacity = self:getContentOpacity()
-    local accent = self:getAccentColor()
-    local color = accent
-    local req = self.evaluation and self.evaluation.requirement or nil
-    if req and req.id == "departure" then
-        color = { r = 0.98, g = 0.10, b = 0.10 }
-    elseif req and req.enabled == true then
-        color = self.evaluation.insideSuccessRegion
-            and { r = 0.35, g = 0.92, b = 0.48 }
-            or { r = 0.96, g = 0.58, b = 0.35 }
-    end
-    local x = math.max(112, self.width - 18 - #text * 7)
-    self:drawText(text, x, 5, color.r, color.g, color.b, contentOpacity, UIFont.Small)
-end
-
-function Panel:render()
-    ISPanel.render(self)
-    local alpha = self:getContentOpacity()
-    if alpha <= 0.001 then return end
-
-    local approval, respect = self:resolveRelationship()
-    local attitude = resolveAttitude(approval, respect)
-    local headerH = tonumber(self.headerHeight) or 24
-    local padX = 5
-    local top = headerH + 4
-    local availW = math.max(2, self.width - padX * 2)
-    local availH = math.max(2, self.height - top - 5)
-    local size = math.max(2, math.min(availW, availH))
-    local half = size * 0.5
-    local gx = padX + math.floor((availW - size) * 0.5)
-    local gy = top
-
-    -- Graph background surface (matches ISPNCRelationshipGraphPanel)
-    self:drawColorRect(padX, top, availW, availH, COLORS.background, alpha)
-
-    -- 4 exact PH quadrants
-    self:drawColorRect(gx, gy, half, half, COLORS.pity, alpha)
-    self:drawColorRect(gx + half, gy, half, half, COLORS.admire, alpha)
-    self:drawColorRect(gx, gy + half, half, half, COLORS.despise, alpha)
-    self:drawColorRect(gx + half, gy + half, half, half, COLORS.fear, alpha)
-
-    -- Optional threshold / departure overlays (shown when adopter supplies evaluation)
-    self:drawSuccessRegion(gx, gy, size, self.evaluation, alpha)
-    self:drawDepartureThreshold(gx, gy, size, self.evaluation, alpha)
-
-    -- Crosshairs & border
-    self:drawRect(gx, gy + half, size, 1, alpha * COLORS.grid[1], COLORS.grid[2], COLORS.grid[3], COLORS.grid[4])
-    self:drawRect(gx + half, gy, 1, size, alpha * COLORS.grid[1], COLORS.grid[2], COLORS.grid[3], COLORS.grid[4])
-    self:drawRectBorder(gx, gy, size, size, alpha * COLORS.border[1], COLORS.border[2], COLORS.border[3], COLORS.border[4])
-
-    -- Quadrant labels only — zero footer labels (exact graphOnly parity)
-    local labels = {
-        { "PITY", gx + half * 0.5, gy + 9 },
-        { "ADMIRE", gx + half * 1.5, gy + 9 },
-        { "DESPISE", gx + half * 0.5, gy + size - 22 },
-        { "FEAR", gx + half * 1.5, gy + size - 22 },
-    }
-    for i = 1, #labels do
-        self:drawTextCentre(labels[i][1], labels[i][2], labels[i][3],
-            0.88, 0.91, 0.93, alpha * 0.92, UIFont.Small)
-    end
-
-    -- Exact PH axis mapping: X = Respect (-100..+100), Y = Approval (+100 top .. -100 bottom)
-    local markerX, markerY = relationshipToScreen(approval, respect, gx, gy, size)
-    self:drawDiamond(math.floor(markerX), math.floor(markerY), alpha)
-
-    -- Hover tooltip for current relationship & disband threshold
-    self:drawHover(gx, gy, size, markerX, markerY, approval, respect, attitude, self.evaluation, alpha)
 end
 
 function Panel:new(x, y, width, height, options)
@@ -343,14 +312,29 @@ function Panel:new(x, y, width, height, options)
         key = "UI_PsychopatzConversation_Panel_CurrentRelationEdit",
         fallback = "Current relation",
     }
-    local initialHeight = width and (width + 23) or height
-    local o = PsychopatzConversationPart.new(self, x, y, width, initialHeight, options)
-    setmetatable(o, self)
-    self.__index = self
-    o.relationship = type(options.relationship) == "table" and options.relationship or nil
-    o.evaluation = type(options.evaluation) == "table" and options.evaluation or nil
-    o.departurePreview = type(options.departurePreview) == "table" and options.departurePreview or nil
+    local o = PsychopatzConversationPart.new(self, x, y, width, width + 23, options)
+    o.relationship = options.relationship
+    o.departurePreview = options.departurePreview
+    o.requirement = options.requirement or "inspect"
+    o.requirementContext = options.requirementContext or {}
+    o.summaryNormalizer = options.summaryNormalizer
+    o.evaluationBuilder = options.evaluationBuilder
+    o.graphClass = options.graphClass
     return o
+end
+
+function PsychopatzCore.Conversation.CreateRelationshipPanel(bounds, options)
+    options = options or {}
+    local definition = options.definition or {}
+    return Panel:new(bounds.x, bounds.y, bounds.width, bounds.height, {
+        owner = options.owner,
+        relationship = definition.relationship,
+        title = definition.title,
+        editLabel = definition.editLabel,
+        summaryNormalizer = definition.summaryNormalizer or options.summaryNormalizer,
+        evaluationBuilder = definition.evaluationBuilder or options.evaluationBuilder,
+        graphClass = definition.graphClass or options.graphClass,
+    })
 end
 
 return Panel

@@ -39,6 +39,7 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua",
       "tests/domains/social_conversation/voice_profile_registry_test.lua"
@@ -490,6 +491,12 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
+    "PsychopatzActorDebugClient": [
+      "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
+    ],
+    "PsychopatzActorDebugServer": [
+      "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
+    ],
     "PsychopatzActorFactory": [
       "tests/domains/actors/actor_services_providers_core_test.lua"
     ],
@@ -528,6 +535,9 @@
     "PsychopatzActorLifecycle": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
     ],
+    "PsychopatzActorMonitorWindow": [
+      "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
+    ],
     "PsychopatzActorNames": [
       "tests/domains/actors/actor_services_providers_core_test.lua"
     ],
@@ -564,9 +574,11 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PsychopatzActorSocialClient": [
+      "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
     "PsychopatzActorSocialServer": [
+      "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
     "PsychopatzActorWorld": [
@@ -600,6 +612,9 @@
     ],
     "PsychopatzBridgeProtocol": [
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "PsychopatzCharacterWindow": [
+      "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
     ],
     "PsychopatzContainerSync": [
       "tests/domains/inventory/inventory_framework_test.lua"
@@ -642,7 +657,8 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
     ],
     "PsychopatzDebug": [
-      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+      "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
     ],
     "PsychopatzDebugContextMenu": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
@@ -804,6 +820,9 @@
     ],
     "PsychopatzRadioOSWindow_Renderer": [
       "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "PsychopatzRelationshipDebugWindow": [
+      "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
     ],
     "PsychopatzSemantic": [
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
@@ -1340,6 +1359,13 @@
         "end": 500
       }
     ],
+    "actor_debug_server_client_and_diary_ring": [
+      {
+        "file": "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
+        "start": 8,
+        "end": 93
+      }
+    ],
     "actor_gc_mark_sweep": [
       {
         "file": "tests/domains/actors/actor_lifecycle_gc_test.lua",
@@ -1569,6 +1595,13 @@
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
         "start": 6,
         "end": 166
+      }
+    ],
+    "character_window_disclaimer_tabs_and_override": [
+      {
+        "file": "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
+        "start": 95,
+        "end": 130
       }
     ],
     "checkbox": [
@@ -2437,6 +2470,13 @@
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
         "start": 2261,
         "end": 2357
+      }
+    ],
+    "relationship_debug_rows_and_actor_monitor_filters": [
+      {
+        "file": "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
+        "start": 132,
+        "end": 172
       }
     ],
     "runtime_role": [
