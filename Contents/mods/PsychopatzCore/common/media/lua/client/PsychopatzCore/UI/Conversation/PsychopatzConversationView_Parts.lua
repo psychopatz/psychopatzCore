@@ -150,8 +150,8 @@ function Internal.buildParts(view)
                     owner = view,
                     relationship = spec.context and spec.context.relationship or nil,
                     editLabel = {
-                        key = "UI_PsychopatzConversation_Relationship",
-                        fallback = "Relationship",
+                        key = "UI_PsychopatzConversation_Panel_CurrentRelationEdit",
+                        fallback = "Current relation",
                     },
                 }
             ))
