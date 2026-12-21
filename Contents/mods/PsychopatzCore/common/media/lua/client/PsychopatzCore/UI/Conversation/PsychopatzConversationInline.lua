@@ -322,8 +322,12 @@ local function destroyPart(part)
 end
 
 local function appendTranscript(state, kind, name, text)
-    if not state or tostring(text or "") == "" then return end
+    if not state or tostring(text or "") == "" then return false end
     local list = state.transcript or {}
+    local last = list[#list]
+    if last and last.speaker == kind and last.name == name and last.text == text then
+        return false
+    end
     list[#list + 1] = {
         speaker = kind,
         name = name,
@@ -334,6 +338,7 @@ local function appendTranscript(state, kind, name, text)
     end
     state.transcript = list
     if state.host then state.host._transcript = list end
+    return true
 end
 
 local function detachTickHook()
@@ -565,12 +570,14 @@ function Inline.Open(spec)
             local name = (kind == "player")
                 and tostring(message.speakerName or "You")
                 or currentLabel
-            appendTranscript(state, kind, name, text)
-            if kind ~= "player" then
-                state.lastStatus = name .. ": " .. text
-                host._statusText = state.lastStatus
+            local added = appendTranscript(state, kind, name, text)
+            if added then
+                if kind ~= "player" then
+                    state.lastStatus = name .. ": " .. text
+                    host._statusText = state.lastStatus
+                end
+                speakOverhead(state, currentPlayer(), kind, name, text)
             end
-            speakOverhead(state, currentPlayer(), kind, name, text)
             state.dirty = true
         end
     end
@@ -733,6 +740,22 @@ function Inline.Open(spec)
 
     if not spec.existingHost and type(host.start) == "function" then
         host:start()
+    end
+    -- Immediately mirror any authored choices into quick-reply pills so radio
+    -- buttons never render blank while the opening line finishes typing.
+    if #(state.quickReplies or {}) == 0 and host.choicesPart
+        and type(host.choicesPart.choices) == "table" and #host.choicesPart.choices > 0
+    then
+        state.quickReplies = buildQuickReplies(host.choicesPart.choices, host.spec and host.spec.maxQuickReplies)
+        host._quickReplies = state.quickReplies
+    elseif #(state.quickReplies or {}) == 0 and host.session and host.session.currentNode
+        and type(host.evaluateNodeChoices) == "function"
+    then
+        local initialChoices = host:evaluateNodeChoices(host.session.currentNode)
+        if type(initialChoices) == "table" and #initialChoices > 0 then
+            state.quickReplies = buildQuickReplies(initialChoices, host.spec and host.spec.maxQuickReplies)
+            host._quickReplies = state.quickReplies
+        end
     end
 
     if type(part.refreshControls) == "function" then

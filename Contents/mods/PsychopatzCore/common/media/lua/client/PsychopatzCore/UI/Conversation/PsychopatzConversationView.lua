@@ -306,7 +306,18 @@ function PsychopatzConversationView:applySavedLayout()
     local part
     for id, part in pairs(parts) do
         if part then
-            local bounds = Layout.Resolve(part.layoutKey or id, self.width, self.height)
+            local key = part.layoutKey or id
+            local bounds = Layout.Resolve(key, self.width, self.height)
+            if key == "portrait" and self.width > 0 and (bounds.width / self.width) >= 0.60 then
+                local def = Layout.defaults and Layout.defaults.portrait
+                    or { x = 0.08, y = 0.12, w = 0.24, h = 0.37 }
+                bounds = {
+                    x = math.floor(def.x * self.width),
+                    y = math.floor(def.y * self.height),
+                    width = math.floor(def.w * self.width),
+                    height = math.floor(def.h * self.height),
+                }
+            end
             part:setX(bounds.x)
             part:setY(bounds.y)
             part:setWidth(bounds.width)
@@ -463,6 +474,27 @@ function PsychopatzConversationView:destroy()
         and notifications and type(notifications.SetSuppressed) == "function"
     then
         notifications.SetSuppressed(false)
+    end
+    if self.squadStage then
+        for i = 1, #(self.squadStage.slots or {}) do
+            local s = self.squadStage.slots[i]
+            local mv = s and s.panel and s.panel.modelView or nil
+            if mv then
+                if mv.javaObject and type(mv.javaObject.setAnimate) == "function" then
+                    pcall(mv.javaObject.setAnimate, mv.javaObject, false)
+                end
+                if mv.setVisible then mv:setVisible(false) end
+            end
+            if s and s.panel and s.panel.setVisible then s.panel:setVisible(false) end
+        end
+        if self.squadStage.setVisible then self.squadStage:setVisible(false) end
+    end
+    if self.portraitPart and self.portraitPart.portrait and self.portraitPart.portrait.modelView then
+        local mv = self.portraitPart.portrait.modelView
+        if mv.javaObject and type(mv.javaObject.setAnimate) == "function" then
+            pcall(mv.javaObject.setAnimate, mv.javaObject, false)
+        end
+        if mv.setVisible then mv:setVisible(false) end
     end
     self:setVisible(false)
     self:removeFromUIManager()

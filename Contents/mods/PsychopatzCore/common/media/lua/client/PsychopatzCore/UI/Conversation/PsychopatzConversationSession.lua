@@ -253,6 +253,26 @@ function Session:queueMessage(speaker, payload, metadata)
     if string.gsub(string.gsub(resolvedQueuedText, "^%s+", ""), "%s+$", "") == "" then
         return false, "empty_message_text"
     end
+    -- Deduplicate immediate consecutive identical NPC lines (stops repeated greetings
+    -- during dirty refreshes / speaker switches / radio reopens).
+    if speaker == "npc" and metadata.allowDuplicate ~= true then
+        local lastQ = self.queue[#self.queue]
+        if lastQ and lastQ.speaker == "npc" then
+            local lastQText = tostring(Text.Resolve(lastQ.payload) or "")
+            if lastQText == resolvedQueuedText then
+                return false, "duplicate_npc_message"
+            end
+        elseif self.view and self.view.historyPart and type(self.view.historyPart.messages) == "table" then
+            local msgs = self.view.historyPart.messages
+            local lastM = msgs[#msgs]
+            if lastM and lastM.speaker == "npc" then
+                local lastMText = tostring(lastM.text or Text.Resolve(lastM.payload) or "")
+                if lastMText == resolvedQueuedText then
+                    return false, "duplicate_npc_message"
+                end
+            end
+        end
+    end
     local currentTime = now()
     local previous = self.queue[#self.queue]
     local readyAt = math.max(currentTime, previous and previous.readyAt or 0)

@@ -18,7 +18,7 @@ end
 
 function Window:applyCameraOffsets(now)
     local model = self.modelView
-    if not model or not model.javaObject then return end
+    if not model or not model.javaObject or self.targetMode == nil then return end
     local camera = self:getRenderedCamera(now or (getTimeInMillis and getTimeInMillis()) or 0)
     model:setZoom(tonumber(camera.zoom) or 14)
     model:setXOffset(tonumber(camera.xOffset) or 0)
@@ -27,7 +27,7 @@ end
 
 function Window:applyCameraState(now)
     local model = self.modelView
-    if not model or not model.javaObject then return end
+    if not model or not model.javaObject or self.targetMode == nil then return end
     model:setDirection(self.direction or (IsoDirections and IsoDirections.S))
     model:setIsometric(self.isometric == true)
     self:applyCameraOffsets(now)
@@ -35,7 +35,7 @@ end
 
 function Window:applyViewState()
     local model = self.modelView
-    if not model or not model.javaObject then return end
+    if not model or not model.javaObject or self.targetMode == nil then return end
     model.animateEnabled = self.animate ~= false
     local weaponPose = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
     if weaponPose then
@@ -352,6 +352,8 @@ function Window:setTarget(character, spec, force)
             model:setOutfitName(spec.outfit, spec.isFemale == true, false)
             self.targetMode = "outfit"
         else
+            self.targetMode = nil
+            if model.setVisible then model:setVisible(false) end
             return false
         end
     end

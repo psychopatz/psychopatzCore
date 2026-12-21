@@ -28,7 +28,7 @@ Stage.THREAT_RADIUS = 14
 Stage.MAX_ZOMBIE_SCAN = 32
 Stage.GLIDE_MS = 480
 Stage.ENTRANCE_MS = 520
-Stage.PLATE_RESERVE = 78
+Stage.PLATE_RESERVE = 64
 
 local function nowMillis()
     return (getTimeInMillis and tonumber(getTimeInMillis())) or 0
@@ -522,7 +522,13 @@ function Stage:createAvatarSlot(member, index)
         spec.previewWeaponStance = (mood == "hostile" or self._alertActive == true)
             and "aim" or "idle"
     end
-    panel:setTarget(member.character, spec, true)
+    local bound = panel:setTarget(member.character, spec, true)
+    if bound == false then
+        if panel.modelView and panel.modelView.setVisible then
+            panel.modelView:setVisible(false)
+        end
+        if panel.setVisible then panel:setVisible(false) end
+    end
     installClickBridge(self, panel, index)
     installClickBridge(self, panel.modelView, index)
     self:addChild(panel)
@@ -572,10 +578,10 @@ function Stage:ensureNameplateLayer()
             local b = slot and slot.bounds
             if slot and b then
                 local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
-                local plateW = math.max(88, math.min(156, b.w - 6))
-                local plateH = 30
+                local plateW = math.max(108, math.min(184, b.w - 4))
+                local plateH = 26
                 local cx = slot.cx or (b.x + math.floor(b.w * 0.5))
-                local px = math.max(30, math.min(self.width - plateW - 30, cx - math.floor(plateW * 0.5)))
+                local px = math.max(24, math.min(self.width - plateW - 24, cx - math.floor(plateW * 0.5)))
                 local py = 4
                 slot.plateBounds = { x = px, y = py, w = plateW, h = plateH }
                 self:drawRect(px, py, plateW, plateH, alpha * (isActive and 0.96 or 0.72), 0.012, 0.028, 0.026)
@@ -583,27 +589,31 @@ function Stage:ensureNameplateLayer()
                     alpha * (isActive and 0.95 or 0.38), accent.r, accent.g, accent.b)
                 if isActive then
                     self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
-                    local btnW = math.max(88, math.min(plateW, 118))
-                    local btnH = 16
-                    local btnX = px + math.floor((plateW - btnW) * 0.5)
-                    local talkY = py + plateH + 3
-                    local viewY = talkY + btnH + 3
-                    slot.talkBounds = { x = btnX, y = talkY, w = btnW, h = btnH }
-                    slot.viewCharBounds = { x = btnX, y = viewY, w = btnW, h = btnH }
-                    self:drawRect(btnX, talkY, btnW, btnH, alpha * 0.94, 0.04, 0.16, 0.16)
-                    self:drawRectBorder(btnX, talkY, btnW, btnH, alpha * 0.95, accent.r, accent.g, accent.b)
-                    self:drawTextCentre("Talk", btnX + math.floor(btnW * 0.5), talkY + 1,
-                        0.96, 0.99, 0.97, alpha, UIFont.Tiny or UIFont.Small)
-                    self:drawRect(btnX, viewY, btnW, btnH, alpha * 0.90, 0.02, 0.06, 0.07)
-                    self:drawRectBorder(btnX, viewY, btnW, btnH, alpha * 0.72, accent.r, accent.g, accent.b)
-                    self:drawTextCentre("View Character", btnX + math.floor(btnW * 0.5), viewY + 1,
-                        0.84, 0.90, 0.90, alpha, UIFont.Tiny or UIFont.Small)
+                    -- Place Talk and View Character side by side cleanly inside PLATE_RESERVE.
+                    local btnGap = 4
+                    local btnY = py + plateH + 4
+                    local btnH = 20
+                    local totalW = math.max(152, plateW)
+                    local totalX = math.max(16, math.min(self.width - totalW - 16, cx - math.floor(totalW * 0.5)))
+                    local talkW = math.max(54, math.floor(totalW * 0.36))
+                    local viewW = totalW - talkW - btnGap
+                    local viewX = totalX + talkW + btnGap
+                    slot.talkBounds = { x = totalX, y = btnY, w = talkW, h = btnH }
+                    slot.viewCharBounds = { x = viewX, y = btnY, w = viewW, h = btnH }
+                    self:drawRect(totalX, btnY, talkW, btnH, alpha * 0.95, 0.04, 0.18, 0.18)
+                    self:drawRectBorder(totalX, btnY, talkW, btnH, alpha * 0.95, accent.r, accent.g, accent.b)
+                    self:drawTextCentre("Talk", totalX + math.floor(talkW * 0.5), btnY + 3,
+                        0.96, 0.99, 0.97, alpha, UIFont.Small)
+                    self:drawRect(viewX, btnY, viewW, btnH, alpha * 0.92, 0.02, 0.07, 0.08)
+                    self:drawRectBorder(viewX, btnY, viewW, btnH, alpha * 0.80, accent.r, accent.g, accent.b)
+                    self:drawTextCentre("View Character", viewX + math.floor(viewW * 0.5), btnY + 3,
+                        0.88, 0.94, 0.94, alpha, UIFont.Small)
                 else
                     slot.talkBounds = nil
                     slot.viewCharBounds = nil
                 end
                 local roleText = string.upper(tostring(slot.role or ""))
-                local nameY = roleText ~= "" and (py + 3) or (py + 9)
+                local nameY = roleText ~= "" and (py + 2) or (py + 7)
                 self:drawTextCentre(
                     tostring(slot.displayName or "Stranger"),
                     px + math.floor(plateW * 0.5), nameY,
@@ -613,7 +623,7 @@ function Stage:ensureNameplateLayer()
                 if roleText ~= "" then
                     self:drawTextCentre(
                         roleText,
-                        px + math.floor(plateW * 0.5), py + 16,
+                        px + math.floor(plateW * 0.5), py + 14,
                         accent.r, accent.g, accent.b,
                         alpha * (isActive and 0.95 or 0.65),
                         UIFont.Tiny or UIFont.Small
@@ -658,11 +668,17 @@ function Stage:buildSlots()
     for i = 1, #(self.slots or {}) do
         local old = self.slots[i]
         if old and old.panel then
-            if old.panel.modelView and old.panel.modelView.javaObject
-                and type(old.panel.modelView.javaObject.setAnimate) == "function"
-            then
-                pcall(old.panel.modelView.javaObject.setAnimate, old.panel.modelView.javaObject, false)
+            if old.panel.modelView then
+                if old.panel.modelView.javaObject
+                    and type(old.panel.modelView.javaObject.setAnimate) == "function"
+                then
+                    pcall(old.panel.modelView.javaObject.setAnimate, old.panel.modelView.javaObject, false)
+                end
+                if old.panel.modelView.setVisible then
+                    old.panel.modelView:setVisible(false)
+                end
             end
+            if old.panel.setVisible then old.panel:setVisible(false) end
             self:removeChild(old.panel)
         end
     end

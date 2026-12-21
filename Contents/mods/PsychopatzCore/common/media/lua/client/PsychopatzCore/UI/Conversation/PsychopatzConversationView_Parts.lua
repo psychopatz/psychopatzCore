@@ -19,6 +19,17 @@ function Internal.buildParts(view)
     local portrait = Layout.Resolve(prefix .. "portrait", view.width, view.height)
     local history = Layout.Resolve(prefix .. "history", view.width, view.height)
     local choices = Layout.Resolve(prefix .. "choices", view.width, view.height)
+    -- Defensive guard: single-NPC portrait must never inherit panoramic squad width.
+    if not isSquad and view.width > 0 and (portrait.width / view.width) >= 0.60 then
+        local def = Layout.defaults and Layout.defaults.portrait
+            or { x = 0.08, y = 0.12, w = 0.24, h = 0.37 }
+        portrait = {
+            x = math.floor(def.x * view.width),
+            y = math.floor(def.y * view.height),
+            width = math.floor(def.w * view.width),
+            height = math.floor(def.h * view.height),
+        }
+    end
 
     if isSquad then
         if type(PsychopatzConversationSquadStage) ~= "table" then

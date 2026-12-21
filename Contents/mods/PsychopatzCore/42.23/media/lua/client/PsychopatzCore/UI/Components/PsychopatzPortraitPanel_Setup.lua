@@ -46,7 +46,12 @@ function Window:ensureModelView()
     if self.animSetName then
         self.modelView:setAnimSetName(self.animSetName)
     end
-    self:applyViewState()
+    -- Only push state/direction after a character or descriptor is bound;
+    -- calling setState/setDirection on an empty UI3DModel triggers a per-frame
+    -- ModelInstance.SetForceDir NPE in Build 42.23.
+    if self.targetMode ~= nil then
+        self:applyViewState()
+    end
     self:applyModelVisibility(self.contentOpacity)
     return self.modelView
 end

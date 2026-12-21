@@ -265,6 +265,8 @@ function CW.Open(actorID, tabID, seedContext)
         local def = CW.GetTab(tabID)
         if def then win.tabPanel:activateView(def.label or def.id) end
     end
+    -- Keep CharacterWindow above modal full-screen conversation views.
+    if win.setAlwaysOnTop then win:setAlwaysOnTop(true) end
     if win.bringToTop then win:bringToTop() end
     return win
 end
