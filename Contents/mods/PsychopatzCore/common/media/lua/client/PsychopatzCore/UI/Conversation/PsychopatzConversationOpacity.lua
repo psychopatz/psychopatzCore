@@ -45,8 +45,21 @@ local function liftBounds(role)
     return -base, 1 - base
 end
 
-local function liftKey(partID, role)
-    return tostring(partID or "history")
+local function isSquadMode(mode)
+    if mode ~= nil then
+        return mode == true or tostring(mode) == "squad"
+    end
+    local view = Conversation and Conversation.instance or nil
+    return view ~= nil and view.spec ~= nil and view.spec.sceneMode == "squad"
+end
+
+local function baseKey(mode)
+    return isSquadMode(mode) and "squad_conversationOpacityBase" or "conversationOpacityBase"
+end
+
+local function liftKey(partID, role, mode)
+    local prefix = isSquadMode(mode) and "squad_" or ""
+    return prefix .. tostring(partID or "history")
         .. (roleName(role) == "detail"
             and "DetailOpacityLift" or "SurfaceOpacityLift")
 end
@@ -58,32 +71,32 @@ local function defaultsFor(partID)
     }
 end
 
-function Opacity.GetBase()
+function Opacity.GetBase(mode)
     return clamp(
-        tonumber(getSetting("conversationOpacityBase", Opacity.DefaultBase))
+        tonumber(getSetting(baseKey(mode), Opacity.DefaultBase))
             or Opacity.DefaultBase,
         0,
         1
     )
 end
 
-function Opacity.GetLift(partID, role)
+function Opacity.GetLift(partID, role, mode)
     local normalizedRole = roleName(role)
     local defaults = defaultsFor(partID)
     local fallback = tonumber(defaults[normalizedRole]) or 0
     local minimum, maximum = liftBounds(normalizedRole)
     return clamp(
-        tonumber(getSetting(liftKey(partID, normalizedRole), fallback))
+        tonumber(getSetting(liftKey(partID, normalizedRole, mode), fallback))
             or fallback,
         minimum,
         maximum
     )
 end
 
-function Opacity.Get(partID, role)
+function Opacity.Get(partID, role, mode)
     local normalizedRole = roleName(role)
     return clamp(
-        Opacity.GetBase() + Opacity.GetLift(partID, normalizedRole),
+        Opacity.GetBase(mode) + Opacity.GetLift(partID, normalizedRole, mode),
         0,
         1
     )
@@ -91,12 +104,12 @@ end
 
 Opacity.GetOpacity = Opacity.Get
 
-function Opacity.SetLift(partID, role, value, save)
+function Opacity.SetLift(partID, role, value, save, mode)
     local normalizedRole = roleName(role)
     local minimum, maximum = liftBounds(normalizedRole)
     local lift = clamp(tonumber(value) or 0, minimum, maximum)
     if type(Settings.Set) == "function" then
-        Settings.Set(liftKey(partID, normalizedRole), lift, save ~= false)
+        Settings.Set(liftKey(partID, normalizedRole, mode), lift, save ~= false)
     end
     return lift
 end

@@ -18,8 +18,11 @@ local function isCRTEnabled(part)
     local variant = normalizeScreenVariant(part and part.screenVariant)
     if variant == "crt" then return true end
     if variant == "none" then return false end
+    if Settings and type(Settings.IsCRTEnabled) == "function" then
+        return Settings.IsCRTEnabled(false) == true
+    end
     return Settings and Settings.Get
-        and Settings.Get("crtEnabled", false) == true
+        and Settings.Get("crtEnabled", true) ~= false
 end
 
 local function partCoordinate(part, panel, value, axis)

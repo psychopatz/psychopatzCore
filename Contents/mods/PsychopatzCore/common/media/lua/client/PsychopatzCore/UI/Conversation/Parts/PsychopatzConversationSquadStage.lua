@@ -550,6 +550,7 @@ end
 
 function Stage:ensureNameplateLayer()
     if not ISPanel or type(ISPanel.new) ~= "function" then return nil end
+    self:ensureCRTOverlayLayer()
     if self.nameplateLayer then
         self:removeChild(self.nameplateLayer)
         self:addChild(self.nameplateLayer)
@@ -813,8 +814,82 @@ function Stage:setTitle(title)
     end
 end
 
-function Stage:setScreenVariant() end
-function Stage:setTemporaryScreenVariant() end
+function Stage:getScreenVariant()
+    if self.temporaryScreenVariant then return self.temporaryScreenVariant end
+    if self.screenVariant then return self.screenVariant end
+    local settings = PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Settings or nil
+    if settings and type(settings.IsCRTEnabled) == "function" then
+        return settings.IsCRTEnabled(true) and "crt" or "subtle"
+    end
+    return "crt"
+end
+
+function Stage:setScreenVariant(variant)
+    self.screenVariant = variant
+    local effective = self:getScreenVariant()
+    for i = 1, #(self.slots or {}) do
+        local slot = self.slots[i]
+        if slot and slot.panel and slot.panel.setScreenVariant then
+            slot.panel:setScreenVariant(effective)
+        end
+    end
+end
+
+function Stage:setTemporaryScreenVariant(variant)
+    self.temporaryScreenVariant = variant
+    self:setScreenVariant(self.screenVariant)
+end
+
+function Stage:ensureCRTOverlayLayer()
+    if not ISPanel or type(ISPanel.new) ~= "function" then return nil end
+    local headerH = tonumber(self.headerHeight) or 24
+    local w = math.max(1, self.width - 6)
+    local h = math.max(1, self.height - headerH - 4 - Stage.PLATE_RESERVE)
+    if self.crtOverlayLayer then
+        self.crtOverlayLayer:setX(3)
+        self.crtOverlayLayer:setY(headerH + 2)
+        self.crtOverlayLayer:setWidth(w)
+        self.crtOverlayLayer:setHeight(h)
+        self:removeChild(self.crtOverlayLayer)
+        self:addChild(self.crtOverlayLayer)
+        return self.crtOverlayLayer
+    end
+    local stageSelf = self
+    local layer = ISPanel:new(3, headerH + 2, w, h)
+    layer:initialise()
+    layer:instantiate()
+    layer.background = false
+    layer.backgroundColor = { r = 0, g = 0, b = 0, a = 0 }
+    layer.borderColor = { r = 0, g = 0, b = 0, a = 0 }
+    layer.crtTexture = getTexture and getTexture("media/ui/Effects/crt.png") or nil
+    function layer:onMouseDown() return false end
+    function layer:render()
+        local variant = stageSelf:getScreenVariant()
+        if variant == "none" or not self.crtTexture then return end
+        local baseAlpha = stageSelf:getContentOpacity()
+        if baseAlpha <= 0.001 then return end
+        local time = tonumber(getTimeInMillis and getTimeInMillis() or 0) or 0
+        local alpha
+        local ox = 0
+        local oy = 0
+        if variant == "crt" then
+            alpha = 0.42 * (0.91 + math.sin(time / 83) * 0.055 + math.sin(time / 211) * 0.035)
+            ox = math.floor(math.sin(time / 127) * 1.2)
+            oy = math.floor(math.sin(time / 173) * 0.8)
+        else
+            alpha = 0.14
+        end
+        alpha = math.max(0, math.min(1, alpha * baseAlpha))
+        self:drawTextureScaled(self.crtTexture, ox, oy, self.width, self.height, alpha, 1, 1, 1)
+        if variant == "crt" then
+            local scanY = math.floor((time / 7) % math.max(1, self.height))
+            self:drawRect(0, scanY, self.width, 2, alpha * 0.24, 0.42, 0.88, 0.78)
+        end
+    end
+    self:addChild(layer)
+    self.crtOverlayLayer = layer
+    return layer
+end
 
 function Stage:updateMemberDisplayName(actorID, displayName)
     local key = tostring(actorID or "")

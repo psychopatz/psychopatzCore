@@ -119,72 +119,94 @@ function PsychopatzConversationView:canUseDebug()
         and Debug.CanUse(currentPlayer()) == true
 end
 
+local function resolveSettings()
+    return PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Settings or nil
+end
+
+function PsychopatzConversationView:isSquadMode()
+    return self.spec ~= nil and self.spec.sceneMode == "squad"
+end
+
+function PsychopatzConversationView:isCRTFilterEnabled()
+    if self.crtDebugOverrideActive == true then
+        return self.crtDebugEnabled == true
+    end
+    local settings = resolveSettings()
+    if settings and type(settings.IsCRTEnabled) == "function" then
+        return settings.IsCRTEnabled(self:isSquadMode()) == true
+    end
+    local key = self:isSquadMode() and "squad_crtEnabled" or "crtEnabled"
+    return not settings or not settings.Get or settings.Get(key, true) ~= false
+end
+
 function PsychopatzConversationView:isCRTDebugOn()
-    return self.crtDebugOverrideActive == true
-        and self.crtDebugEnabled == true
+    return self:isCRTFilterEnabled()
+end
+
+function PsychopatzConversationView:applyCRTFilterToParts(enabled)
+    local variant = enabled and "crt" or "subtle"
+    if self.portraitPart and self.portraitPart.setScreenVariant then
+        self.portraitPart:setScreenVariant(variant)
+    end
+    if self.squadStage and self.squadStage.setScreenVariant then
+        self.squadStage:setScreenVariant(variant)
+    end
 end
 
 function PsychopatzConversationView:setCRTDebugEnabled(enabled)
     enabled = enabled == true
-    if enabled and not self:canUseDebug() then return false end
     self.crtDebugEnabled = enabled
-    self.crtDebugOverrideActive = true
-    if self.portraitPart
-        and self.portraitPart.setTemporaryScreenVariant
-    then
-        self.portraitPart:setTemporaryScreenVariant(
-            enabled and "crt" or "clean"
-        )
+    self.crtDebugOverrideActive = false
+    local settings = resolveSettings()
+    if settings then
+        if type(settings.SetCRTEnabled) == "function" then
+            settings.SetCRTEnabled(self:isSquadMode(), enabled, true)
+        elseif type(settings.Set) == "function" then
+            local key = self:isSquadMode() and "squad_crtEnabled" or "crtEnabled"
+            settings.Set(key, enabled, true)
+        end
     end
+    self:applyCRTFilterToParts(enabled)
     if self.crtDebugButton then
         self.crtDebugButton:setTitle(buttonLabel(
-            enabled and "UI_PsychopatzConversation_DebugCRT_On"
-                or "UI_PsychopatzConversation_DebugCRT_Off",
-            enabled and "CRT DEBUG: ON" or "CRT DEBUG: OFF"
+            enabled and "UI_PsychopatzConversation_CRTFilter_On"
+                or "UI_PsychopatzConversation_CRTFilter_Off",
+            enabled and "CRT Filter: ON" or "CRT Filter: OFF"
         ))
     end
     return true
 end
 
 function PsychopatzConversationView:clearCRTDebug()
-    self.crtDebugEnabled = false
     self.crtDebugOverrideActive = false
-    if self.portraitPart
-        and self.portraitPart.setTemporaryScreenVariant
-    then
-        self.portraitPart:setTemporaryScreenVariant(nil)
-    end
+    local enabled = self:isCRTFilterEnabled()
+    self.crtDebugEnabled = enabled
+    self:applyCRTFilterToParts(enabled)
     if self.crtDebugButton then
         self.crtDebugButton:setTitle(buttonLabel(
-            "UI_PsychopatzConversation_DebugCRT_Off",
-            "CRT DEBUG: OFF"
+            enabled and "UI_PsychopatzConversation_CRTFilter_On"
+                or "UI_PsychopatzConversation_CRTFilter_Off",
+            enabled and "CRT Filter: ON" or "CRT Filter: OFF"
         ))
     end
 end
 
 function PsychopatzConversationView:refreshCRTDebugButton()
-    local visible = self.editMode == true and self:canUseDebug()
-    if not visible and self.crtDebugOverrideActive then
-        self:clearCRTDebug()
-    end
+    local visible = self.editMode == true
+    local enabled = self:isCRTFilterEnabled()
+    self:applyCRTFilterToParts(enabled)
     if self.crtDebugButton then
         self.crtDebugButton:setVisible(visible)
         self.crtDebugButton:setTitle(buttonLabel(
-            self:isCRTDebugOn()
-                and "UI_PsychopatzConversation_DebugCRT_On"
-                or "UI_PsychopatzConversation_DebugCRT_Off",
-            self:isCRTDebugOn() and "CRT DEBUG: ON" or "CRT DEBUG: OFF"
+            enabled and "UI_PsychopatzConversation_CRTFilter_On"
+                or "UI_PsychopatzConversation_CRTFilter_Off",
+            enabled and "CRT Filter: ON" or "CRT Filter: OFF"
         ))
     end
 end
 
 function PsychopatzConversationView:onCRTDebugButton()
-    if not self:canUseDebug() then
-        self:clearCRTDebug()
-        self:refreshCRTDebugButton()
-        return
-    end
-    self:setCRTDebugEnabled(not self:isCRTDebugOn())
+    self:setCRTDebugEnabled(not self:isCRTFilterEnabled())
 end
 
 function PsychopatzConversationView:start()

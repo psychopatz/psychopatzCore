@@ -8,7 +8,8 @@ local Settings = Conversation.Settings or {}
 Conversation.Settings = Settings
 
 Settings.defaults = Settings.defaults or {
-    crtEnabled = false,
+    crtEnabled = true,
+    squad_crtEnabled = true,
     animationScale = 1.0,
     typingCharactersPerSecond = 38,
     typingMinimumMs = 320,
@@ -16,6 +17,7 @@ Settings.defaults = Settings.defaults or {
     typingInterMessagePauseMs = 650,
     conversationOpacitySchema = 4,
     conversationOpacityBase = 0.82,
+    squad_conversationOpacityBase = 0.82,
     portraitSurfaceOpacityLift = 0.10,
     portraitDetailOpacityLift = 0.18,
     historySurfaceOpacityLift = 0.00,
@@ -26,6 +28,14 @@ Settings.defaults = Settings.defaults or {
     choicesDetailOpacityLift = 0.18,
     msgInputSurfaceOpacityLift = 0.00,
     msgInputDetailOpacityLift = 0.18,
+    squad_portraitSurfaceOpacityLift = 0.10,
+    squad_portraitDetailOpacityLift = 0.18,
+    squad_historySurfaceOpacityLift = 0.00,
+    squad_historyDetailOpacityLift = 0.18,
+    squad_choicesSurfaceOpacityLift = 0.00,
+    squad_choicesDetailOpacityLift = 0.18,
+    squad_msgInputSurfaceOpacityLift = 0.00,
+    squad_msgInputDetailOpacityLift = 0.18,
     showEditorButton = true,
     showRuntimeDebug = false,
     layout_portrait_x = 0.08,
@@ -70,6 +80,20 @@ end
 function Settings.Set(key, value, save)
     Settings.EnsureLoaded()
     return Settings.store:Set(key, value, save ~= false)
+end
+
+function Settings.GetCRTKey(isSquad)
+    return isSquad and "squad_crtEnabled" or "crtEnabled"
+end
+
+function Settings.IsCRTEnabled(isSquad)
+    local key = Settings.GetCRTKey(isSquad == true)
+    return Settings.Get(key, true) ~= false
+end
+
+function Settings.SetCRTEnabled(isSquad, enabled, save)
+    local key = Settings.GetCRTKey(isSquad == true)
+    return Settings.Set(key, enabled == true, save ~= false)
 end
 
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSettings_UI"

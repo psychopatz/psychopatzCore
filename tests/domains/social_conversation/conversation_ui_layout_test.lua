@@ -481,7 +481,8 @@ T.suite("social_conversation.conversation_ui_layout", function()
         }
 
         values = {
-            crtEnabled = false,
+            crtEnabled = true,
+            squad_crtEnabled = true,
             layout_portrait_x = 0.30,
             layout_portrait_y = 0.31,
             layout_portrait_w = 0.32,
@@ -583,54 +584,47 @@ T.suite("social_conversation.conversation_ui_layout", function()
         assertEqual(view.resetLayoutButton.visible, false,
             "reset button starts hidden")
         assertEqual(view.crtDebugButton.visible, false,
-            "CRT debug button stays hidden without authorization")
-        assertEqual(view.crtDebugButton.title, "CRT DEBUG: OFF",
-            "CRT debug button reflects the default subtle mode")
+            "CRT filter button starts hidden outside edit mode")
+        assertEqual(view.crtDebugButton.title, "CRT Filter: ON",
+            "CRT filter button reflects default CRT ON mode")
 
         view:toggleEditMode()
         assertEqual(view.resetLayoutButton.visible, true,
             "reset button appears in edit mode")
-        assertEqual(view.crtDebugButton.visible, false,
-            "CRT debug button stays hidden in edit mode without authorization")
-
-        debugAuthorized = true
-        view:refreshCRTDebugButton()
         assertEqual(view.crtDebugButton.visible, true,
-            "CRT debug button appears for authorized users")
-        view.crtDebugButton.onclick(view, view.crtDebugButton)
-        assertEqual(view.crtDebugEnabled, true,
-            "CRT debug toggle enables the temporary preview")
-        assertEqual(view.portraitPart.temporaryScreenVariant, "crt",
-            "CRT debug toggle forces the CRT variant")
+            "CRT filter button appears in edit mode for all players")
+
         view.crtDebugButton.onclick(view, view.crtDebugButton)
         assertEqual(view.crtDebugEnabled, false,
-            "CRT debug toggle can be disabled")
-        assertEqual(view.portraitPart.temporaryScreenVariant, "subtle",
-            "CRT debug toggle forces the clean variant")
+            "CRT filter toggle persists OFF")
+        assertEqual(values.crtEnabled, false,
+            "single-mode CRT preference persists in settings")
+        assertEqual(view.portraitPart.screenVariant, "subtle",
+            "CRT filter OFF switches portrait to subtle variant")
+        view.crtDebugButton.onclick(view, view.crtDebugButton)
+        assertEqual(view.crtDebugEnabled, true,
+            "CRT filter toggle persists ON")
+        assertEqual(values.crtEnabled, true,
+            "single-mode CRT preference persists ON")
+        assertEqual(view.portraitPart.screenVariant, "crt",
+            "CRT filter ON switches portrait to crt variant")
 
         view:clearCRTDebug()
-        values.crtEnabled = true
-        view.spec.screenVariant = "crt"
-        view.portraitPart:setScreenVariant("crt")
         view:refreshCRTDebugButton()
-        assertEqual(view.crtDebugButton.title, "CRT DEBUG: OFF",
-            "CRT debug button tracks only its temporary override")
-        view.crtDebugButton.onclick(view, view.crtDebugButton)
-        assertEqual(view.portraitPart.temporaryScreenVariant, "crt",
-            "CRT debug toggle enables the temporary CRT override")
-        view.crtDebugButton.onclick(view, view.crtDebugButton)
-        assertEqual(view.portraitPart.temporaryScreenVariant, "subtle",
-            "CRT debug toggle forces the temporary subtle override")
-        view:clearCRTDebug()
-        assertEqual(view.crtDebugButton.title, "CRT DEBUG: OFF",
-            "CRT base mode does not masquerade as debug mode")
+        assertEqual(view.crtDebugButton.title, "CRT Filter: ON",
+            "CRT filter button stays synced with persisted setting")
 
-        debugAuthorized = false
+        -- Verify decoupled squad-mode CRT persistence
+        view.spec.sceneMode = "squad"
+        view:setCRTDebugEnabled(false)
+        assertEqual(values.squad_crtEnabled, false,
+            "squad CRT toggle writes squad_crtEnabled independently")
+        assertEqual(values.crtEnabled, true,
+            "toggling squad CRT does not affect single-NPC crtEnabled")
+        view.spec.sceneMode = "single"
         view:refreshCRTDebugButton()
-        assertEqual(view.crtDebugButton.visible, false,
-            "CRT debug button hides after authorization is revoked")
-        assertEqual(view.portraitPart.temporaryScreenVariant, nil,
-            "CRT debug override clears when authorization is revoked")
+        assertEqual(view.crtDebugButton.title, "CRT Filter: ON",
+            "single-NPC mode still reflects its own persisted CRT setting")
 
         view.resetLayoutButton.onclick(view, view.resetLayoutButton)
         assertEqual(values.layout_portrait_x, Layout.defaults.portrait.x,

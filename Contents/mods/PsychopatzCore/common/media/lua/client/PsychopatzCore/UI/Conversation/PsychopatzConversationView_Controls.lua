@@ -85,8 +85,8 @@ function Internal.buildControls(view, accent)
     view.crtDebugButton = ISButton:new(
         view.width - 470, 10, 140, 28,
         buttonLabel(
-            "UI_PsychopatzConversation_DebugCRT_Off",
-            "CRT DEBUG: OFF"
+            "UI_PsychopatzConversation_CRTFilter_On",
+            "CRT Filter: ON"
         ),
         view,
         View.onCRTDebugButton
