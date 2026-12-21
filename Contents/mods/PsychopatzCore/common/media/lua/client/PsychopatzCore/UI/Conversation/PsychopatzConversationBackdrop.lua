@@ -41,10 +41,10 @@ local PROP_LEFT = { { xFrac = 0.06, scale = 0.78, depthFrac = 0.08, parallax = 0
 local PROP_RIGHT = { { xFrac = 0.94, scale = 0.78, depthFrac = 0.08, parallax = 0.30, fog = 0.08 }, { xFrac = 0.84, scale = 0.68, depthFrac = 0.04, parallax = 0.24, fog = 0.14 }, { xFrac = 0.89, scale = 0.60, depthFrac = 0.16, parallax = 0.34, fog = 0.06 } }
 local POLE_LEFT = { { xFrac = 0.14, scale = 0.96, depthFrac = 0.14, parallax = 0.44, fog = 0.12 } }
 local POLE_RIGHT = { { xFrac = 0.86, scale = 0.96, depthFrac = 0.14, parallax = 0.44, fog = 0.12 } }
-local DECOR_LEFT = { { xFrac = 0.15, depthFrac = 0.18, parallax = 0.46, fog = 0.10 }, { xFrac = 0.29, depthFrac = 0.11, parallax = 0.36, fog = 0.16 }, { xFrac = 0.41, depthFrac = 0.07, parallax = 0.26, fog = 0.22 } }
-local DECOR_RIGHT = { { xFrac = 0.85, depthFrac = 0.18, parallax = 0.46, fog = 0.10 }, { xFrac = 0.71, depthFrac = 0.11, parallax = 0.36, fog = 0.16 }, { xFrac = 0.59, depthFrac = 0.07, parallax = 0.26, fog = 0.22 } }
-local FOLIAGE_LEFT = { { xFrac = 0.08, depthFrac = 0.34, parallax = 0.48, fog = 0.10 }, { xFrac = 0.21, depthFrac = 0.18, parallax = 0.36, fog = 0.18 }, { xFrac = 0.33, depthFrac = 0.10, parallax = 0.26, fog = 0.26 }, { xFrac = 0.43, depthFrac = 0.26, parallax = 0.32, fog = 0.20 } }
-local FOLIAGE_RIGHT = { { xFrac = 0.92, depthFrac = 0.36, parallax = 0.48, fog = 0.10 }, { xFrac = 0.79, depthFrac = 0.19, parallax = 0.36, fog = 0.18 }, { xFrac = 0.67, depthFrac = 0.10, parallax = 0.26, fog = 0.26 }, { xFrac = 0.57, depthFrac = 0.28, parallax = 0.32, fog = 0.20 } }
+local DECOR_LEFT = { { xFrac = 0.15, depthFrac = 0.18, parallax = 0.46, fog = 0.10 }, { xFrac = 0.29, depthFrac = 0.11, parallax = 0.36, fog = 0.16 }, { xFrac = 0.41, depthFrac = 0.07, parallax = 0.26, fog = 0.22 }, { xFrac = 0.22, depthFrac = 0.30, parallax = 0.50, fog = 0.06 } }
+local DECOR_RIGHT = { { xFrac = 0.85, depthFrac = 0.18, parallax = 0.46, fog = 0.10 }, { xFrac = 0.71, depthFrac = 0.11, parallax = 0.36, fog = 0.16 }, { xFrac = 0.59, depthFrac = 0.07, parallax = 0.26, fog = 0.22 }, { xFrac = 0.78, depthFrac = 0.30, parallax = 0.50, fog = 0.06 } }
+local FOLIAGE_LEFT = { { xFrac = 0.08, depthFrac = 0.34, parallax = 0.48, fog = 0.10 }, { xFrac = 0.17, depthFrac = 0.14, parallax = 0.34, fog = 0.18 }, { xFrac = 0.26, depthFrac = 0.26, parallax = 0.40, fog = 0.14 }, { xFrac = 0.34, depthFrac = 0.10, parallax = 0.26, fog = 0.26 }, { xFrac = 0.42, depthFrac = 0.22, parallax = 0.32, fog = 0.20 }, { xFrac = 0.12, depthFrac = 0.52, parallax = 0.54, fog = 0.06 } }
+local FOLIAGE_RIGHT = { { xFrac = 0.92, depthFrac = 0.36, parallax = 0.48, fog = 0.10 }, { xFrac = 0.83, depthFrac = 0.14, parallax = 0.34, fog = 0.18 }, { xFrac = 0.74, depthFrac = 0.26, parallax = 0.40, fog = 0.14 }, { xFrac = 0.66, depthFrac = 0.10, parallax = 0.26, fog = 0.26 }, { xFrac = 0.58, depthFrac = 0.22, parallax = 0.32, fog = 0.20 }, { xFrac = 0.88, depthFrac = 0.52, parallax = 0.54, fog = 0.06 } }
 
 local function clamp(v, lo, hi) local n = tonumber(v) or lo; return n < lo and lo or (n > hi and hi or n) end
 local function lerp(a, b, t) return a + (b - a) * t end
@@ -132,6 +132,7 @@ function Backdrop.NewState()
         staticTexture = nil, staticTextureID = nil, staticTint = DEFAULT_TINT, effectiveTint = DEFAULT_TINT,
         env = nil, envLabel = nil, exposure = "outdoors", resolvedMode = "static", snapshot = nil,
         skyPalette = { topR = 0.05, topG = 0.07, topB = 0.14, midR = 0.09, midG = 0.12, midB = 0.22, horR = 0.16, horG = 0.20, horB = 0.32 },
+        weatherOpts = { rain = 0, snow = 0, fog = 0 },
         atmosphereOpts = { bottomOffset = 0, areaScale = 1.0 }, anchor = nil, lockAnchor = false, hasLockedSnapshot = false,
         halfU = Backdrop.PORTRAIT_HALF_U, halfV = Backdrop.PORTRAIT_HALF_V, maxCommands = Backdrop.PORTRAIT_MAX_COMMANDS,
         lastPerfMode = nil, lastRefreshAt = -1, dirty = true,
@@ -348,8 +349,10 @@ local function drawGroundedItems(panel, items, leftSlots, rightSlots, x, w, seam
                 local cr, cg, cb = lerp(lr,hR,fog), lerp(lg,hG,fog), lerp(lb,hB,fog)
                 if withShadow and a.heroKind then
                     drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha)
-                    Props.Draw(panel, a.heroKind, drawX, footY - drawH, drawW, drawH,
-                        cr * (a.matR or 1), cg * (a.matG or 1), cb * (a.matB or 1), alpha)
+                    local pr_ = min(1, cr * 1.12 * (a.matR or 1))
+                    local pg_ = min(1, cg * 1.12 * (a.matG or 1))
+                    local pb_ = min(1, cb * 1.12 * (a.matB or 1))
+                    Props.Draw(panel, a.heroKind, drawX, footY - drawH, drawW, drawH, pr_, pg_, pb_, alpha)
                 elseif withShadow and a.isPlanar and type(drawQuad) == "function" then
                     local padFrac = clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.28)
                     local drawY = footY - drawH + floor(drawH * (padFrac + 0.04))
@@ -433,7 +436,9 @@ local function drawPoles(panel, poles, x, w, seamY, floorH, floorBotY, skyH, pan
         local slot
         slot, li, ri = pickSlot(a, li, ri, 1, POLE_LEFT, POLE_RIGHT)
         if slot then
-            local drawH = max(54, floor(skyH * slot.scale))
+            local realTs = (a.oh and a.oh >= 192) and 2 or (a.ts or 2)
+            local hRatio = clamp((a.th or 160) / (96 * realTs), 0.42, 1.04)
+            local drawH = max(46, floor(skyH * slot.scale * hRatio))
             local drawW = max(14, floor(drawH * clamp(a.tw / a.th, 0.16, 0.56)))
             local drawX = x + floor(w * slot.xFrac - drawW * 0.5 + panX * slot.parallax)
             local footY = clampFootY(seamY + floor(floorH * slot.depthFrac), seamY, floorBotY, 4)
@@ -458,8 +463,8 @@ local function drawGroundDecor(panel, items, x, w, seamY, floorH, floorBotY, ref
         local slot
         slot, li, ri = pickSlot(a, li, ri, maxSide, DECOR_LEFT, DECOR_RIGHT)
         if slot then
-            local drawH = max(12, floor(refH * ((a.kind == "tube") and 0.14 or 0.24)))
-            local drawW = max(18, floor(drawH * clamp(a.tw / a.th, 0.70, 2.20)))
+            local drawH = max(12, floor(refH * ((a.kind == "tube") and 0.14 or ((a.kind == "garbage") and 0.22 or 0.24))))
+            local drawW = max(18, floor(drawH * clamp(a.tw / a.th, 0.70, (a.kind == "garbage") and 2.60 or 2.20)))
             local drawX = x + floor(w * slot.xFrac - drawW * 0.5 + panX * slot.parallax)
             local footY = clampFootY(seamY + floor(floorH * slot.depthFrac), seamY, floorBotY, 4)
             local oh = (a.oh and a.oh > 0) and a.oh or a.th
@@ -482,7 +487,7 @@ function Backdrop.GetFloorSeamY(state, y, w, h, bottomOffset)
     return y + floor(playH * (indoors and 0.49 or 0.48)) + floor((EYE_H / FAR_Z) * fov)
 end
 
-local function drawDirectedScene(panel, state, x, y, w, h, alpha, panX, bottomOffset, paused, nowMs, useForeground)
+local function drawDirectedScene(panel, state, x, y, w, h, alpha, panX, bottomOffset, paused, nowMs, useForeground, detailMode)
     local snap, sky, env = state.snapshot, state.skyPalette, state.env
     local lr, lg, lb = snap.lightR, snap.lightG, snap.lightB
     local lay = ensureLayout(state, y, w, h, bottomOffset, snap.indoors == true)
@@ -493,41 +498,52 @@ local function drawDirectedScene(panel, state, x, y, w, h, alpha, panX, bottomOf
     local seasonName = (env and env.season) or "Summer"
     local isSnow = (env and env.isSnowing == true) or false
     local isSnowCap = isSnow or (env and tonumber(env.temperatureC) ~= nil and tonumber(env.temperatureC) <= 0) or false
+    local az = snap.anchorZ or 0
+    local isElevated = (not snap.indoors) and (az >= 1)
+    local isBasement = (az < 0)
+    local wx = state.weatherOpts
+    wx.rain = (env and tonumber(env.rainIntensity)) or 0
+    wx.snow = (env and tonumber(env.snowIntensity)) or (isSnow and 0.65 or 0)
+    wx.fog = (env and tonumber(env.fogIntensity)) or 0
+    local wallUnitPx = Schema.WallUnitPx(playH, skyH)
 
     if snap.indoors then
-        Arch.DrawFourWallRoom(panel, snap, x, y, w, seamY, panX, alpha, lr, lg, lb, sky, isNight, paused and 0 or (nowMs * 0.001))
+        Arch.DrawFourWallRoom(panel, snap, x, y, w, seamY, panX, alpha, lr, lg, lb, sky, isNight, paused and 0 or (nowMs * 0.001), wx)
     else
         Arch.DrawGradient(panel, x, y, w, seamY - y, alpha, SKY_STRIPS, sky.topR,sky.topG,sky.topB, sky.midR,sky.midG,sky.midB, sky.horR,sky.horG,sky.horB)
         Ext.DrawCelestialSky(panel, state, sky, x, y, w, skyH, alpha, paused, nowMs)
         local isOrganic = (snap.role == "forest" or snap.role == "open_field" or snap.role == "shoreline")
         local rR, rG, rB = Ext.SeasonFoliageRGB(seasonName, lr, lg, lb, isSnowCap)
-        Ext.DrawSkyline(panel, x, w, seamY, skyH, panX, alpha * 0.72, isOrganic and Ext.RIDGE_FOREST or Ext.RIDGE_URBAN, lerp(sky.horR,rR*0.72,0.46), lerp(sky.horG,rG*0.72,0.46), lerp(sky.horB,rB*0.80,0.46), 0.12, 0.72, isOrganic)
-        Ext.DrawSkyline(panel, x, w, seamY, skyH, panX, alpha * 0.90, Ext.RIDGE_FOREST, lerp(sky.horR,rR*0.58,0.68), lerp(sky.horG,rG*0.58,0.68), lerp(sky.horB,rB*0.62,0.68), 0.22, 0.42, true)
-        Ext.DrawWaterBand(panel, snap, x, w, seamY, playH, alpha, sky, lr, lg, lb)
-        Ext.DrawFarTreeLine(panel, snap, x, w, seamY, skyH, panX, alpha, sky, lr, lg, lb, seasonName, isSnowCap)
-        Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap)
-        Ext.DrawFenceRun(panel, snap, x, w, seamY, skyH, panX, alpha, lr, lg, lb, isSnowCap)
+        Ext.DrawSkyline(panel, x, w, seamY, skyH, panX, alpha * 0.72, isOrganic and Ext.RIDGE_FOREST or Ext.RIDGE_URBAN, lerp(sky.horR,rR*0.72,0.46), lerp(sky.horG,rG*0.72,0.46), lerp(sky.horB,rB*0.80,0.46), 0.12, isElevated and 0.50 or 0.72, isOrganic)
+        Ext.DrawSkyline(panel, x, w, seamY, skyH, panX, alpha * 0.90, Ext.RIDGE_FOREST, lerp(sky.horR,rR*0.58,0.68), lerp(sky.horG,rG*0.58,0.68), lerp(sky.horB,rB*0.62,0.68), 0.22, isElevated and 0.28 or 0.42, true)
+        if isElevated then
+            Ext.DrawElevatedParapet(panel, x, w, seamY, skyH, panX, alpha, lr, lg, lb, sky)
+        else
+            Ext.DrawWaterBand(panel, snap, x, w, seamY, playH, alpha, sky, lr, lg, lb)
+            Ext.DrawFarTreeLine(panel, snap, x, w, seamY, skyH, panX, alpha, sky, lr, lg, lb, seasonName, isSnowCap)
+            Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap, isNight)
+            Ext.DrawFenceRun(panel, snap, x, w, seamY, skyH, panX, alpha, lr, lg, lb, isSnowCap)
+        end
     end
     drawFloorCorridor(panel, snap, x, y, w, h, horizonY, seamY, fov, panX, alpha * 0.98, lr,lg,lb, hR,hG,hB)
     -- Subtle wall-to-floor ambient occlusion contact strip gluing walls/fences/props to the ground.
     panel:drawRect(x, seamY, w, 5, alpha * 0.22, 0.01, 0.01, 0.02)
     panel:drawRect(x, seamY, w, 2, alpha * 0.30, 0.01, 0.01, 0.02)
-    local narrow = (w < 420)
+    local narrow = (w < 420) or (detailMode == "compact")
     local floorBotY = y + playH
-    -- Single NPC-relative wall unit (1.75m NPC = 0.76 * 2.40m wall -> NO miniature toy fridges/stoves!).
-    local wallUnitPx = Schema.WallUnitPx(playH, skyH)
-    if not snap.indoors then
+    if not snap.indoors and not isElevated then
         Ext.DrawLawnTufts(panel, snap, x, w, seamY, floorH, panX, alpha * 0.90, lr, lg, lb, seasonName, isSnow)
         drawGroundedItems(panel, snap.trees, TREE_LEFT, TREE_RIGHT, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.92, lr,lg,lb, hR,hG,hB, narrow, false, false)
         Ext.DrawOverheadWires(panel, snap.poles, x, w, seamY, skyH, panX, alpha, lr, lg, lb)
-        drawPoles(panel, snap.poles, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, isNight)
+        drawPoles(panel, snap.poles, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, isNight and (snap.hasPower ~= false))
+        Ext.DrawParkedVehicle(panel, snap, x, w, seamY, wallUnitPx, panX, alpha * 0.96, lr, lg, lb, isNight)
         drawGroundedItems(panel, snap.foliage, FOLIAGE_LEFT, FOLIAGE_RIGHT, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.94, lr,lg,lb, hR,hG,hB, narrow, false, true)
         drawGroundDecor(panel, snap.groundDecor, x, w, seamY, floorH, floorBotY, skyH, panX, alpha * 0.94, lr,lg,lb, hR,hG,hB, narrow)
     end
     local fgIdx = (useForeground and not narrow) and findForegroundPropIndex(snap) or nil
     drawGroundedItems(panel, snap.props, PROP_LEFT, PROP_RIGHT, x, w, seamY, floorH, floorBotY, wallUnitPx, panX, alpha * 0.96, lr,lg,lb, hR,hG,hB, narrow, true, false, fgIdx)
 
-    panel:drawRect(x, seamY - floor(lay.mistH * 0.55), w, lay.mistH, alpha * (snap.indoors and 0.08 or 0.21), hR, hG, hB)
+    panel:drawRect(x, seamY - floor(lay.mistH * 0.55), w, lay.mistH, alpha * ((snap.indoors or isBasement) and 0.08 or 0.21), hR, hG, hB)
     panel:drawRect(x, y, w, h, alpha * 0.11, 0.02, 0.03, 0.04)
     panel:drawRect(x, y, w, lay.vigH, alpha * 0.16, 0.01, 0.02, 0.03)
     panel:drawRect(x, y + h - lay.vigH, w, lay.vigH, alpha * 0.20, 0.01, 0.02, 0.03)
@@ -551,7 +567,7 @@ function Backdrop.Draw(panel, state, x, y, w, h, alpha, opts)
     local nowMs = (opts.paused ~= true) and nowMillis() or 0
     if opts.paused ~= true then panX = panX + sin(nowMs * 0.00045) * 5 end
     if state.resolvedMode == "environment" and state.snapshot and state.snapshot.hasAnyAsset then
-        drawDirectedScene(panel, state, x, y, w, h, drawAlpha * 0.96, panX, bottomOffset, opts.paused == true, nowMs, opts.useForeground == true)
+        drawDirectedScene(panel, state, x, y, w, h, drawAlpha * 0.96, panX, bottomOffset, opts.paused == true, nowMs, opts.useForeground == true, opts.detailMode)
     else drawStaticStage(panel, state, x, y, w, h, drawAlpha * (opts.staticAlphaScale or 0.94), overscan, panX) end
     local spot = opts.spotlight
     if type(spot) == "table" and spot.accent then

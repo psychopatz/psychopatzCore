@@ -601,6 +601,66 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         T.equal(rPal, "brown", "selects brown shingle palette for roofs_02")
         local fStyle = Roofing.ClassifyRoofStyle("roofs_05_0", "commercial", false)
         T.equal(fStyle, "flat_parapet", "selects flat_parapet roof for commercial")
+        -- 9. Dynamic Z-floor probe (skyscraper stories=6, elevated z=3, basement z=-1, power, parked vehicle)
+        local SamplerWorld = PsychopatzCore.Conversation.BackdropSamplerWorld
+        local skySnap = Sampler.NewSnapshot()
+        local skyCell = {
+            getMaxFloors = function() return 32 end,
+            getGridSquare = function(_, x, y, z)
+                if z >= 0 and z <= 5 then
+                    return makeSquare({ x = x, y = y, z = z, outside = false, wallN = makeIsoObject("walls_commercial_01_0", { "WallN" }, 66, 227) })
+                end
+                return nil
+            end,
+        }
+        SamplerWorld.ProbeBuildingProfile(skySnap, skyCell:getGridSquare(0, 0, 0), skyCell, 0, 0, 0)
+        T.equal(skySnap.building.stories, 6, "probes 6-story skyscraper dynamically")
+        T.equal(skySnap.building.hasRoofVisible, false, "hides cramped roof on towering skyscraper")
+        local vehSq = makeSquare({ x = 5, y = 5, z = 0, outside = true })
+        vehSq.getVehicleContainer = function() return { getScript = function() return { getName = function() return "StepVan" end } end } end
+        SamplerWorld.SampleVehicle(skySnap, vehSq, -1)
+        T.equal(skySnap.hasVehicle, true, "detects nearby parked vehicle")
+        T.equal(skySnap.vehicleKind, "van", "classifies StepVan as van silhouette")
+        local cR1, cG1 = PsychopatzCore.Conversation.BackdropCatalog.MaterialTint(nil, "furniture_seating_indoor_01_0")
+        local cR2, cG2 = PsychopatzCore.Conversation.BackdropCatalog.MaterialTint(nil, "furniture_seating_indoor_01_4")
+        T.truthy(cR1 ~= cR2 or cG1 ~= cG2, "applies distinct deterministic variant tint across sheet indices")
+        -- 10. Garbage piles (FloorOverlay!), full foliage types & direct sq:getWindow(north) capture
+        T.equal(Taxonomy.IsGroundDecorKey("d_trash_1_0"), "garbage", "classifies d_trash garbage pile as groundDecor garbage")
+        T.equal(Taxonomy.IsGroundDecorKey("trash&junk_01_0"), "garbage", "classifies trash&junk pile as groundDecor garbage")
+        T.equal(Taxonomy.IsFoliageKey("vegetation_indoor_01_0"), true, "recognizes indoor/potted vegetation")
+        local garbObj = makeIsoObject("d_trash_1_0", { "FloorOverlay" }, 113, 39, "IsoObject", { offX = 6, offY = 198, origW = 128, origH = 256 })
+        local bushOvObj = makeIsoObject("f_bushes_1_0", { "FloorOverlay" }, 40, 66, "IsoObject", { offX = 44, offY = 174, origW = 128, origH = 256 })
+        local curbSq = makeSquare({ x = 260, y = 200, z = 0, outside = true, floor = parkFloor, objects = { garbObj, bushOvObj } })
+        local garbSnap = Sampler.SamplePatch(curbSq, cell, 3, 3, 180, nil, false)
+        T.truthy(#garbSnap.groundDecor >= 1 and garbSnap.groundDecor[1].kind == "garbage", "captures FloorOverlay garbage pile")
+        T.truthy(#garbSnap.foliage >= 1, "captures FloorOverlay bush/foliage")
+        local directWinObj = makeIsoObject("fixtures_windows_01_1", { "attachedN" }, 39, 93, "Window", { offX = 73, offY = 54, origW = 128, origH = 256 })
+        local winRoomSq = makeSquare({ x = 270, y = 200, z = 0, outside = false, room = subRoom, floor = subFloor, objects = {} })
+        winRoomSq.getWindow = function(s, arg)
+            T.equal(arg, nil, "calls Build 42 IsoGridSquare:getWindow() with 0 args")
+            return directWinObj
+        end
+        local winSnap = Sampler.SamplePatch(winRoomSq, cell, 3, 3, 180, nil, false)
+        T.equal(#winSnap.windows, 1, "captures window via direct sq:getWindow() even with attachedN flag")
+        -- 11. Reuses real Core electricity authority (VanillaEventObserver / WorldEventAdapter) + local generator fallback
+        local Observer = require("PsychopatzCore/WorldEvents/PsychopatzVanillaEventObserver")
+        local Adapter = require("PsychopatzCore/WorldEvents/PsychopatzPZWorldEventAdapter")
+        Observer.SetUtilityState("electricity", { known = true, on = true, cutoffEmitted = false, changedAt = 0 })
+        T.equal(SamplerWorld.ProbeElectricity(nil), true, "reuses real VanillaEventObserver cached electricity state")
+        Observer.SetUtilityState("electricity", { known = true, on = false, cutoffEmitted = true, changedAt = 1 })
+        local prevWorld, prevSb = _G.getWorld, _G.getSandboxOptions
+        _G.getWorld = function() return { isHydroPowerOn = function() return false end } end
+        _G.getSandboxOptions = function() return { doesPowerGridExist = function() return false end } end
+        local offGenSq = { haveElectricity = function() return false end }
+        local onGenSq = { haveElectricity = function() return true end }
+        T.equal(Adapter.ReadUtilityAuthority().power.on, false, "real WorldEventAdapter reports grid off")
+        T.equal(SamplerWorld.ProbeElectricity(offGenSq), false, "reports dark when Core grid authority is off and no generator")
+        T.equal(SamplerWorld.ProbeElectricity(onGenSq), true, "falls back to local generator power when Core grid is off")
+        _G.getWorld, _G.getSandboxOptions = prevWorld, prevSb
+        -- 12. Mailboxes & bollards are NOT classified as giant utility poles
+        T.equal(Taxonomy.IsPoleOrLampKey("street_decoration_01_18", 40, 87, 2), false, "keeps mailbox out of tall pole tier")
+        T.equal(Taxonomy.IsPoleOrLampKey("street_decoration_01_16", 18, 93, 2), false, "keeps bollard out of tall pole tier")
+        T.equal(Taxonomy.IsPoleOrLampKey("street_decoration_01_0", 42, 154, 2), true, "keeps real street sign in tall pole tier")
     end)
 end)
 

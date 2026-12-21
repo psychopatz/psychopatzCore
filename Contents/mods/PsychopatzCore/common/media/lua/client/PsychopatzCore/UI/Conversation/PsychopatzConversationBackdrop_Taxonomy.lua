@@ -153,8 +153,8 @@ function Taxonomy.IsCatalogExcluded(key)
     return Catalog.Lookup(key) == "exclude"
 end
 
-function Taxonomy.MaterialTint(pr)
-    return Catalog.MaterialTint(pr)
+function Taxonomy.MaterialTint(pr, key)
+    return Catalog.MaterialTint(pr, key)
 end
 
 function Taxonomy.HasFlag(props, flagName)
@@ -234,7 +234,10 @@ function Taxonomy.IsFoliageKey(key)
         or lk:find("weed", 1, true) ~= nil or lk:find("fern", 1, true) ~= nil
         or lk:find("hedge", 1, true) ~= nil or lk:find("vegetation_foliage", 1, true) ~= nil
         or lk:find("vegetation_gardening", 1, true) ~= nil or lk:find("vegetation_farm", 1, true) ~= nil
+        or lk:find("vegetation_indoor", 1, true) ~= nil or lk:find("vegetation_drying", 1, true) ~= nil
+        or lk:find("foraging", 1, true) ~= nil or lk:find("shrub", 1, true) ~= nil
         or lk:find("clover", 1, true) ~= nil or lk:find("wildflower", 1, true) ~= nil
+        or lk:find("lavender", 1, true) ~= nil
     then return true end
     local vIdx = tonumber(lk:match("vegetation_ornamental_%d+_(%d+)"))
     if vIdx ~= nil and (vIdx == 8 or vIdx == 9 or (vIdx >= 16 and vIdx <= 23) or (vIdx >= 32 and vIdx <= 39)) then
@@ -359,7 +362,8 @@ function Taxonomy.IsPoleOrLampKey(key, tw, th, ts)
     end
     if lk:find("street_decoration_01_", 1, true) then
         local idx = tonumber(lk:match("street_decoration_01_(%d+)"))
-        if idx ~= nil and idx >= 0 and idx <= 31 and th >= 42 * ts then return true end
+        -- Only tall street signs/poles (_0..7, _8..11, _22..24) belong in poles; mailboxes (_18..21) & bollards (_12..16) are waist-high props!
+        if idx ~= nil and ((idx >= 0 and idx <= 11) or idx == 22 or idx == 24) and th >= 42 * ts then return true end
         return false
     end
     if lk:find("lamppost", 1, true) or lk:find("streetlight", 1, true) or lk:find("flagpole", 1, true) then
@@ -371,6 +375,7 @@ end
 function Taxonomy.IsGroundDecorKey(key)
     local lk = string.lower(key or "")
     if lk:find("boulders_", 1, true) or lk:find("stone", 1, true) or lk:find("rock", 1, true) then return "stone" end
+    if lk:find("d_trash_", 1, true) or lk:find("trash&junk", 1, true) or lk:find("trash_01_", 1, true) then return "garbage" end
     if lk:find("street_decoration_01_", 1, true) then
         local idx = tonumber(lk:match("street_decoration_01_(%d+)"))
         if idx ~= nil and idx >= 32 and idx <= 47 then return "tube" end

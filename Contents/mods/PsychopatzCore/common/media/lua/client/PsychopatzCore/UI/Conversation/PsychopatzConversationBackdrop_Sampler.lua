@@ -12,6 +12,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Taxonomy"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Schema"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Props_Mounts"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Roofing"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Sampler_World"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
@@ -21,6 +22,7 @@ local Taxonomy = Conversation.BackdropTaxonomy
 local Schema = Conversation.BackdropSchema
 local Mounts = Conversation.BackdropPropsMounts
 local Roofing = Conversation.BackdropRoofing
+local SamplerWorld = Conversation.BackdropSamplerWorld
 local Sampler = Conversation.BackdropSampler or {}
 Conversation.BackdropSampler = Sampler
 
@@ -279,92 +281,12 @@ local function pushMountProp(list, keys, kind, key, sideSign, elevRatio, limit)
     return true
 end
 
-local function probeBuildingProfile(snap, sq, cell, ax, ay, az)
-    local b = snap.building
-    if not b then return end
-    if b.probedCount >= Schema.BUDGET.maxBoundaryProbes then return end
-    b.probedCount = b.probedCount + 1
-    if b.footprintW == 0 then
-        local def = methodVal(sq, "getBuildingDef")
-        if def then
-            b.footprintW = tonumber(methodVal(def, "getW")) or 0
-            b.footprintH = tonumber(methodVal(def, "getH")) or 0
-            local rooms = methodVal(def, "getRooms")
-            local rCount = math.min(tonumber(methodVal(rooms, "size")) or 0, 8)
-            local rStr = ""
-            for ri = 0, rCount - 1 do
-                local rm = getObjectAt(rooms, ri)
-                local rn = rm and methodVal(rm, "getName") or nil
-                if type(rn) == "string" and rn ~= "" then rStr = rStr .. " " .. rn end
-            end
-            b.roomsStr = rStr
-            if string.lower(rStr):find("fireplace", 1, true) or string.lower(rStr):find("living", 1, true) then b.hasChimney = true end
-        end
-    end
-    -- Vertical story & roof probe ONLY on <= 4 boundary columns (max 8 extra square reads!).
-    local sx = math.floor(tonumber(methodVal(sq, "getX")) or ax)
-    local sy = math.floor(tonumber(methodVal(sq, "getY")) or ay)
-    if cell then
-        for dz = 1, 2 do
-            local upSq = getSquareAt(cell, sx, sy, az + dz)
-            if upSq then
-                local upWall = getWallAt(upSq, true) or getWallAt(upSq, false)
-                if upWall and dz == 1 then b.stories = 2 end
-                local upFloor = methodVal(upSq, "getFloor")
-                if upFloor and not b.roofKey then
-                    local upSp = methodVal(upFloor, "getSprite")
-                    local upName = upSp and tostring(methodVal(upSp, "getName") or "") or ""
-                    local ln = string.lower(upName)
-                    if ln:find("roof", 1, true) then b.roofKey = upName end
-                end
-            end
-        end
-    end
-end
-
-local function sampleBuildingBoundary(snap, sq, indoors, sideSign, ts, cell, ax, ay, az)
-    if indoors then return end
-    probeBuildingProfile(snap, sq, cell, ax, ay, az)
-    local wN, wW = getWallAt(sq, true), getWallAt(sq, false)
-    for side = 1, 2 do
-        local w = (side == 1) and wN or wW
-        if w then
-            local tex, sp, tw, th, ox, oy, oh, key = resolveSpriteTex(w)
-            local pr = sp and methodVal(sp, "getProperties") or nil
-            if tex and not hasAnyFlag(pr, Taxonomy.EXCLUDED_OVERLAY_FLAGS) then
-                if Taxonomy.IsCleanSingleFaceWall(pr, tw, th, ts, key) and not Taxonomy.IsSmallSignOrSliver(tw, th, key) then
-                    pushAsset(snap.exteriorWalls, snap.extWallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts, pr), sideSign, "extWall")
-                end
-                snap.seenWallCount = snap.seenWallCount + 1
-                snap.buildingSideSum = snap.buildingSideSum + sideSign
-                snap.buildingWallHits = snap.buildingWallHits + 1
-            end
-        end
-    end
-    local objs = methodVal(sq, "getObjects")
-    local count = math.min(tonumber(methodVal(objs, "size")) or 0, Sampler.MAX_INSPECT_PER_SQUARE)
-    for i = 0, count - 1 do
-        local obj = getObjectAt(objs, i)
-        if obj and obj ~= wN and obj ~= wW then
-            local sp = methodVal(obj, "getSprite")
-            local pr = sp and methodVal(sp, "getProperties") or nil
-            if not hasAnyFlag(pr, Taxonomy.EXCLUDED_OVERLAY_FLAGS) then
-                local objName = methodVal(obj, "getObjectName")
-                if sampleOpening(snap, obj, sp, pr, ts, sideSign, true, objName) then
-                    -- Caught exterior windows/doors.
-                elseif hasAnyFlag(pr, Taxonomy.WALL_FLAGS) then
-                    local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                    if tex and Taxonomy.IsCleanSingleFaceWall(pr, tw, th, ts, key) and not Taxonomy.IsSmallSignOrSliver(tw, th, key) then
-                        pushAsset(snap.exteriorWalls, snap.extWallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts), sideSign, "extWall")
-                    end
-                    snap.seenWallCount = snap.seenWallCount + 1
-                    snap.buildingSideSum = snap.buildingSideSum + sideSign
-                    snap.buildingWallHits = snap.buildingWallHits + 1
-                end
-            end
-        end
-    end
-end
+local BOUNDARY_CTX = {
+    resolveSpriteTex = resolveSpriteTex,
+    pushAsset = pushAsset,
+    sampleOpening = nil,
+    maxInspect = Sampler.MAX_INSPECT_PER_SQUARE,
+}
 
 sampleOpening = function(snap, obj, sp, pr, ts, sideSign, isExt, objName)
     local spName = string.lower(sp and tostring(methodVal(sp, "getName") or "") or "")
@@ -399,13 +321,173 @@ local function recordHedge(snap, isTall, isSnow)
     if isSnow then snap.hedgeSnow = true end
 end
 
+local function sampleFoliageObj(snap, obj, sp, spName, ts, sideSign)
+    local ih, it, is_ = Taxonomy.IsHedgeKey(spName)
+    if ih then recordHedge(snap, it, is_); return end
+    local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+    local h2, t2, s2 = Taxonomy.IsHedgeKey(key)
+    if h2 then recordHedge(snap, t2, s2); return end
+    if tex and tw >= 14 and th >= 12 then
+        local lk = string.lower(key)
+        local kind = (lk:find("flower", 1, true) or lk:find("bush", 1, true) or lk:find("ornamental", 1, true)
+            or lk:find("shrub", 1, true) or lk:find("lavender", 1, true)) and "bush" or "grass"
+        pushAsset(snap.foliage, snap.foliageKeys, tex, tw, th, key, 12, ox, oy, oh, ts, true, sideSign, kind)
+    end
+end
+
+local function samplePropOrMountObj(snap, obj, sp, pr, spName, rx, ry, indoors, ts, sideSign, minPropH, cell, sq)
+    if not isMultiTilePart(sp, pr, cell, sq, spName) then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        if not tex then return end
+        local hp, ht, hs = Taxonomy.IsHedgeKey(key)
+        if (not indoors) and hp then recordHedge(snap, ht, hs); return end
+        local ow = tonumber(methodVal(tex, "getWidthOrig")) or 0
+        local realTs, hRatio, elevRatio, placement = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
+        local tier = Schema.ClassifyTier(elevRatio, th, realTs)
+        local mountKind = indoors and (tier == "HIGH_WALL_CAB" or tier == "MID_WALL_MOUNT" or tier == "SURFACE_TOP")
+            and Mounts.ClassifyMount(key, tier) or nil
+        if indoors and mountKind then
+            if tier == "HIGH_WALL_CAB" then
+                pushMountProp(snap.upperCabs, snap.upperCabKeys, mountKind, key, sideSign, elevRatio, Schema.BUDGET.maxUpperCabs)
+            elseif tier == "SURFACE_TOP" then
+                pushMountProp(snap.surfaceProps, snap.surfacePropKeys, mountKind, key, sideSign, elevRatio, Schema.BUDGET.maxSurfaceProps)
+            else
+                pushMountProp(snap.wallMounts, snap.wallMountKeys, mountKind, key, sideSign, elevRatio, Schema.BUDGET.maxWallMounts)
+            end
+            return
+        end
+        local heroKind = Taxonomy.ClassifyHeroProp(key, pr)
+        local isPlanar = (not heroKind) and Taxonomy.IsPlanarSignKey(key)
+        if (heroKind ~= nil or isPlanar or not Taxonomy.IsSmallSignOrSliver(tw, th, key)) and placement ~= "wall" and th >= minPropH then
+            local aspect = tw / th
+            if heroKind or isPlanar or (not (aspect > 1.65 and th < 44 * realTs) and aspect >= 0.30 and aspect <= 1.85) then
+                if pushAsset(snap.props, snap.propKeys, tex, tw, th, key, 8, ox, oy, oh, realTs, true, sideSign, "prop") then
+                    local entry = snap.props[#snap.props]
+                    entry.heightRatio = heroKind and Schema.CanonicalHeightRatio(heroKind, hRatio) or hRatio
+                    entry.heroKind, entry.isPlanar, entry.spanTiles, entry.tier = heroKind, isPlanar, 1, tier
+                    entry.dist = math.sqrt(rx * rx + ry * ry)
+                    entry.matR, entry.matG, entry.matB = Taxonomy.MaterialTint(pr, key)
+                end
+            end
+        end
+    elseif not hasPropKey(pr, "IsGridExtensionTile") then
+        local mtSig, spanTiles = tryMultiTileHeroSig(sp, pr, spName, spName)
+        if mtSig and not isKeyIn(snap.propKeys, mtSig) then
+            local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+            local heroKind = tex and Taxonomy.ClassifyHeroProp(key, pr) or nil
+            if heroKind and th >= minPropH and pushAsset(snap.props, snap.propKeys, tex, tw, th, mtSig, 8, ox, oy, oh, ts, true, sideSign, "prop") then
+                local entry = snap.props[#snap.props]
+                local ow = tonumber(methodVal(tex, "getWidthOrig")) or 0
+                local _, hRatio = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
+                entry.heightRatio = Schema.CanonicalHeightRatio(heroKind, hRatio)
+                entry.heroKind, entry.spanTiles = heroKind, spanTiles or 2
+                entry.dist = math.sqrt(rx * rx + ry * ry)
+                entry.matR, entry.matG, entry.matB = Taxonomy.MaterialTint(pr, key)
+            end
+        end
+    end
+end
+
+local function sampleSingleObject(snap, obj, rx, ry, indoors, ts, sideSign, minPropH, cell, sq)
+    local name = methodVal(obj, "getObjectName")
+    if Taxonomy.TRANSIENT_NAMES[name] then return end
+    local sp = methodVal(obj, "getSprite")
+    local pr = sp and methodVal(sp, "getProperties") or nil
+    local spName = sp and tostring(methodVal(sp, "getName") or "") or ""
+    if indoors and not snap.hasAmbientLight then
+        local aKind = Taxonomy.DetectInteriorLightSource(name, spName, obj)
+        if aKind then snap.hasAmbientLight, snap.ambientLightKind, snap.ambientLightSide = true, aKind, sideSign end
+    end
+    if indoors and Taxonomy.IsWallArtKey(spName) then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        if tex and tw >= 16 and th >= 16 and pushAsset(snap.wallArt, snap.wallArtKeys, tex, tw, th, key, 3, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts, pr), sideSign, "art") then
+            snap.wallArt[#snap.wallArt].isIsoWallArt = (string.lower(key or ""):find("walls_decoration_", 1, true) ~= nil)
+        end
+        return
+    end
+    if sampleOpening(snap, obj, sp, pr, ts, sideSign, not indoors, name) then return end
+    if (not indoors) and Taxonomy.IsGroundDecorKey(spName) == "garbage" then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        if tex and tw >= 16 and th >= 8 then
+            pushAsset(snap.groundDecor, snap.groundDecorKeys, tex, tw, th, key, 8, ox, oy, oh, ts, true, sideSign, "garbage")
+        end
+        return
+    end
+    if (not indoors) and Taxonomy.IsFoliageKey(spName) and (not Taxonomy.IsExcludedScatterKey(spName)) then
+        sampleFoliageObj(snap, obj, sp, spName, ts, sideSign); return
+    end
+    if Taxonomy.IsStairsKey(name, spName) then
+        if indoors then snap.hasStairs, snap.stairsSide = true, sideSign end; return
+    end
+    if hasAnyFlag(pr, Taxonomy.EXCLUDED_OVERLAY_FLAGS) then return end
+    if (not indoors) and Taxonomy.IsWaterLike(pr, spName) then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        if tex then recordWater(snap, tex, tw, th, ox, oy, oh, ts, key, rx, ry, sideSign) end
+    elseif hasFlag(pr, "solidfloor") then
+        pushFloor(snap, obj, ts, sp)
+    elseif name == "Tree" then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        if tex and th >= 64 then
+            pushAsset(snap.trees, snap.treeKeys, tex, tw, th, key, 6, ox, oy, oh, ts, true, sideSign, "tree")
+            snap.seenTreeCount = snap.seenTreeCount + 1
+        end
+    elseif Taxonomy.IsExcludedScatterKey(spName) then
+        -- Skip floating leaf decals & counter overlays.
+    elseif indoors and string.lower(spName):find("fixtures_windows_curtains", 1, true) then
+        snap.hasCurtains = true
+    elseif indoors and Taxonomy.IsCounterKey(spName) then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        local ow = tex and (tonumber(methodVal(tex, "getWidthOrig")) or 0) or 0
+        local _, _, elevRatio = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
+        if elevRatio > 0.36 then
+            pushMountProp(snap.upperCabs, snap.upperCabKeys, "upper_cab", key or spName, sideSign, elevRatio, Schema.BUDGET.maxUpperCabs)
+        else
+            snap.hasCounter = true
+            local lrn = string.lower(snap.roomName or "")
+            snap.counterStyle = (lrn:find("diner", 1, true) or lrn:find("store", 1, true) or lrn:find("shop", 1, true) or lrn:find("bar", 1, true)) and "commercial" or "wood"
+        end
+    elseif hasFlag(pr, "vegitation") or Taxonomy.IsFoliageKey(spName) then
+        if not indoors then sampleFoliageObj(snap, obj, sp, spName, ts, sideSign) end
+    elseif (not indoors) and Taxonomy.IsFenceKey(spName, pr) and (not string.lower(spName):find("fencing_burnt_01_1", 1, true)) then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        local groundedFence = (not oh or oh < 64) or (((oy or 0) + th) >= (oh * 0.72))
+        if tex and not Taxonomy.IsSmallSignOrSliver(tw, th, key) and groundedFence then
+            pushFenceAsset(snap, tex, tw, th, key, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts), sideSign, false, pr)
+        end
+    elseif (not indoors) and Taxonomy.IsGroundDecorKey(spName) then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        if tex and tw >= 16 and th >= 12 then
+            pushAsset(snap.groundDecor, snap.groundDecorKeys, tex, tw, th, key, 8, ox, oy, oh, ts, true, sideSign, Taxonomy.IsGroundDecorKey(spName))
+        end
+    elseif (not indoors) and (not isMultiTilePart(sp, pr, cell, sq, spName)) and Taxonomy.IsPoleOrLampKey(spName, 0, 120 * ts, ts) then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        local realTs = (oh >= 192) and 2 or 1
+        if tex and Taxonomy.IsPoleOrLampKey(key, tw, th, realTs) and not Taxonomy.IsFloatingWallMount(oy, th, oh) then
+            local pKind = string.lower(key):find("lighting_outdoor", 1, true) and "lamp" or "pole"
+            pushAsset(snap.poles, snap.poleKeys, tex, tw, th, key, 2, ox, oy, oh, realTs, true, sideSign, pKind)
+        end
+    elseif hasAnyFlag(pr, Taxonomy.WALL_FLAGS) then
+        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
+        if tex and Taxonomy.IsCleanSingleFaceWall(pr, tw, th, ts, key) and not Taxonomy.IsSmallSignOrSliver(tw, th, key) and not (indoors and hasFlag(pr, "WallSE")) then
+            pushAsset(snap.walls, snap.wallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts, pr), sideSign, "wall")
+        end
+        snap.seenWallCount = snap.seenWallCount + 1
+    else
+        samplePropOrMountObj(snap, obj, sp, pr, spName, rx, ry, indoors, ts, sideSign, minPropH, cell, sq)
+    end
+end
+
 local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
     local sideSign = ((rx - ry) < 0) and -1 or 1
     local sqIndoors = (methodVal(sq, "isOutside") == false)
     if sqIndoors ~= indoors then
-        if not indoors and sqIndoors then sampleBuildingBoundary(snap, sq, indoors, sideSign, ts, cell, snap.anchorX, snap.anchorY, snap.anchorZ) end
+        if not indoors and sqIndoors then
+            BOUNDARY_CTX.sampleOpening = sampleOpening
+            SamplerWorld.SampleBuildingBoundary(snap, sq, indoors, sideSign, ts, cell, snap.anchorX, snap.anchorY, snap.anchorZ, BOUNDARY_CTX)
+        end
         return
     end
+    if not indoors then SamplerWorld.SampleVehicle(snap, sq, sideSign) end
     if indoors and anchorRoom ~= nil and methodVal(sq, "getRoom") ~= anchorRoom then return end
 
     local floorObj = methodVal(sq, "getFloor")
@@ -443,159 +525,23 @@ local function sampleSquare(snap, sq, rx, ry, indoors, anchorRoom, ts, cell)
         end
     end
 
+    -- IsoGridSquare:getWindow() takes 0 args in Build 42 (returns first IsoWindow on square).
+    local winFn = sq and sq.getWindow or nil
+    if type(winFn) == "function" then
+        local winObj = winFn(sq)
+        if winObj then
+            local wSp = methodVal(winObj, "getSprite")
+            local wPr = wSp and methodVal(wSp, "getProperties") or nil
+            sampleOpening(snap, winObj, wSp, wPr, ts, sideSign, not indoors, "Window")
+        end
+    end
     local objs = methodVal(sq, "getObjects")
     local count = math.min(tonumber(methodVal(objs, "size")) or 0, Sampler.MAX_INSPECT_PER_SQUARE)
     local minPropH = math.floor(28 * (ts * 0.5))
     for i = 0, count - 1 do
         local obj = getObjectAt(objs, i)
         if obj and obj ~= floorObj and obj ~= wN and obj ~= wW and obj ~= treeObj then
-            local name = methodVal(obj, "getObjectName")
-            if not Taxonomy.TRANSIENT_NAMES[name] then
-                local sp = methodVal(obj, "getSprite")
-                local pr = sp and methodVal(sp, "getProperties") or nil
-                local spName = sp and tostring(methodVal(sp, "getName") or "") or ""
-                if indoors and not snap.hasAmbientLight then
-                    local aKind = Taxonomy.DetectInteriorLightSource(name, spName, obj)
-                    if aKind then snap.hasAmbientLight, snap.ambientLightKind, snap.ambientLightSide = true, aKind, sideSign end
-                end
-                if indoors and Taxonomy.IsWallArtKey(spName) then
-                    local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                    if tex and tw >= 16 and th >= 16 then
-                        if pushAsset(snap.wallArt, snap.wallArtKeys, tex, tw, th, key, 3, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts, pr), sideSign, "art") then
-                            snap.wallArt[#snap.wallArt].isIsoWallArt = (string.lower(key or ""):find("walls_decoration_", 1, true) ~= nil)
-                        end
-                    end
-                elseif Taxonomy.IsStairsKey(name, spName) then
-                    if indoors then snap.hasStairs, snap.stairsSide = true, sideSign end
-                elseif not hasAnyFlag(pr, Taxonomy.EXCLUDED_OVERLAY_FLAGS) then
-                    if (not indoors) and Taxonomy.IsWaterLike(pr, spName) then
-                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        if tex then recordWater(snap, tex, tw, th, ox, oy, oh, ts, key, rx, ry, sideSign) end
-                    elseif hasFlag(pr, "solidfloor") then
-                        pushFloor(snap, obj, ts, sp)
-                    elseif name == "Tree" then
-                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        if tex and th >= 64 then
-                            pushAsset(snap.trees, snap.treeKeys, tex, tw, th, key, 6, ox, oy, oh, ts, true, sideSign, "tree")
-                            snap.seenTreeCount = snap.seenTreeCount + 1
-                        end
-                    elseif Taxonomy.IsExcludedScatterKey(spName) then
-                        -- Skip floating leaf decals & counter overlays.
-                    elseif indoors and string.lower(spName):find("fixtures_windows_curtains", 1, true) then
-                        snap.hasCurtains = true
-                    elseif indoors and Taxonomy.IsCounterKey(spName) then
-                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        local ow = tex and (tonumber(methodVal(tex, "getWidthOrig")) or 0) or 0
-                        local _, _, elevRatio = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
-                        if elevRatio > 0.36 then
-                            pushMountProp(snap.upperCabs, snap.upperCabKeys, "upper_cab", key or spName, sideSign, elevRatio, Schema.BUDGET.maxUpperCabs)
-                        else
-                            snap.hasCounter = true
-                            local lrn = string.lower(snap.roomName or "")
-                            snap.counterStyle = (lrn:find("diner", 1, true) or lrn:find("store", 1, true) or lrn:find("shop", 1, true) or lrn:find("bar", 1, true)) and "commercial" or "wood"
-                        end
-                    elseif hasFlag(pr, "vegitation") or Taxonomy.IsFoliageKey(spName) then
-                        if not indoors then
-                            local ih, it, is_ = Taxonomy.IsHedgeKey(spName)
-                            if ih then recordHedge(snap, it, is_)
-                            else
-                                local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                                local h2, t2, s2 = Taxonomy.IsHedgeKey(key)
-                                if h2 then recordHedge(snap, t2, s2)
-                                elseif tex and tw >= 14 and th >= 14 then
-                                    local lk = string.lower(key)
-                                    local kind = (lk:find("flower", 1, true) or lk:find("bush", 1, true) or lk:find("ornamental", 1, true)) and "bush" or "grass"
-                                    pushAsset(snap.foliage, snap.foliageKeys, tex, tw, th, key, 8, ox, oy, oh, ts, true, sideSign, kind)
-                                end
-                            end
-                        end
-                    elseif sampleOpening(snap, obj, sp, pr, ts, sideSign, not indoors, name) then
-                        -- Handled into windows/doors/fences.
-                    elseif (not indoors) and Taxonomy.IsFenceKey(spName, pr) and (not string.lower(spName):find("fencing_burnt_01_1", 1, true)) then
-                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        local groundedFence = (not oh or oh < 64) or (((oy or 0) + th) >= (oh * 0.72))
-                        if tex and not Taxonomy.IsSmallSignOrSliver(tw, th, key) and groundedFence then
-                            pushFenceAsset(snap, tex, tw, th, key, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts), sideSign, false, pr)
-                        end
-                    elseif (not indoors) and Taxonomy.IsGroundDecorKey(spName) then
-                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        if tex and tw >= 16 and th >= 12 then
-                            pushAsset(snap.groundDecor, snap.groundDecorKeys, tex, tw, th, key, 5, ox, oy, oh, ts, true, sideSign, Taxonomy.IsGroundDecorKey(spName))
-                        end
-                    elseif (not indoors) and (not isMultiTilePart(sp, pr, cell, sq, spName)) and Taxonomy.IsPoleOrLampKey(spName, 0, 120 * ts, ts) then
-                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        local realTs = (oh >= 192) and 2 or 1
-                        if tex and Taxonomy.IsPoleOrLampKey(key, tw, th, realTs) and not Taxonomy.IsFloatingWallMount(oy, th, oh) then
-                            local pKind = string.lower(key):find("lighting_outdoor", 1, true) and "lamp" or "pole"
-                            pushAsset(snap.poles, snap.poleKeys, tex, tw, th, key, 2, ox, oy, oh, realTs, true, sideSign, pKind)
-                        end
-                    elseif hasAnyFlag(pr, Taxonomy.WALL_FLAGS) then
-                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        if tex and Taxonomy.IsCleanSingleFaceWall(pr, tw, th, ts, key) and not Taxonomy.IsSmallSignOrSliver(tw, th, key) and not (indoors and hasFlag(pr, "WallSE")) then
-                            pushAsset(snap.walls, snap.wallKeys, tex, tw, th, key, 2, ox, oy, oh, ts, Taxonomy.InferWallIsNorth(ox, tw, ts, pr), sideSign, "wall")
-                        end
-                        snap.seenWallCount = snap.seenWallCount + 1
-                    elseif not isMultiTilePart(sp, pr, cell, sq, spName) then
-                        local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                        local hp, ht, hs = Taxonomy.IsHedgeKey(key)
-                        if (not indoors) and hp then recordHedge(snap, ht, hs)
-                        else
-                            local ow = tonumber(methodVal(tex, "getWidthOrig")) or 0
-                            local realTs, hRatio, elevRatio, placement = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
-                            local tier = Schema.ClassifyTier(elevRatio, th, realTs)
-                            local mountKind = indoors and (tier == "HIGH_WALL_CAB" or tier == "MID_WALL_MOUNT" or tier == "SURFACE_TOP")
-                                and Mounts.ClassifyMount(key, tier) or nil
-                            if indoors and mountKind then
-                                if tier == "HIGH_WALL_CAB" then
-                                    pushMountProp(snap.upperCabs, snap.upperCabKeys, mountKind, key, sideSign, elevRatio, Schema.BUDGET.maxUpperCabs)
-                                elseif tier == "SURFACE_TOP" then
-                                    pushMountProp(snap.surfaceProps, snap.surfacePropKeys, mountKind, key, sideSign, elevRatio, Schema.BUDGET.maxSurfaceProps)
-                                else
-                                    pushMountProp(snap.wallMounts, snap.wallMountKeys, mountKind, key, sideSign, elevRatio, Schema.BUDGET.maxWallMounts)
-                                end
-                            else
-                                local heroKind = Taxonomy.ClassifyHeroProp(key, pr)
-                                local isPlanar = (not heroKind) and Taxonomy.IsPlanarSignKey(key)
-                                local allowTiny = (heroKind ~= nil) or isPlanar
-                                if tex and (allowTiny or not Taxonomy.IsSmallSignOrSliver(tw, th, key)) and placement ~= "wall" and th >= minPropH then
-                                    local aspect = tw / th
-                                    if heroKind or isPlanar or (not (aspect > 1.65 and th < 44 * realTs) and aspect >= 0.30 and aspect <= 1.85) then
-                                        if pushAsset(snap.props, snap.propKeys, tex, tw, th, key, 8, ox, oy, oh, realTs, true, sideSign, "prop") then
-                                            local entry = snap.props[#snap.props]
-                                            entry.heightRatio = heroKind and Schema.CanonicalHeightRatio(heroKind, hRatio) or hRatio
-                                            entry.heroKind = heroKind
-                                            entry.isPlanar = isPlanar
-                                            entry.spanTiles = 1
-                                            entry.tier = tier
-                                            entry.dist = math.sqrt(rx * rx + ry * ry)
-                                            entry.matR, entry.matG, entry.matB = Taxonomy.MaterialTint(pr)
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    elseif not hasPropKey(pr, "IsGridExtensionTile") then
-                        -- Logical multi-tile hero object recovery (park benches, sofas, double beds, tables, dumpsters, pews).
-                        local mtSig, spanTiles = tryMultiTileHeroSig(sp, pr, spName, spName)
-                        if mtSig and not isKeyIn(snap.propKeys, mtSig) then
-                            local tex, _, tw, th, ox, oy, oh, key = resolveSpriteTex(obj, sp)
-                            local heroKind = tex and Taxonomy.ClassifyHeroProp(key, pr) or nil
-                            if heroKind and th >= minPropH then
-                                if pushAsset(snap.props, snap.propKeys, tex, tw, th, mtSig, 8, ox, oy, oh, ts, true, sideSign, "prop") then
-                                    local entry = snap.props[#snap.props]
-                                    local ow = tonumber(methodVal(tex, "getWidthOrig")) or 0
-                                    local _, hRatio = Taxonomy.ComputeProportions(tw, th, ox, oy, ow, oh, false)
-                                    entry.heightRatio = Schema.CanonicalHeightRatio(heroKind, hRatio)
-                                    entry.heroKind = heroKind
-                                    entry.spanTiles = spanTiles or 2
-                                    entry.dist = math.sqrt(rx * rx + ry * ry)
-                                    entry.matR, entry.matG, entry.matB = Taxonomy.MaterialTint(pr)
-                                end
-                            end
-                        end
-                    end
-                end
-            end
+            sampleSingleObject(snap, obj, rx, ry, indoors, ts, sideSign, minPropH, cell, sq)
         end
     end
 end
@@ -659,7 +605,8 @@ function Sampler.NewSnapshot()
         trees = {}, treeKeys = {}, foliage = {}, foliageKeys = {}, props = {}, propKeys = {},
         surfaceProps = {}, surfacePropKeys = {}, wallMounts = {}, wallMountKeys = {}, upperCabs = {}, upperCabKeys = {},
         hasCurtains = false, hasFarTrees = false, farTreeCount = 0, hasFarBuildings = false, hasFarTower = false,
-        building = { archType = "house", stories = 1, roofKey = nil, hasChimney = false, footprintW = 0, footprintH = 0, roomsStr = "", probedCount = 0 },
+        hasPower = nil, hasVehicle = false, vehicleKind = "car", vehicleSide = 1, vehicleR = 0.56, vehicleG = 0.22, vehicleB = 0.20,
+        building = { archType = "house", stories = 1, roofKey = nil, hasChimney = false, hasRoofVisible = true, footprintW = 0, footprintH = 0, roomsStr = "", probedCount = 0 },
         hasWater = false, waterAsset = nil, waterDist = 99, waterLeft = 0, waterRight = 0, waterSide = 0, waterCount = 0,
         hasHedge = false, hedgeTall = false, hedgeSnow = false, hasGarage = false, hasStairs = false, stairsSide = -1,
         hasCounter = false, counterStyle = "wood", hasAmbientLight = false, ambientLightKind = nil, ambientLightSide = -1,
@@ -682,33 +629,6 @@ end
 local function clearList(a, b)
     for i = #a, 1, -1 do a[i] = nil end
     for i = #b, 1, -1 do b[i] = nil end
-end
-
-local function sampleFarRing(snap, cell, ax, ay, az, indoors)
-    if indoors or not cell then return end
-    local radii = Schema.BUDGET.farRingRadii
-    for ri = 1, #radii do
-        local rad = radii[ri]
-        local step = (rad >= 10) and 4 or 3
-        for ry = -rad, rad, step do
-            for rx = -rad, rad, step do
-                if math.abs(rx) == rad or math.abs(ry) == rad then
-                    local sq = getSquareAt(cell, ax + rx, ay + ry, az)
-                    if sq then
-                        if methodVal(sq, "isOutside") == false then
-                            snap.hasFarBuildings = true
-                            if snap.buildingWallHits == 0 then
-                                snap.buildingSideSum = snap.buildingSideSum + (((rx - ry) < 0) and -1 or 1)
-                            end
-                        elseif methodVal(sq, "getTree") ~= nil then
-                            snap.hasFarTrees = true
-                            snap.farTreeCount = snap.farTreeCount + 1
-                        end
-                    end
-                end
-            end
-        end
-    end
 end
 
 function Sampler.SamplePatch(anchorSq, cell, radius, _, _, reuseSnap, isNight)
@@ -738,8 +658,10 @@ function Sampler.SamplePatch(anchorSq, cell, radius, _, _, reuseSnap, isNight)
     clearList(snap.trees, snap.treeKeys); clearList(snap.foliage, snap.foliageKeys); clearList(snap.props, snap.propKeys)
     clearList(snap.surfaceProps, snap.surfacePropKeys); clearList(snap.wallMounts, snap.wallMountKeys); clearList(snap.upperCabs, snap.upperCabKeys)
     snap.hasCurtains, snap.hasFarTrees, snap.farTreeCount, snap.hasFarBuildings, snap.hasFarTower = false, false, 0, false, false
+    snap.hasPower = SamplerWorld.ProbeElectricity(anchorSq)
+    snap.hasVehicle = false
     local b = snap.building
-    b.archType, b.stories, b.roofKey, b.hasChimney, b.footprintW, b.footprintH, b.roomsStr, b.probedCount = "house", 1, nil, false, 0, 0, "", 0
+    b.archType, b.stories, b.roofKey, b.hasChimney, b.hasRoofVisible, b.footprintW, b.footprintH, b.roomsStr, b.probedCount = "house", 1, nil, false, true, 0, 0, "", 0
 
     local ts = getTileScale()
     sampleSquare(snap, anchorSq, 0, 0, indoors, anchorRoom, ts, cell)
@@ -764,7 +686,7 @@ function Sampler.SamplePatch(anchorSq, cell, radius, _, _, reuseSnap, isNight)
         else snap.waterSide = 1 end
     end
     if snap.buildingWallHits > 0 then snap.buildingSide = (snap.buildingSideSum < 0) and -1 or 1 end
-    sampleFarRing(snap, cell, ax, ay, az, indoors)
+    SamplerWorld.SampleFarRing(snap, cell, ax, ay, az, indoors)
     snap.building.archType = Roofing.ClassifyArchType(snap.building.roomsStr ~= "" and snap.building.roomsStr or snap.roomName, snap.hasGarage, snap.extWallKeys[1])
     snap.role = classifyRole(snap)
     sortByHeightBackToFront(snap.props)

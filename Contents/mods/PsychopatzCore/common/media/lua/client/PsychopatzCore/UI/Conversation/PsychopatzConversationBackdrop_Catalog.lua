@@ -153,13 +153,13 @@ local FAMILIES = {
     animaltracks_large = "exclude", blends_grassoverlays = "exclude",
     blood_floor_large = "exclude", blood_floor_med = "exclude", blood_floor_small = "exclude",
     brokenglass = "exclude", d_floorleaves = "exclude", d_generic = "exclude",
-    d_streetcracks = "exclude", d_trash = "exclude", d_wallcracks = "exclude", dropshadow = "exclude",
+    d_streetcracks = "exclude", d_trash = "natural", d_wallcracks = "exclude", dropshadow = "exclude",
     e_newgrass_1_depth = "exclude", e_newsnow_ground = "exclude", f_wallvines = "exclude",
     fixtures_overlay_counters = "exclude", floors_rugs = "exclude", rugs_animals = "exclude",
     location_community_school_overlays = "exclude", location_community_school_overlays_black = "exclude",
     object_snow_overlay = "exclude", overlay_blood_fence = "exclude", overlay_blood_wall = "exclude",
     overlay_graffiti_wall = "exclude", overlay_grime_wall = "exclude", overlay_messages_wall = "exclude",
-    preset_depthmaps = "exclude", trash = "exclude", ["trash&junk"] = "exclude", trash_walls = "exclude",
+    preset_depthmaps = "exclude", trash = "natural", ["trash&junk"] = "natural", trash_walls = "exclude",
     vegetation_farming_dead = "exclude", vegetation_farming_dying = "exclude",
     vegetation_farming_trampled = "exclude", vegetation_farming_unhealthy = "exclude",
     vegetation_gardening_dead = "exclude", vegetation_gardening_dying = "exclude",
@@ -226,13 +226,32 @@ function Catalog.ClassifyIndexOverride(key)
     return nil
 end
 
-function Catalog.MaterialTint(pr)
-    if not pr or type(pr.get) ~= "function" then return 1.0, 1.0, 1.0 end
-    local mat = pr:get("Material")
-    if type(mat) ~= "string" or mat == "" then return 1.0, 1.0, 1.0 end
-    local t = MATERIAL_TINTS[lower(mat)]
-    if t then return t[1], t[2], t[3] end
-    return 1.0, 1.0, 1.0
+local VARIANT_PALETTE = {
+    { 1.00, 1.00, 1.00 }, -- neutral
+    { 1.08, 0.94, 0.88 }, -- warm oak / cream / muted red
+    { 0.90, 0.96, 1.08 }, -- cool steel / slate blue
+    { 0.92, 1.04, 0.92 }, -- sage / muted green
+    { 1.04, 1.00, 0.86 }, -- birch / tan / warm beige
+    { 0.84, 0.84, 0.86 }, -- charcoal / dark walnut
+}
+
+function Catalog.MaterialTint(pr, key)
+    local r, g, b = 1.0, 1.0, 1.0
+    if pr and type(pr.get) == "function" then
+        local mat = pr:get("Material")
+        if type(mat) == "string" and mat ~= "" then
+            local t = MATERIAL_TINTS[lower(mat)]
+            if t then r, g, b = t[1], t[2], t[3] end
+        end
+    end
+    if type(key) == "string" then
+        local idx = tonumber(match(key, "_(%d+)$"))
+        if idx ~= nil then
+            local v = VARIANT_PALETTE[(math.floor(idx / 4) % #VARIANT_PALETTE) + 1]
+            r, g, b = r * v[1], g * v[2], b * v[3]
+        end
+    end
+    return r, g, b
 end
 
 Catalog.FAMILIES = FAMILIES

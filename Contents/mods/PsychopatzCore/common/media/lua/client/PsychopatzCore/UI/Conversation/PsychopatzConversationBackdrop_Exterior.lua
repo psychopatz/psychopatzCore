@@ -73,8 +73,58 @@ function Ext.DrawSkyline(panel, x, w, horizonY, skyH, panX, alpha, profile, r, g
     end
 end
 
-function Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap)
-    Roofing.DrawFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap)
+function Ext.DrawExteriorFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap, isNight)
+    Roofing.DrawFacade(panel, snap, x, y, w, seamY, skyH, panX, alpha, lr, lg, lb, sky, isSnowCap, isNight)
+end
+
+-- Elevated rooftop / balcony safety parapet & distant lower rooftops/treetops peeking below horizon (az >= 1).
+function Ext.DrawElevatedParapet(panel, x, w, seamY, skyH, panX, alpha, lr, lg, lb, sky)
+    local pH = max(20, floor(skyH * 0.24))
+    local py = seamY - pH
+    -- Distant lower rooftops peeking beneath the railing.
+    for i = 0, 5 do
+        local rw = max(44, floor(w * 0.14))
+        local rx = x + floor(i * (w / 6) + panX * 0.14)
+        local rh = max(8, floor(pH * (0.45 + (i % 3) * 0.22)))
+        panel:drawRect(rx, seamY - rh, rw, rh, alpha * 0.56, lerp(sky.horR, lr * 0.34, 0.55), lerp(sky.horG, lg * 0.36, 0.55), lerp(sky.horB, lb * 0.40, 0.55))
+    end
+    -- Safety concrete/metal railing parapet along the rooftop edge.
+    panel:drawRect(x, py, w, 4, alpha * 0.96, lr * 0.54, lg * 0.56, lb * 0.58)
+    panel:drawRect(x, seamY - max(8, floor(pH * 0.34)), w, max(8, floor(pH * 0.34)), alpha * 0.96, lr * 0.42, lg * 0.44, lb * 0.46)
+    for px = x + 12, x + w - 12, 32 do
+        panel:drawRect(px, py + 4, 3, pH - max(8, floor(pH * 0.34)) - 2, alpha * 0.92, lr * 0.36, lg * 0.38, lb * 0.40)
+    end
+end
+
+-- Crisp flat 2D side-profile parked vehicle silhouette (real sq:getVehicleContainer() detection!).
+function Ext.DrawParkedVehicle(panel, snap, x, w, seamY, wallUnitPx, panX, alpha, lr, lg, lb, isNight)
+    if not snap.hasVehicle then return end
+    local kind = snap.vehicleKind or "car"
+    local vh = max(36, floor(wallUnitPx * ((kind == "van" or kind == "truck") and 0.68 or 0.54)))
+    local vw = max(88, floor(vh * ((kind == "van") and 2.35 or ((kind == "truck") and 2.48 or 2.25))))
+    local vx = (snap.vehicleSide < 0) and (x + floor(w * 0.04 + panX * 0.28)) or (x + w - vw - floor(w * 0.04) + floor(panX * 0.28))
+    local vy = seamY - vh + 6
+    local cR, cG, cB = lr * (snap.vehicleR or 0.56), lg * (snap.vehicleG or 0.22), lb * (snap.vehicleB or 0.20)
+    -- Contact shadow under chassis.
+    panel:drawRect(vx + 6, seamY + 1, vw - 12, 5, alpha * 0.55, 0.01, 0.01, 0.02)
+    -- Lower body + cabin greenhouse.
+    local bodyY = vy + floor(vh * 0.42)
+    local bodyH = max(14, floor(vh * 0.44))
+    panel:drawRect(vx, bodyY, vw, bodyH, alpha * 0.98, cR, cG, cB)
+    local cabX = vx + floor(vw * ((kind == "van") and 0.08 or 0.20))
+    local cabW = floor(vw * ((kind == "van") and 0.84 or ((kind == "truck") and 0.38 or 0.56)))
+    panel:drawRect(cabX, vy, cabW, floor(vh * 0.46), alpha * 0.98, cR * 0.94, cG * 0.94, cB * 0.94)
+    panel:drawRect(cabX + 5, vy + 5, max(8, cabW - 10), max(8, floor(vh * 0.34)), alpha * 0.92, 0.14, 0.20, 0.26)
+    -- Bumpers & wheels.
+    local wr = max(12, floor(vh * 0.28))
+    local wy = seamY - wr + 6
+    panel:drawRect(vx + floor(vw * 0.16), wy, wr, wr, alpha * 0.98, 0.08, 0.08, 0.09)
+    panel:drawRect(vx + floor(vw * 0.16) + 3, wy + 3, max(4, wr - 6), max(4, wr - 6), alpha * 0.94, 0.48, 0.50, 0.52)
+    panel:drawRect(vx + floor(vw * 0.72), wy, wr, wr, alpha * 0.98, 0.08, 0.08, 0.09)
+    panel:drawRect(vx + floor(vw * 0.72) + 3, wy + 3, max(4, wr - 6), max(4, wr - 6), alpha * 0.94, 0.48, 0.50, 0.52)
+    if isNight and snap.hasPower ~= false then
+        panel:drawRect(vx + vw - 3, bodyY + 4, 4, 5, alpha * 0.82, 1.0, 0.90, 0.58)
+    end
 end
 
 -- Soft aerial-perspective distant tree line & neighbor gables (FAR depth band -> zero barrenness!).

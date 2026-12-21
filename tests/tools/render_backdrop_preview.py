@@ -186,6 +186,14 @@ def render_calls_to_image(w, h, calls, sprite_map, draw_actors=True):
                 overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
                 ImageDraw.Draw(overlay).rectangle([rx, ry, rx + rw, ry + rh], fill=col)
                 canvas = Image.alpha_composite(canvas, overlay)
+        elif kind == "border":
+            rx, ry, rw, rh = int(c["x"]), int(c["y"]), max(1, int(c["w"])), max(1, int(c["h"]))
+            col = (int(max(0, min(1, c["r"])) * 255), int(max(0, min(1, c["g"])) * 255),
+                   int(max(0, min(1, c["b"])) * 255), int(max(0, min(1, c["a"])) * 255))
+            if col[3] > 0:
+                overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                ImageDraw.Draw(overlay).rectangle([rx, ry, rx + rw, ry + rh], outline=col, width=1)
+                canvas = Image.alpha_composite(canvas, overlay)
         elif kind == "tex":
             info = sprite_map.get(c["tex"])
             if not info:
@@ -266,6 +274,10 @@ def main():
         "appliances_refrigeration_01_0",
         "fixtures_counters_01_18",
         "fixtures_doors_fences_01_16",
+        "d_trash_1_0",
+        "d_trash_1_3",
+        "f_flowerbed_1_0",
+        "vegetation_ornamental_01_16",
     ])
 
     sprites = {}
@@ -323,6 +335,8 @@ local function makeSq(opts)
         getFloor = function() return opts.floor end,
         getWall = function(_, isN) if isN then return opts.wallN end return opts.wallW end,
         getTree = function() return opts.tree end,
+        haveElectricity = function() if opts.power ~= nil then return opts.power end return true end,
+        getVehicleContainer = function() return opts.vehicle end,
         getObjects = function() return arr(opts.objects or {}) end,
     }
 end
@@ -345,7 +359,8 @@ local currentRain, currentSnow, currentFog = 0, 0, 0
 _G.getGameTime = function() return { getTimeOfDay = function() return currentHour end, getHour = function() return math.floor(currentHour) end, getMinutes = function() return 30 end, getWorldAgeHours = function() return 48 end } end
 _G.getClimateManager = function() return { getRainIntensity=function() return currentRain end, getSnowIntensity=function() return currentSnow end, getFogIntensity=function() return currentFog end, getWindIntensity=function() return currentRain > 0.5 and 0.8 or 0.15 end, getTemperature=function() return currentSnow > 0 and -2 or 18 end, getPrecipitationIntensity=function() return math.max(currentRain, currentSnow) end, isRaining=function() return currentRain > 0.05 end, isSnowing=function() return currentSnow > 0.05 end, getSeasonName=function() return currentSnow > 0 and "Winter" or "Summer" end } end
 
-local function runScenario(label, squares, ax, ay, hour, vw, vh, wx)
+local function runScenario(label, squares, ax, ay, hour, vw, vh, wx, az)
+    az = az or 0
     currentHour = hour or 17.5
     currentRain = wx and wx.rain or 0
     currentSnow = wx and wx.snow or 0
@@ -353,8 +368,8 @@ local function runScenario(label, squares, ax, ay, hour, vw, vh, wx)
     vw, vh = vw or 1050, vh or 280
     local map = {}
     for _, s in ipairs(squares) do map[s:getX()..":"..s:getY()..":"..s:getZ()] = s end
-    local cell = { getGridSquare = function(_, x, y, z) return map[x..":"..y..":"..(z or 0)] end }
-    local pl = { getCurrentSquare = function() return map[ax..":"..ay..":0"] end, getCell = function() return cell end }
+    local cell = { getGridSquare = function(_, x, y, z) return map[x..":"..y..":"..(z or 0)] end, getMaxFloors = function() return 32 end, getMinZ = function() return -4 end }
+    local pl = { getCurrentSquare = function() return map[ax..":"..ay..":"..az] end, getCell = function() return cell end }
     _G.getCell = function() return cell end
     _G.getSpecificPlayer = function() return pl end
     _G.getPlayer = function() return pl end
@@ -366,6 +381,7 @@ local function runScenario(label, squares, ax, ay, hour, vw, vh, wx)
     local calls = {}
     local panel = {
         drawRect = function(_, x,y,w,h,a,r,g,b) calls[#calls+1] = string.format('{"k":"rect","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"a":%.3f,"r":%.3f,"g":%.3f,"b":%.3f}', x,y,w,h,a,r,g,b) end,
+        drawRectBorder = function(_, x,y,w,h,a,r,g,b) calls[#calls+1] = string.format('{"k":"border","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"a":%.3f,"r":%.3f,"g":%.3f,"b":%.3f}', x,y,w,h,a,r,g,b) end,
         drawTextureScaled = function(_, tex, x,y,w,h,a,r,g,b) calls[#calls+1] = string.format('{"k":"tex","tex":"%s","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"a":%.3f,"r":%.3f,"g":%.3f,"b":%.3f}', tex:getName(), x,y,w,h,a,r,g,b) end,
         drawTextureAllPoint = function(_, tex, x1,y1,x2,y2,x3,y3,x4,y4,r,g,b,a) calls[#calls+1] = string.format('{"k":"quad","tex":"%s","x1":%.1f,"y1":%.1f,"x2":%.1f,"y2":%.1f,"x3":%.1f,"y3":%.1f,"x4":%.1f,"y4":%.1f,"r":%.3f,"g":%.3f,"b":%.3f,"a":%.3f}', tex:getName(), x1,y1,x2,y2,x3,y3,x4,y4,r,g,b,a) end,
         setStencilRect = function() end, clearStencilRect = function() end,
@@ -426,6 +442,10 @@ local upperCabObj = makeObj(N["fixtures_counters_01_18"], {})
 local chainGateObj = makeObj(N["fixtures_doors_fences_01_16"], {"doorN"})
 local kitchenRoom = { getName = function() return "kitchen" end }
 local commRoom = { getName = function() return "store" end }
+local trashPileA = makeObj(N["d_trash_1_0"], {"FloorOverlay"})
+local trashPileB = makeObj(N["d_trash_1_3"], {"FloorOverlay"})
+local flowerBed = makeObj(N["f_flowerbed_1_0"], {"FloorOverlay"})
+local ornPlant = makeObj(N["vegetation_ornamental_01_16"], {"FloorOverlay"})
 local subRoom = { getName = function() return "substation_main" end }
 local dinerRoom = { getName = function() return "diner_main" end }
 local houseRoom = { getName = function() return "livingroom" end }
@@ -522,6 +542,42 @@ out[#out+1] = runScenario("14_far_trees_field", {
     makeSq({ x=253, y=200, outside=true, floor=grass, tree=tree }),
     makeSq({ x=260, y=193, outside=true, floor=grass, tree=tree }),
 }, 260, 200, 13.0)
+-- 15. Night skyscraper (8 stories, glowing office grid, lobby awning, parked car!).
+local parkedCar = { getScript = function() return { getName = function() return "CarNormal" end } end }
+local towerSqs = {
+    makeSq({ x=280, y=200, outside=true, power=true, light={r=0.34,g=0.36,b=0.46}, floor=road, objects={ streetLamp }, vehicle=parkedCar }),
+    makeSq({ x=281, y=200, outside=true, power=true, floor=road, objects={ streetLamp } }),
+}
+for tz = 0, 7 do
+    towerSqs[#towerSqs+1] = makeSq({ x=282, y=198, z=tz, outside=false, power=true, room=commRoom, floor=conc, wallN=commWall, objects={ commWall } })
+end
+out[#out+1] = runScenario("15_skyscraper_night_power", towerSqs, 280, 200, 23.0, 1050, 280, { rain = 0.30 })
+-- 16. Elevated rooftop/balcony outdoors at z=3 (railing parapet + rooftops peeking below!).
+out[#out+1] = runScenario("16_rooftop_balcony_z3", {
+    makeSq({ x=300, y=200, z=3, outside=true, light={r=0.88,g=0.84,b=0.76}, floor=conc, objects={ crate } }),
+}, 300, 200, 17.5, 1050, 280, nil, 3)
+-- 17. Underground basement at z=-1 (ceiling joists, pipes, dim concrete, NO sky/windows!).
+out[#out+1] = runScenario("17_basement_z_neg1", {
+    makeSq({ x=320, y=200, z=-1, outside=false, power=true, room=subRoom, light={r=0.58,g=0.58,b=0.62}, floor=conc, wallN=commWall, objects={ commWall, win, crate } }),
+}, 320, 200, 14.0, 1050, 280, nil, -1)
+-- 18. Rainy indoor kitchen (rain streaks inside window glass + upper cabs + fridge + stove + art!).
+out[#out+1] = runScenario("18_rainy_kitchen_window", {
+    makeSq({ x=340, y=200, outside=false, power=true, room=kitchenRoom, light={r=0.74,g=0.76,b=0.82}, floor=woodFloor, wallN=houseWall, objects={ houseWall, counterObj, upperCabObj, microObj, stoveObj } }),
+    makeSq({ x=341, y=200, outside=false, power=true, room=kitchenRoom, floor=woodFloor, wallN=houseWall, objects={ fridgeObj, hoodObj, win } }),
+    makeSq({ x=339, y=200, outside=false, power=true, room=kitchenRoom, floor=woodFloor, wallN=houseWall, objects={ door, wallArtA } }),
+}, 340, 200, 16.0, 1050, 280, { rain = 0.85, fog = 0.35 })
+-- 19. Curbside garbage piles + litter + utility pole + hedge + wood fence (user screenshot repro!).
+out[#out+1] = runScenario("19_street_garbage_piles", {
+    makeSq({ x=360, y=200, outside=true, light={r=0.84,g=0.82,b=0.78}, floor=road, objects={ trashPileA, trashPileB, streetLamp } }),
+    makeSq({ x=359, y=200, outside=true, floor=grass, objects={ woodFence, hedgeTile, bush } }),
+    makeSq({ x=361, y=200, outside=true, floor=grass, objects={ plant, grassTuft } }),
+}, 360, 200, 14.0)
+-- 20. Lush garden with flowerbeds, shrubs, ornamental plants, bushes & boulders (user screenshot repro!).
+out[#out+1] = runScenario("20_lush_garden_foliage", {
+    makeSq({ x=380, y=200, outside=true, light={r=0.86,g=0.84,b=0.78}, floor=grass, objects={ flowerBed, ornPlant, bush, stoneObj } }),
+    makeSq({ x=379, y=200, outside=true, floor=grass, objects={ plant, grassTuft, hedgeTile } }),
+    makeSq({ x=381, y=200, outside=true, floor=grass, objects={ bush, plant, woodFence } }),
+}, 380, 200, 15.0)
 
 print("[" .. table.concat(out, ",") .. "]")
 '''

@@ -103,7 +103,11 @@ function Schema.CanonicalHeightRatio(heroKind, fallbackRatio)
     elseif heroKind == "bench" or heroKind == "sofa" or heroKind == "bed" or heroKind == "picnic_table" or heroKind == "pew" then
         return max(fallbackRatio or 0.34, Schema.RATIOS.bench)
     elseif heroKind == "concrete_bin" or heroKind == "trash_bin" then
-        return max(fallbackRatio or 0.40, 0.38)
+        return 0.38
+    elseif heroKind == "mailbox" then
+        return 0.46
+    elseif heroKind == "bollard" then
+        return 0.40
     elseif heroKind == "dumpster" or heroKind == "water_tank" then
         return max(fallbackRatio or 0.56, 0.54)
     elseif heroKind == "floor_lamp" then

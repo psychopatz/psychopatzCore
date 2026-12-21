@@ -97,7 +97,7 @@ local function drawCleanDoor(panel, door, dx, dy, dW, dH, wallBotY, alpha, lr, l
     end
 end
 
-function Arch.DrawOpeningsOnWall(panel, doors, windows, zoneX, zoneW, wallBotY, wallH, panX, alpha, lr, lg, lb, sky, isHouseExterior, hasCurtains)
+function Arch.DrawOpeningsOnWall(panel, doors, windows, zoneX, zoneW, wallBotY, wallH, panX, alpha, lr, lg, lb, sky, isHouseExterior, hasCurtains, weather, anchorZ, windowLit)
     local narrow = (zoneW < 340)
     if doors and #doors > 0 then
         local dLim = (narrow or isHouseExterior) and 1 or min(#doors, #DOOR_SLOTS)
@@ -130,14 +130,44 @@ function Arch.DrawOpeningsOnWall(panel, doors, windows, zoneX, zoneW, wallBotY, 
             panel:drawRect(wx - 2, wy - 2, winW + 4, winH + 4, alpha * 0.96, fColR, fColG, fColB)
             local pad = 4
             local gx, gy, gw, gh = wx + pad, wy + pad, max(10, winW - pad * 2), max(10, winH - pad * 2)
-            Arch.DrawGradient(panel, gx, gy, gw, gh, alpha * 0.98, 5, sky.topR,sky.topG,sky.topB, sky.midR,sky.midG,sky.midB, sky.horR,sky.horG,sky.horB)
-            if (sky.starAlpha or 0) > 0.18 then
-                local sa = sky.starAlpha * alpha
-                panel:drawRect(gx + floor(gw * 0.22), gy + floor(gh * 0.20), 2, 2, sa * 0.85, 0.95, 0.97, 1.0)
-                panel:drawRect(gx + floor(gw * 0.68), gy + floor(gh * 0.16), 2, 2, sa * 0.72, 0.95, 0.97, 1.0)
-                panel:drawRect(gx + floor(gw * 0.44), gy + floor(gh * 0.34), 1, 1, sa * 0.68, 0.92, 0.96, 1.0)
+            if windowLit then
+                panel:drawRect(gx, gy, gw, gh, alpha * 0.98, 0.98, 0.84, 0.52)
+            else
+                Arch.DrawGradient(panel, gx, gy, gw, gh, alpha * 0.98, 5, sky.topR,sky.topG,sky.topB, sky.midR,sky.midG,sky.midB, sky.horR,sky.horG,sky.horB)
+                if (sky.starAlpha or 0) > 0.18 then
+                    local sa = sky.starAlpha * alpha
+                    panel:drawRect(gx + floor(gw * 0.22), gy + floor(gh * 0.20), 2, 2, sa * 0.85, 0.95, 0.97, 1.0)
+                    panel:drawRect(gx + floor(gw * 0.68), gy + floor(gh * 0.16), 2, 2, sa * 0.72, 0.95, 0.97, 1.0)
+                    panel:drawRect(gx + floor(gw * 0.44), gy + floor(gh * 0.34), 1, 1, sa * 0.68, 0.92, 0.96, 1.0)
+                end
+                -- High-altitude windows (z >= 1) show distant sky/rooftops instead of ground lawn!
+                if (anchorZ or 0) >= 1 then
+                    panel:drawRect(gx, gy + floor(gh * 0.80), gw, max(3, ceil(gh * 0.20)), alpha * 0.60, sky.horR * 0.44, sky.horG * 0.46, sky.horB * 0.52)
+                else
+                    panel:drawRect(gx, gy + floor(gh * 0.74), gw, max(4, ceil(gh * 0.26)), alpha * 0.78, sky.horR * 0.22, sky.horG * 0.28, sky.horB * 0.22)
+                end
+                -- Subtle rain/snow streaks visible outside indoor window glass!
+                if (not isHouseExterior) and weather then
+                    if weather.rain and weather.rain > 0.15 then
+                        local ra = alpha * math.min(0.65, weather.rain * 0.60)
+                        for ri = 0, 3 do
+                            local rx = gx + 3 + ((ri * 11) % max(4, gw - 6))
+                            local ry = gy + 2 + ((ri * 9) % max(4, gh - 12))
+                            panel:drawRect(rx, ry, 1, 9, ra, 0.80, 0.88, 0.98)
+                        end
+                    elseif weather.snow and weather.snow > 0.15 then
+                        local sa = alpha * math.min(0.75, weather.snow * 0.72)
+                        for si = 0, 4 do
+                            local sx = gx + 3 + ((si * 9) % max(4, gw - 6))
+                            local sy = gy + 3 + ((si * 13) % max(4, gh - 6))
+                            panel:drawRect(sx, sy, 2, 2, sa, 0.94, 0.96, 1.0)
+                        end
+                    end
+                    if weather.fog and weather.fog > 0.25 then
+                        panel:drawRect(gx, gy, gw, gh, alpha * math.min(0.36, weather.fog * 0.34), 0.78, 0.82, 0.86)
+                    end
+                end
             end
-            panel:drawRect(gx, gy + floor(gh * 0.74), gw, max(4, ceil(gh * 0.26)), alpha * 0.78, sky.horR * 0.22, sky.horG * 0.28, sky.horB * 0.22)
             panel:drawRect(gx + 2, gy + 2, max(4, floor(gw * 0.34)), max(4, floor(gh * 0.56)), alpha * 0.20, 0.92, 0.96, 1.0)
             panel:drawRect(wx + floor(winW * 0.5) - 1, gy, 3, gh, alpha * 0.94, fColR * 1.15, fColG * 1.15, fColB * 1.15)
             panel:drawRect(gx, wy + floor(winH * 0.5) - 1, gw, 3, alpha * 0.94, fColR * 1.15, fColG * 1.15, fColB * 1.15)
@@ -157,10 +187,11 @@ local function drawCounterSegment(panel, rx, rw, cy, cH, wallBotY, step, alpha, 
     if rw <= 8 then return end
     panel:drawRect(rx, cy, rw, cH, alpha * 0.98, bR, bG, bB)
     panel:drawRect(rx, cy - 3, rw, 5, alpha * 0.98, tR, tG, tB)
-    panel:drawRect(rx, cy + 2, rw, 2, alpha * 0.40, 0.02, 0.02, 0.02)
-    panel:drawRect(rx, cy + floor(cH * 0.26), rw, 2, alpha * 0.34, 0.02, 0.02, 0.02)
-    panel:drawRect(rx, wallBotY - 5, rw, 5, alpha * 0.72, 0.02, 0.02, 0.02)
-    for px = rx + step, rx + rw - 4, step do panel:drawRect(px, cy + 4, 2, cH - 9, alpha * 0.32, 0.02, 0.02, 0.02) end
+    panel:drawRect(rx, cy - 3, rw, 1, alpha * 0.34, 1.0, 0.98, 0.94)
+    panel:drawRect(rx, cy + 2, rw, 2, alpha * 0.48, 0.02, 0.02, 0.02)
+    panel:drawRect(rx, cy + floor(cH * 0.26), rw, 2, alpha * 0.38, 0.02, 0.02, 0.02)
+    panel:drawRect(rx, wallBotY - 5, rw, 5, alpha * 0.78, 0.02, 0.02, 0.02)
+    for px = rx + step, rx + rw - 4, step do panel:drawRect(px, cy + 4, 2, cH - 9, alpha * 0.38, 0.02, 0.02, 0.02) end
 end
 
 local function drawCounterRun(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
@@ -168,8 +199,8 @@ local function drawCounterRun(panel, snap, backX, backW, wallBotY, wallH, panX, 
     local cH = max(24, floor(wallH * 0.36))
     local cy = wallBotY - cH
     local isComm = (snap.counterStyle == "commercial")
-    local bR, bG, bB = isComm and (lr*0.56) or (lr*0.30), isComm and (lg*0.54) or (lg*0.21), isComm and (lb*0.50) or (lb*0.14)
-    local tR, tG, tB = isComm and (lr*0.74) or (lr*0.48), isComm and (lg*0.76) or (lg*0.42), isComm and (lb*0.78) or (lb*0.36)
+    local bR, bG, bB = isComm and (lr*0.50) or (lr*0.24), isComm and (lg*0.50) or (lg*0.17), isComm and (lb*0.48) or (lb*0.12)
+    local tR, tG, tB = isComm and (lr*0.80) or (lr*0.64), isComm and (lg*0.82) or (lg*0.58), isComm and (lb*0.84) or (lb*0.50)
     local hasDoor = (snap.doors and #snap.doors > 0)
     local gapStart, gapEnd = backX + backW, backX + backW
     if hasDoor then
@@ -235,28 +266,30 @@ end
 local function drawWallArt(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
     local art = snap.wallArt
     if not art or #art <= 0 then return end
-    if snap.upperCabs and #snap.upperCabs >= 2 then return end
+    local denseUpper = (snap.upperCabs and #snap.upperCabs >= 2)
     local narrow = (backW < 340)
     local hasWin = (snap.windows and #snap.windows > 0)
     local hasDoor = (snap.doors and #snap.doors > 0)
-    local lim = narrow and 1 or min(#art, 3)
+    local lim = denseUpper and 1 or (narrow and 1 or min(#art, 3))
     local slotCount, firstFreeX = 0, nil
     for s = 1, #WALL_ART_SLOTS do
         local frac = WALL_ART_SLOTS[s]
         local clash = false
         if snap.hasStairs and ((snap.stairsSide < 0 and frac < 0.26) or (snap.stairsSide >= 0 and frac > 0.74)) then clash = true end
+    if snap.upperCabs and #snap.upperCabs > 0 and (frac < 0.35 or frac > 0.60) then clash = true end
         if hasDoor and abs(frac - DOOR_SLOTS[1]) < 0.12 then clash = true end
         if hasWin and abs(frac - WINDOW_SLOTS[1]) < 0.12 then clash = true end
         if (not clash) or narrow then slotCount = slotCount + 1; if not firstFreeX then firstFreeX = frac end end
     end
     local willStack = (not narrow) and (lim > slotCount) and (wallH >= 110) and (firstFreeX ~= nil)
-    local centerY = wallBotY - floor(wallH * 0.58)
+    local centerY = wallBotY - floor(wallH * (denseUpper and 0.50 or 0.58))
     local used = 0
     for s = 1, #WALL_ART_SLOTS do
         if used >= lim then break end
         local frac = WALL_ART_SLOTS[s]
         local clash = false
         if snap.hasStairs and ((snap.stairsSide < 0 and frac < 0.26) or (snap.stairsSide >= 0 and frac > 0.74)) then clash = true end
+    if snap.upperCabs and #snap.upperCabs > 0 and (frac < 0.35 or frac > 0.60) then clash = true end
         if hasDoor and abs(frac - DOOR_SLOTS[1]) < 0.12 then clash = true end
         if hasWin and abs(frac - WINDOW_SLOTS[1]) < 0.12 then clash = true end
         if (not clash) or narrow then
@@ -382,9 +415,12 @@ local function drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, w
     end
 end
 
-function Arch.DrawFourWallRoom(panel, snap, x, y, w, wallBotY, panX, alpha, lr, lg, lb, sky, isNight, tSec)
+function Arch.DrawFourWallRoom(panel, snap, x, y, w, wallBotY, panX, alpha, lr, lg, lb, sky, isNight, tSec, weather)
     local wallH = max(24, wallBotY - y)
-    Arch.DrawGradient(panel, x, y, w, wallH, alpha, CEIL_STRIPS, lr*0.16,lg*0.17,lb*0.19, lr*0.30,lg*0.30,lb*0.32)
+    local az = snap.anchorZ or 0
+    local isBasement = (az < 0)
+    local rM, gM, bM = isBasement and (lr * 0.62) or lr, isBasement and (lg * 0.64) or lg, isBasement and (lb * 0.68) or lb
+    Arch.DrawGradient(panel, x, y, w, wallH, alpha, CEIL_STRIPS, rM*0.16,gM*0.17,bM*0.19, rM*0.30,gM*0.30,bM*0.32)
     local sideW = floor(w * 0.08)
     local backX, backW = x + sideW, w - sideW * 2
     -- Aspect-correct natural wall tiling (eliminates 3x horizontal stretch!).
@@ -396,9 +432,11 @@ function Arch.DrawFourWallRoom(panel, snap, x, y, w, wallBotY, panX, alpha, lr, 
     panel:drawRect(backX - 2, y, backW + 4, wallH, alpha * 0.98, lr * 0.42, lg * 0.42, lb * 0.44)
     if #snap.walls > 0 then
         local primaryWall = snap.walls[1]
-        for i = 0, panelCount - 1 do Arch.DrawUnshearedPanel(panel, primaryWall, backX + i * stepW + wallShift, y, panelW, wallH, lr, lg, lb, alpha * 0.98) end
-        Arch.DrawUnshearedPanel(panel, primaryWall, x, y, sideW + 4, wallH, lr * 0.82, lg * 0.82, lb * 0.84, alpha * 0.98)
-        Arch.DrawUnshearedPanel(panel, primaryWall, x + w - sideW - 4, y, sideW + 6, wallH, lr * 0.82, lg * 0.82, lb * 0.84, alpha * 0.98)
+        -- Slight 12% background dimming separates walls cleanly from foreground furniture/cabinets (0 extra draw calls!).
+        local wR, wG, wB = lr * 0.88, lg * 0.88, lb * 0.89
+        for i = 0, panelCount - 1 do Arch.DrawUnshearedPanel(panel, primaryWall, backX + i * stepW + wallShift, y, panelW, wallH, wR, wG, wB, alpha * 0.98) end
+        Arch.DrawUnshearedPanel(panel, primaryWall, x, y, sideW + 4, wallH, wR * 0.84, wG * 0.84, wB * 0.86, alpha * 0.98)
+        Arch.DrawUnshearedPanel(panel, primaryWall, x + w - sideW - 4, y, sideW + 6, wallH, wR * 0.84, wG * 0.84, wB * 0.86, alpha * 0.98)
     else
         for i = 0, panelCount - 1 do
             local px = backX + i * stepW + wallShift
@@ -418,10 +456,18 @@ function Arch.DrawFourWallRoom(panel, snap, x, y, w, wallBotY, panX, alpha, lr, 
         panel:drawRect(x, wainY, w, wainH, alpha * 0.20, lr * 0.14, lg * 0.15, lb * 0.17)
         panel:drawRect(x, wainY - 1, w, 3, alpha * 0.42, lr * 0.22, lg * 0.23, lb * 0.25)
     end
-    drawInteriorAmbientGlow(panel, snap, backX, backW, y, wallH, alpha, isNight, tSec or 0)
+    drawInteriorAmbientGlow(panel, snap, backX, backW, y, wallH, alpha, isNight and (snap.hasPower ~= false or snap.ambientLightKind == "fire"), tSec or 0)
     panel:drawRect(backX - 2, y, 3, wallH, alpha * 0.42, 0.02, 0.02, 0.03)
     panel:drawRect(backX + backW - 1, y, 3, wallH, alpha * 0.42, 0.02, 0.02, 0.03)
-    Arch.DrawOpeningsOnWall(panel, snap.doors, snap.windows, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb, sky, false, snap.hasCurtains == true)
+    if isBasement then
+        -- Underground basement: exposed ceiling joists, overhead pipe duct, NO sky windows!
+        panel:drawRect(x, y, w, 10, alpha * 0.94, 0.08, 0.09, 0.10)
+        for jx = x + 16, x + w - 16, 48 do panel:drawRect(jx, y, 6, 14, alpha * 0.88, 0.14, 0.13, 0.12) end
+        panel:drawRect(x, y + 12, w, 4, alpha * 0.92, rM * 0.40, gM * 0.42, bM * 0.44)
+        Arch.DrawOpeningsOnWall(panel, snap.doors, nil, backX, backW, wallBotY, wallH, panX, alpha, rM, gM, bM, sky, false, false, nil, az, false)
+    else
+        Arch.DrawOpeningsOnWall(panel, snap.doors, snap.windows, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb, sky, false, snap.hasCurtains == true, weather, az, false)
+    end
     drawWallArt(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
     drawCounterRun(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)
     drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, wallH, panX, alpha, lr, lg, lb)

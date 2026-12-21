@@ -46,12 +46,12 @@ function PropsExt.Draw(panel, kind, dx, dy, dw, dh, lr, lg, lb, alpha)
         panel:drawRect(dx + 2, dy + floor(dh * 0.68), dw - 4, 2, alpha * 0.50, 0.06, 0.04, 0.02)
         panel:drawRect(dx + floor(dw * 0.48), dy + floor(dh * 0.68), 4, floor(dh * 0.32), alpha * 0.92, iR, iG, iB)
     elseif kind == "concrete_bin" then
-        -- Flat straight concrete square outdoor trash bin with top chute opening!
+        -- Flat straight concrete square outdoor trash bin with flush top chute opening.
         local cR, cG, cB = lr * 0.58, lg * 0.57, lb * 0.55
         panel:drawRect(dx, dy + floor(dh * 0.12), dw, floor(dh * 0.88), alpha * 0.98, cR, cG, cB)
-        panel:drawRect(dx - 1, dy + floor(dh * 0.08), dw + 2, max(5, floor(dh * 0.12)), alpha * 0.98, cR * 1.12, cG * 1.12, cB * 1.12)
+        panel:drawRect(dx - 1, dy, dw + 2, max(6, floor(dh * 0.16)), alpha * 0.98, cR * 1.14, cG * 1.14, cB * 1.14)
         local holeW = max(10, floor(dw * 0.46))
-        panel:drawRect(dx + floor((dw - holeW) * 0.5), dy + floor(dh * 0.02), holeW, max(5, floor(dh * 0.10)), alpha * 0.94, 0.06, 0.06, 0.07)
+        panel:drawRect(dx + floor((dw - holeW) * 0.5), dy + 2, holeW, max(4, floor(dh * 0.10)), alpha * 0.94, 0.06, 0.06, 0.07)
         -- Subtle concrete block seam lines.
         panel:drawRect(dx + 2, dy + floor(dh * 0.46), dw - 4, 1, alpha * 0.28, 0.14, 0.14, 0.14)
         panel:drawRect(dx + 2, dy + floor(dh * 0.72), dw - 4, 1, alpha * 0.28, 0.14, 0.14, 0.14)
