@@ -14,6 +14,8 @@ Client.COMMAND_GIFT_OFFER = "ActorGiftOfferRequest"
 Client.COMMAND_GIFT_RESULT = "ActorGiftOfferResult"
 
 Client.State = Client.State or {}
+Client.Diary = Client.Diary or {}
+Client.MAX_DIARY_ENTRIES = 32
 Client.Listeners = Client.Listeners or {}
 Client._reqSeq = Client._reqSeq or 0
 
@@ -89,6 +91,19 @@ function Client.GetHostilityCount(actorID)
     return st and (tonumber(st.hostilityCount) or 0) or 0
 end
 
+function Client.GetDiary(actorID)
+    actorID = tostring(actorID or "")
+    if actorID == "" then return {} end
+    return Client.Diary[actorID] or {}
+end
+
+function Client.ClearDiary(actorID)
+    actorID = tostring(actorID or "")
+    if actorID == "" then return false end
+    Client.Diary[actorID] = {}
+    return true
+end
+
 function Client.SubmitSocialAct(actorID, actID, options)
     actorID = tostring(actorID or "")
     actID = string.upper(tostring(actID or ""))
@@ -143,6 +158,25 @@ function Client.ApplyResult(args)
             annoyed = args.annoyed == true,
             escalationExit = args.escalationExit,
         }
+        local diary = Client.Diary[actorID]
+        if type(diary) ~= "table" then
+            diary = {}
+            Client.Diary[actorID] = diary
+        end
+        diary[#diary + 1] = {
+            kind = "social_act",
+            actID = args.actID,
+            outcome = Client.State[actorID].lastOutcome,
+            approval = Client.State[actorID].approval,
+            respect = Client.State[actorID].respect,
+            familiarity = Client.State[actorID].familiarity,
+            appliedDelta = args.appliedDelta,
+            responseText = args.responseText,
+            hostilityCount = Client.State[actorID].hostilityCount,
+        }
+        while #diary > Client.MAX_DIARY_ENTRIES do
+            table.remove(diary, 1)
+        end
     end
     local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
     local host = conv and type(conv.GetActiveHost) == "function"
