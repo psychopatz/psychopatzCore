@@ -317,10 +317,43 @@ function Inspector.GetLiveFeed(providerFilter, limit)
     return out
 end
 
+function Inspector.GetActiveConversationHosts()
+    local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+    if not conv or type(conv.GetActiveHosts) ~= "function" then
+        return {}
+    end
+    local hosts = conv.GetActiveHosts()
+    local out = {}
+    for i = 1, #(hosts or {}) do
+        local h = hosts[i]
+        if h and h.closed ~= true and type(h.getDiagnostics) == "function" then
+            local ok, diag = pcall(h.getDiagnostics, h)
+            if ok and type(diag) == "table" then
+                out[#out + 1] = diag
+            end
+        end
+    end
+    return out
+end
+
 function Inspector.GetBrainSnapshot(providerFilter)
     local settingsRows = {
         { label = "Live Capture", value = captureEnabled and "ON (recording)" or "OFF (zero overhead)" },
     }
+    local activeHosts = Inspector.GetActiveConversationHosts()
+    if #activeHosts > 0 then
+        for i = 1, #activeHosts do
+            local d = activeHosts[i]
+            settingsRows[#settingsRows + 1] = {
+                label = "Active Host (" .. tostring(d.surface or "?") .. ")",
+                value = "medium=" .. tostring(d.medium or "?")
+                    .. " npc=" .. tostring(d.npcID or "?")
+                    .. " rev=" .. tostring(d.knowledgeRevision or 0)
+                    .. " busy=" .. tostring(d.busy == true)
+                    .. " choices=" .. tostring(#(d.activeChoiceIDs or {})),
+            }
+        end
+    end
     local flavor = PsychopatzCore and PsychopatzCore.SocialFlavorClient or nil
     if flavor and type(flavor.GetCadenceConfig) == "function" then
         local cfg = flavor.GetCadenceConfig()

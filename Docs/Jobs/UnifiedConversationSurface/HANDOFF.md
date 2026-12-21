@@ -1,29 +1,23 @@
 # Handoff — Unified Conversation Surface & Medium-Aware Dialogue Adapter
 
-- **State:** `CLEAN_CHECKPOINT` (S1 committed locally in `psychopatzCore`; moving to S2)
-- **Parent Goal Status:** `IN_PROGRESS` (`S0`–`S1` complete; `S2`–`S4` remaining)
+- **State:** `USER_ACCEPTANCE` (`READY FOR USER LIVE TEST`)
+- **Parent Goal Status:** `READY FOR USER LIVE TEST` (`S0`–`S4` complete & committed locally on `main`)
 - **Primary Repository:** `/home/psychopatz/Zomboid/Workshop/psychopatzCore`
 - **Branch:** `main`
-- **Current Phase & Chunk:** `S2` — `ProjectHoomans` `"/"` InlineChat & Async Receipt Convergence
+- **Updated:** `2026-12-21T08:27:00Z`
 
-## Multi-Repository Commit / State Vector
+## Multi-Repository Commit Vector (Local `main`, Unpushed)
 | Repository | Branch | HEAD | Worktree |
 | :--- | :--- | :--- | :--- |
-| `psychopatzCore` | `main` | committing `S1` now | Phase `S1` files only |
-| `ProjectHoomans` | `main` | `aeb774b6daf4504cdb70ffe9f1d7e9e4218b9ef8` (`aeb774b6d`) | Clean |
-| `DynamicTrading` | `main` | `d69230c2eeecdd14c1a5c85814f6cfdb3843fbcf` (`d69230c2`) | Clean |
+| `psychopatzCore` | `main` | `S4` commit (contains `S1` `11ce19b4` + `S2` pass-through `40320f54`) | Clean after `S4` commit |
+| `ProjectHoomans` | `main` | `5b57b0b31` | Clean |
+| `DynamicTrading` | `main` | `e9604ee6` | Clean |
 
-## What Became True in S1
-- `PsychopatzCore.Conversation.Channel` and `PsychopatzCore.Conversation.Host` are live on `main` in `psychopatzCore`.
-- `ConvoDSL_Schema.lua` accepts `channel.medium`, `channel.remote`, and `channel.signal_quality` (extensible via `Channel.RegisterMedium`).
-- `ConvoDSL.lua` standalone default catalog evaluates full `[when]` predicates with specificity, priority, pipe lists, booleans, numbers, and deterministic seeded pick.
-- `PsychopatzActorConversationLanding.lua` keeps `nodes[landingID].choices` dynamic and sorts with `PC_Util.sort`.
-- `PsychopatzConversationView`, `PsychopatzConversationInline`, `PsychopatzConversation.CreateHeadless`, and `PsychopatzActorKnowledgeClient` all share `PsychopatzConversationHost` and `Conversation.GetActiveHost`/`MarkActorDirty`.
-- Busy-queue identity reveal on Radio inline queues updated choices in `pendingChoices`, removes `"What's your name?"` on `finishPending()`, updates `session.spec`, and survives re-entering `"landing"`.
-- Zero hardcoded `"guard"`/`"caravan_guard"`/`"merchant"` role strings and zero bare `table.sort` in S1 Core files.
+## Summary of Verification
+- `psychopatzCore`: `unified_conversation_host_and_channel_test.lua` PASS, `convo_inspector_providers_and_live_feed_test.lua` PASS, `radio_os` + `convo_engine_semantics` PASS (5/5), `actors` PASS, `tier0` 15/15 PASS. (Pre-existing unrelated: `profiler_telemetry_test.lua::profiler_server_composition`.)
+- `ProjectHoomans`: `inline_and_full_surface_parity_test.lua` PASS, `conversation_director` + `semantics_convo_engine` 23/24 PASS, `tier0` 15/15 PASS. (Pre-existing unrelated: `conversation_director_alpha_test.lua::conversation_director`.)
+- `DynamicTrading`: `--suite all` **18/18 PASS**, `tier0` 15/15 PASS (`DT_STANDALONE` + `DT_EXPANDED`).
+- Static hygiene: zero bare `table.sort` in touched files, zero hardcoded role strings in Core conversation modules, `git diff --check` clean across all 3 repos.
 
-## Known Unrelated Finding
-- `psychopatzCore/tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua::profiler_server_composition` fails pre-existing (`expected=1 actual=4` `OnClientCommand` listeners during `00_PsychopatzCore_Server_Init`).
-
-## Exact Resume Action
-Execute **Phase `S2`** in `ProjectHoomans` -> verify & commit -> **Phase `S3`** in `DynamicTrading` -> **Phase `S4`** cross-repo closure & `ConvoInspector` diagnostics.
+## Exact Next Step
+User performs native SP/MP in-game playtest covering Radio OS trader identity reveal & medium replies, Full GUI SquadStage encounter, `"/"` InlineChat single & group conversations, and Debug Hub Convo Inspector active-host readout.

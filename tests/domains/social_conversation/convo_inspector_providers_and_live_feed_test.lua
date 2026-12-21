@@ -94,6 +94,54 @@ T.suite("convo_inspector_providers_and_live_feed", function()
         Inspector.SetCaptureEnabled(false)
         Inspector.ClearCapture()
         assert(Inspector.GetAllocatedState().hasClientFeed == false, "ClearCapture must release feed buffer")
+
+        -- On-demand active conversation host diagnostics via real Conversation.RegisterActiveHost
+        local basePanel = { derive = function(self, name) local c = { _name = name }; setmetatable(c, { __index = self }); return c end }
+        ISPanel = ISPanel or basePanel
+        package.preload["ISUI/ISPanel"] = function() return ISPanel end
+        for _, m in ipairs({ "ISButton", "ISTextEntryBox", "ISCollapsableWindow", "ISUIElement",
+            "ISScrollingListBox", "ISComboBox", "ISTickBox", "ISToolTip", "ISModalDialog",
+            "ISLabel", "ISSliderPanel", "ISRichTextPanel", "ISPanelJoypad", "ISTabPanel",
+            "ISResizeWidget", "ISImage", "ISProgressBar", "ISUI3DModel" }) do
+            package.preload["ISUI/" .. m] = function()
+                _G[m] = _G[m] or ISPanel:derive(m)
+                return _G[m]
+            end
+        end
+        package.preload["ISUI/ISResizeableButton"] = function()
+            ISResizableButton = ISResizableButton or ISPanel:derive("ISResizableButton")
+            ISResizeableButton = ISResizableButton
+            return ISResizableButton
+        end
+        require("PsychopatzCore/UI/Conversation/PsychopatzConversationHost")
+        local fakeHost = {
+            closed = false,
+            getDiagnostics = function()
+                return {
+                    surface = "inline_radio",
+                    medium = "radio",
+                    isRemote = true,
+                    npcID = "actor:hattie",
+                    knowledgeRevision = 2,
+                    busy = false,
+                    activeChoiceIDs = { "about_you", "summon_trader" },
+                }
+            end,
+        }
+        PsychopatzCore.Conversation.RegisterActiveHost(fakeHost)
+        local hosts = Inspector.GetActiveConversationHosts()
+        assert(#hosts == 1 and hosts[1].surface == "inline_radio" and hosts[1].medium == "radio",
+            "Inspector must surface active host diagnostics on demand")
+        local brainWithHost = Inspector.GetBrainSnapshot("ALL")
+        local sawHostRow = false
+        for i = 1, #(brainWithHost.settingsRows or {}) do
+            local row = brainWithHost.settingsRows[i]
+            if string.find(tostring(row.label or ""), "Active Host", 1, true) then
+                sawHostRow = true
+            end
+        end
+        assert(sawHostRow == true, "Brain snapshot must include active host diagnostic row")
+        PsychopatzCore.Conversation.UnregisterActiveHost(fakeHost)
     end)
 end)
 
