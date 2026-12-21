@@ -693,15 +693,23 @@ T.suite("actors.actor_lifecycle_gc", function()
         Server.FallbackActors[actor.actorId] = actor
 
         local queuedReplies = {}
-        PsychopatzCore.Conversation = {
-            instance = {
-                spec = { npcID = actor.actorId, context = { npcName = "Stranger", knowledge = {} } },
-                session = {
-                    queueMessage = function(_, speaker, payload)
-                        queuedReplies[#queuedReplies + 1] = { speaker = speaker, text = payload.text }
-                    end,
-                },
+        local fakeView = {
+            spec = { npcID = actor.actorId, context = { npcName = "Stranger", knowledge = {} } },
+            session = {
+                queueMessage = function(_, speaker, payload)
+                    queuedReplies[#queuedReplies + 1] = { speaker = speaker, text = payload.text }
+                end,
             },
+        }
+        PsychopatzCore.Conversation = {
+            instance = fakeView,
+            GetActiveHost = function(id, srcID)
+                local target = tostring(fakeView.spec.npcID or "")
+                if target ~= "" and (tostring(id or "") == target or tostring(srcID or "") == target) then
+                    return fakeView
+                end
+                return nil
+            end,
         }
 
         local subscriberHits = 0

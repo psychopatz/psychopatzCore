@@ -1,15 +1,17 @@
--- Core-owned unified headless inline conversation host.
+-- Core-owned unified headless inline conversation presentation shell.
 --
--- Single reusable inline comms surface for ALL mods (standalone radio comms,
--- DynamicTrading, and ProjectHoomans nearby/NPC chat). Reuses
--- PsychopatzCore.Conversation.CreateHeadless + PsychopatzConversationMsgInput
--- + PsychopatzCore.Conversation.ActorInput + PsychopatzCore.TickBus.
+-- Single reusable compact MsgInput surface for ALL mods (standalone radio
+-- comms, DynamicTrading, and ProjectHoomans nearby/NPC chat). Delegates
+-- session, active-host registry, event-driven dirty refresh, busy-safe choice
+-- updates, and speaker-label resolution to PsychopatzConversationHost.
+-- Zero hardcoded gameplay role strings; zero idle polling.
 
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationText"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 
+local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
 local Conversation = PsychopatzCore.Conversation
 local Inline = Conversation.Inline or {}
 Conversation.Inline = Inline
@@ -44,10 +46,6 @@ local function screenBounds()
     return w, h
 end
 
--- Safe display-text resolver shared by all inline consumers.
--- Plain literal strings are preserved verbatim when no translation key matches,
--- so fallback IDs (e.g. "stock_query", "DT.trade") are only used when the value
--- itself is nil or empty.
 function Inline.ResolveText(value, fallback)
     local Text = Conversation.Text
     if type(value) == "table" then
@@ -75,73 +73,62 @@ function Inline.ResolveText(value, fallback)
     return tostring(fallback or "")
 end
 
-local function normalizeMode(spec)
-    local ctx = type(spec) == "table" and type(spec.context) == "table"
-        and spec.context or nil
-    return tostring(
-        (type(spec) == "table" and spec.mode)
-        or (ctx and (ctx.mode or ctx.conversationMode))
-        or ""
-    )
-end
-
-local function resolveChannelFreqKhz(spec)
-    local ctx = type(spec) == "table" and type(spec.context) == "table"
-        and spec.context or nil
-    local raw = (type(spec) == "table" and spec.channelFreqKhz)
-        or (ctx and ctx.channelFreqKhz)
-    local num = tonumber(raw)
-    if num and num > 0 then
-        -- Accept either kHz (e.g. 94200) or MHz (e.g. 94.2)
-        if num < 1000 then return math.floor(num * 1000 + 0.5) end
-        return math.floor(num + 0.5)
+local function resolveSurfaceProfile(spec, channel)
+    local explicit = type(spec) == "table" and spec.surfaceProfile or nil
+    if explicit == "radio" or explicit == "world" then
+        return explicit
     end
-    return nil
+    if channel and channel.isRemote == true then
+        return "radio"
+    end
+    return "world"
 end
 
-local function formatTitle(spec, speakerName, isRadio)
+local function formatTitle(spec, channel, speakerName, isRadio)
     if type(spec) == "table" and spec.inlineTitle and tostring(spec.inlineTitle) ~= "" then
         return tostring(spec.inlineTitle)
     end
-    if isRadio then
-        local freqKhz = resolveChannelFreqKhz(spec)
-        local tag = nil
-        local sig = type(spec) == "table" and (spec.signalInfo or (spec.context and spec.context.signalInfo)) or nil
-        if type(sig) == "table" then
-            local parts = {}
-            if tonumber(sig.bars) then
-                parts[#parts + 1] = tostring(math.floor(tonumber(sig.bars))) .. "/4"
-            end
-            if sig.bearing and tostring(sig.bearing) ~= "" and tostring(sig.bearing) ~= "HERE" then
-                parts[#parts + 1] = tostring(sig.bearing)
-            end
-            if sig.distBand and tostring(sig.distBand) ~= "" then
-                parts[#parts + 1] = tostring(sig.distBand)
-            end
-            if sig.quality and (tostring(sig.quality) == "WEAK" or tostring(sig.quality) == "DEGRADED") then
-                parts[#parts + 1] = tostring(sig.quality)
-            end
-            if #parts > 0 then
-                tag = "[" .. table.concat(parts, " ") .. "]"
-            end
-        end
-        if freqKhz then
-            if tag then
-                return string.format("CH %.1f %s  %s", freqKhz / 1000, tag, speakerName)
-            end
-            return string.format("CH %.1f  %s", freqKhz / 1000, speakerName)
-        end
-        if tag then
-            return "RADIO " .. tag .. "  " .. speakerName
-        end
-        return "RADIO  " .. speakerName
+    if not isRadio then
+        return speakerName
     end
-    return speakerName
+    local freqKhz = channel and channel.freqKhz or nil
+    local tag = nil
+    local sig = type(spec) == "table"
+        and (spec.signalInfo or (spec.context and spec.context.signalInfo)) or nil
+    if type(sig) == "table" then
+        local parts = {}
+        if tonumber(sig.bars) then
+            parts[#parts + 1] = tostring(math.floor(tonumber(sig.bars))) .. "/4"
+        end
+        if sig.bearing and tostring(sig.bearing) ~= "" and tostring(sig.bearing) ~= "HERE" then
+            parts[#parts + 1] = tostring(sig.bearing)
+        end
+        if sig.distBand and tostring(sig.distBand) ~= "" then
+            parts[#parts + 1] = tostring(sig.distBand)
+        end
+        if sig.quality and (string.upper(tostring(sig.quality)) == "WEAK" or string.upper(tostring(sig.quality)) == "DEGRADED") then
+            parts[#parts + 1] = string.upper(tostring(sig.quality))
+        end
+        if #parts > 0 then
+            tag = "[" .. table.concat(parts, " ") .. "]"
+        end
+    end
+    if freqKhz then
+        if tag then
+            return string.format("CH %.1f %s  %s", freqKhz / 1000, tag, speakerName)
+        end
+        return string.format("CH %.1f  %s", freqKhz / 1000, speakerName)
+    end
+    if tag then
+        return "RADIO " .. tag .. "  " .. speakerName
+    end
+    return "RADIO  " .. speakerName
 end
 
 local function speakOverhead(state, player, speakerKind, speakerName, text)
-    if state and state.spec and type(state.spec.onSpeakOverhead) == "function" then
-        pcall(state.spec.onSpeakOverhead, player, speakerKind, speakerName, text, state.isRadio)
+    local spec = state and state.host and state.host.spec or (state and state.spec or nil)
+    if spec and type(spec.onSpeakOverhead) == "function" then
+        pcall(spec.onSpeakOverhead, player, speakerKind, speakerName, text, state.isRadio)
         return
     end
     if not player or type(player.Say) ~= "function" then return end
@@ -192,8 +179,6 @@ local function buildQuickReplies(choices, maxReplies)
             end
         end
     end
-    -- Always keep farewell / hang-up visible so players are never trapped
-    -- without an exit pill even when many topic choices exist.
     local rows = {}
     local regLimit = farewell and math.max(0, limit - 1) or limit
     for i = 1, math.min(#regular, regLimit) do
@@ -203,38 +188,6 @@ local function buildQuickReplies(choices, maxReplies)
         rows[#rows + 1] = farewell
     end
     return rows
-end
-
-local function resolveSpeakerLabel(spec, isRadio)
-    if type(spec) == "table" then
-        local ctx = type(spec.context) == "table" and spec.context or nil
-        local know = type(spec.knowledge) == "table" and spec.knowledge or nil
-        if know and know.nameKnown ~= true then
-            local role = tostring(spec.role or (ctx and ctx.role) or "")
-            local roleLabel = (role == "guard" or role == "caravan_guard") and "Guard"
-                or (role == "merchant" and "Merchant") or nil
-            if (know.roleKnown == true or (ctx and ctx.roleKnown == true)) and roleLabel then
-                return "Stranger | " .. roleLabel
-            end
-            return "Stranger"
-        end
-        if know and know.nameKnown == true and know.knownName and tostring(know.knownName) ~= "" then
-            return tostring(know.knownName)
-        end
-        if spec.publicName and tostring(spec.publicName) ~= "" then
-            return tostring(spec.publicName)
-        end
-        if ctx and ctx.publicName and tostring(ctx.publicName) ~= "" then
-            return tostring(ctx.publicName)
-        end
-        if spec.npcName and tostring(spec.npcName) ~= "" then
-            return tostring(spec.npcName)
-        end
-        if ctx and ctx.npcName and tostring(ctx.npcName) ~= "" then
-            return tostring(ctx.npcName)
-        end
-    end
-    return isRadio and "Radio Contact" or "Contact"
 end
 
 local function radioBodyRect(win)
@@ -264,8 +217,6 @@ local function positionPart(part, forceAnchor, state)
     local actualW = math.max(w, tonumber(part.getWidth and part:getWidth()) or w)
     local actualH = math.max(h, tonumber(part.getHeight and part:getHeight()) or h)
     if state and state.isRadio then
-        -- Radio inline comms are non-draggable and strictly anchored to the
-        -- visible radio body so only the radio window influences their position.
         local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
         local win = radioOS and type(radioOS.GetOpenWindow) == "function"
             and radioOS.GetOpenWindow(0) or nil
@@ -282,8 +233,6 @@ local function positionPart(part, forceAnchor, state)
                 y = math.max(12, body.y - actualH - gap)
             end
             if not y then
-                -- Align vertical center with the radio LCD when available so
-                -- walkies with tall antennas dock cleanly beside the screen.
                 local lcd = type(win.screenRect) == "function" and win:screenRect() or nil
                 if type(lcd) == "table" and tonumber(lcd.y) and tonumber(lcd.h) then
                     local winY = tonumber(win.getY and win:getY() or win.y) or body.y
@@ -310,6 +259,15 @@ local function positionPart(part, forceAnchor, state)
         if type(part.setX) == "function" then part:setX(x) end
         if type(part.setY) == "function" then part:setY(y) end
         return
+    end
+    local spec = state and state.host and state.host.spec or nil
+    if spec and type(spec.resolveInlinePosition) == "function" then
+        local ok, px, py = pcall(spec.resolveInlinePosition, part, actualW, actualH, sw, sh, state)
+        if ok and tonumber(px) and tonumber(py) then
+            if type(part.setX) == "function" then part:setX(math.max(8, math.min(sw - actualW - 8, math.floor(px)))) end
+            if type(part.setY) == "function" then part:setY(math.max(8, math.min(sh - actualH - 8, math.floor(py)))) end
+            return
+        end
     end
     local saved = Inline._savedPosition
     local x, y
@@ -370,6 +328,7 @@ local function appendTranscript(state, kind, name, text)
         table.remove(list, 1)
     end
     state.transcript = list
+    if state.host then state.host._transcript = list end
 end
 
 local function detachTickHook()
@@ -380,19 +339,30 @@ local function detachTickHook()
     end
 end
 
+local function syncTitleForState(state)
+    if not state or not state.part or not state.host then return false end
+    state.speakerName = state.host:resolveSpeakerLabel()
+    local titleText = formatTitle(state.host.spec, state.host.channel, state.speakerName, state.isRadio)
+    state.part.title = { fallback = titleText }
+    state.part._refreshDirty = true
+    state.dirty = true
+    return true
+end
+
 function Inline.Close(reason)
     local active = Inline.active
     if not active then return false end
     Inline.active = nil
     detachTickHook()
     destroyPart(active.part)
+    local spec = active.host and active.host.spec or active.spec
     if active.host and active.host.closed ~= true
         and type(active.host.close) == "function"
     then
         pcall(active.host.close, active.host, reason or "inline_closed")
     end
-    if active.spec and type(active.spec.onInlineClose) == "function" then
-        pcall(active.spec.onInlineClose, reason or "inline_closed", active)
+    if spec and type(spec.onInlineClose) == "function" then
+        pcall(spec.onInlineClose, reason or "inline_closed", active)
     end
     return true
 end
@@ -408,11 +378,24 @@ end
 function Inline.RefreshTitle()
     local active = Inline.active
     if not active or not active.part then return false end
-    active.speakerName = resolveSpeakerLabel(active.spec, active.isRadio)
-    local titleText = formatTitle(active.spec, active.speakerName, active.isRadio)
-    active.part.title = { fallback = titleText }
-    active.part._refreshDirty = true
-    active.dirty = true
+    return syncTitleForState(active)
+end
+
+local function tickRadioProfile(active)
+    local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
+    local win = radioOS and type(radioOS.GetOpenWindow) == "function"
+        and radioOS.GetOpenWindow(0) or nil
+    local hidden = (not win)
+        or win._closed == true
+        or win.presentationState == "hidden"
+        or win.presentationState == "hiding"
+        or (win.isVisible and win:isVisible() == false)
+        or (win.context and win.context.powered == false)
+    if hidden then
+        Inline.Close("radio_hidden")
+        return false
+    end
+    Inline.SyncToRadio(win)
     return true
 end
 
@@ -422,70 +405,26 @@ local function onTick()
         detachTickHook()
         return
     end
-    if active.spec and type(active.spec.onInlineTick) == "function" then
-        local ok, keepOpen = pcall(active.spec.onInlineTick, active)
+    local host = active.host
+    local spec = host and host.spec or active.spec
+    if spec and type(spec.onInlineTick) == "function" then
+        local ok, keepOpen = pcall(spec.onInlineTick, active)
         if ok and keepOpen == false then
             Inline.Close("adapter_closed")
             return
         end
     end
-    local host = active.host
     if not host or host.closed == true then
         Inline.Close("session_closed")
         return
     end
-    if type(host.updateLifecycle) == "function" then
-        pcall(host.updateLifecycle, host)
-    end
+    host:tick()
     if host.closed == true then
         Inline.Close("lifecycle_closed")
         return
     end
-    if host.session and type(host.session.update) == "function" then
-        pcall(host.session.update, host.session)
-    end
-    if active.isRadio then
-        -- Parity with Radio OS close: hiding, closing, or breaking the radio
-        -- immediately dismisses the inline radio conversation, and dragging
-        -- the radio carries the docked chat box along with it.
-        local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
-        local win = radioOS and type(radioOS.GetOpenWindow) == "function"
-            and radioOS.GetOpenWindow(0) or nil
-        local hidden = (not win)
-            or win._closed == true
-            or win.presentationState == "hidden"
-            or win.presentationState == "hiding"
-            or (win.isVisible and win:isVisible() == false)
-            or (win.context and win.context.powered == false)
-        if hidden then
-            Inline.Close("radio_hidden")
-            return
-        end
-        Inline.SyncToRadio(win)
-    end
-    if active.spec and type(active.spec.refreshPresentation) == "function" then
-        local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
-        if now == 0 or (now - (active._lastPresRefreshAt or 0)) >= 500 then
-            active._lastPresRefreshAt = now
-            local okP, refreshed = pcall(active.spec.refreshPresentation, active.host)
-            if okP and type(refreshed) == "table" then
-                active.spec.knowledge = refreshed.knowledge or active.spec.knowledge
-                active.spec.knowledgeKey = refreshed.knowledgeKey or active.spec.knowledgeKey
-                active.spec.publicName = refreshed.publicName or active.spec.publicName
-                Inline.RefreshTitle()
-                if active.host and active.host.session
-                    and active.host.session.busy ~= true
-                    and type(active.host.session.setChoices) == "function"
-                then
-                    local curNodeID = active.host.session.currentNodeID or "landing"
-                    local nextNode = type(refreshed.nodes) == "table" and refreshed.nodes[curNodeID] or nil
-                    if nextNode and nextNode.choices then
-                        active.host.session.currentNode = nextNode
-                        pcall(active.host.session.setChoices, active.host.session, nextNode.choices)
-                    end
-                end
-            end
-        end
+    if active.isRadio and not tickRadioProfile(active) then
+        return
     end
     if active.dirty and active.part
         and type(active.part.refreshControls) == "function"
@@ -515,10 +454,34 @@ local function ensureTickHook()
     end
 end
 
+local function emitRadioTransmit(isRadio, spec, value, state)
+    if isRadio then
+        local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
+        local win = radioOS and type(radioOS.GetOpenWindow) == "function"
+            and radioOS.GetOpenWindow(0) or nil
+        if win and type(win.pulseTransmit) == "function" then
+            pcall(win.pulseTransmit, win, 450)
+        end
+        local signals = radioOS and radioOS.Signals or nil
+        local ctx = win and win.context or nil
+        if ctx and signals then
+            if type(signals.EmitRadioNoise) == "function" then
+                pcall(signals.EmitRadioNoise, ctx, "transmit")
+            end
+            if type(signals.DrainBattery) == "function" then
+                pcall(signals.DrainBattery, ctx, 0.004)
+            end
+        end
+    end
+    if spec and type(spec.onTransmit) == "function" then
+        pcall(spec.onTransmit, value, state)
+    end
+end
+
 function Inline.Open(spec)
     spec = type(spec) == "table" and spec or {}
-    if type(Conversation.CreateHeadless) ~= "function" then
-        return nil, "headless_conversation_unavailable"
+    if not Conversation.Host or type(Conversation.Host.New) ~= "function" then
+        pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzConversationHost")
     end
     if type(PsychopatzConversationMsgInput) ~= "table" then
         pcall(require, "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput")
@@ -538,26 +501,49 @@ function Inline.Open(spec)
     end
     Inline.Close("replaced")
 
-    local host = spec.existingHost or Conversation.CreateHeadless(spec)
-    if not host or host.closed == true or not host.session then
-        return nil, host and host.lifecycleError or "headless_host_failed"
-    end
+    local resolvedChannel = Channel.Resolve(spec)
+    local surfaceProfile = resolveSurfaceProfile(spec, resolvedChannel)
+    local isRadio = (surfaceProfile == "radio")
+    local surface = isRadio and "inline_radio" or "inline_world"
 
-    local mode = normalizeMode(spec)
-    local isRadio = (mode == "radio")
-    local speakerName = resolveSpeakerLabel(spec, isRadio)
     local state = {
-        host = host,
+        host = nil,
         part = nil,
         spec = spec,
-        mode = mode,
+        surfaceProfile = surfaceProfile,
         isRadio = isRadio,
-        speakerName = speakerName,
+        speakerName = "Stranger",
         quickReplies = {},
         transcript = {},
         lastStatus = "",
         dirty = false,
     }
+
+    local host = spec.existingHost or Conversation.Host.New(spec, {
+        surface = surface,
+        onEvent = function(eventName)
+            if eventName == "spec_refreshed" or eventName == "snapshot_changed" then
+                state.spec = state.host and state.host.spec or state.spec
+                syncTitleForState(state)
+            end
+        end,
+    })
+    if not host or host.closed == true or not host.session then
+        return nil, host and host.lifecycleError or "headless_host_failed"
+    end
+    state.host = host
+    if spec.existingHost then
+        host._onEvent = function(eventName)
+            if eventName == "spec_refreshed" or eventName == "snapshot_changed" then
+                state.spec = state.host and state.host.spec or state.spec
+                syncTitleForState(state)
+            end
+        end
+        host.surface = surface
+        if host.channel then host.channel.surface = surface end
+    end
+    state.spec = host.spec
+    state.speakerName = host:resolveSpeakerLabel()
 
     local baseAddMessage = host.historyPart and host.historyPart.addMessage
     if host.historyPart then
@@ -569,7 +555,7 @@ function Inline.Open(spec)
             local text = tostring(message.text or Inline.ResolveText(message.payload, ""))
             if text == "" then return end
             local kind = tostring(message.speaker or "npc")
-            local currentLabel = resolveSpeakerLabel(state.spec, state.isRadio)
+            local currentLabel = host:resolveSpeakerLabel()
             state.speakerName = currentLabel
             local name = (kind == "player")
                 and tostring(message.speakerName or "You")
@@ -577,6 +563,7 @@ function Inline.Open(spec)
             appendTranscript(state, kind, name, text)
             if kind ~= "player" then
                 state.lastStatus = name .. ": " .. text
+                host._statusText = state.lastStatus
             end
             speakOverhead(state, currentPlayer(), kind, name, text)
             state.dirty = true
@@ -589,42 +576,19 @@ function Inline.Open(spec)
             if type(baseSetChoices) == "function" then
                 baseSetChoices(self, choices)
             end
-            state.quickReplies = buildQuickReplies(choices, spec.maxQuickReplies)
+            state.quickReplies = buildQuickReplies(choices, host.spec and host.spec.maxQuickReplies)
+            host._quickReplies = state.quickReplies
             state.dirty = true
         end
     end
 
-    local titleText = formatTitle(spec, speakerName, isRadio)
+    local titleText = formatTitle(host.spec, host.channel, state.speakerName, isRadio)
     local onExpand = nil
     if type(spec.onExpandFullView) == "function" then
         onExpand = function()
-            local expandFn = spec.onExpandFullView
+            local expandFn = host.spec and host.spec.onExpandFullView or spec.onExpandFullView
             Inline.Close("expanded_full_view")
-            expandFn()
-        end
-    end
-
-    local function emitRadioTransmit(value)
-        if isRadio then
-            local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
-            local win = radioOS and type(radioOS.GetOpenWindow) == "function"
-                and radioOS.GetOpenWindow(0) or nil
-            if win and type(win.pulseTransmit) == "function" then
-                pcall(win.pulseTransmit, win, 450)
-            end
-            local signals = radioOS and radioOS.Signals or nil
-            local ctx = win and win.context or nil
-            if ctx and signals then
-                if type(signals.EmitRadioNoise) == "function" then
-                    pcall(signals.EmitRadioNoise, ctx, "transmit")
-                end
-                if type(signals.DrainBattery) == "function" then
-                    pcall(signals.DrainBattery, ctx, 0.004)
-                end
-            end
-        end
-        if type(spec.onTransmit) == "function" then
-            pcall(spec.onTransmit, value, state)
+            if type(expandFn) == "function" then expandFn() end
         end
     end
 
@@ -637,27 +601,19 @@ function Inline.Open(spec)
             partID = "msgInput",
             title = { fallback = titleText },
             quickReplyLayout = spec.quickReplyLayout or "pills",
-            maxTranscriptLines = spec.maxTranscriptLines or 4,
+            maxTranscriptLines = spec.maxTranscriptLines ~= nil and spec.maxTranscriptLines or 4,
             draggable = (not isRadio) and (spec.draggable ~= false),
             onDragged = (not isRadio) and function(_, nx, ny)
-                Inline._savedPosition = { x = nx, y = ny }
+                if type(spec.onInlineDragged) == "function" then
+                    pcall(spec.onInlineDragged, nx, ny, state)
+                else
+                    Inline._savedPosition = { x = nx, y = ny }
+                end
             end or nil,
-            submit = function(owner, value, widget)
-                if type(spec.onInlineSubmit) == "function" then
-                    local ok, err = spec.onInlineSubmit(owner, value, widget, state)
-                    if ok ~= false then
-                        emitRadioTransmit(value)
-                    end
-                    state.dirty = true
-                    return ok, err
-                end
-                local Input = Conversation.ActorInput
-                if not Input or type(Input.Submit) ~= "function" then
-                    return false, "actor_input_unavailable"
-                end
-                local ok, err = Input.Submit(owner, value, widget)
+            submit = function(_, value, widget)
+                local ok, err = host:submitText(value, widget)
                 if ok ~= false then
-                    emitRadioTransmit(value)
+                    emitRadioTransmit(isRadio, host.spec, value, state)
                 end
                 state.dirty = true
                 return ok, err
@@ -667,8 +623,9 @@ function Inline.Open(spec)
                     and type(owner.isConversationInteractive) == "function"
                     and owner:isConversationInteractive() == true or false
                 local replies = state.quickReplies
-                if type(spec.getInlineQuickReplies) == "function" then
-                    local override = spec.getInlineQuickReplies(owner, state)
+                local liveSpec = host.spec or spec
+                if type(liveSpec.getInlineQuickReplies) == "function" then
+                    local override = liveSpec.getInlineQuickReplies(owner, state)
                     if type(override) == "table" then replies = override end
                 end
                 return {
@@ -677,7 +634,7 @@ function Inline.Open(spec)
                     statusText = state.lastStatus,
                     transcript = state.transcript,
                     quickReplies = replies,
-                    sendKey = "UI_PsychopatzConversation_LLM_Send",
+                    sendKey = liveSpec.sendKey or "UI_PsychopatzConversation_LLM_Send",
                 }
             end,
             resolveText = function(key, fallback)
@@ -685,8 +642,8 @@ function Inline.Open(spec)
             end,
             maxInputLength = tonumber(spec.maxInputLength) or 4000,
             submitOnEnter = true,
-            maxInputLines = 4,
-            maxInputHeight = 96,
+            maxInputLines = tonumber(spec.maxInputLines) or 4,
+            maxInputHeight = tonumber(spec.maxInputHeight) or 96,
             modeButtons = spec.modeButtons,
             initialMode = spec.initialMode,
             onModeChanged = spec.onModeChanged,
@@ -702,10 +659,11 @@ function Inline.Open(spec)
                 Inline.Close("user_closed")
             end,
             onQuickReply = function(_, choiceID)
-                if type(spec.onInlineQuickReply) == "function" then
-                    local handled = spec.onInlineQuickReply(host, choiceID, state)
+                local liveSpec = host.spec or spec
+                if type(liveSpec.onInlineQuickReply) == "function" then
+                    local handled = liveSpec.onInlineQuickReply(host, choiceID, state)
                     if handled ~= false then
-                        emitRadioTransmit(choiceID)
+                        emitRadioTransmit(isRadio, liveSpec, choiceID, state)
                     end
                     state.dirty = true
                     if host.closed == true and Inline.active == state then
@@ -716,9 +674,7 @@ function Inline.Open(spec)
                 if not host or host.closed == true or not host.session then
                     return false
                 end
-                if type(host.isConversationInteractive) == "function"
-                    and not host:isConversationInteractive()
-                then
+                if not host:isConversationInteractive() then
                     return false
                 end
                 local matched = nil
@@ -734,7 +690,7 @@ function Inline.Open(spec)
                 end
                 local selected = host.session:selectChoice(matched._choice)
                 if selected ~= false then
-                    emitRadioTransmit(choiceID)
+                    emitRadioTransmit(isRadio, liveSpec, choiceID, state)
                 end
                 state.dirty = true
                 if host.closed == true and Inline.active == state then
@@ -760,8 +716,8 @@ function Inline.Open(spec)
     if type(part.setAlwaysOnTop) == "function" then part:setAlwaysOnTop(true) end
     positionPart(part, true, state)
 
-    if not spec.existingHost and type(host.session.start) == "function" then
-        host.session:start()
+    if not spec.existingHost and type(host.start) == "function" then
+        host:start()
     end
 
     if type(part.refreshControls) == "function" then

@@ -39,6 +39,7 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/voice_profile_registry_test.lua"
     ],
     "storage_persistence": [
@@ -292,7 +293,11 @@
     ],
     "ConvoDSL": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
+    ],
+    "ConvoDSL_Schema": [
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
     ],
     "ConvoSession": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua"
@@ -352,6 +357,9 @@
     ],
     "Load({ now = 48 }), ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "LoadBuiltins": [
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "LoadFromStorage(), ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -472,7 +480,8 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PsychopatzActorConversationLanding": [
-      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
     ],
     "PsychopatzActorConversationService": [
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
@@ -504,7 +513,8 @@
     ],
     "PsychopatzActorKnowledgeClient": [
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
-      "tests/domains/actors/actor_lifecycle_gc_test.lua"
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
     ],
     "PsychopatzActorKnowledgeServer": [
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
@@ -582,6 +592,15 @@
     ],
     "PsychopatzContainerSync": [
       "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzConversation": [
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
+    ],
+    "PsychopatzConversationChannel": [
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
+    ],
+    "PsychopatzConversationInline": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
     ],
     "PsychopatzConversationMessage": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
@@ -661,6 +680,9 @@
     ],
     "PsychopatzItemCodecSupport": [
       "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzItemDurability": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
     ],
     "PsychopatzItemTransfer": [
       "tests/domains/inventory/inventory_framework_test.lua"
@@ -748,7 +770,22 @@
     "PsychopatzProfilerServer": [
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
+    "PsychopatzRadioOSDevice": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
     "PsychopatzRadioOSGeometry": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "PsychopatzRadioOSSignals": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "PsychopatzRadioOSWindow": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "PsychopatzRadioOSWindow_Navigation": [
+      "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "PsychopatzRadioOSWindow_Renderer": [
       "tests/domains/radio_os/radio_os_core_test.lua"
     ],
     "PsychopatzSemantic": [
@@ -853,6 +890,9 @@
     ],
     "PsychopatzSurvivorWorldFactionProfiles": [
       "tests/domains/world_survivors/survivor_world_core_test.lua"
+    ],
+    "PsychopatzSurvivorWorldGenerationCore": [
+      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PsychopatzSurvivorWorldGroupJourney": [
       "tests/domains/actors/actor_services_providers_core_test.lua",
@@ -1132,6 +1172,7 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/voice_profile_registry_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
@@ -1470,6 +1511,13 @@
         "end": 330
       }
     ],
+    "broken_radio_physical_controls": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 2278,
+        "end": 2376
+      }
+    ],
     "capability_contract": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -1482,6 +1530,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
         "start": 482,
         "end": 707
+      }
+    ],
+    "channel_descriptor_and_standalone_convo_dsl_medium_selection": [
+      {
+        "file": "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
+        "start": 107,
+        "end": 167
       }
     ],
     "character_creation_extension": [
@@ -1636,6 +1691,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
         "start": 709,
         "end": 781
+      }
+    ],
+    "core_host_has_no_hardcoded_role_labels_and_unifies_full_and_world_inline": [
+      {
+        "file": "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
+        "start": 326,
+        "end": 367
       }
     ],
     "corpse_items": [
@@ -1883,6 +1945,13 @@
         "end": 2706
       }
     ],
+    "inline_radio_relative_docking": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 2467,
+        "end": 2557
+      }
+    ],
     "inventory_defaults": [
       {
         "file": "tests/domains/inventory/inventory_framework_test.lua",
@@ -1923,6 +1992,13 @@
         "file": "tests/domains/inventory/inventory_framework_test.lua",
         "start": 1115,
         "end": 1191
+      }
+    ],
+    "item_durability_and_scan_wear_and_ptt_pulse": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 2208,
+        "end": 2276
       }
     ],
     "item_type_ledger": [
@@ -1972,6 +2048,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
         "start": 3180,
         "end": 3256
+      }
+    ],
+    "live_condition_visual_refresh": [
+      {
+        "file": "tests/domains/radio_os/radio_os_core_test.lua",
+        "start": 2378,
+        "end": 2465
       }
     ],
     "map_debug_menu": [
@@ -2245,6 +2328,13 @@
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
         "start": 565,
         "end": 623
+      }
+    ],
+    "radio_busy_identity_reveal_updates_pending_choices_and_persists_on_landing": [
+      {
+        "file": "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
+        "start": 169,
+        "end": 324
       }
     ],
     "radio_device_state": [
@@ -2917,6 +3007,13 @@
         "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
         "start": 886,
         "end": 936
+      }
+    ],
+    "unified_archetypes_and_compact_ids": [
+      {
+        "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
+        "start": 2117,
+        "end": 2152
       }
     ],
     "unified_runtime_readiness": [

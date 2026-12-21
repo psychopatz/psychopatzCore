@@ -241,11 +241,16 @@ T.suite("social_conversation.social_memory_continuity", function()
             "Core landing uses the selected semantic greeting fallback")
         equal(#built.actions, 1,
             "Core landing collects capability-authorized actions")
-        equal(built.nodes.landing.choices[1].id, "smoke.trade",
+        local builtChoices = type(built.nodes.landing.choices) == "function"
+            and built.nodes.landing.choices(nil, nil)
+            or built.nodes.landing.choices
+        equal(type(built.nodes.landing.choices), "function",
+            "Core landing keeps choices dynamically evaluated")
+        equal(builtChoices[1].id, "smoke.trade",
             "Core landing places provider actions in the native choice list")
-        equal(built.nodes.landing.choices[1].next, "landing",
+        equal(builtChoices[1].next, "landing",
             "Core landing returns actions to the shared landing")
-        equal(built.nodes.landing.choices[2].id, "goodbye",
+        equal(builtChoices[2].id, "goodbye",
             "Core landing preserves adopter-authored static choices")
 
         local noCapability = Landing.Build({

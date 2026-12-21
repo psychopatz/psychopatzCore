@@ -45,24 +45,10 @@ local function notifyListeners(actorID, snapshot, sourceActorID)
     end
 end
 
-local function activeViewFor(actorID, sourceActorID)
+local function activeHostFor(actorID, sourceActorID)
     local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
-    local aKey = tostring(actorID or "")
-    local sKey = tostring(sourceActorID or "")
-    local function matches(spec)
-        if type(spec) ~= "table" then return false end
-        local vID = tostring(spec.npcID or "")
-        local vSrc = tostring(spec.sourceActorID or "")
-        return (aKey ~= "" and (vID == aKey or vSrc == aKey))
-            or (sKey ~= "" and (vID == sKey or vSrc == sKey))
-    end
-    local view = conv and conv.instance or nil
-    if view and matches(view.spec) then
-        return view
-    end
-    local inline = conv and conv.Inline and conv.Inline.active or nil
-    if inline and inline.host and matches(inline.spec) then
-        return inline.host, inline
+    if conv and type(conv.GetActiveHost) == "function" then
+        return conv.GetActiveHost(actorID, sourceActorID)
     end
     return nil
 end
@@ -88,9 +74,9 @@ local function formatStageLabel(snapshot)
     return nil
 end
 
-local function syncViewContext(view, snapshot, inlineState)
-    if not view or not view.spec or type(snapshot) ~= "table" then return end
-    local ctx = type(view.spec.context) == "table" and view.spec.context or nil
+local function syncHostContext(host, snapshot)
+    if not host or not host.spec or type(snapshot) ~= "table" then return end
+    local ctx = type(host.spec.context) == "table" and host.spec.context or nil
     if not ctx then return end
     local displayName = nil
     if snapshot.nameKnown == true and snapshot.knownName then
@@ -125,20 +111,35 @@ local function syncViewContext(view, snapshot, inlineState)
             ctx.knowledge[k] = v
         end
     end
-    local stageLabel = formatStageLabel(snapshot)
-    if inlineState and stageLabel and stageLabel ~= "" then
-        inlineState.speakerName = displayName or stageLabel
-        if view.spec then view.spec.npcName = displayName or stageLabel end
-        local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
-        if conv and conv.Inline and type(conv.Inline.RefreshTitle) == "function" then
+    if type(host.spec.knowledge) == "table" and host.spec.knowledge ~= ctx.knowledge then
+        for k, v in pairs(snapshot) do
+            host.spec.knowledge[k] = v
+        end
+    end
+    local stageLabel = nil
+    if type(host.resolveSpeakerLabel) == "function" then
+        stageLabel = host:resolveSpeakerLabel()
+    end
+    if (not stageLabel or stageLabel == "") then
+        stageLabel = formatStageLabel(snapshot)
+    end
+    local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+    local inline = conv and conv.Inline and conv.Inline.active or nil
+    if inline and inline.host == host then
+        if stageLabel and stageLabel ~= "" then
+            inline.speakerName = displayName or stageLabel
+            host.spec.npcName = displayName or stageLabel
+        end
+        if type(conv.Inline.RefreshTitle) == "function" then
             conv.Inline.RefreshTitle()
         end
     end
-    if not inlineState and view.squadStage and stageLabel and stageLabel ~= ""
-        and type(view.squadStage.updateMemberDisplayName) == "function"
+    local squadStage = (host.view and host.view.squadStage) or host.squadStage
+    if squadStage and stageLabel and stageLabel ~= ""
+        and type(squadStage.updateMemberDisplayName) == "function"
     then
-        view.spec.npcName = stageLabel
-        view.squadStage:updateMemberDisplayName(snapshot.actorID or view.spec.npcID, stageLabel)
+        host.spec.npcName = stageLabel
+        squadStage:updateMemberDisplayName(snapshot.actorID or host.spec.npcID, stageLabel)
     end
 end
 
@@ -228,13 +229,17 @@ function Client.ApplySnapshot(payload)
     if srcID and srcID ~= "" and srcID ~= actorID then
         Client.Store[srcID] = payload.knowledge
     end
-    local view, inlineState = activeViewFor(actorID, srcID)
-    if view then
-        syncViewContext(view, payload.knowledge, inlineState)
+    local host = activeHostFor(actorID, srcID)
+    if host then
+        syncHostContext(host, payload.knowledge)
     else
         syncSquadMemberIfPresent(actorID, payload.knowledge)
     end
     if not same then
+        local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+        if conv and type(conv.MarkActorDirty) == "function" then
+            conv.MarkActorDirty(actorID, srcID)
+        end
         notifyListeners(actorID, payload.knowledge, srcID)
     end
     return true
@@ -319,12 +324,15 @@ local function deliverResponse(args)
     end
     local text = args.responseText
     if type(text) ~= "string" or text == "" then return end
-    local view = activeViewFor(args.actorID, args.sourceActorID)
-    if view and view.session then
-        if type(view.session.queueMessage) == "function" then
-            view.session:queueMessage("npc", { text = text, fallback = text })
-        elseif type(view.session.append) == "function" then
-            view.session:append("npc", { text = text, fallback = text })
+    local host = activeHostFor(args.actorID, args.sourceActorID)
+    if host and host.session then
+        if type(host.markDirty) == "function" then
+            host:markDirty(args.actorID or args.sourceActorID)
+        end
+        if type(host.session.queueMessage) == "function" then
+            host.session:queueMessage("npc", { text = text, fallback = text })
+        elseif type(host.session.append) == "function" then
+            host.session:append("npc", { text = text, fallback = text })
         end
     end
 end

@@ -1,6 +1,8 @@
 require "PsychopatzCore/Debug/PsychopatzDebugTrace"
+require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSettings"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackgrounds"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationHost"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationView"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSession"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationInline"
@@ -119,72 +121,21 @@ function Conversation.Close()
     if Conversation.instance then Conversation.instance:close() end
 end
 
-function Conversation.CreateHeadless(spec)
+function Conversation.CreateHeadless(spec, options)
     spec = spec or {}
-    local Lifecycle = Conversation.Lifecycle
-    local host = {
-        spec = spec,
-        headless = true,
-        session = nil,
-        closed = false,
-        historyPart = {
-            messages = {},
-            typingSpeaker = nil,
-        },
-        choicesPart = {},
-        extensionParts = {},
-    }
-    function host.historyPart:setMessages(messages)
-        self.messages = messages or {}
+    options = type(options) == "table" and options or {}
+    if Conversation.Host and type(Conversation.Host.New) == "function" then
+        return Conversation.Host.New(spec, {
+            surface = options.surface or spec.surface or "inline_world",
+            onEvent = options.onEvent,
+            historyPart = options.historyPart,
+            choicesPart = options.choicesPart,
+            extensionParts = options.extensionParts,
+            skipLifecycle = options.skipLifecycle,
+            skipSessionUpdate = options.skipSessionUpdate,
+        })
     end
-    function host.historyPart:addMessage(message)
-        self.messages[#self.messages + 1] = message
-    end
-    function host.historyPart:setTyping(speaker)
-        self.typingSpeaker = speaker
-    end
-    function host.choicesPart:setChoices(choices)
-        self.choices = choices or {}
-    end
-    function host:isConversationInteractive()
-        local guard = self.spec and self.spec.choiceInteractionGuard
-        if type(guard) == "function" then
-            local ok, allowed = pcall(guard, self)
-            if not ok or allowed == false then return false end
-        end
-        return self.closed ~= true
-            and self.session ~= nil
-            and self.session.busy ~= true
-            and #(self.session.queue or {}) == 0
-    end
-    -- Visible conversation views receive Lifecycle.Update from their ISPanel
-    -- update loop. Headless hosts have no panel, so reusable integrations must
-    -- drive the same heartbeat explicitly while the compact UI is open.
-    function host:updateLifecycle()
-        if self.closed or self.lifecycleFinished then return nil end
-        local interruption = Lifecycle and Lifecycle.Update
-            and Lifecycle.Update(self) or nil
-        if interruption then self:close(interruption) end
-        return interruption
-    end
-    function host:close(reason)
-        self.closed = true
-        if Lifecycle and Lifecycle.Finish then
-            Lifecycle.Finish(self, reason or "headless_closed")
-        end
-    end
-    local started, reason = Lifecycle and Lifecycle.Begin
-        and Lifecycle.Begin(host) or true
-    if not started then
-        host.closed = true
-        host.lifecycleError = reason or "lifecycle_rejected"
-        return host
-    end
-    host.session = Conversation.Session.New(host, spec)
-    host.session:loadHistory()
-    host.session.currentNodeID = spec.start or "start"
-    host.session.currentNode = host.session:getNode(host.session.currentNodeID)
-    return host
+    return nil, "conversation_host_unavailable"
 end
 
 function Conversation.OpenPreview(editMode)

@@ -5,6 +5,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationAnimator"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationLifecycle"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationLayout"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSession"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationHost"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationTheme"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationText"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationOpacity"
@@ -192,8 +193,21 @@ function PsychopatzConversationView:start()
         self:close(reason)
         return false
     end
-    self.session = Conversation.Session.New(self, self.spec)
-    self.session:start()
+    local view = self
+    self.host = Conversation.Host.New(self.spec, {
+        view = self,
+        surface = "full",
+        skipLifecycle = true,
+        skipSessionUpdate = true,
+        onEvent = function(eventName)
+            if eventName == "spec_refreshed" then
+                view:syncVisualPartsForSpec(view.host and view.host.spec or view.spec)
+            end
+        end,
+    })
+    self.spec = self.host.spec
+    self.session = self.host.session
+    self.host:start()
     -- Full integrations may opt out of the staged opening animation.  The
     -- conversation remains usable even when the game is paused or the UI
     -- manager does not advance an animation frame immediately after opening.
@@ -234,11 +248,8 @@ function PsychopatzConversationView:onChoiceSelected(choice)
     if self.session then self.session:selectChoice(choice) end
 end
 
--- Consumers may learn new presentation-safe information while a conversation
--- is open (for example, an NPC answering "What's your name?"). Refresh the
--- active definition in place without resetting the message history.
-function PsychopatzConversationView:refreshConversationSpec(spec)
-    if type(spec) ~= "table" then return false end
+function PsychopatzConversationView:syncVisualPartsForSpec(spec)
+    if type(spec) ~= "table" then return end
     self.spec = spec
     if self.squadStage then
         if type(self.squadStage.setActiveActor) == "function" then
@@ -259,95 +270,17 @@ function PsychopatzConversationView:refreshConversationSpec(spec)
         self.portraitPart:setTarget(spec.character, spec.portrait)
         self.portraitPart:setBackground(spec.backgroundID)
     end
-    if self.session then
-        local prevNpcID = tostring(self.session.npcID or "")
-        local prevCtx = self.session.context or {}
-        local nextNpcID = tostring(spec.npcID or spec.id or self.session.npcID or "")
-        local speakerChanged = (prevNpcID ~= "" and nextNpcID ~= "" and prevNpcID ~= nextNpcID)
-        local social
-        if speakerChanged then
-            social = PsychopatzCore and PsychopatzCore.Conversation
-                and PsychopatzCore.Conversation.SocialLines or nil
-            if not social then
-                local ok, loaded = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationSocialLines")
-                if ok and type(loaded) == "table" then social = loaded end
-            end
-            self.session.pausedActors = self.session.pausedActors or {}
-            if social and prevNpcID ~= "" then
-                -- Save the pause-switch exchange to the outgoing speaker's own
-                -- history BEFORE switching session.npcID and session.context.
-                local sayLine, ackLine = social.ResolvePauseSwitch(prevCtx, prevNpcID .. "->" .. nextNpcID)
-                if sayLine and type(self.session.append) == "function" then
-                    pcall(self.session.append, self.session, "player", sayLine)
-                end
-                if ackLine and type(self.session.append) == "function" then
-                    pcall(self.session.append, self.session, "npc", ackLine)
-                end
-                self.session.pausedActors[prevNpcID] = true
-            end
-        end
-        self.session.spec = spec
-        self.session.context = spec.context or {}
-        self.session.npcID = nextNpcID ~= "" and nextNpcID or self.session.npcID
-        self.session.characterUUID = spec.characterUUID
-            or self.session.characterUUID
-        local nodeID = speakerChanged and (spec.start or "landing") or self.session.currentNodeID
-        if speakerChanged and nodeID then
-            self.session.currentNodeID = nodeID
-        end
-        local node = nodeID and spec.nodes and spec.nodes[nodeID] or nil
-        if speakerChanged then
-            self.session.queue = {}
-            self.session.busy = false
-            self.session.pendingChoices = nil
-            self.session.pendingNext = nil
-            self.session.pendingClose = nil
-            self.session.pendingCloseReason = nil
-            self.session.pendingChoiceHadResponse = nil
-            self.session.pendingSuppressNextPrompt = nil
-            if type(self.session.clearChoices) == "function" then
-                self.session:clearChoices("speaker_switch")
-            end
-            if self.historyPart and type(self.historyPart.setTyping) == "function" then
-                self.historyPart:setTyping(nil)
-            end
-            local messages = self.session:loadHistory()
-            if social and self.session.pausedActors[nextNpcID] == true then
-                self.session.pausedActors[nextNpcID] = nil
-                local resumeLine = social.ResolveResume(spec.context or {}, nextNpcID)
-                if resumeLine and type(self.session.queueMessage) == "function" then
-                    self.session:queueMessage("npc", resumeLine)
-                end
-            elseif type(messages) == "table" and #messages == 0 and node then
-                local greeting = node.npc or node.message
-                if type(greeting) == "function" then
-                    local ok, evaluated = pcall(greeting, self.session.context, self.session)
-                    greeting = ok and evaluated or nil
-                end
-                if greeting then
-                    self.session:queueMessage("npc", greeting, {
-                        portraitAnimation = node.portraitAnimation,
-                    })
-                end
-            end
-        end
-        if node then
-            self.session.currentNode = node
-            local nextChoices = node.choices
-            if type(nextChoices) == "function" then
-                local okC, evaluated = pcall(nextChoices, self.session.context, self.session)
-                nextChoices = okC and evaluated or {}
-            end
-            nextChoices = nextChoices or {}
-            if self.session.pendingChoices or self.session.busy == true
-                or #(self.session.queue or {}) > 0
-            then
-                self.session.pendingChoices = nextChoices
-            else
-                self.session:setChoices(nextChoices)
-            end
-        end
+end
+
+-- Consumers may learn new presentation-safe information while a conversation
+-- is open (for example, an NPC answering "What's your name?"). Delegates to the
+-- shared PsychopatzConversationHost without resetting message history.
+function PsychopatzConversationView:refreshConversationSpec(spec)
+    if type(spec) ~= "table" then return false end
+    if self.host then
+        return self.host:refreshSpec(spec)
     end
+    self:syncVisualPartsForSpec(spec)
     return true
 end
 
@@ -450,15 +383,9 @@ function PsychopatzConversationView:update()
         self:close(interruption)
     end
     if not self.closing and not self.editMode and not self.suspended
-        and type(self.spec.refreshPresentation) == "function"
+        and self.host and self.host._dirty == true
     then
-        local ok, refreshed = pcall(
-            self.spec.refreshPresentation,
-            self
-        )
-        if ok and type(refreshed) == "table" and refreshed ~= self.spec then
-            self:refreshConversationSpec(refreshed)
-        end
+        self.host:flushDirty()
     end
     if self.session and not self.editMode then self.session:update() end
     if self.closing and state.done then self:destroy() end
@@ -518,6 +445,9 @@ function PsychopatzConversationView:close(reason)
 end
 
 function PsychopatzConversationView:destroy()
+    if self.host and not self.host.closed then
+        self.host:close(self.closeReason or "replaced")
+    end
     Lifecycle.Finish(self, self.closeReason or "replaced")
     if self.debugOverlay and self.debugOverlay.removeFromUIManager then
         self.debugOverlay:removeFromUIManager()

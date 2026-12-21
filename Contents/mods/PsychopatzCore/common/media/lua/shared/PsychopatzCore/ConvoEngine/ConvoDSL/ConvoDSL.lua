@@ -38,8 +38,52 @@ ConvoDSL.ConversationDirector = ConversationDirector
 ConvoDSL.BASE_ROOT = Loader.BASE_ROOT
 ConvoDSL.PACK_SUBDIR = Loader.PACK_SUBDIR
 
+local function hashPickKey(text)
+    local h = 5381
+    local s = tostring(text or "")
+    for i = 1, #s do
+        h = (h * 33 + string.byte(s, i)) % 2147483647
+    end
+    return h
+end
+
+local function matchPredicateValue(actual, expected)
+    if type(expected) == "table" then
+        for i = 1, #expected do
+            if matchPredicateValue(actual, expected[i]) then
+                return true
+            end
+        end
+        return false
+    end
+    if type(expected) == "boolean" then
+        return (actual == true) == expected
+    end
+    if type(expected) == "number" then
+        return tonumber(actual) == expected
+    end
+    if actual == nil then
+        return false
+    end
+    return tostring(actual) == tostring(expected)
+end
+
+local function matchWhenConditions(cond, ctx)
+    if type(cond) ~= "table" then
+        return true, 0
+    end
+    local specificity = 0
+    for key, expected in pairs(cond) do
+        if not matchPredicateValue(ctx[key], expected) then
+            return false, 0
+        end
+        specificity = specificity + 1
+    end
+    return true, specificity
+end
+
 local function createDefaultCatalog()
-    local catalog = { POOLS = {} }
+    local catalog = { POOLS = {}, LAST_VARIANTS = {} }
     function catalog.GetRaw(poolID)
         return catalog.POOLS[tostring(poolID or "")]
     end
@@ -52,26 +96,48 @@ local function createDefaultCatalog()
         catalog.POOLS[poolID] = pool
         return true
     end
-    function catalog.Select(poolID, ctx)
-        local pool = catalog.POOLS[tostring(poolID or "")]
+    function catalog.Select(poolID, ctx, salt)
+        local key = tostring(poolID or "")
+        local pool = catalog.POOLS[key]
         if type(pool) ~= "table" or type(pool.variants) ~= "table" or #pool.variants == 0 then
-            return nil
+            return nil, "response_pool_unavailable"
         end
         ctx = type(ctx) == "table" and ctx or {}
-        local wantedTopic = ctx.topic and tostring(ctx.topic) or nil
-        local fallbackVar = nil
-        for _, v in ipairs(pool.variants) do
+        local variants = pool.variants
+        local bestScore = nil
+        local candidates = {}
+        for i = 1, #variants do
+            local v = variants[i]
             if type(v) == "table" then
-                local cond = type(v.when) == "table" and v.when or nil
-                if wantedTopic and cond and tostring(cond.topic or "") == wantedTopic then
-                    return v
-                end
-                if not cond and not fallbackVar then
-                    fallbackVar = v
+                local matched, specificity = matchWhenConditions(v.when, ctx)
+                if matched then
+                    local score = (tonumber(v.priority) or 0) * 100 + specificity
+                    if bestScore == nil or score > bestScore then
+                        bestScore = score
+                        candidates = { i }
+                    elseif score == bestScore then
+                        candidates[#candidates + 1] = i
+                    end
                 end
             end
         end
-        return fallbackVar or pool.variants[1]
+        if #candidates == 0 then
+            return nil, "response_variant_unavailable"
+        end
+        local selectionKey = key .. ":" .. tostring(ctx.npcID or "")
+        local pos = (hashPickKey(tostring(salt or "") .. ":" .. selectionKey) % #candidates) + 1
+        local pickedIdx = candidates[pos]
+        local prevIdx = catalog.LAST_VARIANTS[selectionKey]
+        if #candidates > 1 and prevIdx == pickedIdx then
+            pos = (pos % #candidates) + 1
+            pickedIdx = candidates[pos]
+        end
+        catalog.LAST_VARIANTS[selectionKey] = pickedIdx
+        return variants[pickedIdx], pickedIdx
+    end
+    function catalog.ResetSelections()
+        catalog.LAST_VARIANTS = {}
+        return true
     end
     return catalog
 end

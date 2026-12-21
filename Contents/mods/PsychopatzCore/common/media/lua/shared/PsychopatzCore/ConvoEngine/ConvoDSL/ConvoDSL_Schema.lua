@@ -54,6 +54,8 @@ local MOOD_PRIMARIES = setOf({
 local ANNOYANCE_LEVELS = setOf({ "calm", "mild", "annoyed", "fed_up" })
 local INTERJECTION_KINDS = setOf({ "calm_down", "back_up", "concern", "chime_in", "disagree" })
 local PERSONALITY_BANDS = setOf({ "low", "mid", "high" })
+local CHANNEL_MEDIUMS = setOf({ "in_person", "radio" })
+local CHANNEL_SIGNAL_QUALITIES = setOf({ "clear", "degraded", "weak" })
 
 local function spec(luaKey, valueType, allowed)
     return { luaKey = luaKey, valueType = valueType, allowed = allowed }
@@ -191,6 +193,11 @@ Schema.FIELDS = Schema.FIELDS or {
     ["trade.is_caravan"] = spec("tradeIsCaravan", "bool"),
     ["trade.has_stock"] = spec("tradeHasStock", "bool"),
 
+    -- Communication channel (shared across in-person, radio, and extensible media)
+    ["channel.medium"] = spec("channelMedium", "string", CHANNEL_MEDIUMS),
+    ["channel.remote"] = spec("channelRemote", "bool"),
+    ["channel.signal_quality"] = spec("channelSignalQuality", "string", CHANNEL_SIGNAL_QUALITIES),
+
     -- Combat, conflict, loot & medical (shared defaults; adopters may extend)
     ["combat.style"] = spec("combatReactionStyle", "string"),
     ["combat.mood"] = spec("combatReactionMood", "string"),
@@ -279,6 +286,17 @@ function Schema.RegisterAliases(aliases)
             Schema.ALIASES[k] = v
         end
     end
+end
+
+function Schema.RegisterChannelMedium(mediumID)
+    if type(mediumID) ~= "string" or mediumID == "" then return false end
+    local field = Schema.FIELDS["channel.medium"]
+    if type(field) ~= "table" then return false end
+    if type(field.allowed) ~= "table" then
+        field.allowed = {}
+    end
+    field.allowed[string.lower(mediumID)] = true
+    return true
 end
 
 local function trim(s)

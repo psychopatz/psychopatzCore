@@ -2,9 +2,8 @@
 --
 -- Core owns the landing mechanism: select the applicable semantic greeting,
 -- collect capability-gated actions, and compose one stable set of native
--- conversation choices. Adopters supply content and effects through the
--- callbacks in the build spec; Core never names an adopter or a gameplay
--- action.
+-- conversation choices evaluated dynamically on every enterNode/refresh.
+-- Adopters supply content and effects through callbacks in the build spec.
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
@@ -13,6 +12,8 @@ local Landing = {}
 PsychopatzCore.Conversation.ActorLanding = Landing
 
 local Semantics = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic"
+local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
+local Util = require "PsychopatzCore/Collections/PC_Util"
 
 local function textForAction(action)
     if type(action) ~= "table" then return nil end
@@ -25,6 +26,14 @@ local function textForAction(action)
         }
     end
     return action.fallbackText or action.label or action.id
+end
+
+local function copyChoice(src)
+    local out = {}
+    for k, v in pairs(src) do
+        out[k] = v
+    end
+    return out
 end
 
 local function greetingFor(spec, block, context)
@@ -57,16 +66,17 @@ local function greetingFor(spec, block, context)
     return spec.greetingFallback
 end
 
-local function appendStaticChoices(output, spec, context, landingID)
+local function appendStaticChoices(output, spec, context, landingID, channel)
     local authored = spec.choices
     if type(authored) == "function" then
-        authored = authored(context)
+        authored = authored(context, channel)
     end
     if type(authored) ~= "table" then return end
 
     for index = 1, #authored do
-        local choice = authored[index]
-        if type(choice) == "table" then
+        local raw = authored[index]
+        if type(raw) == "table" and Channel.MatchesWhen(raw.when, channel, context) then
+            local choice = copyChoice(raw)
             if choice.next == nil and choice.close ~= true then
                 choice.next = landingID
             end
@@ -77,34 +87,36 @@ local function appendStaticChoices(output, spec, context, landingID)
     end
 end
 
-local function appendActionChoices(output, actions, spec, context, landingID)
+local function appendActionChoices(output, actions, spec, context, landingID, channel)
     for index = 1, #actions do
         local action = actions[index]
-        local choice
-        if type(spec.actionChoice) == "function" then
-            choice = spec.actionChoice(action, context)
-        else
-            choice = {
-                id = action.id,
-                text = textForAction(action),
-            }
-        end
+        if Channel.MatchesWhen(action.when, channel, context) then
+            local choice
+            if type(spec.actionChoice) == "function" then
+                choice = spec.actionChoice(action, context)
+            else
+                choice = {
+                    id = action.id,
+                    text = textForAction(action),
+                }
+            end
 
-        if type(choice) == "table" then
-            if choice.id == nil then choice.id = action.id end
-            if choice.text == nil and choice.textKey == nil then
-                choice.text = textForAction(action)
+            if type(choice) == "table" and Channel.MatchesWhen(choice.when, channel, context) then
+                if choice.id == nil then choice.id = action.id end
+                if choice.text == nil and choice.textKey == nil then
+                    choice.text = textForAction(action)
+                end
+                if choice.next == nil and choice.close ~= true then
+                    choice.next = landingID
+                end
+                if choice.order == nil then
+                    choice.order = tonumber(action.order) or 50 + index
+                end
+                choice.sourceActionID = action.id
+                choice.sourceAction = action
+                choice._landingIndex = #output + 1
+                output[#output + 1] = choice
             end
-            if choice.next == nil and choice.close ~= true then
-                choice.next = landingID
-            end
-            if choice.order == nil then
-                choice.order = tonumber(action.order) or 50 + index
-            end
-            choice.sourceActionID = action.id
-            choice.sourceAction = action
-            choice._landingIndex = #output + 1
-            output[#output + 1] = choice
         end
     end
 end
@@ -119,9 +131,22 @@ local function choiceOrder(left, right)
     return (left._landingIndex or 0) < (right._landingIndex or 0)
 end
 
+local function evaluateChoices(spec, actions, context, landingID, channel)
+    local choices = {}
+    appendActionChoices(choices, actions, spec, context, landingID, channel)
+    appendStaticChoices(choices, spec, context, landingID, channel)
+    Util.sort(choices, choiceOrder)
+    for index = 1, #choices do
+        choices[index]._landingIndex = nil
+    end
+    return choices
+end
+
 function Landing.Build(spec)
     spec = type(spec) == "table" and spec or {}
     local context = type(spec.context) == "table" and spec.context or {}
+    local channel = Channel.Resolve(spec)
+    Channel.ToDSLContext(channel, context)
     local landingID = tostring(spec.landingID or "landing")
     local category = tostring(spec.greetingCategory or "greeting")
 
@@ -144,21 +169,21 @@ function Landing.Build(spec)
         actions = filtered
     end
 
-    local choices = {}
-    appendActionChoices(choices, actions, spec, context, landingID)
-    appendStaticChoices(choices, spec, context, landingID)
-    table.sort(choices, choiceOrder)
-
-    for index = 1, #choices do
-        choices[index]._landingIndex = nil
+    local function dynamicChoices(liveContext, session)
+        local evalCtx = type(liveContext) == "table" and liveContext or context
+        local liveChannel = (session and session.host and session.host.channel)
+            or (type(evalCtx.channel) == "table" and evalCtx.channel)
+            or channel
+        return evaluateChoices(spec, actions, evalCtx, landingID, liveChannel)
     end
 
     return {
         start = landingID,
+        channel = channel,
         nodes = {
             [landingID] = {
                 npc = greetingFor(spec, block, context),
-                choices = choices,
+                choices = dynamicChoices,
             },
         },
         actions = actions,
