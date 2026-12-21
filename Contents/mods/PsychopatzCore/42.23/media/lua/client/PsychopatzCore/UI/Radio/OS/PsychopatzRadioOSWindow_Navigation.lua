@@ -74,6 +74,9 @@ function Window:refreshPowerState(force)
         return false
     end
     if now then self._lastPowerPoll = now end
+    if OS and type(OS.RefreshWindowCondition) == "function" then
+        OS.RefreshWindowCondition(self)
+    end
     if self:isDeviceBroken() then
         local wasPowered = self.context and self.context.powered == true
         local okA, actualA = pcall(data.getIsTurnedOn, data)
@@ -764,6 +767,9 @@ function Window:stepAutoScan()
                 }
             end
             if worn then
+                if OS and type(OS.RefreshWindowCondition) == "function" then
+                    OS.RefreshWindowCondition(self)
+                end
                 if type(wearResult) == "table" and wearResult.broken == true then
                     self:enforceBrokenState(true)
                     return false

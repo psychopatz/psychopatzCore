@@ -2368,6 +2368,95 @@ T.suite("radio_os.radio_os_core", function()
 
         getTimeInMillis = prevGetTime
     end)
+
+    T.test("live_condition_visual_refresh", function()
+        T.addPackagePaths({ { "PsychopatzCore", "client" }, { "PsychopatzCore", "shared" } })
+        local function equal(actual, expected, label)
+            if actual ~= expected then
+                error((label or "equal") .. ": expected=" .. tostring(expected)
+                    .. " actual=" .. tostring(actual))
+            end
+        end
+        local prevPanelPreload = package.preload["ISUI/ISPanel"]
+        local prevISPanel = _G.ISPanel
+        local BasePanel = { derive = function(_, name) local cls = { Type = name }; cls.__index = cls; return cls end }
+        package.preload["ISUI/ISPanel"] = function()
+            _G.ISPanel = BasePanel
+            return BasePanel
+        end
+        require "PsychopatzCore/Inventory/PsychopatzItemDurability"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSDevice"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow_Navigation"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSWindow_Renderer"
+        package.preload["ISUI/ISPanel"] = prevPanelPreload
+        _G.ISPanel = prevISPanel
+        local OS = PsychopatzCore.RadioOS
+        local skin = {
+            id = "walkie_test",
+            family = "walkie",
+            shell = { pristine = { image = "p.png" }, worn = { image = "w.png" } },
+            conditionOverlays = {
+                lcd_crack_a = { image = "crack_a.png", layer = "lcd", slot = "glass" },
+            },
+            conditionTiers = {
+                { id = "pristine", minRatio = 0.65, overlays = {}, variant = "pristine" },
+                { id = "worn", minRatio = 0.0, overlays = {}, variant = "worn" },
+            },
+            components = {},
+        }
+        local item = {
+            _c = 10, _m = 10, _broken = false,
+            getID = function() return 77 end,
+            getCondition = function(self) return self._c end,
+            getConditionMax = function(self) return self._m end,
+            setCondition = function(self, v) self._c = v end,
+            isBroken = function(self) return self._broken end,
+            setBroken = function(self, b) self._broken = b end,
+        }
+        local win = setmetatable({
+            context = { device = item, deviceData = { getIsTurnedOn = function() return false end, setIsTurnedOn = function() end }, skin = skin, powered = false },
+            skin = skin,
+            variant = "pristine",
+            conditionOverlays = {},
+            wearState = nil,
+            showToast = function() end,
+            emitRadioFlavor = function() end,
+            cancelAutoScan = function() end,
+        }, { __index = OS.Window })
+
+        -- 10/10 starts pristine with no overlays
+        equal(OS.RefreshWindowCondition(win), true, "initial condition refresh runs")
+        equal(win.variant, "pristine", "10/10 is pristine")
+        equal(#win.conditionOverlays, 0, "10/10 has no overlays")
+        equal(OS.RefreshWindowCondition(win), false, "unchanged condition hits cache")
+
+        -- Drop to 0/10 -> worn + cracked glass immediately
+        item._c = 0
+        item._broken = true
+        win:refreshPowerState(true)
+        equal(win.variant, "worn", "0/10 updates live to worn")
+        equal(win.wearState and win.wearState.slots and win.wearState.slots.glass, true, "0/10 marks glass worn")
+        equal(#win.conditionOverlays > 0, true, "0/10 applies crack overlay")
+
+        -- Repair back to 10/10 -> pristine + cracks cleared immediately
+        item._c = 10
+        item._broken = false
+        win:refreshPowerState(true)
+        equal(win.variant, "pristine", "repair back to 10/10 restores pristine")
+        equal(#win.conditionOverlays, 0, "repair clears crack overlays")
+        equal(win.wearState and win.wearState.slots and win.wearState.slots.glass, false, "repair clears glass wear slot")
+
+        -- Placed world radio (modData.pcCondition) also refreshes live
+        local placed = { _md = { pcCondition = 0, pcConditionMax = 10 }, getModData = function(self) return self._md end }
+        win.context.device = placed
+        win._lastConditionKey = nil
+        equal(OS.RefreshWindowCondition(win), true, "placed radio refreshes condition")
+        equal(win.variant, "worn", "placed radio at 0/10 renders worn")
+        placed._md.pcCondition = 10
+        equal(OS.RefreshWindowCondition(win), true, "placed radio detects modData repair")
+        equal(win.variant, "pristine", "placed radio at 10/10 restores pristine")
+    end)
 end)
 
 return T.finish("radio_os.radio_os_core")

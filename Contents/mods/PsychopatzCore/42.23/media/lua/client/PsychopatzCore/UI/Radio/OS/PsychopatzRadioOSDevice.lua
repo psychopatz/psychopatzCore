@@ -139,6 +139,13 @@ local function fullTypeOf(device)
 end
 
 local function readCondition(device)
+    local durability = PsychopatzCore and PsychopatzCore.ItemDurability or nil
+    if durability and type(durability.Get) == "function" then
+        local info = durability.Get(device)
+        if type(info) == "table" and tonumber(info.max) and tonumber(info.max) > 0 then
+            return tonumber(info.current), tonumber(info.max)
+        end
+    end
     local condition = callMethod(device, "getCondition")
     local conditionMax = callMethod(device, "getConditionMax")
     if condition == nil and type(device) == "table" then
@@ -201,6 +208,36 @@ local function resolveDeviceVariant(skin, device, explicitVariant)
         end
     end
     return variant, tierID, overlays, condition, conditionMax, ratio, wearState
+end
+
+function OS.RefreshWindowCondition(window, explicitVariant)
+    if not window or not window.context then return false end
+    local ctx = window.context
+    local device = ctx.device or ctx.activatedDevice
+    local skin = window.skin or ctx.skin
+    if not device or not skin then return false end
+    local override = explicitVariant
+    if override == nil then override = window._explicitVariant end
+    local condition, conditionMax = readCondition(device)
+    local key = tostring(condition) .. ":" .. tostring(conditionMax)
+        .. ":" .. tostring(override or "")
+    if window._lastConditionKey == key then
+        return false
+    end
+    local variant, tierID, overlays, cond, condMax, ratio, wearState =
+        resolveDeviceVariant(skin, device, override)
+    ctx.variant = variant
+    ctx.conditionTier = tierID
+    ctx.conditionOverlays = overlays
+    ctx.wearState = wearState
+    ctx.condition = cond
+    ctx.conditionMax = condMax
+    ctx.conditionRatio = ratio
+    window.variant = variant
+    window.conditionOverlays = overlays
+    window.wearState = wearState
+    window._lastConditionKey = key
+    return true
 end
 
 function OS.GetDeviceContext(playerNum, device)
@@ -292,15 +329,9 @@ function OS.Open(playerNum, device, options)
         and existing.context.fullType == context.fullType
     then
         existing.context = context
-        local resolvedVariant, resolvedTier, resolvedOverlays, _, _, _, resolvedWear =
-            resolveDeviceVariant(context.skin, device, options.variant)
-        context.variant = resolvedVariant
-        context.conditionTier = resolvedTier
-        context.conditionOverlays = resolvedOverlays
-        context.wearState = resolvedWear
-        existing.variant = resolvedVariant
-        existing.conditionOverlays = resolvedOverlays
-        existing.wearState = resolvedWear
+        existing._explicitVariant = options.variant
+        existing._lastConditionKey = nil
+        OS.RefreshWindowCondition(existing, options.variant)
         if options.hostWindow ~= nil then
             existing.hostWindow = options.hostWindow
             existing.context.hostWindow = options.hostWindow
@@ -416,6 +447,10 @@ function OS.Open(playerNum, device, options)
             debugCompositor = options.debugCompositor
                 or OS._compositorDebug == true,
         })
+    window._explicitVariant = options.variant
+    local initCond, initMax = readCondition(device)
+    window._lastConditionKey = tostring(initCond) .. ":" .. tostring(initMax)
+        .. ":" .. tostring(options.variant or "")
     window:initialise()
     window:instantiate()
     if immersive and window.applyDockPosition then

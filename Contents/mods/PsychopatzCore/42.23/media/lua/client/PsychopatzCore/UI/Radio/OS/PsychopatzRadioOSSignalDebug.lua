@@ -336,7 +336,11 @@ function Panel:applyDebugDurability(delta)
     else
         self._lastDurDebug = entry
     end
-    if win and win.context and type(res) == "table" then
+    if win and PsychopatzCore.RadioOS
+        and type(PsychopatzCore.RadioOS.RefreshWindowCondition) == "function"
+    then
+        PsychopatzCore.RadioOS.RefreshWindowCondition(win)
+    elseif win and win.context and type(res) == "table" then
         win.context.condition = res.current
         win.context.conditionMax = res.max
         win.context.conditionRatio = res.ratio
