@@ -159,11 +159,15 @@ function Traits.RegisterAll()
             and CharacterTraitDefinition.getCharacterTraitDefinition(trait)
             or nil
         if not existing then
+            local safeUiName = (type(spec.uiName) == "string" and spec.uiName ~= "")
+                and spec.uiName or tostring(spec.labelKey or spec.id or "")
+            local safeUiDesc = (type(spec.uiDescription) == "string" and spec.uiDescription ~= "")
+                and spec.uiDescription or tostring(spec.descriptionKey or spec.uiName or spec.id or "")
             existing = CharacterTraitDefinition.addCharacterTraitDefinition(
                 trait,
-                spec.uiName,
-                spec.cost,
-                spec.uiDescription,
+                safeUiName,
+                tonumber(spec.cost) or 0,
+                safeUiDesc,
                 false,
                 false
             )

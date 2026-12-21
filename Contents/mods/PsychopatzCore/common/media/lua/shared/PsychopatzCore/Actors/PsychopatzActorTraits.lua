@@ -217,6 +217,8 @@ function Traits.RegisterCatalog(owner, definitions, exclusions, options)
                 playerDefs[#playerDefs + 1] = {
                     id = normalizeID(def.id),
                     resource = def.resource,
+                    uiName = tostring(def.uiName or def.labelKey or def.label or def.id),
+                    uiDescription = tostring(def.uiDescription or def.descriptionKey or def.description or def.label or def.id),
                     labelKey = def.labelKey,
                     descriptionKey = def.descriptionKey,
                     cost = tonumber(def.cost) or 0,

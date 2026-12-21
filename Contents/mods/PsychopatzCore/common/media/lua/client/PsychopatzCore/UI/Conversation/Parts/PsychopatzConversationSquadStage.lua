@@ -28,7 +28,7 @@ Stage.THREAT_RADIUS = 14
 Stage.MAX_ZOMBIE_SCAN = 32
 Stage.GLIDE_MS = 480
 Stage.ENTRANCE_MS = 520
-Stage.PLATE_RESERVE = 64
+Stage.PLATE_RESERVE = 74
 
 local function nowMillis()
     return (getTimeInMillis and tonumber(getTimeInMillis())) or 0
@@ -579,40 +579,40 @@ function Stage:ensureNameplateLayer()
             local b = slot and slot.bounds
             if slot and b then
                 local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
-                local plateW = math.max(108, math.min(184, b.w - 4))
-                local plateH = 26
+                local plateW = math.max(118, math.min(196, b.w - 4))
+                local plateH = 28
                 local cx = slot.cx or (b.x + math.floor(b.w * 0.5))
                 local px = math.max(24, math.min(self.width - plateW - 24, cx - math.floor(plateW * 0.5)))
-                local py = 4
+                local py = 6
                 slot.plateBounds = { x = px, y = py, w = plateW, h = plateH }
                 self:drawRect(px, py, plateW, plateH, alpha * (isActive and 0.96 or 0.72), 0.012, 0.028, 0.026)
                 self:drawRectBorder(px, py, plateW, plateH,
                     alpha * (isActive and 0.95 or 0.38), accent.r, accent.g, accent.b)
                 if isActive then
                     self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
-                    -- Measure exact text widths so "Talk" and "View Character" never clip.
-                    local btnGap = 4
-                    local btnY = py + plateH + 4
-                    local btnH = 20
+                    -- Measure exact text widths with generous pill spacing.
+                    local btnGap = 8
+                    local btnY = py + plateH + 6
+                    local btnH = 22
                     local talkLabel = "Talk"
                     local viewLabel = "View Character"
                     local tm = getTextManager and getTextManager() or nil
-                    local talkW = math.max(54, ((tm and tm.MeasureStringX and tm:MeasureStringX(UIFont.Small, talkLabel)) or (#talkLabel * 7)) + 18)
-                    local viewW = math.max(120, ((tm and tm.MeasureStringX and tm:MeasureStringX(UIFont.Small, viewLabel)) or (#viewLabel * 7)) + 20)
+                    local talkW = math.max(66, ((tm and tm.MeasureStringX and tm:MeasureStringX(UIFont.Small, talkLabel)) or (#talkLabel * 7)) + 24)
+                    local viewW = math.max(132, ((tm and tm.MeasureStringX and tm:MeasureStringX(UIFont.Small, viewLabel)) or (#viewLabel * 7)) + 26)
                     local totalW = math.max(talkW + btnGap + viewW, plateW + 30)
                     local totalX = math.max(16, math.min(self.width - totalW - 16, cx - math.floor(totalW * 0.5)))
                     viewW = totalW - talkW - btnGap
                     local viewX = totalX + talkW + btnGap
                     slot.talkBounds = { x = totalX, y = btnY, w = talkW, h = btnH }
                     slot.viewCharBounds = { x = viewX, y = btnY, w = viewW, h = btnH }
-                    self:drawRect(totalX, btnY, talkW, btnH, alpha * 0.95, 0.04, 0.18, 0.18)
+                    self:drawRect(totalX, btnY, talkW, btnH, alpha * 0.96, 0.05, 0.24, 0.22)
                     self:drawRectBorder(totalX, btnY, talkW, btnH, alpha * 0.95, accent.r, accent.g, accent.b)
-                    self:drawTextCentre(talkLabel, totalX + math.floor(talkW * 0.5), btnY + 3,
-                        0.96, 0.99, 0.97, alpha, UIFont.Small)
-                    self:drawRect(viewX, btnY, viewW, btnH, alpha * 0.92, 0.02, 0.07, 0.08)
-                    self:drawRectBorder(viewX, btnY, viewW, btnH, alpha * 0.80, accent.r, accent.g, accent.b)
-                    self:drawTextCentre(viewLabel, viewX + math.floor(viewW * 0.5), btnY + 3,
-                        0.88, 0.94, 0.94, alpha, UIFont.Small)
+                    self:drawTextCentre(talkLabel, totalX + math.floor(talkW * 0.5), btnY + 4,
+                        0.98, 1.0, 0.98, alpha, UIFont.Small)
+                    self:drawRect(viewX, btnY, viewW, btnH, alpha * 0.94, 0.03, 0.09, 0.11)
+                    self:drawRectBorder(viewX, btnY, viewW, btnH, alpha * 0.85, accent.r * 0.85, accent.g * 0.85, accent.b * 0.85)
+                    self:drawTextCentre(viewLabel, viewX + math.floor(viewW * 0.5), btnY + 4,
+                        0.90, 0.96, 0.96, alpha, UIFont.Small)
                 else
                     slot.talkBounds = nil
                     slot.viewCharBounds = nil
@@ -826,11 +826,13 @@ end
 
 function Stage:setScreenVariant(variant)
     self.screenVariant = variant
-    local effective = self:getScreenVariant()
+    -- Keep individual actor model panels strictly "none" so no green square
+    -- CRT box appears behind/over each character; only the single full-stage
+    -- scanline overlay renders across the whole stage.
     for i = 1, #(self.slots or {}) do
         local slot = self.slots[i]
         if slot and slot.panel and slot.panel.setScreenVariant then
-            slot.panel:setScreenVariant(effective)
+            slot.panel:setScreenVariant("none")
         end
     end
 end
@@ -865,28 +867,28 @@ function Stage:ensureCRTOverlayLayer()
     function layer:onMouseDown() return false end
     function layer:render()
         local variant = stageSelf:getScreenVariant()
-        if variant == "none" or not self.crtTexture then return end
+        if variant == "none" then return end
         local baseAlpha = stageSelf:getContentOpacity()
         if baseAlpha <= 0.001 then return end
+        local settings = PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Settings or nil
+        local intensity = (settings and type(settings.GetCRTIntensity) == "function")
+            and settings.GetCRTIntensity(true) or 1.0
         local time = tonumber(getTimeInMillis and getTimeInMillis() or 0) or 0
-        local alpha
-        local ox = 0
-        local oy = 0
         if variant == "crt" then
-            local settings = PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Settings or nil
-            local intensity = (settings and type(settings.GetCRTIntensity) == "function")
-                and settings.GetCRTIntensity(true) or 1.0
-            alpha = 0.42 * intensity * (0.91 + math.sin(time / 83) * 0.055 + math.sin(time / 211) * 0.035)
-            ox = math.floor(math.sin(time / 127) * 1.2 * intensity)
-            oy = math.floor(math.sin(time / 173) * 0.8 * intensity)
-        else
-            alpha = 0.14
-        end
-        alpha = math.max(0, math.min(1, alpha * baseAlpha))
-        self:drawTextureScaled(self.crtTexture, ox, oy, self.width, self.height, alpha, 1, 1, 1)
-        if variant == "crt" then
+            local flicker = 0.92 + math.sin(time / 83) * 0.05 + math.sin(time / 211) * 0.03
+            local lineAlpha = math.max(0, math.min(0.32, 0.16 * intensity * flicker * baseAlpha))
+            local step = 3
+            for sy = 0, self.height - 1, step do
+                self:drawRect(0, sy, self.width, 1, lineAlpha, 0, 0, 0)
+            end
             local scanY = math.floor((time / 7) % math.max(1, self.height))
-            self:drawRect(0, scanY, self.width, 2, alpha * 0.24, 0.42, 0.88, 0.78)
+            local barAlpha = math.max(0, math.min(0.35, 0.14 * intensity * baseAlpha))
+            self:drawRect(0, scanY, self.width, 2, barAlpha, 0.42, 0.88, 0.78)
+        else
+            local lineAlpha = math.max(0, math.min(0.12, 0.06 * baseAlpha))
+            for sy = 0, self.height - 1, 4 do
+                self:drawRect(0, sy, self.width, 1, lineAlpha, 0, 0, 0)
+            end
         end
     end
     self:addChild(layer)

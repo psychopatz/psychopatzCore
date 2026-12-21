@@ -248,6 +248,10 @@ function PsychopatzConversationView:start()
         if inputPart and inputPart.refreshControls then
             inputPart:refreshControls()
         end
+    else
+        self.openingAnimationSkipped = false
+        self.animationInteractive = false
+        Animator.StartOpening(self.animator)
     end
     return true
 end
@@ -493,12 +497,18 @@ function PsychopatzConversationView:destroy()
     then
         self.pncRuntimeDebugOverlay:removeFromUIManager()
     end
+    local closeCallback = self.spec and self.spec.onClosed or nil
+    local wasUserClose = self.closing == true
+    local closeReason = self.closeReason
     if Conversation.instance == self then Conversation.instance = nil end
     local notifications = PsychopatzCore and PsychopatzCore.ActorNotifications or nil
-    if self.spec and self.spec.sceneMode == "squad"
+    if not Conversation.instance
         and notifications and type(notifications.SetSuppressed) == "function"
     then
         notifications.SetSuppressed(false)
+    end
+    if wasUserClose and type(closeCallback) == "function" then
+        pcall(closeCallback, closeReason)
     end
     if self.squadStage then
         for i = 1, #(self.squadStage.slots or {}) do
