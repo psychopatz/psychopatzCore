@@ -320,6 +320,8 @@ function Atmosphere.StepAndDraw(panel, state, x, y, w, h, alpha, paused, options
         stepWeather(state, env, dt)
     end
     local bottomOffset = (type(options) == "table" and tonumber(options.bottomOffset)) or 0
+    local areaScale = (type(options) == "table" and tonumber(options.areaScale)) or 1.0
+    if areaScale < 0.45 then areaScale = 0.45 elseif areaScale > 1.0 then areaScale = 1.0 end
     local drawH = max(16, h - bottomOffset)
     local yEnd, xEnd = y + drawH, x + w
 
@@ -380,7 +382,8 @@ function Atmosphere.StepAndDraw(panel, state, x, y, w, h, alpha, paused, options
         local isThunder = state.isThunder == true
         local stormBoost = isTrop and 1.45 or (isThunder and 1.35 or 1.0)
         local slant = isTrop and -4 or (isThunder and -2 or -1)
-        for i = 1, state.activeDrops do
+        local nDrops = max(1, floor(state.activeDrops * areaScale + 0.5))
+        for i = 1, nDrops do
             local d = pool[i]
             local dy = y + floor(d.y * drawH)
             if dy >= y and dy < yEnd then
@@ -398,7 +401,8 @@ function Atmosphere.StepAndDraw(panel, state, x, y, w, h, alpha, paused, options
 
     if state.showSnow and (state.activeFlakes or 0) > 0 then
         local pool = state.flakes
-        for i = 1, state.activeFlakes do
+        local nFlakes = max(1, floor(state.activeFlakes * areaScale + 0.5))
+        for i = 1, nFlakes do
             local f = pool[i]
             local fy = y + floor(f.y * drawH)
             if fy >= y and fy < yEnd then

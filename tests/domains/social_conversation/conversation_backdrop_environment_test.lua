@@ -376,7 +376,8 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         Backdrop.Draw(compactPanel, squadState, 0, 0, 640, 200, 1.0, { bottomOffset = 74, paused = true })
         T.truthy(#widePanel.calls.quads > 0 and #compactPanel.calls.quads > 0, "resized wide and compact views render floor & walls")
         T.equal(countTex(panel, "e_americanholly_1_0"), 1, "draws unique oak tree EXACTLY ONCE (no cloning!)")
-        T.equal(countTex(panel, "carpentry_01_16"), 1, "draws outdoor crate alongside tree (no elseif suppression)")
+        T.equal(squadState.snapshot.props[1].heroKind, "crate", "classifies wooden crate as flat 2D hero prop")
+        T.equal(countTex(panel, "carpentry_01_16"), 0, "replaces diamond-tilted crate sprite with straight 2D front elevation")
         T.equal(countTex(panel, "e_newgrass_1_2"), 1, "draws low grass tuft in foliage layer")
         T.truthy(findQuad(panel, "walls_commercial_01_0") ~= nil, "draws adjacent exterior building facade outdoors")
         T.equal(#squadState.snapshot.exteriorWindows, 1, "samples exterior window on building facade")
@@ -395,6 +396,13 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         T.equal(shoreState.snapshot.hasWater, true, "detects nearby water tile")
         T.equal(shoreState.snapshot.role, "shoreline", "classifies waterside open area as shoreline")
         T.equal(shoreState.snapshot.floors[1].key, "blends_natural_01_0", "keeps dry grass as walkable anchor floor")
+        -- Verify pier/dock surrounded by water on both sides spans full horizon (waterSide == 0)
+        squaresByKey[sqKey(149, 199, 0)] = makeSquare({ x = 149, y = 199, z = 0, outside = true, floor = waterTile })
+        squaresByKey[sqKey(151, 199, 0)] = makeSquare({ x = 151, y = 199, z = 0, outside = true, floor = waterTile })
+        squaresByKey[sqKey(152, 201, 0)] = makeSquare({ x = 152, y = 201, z = 0, outside = true, floor = waterTile })
+        squaresByKey[sqKey(148, 201, 0)] = makeSquare({ x = 148, y = 201, z = 0, outside = true, floor = waterTile })
+        local pierSnap = Sampler.SamplePatch(squaresByKey[sqKey(150, 200, 0)], cell, 3, 3, 180, nil, false)
+        T.equal(pierSnap.waterSide, 0, "balanced pier water spans smoothly edge-to-edge (no rigid vertical cut)")
 
         -- Moving player 30 tiles MUST NOT re-sample locked squad backdrop
         playerPos.x = 130
@@ -494,6 +502,36 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         local beforeRepeat = getTextureCalls
         Backdrop.Refresh(customState, { mode = "nearby" }, true)
         T.equal(getTextureCalls, beforeRepeat, "caches resolved static texture")
+
+        -- 4. Modular split APIs: interior ambient glow detection, seasonal palette, debug snapshot dumper
+        local Taxonomy = PsychopatzCore.Conversation.BackdropTaxonomy
+        local Ext = PsychopatzCore.Conversation.BackdropExterior
+        T.equal(Taxonomy.DetectInteriorLightSource("LightSwitch", "lighting_indoor_01_0"), "lamp", "detects indoor lamp light source")
+        T.equal(Taxonomy.DetectInteriorLightSource("Fireplace", "appliances_cooking_01_0"), "fire", "detects indoor fireplace glow")
+        T.equal(Taxonomy.DetectInteriorLightSource("Television", "appliances_television_01_0"), "tv", "detects indoor TV glow")
+        local ar, ag = Ext.SeasonFoliageRGB("Autumn", 1, 1, 1, false)
+        local spr, spg = Ext.SeasonFoliageRGB("Spring", 1, 1, 1, false)
+        T.truthy(ar > ag, "autumn foliage shifts warm amber (r > g)")
+        T.truthy(spg > spr, "spring foliage shifts vibrant green (g > r)")
+        local dbg = Backdrop.FormatSnapshotDebug(squadState)
+        T.truthy(type(dbg) == "string" and dbg:find("role=street", 1, true) ~= nil and dbg:find("fence=chainlink", 1, true) ~= nil, "FormatSnapshotDebug returns compact diagnostic line")
+        -- 5. ComputeProportions, property-first Hoppable fence, live lit-state, RegisterRule
+        local realTs, hr, elev, pl = Taxonomy.ComputeProportions(110, 123, 8, 131, 128, 256, false)
+        T.equal(realTs, 2, "ComputeProportions derives realTs=2 from ow=128")
+        T.truthy(hr > 0.44 and hr < 0.54, "subtracts iso top depth from crate height ratio")
+        T.equal(pl, "ground", "marks grounded crate as ground placement")
+        local _, _, elevWall, plWall = Taxonomy.ComputeProportions(50, 53, 11, 76, 128, 256, false)
+        T.equal(plWall, "wall", "marks floating wall sign as wall placement")
+        T.truthy(elevWall > 0.35, "computes positive wall elevation ratio")
+        local hopPr = { has = function(_, f) return f == "HoppableN" end, get = function(_, k) if k == "Material" then return "Iron" end return nil end }
+        T.equal(Taxonomy.IsFenceKey("mymod_custom_01_3", hopPr), true, "property-first HoppableN detects modded fence")
+        T.equal(Taxonomy.ClassifyFenceStyle("mymod_custom_01_3", hopPr), "iron", "property-first Material classifies modded iron fence")
+        local offLamp = { isActivated = function() return false end }
+        local onLamp = { isActivated = function() return true end }
+        T.equal(Taxonomy.DetectInteriorLightSource("LightSwitch", "lighting_indoor_01_0", offLamp), nil, "respects switched-off lamp state")
+        T.equal(Taxonomy.DetectInteriorLightSource("LightSwitch", "lighting_indoor_01_0", onLamp), "lamp", "respects switched-on lamp state")
+        Taxonomy.RegisterRule("hero", "custom_mod_crate", "crate")
+        T.equal(Taxonomy.ClassifyHeroProp("custom_mod_crate_9", nil), "crate", "RegisterRule extends hero prop taxonomy")
     end)
 end)
 
