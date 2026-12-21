@@ -33,6 +33,8 @@ function Internal.buildParts(view)
                 backgroundID = spec.backgroundID or "auto",
                 title = { fallback = tostring(spec.sceneTitle or "ENCOUNTER") },
                 onSelectMember = spec.onSelectSquadMember,
+                onTalkMember = spec.onTalkSquadMember,
+                onViewCharacter = spec.onViewSquadCharacter,
             }
         ))
         if view.squadStage then view.squadStage.layoutKey = "squad_portrait" end
@@ -63,7 +65,10 @@ function Internal.buildParts(view)
             },
         }
     ))
-    if isSquad and view.historyPart then view.historyPart.layoutKey = "squad_history" end
+    if isSquad and view.historyPart then
+        view.historyPart.layoutKey = "squad_history"
+        if view.squadStage then view.squadStage.historyPart = view.historyPart end
+    end
     view.choicesPart = initialisePart(view, PsychopatzConversationChoices:new(
         choices.x, choices.y, choices.width, choices.height,
         {
@@ -77,9 +82,11 @@ function Internal.buildParts(view)
     if isSquad and view.choicesPart then view.choicesPart.layoutKey = "squad_choices" end
     -- Conversation definitions may opt out of the generic visual choice
     -- surface while retaining choicesPart as the session compatibility
-    -- channel.  The choice renderer remains Core-owned; the definition owns
-    -- the policy for choosing another presentation surface.
-    if view.choicesPart and spec.choicePartVisible == false then
+    -- channel.  Squad scenes omit RESPONSE CHANNEL by default so TYPE TO TALK
+    -- acts identically to Project Hoomans' headless "/" input.
+    local hideChoices = (spec.choicePartVisible == false)
+        or (isSquad and spec.choicePartVisible ~= true)
+    if view.choicesPart and hideChoices then
         view.choicesPart:setVisible(false)
     end
 

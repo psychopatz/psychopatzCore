@@ -28,7 +28,7 @@ Stage.THREAT_RADIUS = 14
 Stage.MAX_ZOMBIE_SCAN = 32
 Stage.GLIDE_MS = 480
 Stage.ENTRANCE_MS = 520
-Stage.PLATE_RESERVE = 38
+Stage.PLATE_RESERVE = 78
 
 local function nowMillis()
     return (getTimeInMillis and tonumber(getTimeInMillis())) or 0
@@ -583,6 +583,24 @@ function Stage:ensureNameplateLayer()
                     alpha * (isActive and 0.95 or 0.38), accent.r, accent.g, accent.b)
                 if isActive then
                     self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
+                    local btnW = math.max(88, math.min(plateW, 118))
+                    local btnH = 16
+                    local btnX = px + math.floor((plateW - btnW) * 0.5)
+                    local talkY = py + plateH + 3
+                    local viewY = talkY + btnH + 3
+                    slot.talkBounds = { x = btnX, y = talkY, w = btnW, h = btnH }
+                    slot.viewCharBounds = { x = btnX, y = viewY, w = btnW, h = btnH }
+                    self:drawRect(btnX, talkY, btnW, btnH, alpha * 0.94, 0.04, 0.16, 0.16)
+                    self:drawRectBorder(btnX, talkY, btnW, btnH, alpha * 0.95, accent.r, accent.g, accent.b)
+                    self:drawTextCentre("Talk", btnX + math.floor(btnW * 0.5), talkY + 1,
+                        0.96, 0.99, 0.97, alpha, UIFont.Tiny or UIFont.Small)
+                    self:drawRect(btnX, viewY, btnW, btnH, alpha * 0.90, 0.02, 0.06, 0.07)
+                    self:drawRectBorder(btnX, viewY, btnW, btnH, alpha * 0.72, accent.r, accent.g, accent.b)
+                    self:drawTextCentre("View Character", btnX + math.floor(btnW * 0.5), viewY + 1,
+                        0.84, 0.90, 0.90, alpha, UIFont.Tiny or UIFont.Small)
+                else
+                    slot.talkBounds = nil
+                    slot.viewCharBounds = nil
                 end
                 local roleText = string.upper(tostring(slot.role or ""))
                 local nameY = roleText ~= "" and (py + 3) or (py + 9)
@@ -615,7 +633,16 @@ function Stage:ensureNameplateLayer()
             if mx >= self.width - 28 then return stageSelf:shiftPage(1) end
         end
         for i = 1, #(stageSelf.slots or {}) do
-            local pb = stageSelf.slots[i] and stageSelf.slots[i].plateBounds
+            local slot = stageSelf.slots[i]
+            local tb = slot and slot.talkBounds
+            if tb and mx >= tb.x and mx <= tb.x + tb.w and my >= tb.y and my <= tb.y + tb.h then
+                return stageSelf:triggerTalkMember(i)
+            end
+            local vb = slot and slot.viewCharBounds
+            if vb and mx >= vb.x and mx <= vb.x + vb.w and my >= vb.y and my <= vb.y + vb.h then
+                return stageSelf:triggerViewCharacter(i)
+            end
+            local pb = slot and slot.plateBounds
             if pb and mx >= pb.x and mx <= pb.x + pb.w and my >= pb.y and my <= pb.y + pb.h then
                 return stageSelf:selectMemberIndex(i)
             end
@@ -688,6 +715,60 @@ function Stage:selectMemberIndex(index)
         pcall(self.onSelectMember, slot.member, index, slot)
     end
     return true
+end
+
+function Stage:triggerTalkMember(index)
+    local slot = self.slots and self.slots[index] or self:getActiveSlot()
+    if not slot then return false end
+    if type(self.onTalkMember) == "function" then
+        local ok = pcall(self.onTalkMember, slot.member, index, slot)
+        return ok == true
+    end
+    return false
+end
+
+function Stage:triggerViewCharacter(index)
+    local slot = self.slots and self.slots[index] or self:getActiveSlot()
+    if not slot then return false end
+    if type(self.onViewCharacter) == "function" then
+        local ok = pcall(self.onViewCharacter, slot.member, index, slot)
+        return ok == true
+    end
+    local cw = PsychopatzCore and PsychopatzCore.CharacterWindow or nil
+    if not cw then
+        local ok, loaded = pcall(require, "PsychopatzCore/UI/CharacterWindow/PsychopatzCharacterWindow")
+        if ok then cw = loaded end
+    end
+    if cw and type(cw.Open) == "function" then
+        cw.Open(slot.actorID, "Info", {
+            displayName = slot.displayName,
+            role = slot.role,
+        })
+        return true
+    end
+    return false
+end
+
+function Stage:pushAmbientLine(speakerID, speakerName, text)
+    text = tostring(text or "")
+    if text == "" then return false end
+    local session = self.owner and self.owner.session or nil
+    if not session then return false end
+    local payload = {
+        speakerID = speakerID,
+        speakerName = speakerName,
+        text = text,
+        fallback = text,
+        ambient = true,
+    }
+    if type(session.append) == "function" then
+        session:append("npc", payload)
+        return true
+    elseif type(session.queueMessage) == "function" then
+        session:queueMessage("npc", payload)
+        return true
+    end
+    return false
 end
 
 function Stage:setActiveActor(actorID, opts)
@@ -822,10 +903,6 @@ function Stage:prerender()
         end
         if self.clearStencilRect then self:clearStencilRect() end
     end
-    if self._alertActive then
-        local pulse = 0.55 + math.abs(math.sin(nowMillis() / 280)) * 0.45
-        self:drawRect(bgX, self.height - 4, bgW, 2, alpha * 0.78 * pulse, 0.92, 0.24, 0.20)
-    end
     for i = 1, #(self.slots or {}) do
         local slot = self.slots[i]
         if slot and slot.panel and slot.panel.refreshAnimationState then
@@ -836,18 +913,6 @@ end
 
 function Stage:render()
     ISPanel.render(self)
-    local alpha = self:getContentOpacity()
-    if alpha <= 0.001 then return end
-    if self._alertActive then
-        local chipW = 54
-        local chipH = 15
-        local chipX = self.width - 12 - chipW
-        local chipY = 4
-        self:drawRect(chipX, chipY, chipW, chipH, alpha * 0.92, 0.34, 0.06, 0.05)
-        self:drawRectBorder(chipX, chipY, chipW, chipH, alpha * 0.95, 0.95, 0.30, 0.24)
-        self:drawTextCentre("ALERT", chipX + math.floor(chipW * 0.5), chipY + 1,
-            1.0, 0.82, 0.78, alpha, UIFont.Tiny or UIFont.Small)
-    end
 end
 
 function Stage:onMouseDown(x, y)
@@ -879,6 +944,8 @@ function Stage:new(x, y, width, height, options)
     o.pageIndex = 1
     o.backgroundID = options.backgroundID or "auto"
     o.onSelectMember = options.onSelectMember
+    o.onTalkMember = options.onTalkMember
+    o.onViewCharacter = options.onViewCharacter
     o.slots = {}
     o._bgPanCurrent = 0
     o._bgPanTarget = 0
