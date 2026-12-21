@@ -66,17 +66,52 @@ local function isWalkieItem(item)
     return ok and tostring(attachmentType or "") == "Walkie"
 end
 
+local function safeSetAttachedItem(chr, slot, item)
+    -- Mirrors IsoGameCharacter.setAttachedItem() without triggering
+    -- OnClothingUpdated re-entrantly inside the Java call frame (which can
+    -- throw NullPointerException in Kahlua ReturnValues.put on Build 42).
+    local attached = chr and chr.getAttachedItems and chr:getAttachedItems() or nil
+    if not attached or type(attached.setItem) ~= "function" then
+        return false
+    end
+    local old = attached.getItem and attached:getItem(slot) or nil
+    if old and old.isOnGroundOrInAContainer and not old:isOnGroundOrInAContainer()
+        and old.removeFromProcessItems
+    then
+        old:removeFromProcessItems()
+    end
+    attached:setItem(slot, item)
+    if item and item.addToProcessItems then
+        item:addToProcessItems()
+    end
+    if chr.resetEquippedHandsModels then
+        chr:resetEquippedHandsModels()
+    end
+    return true
+end
+
+local function safeRemoveAttachedItem(chr, item)
+    local attached = chr and chr.getAttachedItems and chr:getAttachedItems() or nil
+    if not attached or not item or type(attached.getLocation) ~= "function" then
+        return false
+    end
+    local loc = attached:getLocation(item)
+    if loc == nil then return true end
+    return safeSetAttachedItem(chr, loc, nil)
+end
+
 if not ISAttachItemHotbar._psychopatzWalkieAttachGuardInstalled then
     ISAttachItemHotbar._psychopatzWalkieAttachGuardInstalled = true
     local vanillaAnimEvent = ISAttachItemHotbar.animEvent
+    local vanillaPerform = ISAttachItemHotbar.perform
 
     function ISAttachItemHotbar:animEvent(event, parameter)
         if event ~= "attachConnect" or not isWalkieAction(self) then
             return vanillaAnimEvent(self, event, parameter)
         end
 
-        -- Do not call character:setAttachedItem() here. Vanilla perform() still
-        -- owns the attachment bookkeeping, icon refresh, and MP field sync.
+        -- Do not call character:setAttachedItem() here. perform() owns the
+        -- attachment bookkeeping, icon refresh, and MP field sync.
         self:setOverrideHandModels(nil, nil)
         if self.character:isEquipped(self.item) then
             self.character:removeFromHands(self.item)
@@ -84,6 +119,66 @@ if not ISAttachItemHotbar._psychopatzWalkieAttachGuardInstalled then
 
         if self.maxTime == -1 then
             deferCompletion(self)
+        end
+    end
+
+    function ISAttachItemHotbar:perform()
+        local isMPClient = type(isClient) == "function" and isClient() == true
+        if not isWalkieAction(self) or isMPClient then
+            return vanillaPerform(self)
+        end
+        local hotbar = self.hotbar
+        local chr = hotbar and hotbar.chr or self.character
+        if not hotbar or not chr or not chr.getAttachedItems then
+            return vanillaPerform(self)
+        end
+
+        local didTouch = false
+        local prev = hotbar.attachedItems and hotbar.attachedItems[self.slotIndex] or nil
+        if prev then
+            didTouch = safeRemoveAttachedItem(chr, prev) or didTouch
+            if prev.setAttachedSlot then prev:setAttachedSlot(-1) end
+            if prev.setAttachedSlotType then prev:setAttachedSlotType(nil) end
+            if prev.setAttachedToModel then prev:setAttachedToModel(nil) end
+        end
+
+        if self.slotDef and self.slotDef.name == "Back"
+            and hotbar.replacements
+            and self.item and self.item.getAttachmentType
+            and hotbar.replacements[self.item:getAttachmentType()]
+        then
+            self.slot = hotbar.replacements[self.item:getAttachmentType()]
+            if self.slot == "null" then
+                hotbar:removeItem(self.item)
+                return
+            end
+        end
+        if self.slot == "null" then
+            hotbar:removeItem(self.item)
+            return
+        end
+
+        didTouch = safeSetAttachedItem(chr, self.slot, self.item) or didTouch
+        if self.item.setAttachedSlot then self.item:setAttachedSlot(self.slotIndex) end
+        if self.item.setAttachedSlotType and self.slotDef then
+            self.item:setAttachedSlotType(self.slotDef.type)
+        end
+        if self.item.setAttachedToModel then self.item:setAttachedToModel(self.slot) end
+
+        if hotbar.reloadIcons then hotbar:reloadIcons() end
+        if ISInventoryPage then ISInventoryPage.renderDirty = true end
+        if type(syncItemFields) == "function" then
+            syncItemFields(self.character, self.item)
+        end
+        if didTouch and type(triggerEvent) == "function"
+            and not (type(isServer) == "function" and isServer() == true)
+            and chr.isLocalPlayer and chr:isLocalPlayer()
+        then
+            triggerEvent("OnClothingUpdated", chr)
+        end
+
+        if ISBaseTimedAction and type(ISBaseTimedAction.perform) == "function" then
+            ISBaseTimedAction.perform(self)
         end
     end
 end
