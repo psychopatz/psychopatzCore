@@ -1,5 +1,5 @@
 {
     "Sandbox_PsychopatzCore": "Psychopatz Core",
-    "Sandbox_PsychopatzCore.RadioScanWearChance": "Radio Scan Wear Chance (%)",
-    "Sandbox_PsychopatzCore.RadioScanWearChance_tooltip": "Base percent chance per Radio OS auto-scan burst to degrade the radio device's condition by 1. Reduced by Maintenance (5% per level) and Tracking (2% per level). Set to 0 to disable scan wear."
+    "Sandbox_PsychopatzCore.RadioScanWearChance": "Radio Scan Wear Chance (pct)",
+    "Sandbox_PsychopatzCore.RadioScanWearChance_tooltip": "Base percent chance per Radio OS auto-scan burst to degrade the radio device condition by 1. Reduced by Maintenance (5 pct per level) and Tracking (2 pct per level). Set to 0 to disable scan wear."
 }

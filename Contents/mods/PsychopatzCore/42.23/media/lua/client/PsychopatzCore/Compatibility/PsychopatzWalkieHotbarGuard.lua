@@ -6,6 +6,37 @@ require "TimedActions/ISAttachItemHotbar"
 -- the actual attachment from the normal timed-action update context.
 local pendingCompletions = {}
 local tickInstalled = false
+local pendingClothingUpdates = {}
+local clothingTickInstalled = false
+
+local function flushPendingClothingUpdates()
+    local pending = pendingClothingUpdates
+    pendingClothingUpdates = {}
+    if Events and Events.OnTick and type(Events.OnTick.Remove) == "function" then
+        Events.OnTick.Remove(flushPendingClothingUpdates)
+    end
+    clothingTickInstalled = false
+    if type(triggerEvent) ~= "function" then return end
+    for index = 1, #pending do
+        local chr = pending[index]
+        if chr then
+            pcall(triggerEvent, "OnClothingUpdated", chr)
+        end
+    end
+end
+
+local function deferClothingUpdate(chr)
+    if not chr then return end
+    for index = 1, #pendingClothingUpdates do
+        if pendingClothingUpdates[index] == chr then return end
+    end
+    pendingClothingUpdates[#pendingClothingUpdates + 1] = chr
+    if clothingTickInstalled then return end
+    if Events and Events.OnTick and type(Events.OnTick.Add) == "function" then
+        clothingTickInstalled = true
+        Events.OnTick.Add(flushPendingClothingUpdates)
+    end
+end
 
 local function isWalkieAction(action)
     local item = action and action.item or nil
@@ -170,17 +201,72 @@ if not ISAttachItemHotbar._psychopatzWalkieAttachGuardInstalled then
         if type(syncItemFields) == "function" then
             syncItemFields(self.character, self.item)
         end
-        if didTouch and type(triggerEvent) == "function"
-            and not (type(isServer) == "function" and isServer() == true)
+        if didTouch and not (type(isServer) == "function" and isServer() == true)
             and chr.isLocalPlayer and chr:isLocalPlayer()
         then
-            triggerEvent("OnClothingUpdated", chr)
+            deferClothingUpdate(chr)
         end
 
         if ISBaseTimedAction and type(ISBaseTimedAction.perform) == "function" then
             ISBaseTimedAction.perform(self)
         end
     end
+end
+
+local function installUnequipGuard()
+    if not ISUnequipAction then
+        pcall(require, "TimedActions/ISUnequipAction")
+    end
+    if not ISUnequipAction or type(ISUnequipAction.perform) ~= "function" then
+        return false
+    end
+    if ISUnequipAction._psychopatzWalkieUnequipGuardInstalled then return true end
+    ISUnequipAction._psychopatzWalkieUnequipGuardInstalled = true
+    local vanillaUnequipPerform = ISUnequipAction.perform
+
+    function ISUnequipAction:perform()
+        local isMPClient = type(isClient) == "function" and isClient() == true
+        if not isWalkieItem(self.item) or isMPClient then
+            return vanillaUnequipPerform(self)
+        end
+        if self.sound then
+            if self.character and self.character.stopOrTriggerSound then
+                self.character:stopOrTriggerSound(self.sound)
+            end
+        end
+        if self.item and self.item.getUnequipSound and self.item:getUnequipSound()
+            and self.character and self.character.getEmitter
+        then
+            self.sound = self.character:getEmitter():playSound(self.item:getUnequipSound())
+        end
+        if self.item and self.item.getContainer and self.item:getContainer() ~= nil then
+            self.item:getContainer():setDrawDirty(true)
+        end
+        if self.item and self.item.setJobDelta then
+            self.item:setJobDelta(0.0)
+        end
+        if self.fromHotbar and self.character and self.character.getPlayerNum then
+            local hotbar = type(getPlayerHotbar) == "function"
+                and getPlayerHotbar(self.character:getPlayerNum()) or nil
+            local chr = hotbar and hotbar.chr or self.character
+            local slot = self.item and self.item.getAttachedToModel
+                and self.item:getAttachedToModel() or nil
+            if slot and chr and chr.getAttachedItems then
+                safeSetAttachedItem(chr, slot, self.item)
+            elseif slot and chr and chr.setAttachedItem then
+                pcall(chr.setAttachedItem, chr, slot, self.item)
+            end
+            if self.setOverrideHandModels then
+                self:setOverrideHandModels(nil, nil)
+            end
+        end
+        if ISInventoryPage then ISInventoryPage.renderDirty = true end
+        deferClothingUpdate(self.character)
+        if ISBaseTimedAction and type(ISBaseTimedAction.perform) == "function" then
+            ISBaseTimedAction.perform(self)
+        end
+    end
+    return true
 end
 
 local function installHotbarGuard()
@@ -206,7 +292,9 @@ local function installHotbarGuard()
 end
 
 local function retryHotbarGuard()
-    if not installHotbarGuard() then return end
+    local hOK = installHotbarGuard()
+    local uOK = installUnequipGuard()
+    if not (hOK and uOK) then return end
     if Events.OnGameStart and type(Events.OnGameStart.Remove) == "function" then
         Events.OnGameStart.Remove(retryHotbarGuard)
     end
@@ -215,7 +303,7 @@ local function retryHotbarGuard()
     end
 end
 
-if not installHotbarGuard() then
+if not (installHotbarGuard() and installUnequipGuard()) then
     if Events.OnGameStart and type(Events.OnGameStart.Add) == "function" then
         Events.OnGameStart.Add(retryHotbarGuard)
     end
