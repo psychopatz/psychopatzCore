@@ -100,9 +100,11 @@ end
 
 local function ensureWindowClass()
     if CW._WindowClass then return CW._WindowClass end
+    pcall(require, "ISUI/ISPanel")
+    pcall(require, "ISUI/ISTabPanel")
+    pcall(require, "PsychopatzCore/UI/PsychopatzUI")
     if type(ISPanel) ~= "table" or type(ISTabPanel) ~= "table" then return nil end
-    local okUI, UI = pcall(require, "PsychopatzCore/UI/PsychopatzUI")
-    UI = (okUI and UI) or (PsychopatzCore and PsychopatzCore.UI) or nil
+    local UI = PsychopatzCore and PsychopatzCore.UI or nil
     if not UI or not UI.Window then return nil end
 
     local TabPanel = ISPanel:derive("ISPCCharacterTab")

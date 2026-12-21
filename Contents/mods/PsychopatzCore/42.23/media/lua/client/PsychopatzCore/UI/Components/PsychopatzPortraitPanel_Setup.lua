@@ -51,8 +51,12 @@ function Window:ensureModelView()
     -- ModelInstance.SetForceDir NPE in Build 42.23.
     if self.targetMode ~= nil then
         self:applyViewState()
+        self:applyModelVisibility(self.contentOpacity)
+    else
+        -- Keep unbound UI3DModel hidden so UIManager.render never calls
+        -- AnimatedModel.updateInternal on a null modelInstance.
+        self:applyModelVisibility(0)
     end
-    self:applyModelVisibility(self.contentOpacity)
     return self.modelView
 end
 

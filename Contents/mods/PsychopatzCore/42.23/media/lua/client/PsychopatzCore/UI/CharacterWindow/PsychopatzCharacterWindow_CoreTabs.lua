@@ -107,17 +107,39 @@ function CW.RegisterCoreTabs()
         order = 10,
         isCoreDefault = true,
         create = function(view)
-            local ok, panelMod = pcall(require, "PsychopatzCore/UI/Components/PsychopatzPortraitPanel")
-            local cls = (ok and type(panelMod) == "table" and panelMod.new and panelMod)
-                or (PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.PortraitPanel)
-            if cls and type(cls.new) == "function" then
-                view.portraitPanel = cls:new(12, 12, 132, 240, {
-                    zoom = -3, yOffset = 0, stateName = "idle", animate = true,
-                    direction = IsoDirections and IsoDirections.S,
-                })
-                if view.portraitPanel.initialise then view.portraitPanel:initialise() end
-                if view.portraitPanel.instantiate then view.portraitPanel:instantiate() end
-                if view.addChild then view:addChild(view.portraitPanel) end
+            -- Only mount the 3D portrait panel when a portrait spec is actually
+            -- available on context, avoiding unbound UI3DModel NPEs.
+            view.portraitPanel = nil
+        end,
+        setContext = function(view, context)
+            local spec = context and context.portraitSpec or nil
+            if not spec then
+                if view.portraitPanel and view.portraitPanel.setVisible then
+                    view.portraitPanel:setVisible(false)
+                end
+                return
+            end
+            if not view.portraitPanel then
+                local ok, panelMod = pcall(require, "PsychopatzCore/UI/Components/PsychopatzPortraitPanel")
+                local cls = (ok and type(panelMod) == "table" and panelMod.new and panelMod)
+                    or (PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.PortraitPanel)
+                if cls and type(cls.new) == "function" then
+                    local panel = cls:new(12, 12, 132, 240, {
+                        zoom = -3, yOffset = 0, stateName = "idle", animate = true,
+                        animSetName = false,
+                        direction = IsoDirections and IsoDirections.S,
+                    })
+                    if panel.initialise then panel:initialise() end
+                    if panel.instantiate then panel:instantiate() end
+                    if view.addChild then view:addChild(panel) end
+                    view.portraitPanel = panel
+                end
+            end
+            if view.portraitPanel then
+                local ok = view.portraitPanel:setTarget(context.character, spec, true)
+                if view.portraitPanel.setVisible then
+                    view.portraitPanel:setVisible(ok ~= false)
+                end
             end
         end,
         layout = function(view)
@@ -131,7 +153,7 @@ function CW.RegisterCoreTabs()
         render = function(view, context, topY)
             local colors = resolveThemeColors()
             local lh = lineHeightOf()
-            local leftX = view.portraitPanel and 164 or 16
+            local leftX = (view.portraitPanel and view.portraitPanel.isVisible and view.portraitPanel:isVisible()) and 164 or 16
             local y = topY
             local name = tostring((context and (context.displayName or context.name)) or view.actorID or "Unknown")
             safeDrawText(view, name, leftX, y, colors.text.r, colors.text.g, colors.text.b, 1, UIFont and UIFont.Medium)
