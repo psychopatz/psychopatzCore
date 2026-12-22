@@ -220,6 +220,9 @@ local function compactFaction(id, f, worldSeed)
     if f.archetypeID ~= nil and f.archetypeID ~= "survivor.generic" then
         out.archetypeID = f.archetypeID
     end
+    if type(f.emblem) == "table" then
+        out.emblem = f.emblem
+    end
     if f.status ~= nil and f.status ~= "active" then
         out.status = f.status
     end

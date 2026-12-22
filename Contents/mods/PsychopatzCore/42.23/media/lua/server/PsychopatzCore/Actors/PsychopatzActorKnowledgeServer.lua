@@ -282,7 +282,8 @@ local function resolveSurvivorWorldAffiliation(actorID)
                             factionID = faction.id,
                             factionName = faction.name,
                             factionArchetypeID = faction.archetypeID,
-                            presentation = faction.presentation or faction.sigil,
+                            factionEmblem = faction.emblem,
+                            presentation = faction.presentation or faction.banner,
                         })
                         if okB and type(built) == "table" then presentation = built end
                     end
@@ -372,6 +373,15 @@ local function projectForPlayer(actor, playerKey)
     local factionGlyph = type(factionVal) == "table" and factionVal.glyph or nil
     local factionSymbolID = type(factionVal) == "table" and factionVal.symbolID or nil
     local factionArchetypeID = type(factionVal) == "table" and factionVal.archetypeID or nil
+    local factionEmblem = nil
+    if factionID and factionID ~= "" then
+        local swReg = survivorWorldRegistry()
+        local factionRec = swReg and type(swReg.GetFaction) == "function"
+            and swReg:GetFaction(tostring(factionID)) or nil
+        if type(factionRec) == "table" and type(factionRec.emblem) == "table" then
+            factionEmblem = factionRec.emblem
+        end
+    end
     local factionPresentation = nil
     if factionName and factionName ~= "" and factionID and factionID ~= "" then
         local okP, presMod = pcall(require, "PsychopatzCore/Actors/PsychopatzActorFactionPresentation")
@@ -380,6 +390,7 @@ local function projectForPlayer(actor, playerKey)
                 factionID = factionID,
                 factionName = factionName,
                 factionArchetypeID = factionArchetypeID,
+                factionEmblem = factionEmblem,
                 presentation = {
                     glyph = factionGlyph,
                     symbolID = factionSymbolID,
@@ -741,6 +752,7 @@ function Server.HandleDiscloseTopic(player, args)
         accepted = accepted,
         reason = reason,
         responseText = reply,
+        suppressReply = args.suppressReply == true,
         knowledge = snapshot,
     }
     local providerID = tostring(args.provider or actor.provider or "Core")

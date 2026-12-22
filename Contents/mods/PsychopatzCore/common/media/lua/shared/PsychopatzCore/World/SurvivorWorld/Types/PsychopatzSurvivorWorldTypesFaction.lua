@@ -1,6 +1,7 @@
 local function _sortAsc(a, b) return a < b end
 local Types = require
     "PsychopatzCore/World/SurvivorWorld/Types/PsychopatzSurvivorWorldTypesCore"
+local Emblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
 local I = Types.Internal
 
 local VALID_STATUS = {
@@ -84,17 +85,20 @@ function Types.NormalizeFaction(value, worldSeed, factionID)
 
     local status = tostring(value.status or "active")
     if not VALID_STATUS[status] then status = "active" end
+    local seed = I.StableSeed(worldSeed, "faction", id, value.seed)
+    local archetypeID = I.BoundedText(
+        value.archetypeID or value.archetypeId,
+        Types.MAX_ARCHETYPE_LENGTH,
+        "survivor.generic"
+    )
 
     return {
         schemaVersion = Types.SCHEMA_VERSION,
         id = id,
-        seed = I.StableSeed(worldSeed, "faction", id, value.seed),
+        seed = seed,
         name = name,
-        archetypeID = I.BoundedText(
-            value.archetypeID or value.archetypeId,
-            Types.MAX_ARCHETYPE_LENGTH,
-            "survivor.generic"
-        ),
+        archetypeID = archetypeID,
+        emblem = Emblems.Normalize(value.emblem, archetypeID, seed),
         status = status,
         leaderActorID = I.SafeID(
             value.leaderActorID

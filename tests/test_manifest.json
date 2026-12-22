@@ -2937,7 +2937,7 @@
         "end": 1058
       }
     ],
-    "survivor_world_faction_sigil_and_role_disclosure": [
+    "survivor_world_faction_banner_and_role_disclosure": [
       {
         "file": "tests/domains/actors/actor_knowledge_pipeline_test.lua",
         "start": 28,

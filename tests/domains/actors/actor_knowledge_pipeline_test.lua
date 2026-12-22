@@ -1,5 +1,5 @@
 -- Consolidated PsychopatzCore domain test suite: actors/actor_knowledge_pipeline
--- Covers unified Core ActorKnowledge persistence, SurvivorWorld faction/sigil/role
+-- Covers unified Core ActorKnowledge persistence, SurvivorWorld faction/banner/role
 -- resolution, third-party referrals, and live SquadStage ASCII label formatting.
 local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
 
@@ -25,7 +25,7 @@ local function resetEnv()
 end
 
 T.suite("actors.actor_knowledge_pipeline", function()
-    T.test("survivor_world_faction_sigil_and_role_disclosure", function()
+    T.test("survivor_world_faction_banner_and_role_disclosure", function()
         resetEnv()
         local liveRecord = {
             actorId = "npc_wai",
@@ -64,7 +64,7 @@ T.suite("actors.actor_knowledge_pipeline", function()
                                     id = "fac_merchants",
                                     name = "Red Lantern Traders",
                                     archetypeID = "trader",
-                                    sigil = { glyph = "R", symbolID = "lantern" },
+                                    banner = { glyph = "R", symbolID = "lantern" },
                                 }
                             end
                             return nil
@@ -127,9 +127,9 @@ T.suite("actors.actor_knowledge_pipeline", function()
         T.truthy(okFac, "faction disclosure succeeds")
         T.equal(facRes.knowledge.factionKnown, true, "factionKnown is true")
         T.equal(facRes.knowledge.factionName, "Red Lantern Traders", "faction name from SurvivorWorld")
-        T.truthy(type(facRes.knowledge.factionPresentation) == "table", "factionPresentation sigil attached")
-        T.equal(facRes.knowledge.factionPresentation.glyph, "R", "faction sigil glyph preserved")
-        T.equal(facRes.knowledge.factionPresentation.symbolID, "lantern", "faction sigil symbolID preserved")
+        T.truthy(type(facRes.knowledge.factionPresentation) == "table", "factionPresentation banner attached")
+        T.equal(facRes.knowledge.factionPresentation.glyph, "R", "faction banner glyph preserved")
+        T.equal(facRes.knowledge.factionPresentation.symbolID, "lantern", "faction banner symbolID preserved")
 
         T.truthy(#mutationCalls >= 3, "mutationListener invoked for each disclosure")
         T.equal(mutationCalls[1].kind, "commit", "3-arg commit kind passed to RuntimeStore")

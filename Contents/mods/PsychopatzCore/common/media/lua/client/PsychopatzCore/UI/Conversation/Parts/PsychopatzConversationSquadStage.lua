@@ -354,7 +354,7 @@ function Stage:shiftPage(delta)
     local nextPage = ((self.pageIndex - 1 + delta) % pages) + 1
     if nextPage == self.pageIndex then return false end
     self.pageIndex = nextPage
-    self:closeActionMenu()
+    self:closeActionMenu(true)
     self:buildSlots()
     return true
 end
@@ -691,7 +691,14 @@ function Stage:getActiveSlot()
     return self.slots[1], 1
 end
 
-function Stage:closeActionMenu()
+function Stage:closeActionMenu(immediate)
+    if self.actionMenuOpen == true and immediate ~= true then
+        self._closingSlot = self:getActiveSlot()
+        self._menuCloseAt = nowMillis()
+    else
+        self._closingSlot = nil
+        self._menuCloseAt = nil
+    end
     self.actionMenuOpen = false
     self._hoveredAction = nil
 end
@@ -701,13 +708,19 @@ function Stage:onAvatarClicked(index)
     if not slot then return false end
     local alreadyActive = tostring(self.activeActorID or "") == slot.actorID
     if alreadyActive then
-        self.actionMenuOpen = not self.actionMenuOpen
         if self.actionMenuOpen then
+            self:closeActionMenu()
+        else
+            self._closingSlot = nil
+            self._menuCloseAt = nil
+            self.actionMenuOpen = true
             self._menuOpenAt = nowMillis()
         end
         return true
     end
     self:selectMemberIndex(index)
+    self._closingSlot = nil
+    self._menuCloseAt = nil
     self.actionMenuOpen = true
     self._menuOpenAt = nowMillis()
     return true
@@ -1068,14 +1081,23 @@ function Stage:new(x, y, width, height, options)
         or (o.members[1] and o.members[1].actorID) or "")
     o.pageIndex = 1
     o.backgroundID = options.backgroundID or "auto"
+    o.factionKnown = options.factionKnown == true
+    o.factionName = options.factionName
+    o.factionPresentation = options.factionPresentation
+    o.factionEmblem = options.factionEmblem
+    o.factionColor = options.factionColor
     o.onSelectMember = options.onSelectMember
     o.onTalkMember = options.onTalkMember
     o.onViewCharacter = options.onViewCharacter
     o.slots = {}
     o.actionMenuOpen = false
     o._menuOpenAt = 0
+    o._menuCloseAt = nil
+    o._closingSlot = nil
     o._hoveredSlot = nil
     o._hoveredAction = nil
+    o._hoveredActionAt = 0
+    o._animLastAt = 0
     o._bgPanCurrent = 0
     o._bgPanTarget = 0
     o._backdropDrawOpts = {

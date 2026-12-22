@@ -1,6 +1,7 @@
 local Portrait = PsychopatzConversationPortrait
 local Internal = Portrait.Internal
 local Conversation = Internal.Conversation
+local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"
 
 function Internal.renderScreenEffects(part, contentAlpha, screenVariant)
     if screenVariant == "none" or contentAlpha <= 0.001 then return end
@@ -120,6 +121,47 @@ function Internal.renderEditOverlay(part)
     )
 end
 
+function Internal.renderFactionBanner(part, contentAlpha, accent, spec, context)
+    if contentAlpha <= 0.001 or (part.height or 0) < 120 then return end
+    local actorIDs = nil
+    local aid = (spec and spec.npcID) or (context and (context.actorID or context.npcID)) or nil
+    if aid and tostring(aid) ~= "" then actorIDs = { tostring(aid) } end
+    local info = BannerRenderer.ResolveBanner({
+        factionKnown = (part.factionKnown == true)
+            or (spec and spec.factionKnown == true)
+            or (context and context.factionKnown == true),
+        factionName = part.factionName
+            or (spec and spec.factionName)
+            or (context and context.factionName),
+        factionPresentation = part.factionPresentation
+            or (spec and spec.factionPresentation)
+            or (context and context.factionPresentation),
+        factionEmblem = part.factionEmblem
+            or (spec and spec.factionEmblem)
+            or (context and context.factionEmblem),
+        factionColor = part.factionColor
+            or (spec and spec.factionColor)
+            or (context and context.factionColor),
+        actorIDs = actorIDs,
+    })
+    if not info then return end
+    local compact = (part.height < 220) or (part.width < 220)
+    local flagW = compact and 34 or 42
+    local flagH = compact and 46 or 58
+    local reveal = tonumber(part.reveal) or 1
+    local dropP = math.max(0, math.min(1, (reveal - 0.18) / 0.72))
+    local env = part.backdropState and part.backdropState.env or nil
+    local wind = math.max(0.15, math.min(1.0, tonumber(env and env.windIntensity) or 0.22))
+    BannerRenderer.DrawBanner(part, info.emblem, 12, 8, flagW, flagH, {
+        alpha = contentAlpha,
+        dropProgress = dropP,
+        wind = wind,
+        accentColor = info.accentColor or accent,
+        fallbackGlyph = info.glyph,
+        useEmblemBackground = true,
+    })
+end
+
 function Internal.render(part)
     if (part.reveal or 0) <= 0.18 then return end
 
@@ -128,15 +170,14 @@ function Internal.render(part)
     local panelAlpha = part:getBackgroundOpacity()
     local accent = part:getAccentColor()
     local bright = Conversation.Theme.Brighten(accent, 0.34)
-    local context = part.owner
-        and part.owner.spec
-        and part.owner.spec.context
-        or {}
+    local spec = part.owner and part.owner.spec or nil
+    local context = spec and spec.context or {}
     Internal.renderScreenEffects(
         part,
         contentAlpha,
         part:getScreenVariant()
     )
+    Internal.renderFactionBanner(part, contentAlpha, accent, spec, context)
     Internal.renderNameplate(part, contentAlpha, accent, bright, context)
     Internal.renderFrame(part, panelAlpha, accent)
     Internal.renderEditOverlay(part)

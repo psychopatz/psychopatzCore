@@ -8,6 +8,9 @@
 --     smart left/right screen-edge flipping, vector icons, and hover highlights.
 -- Zero per-frame allocations on settled frames, Kahlua2-safe Lua 5.1.
 
+local CoreEmblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
+local CoreEmblemRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
 
@@ -15,12 +18,46 @@ local Conversation = PsychopatzCore.Conversation
 local Overlay = Conversation.SquadStageOverlay or {}
 Conversation.SquadStageOverlay = Overlay
 
-Overlay.MENU_OPEN_MS = 220
+Overlay.MENU_OPEN_MS = 320
+Overlay.MENU_CLOSE_MS = 160
+Overlay.TAG_STAGGER_MS = 45
+Overlay.TAG_ENTER_MS = 340
+Overlay.HOVER_SWEEP_MS = 380
 Overlay.TAG_H = 22
+Overlay.TAG_H_STACKED = 36
 Overlay.BTN_H = 24
 Overlay.BTN_GAP = 5
+Overlay.BANNER_DROP_MS = 380
 
 local floor, max, min, sin = math.floor, math.max, math.min, math.sin
+
+local function clamp01(t)
+    if t <= 0 then return 0 end
+    if t >= 1 then return 1 end
+    return t
+end
+
+local function segProgress(t, t0, t1)
+    if t1 <= t0 then return t >= t1 and 1 or 0 end
+    return clamp01((t - t0) / (t1 - t0))
+end
+
+local function drawCornerBrackets(panel, x, y, w, h, len, spread, r, g, b, a)
+    local bx0, by0 = x - spread, y - spread
+    local bx1, by1 = x + w + spread, y + h + spread
+    -- Top-left
+    panel:drawRect(bx0, by0, len, 1, a, r, g, b)
+    panel:drawRect(bx0, by0, 1, len, a, r, g, b)
+    -- Top-right
+    panel:drawRect(bx1 - len, by0, len, 1, a, r, g, b)
+    panel:drawRect(bx1 - 1, by0, 1, len, a, r, g, b)
+    -- Bottom-left
+    panel:drawRect(bx0, by1 - 1, len, 1, a, r, g, b)
+    panel:drawRect(bx0, by1 - len, 1, len, a, r, g, b)
+    -- Bottom-right
+    panel:drawRect(bx1 - len, by1 - 1, len, 1, a, r, g, b)
+    panel:drawRect(bx1 - 1, by1 - len, 1, len, a, r, g, b)
+end
 
 local function nowMillis()
     return (getTimeInMillis and tonumber(getTimeInMillis())) or 0
@@ -51,6 +88,25 @@ local function moodAccentRGB(mood, fallbackAccent)
         return fallbackAccent.r or 0.86, fallbackAccent.g or 0.56, fallbackAccent.b or 0.26
     end
     return 0.86, 0.56, 0.26
+end
+
+-- Distinct high-contrast color coding per NPC role type (independent from character name ivory).
+local function roleAccentRGB(roleText, mood, fallbackAccent)
+    local lr = string.lower(tostring(roleText or ""))
+    if lr:find("merchant", 1, true) or lr:find("trader", 1, true) or lr:find("shop", 1, true) or lr:find("broker", 1, true) then
+        return 0.98, 0.78, 0.28 -- Warm gold
+    elseif lr:find("guard", 1, true) or lr:find("sentry", 1, true) or lr:find("soldier", 1, true) or lr:find("security", 1, true) or lr:find("patrol", 1, true) then
+        return 0.44, 0.78, 0.98 -- Steel sky blue
+    elseif lr:find("medic", 1, true) or lr:find("doctor", 1, true) or lr:find("nurse", 1, true) or lr:find("doc", 1, true) then
+        return 0.36, 0.92, 0.66 -- Crisp mint
+    elseif lr:find("mechanic", 1, true) or lr:find("engineer", 1, true) or lr:find("scav", 1, true) or lr:find("tech", 1, true) or lr:find("smith", 1, true) then
+        return 0.98, 0.58, 0.28 -- Copper tangerine
+    elseif lr:find("leader", 1, true) or lr:find("captain", 1, true) or lr:find("boss", 1, true) or lr:find("chief", 1, true) then
+        return 0.96, 0.84, 0.44 -- Royal pale gold
+    elseif lr:find("raider", 1, true) or lr:find("bandit", 1, true) or lr:find("hostile", 1, true) or lr:find("looter", 1, true) then
+        return 0.96, 0.32, 0.30 -- Crimson
+    end
+    return moodAccentRGB(mood, fallbackAccent)
 end
 
 local function pointInRect(r, mx, my)
@@ -144,8 +200,8 @@ local function splitLabelAndRole(rawText)
     return text, ""
 end
 
--- Resolves display name + optional knowledge-system subtitle (role and/or faction)
--- strictly from what the player actually knows (zero hidden-info spoilers).
+-- Resolves ONLY NPC display name (with surname/nickname if known) + role subtitle.
+-- Faction name lives in the top header & hanging banner (NOT crammed into every NPC tag).
 local function resolveKnowledgeDisplay(slot)
     local baseName, parsedRole = splitLabelAndRole(slot.displayName or "Stranger")
     if baseName == "" then baseName = "Stranger" end
@@ -172,21 +228,50 @@ local function resolveKnowledgeDisplay(slot)
         elseif snap.nicknameKnown == true and snap.knownNickname and tostring(snap.knownNickname) ~= "" then
             baseName = tostring(snap.knownNickname)
         end
-        local kRole = (snap.roleKnown == true) and cleanRoleLabel(snap.knownRoleLabel) or ""
-        local kFaction = (snap.factionKnown == true) and cleanRoleLabel(snap.factionName) or ""
-        if kRole ~= "" and kFaction ~= "" then
-            rolePart = kRole .. " | " .. kFaction
-        elseif kRole ~= "" then
-            rolePart = kRole
-        elseif kFaction ~= "" then
-            rolePart = kFaction
+        if snap.roleKnown == true then
+            local kRole = cleanRoleLabel(snap.knownRoleLabel)
+            if kRole ~= "" then rolePart = kRole end
         end
     end
     return baseName, rolePart
 end
 
+-- Delegates faction banner resolution to the single canonical Core renderer helper.
+local function resolveFactionBannerInfo(stageSelf, slots)
+    local spec = stageSelf.owner and stageSelf.owner.spec or nil
+    local ctx = spec and spec.context or nil
+    local actorIDs = {}
+    for i = 1, #slots do
+        local s = slots[i]
+        if s and s.actorID and s.actorID ~= "" then
+            actorIDs[#actorIDs + 1] = s.actorID
+        end
+    end
+    return CoreEmblemRenderer.ResolveBanner({
+        factionKnown = (stageSelf.factionKnown == true)
+            or (spec and spec.factionKnown == true)
+            or (ctx and ctx.factionKnown == true),
+        factionName = stageSelf.factionName
+            or (spec and spec.factionName)
+            or (ctx and ctx.factionName),
+        factionPresentation = stageSelf.factionPresentation
+            or (spec and spec.factionPresentation)
+            or (ctx and ctx.factionPresentation),
+        factionEmblem = stageSelf.factionEmblem
+            or (spec and spec.factionEmblem)
+            or (ctx and ctx.factionEmblem),
+        factionColor = stageSelf.factionColor
+            or (spec and spec.factionColor)
+            or (ctx and ctx.factionColor),
+        actorIDs = actorIDs,
+    })
+end
+
 -- Responsive tag height so callout safe zone & tags stay synchronized across resize.
-local function computeTagHeight(layer)
+local function computeTagHeight(layer, hasStacked)
+    if hasStacked then
+        return (layer.height < 210) and 30 or Overlay.TAG_H_STACKED
+    end
     return (layer.height < 210) and 19 or Overlay.TAG_H
 end
 
@@ -202,7 +287,7 @@ local function computeCalloutGeometry(layer, slot, isFront, progress)
     local relY = b.y - layerTop
     local cx = slot.cx or (b.x + floor(b.w * 0.5))
     local edgePad = 8
-    local tagH = computeTagHeight(layer)
+    local tagH = computeTagHeight(layer, true)
     local bottomLimit = max(edgePad + 64, layer.height - tagH - 10)
     local availH = max(64, bottomLimit - edgePad)
     local compact = (layer.height < 240) or (layer.width < 460)
@@ -323,155 +408,298 @@ local function computeCalloutGeometry(layer, slot, isFront, progress)
     }
 end
 
-local function drawFloatingTag(layer, stageSelf, slot, idx, count, isActive, isHovered, accent, alpha)
+local function drawFloatingTag(layer, stageSelf, slot, idx, count, isActive, isHovered, accent, alpha, now, dt, enterElapsed)
     local b = slot.bounds
     local cx = slot.cx or (b.x + floor(b.w * 0.5))
     local rawName, knownRole = resolveKnowledgeDisplay(slot)
-    local tagLabel = rawName
-    if knownRole ~= "" and (rawName == "Stranger" or isActive) then
-        local combined = rawName .. " | " .. knownRole
-        local maxCheck = max(120, floor(b.w * 0.72))
-        if measureTextW(combined, UIFont.Small) <= maxCheck then
-            tagLabel = combined
-        end
-    end
-    local fontSmall = UIFont.Small
-    local textW = measureTextW(tagLabel, fontSmall)
-    local sideMargin = (stageSelf:pageCount() > 1) and 30 or 10
-    local tagGap = (count >= 5) and 4 or 6
-    local maxPerSlot = max(44, floor((layer.width - sideMargin * 2 - tagGap * max(0, count - 1)) / max(1, count)))
-    local desiredW = max(floor(textW + 22), floor(b.w * 0.54))
-    local tagW = max(44, min(204, min(maxPerSlot, desiredW)))
-    local tagH = computeTagHeight(layer)
-    local px = max(sideMargin, min(layer.width - sideMargin - tagW, cx - floor(tagW * 0.5)))
-    local py = layer.height - tagH - 6
-    setRect(slot, "plateBounds", px, py, tagW, tagH)
-
-    local nameText = truncateText(tagLabel, tagW - 10, fontSmall)
-    local ar, ag, ab = moodAccentRGB(slot.mood, accent)
-    -- Draw pulsing alert dot BEFORE the text so it stays cleanly tucked on the left edge.
-    if stageSelf._alertActive == true then
-        local ap = 0.60 + 0.40 * sin(nowMillis() * 0.009)
-        local dotX, dotY = px + 6, py + floor(tagH * 0.5) - 2
-        layer:drawRect(dotX, dotY, 4, 4, alpha * ap, 0.96, 0.24, 0.22)
-    end
-    local lit = isActive or isHovered
-    local bgA = alpha * (isActive and 0.76 or (isHovered and 0.58 or 0.36))
-    -- Sleek smoked-glass floating tag (NO heavy bottom bar!).
-    layer:drawRect(px, py, tagW, tagH, bgA, 0.014, 0.022, 0.026)
-    -- Delicate bottom accent rail (brighter when active/hovered).
-    local railW = isActive and tagW or (isHovered and floor(tagW * 0.72) or floor(tagW * 0.36))
-    local railX = px + floor((tagW - railW) * 0.5)
-    layer:drawRect(railX, py + tagH - 2, railW, isActive and 2 or 1,
-        alpha * (isActive and 0.96 or (isHovered and 0.78 or 0.44)), ar, ag, ab)
-    if isActive then
-        layer:drawRect(px, py, 2, tagH, alpha * 0.92, ar, ag, ab)
-    elseif isHovered then
-        layer:drawRectBorder(px, py, tagW, tagH, alpha * 0.32, ar, ag, ab)
-    end
-    local tr = lit and 0.97 or 0.76
-    local tg = lit and 0.98 or 0.79
-    local tb = lit and 0.96 or 0.77
-    local textY = py + max(1, floor((tagH - 14) * 0.5))
-    layer:drawTextCentre(nameText, px + floor(tagW * 0.5), textY, tr, tg, tb,
-        alpha * (lit and 1.0 or 0.80), fontSmall)
-end
-
-local function drawShoulderCallout(layer, stageSelf, slot, accent, baseAlpha, progress)
+    local hasRole = knownRole ~= ""
     local fontSmall = UIFont.Small
     local fontTiny = UIFont.Tiny or UIFont.Small
-    local a = baseAlpha * progress
-    if a <= 0.005 then
-        clearSlotActionBounds(slot)
+    local roleUpper = hasRole and string.upper(knownRole) or ""
+    local nameW = measureTextW(rawName, fontSmall)
+    local roleW = hasRole and measureTextW(roleUpper, fontTiny) or 0
+    local sideMargin = (stageSelf:pageCount() > 1) and 30 or 10
+    local tagGap = (count >= 5) and 4 or 6
+    local maxPerSlot = max(56, floor((layer.width - sideMargin * 2 - tagGap * max(0, count - 1)) / max(1, count)))
+    local contentW = max(nameW, roleW) + (stageSelf._alertActive == true and 28 or 24)
+    local desiredW = max(floor(contentW), floor(b.w * 0.44))
+    local tagW = max(56, min(220, min(maxPerSlot, desiredW)))
+    local tagH = computeTagHeight(layer, hasRole)
+
+    -- Smooth staggered entrance glide + continuous hover/active elevation lerp.
+    local enterP = (enterElapsed ~= nil)
+        and easeOutCubic(clamp01((enterElapsed - (idx - 1) * Overlay.TAG_STAGGER_MS) / Overlay.TAG_ENTER_MS)) or 1
+    local liftTarget = isActive and 1.0 or (isHovered and 0.65 or 0.0)
+    local prevLift = tonumber(slot._tagLift) or liftTarget
+    local k = clamp01(dt * 14)
+    local lift = prevLift + (liftTarget - prevLift) * k
+    slot._tagLift = lift
+    local tagAlpha = alpha * enterP
+    if tagAlpha <= 0.004 then return end
+
+    local px = max(sideMargin, min(layer.width - sideMargin - tagW, cx - floor(tagW * 0.5)))
+    local py = layer.height - tagH - 6 - floor(lift * 3) + floor((1 - enterP) * 14)
+    setRect(slot, "plateBounds", px, py, tagW, tagH)
+
+    local padSide = (stageSelf._alertActive == true) and 14 or 8
+    local nameText = truncateText(rawName, tagW - padSide * 2, fontSmall)
+    local roleText = hasRole and truncateText(roleUpper, tagW - 14, fontTiny) or ""
+    local ar, ag, ab = moodAccentRGB(slot.mood, accent)
+    local rr, rg, rb = ar, ag, ab
+    if hasRole then
+        rr, rg, rb = roleAccentRGB(knownRole, slot.mood, accent)
+    end
+    local lit = isActive or isHovered
+    local bgA = tagAlpha * (0.48 + lift * 0.36)
+    -- Sleek smoked-glass stacked plate (zero clutter, zero duplicate faction name).
+    layer:drawRect(px, py, tagW, tagH, bgA, 0.012, 0.020, 0.024)
+    if hasRole and isActive then
+        layer:drawRect(px, py, tagW, 1, tagAlpha * 0.36, 0.96, 0.98, 0.96)
+    end
+    if stageSelf._alertActive == true then
+        local ap = 0.60 + 0.40 * sin(now * 0.009)
+        layer:drawRect(px + 6, py + floor(tagH * 0.5) - 2, 4, 4, tagAlpha * ap, 0.96, 0.24, 0.22)
+    end
+    -- Smoothly morphing bottom accent rail tinted to role/mood color.
+    local railFrac = 0.34 + lift * 0.66
+    local railW = max(10, floor(tagW * railFrac))
+    local railX = px + floor((tagW - railW) * 0.5)
+    layer:drawRect(railX, py + tagH - 2, railW, isActive and 2 or 1,
+        tagAlpha * (0.46 + lift * 0.52), rr, rg, rb)
+    if isActive then
+        layer:drawRect(px, py, 2, tagH, tagAlpha * 0.95, rr, rg, rb)
+        local phase = (now % 4200) / 4200
+        if phase < 0.34 then
+            local sp = phase / 0.34
+            local glintW = max(14, floor(tagW * 0.22))
+            local gx = px + floor((tagW - glintW) * sp)
+            layer:drawRect(gx, py + tagH - 2, glintW, 2, tagAlpha * 0.58 * sin(sp * 3.14159), 1.0, 0.98, 0.92)
+        end
+    elseif isHovered then
+        layer:drawRectBorder(px, py, tagW, tagH, tagAlpha * 0.38, rr, rg, rb)
+    end
+    if hasRole then
+        -- Row 1: Crisp bright ivory Name (clear contrast vs color-coded role below!)
+        layer:drawTextCentre(nameText, px + floor(tagW * 0.5), py + 3,
+            lit and 0.99 or 0.84, lit and 0.99 or 0.86, lit and 0.97 or 0.83,
+            tagAlpha * (lit and 1.0 or 0.86), fontSmall)
+        local sepW = min(tagW - 22, max(20, floor(roleW + 8)))
+        layer:drawRect(px + floor((tagW - sepW) * 0.5), py + floor(tagH * 0.51), sepW, 1,
+            tagAlpha * (isActive and 0.30 or 0.16), rr, rg, rb)
+        -- Row 2: Color-coded NPC role label (Gold=Merchant, Sky=Guard, Mint=Medic, etc.)
+        layer:drawTextCentre(roleText, px + floor(tagW * 0.5), py + floor(tagH * 0.52) + 2,
+            rr, rg, rb, tagAlpha * (lit and 0.98 or 0.78), fontTiny)
+    else
+        local textY = py + max(1, floor((tagH - 14) * 0.5))
+        layer:drawTextCentre(nameText, px + floor(tagW * 0.5), textY,
+            lit and 0.97 or 0.76, lit and 0.98 or 0.79, lit and 0.96 or 0.77,
+            tagAlpha * (lit and 1.0 or 0.80), fontSmall)
+    end
+end
+
+local function drawShoulderCallout(layer, stageSelf, slot, accent, baseAlpha, progress, now, isClosing)
+    local fontSmall = UIFont.Small
+    local fontTiny = UIFont.Tiny or UIFont.Small
+    if progress <= 0.005 then
+        if not isClosing then clearSlotActionBounds(slot) end
         return
     end
-    local ar, ag, ab = moodAccentRGB(slot.mood, accent)
-    local g = computeCalloutGeometry(layer, slot, slot.isFront == true, progress)
-    local pulse = 0.72 + 0.28 * sin(nowMillis() * 0.006)
+    local _, calloutRole = resolveKnowledgeDisplay(slot)
+    local ar, ag, ab
+    if calloutRole ~= "" then
+        ar, ag, ab = roleAccentRGB(calloutRole, slot.mood, accent)
+    else
+        ar, ag, ab = moodAccentRGB(slot.mood, accent)
+    end
+    local lockP = easeOutCubic(segProgress(progress, 0.0, 0.38))
+    local lineP = easeOutCubic(segProgress(progress, 0.14, 0.62))
+    local cardP = easeOutCubic(segProgress(progress, 0.36, 0.90))
+    local btn1P = easeOutCubic(segProgress(progress, 0.50, 0.94))
+    local btn2P = easeOutCubic(segProgress(progress, 0.62, 1.00))
+    local a = baseAlpha * lockP
+    local cardA = baseAlpha * cardP
+    local g = computeCalloutGeometry(layer, slot, slot.isFront == true, cardP)
+    local pulse = 0.72 + 0.28 * sin(now * 0.006)
 
-    -- 1. Expanding click-ripple ring + pulsing tactical shoulder reticle anchored beside the NPC.
-    if progress < 0.99 then
-        local rr = 5 + floor(progress * 12)
+    -- 1. Expanding click-ripple lock ring + pulsing tactical shoulder reticle.
+    if not isClosing and progress < 0.92 then
+        local rp = segProgress(progress, 0.0, 0.92)
+        local rr = 5 + floor(easeOutCubic(rp) * 16)
         layer:drawRectBorder(g.reticleX - rr, g.reticleY - rr, rr * 2 + 1, rr * 2 + 1,
-            baseAlpha * (1 - progress) * 0.55, ar, ag, ab)
+            baseAlpha * (1 - rp) * 0.58, ar, ag, ab)
     end
     layer:drawRect(g.reticleX - 4, g.reticleY - 4, 9, 9, a * 0.22 * pulse, ar, ag, ab)
     layer:drawRectBorder(g.reticleX - 4, g.reticleY - 4, 9, 9, a * 0.85 * pulse, ar, ag, ab)
     layer:drawRect(g.reticleX - 1, g.reticleY - 1, 3, 3, a * 0.98, 0.98, 0.99, 0.98)
 
-    -- 2. Crisp 2-segment angled leader line connecting shoulder to floating callout.
-    drawLeaderLine(layer, g.reticleX, g.reticleY, g.elbowX, g.elbowY, 1, ar, ag, ab, a * 0.85)
-    local stubLeft = min(g.elbowX, g.menuEdgeX)
-    local stubW = max(1, math.abs(g.menuEdgeX - g.elbowX))
-    layer:drawRect(stubLeft, g.elbowY, stubW, 1, a * 0.85, ar, ag, ab)
+    -- 2. Animated 2-segment angled leader line tracing outward from the reticle.
+    if lineP > 0.01 then
+        local diagP = clamp01(lineP * 1.85)
+        local ex = floor(g.reticleX + (g.elbowX - g.reticleX) * diagP)
+        local ey = floor(g.reticleY + (g.elbowY - g.reticleY) * diagP)
+        drawLeaderLine(layer, g.reticleX, g.reticleY, ex, ey, 1, ar, ag, ab, baseAlpha * lineP * 0.88)
+        if diagP >= 0.99 then
+            local stubP = clamp01((lineP - 0.52) / 0.48)
+            local tx = floor(g.elbowX + (g.menuEdgeX - g.elbowX) * stubP)
+            local stubLeft = min(g.elbowX, tx)
+            local stubW = max(1, math.abs(tx - g.elbowX))
+            layer:drawRect(stubLeft, g.elbowY, stubW, 1, baseAlpha * lineP * 0.88, ar, ag, ab)
+        end
+    end
 
-    -- 3. Floating smoked-glass tactical callout card with soft shadow.
+    if cardA <= 0.005 then
+        if not isClosing then clearSlotActionBounds(slot) end
+        return
+    end
+
+    -- 3. Unfolding smoked-glass tactical callout card with snapping corner brackets.
     local mx, my, mw, mh = g.menuX, g.menuY, g.menuW, g.menuH
-    setRect(slot, "menuBounds", mx, my, mw, mh)
-    layer:drawRect(mx + 3, my + 4, mw, mh, a * 0.42, 0.0, 0.0, 0.0)
-    layer:drawRect(mx, my, mw, mh, a * 0.90, 0.014, 0.024, 0.028)
-    layer:drawRectBorder(mx, my, mw, mh, a * 0.72, ar, ag, ab)
+    local drawH = max(8, floor(mh * (0.28 + 0.72 * cardP)))
+    local drawY = g.elbowY - floor((g.elbowY - my) * (drawH / max(1, mh)))
+    drawY = max(my, min(my + mh - drawH, drawY))
+    if not isClosing then
+        setRect(slot, "menuBounds", mx, my, mw, mh)
+    end
+    layer:drawRect(mx + 3, drawY + 4, mw, drawH, cardA * 0.42, 0.0, 0.0, 0.0)
+    layer:drawRect(mx, drawY, mw, drawH, cardA * 0.90, 0.014, 0.024, 0.028)
+    layer:drawRectBorder(mx, drawY, mw, drawH, cardA * 0.72, ar, ag, ab)
     -- Bright anchor-side vertical edge bar + crisp top highlight.
     local edgeX = g.openRight and mx or (mx + mw - 3)
-    layer:drawRect(edgeX, my, 3, mh, a * 0.96, ar, ag, ab)
-    layer:drawRect(mx, my, mw, 1, a * 0.45, 0.92, 0.98, 0.96)
+    layer:drawRect(edgeX, drawY, 3, drawH, cardA * 0.96, ar, ag, ab)
+    layer:drawRect(mx, drawY, mw, 1, cardA * 0.45, 0.92, 0.98, 0.96)
+    -- Snap-in tactical corner brackets around the card.
+    local spread = floor((1 - cardP) * 5)
+    drawCornerBrackets(layer, mx, drawY, mw, drawH, 7, spread, ar, ag, ab, cardA * (0.58 + 0.28 * pulse))
+
+    if cardP < 0.45 then return end
 
     -- 4. Callout header (Name + Role + close X button).
     local textX = mx + (g.openRight and 11 or 9)
-    layer:drawText(g.nameText, textX, my + (g.showRole and 4 or 3), 0.97, 0.99, 0.96, a, fontSmall)
+    layer:drawText(g.nameText, textX, my + (g.showRole and 4 or 3), 0.97, 0.99, 0.96, cardA, fontSmall)
     if g.showRole then
-        layer:drawText(g.roleText, textX, my + 17, ar, ag, ab, a * 0.90, fontTiny)
+        layer:drawText(g.roleText, textX, my + 17, ar, ag, ab, cardA * 0.90, fontTiny)
     end
     local closeSize = (g.headerH <= 21) and 14 or 16
     local closeX = mx + mw - closeSize - (g.openRight and 4 or 7)
     local closeY = my + floor((g.headerH - closeSize) * 0.5) - (g.showRole and 4 or 0)
     closeY = max(my + 2, closeY)
-    setRect(slot, "closeBounds", closeX, closeY, closeSize, closeSize)
-    local hovClose = stageSelf._hoveredAction == "close"
+    if not isClosing then
+        setRect(slot, "closeBounds", closeX, closeY, closeSize, closeSize)
+    end
+    local hovClose = (not isClosing) and (stageSelf._hoveredAction == "close")
     if hovClose then
-        layer:drawRect(closeX, closeY, closeSize, closeSize, a * 0.32, ar, ag, ab)
+        layer:drawRect(closeX, closeY, closeSize, closeSize, cardA * 0.32, ar, ag, ab)
     end
     drawCloseIcon(layer, closeX + floor(closeSize * 0.5), closeY + floor(closeSize * 0.5),
-        hovClose and 1.0 or 0.76, hovClose and 1.0 or 0.80, hovClose and 1.0 or 0.80, a * (hovClose and 0.98 or 0.72))
+        hovClose and 1.0 or 0.76, hovClose and 1.0 or 0.80, hovClose and 1.0 or 0.80, cardA * (hovClose and 0.98 or 0.72))
 
     -- Subtle divider under header.
     local divY = my + g.headerH
-    layer:drawRect(mx + 8, divY, mw - 16, 1, a * 0.24, ar, ag, ab)
+    layer:drawRect(mx + 8, divY, floor((mw - 16) * cardP), 1, cardA * 0.24, ar, ag, ab)
 
-    -- 5. Stacked sleek action pills (Talk + View Character) using dynamic scaled heights.
+    -- 5. Stacked sleek action pills with staggered slide-in & hover shimmer sweep.
     local bx = mx + g.padX
     local bw = mw - g.padX * 2
     local bh = g.btnH
     local talkY = divY + g.padY
     local viewY = talkY + bh + g.btnGap
     local btnTextOff = max(1, floor((bh - 14) * 0.5))
-    setRect(slot, "talkBounds", bx, talkY, bw, bh)
-    setRect(slot, "viewCharBounds", bx, viewY, bw, bh)
-
-    local hovTalk = stageSelf._hoveredAction == "talk"
-    layer:drawRect(bx, talkY, bw, bh, a * (hovTalk and 0.98 or 0.88),
-        hovTalk and 0.08 or 0.04, hovTalk and 0.32 or 0.21, hovTalk and 0.29 or 0.20)
-    layer:drawRectBorder(bx, talkY, bw, bh, a * (hovTalk and 0.98 or 0.72),
-        hovTalk and 0.50 or ar, hovTalk and 0.96 or ag, hovTalk and 0.86 or ab)
-    if hovTalk then
-        layer:drawRect(bx, talkY, 3, bh, a, 0.58, 1.0, 0.90)
+    local dir = g.openRight and 1 or -1
+    if not isClosing then
+        setRect(slot, "talkBounds", bx, talkY, bw, bh)
+        setRect(slot, "viewCharBounds", bx, viewY, bw, bh)
     end
-    drawTalkIcon(layer, bx + 9, talkY + floor(bh * 0.5),
-        hovTalk and 0.65 or ar, hovTalk and 1.0 or ag, hovTalk and 0.92 or ab, a)
-    layer:drawText(g.talkLabel, bx + 21, talkY + btnTextOff, 0.98, 1.0, 0.98, a, fontSmall)
 
-    local hovView = stageSelf._hoveredAction == "view"
-    layer:drawRect(bx, viewY, bw, bh, a * (hovView and 0.96 or 0.82),
-        hovView and 0.06 or 0.025, hovView and 0.14 or 0.065, hovView and 0.17 or 0.082)
-    layer:drawRectBorder(bx, viewY, bw, bh, a * (hovView and 0.92 or 0.48),
-        ar, ag, ab)
-    if hovView then
-        layer:drawRect(bx, viewY, 3, bh, a, ar, ag, ab)
+    local b1A = baseAlpha * btn1P
+    if b1A > 0.01 and (drawY + drawH) >= (talkY + bh) then
+        local b1X = bx - floor((1 - btn1P) * 8 * dir)
+        local hovTalk = (not isClosing) and (stageSelf._hoveredAction == "talk")
+        layer:drawRect(b1X, talkY, bw, bh, b1A * (hovTalk and 0.98 or 0.88),
+            hovTalk and 0.08 or 0.04, hovTalk and 0.32 or 0.21, hovTalk and 0.29 or 0.20)
+        layer:drawRectBorder(b1X, talkY, bw, bh, b1A * (hovTalk and 0.98 or 0.72),
+            hovTalk and 0.50 or ar, hovTalk and 0.96 or ag, hovTalk and 0.86 or ab)
+        if hovTalk then
+            layer:drawRect(b1X, talkY, 3, bh, b1A, 0.58, 1.0, 0.90)
+            local sw = clamp01((now - (tonumber(stageSelf._hoveredActionAt) or 0)) / Overlay.HOVER_SWEEP_MS)
+            if sw < 1 then
+                local glintW = max(14, floor(bw * 0.24))
+                layer:drawRect(b1X + floor((bw - glintW) * sw), talkY + 1, glintW, bh - 2,
+                    b1A * 0.22 * sin(sw * 3.14159), 0.72, 1.0, 0.94)
+            end
+        end
+        drawTalkIcon(layer, b1X + 9, talkY + floor(bh * 0.5),
+            hovTalk and 0.65 or ar, hovTalk and 1.0 or ag, hovTalk and 0.92 or ab, b1A)
+        layer:drawText(g.talkLabel, b1X + 21, talkY + btnTextOff, 0.98, 1.0, 0.98, b1A, fontSmall)
     end
-    drawInspectIcon(layer, bx + 11, viewY + floor(bh * 0.5),
-        hovView and 1.0 or ar, hovView and 1.0 or ag, hovView and 1.0 or ab, a * 0.95)
-    layer:drawText(g.viewLabel, bx + 21, viewY + btnTextOff,
-        hovView and 0.98 or 0.88, hovView and 1.0 or 0.93, hovView and 0.98 or 0.93, a, fontSmall)
+
+    local b2A = baseAlpha * btn2P
+    if b2A > 0.01 and (drawY + drawH) >= (viewY + bh) then
+        local b2X = bx - floor((1 - btn2P) * 8 * dir)
+        local hovView = (not isClosing) and (stageSelf._hoveredAction == "view")
+        layer:drawRect(b2X, viewY, bw, bh, b2A * (hovView and 0.96 or 0.82),
+            hovView and 0.06 or 0.025, hovView and 0.14 or 0.065, hovView and 0.17 or 0.082)
+        layer:drawRectBorder(b2X, viewY, bw, bh, b2A * (hovView and 0.92 or 0.48),
+            ar, ag, ab)
+        if hovView then
+            layer:drawRect(b2X, viewY, 3, bh, b2A, ar, ag, ab)
+            local sw = clamp01((now - (tonumber(stageSelf._hoveredActionAt) or 0)) / Overlay.HOVER_SWEEP_MS)
+            if sw < 1 then
+                local glintW = max(14, floor(bw * 0.24))
+                layer:drawRect(b2X + floor((bw - glintW) * sw), viewY + 1, glintW, bh - 2,
+                    b2A * 0.18 * sin(sw * 3.14159), ar, ag, ab)
+            end
+        end
+        drawInspectIcon(layer, b2X + 11, viewY + floor(bh * 0.5),
+            hovView and 1.0 or ar, hovView and 1.0 or ag, hovView and 1.0 or ab, b2A * 0.95)
+        layer:drawText(g.viewLabel, b2X + 21, viewY + btnTextOff,
+            hovView and 0.98 or 0.88, hovView and 1.0 or 0.93, hovView and 0.98 or 0.93, b2A, fontSmall)
+    end
+end
+
+-- Delegates hanging animated faction banner rendering to the single
+-- canonical PsychopatzFactionEmblemRenderer pipeline (zero duplicate renderer).
+local function drawFactionBannerFlag(layer, stageSelf, slots, accent, alpha, now, enterElapsed)
+    local info = resolveFactionBannerInfo(stageSelf, slots)
+    if not info or layer.height < 140 then
+        stageSelf._bannerBounds = nil
+        stageSelf._bannerLabel = nil
+        return
+    end
+    local dropP = (enterElapsed ~= nil)
+        and easeOutCubic(clamp01(enterElapsed / Overlay.BANNER_DROP_MS)) or 1
+    local compact = (layer.height < 230) or (layer.width < 480)
+    local flagW = compact and 38 or 48
+    local fullH = compact and 48 or 64
+    local env = stageSelf.backdropState and stageSelf.backdropState.env or nil
+    local wind = max(0.15, min(1.0, tonumber(env and env.windIntensity) or 0.22))
+
+    local drawn, bounds = CoreEmblemRenderer.DrawBanner(layer, info.emblem, 14, 4, flagW, fullH, {
+        alpha = alpha,
+        dropProgress = dropP,
+        wind = wind,
+        nowMs = now,
+        accentColor = info.accentColor,
+        fallbackGlyph = info.glyph,
+        useEmblemBackground = true,
+    })
+    if drawn and bounds then
+        stageSelf._bannerBounds = bounds
+        stageSelf._bannerLabel = info.name
+        if stageSelf._hoveredAction == "banner" and info.name ~= "" then
+            local fontTiny = UIFont.Tiny or UIFont.Small
+            local tipW = max(68, floor(measureTextW(info.name, fontTiny) + 16))
+            local tipH = 18
+            local tipX = bounds.x + bounds.w + 8
+            local tipY = bounds.y + 8
+            local ac = info.accentColor or accent
+            layer:drawRect(tipX, tipY, tipW, tipH, alpha * 0.90, 0.014, 0.024, 0.028)
+            layer:drawRectBorder(tipX, tipY, tipW, tipH, alpha * 0.72, ac.r or 0.9, ac.g or 0.6, ac.b or 0.25)
+            layer:drawText(info.name, tipX + 8, tipY + 2, 0.96, 0.98, 0.96, alpha, fontTiny)
+        end
+    else
+        stageSelf._bannerBounds = nil
+        stageSelf._bannerLabel = nil
+    end
 end
 
 local function drawAlertBadge(layer, stageSelf, alpha)
@@ -506,6 +734,12 @@ end
 function Overlay.Render(layer, stageSelf)
     local baseAlpha = stageSelf:getContentOpacity()
     if baseAlpha <= 0.001 then return end
+    local now = nowMillis()
+    local lastAt = tonumber(stageSelf._animLastAt) or now
+    local dt = clamp01((now - lastAt) * 0.001)
+    if dt > 0.05 then dt = 0.05 end
+    stageSelf._animLastAt = now
+
     local ep = stageSelf:entranceProgress()
     local alpha = baseAlpha * max(0, min(1, (ep - 0.18) / 0.82))
     if alpha <= 0.001 then return end
@@ -513,26 +747,50 @@ function Overlay.Render(layer, stageSelf)
     local activeID = tostring(stageSelf.activeActorID or "")
     local slots = stageSelf.slots or {}
     local activeSlot = nil
+    local enterElapsed = stageSelf._entranceStartAt and (now - stageSelf._entranceStartAt) or nil
 
-    -- Subtle cinematic bottom rail line framing the full-bleed stage.
-    layer:drawRect(3, layer.height - 2, max(1, layer.width - 6), 1, alpha * 0.35, accent.r, accent.g, accent.b)
+    -- Subtle cinematic bottom rail line with slow ambient pulse glint.
+    local railW = max(1, layer.width - 6)
+    layer:drawRect(3, layer.height - 2, railW, 1, alpha * 0.35, accent.r, accent.g, accent.b)
+    local railPhase = (now % 6000) / 6000
+    local sheenW = max(36, floor(railW * 0.16))
+    local sheenX = 3 + floor((railW - sheenW) * railPhase)
+    layer:drawRect(sheenX, layer.height - 2, sheenW, 1, alpha * 0.32 * sin(railPhase * 3.14159),
+        min(1, accent.r + 0.25), min(1, accent.g + 0.25), min(1, accent.b + 0.25))
 
-    -- Soft seamless focus scrim (zero hard edges!) when a shoulder callout is open.
-    if stageSelf.actionMenuOpen == true and stageSelf.editMode ~= true then
+    local menuOpen = (stageSelf.actionMenuOpen == true and stageSelf.editMode ~= true)
+    local menuProgress = 0
+    local isClosing = false
+    local calloutSlot = nil
+
+    if menuOpen then
         for i = 1, #slots do
             local s = slots[i]
             if s and ((s.actorID == activeID) or (activeID == "" and i == 1)) then
-                activeSlot = s
+                calloutSlot = s
                 break
             end
         end
+        if calloutSlot then
+            local elapsed = now - (tonumber(stageSelf._menuOpenAt) or 0)
+            menuProgress = (stageSelf._menuOpenAt and elapsed < Overlay.MENU_OPEN_MS)
+                and clamp01(elapsed / Overlay.MENU_OPEN_MS) or 1
+        end
+    elseif stageSelf._closingSlot and stageSelf._menuCloseAt and stageSelf.editMode ~= true then
+        local elapsed = now - (tonumber(stageSelf._menuCloseAt) or 0)
+        if elapsed < Overlay.MENU_CLOSE_MS then
+            isClosing = true
+            calloutSlot = stageSelf._closingSlot
+            menuProgress = 1 - easeOutCubic(clamp01(elapsed / Overlay.MENU_CLOSE_MS))
+        else
+            stageSelf._closingSlot = nil
+            stageSelf._menuCloseAt = nil
+        end
     end
-    local menuProgress = 0
-    if activeSlot and stageSelf.actionMenuOpen == true and stageSelf.editMode ~= true then
-        local elapsed = nowMillis() - (tonumber(stageSelf._menuOpenAt) or 0)
-        menuProgress = (stageSelf._menuOpenAt and elapsed < Overlay.MENU_OPEN_MS)
-            and easeOutCubic(elapsed / Overlay.MENU_OPEN_MS) or 1
-        layer:drawRect(3, 0, max(1, layer.width - 6), layer.height - 2, alpha * 0.14 * menuProgress, 0.0, 0.01, 0.02)
+
+    -- Soft seamless focus scrim (zero hard edges!) fading smoothly open/closed.
+    if calloutSlot and menuProgress > 0.005 then
+        layer:drawRect(3, 0, railW, layer.height - 2, alpha * 0.14 * easeOutCubic(menuProgress), 0.0, 0.01, 0.02)
     end
 
     for i = 1, #slots do
@@ -542,14 +800,15 @@ function Overlay.Render(layer, stageSelf)
             local isHovered = (stageSelf._hoveredSlot == i)
             if isActive then activeSlot = slot end
             clearSlotActionBounds(slot)
-            drawFloatingTag(layer, stageSelf, slot, i, #slots, isActive, isHovered, accent, alpha)
+            drawFloatingTag(layer, stageSelf, slot, i, #slots, isActive, isHovered, accent, alpha, now, dt, enterElapsed)
         end
     end
 
-    if activeSlot and stageSelf.actionMenuOpen == true and stageSelf.editMode ~= true then
-        drawShoulderCallout(layer, stageSelf, activeSlot, accent, alpha, menuProgress)
+    if calloutSlot and menuProgress > 0.005 then
+        drawShoulderCallout(layer, stageSelf, calloutSlot, accent, alpha, menuProgress, now, isClosing)
     end
 
+    drawFactionBannerFlag(layer, stageSelf, slots, accent, alpha, now, enterElapsed)
     drawAlertBadge(layer, stageSelf, alpha)
     drawPageEdgeTabs(layer, stageSelf, accent, alpha)
 end
@@ -573,15 +832,28 @@ local function findBestSlotAt(slots, layerTop, mx, my)
     return bestIdx
 end
 
+local function setHoveredAction(stageSelf, action)
+    if stageSelf._hoveredAction ~= action then
+        stageSelf._hoveredAction = action
+        stageSelf._hoveredActionAt = nowMillis()
+    end
+end
+
 local function updateHoverState(layer, stageSelf, mx, my)
     stageSelf._hoveredSlot = nil
-    stageSelf._hoveredAction = nil
-    if stageSelf.editMode == true then return end
+    if stageSelf.editMode == true then
+        if pointInRect(stageSelf._bannerBounds, mx, my) then
+        setHoveredAction(stageSelf, "banner")
+        return
+    end
+    setHoveredAction(stageSelf, nil)
+        return
+    end
     if stageSelf:pageCount() > 1 then
         local midY = floor(layer.height * 0.5) - 22
         if my >= midY and my <= midY + 44 then
-            if mx <= 28 then stageSelf._hoveredAction = "prev"; return end
-            if mx >= layer.width - 28 then stageSelf._hoveredAction = "next"; return end
+            if mx <= 28 then setHoveredAction(stageSelf, "prev"); return end
+            if mx >= layer.width - 28 then setHoveredAction(stageSelf, "next"); return end
         end
     end
     local slots = stageSelf.slots or {}
@@ -589,12 +861,17 @@ local function updateHoverState(layer, stageSelf, mx, my)
         for i = 1, #slots do
             local s = slots[i]
             if s then
-                if pointInRect(s.closeBounds, mx, my) then stageSelf._hoveredAction = "close"; stageSelf._hoveredSlot = i; return end
-                if pointInRect(s.talkBounds, mx, my) then stageSelf._hoveredAction = "talk"; stageSelf._hoveredSlot = i; return end
-                if pointInRect(s.viewCharBounds, mx, my) then stageSelf._hoveredAction = "view"; stageSelf._hoveredSlot = i; return end
+                if pointInRect(s.closeBounds, mx, my) then setHoveredAction(stageSelf, "close"); stageSelf._hoveredSlot = i; return end
+                if pointInRect(s.talkBounds, mx, my) then setHoveredAction(stageSelf, "talk"); stageSelf._hoveredSlot = i; return end
+                if pointInRect(s.viewCharBounds, mx, my) then setHoveredAction(stageSelf, "view"); stageSelf._hoveredSlot = i; return end
             end
         end
     end
+    if pointInRect(stageSelf._bannerBounds, mx, my) then
+        setHoveredAction(stageSelf, "banner")
+        return
+    end
+    setHoveredAction(stageSelf, nil)
     local layerTop = tonumber(layer.y) or 0
     for i = 1, #slots do
         local s = slots[i]
