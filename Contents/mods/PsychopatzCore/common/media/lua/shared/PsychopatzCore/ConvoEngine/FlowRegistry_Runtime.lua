@@ -42,7 +42,7 @@ function Registry.ReplaceGenerated(definition)
     return true, normalized
 end
 
--- Runtime `.convo` stories may be registered, extended across packs, or
+-- Runtime Lua stories may be registered, extended across packs, or
 -- reloaded on language switch while preserving FlowRegistry validation.
 function Registry.UpsertStory(definition)
     local valid, normalized = Registry.Validate(definition)

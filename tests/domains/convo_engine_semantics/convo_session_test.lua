@@ -1,53 +1,119 @@
 -- Unit tests for PsychopatzCore.ConvoEngine.ConvoSession, ConvoSessionMemory, and ConvoSessionNLP.
 local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
 
-local SAMPLE_STORY = [[
-language EN
-namespace coretest
-
-story test.chopper.group
-  trigger intent=INFORM, subject=HELICOPTER
-
-  say [topic=chopper]:
-    "Hear that chopper over {scene.location}? It's going to drag every walker right to us."
-  say [default]:
-    "Keep your head down at {scene.location}—trouble's coming."
-
-    choice take_cover (intent=AGREE, subject=HELICOPTER, utility=caution, ai_bias=caution+|compassion+, tone=warm):
-      label: "Take cover and stay quiet"
-      say: "Get inside and stay low until those rotors pass."
-      reply [default]:
-        "Smart call, {listener.name}. Everyone off the street."
-        choice watch_doors (intent=SUGGEST, subject=GUARD, utility=loyalty, ai_bias=bravery+|loyalty+, tone=neutral):
-          label: "Watch the doors"
-          say: "I'll hold the front entrance in case stragglers push in."
-          reply [default]:
-            "Got your six, {listener.name}. We'll hold here."
+local function registerSampleStory(FlowRegistry)
+    local pools = {}
+    local Catalog = {
+        Register = function(id, def) pools[id] = def; return true end,
+        Select = function(id, ctx)
+            local p = pools[id]
+            if not p or type(p.variants) ~= "table" then return nil end
+            for _, v in ipairs(p.variants) do
+                if type(v.when) ~= "table" or (ctx and v.when.topic == ctx.topic) then
+                    return v
+                end
             end
-
-    choice dismiss (intent=DISAGREE, subject=HELICOPTER, utility=assertive, ai_bias=aggression+|bravery+, tone=guarded):
-      label: "Brush it off — keep moving"
-      say: "Forget hiding. Let's keep moving before they box us in."
-      reply [default]:
-        "Your funeral, {listener.name}—stay sharp then."
-        end
-]]
+            return p.variants[#p.variants]
+        end,
+    }
+    PsychopatzCore.ConvoEngine.ResponseCatalog = Catalog
+    Catalog.Register("test.chopper.group.open", {
+        variants = {
+            { id = "chopper", when = { topic = "chopper" }, fallback = "Hear that chopper over {scene.location}? It's going to drag every walker right to us." },
+            { id = "default", fallback = "Keep your head down at {scene.location} - trouble's coming." },
+        },
+    })
+    Catalog.Register("test.chopper.group.take_cover.reply", {
+        variants = { { id = "default", fallback = "Smart call, {listener.name}. Everyone off the street." } },
+    })
+    Catalog.Register("test.chopper.group.watch_doors.reply", {
+        variants = { { id = "default", fallback = "Got your six, {listener.name}. We'll hold here." } },
+    })
+    Catalog.Register("test.chopper.group.dismiss.reply", {
+        variants = { { id = "default", fallback = "Your funeral, {listener.name} - stay sharp then." } },
+    })
+    local ok, err = FlowRegistry.UpsertStory({
+        id = "test.chopper.group",
+        version = 1,
+        initial = "start",
+        triggers = { { intent = "INFORM", subject = "HELICOPTER" } },
+        nodes = {
+            start = {
+                id = "start",
+                responsePool = "test.chopper.group.open",
+                branchOffers = {
+                    {
+                        id = "test.chopper.group.take_cover",
+                        labelKey = "test.chopper.group.take_cover.label",
+                        labelFallback = "Take cover and stay quiet",
+                        utteranceKey = "test.chopper.group.take_cover.say",
+                        utteranceFallback = "Get inside and stay low until those rotors pass.",
+                        frame = { intent = "AGREE", subject = "HELICOPTER" },
+                        utility = "caution",
+                        aiBias = { caution = 1, compassion = 1 },
+                        tone = "warm",
+                    },
+                    {
+                        id = "test.chopper.group.dismiss",
+                        labelKey = "test.chopper.group.dismiss.label",
+                        labelFallback = "Brush it off - keep moving",
+                        utteranceKey = "test.chopper.group.dismiss.say",
+                        utteranceFallback = "Forget hiding. Let's keep moving before they box us in.",
+                        frame = { intent = "DISAGREE", subject = "HELICOPTER" },
+                        utility = "assertive",
+                        aiBias = { aggression = 1, bravery = 1 },
+                        tone = "guarded",
+                    },
+                },
+                accepts = {
+                    { intent = "AGREE", subject = "HELICOPTER" },
+                    { intent = "DISAGREE", subject = "HELICOPTER" },
+                },
+                choiceTargets = {
+                    ["test.chopper.group.take_cover"] = "after_cover",
+                    ["test.chopper.group.dismiss"] = "done_dismiss",
+                },
+                onMatch = "after_cover",
+            },
+            after_cover = {
+                id = "after_cover",
+                responsePool = "test.chopper.group.take_cover.reply",
+                branchOffers = {
+                    {
+                        id = "test.chopper.group.watch_doors",
+                        labelKey = "test.chopper.group.watch_doors.label",
+                        labelFallback = "Watch the doors",
+                        utteranceKey = "test.chopper.group.watch_doors.say",
+                        utteranceFallback = "I'll hold the front entrance in case stragglers push in.",
+                        frame = { intent = "SUGGEST", subject = "GUARD" },
+                        utility = "loyalty",
+                        aiBias = { bravery = 1, loyalty = 1 },
+                        tone = "neutral",
+                    },
+                },
+                accepts = {
+                    { intent = "SUGGEST", subject = "GUARD" },
+                },
+                choiceTargets = {
+                    ["test.chopper.group.watch_doors"] = "done_cover",
+                },
+                onMatch = "done_cover",
+            },
+            done_cover = { id = "done_cover", terminal = true, responsePool = "test.chopper.group.watch_doors.reply" },
+            done_dismiss = { id = "done_dismiss", terminal = true, responsePool = "test.chopper.group.dismiss.reply" },
+        },
+    })
+    T.truthy(ok, "sample story registers in FlowRegistry: " .. tostring(err))
+end
 
 T.suite("convo_session", function()
     T.test("multi_actor_circle_recency_and_episodic_memory", function()
         T.addPackagePaths()
-        local ConvoDSL = require("PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL")
         local FlowRegistry = require("PsychopatzCore/ConvoEngine/FlowRegistry")
         local ConvoSession = require("PsychopatzCore/ConvoEngine/ConvoSession")
         local SessionMemory = require("PsychopatzCore/ConvoEngine/ConvoSessionMemory")
         SessionMemory.ResetAll()
-
-        local script, errs = ConvoDSL.Parser.ParseText(SAMPLE_STORY, "test_chopper.convo")
-        T.truthy(script and #(errs or {}) == 0, "sample story parses cleanly")
-        local sCount, _, sErrs = ConvoDSL.StoryCompiler.ApplyStories(
-            { script }, {}, { Catalog = PsychopatzCore.ConvoEngine.ResponseCatalog, FlowRegistry = FlowRegistry }
-        )
-        T.truthy(sCount >= 1 and #(sErrs or {}) == 0, "sample story compiles into FlowRegistry")
+        registerSampleStory(FlowRegistry)
 
         local session, err = ConvoSession.Open({
             storyID = "test.chopper.group",
@@ -87,14 +153,9 @@ T.suite("convo_session", function()
 
     T.test("player_chime_in_anaphora_casual_polarity_pivot_and_resume", function()
         T.addPackagePaths()
-        local ConvoDSL = require("PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL")
         local FlowRegistry = require("PsychopatzCore/ConvoEngine/FlowRegistry")
         local ConvoSession = require("PsychopatzCore/ConvoEngine/ConvoSession")
-
-        local script = ConvoDSL.Parser.ParseText(SAMPLE_STORY, "test_chopper.convo")
-        ConvoDSL.StoryCompiler.ApplyStories(
-            { script }, {}, { Catalog = PsychopatzCore.ConvoEngine.ResponseCatalog, FlowRegistry = FlowRegistry }
-        )
+        registerSampleStory(FlowRegistry)
 
         local pivotedKind = nil
         local session = ConvoSession.Open({
@@ -150,14 +211,9 @@ T.suite("convo_session", function()
 
     T.test("encounter_mode_offer_filter_and_domain_hook", function()
         T.addPackagePaths()
-        local ConvoDSL = require("PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL")
         local FlowRegistry = require("PsychopatzCore/ConvoEngine/FlowRegistry")
         local ConvoSession = require("PsychopatzCore/ConvoEngine/ConvoSession")
-
-        local script = ConvoDSL.Parser.ParseText(SAMPLE_STORY, "test_chopper.convo")
-        ConvoDSL.StoryCompiler.ApplyStories(
-            { script }, {}, { Catalog = PsychopatzCore.ConvoEngine.ResponseCatalog, FlowRegistry = FlowRegistry }
-        )
+        registerSampleStory(FlowRegistry)
 
         local chosenOfferID = nil
         local session = ConvoSession.Open({

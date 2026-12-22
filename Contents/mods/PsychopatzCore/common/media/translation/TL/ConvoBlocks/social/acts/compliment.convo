@@ -1,8 +1,0 @@
-language TL
-namespace core
-
-dialogue social.act.compliment
-  say [channel.medium=radio] as compliment_radio:
-    "Salamat. Nakakagaan marinig ng maayos sa linya."
-  say [default] as compliment_default:
-    "Salamat, na-appreciate ko iyan."

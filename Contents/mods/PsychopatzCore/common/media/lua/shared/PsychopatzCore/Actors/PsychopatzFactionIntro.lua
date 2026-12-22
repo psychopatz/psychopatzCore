@@ -1,9 +1,9 @@
 -- Compositional procedural faction introduction & rumor-label generator for
 -- PsychopatzCore, ProjectHoomans, and DynamicTrading.
 --
--- Single prose system: all spoken introduction clauses live in .convo files
--- (`media/translation/<LANG>/ConvoBlocks/social/faction_intro.convo` and
--- `trader_faction_intro.convo`). This module owns only orchestration:
+-- Single prose system: all spoken introduction clauses live in unified Lua
+-- Dialogue packs (`Dialogue/Social/faction_intro.lua` and DTCommon's
+-- `trader_faction_intro.lua`). This module owns only orchestration:
 --   - Beat Shape selection & stance resolution
 --   - Honest knowledge gating (region withheld for guarded/hostile speakers)
 --   - Teammate referral metadata & spoken-fact flags
@@ -13,6 +13,7 @@
 
 local FactionNames = require "PsychopatzCore/Actors/PsychopatzFactionNames"
 local Geo = require "PsychopatzCore/Actors/PsychopatzFactionGeography"
+require "PsychopatzCore/Dialogue/Social/faction_intro"
 local Composer = require "PsychopatzCore/ConvoEngine/BeatComposer"
 local Disclosure = require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
 
@@ -148,7 +149,7 @@ function Intro.PoolIDFor(archetypeID)
     return POOL_BY_BUCKET[bucket] or POOL_BY_BUCKET.settler
 end
 
--- Delegates directly to BeatComposer.SelectClause (single ConvoDSL selection path).
+-- Delegates directly to BeatComposer.SelectClause (single Dialogue selection path).
 local function selectClause(poolID, topic, stance, ctx, salt, fallbackText)
     return Composer.SelectClause(poolID, topic, stance, ctx, salt, fallbackText)
 end

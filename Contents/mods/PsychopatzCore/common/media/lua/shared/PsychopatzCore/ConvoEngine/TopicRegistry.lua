@@ -183,9 +183,12 @@ local function indexRemoveTopic(record)
 end
 
 local function resolveConvoPool(poolID, ctx)
-    local dsl = ConvoEngine.ConvoDSL
-    if dsl and type(dsl.EnsurePoolLoaded) == "function" then
-        pcall(dsl.EnsurePoolLoaded, poolID)
+    local dlg = ConvoEngine.Dialogue
+    if dlg and type(dlg.HasPool) == "function" and dlg.HasPool(poolID) then
+        local text = dlg.Select(poolID, ctx or {})
+        if type(text) == "string" and text ~= "" then
+            return text
+        end
     end
     local catalog = ConvoEngine.ResponseCatalog
     if catalog and type(catalog.Select) == "function" then

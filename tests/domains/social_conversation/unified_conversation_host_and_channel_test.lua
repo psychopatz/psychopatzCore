@@ -183,11 +183,10 @@ local function contains(list, target)
 end
 
 T.suite("social_conversation.unified_conversation_host_and_channel", function()
-    T.test("channel_descriptor_and_standalone_convo_dsl_medium_selection", function()
+    T.test("channel_descriptor_and_standalone_dialogue_medium_selection", function()
         T.addPackagePaths()
         local Channel = require("PsychopatzCore/Conversation/PsychopatzConversationChannel")
-        local ConvoDSL = require("PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL")
-        local Schema = require("PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_Schema")
+        local Dialogue = require("PsychopatzCore/ConvoEngine/Dialogue")
 
         local radio = Channel.Resolve({
             mode = "radio",
@@ -209,40 +208,41 @@ T.suite("social_conversation.unified_conversation_host_and_channel", function()
         T.equal(Channel.HasCapability(live, "physicalTrade"), true, "in_person allows physical trade")
         T.equal(Channel.HasCapability(live, "squadSwitch"), true, "squad enables squadSwitch")
 
-        -- Extension registration propagates into ConvoDSL_Schema
+        -- Extension registration works cleanly on Channel without ConvoDSL_Schema
         local ok = Channel.RegisterMedium("telephone", {
             isRemote = true,
             capabilities = { remoteIntel = true, physicalTrade = false },
         })
         T.equal(ok, true, "custom medium registered")
-        local luaKey, val, err = Schema.ResolvePredicate("channel.medium=telephone", "test.convo", 1)
-        T.equal(err, nil, "schema accepts registered custom medium")
-        T.equal(luaKey, "channelMedium", "channel.medium maps to channelMedium")
-        T.equal(val, "telephone", "resolved predicate value")
+        local phone = Channel.Resolve({ mode = "telephone" })
+        T.equal(phone.medium, "telephone", "telephone medium resolves")
+        T.equal(Channel.HasCapability(phone, "remoteIntel"), true, "telephone enables remoteIntel")
 
-        -- Standalone default catalog evaluates full [when] specificity
-        local catalog = PsychopatzCore.ConvoEngine.ResponseCatalog
-        catalog.Register("test.medium.greeting", {
-            variants = {
-                { id = "fallback", fallback = "Generic greeting." },
-                { id = "in_person", when = { channelMedium = "in_person" }, fallback = "Face to face." },
-                { id = "radio_any", when = { channelMedium = "radio", channelRemote = true }, fallback = "Over the air." },
-                { id = "radio_weak", when = { channelMedium = "radio", channelSignalQuality = "weak" }, fallback = "Breaking up... who is there?" },
+        -- Standalone Dialogue evaluates channel predicates via auto-priority
+        Dialogue.Define({
+            id = "test.medium.greeting_pack",
+            owner = "PsychopatzCore",
+            pools = {
+                ["test.medium.greeting"] = {
+                    { id = "fallback", tier = "fallback", lines = { "Generic greeting." } },
+                    { id = "in_person", when = { channelMedium = "in_person" }, lines = { "Face to face." } },
+                    { id = "radio_any", when = { channelMedium = "radio" }, lines = { "Over the air." } },
+                    { id = "radio_weak", when = { channelMedium = "radio", signalQuality = "weak" }, lines = { "Breaking up... who is there?" } },
+                },
             },
         })
-        catalog.ResetSelections()
         local ctxWeak = Channel.ToDSLContext(radio, { npcID = "hattie" })
-        local pickedWeak = catalog.Select("test.medium.greeting", ctxWeak, "seed1")
-        T.equal(pickedWeak and pickedWeak.id, "radio_weak", "selects most specific weak radio variant")
+        local _, idWeak = Dialogue.Select("test.medium.greeting", ctxWeak, nil, "seed1")
+        T.equal(idWeak, "radio_weak", "selects most specific weak radio variant")
 
         local clearRadio = Channel.Resolve({ mode = "radio", signalQuality = "clear" })
         local ctxClear = Channel.ToDSLContext(clearRadio, { npcID = "hattie" })
-        local pickedClear = catalog.Select("test.medium.greeting", ctxClear, "seed1")
-        T.equal(pickedClear and pickedClear.id, "radio_any", "selects clear radio variant")
+        local _, idClear = Dialogue.Select("test.medium.greeting", ctxClear, nil, "seed1")
+        T.equal(idClear, "radio_any", "selects clear radio variant")
 
         local ctxLive = Channel.ToDSLContext(live, { npcID = "hattie" })
-        local pickedLive = catalog.Select("test.medium.greeting", ctxLive, "seed1")
-        T.equal(pickedLive and pickedLive.id, "in_person", "selects in_person variant")
+        local _, idLive = Dialogue.Select("test.medium.greeting", ctxLive, nil, "seed1")
+        T.equal(idLive, "in_person", "selects in_person variant")
     end)
 
     T.test("radio_busy_identity_reveal_updates_pending_choices_and_persists_on_landing", function()

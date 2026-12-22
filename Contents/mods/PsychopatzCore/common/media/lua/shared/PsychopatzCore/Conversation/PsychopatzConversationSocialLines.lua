@@ -91,6 +91,11 @@ function SocialLines.ResolvePauseSwitch(context, seed)
         hashPick(SWITCH_ACK[tone] or SWITCH_ACK.neutral, tostring(seed) .. ":ack")
 end
 
+local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
+require "PsychopatzCore/Dialogue/Social/env_hooks"
+require "PsychopatzCore/Dialogue/Social/opening"
+require "PsychopatzCore/Dialogue/Social/farewell"
+
 function SocialLines.ResolveResume(context, seed)
     local p = SocialLines._provider
     if p and type(p.ResolveResume) == "function" then
@@ -99,6 +104,17 @@ function SocialLines.ResolveResume(context, seed)
             return line
         end
     end
+    local rel = type(context and context.relationship) == "table" and context.relationship or {}
+    local line = Dialogue.Select("actor.opening.resume", {
+        actorID = seed,
+        roleID = context and (context.traderRole or context.role or context.roleID) or nil,
+        traits = context and context.traits or nil,
+        trust = tonumber(rel.trust) or 0,
+        approval = tonumber(rel.approval) or 0,
+        familiarity = tonumber(rel.familiarity) or 0,
+        channelMedium = context and (context.conversationMode or context.mode) or "in_person",
+    }, nil, tostring(seed) .. ":resume")
+    if type(line) == "string" and line ~= "" then return line end
     local tone = classifyTone(context)
     return hashPick(RESUME_LINES[tone] or RESUME_LINES.neutral, tostring(seed) .. ":resume")
 end
@@ -113,6 +129,21 @@ function SocialLines.ResolveFarewell(context, seed)
                 npcReply = tostring(res.npcReply),
             }
         end
+    end
+    local rel = type(context and context.relationship) == "table" and context.relationship or {}
+    local dCtx = {
+        actorID = seed,
+        roleID = context and (context.traderRole or context.role or context.roleID) or nil,
+        traits = context and context.traits or nil,
+        trust = tonumber(rel.trust) or 0,
+        approval = tonumber(rel.approval) or 0,
+        familiarity = tonumber(rel.familiarity) or 0,
+        channelMedium = context and (context.conversationMode or context.mode) or "in_person",
+    }
+    local pLine = Dialogue.Select("actor.farewell.player", dCtx, nil, tostring(seed) .. ":p")
+    local nRes = Dialogue.Compose("actor.farewell", dCtx)
+    if pLine and nRes and nRes.reply and nRes.reply ~= "" then
+        return { playerLine = pLine, npcReply = nRes.reply }
     end
     local tone = classifyTone(context)
     return {

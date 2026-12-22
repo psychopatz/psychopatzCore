@@ -1,6 +1,6 @@
 -- Provider-neutral communication channel descriptor and capability contract.
 -- Normalizes medium ("in_person", "radio", extensible), surface kind, signal
--- quality, and derived capabilities for all conversation surfaces and ConvoDSL.
+-- quality, and derived capabilities for all conversation surfaces and Dialogue.
 -- Kahlua2 / Lua 5.1 safe, zero external dependencies.
 
 PsychopatzCore = PsychopatzCore or {}
@@ -175,11 +175,6 @@ function Channel.RegisterMedium(mediumID, defaults)
         transit = copyTransit(defaults.transit, defaults.isRemote and { supportsSignalFlavor = true } or nil),
     }
     MEDIUMS[id] = entry
-    local engine = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
-    local schema = engine and engine.ConvoDSLSchema or nil
-    if schema and type(schema.RegisterChannelMedium) == "function" then
-        schema.RegisterChannelMedium(id)
-    end
     return true, entry
 end
 
@@ -316,7 +311,7 @@ function Channel.GetEscalationExit(channel)
     return resolved.isRemote and "disconnect_channel" or "walk_away"
 end
 
--- One-shot transport flavor wrapper applied once at delivery time so .convo
+-- One-shot transport flavor wrapper applied once at delivery time so Dialogue
 -- packs do not need to duplicate every line for weak/degraded/clear signals.
 function Channel.WrapDelivery(text, channel, seed)
     if type(text) ~= "string" or text == "" then return text end

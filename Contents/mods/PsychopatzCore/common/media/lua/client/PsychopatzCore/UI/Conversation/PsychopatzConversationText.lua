@@ -224,6 +224,9 @@ function Text.ToRecord(value)
     local payload = Text.Payload(value)
     local rawText
     local fallback = payload.fallback
+    if fallback == nil and payload.key then
+        fallback = payload.text
+    end
     if not payload.key then
         rawText = payload.text
     end

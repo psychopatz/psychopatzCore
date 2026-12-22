@@ -58,6 +58,7 @@ local function greetingFor(spec, block, context)
                 domain = node.textDomain,
                 args = node.textArgs,
                 text = node.fallback or node.text,
+                fallback = node.fallback or node.text,
             }
         end
         if node.fallback ~= nil then return node.fallback end
@@ -150,11 +151,14 @@ function Landing.Build(spec)
     local landingID = tostring(spec.landingID or "landing")
     local category = tostring(spec.greetingCategory or "greeting")
 
-    local block, blockReason = Semantics.SelectDialogueBlock(
-        category,
-        context,
-        spec.seed or context.actorID or context.npcID or landingID
-    )
+    local block, blockReason = nil, nil
+    if spec.useSemanticGreetingBlock ~= false then
+        block, blockReason = Semantics.SelectDialogueBlock(
+            category,
+            context,
+            spec.seed or context.actorID or context.npcID or landingID
+        )
+    end
     local actions = Semantics.CollectActions(context, {
         strictCapabilities = spec.strictCapabilities ~= false,
     })

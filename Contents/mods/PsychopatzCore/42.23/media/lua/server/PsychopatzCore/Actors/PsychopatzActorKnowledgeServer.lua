@@ -14,7 +14,7 @@ local ActorNames = require "PsychopatzCore/Actors/PsychopatzActorNames"
 local FactionIntro = require "PsychopatzCore/Actors/PsychopatzFactionIntro"
 local ActorIntro = require "PsychopatzCore/Actors/PsychopatzActorIntro"
 local DisclosureTraits = require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
-local ConvoSchema = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL_Schema"
+local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 
 PsychopatzCore.ActorKnowledgeServer = PsychopatzCore.ActorKnowledgeServer or {}
 local Server = PsychopatzCore.ActorKnowledgeServer
@@ -642,7 +642,7 @@ function Server.HandleIdentityClaim(player, args)
     local playerFirst = Exchange.FirstName(verifiedName)
     local existingNameFact = Knowledge.Get(ensureKnowledgeState(actor), playerKey, "identity.name")
     local roleID, roleLabel = resolveActorRole(actor, args.provider or actor.provider)
-    local personalityCtx = ConvoSchema.ProjectPersonalityContext(
+    local personalityCtx = Dialogue.ProjectPersonalityContext(
         actor.personality or (actor.profile and actor.profile.personality)
     )
     local swAff = resolveSurvivorWorldAffiliation(actor.actorId or actor.id or actorID)
@@ -873,7 +873,7 @@ function Server.HandleDiscloseTopic(player, args)
         end
 
         local roleID, roleLabel = resolveActorRole(actor, args.provider or actor.provider)
-        local personalityCtx = ConvoSchema.ProjectPersonalityContext(
+        local personalityCtx = Dialogue.ProjectPersonalityContext(
             actor.personality or (actor.profile and actor.profile.personality)
         )
         local existingFacts = Knowledge.Get(ensureKnowledgeState(actor), playerKey, "faction.identity")

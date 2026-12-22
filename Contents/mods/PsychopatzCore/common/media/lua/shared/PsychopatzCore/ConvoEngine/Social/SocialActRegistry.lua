@@ -1,6 +1,6 @@
 -- Declarative registry for portable social acts (insult, threat, apology,
 -- compliment, thank, gift, complaint, self-reflection) and adopter consequence
--- hooks. Adding a new social act = 1 RegisterAct entry + 1 .convo file.
+-- hooks. Adding a new social act = 1 RegisterAct entry + 1 Dialogue pool.
 -- Adding a new mod consequence = 1 RegisterConsequenceHook listener.
 -- Kahlua2 / Lua 5.1 safe.
 

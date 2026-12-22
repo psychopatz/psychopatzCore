@@ -54,11 +54,7 @@ local function expandText(rawText, session, actorID, extraTokens)
     if tokens["term.address"] == nil then
         tokens["term.address"] = "friend"
     end
-    local lex = session.lexicon
-        or (PsychopatzCore.ConvoEngine.ConvoDSL and PsychopatzCore.ConvoEngine.ConvoDSL.Loader
-            and PsychopatzCore.ConvoEngine.ConvoDSL.Loader._targets
-            and PsychopatzCore.ConvoEngine.ConvoDSL.Loader._targets.Lexicon)
-        or nil
+    local lex = session.lexicon or nil
     if type(lex) == "table" and type(lex.Expand) == "function" then
         text = lex.Expand(text, session.context, tokens, {
             salt = tostring(session.id) .. ":" .. tostring(actorID or "") .. ":" .. tostring(session.turnCount),
@@ -93,9 +89,6 @@ end
 
 local function resolveDSL(session)
     if type(session.convoDSL) == "table" then return session.convoDSL end
-    if type(PsychopatzCore.ConvoEngine.ConvoDSL) == "table" then
-        return PsychopatzCore.ConvoEngine.ConvoDSL
-    end
     return nil
 end
 
@@ -136,18 +129,73 @@ local function buildParticipantMap(list)
     return byID, order
 end
 
+local function adaptDialogueStoryToFlow(story)
+    if type(story) ~= "table" then return nil end
+    local nodes = {}
+    local choiceTargets = {}
+    local offers = {}
+    local accepts = {}
+    local rawChoices = type(story.choices) == "table" and story.choices or {}
+    for i = 1, #rawChoices do
+        local c = rawChoices[i]
+        if type(c) == "table" and type(c.id) == "string" and c.id ~= "" then
+            local cid = story.id .. "." .. c.id
+            local replyNodeID = "reply_" .. c.id
+            local labelText = tostring(c.label or c.id)
+            local sayText = (type(c.say) == "table" and c.say[1]) or c.say or labelText
+            offers[#offers + 1] = {
+                id = cid,
+                labelKey = cid .. ".label",
+                labelFallback = labelText,
+                utteranceKey = cid .. ".say",
+                utteranceFallback = tostring(sayText),
+                frame = { intent = c.intent or "AGREE", subject = c.subject or "SOCIAL" },
+                utility = c.utility,
+                aiBias = c.aiBias,
+                tone = c.tone,
+                when = c.when,
+            }
+            accepts[#accepts + 1] = { intent = c.intent or "AGREE", subject = c.subject or "SOCIAL" }
+            choiceTargets[cid] = replyNodeID
+            nodes[replyNodeID] = {
+                id = replyNodeID,
+                terminal = true,
+                responsePool = c._replyPoolID or (story.id .. ".reply." .. c.id),
+                accepts = {},
+                branchOffers = {},
+            }
+        end
+    end
+    nodes.start = {
+        id = "start",
+        terminal = #offers == 0,
+        responsePool = story._openingPoolID or (story.id .. ".opening"),
+        branchOffers = offers,
+        accepts = accepts,
+        choiceTargets = choiceTargets,
+        onMatch = (#offers > 0) and ("reply_" .. tostring(rawChoices[1].id)) or nil,
+    }
+    return {
+        id = story.id,
+        version = 1,
+        initial = "start",
+        nodes = nodes,
+    }
+end
+
 function ConvoSession.Open(spec)
     spec = type(spec) == "table" and spec or {}
     local storyID = tostring(spec.storyID or "")
     if storyID == "" then return nil, "story_id_required" end
 
     local flow = FlowRegistry.Get(storyID)
+    local adaptedFlow = nil
     if type(flow) ~= "table" then
-        local dsl = spec.convoDSL or PsychopatzCore.ConvoEngine.ConvoDSL
-        if type(dsl) == "table" and type(dsl.EnsureActiveLanguage) == "function" then
-            pcall(dsl.EnsureActiveLanguage)
+        local storiesMod = PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueStories or nil
+        if storiesMod and type(storiesMod.Get) == "function" then
+            adaptedFlow = adaptDialogueStoryToFlow(storiesMod.Get(storyID))
+            flow = adaptedFlow
         end
-        flow = FlowRegistry.Get(storyID)
     end
     if type(flow) ~= "table" then
         return nil, "story_not_found:" .. storyID
@@ -194,12 +242,16 @@ function ConvoSession.Open(spec)
         convoDSL = spec.convoDSL,
         lexicon = spec.lexicon,
         tokenFormatter = spec.tokenFormatter,
+        _adaptedFlow = adaptedFlow,
         nowHours = tonumber(spec.nowHours) or 0,
     }
 
     local Methods = {}
 
     function Methods:CurrentNode()
+        if self._adaptedFlow and type(self._adaptedFlow.nodes) == "table" then
+            return self._adaptedFlow.nodes[self.nodeID]
+        end
         return FlowRegistry.GetNode(self.storyID, self.nodeID)
     end
 
@@ -459,6 +511,25 @@ function ConvoSession.Open(spec)
                 end
             else
                 local nextNode = self:CurrentNode()
+                if type(nextNode) == "table" and type(nextNode.responsePool) == "string" and nextNode.responsePool ~= "" then
+                    local rawLine = nil
+                    local dlg = PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
+                    if dlg and type(dlg.HasPool) == "function" and dlg.HasPool(nextNode.responsePool) then
+                        rawLine = dlg.Select(nextNode.responsePool, reactCtx, nil, self.id .. ":react:" .. tostring(self.turnCount))
+                    end
+                    if not rawLine or rawLine == "" then
+                        local cat = resolveCatalog(self)
+                        if cat and type(cat.Select) == "function" then
+                            local v = cat.Select(nextNode.responsePool, reactCtx, self.id .. ":react:" .. tostring(self.turnCount))
+                            if type(v) == "table" then rawLine = v.fallback or v.text end
+                        end
+                    end
+                    if type(rawLine) == "string" and rawLine ~= "" then
+                        replyText = expandText(rawLine, self, responderID, {
+                            ["listener.name"] = speaker and speaker.name or "friend",
+                        })
+                    end
+                end
                 terminal = (type(nextNode) ~= "table") or (nextNode.terminal == true)
             end
         else

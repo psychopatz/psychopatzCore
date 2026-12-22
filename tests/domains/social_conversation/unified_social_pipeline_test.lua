@@ -22,23 +22,19 @@ T.suite("social_conversation.unified_social_pipeline", function()
         local SocialNLU = require("PsychopatzCore/ConvoEngine/NLU/Social/PsychopatzSocialNLU")
         local SocialActRegistry = require("PsychopatzCore/ConvoEngine/Social/SocialActRegistry")
         local Channel = require("PsychopatzCore/Conversation/PsychopatzConversationChannel")
-        local ConvoDSL = require("PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL")
+        local Dialogue = require("PsychopatzCore/ConvoEngine/Dialogue")
+        require("PsychopatzCore/Dialogue/Social/social_acts")
         local GiftService = require("PsychopatzCore/Actors/PsychopatzActorGiftService")
         local SocialServer = require("PsychopatzCore/Actors/PsychopatzActorSocialServer")
         local SocialClient = require("PsychopatzCore/Actors/PsychopatzActorSocialClient")
 
-        -- Parse EN social/acts/*.convo packs into standalone ResponseCatalog
-        for _, name in ipairs({
-            "insult", "hostile_remark", "threaten", "apologize",
-            "compliment", "thank", "complain", "gift",
+        -- Verify unified Lua social_acts Dialogue pools are loaded
+        for _, poolID in ipairs({
+            "social.act.insult", "social.act.hostile_remark", "social.act.threaten",
+            "social.act.apologize", "social.act.compliment", "social.act.thank",
+            "social.act.complain", "social.act.gift",
         }) do
-            local path = "Contents/mods/PsychopatzCore/common/media/translation/EN/ConvoBlocks/social/acts/" .. name .. ".convo"
-            local f = assert(io.open(path, "r"), "missing " .. path)
-            local text = f:read("*a")
-            f:close()
-            local parsed, err = ConvoDSL.ParseText(text, name .. ".convo", "EN")
-            T.truthy(parsed and not err, name .. ".convo parses cleanly: " .. tostring(err))
-            ConvoDSL.ApplyScripts({ parsed }, "EN")
+            T.truthy(Dialogue.HasPool(poolID), "social Dialogue pool registered: " .. poolID)
         end
 
         -- 1) Core NLU recognizes insults, apologies, compliments, thanks, threats without ProjectHoomans

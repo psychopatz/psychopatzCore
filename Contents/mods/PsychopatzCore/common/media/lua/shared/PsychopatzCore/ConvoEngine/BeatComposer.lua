@@ -5,7 +5,7 @@
 -- Role, and future Farewell / Greeting / Thanks composers:
 --   - Beat Shape selection from declarative `when` rules
 --   - Stance resolution (positive / neutral / negative)
---   - Single ConvoDSL clause selection (text / lines / templateID / fallback)
+--   - Single Dialogue clause selection (text / lines / fallback)
 --   - Deterministic probability & anti-repeat clause selection
 --   - Optional shared environmental/physical hook (fog, rain, cold, night, injured, tired)
 --   - Composable sub-blueprint invocation (`ref = "<blueprintID>"`)
@@ -131,27 +131,6 @@ function Composer.ResolveStance(ctx)
     return "neutral"
 end
 
-local function getConvoCatalog(poolID)
-    local ce = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
-    local dsl = ce and ce.ConvoDSL or nil
-    if not dsl then
-        local ok, loaded = pcall(require, "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL")
-        if ok and type(loaded) == "table" then
-            dsl = loaded
-            ce = PsychopatzCore.ConvoEngine
-        end
-    end
-    if dsl then
-        if type(dsl.EnsureActiveLanguage) == "function" then
-            pcall(dsl.EnsureActiveLanguage)
-        end
-        if type(dsl.EnsurePoolLoaded) == "function" then
-            dsl.EnsurePoolLoaded(poolID)
-        end
-    end
-    return ce and ce.ResponseCatalog or nil
-end
-
 local function canonicalActorRole(role)
     local r = string.lower(Composer.Trim(role))
     if r == "merchant" or r == "merchant_trader" then return "trader" end
@@ -161,42 +140,47 @@ end
 
 function Composer.SelectClause(poolID, topic, stance, ctx, salt, fallbackText)
     ctx = type(ctx) == "table" and ctx or {}
-    local catalog = getConvoCatalog(poolID)
-    if catalog and type(catalog.Select) == "function" then
-        local selectCtx = {
-            topic = topic,
-            socialStyle = Composer.StanceToSocialStyle(stance),
-            npcID = ctx.actorID,
-            actorRole = canonicalActorRole(ctx.roleID),
+    -- Primary unified path: self-registering Lua Dialogue pools (zero cold-load risk).
+    local ce = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
+    local dlg = ce and ce.Dialogue or nil
+    if not dlg then
+        local okD, loadedD = pcall(require, "PsychopatzCore/ConvoEngine/Dialogue")
+        if okD and type(loadedD) == "table" then dlg = loadedD end
+    end
+    if dlg and type(dlg.HasPool) == "function" and dlg.HasPool(poolID) then
+        local dlgCtx = {
+            actorID = ctx.actorID,
+            roleID = canonicalActorRole(ctx.roleID),
+            stance = stance,
             channelMedium = ctx.channelMedium or "in_person",
-            channelSignalQuality = ctx.signalQuality,
-            isNightOrDusk = ctx.isNightOrDusk,
-            raining = ctx.raining,
+            signalQuality = ctx.signalQuality,
+            traits = ctx.traits,
+            playerTraits = ctx.playerTraits,
+            knows = ctx.knows,
+            familiarity = ctx.familiarity,
+            trust = ctx.trust,
+            approval = ctx.approval,
+            socialStyle = ctx.socialStyle,
+            personalitySociability = ctx.personalitySociability,
+            personalityLoyalty = ctx.personalityLoyalty,
+            personalityAggression = ctx.personalityAggression,
             foggy = ctx.foggy,
+            raining = ctx.raining,
             snowing = ctx.snowing,
-            speakerInjured = ctx.injured,
+            cold = ctx.cold,
+            isNightOrDusk = ctx.isNightOrDusk,
+            injured = ctx.injured,
+            tired = ctx.tired,
+            alreadyDisclosed = ctx.alreadyDisclosed,
+            refused = ctx.refused,
+            hasMate = ctx.hasMate,
+            askCount = ctx.askCount,
+            turnIndex = ctx.turnIndex,
+            envTopic = (poolID == Composer.ENV_HOOK_POOL and topic) or nil,
         }
-        local variant = catalog.Select(poolID, selectCtx, salt)
-        if type(variant) == "table" then
-            local text = variant.text
-            if (type(text) ~= "string" or text == "") and type(variant.lines) == "table" and #variant.lines > 0 then
-                local idx = (Composer.MixHash(Composer.Hash("ln:" .. tostring(salt))) % #variant.lines) + 1
-                text = variant.lines[idx]
-            end
-            if (type(text) ~= "string" or text == "") and type(variant.templateID) == "string" and variant.templateID ~= "" then
-                if type(getTextOrNull) == "function" then
-                    local ok, translated = pcall(getTextOrNull, variant.templateID)
-                    if ok and type(translated) == "string" and translated ~= "" then
-                        text = translated
-                    end
-                end
-            end
-            if (type(text) ~= "string" or text == "") and type(variant.fallback) == "string" and variant.fallback ~= "" then
-                text = variant.fallback
-            end
-            if type(text) == "string" and text ~= "" then
-                return text, variant.id or (poolID .. ":" .. tostring(topic))
-            end
+        local text, vid = dlg.Select(poolID, dlgCtx, ctx.tokens, salt)
+        if type(text) == "string" and text ~= "" then
+            return text, vid
         end
     end
     return fallbackText, nil

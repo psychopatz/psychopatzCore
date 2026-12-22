@@ -145,10 +145,13 @@ local function selectedVariant(variants, options)
     return variants[((index - 1) % #variants) + 1]
 end
 
-local function selectConvoDSLVariant(poolID, style, options)
-    local dsl = ConvoEngine.ConvoDSL
-    if dsl and type(dsl.EnsurePoolLoaded) == "function" then
-        pcall(dsl.EnsurePoolLoaded, poolID)
+local function selectDialogueVariant(poolID, style, options)
+    local dlg = ConvoEngine.Dialogue
+    if dlg and type(dlg.HasPool) == "function" and dlg.HasPool(poolID) then
+        local text, vid = dlg.Select(poolID, type(options) == "table" and options or {}, nil, type(options) == "table" and options.seed or nil)
+        if type(text) == "string" and text ~= "" then
+            return { id = vid or style or "default", templateID = poolID, fallback = text }
+        end
     end
     local catalog = ConvoEngine.ResponseCatalog
     if type(catalog) ~= "table" then return nil end
@@ -171,8 +174,8 @@ end
 
 function Foundation.GetResponse(poolID, options)
     poolID = tostring(poolID or "")
-    local dslVariant = selectConvoDSLVariant(poolID, nil, options)
-    if dslVariant then return dslVariant end
+    local dlgVariant = selectDialogueVariant(poolID, nil, options)
+    if dlgVariant then return dlgVariant end
     for _, pool in ipairs(Registry.RESPONSE_POOLS or {}) do
         if type(pool) == "table" and tostring(pool.id or "") == poolID then
             return clone(selectedVariant(pool.variants, options))
@@ -282,14 +285,14 @@ end
 
 function Foundation.GetPhrase(templateID, style, options)
     local id = tostring(templateID or "")
-    local dslVariant = selectConvoDSLVariant(id, style, options)
-    if dslVariant then
+    local dlgVariant = selectDialogueVariant(id, style, options)
+    if dlgVariant then
         return {
-            id = dslVariant.id,
-            templateID = dslVariant.templateID or id,
-            style = tostring(dslVariant.id or style or "neutral"),
+            id = dlgVariant.id,
+            templateID = dlgVariant.templateID or id,
+            style = tostring(dlgVariant.id or style or "neutral"),
             familyID = id,
-            fallback = dslVariant.fallback,
+            fallback = dlgVariant.fallback,
         }
     end
     local family, phrases, selectedStyle = Registry.FamilyFor(

@@ -2,7 +2,7 @@
 -- Works standalone for DynamicTrading, with ProjectHoomans, or any adopter
 -- registering a provider via PsychopatzCore.ConvoInspector.RegisterProvider().
 --   Tab 1 (LIVE FEED):   Real-time spoken lines, skipped beats, & client drops.
---   Tab 2 (DIALOGUES):   All detected .convo / dialogue pools + labeled tester.
+--   Tab 2 (DIALOGUES):   All detected Dialogue pools + labeled tester.
 --   Tab 3 (BEATS BRAIN): Sandbox pacing, funnel, skip reasons, & nearby NPCs.
 
 require "PsychopatzCore/UI/PsychopatzUI"
@@ -382,7 +382,7 @@ function ISPsychopatzConvoInspectorWindow:refreshSelectedDialogueLines()
     if not item then
         self.dialogueLinesList:addItem("none", {
             label = "Select a dialogue on the left to preview its lines",
-            detail = "All loaded .convo pools from registered mods appear here.",
+            detail = "All loaded Dialogue pools from registered mods appear here.",
         })
         return
     end
@@ -624,7 +624,7 @@ if PsychopatzCore.DebugHub and type(PsychopatzCore.DebugHub.RegisterTool) == "fu
         source = "Psychopatz Core",
         order = 65,
         title = "Convo & Beats Inspector",
-        description = "Live speech feed, all detected .convo dialogues, labeled tester, and Beats Brain / nearby NPC readiness across mods.",
+        description = "Live speech feed, all detected Dialogue pools, labeled tester, and Beats Brain / nearby NPC readiness across mods.",
         action = function() InspectorUI.Open() end,
     })
 end

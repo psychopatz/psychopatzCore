@@ -1,7 +1,7 @@
 -- Server-authoritative portable social act & gift handler.
 -- Shared by ProjectHoomans and DynamicTrading (DTAbstract & DTLive) over
 -- PsychopatzCore.Transport. Applies deltas via SocialActRegistry +
--- ActorSocialAuthority, selects transit-aware .convo reactions, wraps signal
+-- ActorSocialAuthority, selects transit-aware Dialogue reactions, wraps signal
 -- flavor via Channel.WrapDelivery, and emits SocialActRegistry.EmitApplied.
 -- Kahlua2-safe Lua 5.1.
 
@@ -15,7 +15,8 @@ local SocialActRegistry = require "PsychopatzCore/ConvoEngine/Social/SocialActRe
 local SocialAuthority = require "PsychopatzCore/Actors/PsychopatzActorSocialAuthority"
 local GiftService = require "PsychopatzCore/Actors/PsychopatzActorGiftService"
 local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
-local ConvoDSL = require "PsychopatzCore/ConvoEngine/ConvoDSL/ConvoDSL"
+local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
+require "PsychopatzCore/Dialogue/Social/social_acts"
 
 PsychopatzCore.ActorSocialServer = PsychopatzCore.ActorSocialServer or {}
 local Server = PsychopatzCore.ActorSocialServer
@@ -140,17 +141,20 @@ local function selectReactionText(act, channel, result, args, seed)
     Channel.ToDSLContext(channel, ctx)
 
     local poolID = act.poolID
-    local engine = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
-    local catalog = engine and engine.ResponseCatalog or nil
     local text = nil
-    if catalog and type(catalog.Select) == "function" then
-        if ConvoDSL and type(ConvoDSL.EnsurePoolLoaded) == "function" then
-            pcall(ConvoDSL.EnsurePoolLoaded, poolID)
-        end
-        local ok, variant = pcall(catalog.Select, poolID, ctx, seed)
-        if ok and type(variant) == "table" and type(variant.fallback) == "string" and variant.fallback ~= "" then
-            text = variant.fallback
-        end
+    if Dialogue and type(Dialogue.HasPool) == "function" and Dialogue.HasPool(poolID) then
+        text = Dialogue.Select(poolID, {
+            actorID = seed,
+            roleID = ctx.actorRole,
+            voiceRegister = ctx.actorVoiceRegister,
+            channelMedium = channel.medium,
+            signalQuality = channel.signalQuality,
+            stance = (ctx.relationshipTier == "hostile" or ctx.relationshipTier == "wary") and "negative"
+                or ((ctx.relationshipTier == "friendly" or ctx.relationshipTier == "trusted" or ctx.relationshipTier == "ally") and "positive" or "neutral"),
+            fed_up = fedUp == true,
+            annoyed = annoyed == true,
+            traits = args and args.traits or nil,
+        }, nil, seed)
     end
     if not text then
         local fb = FALLBACK_REPLIES[act.id]

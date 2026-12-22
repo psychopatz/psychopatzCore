@@ -1,8 +1,12 @@
 -- Unified emergent actor introduction facade backed by BeatComposer and
--- PsychopatzCore's .convo pools (`actor.intro.claim`, `actor.intro.volunteer`,
+-- PsychopatzCore's Dialogue pools (`actor.intro.claim`, `actor.intro.volunteer`,
 -- `actor.context.hook`), reusing FactionIntro for volunteered faction/teammate facts.
 -- Kahlua2-safe Lua 5.1.
 
+local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
+require "PsychopatzCore/Dialogue/Social/env_hooks"
+require "PsychopatzCore/Dialogue/Social/actor_intro"
+require "PsychopatzCore/Dialogue/Social/faction_intro"
 local Composer = require "PsychopatzCore/ConvoEngine/BeatComposer"
 local Disclosure = require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
 local FactionIntro = require "PsychopatzCore/Actors/PsychopatzFactionIntro"
@@ -45,18 +49,7 @@ local BLUEPRINT = {
             if ctx.channelMedium ~= "radio" then
                 local r = string.lower(Composer.Trim(ctx.roleID))
                 if r == "trader" or r == "merchant" or r == "merchant_trader" then
-                    local ce = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
-                    local dsl = ce and ce.ConvoDSL or nil
-                    if dsl then
-                        if type(dsl.EnsureActiveLanguage) == "function" then
-                            pcall(dsl.EnsureActiveLanguage)
-                        end
-                        if type(dsl.EnsurePoolLoaded) == "function" then
-                            dsl.EnsurePoolLoaded("actor.intro.claim.trader")
-                        end
-                    end
-                    local cat = ce and ce.ResponseCatalog or nil
-                    if cat and type(cat.GetRaw) == "function" and cat.GetRaw("actor.intro.claim.trader") then
+                    if Dialogue and type(Dialogue.HasPool) == "function" and Dialogue.HasPool("actor.intro.claim.trader") then
                         return "actor.intro.claim.trader"
                     end
                 end
@@ -197,8 +190,63 @@ Composer.Register("faction.companion", {
 
 Composer.Register(ActorIntro.BLUEPRINT_ID, BLUEPRINT)
 
-function ActorIntro.Compose(ctx)
-    return Composer.Compose(ActorIntro.BLUEPRINT_ID, ctx)
+local function inferBucket(archetypeID)
+    local raw = string.lower(Composer.Trim(archetypeID))
+    if string.find(raw, "trader", 1, true) or string.find(raw, "merchant", 1, true)
+        or string.find(raw, "caravan", 1, true) or string.find(raw, "freight", 1, true)
+    then return "trader" end
+    if string.find(raw, "looter", 1, true) or string.find(raw, "raider", 1, true)
+        or string.find(raw, "bandit", 1, true) or string.find(raw, "hostile", 1, true)
+    then return "looter" end
+    if string.find(raw, "refugee", 1, true) or string.find(raw, "drifter", 1, true)
+        or string.find(raw, "nomad", 1, true)
+    then return "refugee" end
+    return "settler"
+end
+
+function ActorIntro.Compose(rawCtx)
+    local ctx = {}
+    if type(rawCtx) == "table" then
+        for k, v in pairs(rawCtx) do ctx[k] = v end
+    end
+    local playerFirst = normalizePlayerFirst(ctx.playerFirst or ctx.playerName or ctx.verifiedName)
+    local npcSpoken = normalizeNPCName(ctx)
+    local nickname = Composer.Trim(ctx.nickname)
+    local roleRaw = string.lower(Composer.Trim(ctx.roleID))
+    local roleLabel = Composer.Trim(ctx.roleLabel)
+    if roleLabel == "" then roleLabel = roleRaw end
+    local factionName = Composer.Trim(ctx.factionName)
+    local shortName = Composer.Trim(ctx.shortName)
+    if shortName == "" then shortName = factionName end
+    local mate = type(ctx.teammate) == "table" and ctx.teammate or nil
+    local mateName = mate and Composer.Trim(mate.firstName or mate.name) or ""
+    local mateRole = mate and string.lower(Composer.Trim(mate.roleLabel or mate.roleID or "guard")) or "guard"
+
+    ctx.playerFirst = playerFirst
+    ctx.npcSpoken = npcSpoken
+    ctx.hasPlayerName = playerFirst ~= ""
+    ctx.hasNickname = nickname ~= "" and string.lower(nickname) ~= string.lower(npcSpoken)
+    ctx.hasRole = roleRaw ~= "" and roleRaw ~= "civilian" and roleRaw ~= "survivor"
+    ctx.hasFaction = factionName ~= ""
+    ctx.bucket = inferBucket(ctx.archetypeID)
+    ctx.hasTeammate = mateName ~= ""
+    ctx.allowRepeat = ctx.alreadyDisclosed == true
+    ctx.alreadyDisclosed = ctx.allowRepeat
+    ctx.askCount = tonumber(ctx.askCount) or 1
+    ctx.kind = tostring(ctx.kind or "identity_claim")
+    ctx.canVolunteer = (ctx.allowRepeat ~= true)
+    ctx.tokens = {
+        player = playerFirst,
+        npc = npcSpoken,
+        nickname = nickname,
+        role = string.lower(roleLabel),
+        name = factionName,
+        short = shortName,
+        spoken = shortName,
+        teammate = mateName,
+        teammate_role = mateRole,
+    }
+    return Dialogue.Compose(ActorIntro.BLUEPRINT_ID, ctx)
 end
 
 return ActorIntro
