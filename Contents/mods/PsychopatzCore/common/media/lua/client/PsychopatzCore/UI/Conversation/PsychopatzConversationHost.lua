@@ -437,6 +437,7 @@ function Host:refreshSpec(newSpec)
         local node = nodeID and spec.nodes and spec.nodes[nodeID] or nil
 
         if speakerChanged then
+            self.session.actorConversationService = nil
             self.session.queue = {}
             self.session.busy = false
             self.session.pendingChoices = nil

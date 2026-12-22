@@ -299,6 +299,10 @@ function PsychopatzConversationView:syncVisualPartsForSpec(spec)
     if self.relationshipPart and type(self.relationshipPart.setRelationship) == "function" then
         self.relationshipPart:setRelationship(spec.context and spec.context.relationship or nil)
     end
+    local inputPart = self.extensionParts and self.extensionParts.msgInput or nil
+    if inputPart and type(inputPart.refreshControls) == "function" then
+        inputPart:refreshControls()
+    end
 end
 
 -- Consumers may learn new presentation-safe information while a conversation

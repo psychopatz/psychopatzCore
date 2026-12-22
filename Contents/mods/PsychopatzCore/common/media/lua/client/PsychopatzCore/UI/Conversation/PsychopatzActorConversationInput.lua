@@ -133,23 +133,71 @@ local function queueResponses(view, value, result, responses)
     return true, queued
 end
 
+local function isRemoteSpec(spec)
+    if type(spec) ~= "table" then return false end
+    if type(spec.channel) == "table" and spec.channel.isRemote == true then
+        return true
+    end
+    return tostring(spec.surfaceProfile or "") == "radio"
+        or tostring(spec.mode or "") == "radio"
+end
+
+local function hasMultipleTargetsFor(view)
+    local spec = view and view.spec or nil
+    if not spec or isRemoteSpec(spec) then return false end
+    local config = tableValue(spec.actorConversation)
+    local checker = config.hasMultipleTargets
+    if checker == nil then checker = spec.hasMultipleTargets end
+    if type(checker) == "function" then
+        local ok, value = invoke(checker, view)
+        return ok and value == true
+    end
+    if type(checker) == "boolean" then
+        return checker == true
+    end
+    local hasHandler = type(spec.onPrevTarget) == "function"
+        or type(spec.onNextTarget) == "function"
+        or type(config.onPrevTarget) == "function"
+        or type(config.onNextTarget) == "function"
+    if not hasHandler then return false end
+    if type(spec.squadMembers) == "table" and #spec.squadMembers >= 2 then
+        return true
+    end
+    if type(spec.roster) == "table" and #spec.roster >= 2 then
+        return true
+    end
+    return false
+end
+
 function Input.GetService(view)
     return serviceFor(view)
 end
 
 function Input.GetState(view)
     if not view then
-        return { visible = false, enabled = false, statusText = "" }
+        return {
+            visible = false,
+            enabled = false,
+            statusText = "",
+            hasMultipleTargets = false,
+        }
     end
     local session = view.session
+    local hasMultiple = hasMultipleTargetsFor(view)
     if not session then
-        return { visible = true, enabled = false, statusText = "" }
+        return {
+            visible = true,
+            enabled = false,
+            statusText = "",
+            hasMultipleTargets = hasMultiple,
+        }
     end
     if session.actorConversationPending == true then
         return {
             visible = true,
             enabled = false,
             statusText = "",
+            hasMultipleTargets = hasMultiple,
         }
     end
     local config = configFor(view)
@@ -160,6 +208,7 @@ function Input.GetState(view)
         enabled = interactive(view),
         statusText = status or "",
         sendKey = config.sendKey or "UI_PsychopatzConversation_LLM_Send",
+        hasMultipleTargets = hasMultiple,
     }
 end
 
@@ -200,6 +249,32 @@ function Input.CreatePart(bounds, options)
     options.sendKey = options.sendKey
         or "UI_PsychopatzConversation_LLM_Send"
     options.sendTitle = options.sendTitle or "SEND"
+    local spec = tableValue(options.spec)
+    local config = tableValue(spec.actorConversation)
+    local fallbackPrev = options.onPrevTarget or spec.onPrevTarget or config.onPrevTarget
+    local fallbackNext = options.onNextTarget or spec.onNextTarget or config.onNextTarget
+    if type(fallbackPrev) == "function" then
+        options.onPrevTarget = function(view, part)
+            local liveSpec = view and view.spec or nil
+            local liveConfig = liveSpec and tableValue(liveSpec.actorConversation) or nil
+            local fn = (liveSpec and liveSpec.onPrevTarget)
+                or (liveConfig and liveConfig.onPrevTarget)
+                or fallbackPrev
+            if type(fn) == "function" then return fn(view, part) end
+            return false
+        end
+    end
+    if type(fallbackNext) == "function" then
+        options.onNextTarget = function(view, part)
+            local liveSpec = view and view.spec or nil
+            local liveConfig = liveSpec and tableValue(liveSpec.actorConversation) or nil
+            local fn = (liveSpec and liveSpec.onNextTarget)
+                or (liveConfig and liveConfig.onNextTarget)
+                or fallbackNext
+            if type(fn) == "function" then return fn(view, part) end
+            return false
+        end
+    end
     return PsychopatzConversationMsgInput:new(
         bounds.x, bounds.y, bounds.width, bounds.height, options
     )
