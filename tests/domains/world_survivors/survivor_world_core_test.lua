@@ -4,7 +4,7 @@ local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
 T.suite("world_survivors.survivor_world_core", function()
     T.test("survivor_world_3tier_and_ledger", function()
         local root = debug.getinfo(1, "S").source:match("^@?(.*)/tests/") or "."
-        package.path = root .. "/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
+        package.path = root .. "/Contents/mods/PsychopatzCore/" .. T.runtime("PsychopatzCore") .. "/media/lua/shared/?.lua;" .. "/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
             .. root .. "/Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/shared/?.lua;"
             .. root .. "/Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/client/?.lua;"
             .. package.path
@@ -466,7 +466,7 @@ T.suite("world_survivors.survivor_world_core", function()
 
     T.test("survivor_world_corridor_route", function()
         local root = debug.getinfo(1, "S").source:match("^@?(.*)/tests/") or "."
-        package.path = root .. "/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
+        package.path = root .. "/Contents/mods/PsychopatzCore/" .. T.runtime("PsychopatzCore") .. "/media/lua/shared/?.lua;" .. "/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
             .. root .. "/Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/shared/?.lua;"
             .. root .. "/Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/client/?.lua;"
             .. package.path
@@ -577,7 +577,7 @@ T.suite("world_survivors.survivor_world_core", function()
 
     T.test("survivor_world_emergent_materializer", function()
         local root = debug.getinfo(1, "S").source:match("^@?(.*)/tests/") or "."
-        package.path = root .. "/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
+        package.path = root .. "/Contents/mods/PsychopatzCore/" .. T.runtime("PsychopatzCore") .. "/media/lua/shared/?.lua;" .. "/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
             .. root .. "/Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/shared/?.lua;"
             .. package.path
 
@@ -772,7 +772,7 @@ T.suite("world_survivors.survivor_world_core", function()
         -- Verify PsychopatzCore SurvivorWorld Events (ModData snapshot/restore, query,
         -- subscribe, TTL) and Hazards (threat providers + A* corridor roadblock routing).
 
-        package.path = "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
+        package.path = "./Contents/mods/PsychopatzCore/" .. T.runtime("PsychopatzCore") .. "/media/lua/shared/?.lua;" .. "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
             .. "./Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/shared/?.lua;"
             .. package.path
 
@@ -1340,7 +1340,7 @@ T.suite("world_survivors.survivor_world_core", function()
         -- Verify PsychopatzCore SurvivorWorld EventMaterializer (one-shot idempotency
         -- for any mod's world events) and TravelConditions (day/night/rain/storm).
 
-        package.path = "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
+        package.path = "./Contents/mods/PsychopatzCore/" .. T.runtime("PsychopatzCore") .. "/media/lua/shared/?.lua;" .. "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
             .. "./Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/shared/?.lua;"
             .. package.path
 

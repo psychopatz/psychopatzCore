@@ -595,7 +595,7 @@ T.suite("actors.actor_lifecycle_gc", function()
     T.test("actor_knowledge_sync", function()
         -- End-to-end smoke test for PsychopatzCore unified actor identity exchange
         -- and server-authoritative per-player knowledge sync.
-        package.path = "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
+        package.path = "./Contents/mods/PsychopatzCore/" .. T.runtime("PsychopatzCore") .. "/media/lua/shared/?.lua;" .. "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;"
             .. "./Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/shared/?.lua;"
             .. "./Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/server/?.lua;"
             .. "./Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/client/?.lua;"

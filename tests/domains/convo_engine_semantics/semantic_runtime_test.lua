@@ -669,7 +669,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
 
     T.test("semantic_autocomplete", function()
         -- Schema-driven, confidence-scored predictive text & autocorrect smoke test.
-        package.path = "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;./Contents/mods/PsychopatzCore/common/media/lua/shared/?/init.lua;" .. package.path
+        T.addPackagePaths({ { "PsychopatzCore", "shared" }, { "PsychopatzCore", "common" } })
 
         local function assertEqual(actual, expected, msg)
             if actual ~= expected then
@@ -814,7 +814,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
     T.test("semantic_compositional_nlp", function()
         -- Compositional NLP smoke test: ClausePreParser (GROUP / INDIVIDUAL / GROUP_EXCEPT
         -- + modal stripping) and VerbFrameParser (spatial preposition + NP role binding).
-        package.path = "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;./Contents/mods/PsychopatzCore/common/media/lua/shared/?/init.lua;" .. package.path
+        T.addPackagePaths({ { "PsychopatzCore", "shared" }, { "PsychopatzCore", "common" } })
 
         local function assertEqual(actual, expected, msg)
             if actual ~= expected then
@@ -2134,7 +2134,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
     end)
 
     T.test("social_lifecycle_semantic_projection", function()
-        package.path = "./Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua;" .. package.path
+        T.addPackagePaths({ { "PsychopatzCore", "shared" }, { "PsychopatzCore", "common" } })
 
         PsychopatzCore = PsychopatzCore or {}
         PsychopatzCore.RuntimeRole = {
