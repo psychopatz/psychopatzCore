@@ -448,7 +448,7 @@ Dialogue.Define({
                 when = { bondClass = "family", isEstranged = false },
                 lines = {
                     "All set over there? What else did you need?",
-                    "Back with me? Go ahead.",
+                    "Done talking with them? I'm right here.",
                 },
             },
             {

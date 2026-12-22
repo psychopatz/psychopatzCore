@@ -105,10 +105,19 @@ Dialogue.Define({
         },
         ["corpse.neutral"] = {
             {
+                id = "corpse_neutral_kin",
+                when = { bondClass = { "family", "lover" }, isEstranged = false, requiresTokens = { "target.name" } },
+                lines = {
+                    "Don't stare too long, {listener.vocative}... {target.name} was just trying to survive like us.",
+                    "Stay close to me, {listener.vocative}. Nobody deserves to end up on the pavement like {target.name}.",
+                },
+            },
+            {
                 id = "corpse_neutral_warm",
                 when = { stance = "positive", requiresTokens = { "target.name" } },
                 lines = {
                     "Poor soul... didn't even know you, {target.name}, and it still hurts to see.",
+                    "Hope whoever loved {target.name} isn't waiting up for them.",
                 },
             },
             {
@@ -116,6 +125,7 @@ Dialogue.Define({
                 when = { stance = "negative", requiresTokens = { "target.name" } },
                 lines = {
                     "Another body on the road. Check {target.name}'s pockets and move on.",
+                    "Should've watched their six, {target.name}. Grab anything useful.",
                 },
             },
             {
@@ -266,17 +276,34 @@ Dialogue.Define({
             {
                 id = "death_report_firsthand_kin",
                 when = { firsthand = true, bondClass = { "family", "lover" }, isEstranged = false, requiresTokens = { "target.name" } },
-                lines = { "I watched {target.name} fall right in front of me... couldn't reach them in time." },
+                lines = {
+                    "I watched {target.name} fall right in front of me... couldn't reach them in time.",
+                    "They're gone, {listener.vocative}... {target.name} didn't make it out and I saw the whole thing.",
+                },
             },
             {
                 id = "death_report_firsthand",
                 when = { firsthand = true, requiresTokens = { "target.name" } },
-                lines = { "I saw it happen - {target.name} didn't make it out." },
+                lines = {
+                    "I saw it happen - {target.name} didn't make it out.",
+                    "Was right there when {target.name} went down. Nothing anyone could do.",
+                },
+            },
+            {
+                id = "death_report_warm",
+                when = { stance = "positive", requiresTokens = { "target.name" } },
+                lines = {
+                    "Hate telling you this... word is {target.name} didn't make it back alive.",
+                    "I'm sorry to break it to you - folks say {target.name} is gone.",
+                },
             },
             {
                 id = "death_report_cold",
                 when = { stance = "negative", requiresTokens = { "target.name" } },
-                lines = { "Heard {target.name} finally ran out of luck out there." },
+                lines = {
+                    "Heard {target.name} finally ran out of luck out there.",
+                    "{target.name} is dead. Another reminder not to slip up.",
+                },
             },
             {
                 id = "death_report_default",

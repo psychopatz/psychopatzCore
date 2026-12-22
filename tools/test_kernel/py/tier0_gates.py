@@ -526,6 +526,49 @@ def check_split_system_traps(repo_root: Path, target_files: list[Path] | None = 
     )
 
 
+def check_dialogue_quality(
+    repo_root: Path,
+    core_repo: Path,
+    env: dict[str, str],
+    lua_bin: str = "lua5.1",
+) -> GateResult:
+    gate_script = core_repo / "tools/test_kernel/lua/dialogue_quality_gate.lua"
+    if not gate_script.is_file():
+        return GateResult("dialogue_quality", True, "SKIP (dialogue_quality_gate.lua not found)")
+    mods_dir = repo_root / "Contents/mods"
+    if not mods_dir.is_dir():
+        return GateResult("dialogue_quality", True, "no Contents/mods directory")
+
+    gate_env = dict(env)
+    gate_env.setdefault("PZ_TEST_REPOSITORY", str(repo_root))
+    gate_env.setdefault("PZ_TEST_CORE_REPOSITORY", str(core_repo))
+    # Scope repo-specific runtime folder name cleanly
+    repo_name = repo_root.name
+    if repo_name == "ProjectHoomans" and gate_env.get("PZ_TEST_HOOMANS_RUNTIME"):
+        gate_env["PZ_TEST_REPO_RUNTIME"] = gate_env["PZ_TEST_HOOMANS_RUNTIME"]
+    elif repo_name == "DynamicTrading" and gate_env.get("PZ_TEST_DYNAMIC_RUNTIME"):
+        gate_env["PZ_TEST_REPO_RUNTIME"] = gate_env["PZ_TEST_DYNAMIC_RUNTIME"]
+    else:
+        gate_env["PZ_TEST_REPO_RUNTIME"] = gate_env.get("PZ_TEST_CORE_RUNTIME", "42.23")
+
+    try:
+        proc = subprocess.run(
+            [lua_bin, str(gate_script)],
+            cwd=str(repo_root),
+            env=gate_env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired:
+        return GateResult("dialogue_quality", False, "TIMEOUT dialogue_quality_gate.lua")
+
+    lines = [l.strip() for l in (proc.stdout + "\n" + proc.stderr).splitlines() if l.strip()]
+    summary = lines[0] if lines else ("PASS" if proc.returncode == 0 else "FAIL")
+    details = tuple(lines[1:26]) if proc.returncode != 0 else ()
+    return GateResult("dialogue_quality", proc.returncode == 0, summary, details)
+
+
 def run_tier0_gates(
     repo_root: Path,
     core_repo: Path,
@@ -546,4 +589,5 @@ def run_tier0_gates(
     results.append(check_split_system_traps(repo_root, target_files=changed_files))
     results.append(check_pz_verify(repo_root, target_files=changed_files))
     results.append(check_contract_matrix(repo_root, core_repo, env, lua_bin=lua_bin))
+    results.append(check_dialogue_quality(repo_root, core_repo, env, lua_bin=lua_bin))
     return results

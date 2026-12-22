@@ -287,8 +287,12 @@ function Audit.ScorePool(poolID, options)
     local duplicateLines = 0
     local hasPos, hasNeg, hasBond, hasTrait = false, false, false, false
 
+    local isMinimal = false
     for vi = 1, #variants do
         local v = variants[vi]
+        if v.allowMinimal == true or (type(v.tags) == "table" and (v.tags.minimal == true or v.tags[1] == "minimal")) then
+            isMinimal = true
+        end
         local w = type(v.when) == "table" and v.when or {}
         if w.stance == "positive" or w.relationQuadrant == "admire" or w.socialStyle ~= nil then
             hasPos = true
@@ -324,24 +328,26 @@ function Audit.ScorePool(poolID, options)
     end
 
     local score = 100
-    if #variants <= 1 then
-        score = score - (highFreq and 40 or 25)
-        deficits[#deficits + 1] = "single_variant_pool"
-    elseif highFreq and #variants < 3 then
-        score = score - 20
-        deficits[#deficits + 1] = "low_variant_count(" .. tostring(#variants) .. "<3)"
-    end
-    if uniqueLineCount < (highFreq and 6 or 2) then
-        score = score - (highFreq and 20 or 15)
-        deficits[#deficits + 1] = "low_line_variety(" .. tostring(uniqueLineCount) .. ")"
-    end
-    if highFreq and not (hasPos and hasNeg) then
-        score = score - 15
-        deficits[#deficits + 1] = "missing_stance_contrast"
-    end
-    if highFreq and not hasBond then
-        score = score - 10
-        deficits[#deficits + 1] = "no_bond_or_quadrant_awareness"
+    if not isMinimal then
+        if #variants <= 1 then
+            score = score - (highFreq and 40 or 25)
+            deficits[#deficits + 1] = "single_variant_pool"
+        elseif highFreq and #variants < 3 then
+            score = score - 20
+            deficits[#deficits + 1] = "low_variant_count(" .. tostring(#variants) .. "<3)"
+        end
+        if uniqueLineCount < (highFreq and 6 or 2) then
+            score = score - (highFreq and 20 or 15)
+            deficits[#deficits + 1] = "low_line_variety(" .. tostring(uniqueLineCount) .. ")"
+        end
+        if highFreq and not (hasPos and hasNeg) then
+            score = score - 15
+            deficits[#deficits + 1] = "missing_stance_contrast"
+        end
+        if highFreq and not hasBond then
+            score = score - 10
+            deficits[#deficits + 1] = "no_bond_or_quadrant_awareness"
+        end
     end
     if duplicateLines > 0 then
         score = score - math.min(20, duplicateLines * 5)
@@ -576,6 +582,75 @@ function Audit.Run(options)
         worstStories = worstStories,
         worstPools = worstPools,
         probes = probes,
+    }
+end
+
+---Evaluates all Tier 0 quality floors and returns { passed, summary, violations, report }.
+function Audit.VerifyGate(options)
+    options = type(options) == "table" and options or {}
+    local minStoryScore = tonumber(options.minStoryScore) or 85
+    local minHighFreqScore = tonumber(options.minHighFreqScore) or 80
+    local allowDuplicates = options.allowDuplicates == true
+    local report = Audit.Run(options)
+    local violations = {}
+
+    local function push(msg)
+        violations[#violations + 1] = tostring(msg)
+    end
+
+    -- 1. Load-time engine diagnostics
+    local dlgErrs = (Dialogue._diagnostics and Dialogue._diagnostics.errors) or {}
+    for i = 1, #dlgErrs do push("dialogue_diag_error: " .. tostring(dlgErrs[i])) end
+    local stErrs = (Stories._diagnostics and Stories._diagnostics.errors) or {}
+    for i = 1, #stErrs do push("story_diag_error: " .. tostring(stErrs[i])) end
+
+    -- 2. Story hard errors & minimum quality floor
+    for _, s in ipairs(report.stories) do
+        for _, iss in ipairs(s.issues) do
+            if iss.severity == "error" then
+                push(string.format("story_error [%s] %s: %s", iss.kind, iss.location, iss.detail))
+            end
+        end
+        if s.score < minStoryScore then
+            push(string.format("story_below_floor [%d<%d] %s (%s): %s",
+                s.score, minStoryScore, s.id, s.owner, table.concat(s.deficits, ", ")))
+        end
+    end
+
+    -- 3. Pool hard errors, duplicate lines, and high-frequency quality floor
+    for _, p in ipairs(report.pools) do
+        for _, iss in ipairs(p.issues) do
+            if iss.severity == "error" then
+                push(string.format("pool_error [%s] %s: %s", iss.kind, iss.location, iss.detail))
+            elseif iss.kind == "duplicate_line" and not allowDuplicates then
+                push(string.format("duplicate_line %s: %s", iss.location, iss.detail))
+            end
+        end
+        if p.highFrequency and p.score < minHighFreqScore then
+            push(string.format("high_freq_pool_below_floor [%d<%d] %s (%s): %s",
+                p.score, minHighFreqScore, p.id, p.owner, table.concat(p.deficits, ", ")))
+        end
+    end
+
+    -- 4. 8-persona distinctness probes (when Core pools are loaded)
+    local openProbe = report.probes and report.probes["actor.opening.lead"] or nil
+    if openProbe and openProbe.uniqueVariants < 7 then
+        push(string.format("probe_shadowed actor.opening.lead: %d/8 unique variants (min 7)", openProbe.uniqueVariants))
+    end
+    local fwProbe = report.probes and report.probes["actor.farewell.npc"] or nil
+    if fwProbe and fwProbe.uniqueVariants < 5 then
+        push(string.format("probe_shadowed actor.farewell.npc: %d/8 unique variants (min 5)", fwProbe.uniqueVariants))
+    end
+
+    local summary = string.format(
+        "stories=%d(avg=%.1f) pools=%d(avg=%.1f) violations=%d",
+        report.storyCount, report.avgStoryScore, report.poolCount, report.avgPoolScore, #violations
+    )
+    return {
+        passed = (#violations == 0),
+        summary = summary,
+        violations = violations,
+        report = report,
     }
 end
 
