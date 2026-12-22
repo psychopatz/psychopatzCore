@@ -1,7 +1,7 @@
 -- ConvoEngine: hand-written
 -- 4-stage context-first conversational NLP resolver for ConvoSession:
 --   1. Anaphora resolution ('it'/'that'/'there'/'him'/'her'/'them') from working memory.
---   2. Active node branch matching (choiceID -> FlowRegistry.FrameMatches -> casual polarity).
+--   2. Active node branch matching (choiceID -> DialogueStories.FrameMatches -> casual polarity).
 --   3. Smart pivot classification ('suspend' for benign side-exchanges vs 'abandon' for hostility).
 --   4. In-character topic-anchored clarification (never generic 'What do you mean?').
 -- Kahlua2 / Lua 5.1 safe.
@@ -9,8 +9,8 @@
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
-local FlowRegistry = PsychopatzCore.ConvoEngine.FlowRegistry
-    or require "PsychopatzCore/ConvoEngine/FlowRegistry"
+local DialogueStories = PsychopatzCore.ConvoEngine.DialogueStories
+    or require "PsychopatzCore/ConvoEngine/DialogueStories"
 
 local NLP = PsychopatzCore.ConvoEngine.ConvoSessionNLP or {}
 PsychopatzCore.ConvoEngine.ConvoSessionNLP = NLP
@@ -132,11 +132,11 @@ function NLP.MatchOffer(offers, choiceIDOrIR, rawText)
 
     local ir = type(choiceIDOrIR) == "table" and choiceIDOrIR or nil
 
-    -- 2b. Semantic IR frame match via FlowRegistry.FrameMatches
-    if ir and type(FlowRegistry.FrameMatches) == "function" then
+    -- 2b. Semantic IR frame match via DialogueStories.FrameMatches
+    if ir and type(DialogueStories.FrameMatches) == "function" then
         for i = 1, #offers do
             local o = offers[i]
-            if type(o.frame) == "table" and FlowRegistry.FrameMatches(o.frame, ir) then
+            if type(o.frame) == "table" and DialogueStories.FrameMatches(o.frame, ir) then
                 return o, "frame_exact"
             end
         end

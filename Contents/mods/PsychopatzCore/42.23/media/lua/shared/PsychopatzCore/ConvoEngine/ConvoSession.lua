@@ -188,14 +188,15 @@ function ConvoSession.Open(spec)
     local storyID = tostring(spec.storyID or "")
     if storyID == "" then return nil, "story_id_required" end
 
-    local flow = FlowRegistry.Get(storyID)
+    local flow = nil
     local adaptedFlow = nil
+    local storiesMod = PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueStories or nil
+    if storiesMod and type(storiesMod.Get) == "function" then
+        adaptedFlow = adaptDialogueStoryToFlow(storiesMod.Get(storyID))
+        flow = adaptedFlow
+    end
     if type(flow) ~= "table" then
-        local storiesMod = PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueStories or nil
-        if storiesMod and type(storiesMod.Get) == "function" then
-            adaptedFlow = adaptDialogueStoryToFlow(storiesMod.Get(storyID))
-            flow = adaptedFlow
-        end
+        flow = FlowRegistry.Get(storyID)
     end
     if type(flow) ~= "table" then
         return nil, "story_not_found:" .. storyID

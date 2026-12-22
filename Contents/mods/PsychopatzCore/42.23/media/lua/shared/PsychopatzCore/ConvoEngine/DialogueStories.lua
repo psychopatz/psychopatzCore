@@ -417,6 +417,42 @@ function Stories.ResolveChoice(storyID, choiceNode, ctx)
     }
 end
 
+-- Semantic IR frame matcher (unified replacement for FlowRegistry.FrameMatches).
+function Stories.FrameMatches(frame, ir)
+    if type(frame) ~= "table" or type(ir) ~= "table" then return false end
+    local social = type(ir.socialContext) == "table" and ir.socialContext or {}
+    local state = type(ir.slots) == "table" and ir.slots.state or {}
+    if frame.intent ~= nil and ir.intent ~= frame.intent then return false end
+    if frame.speechAct ~= nil and ir.speechAct ~= frame.speechAct then return false end
+    if frame.action ~= nil and ir.action ~= frame.action then return false end
+    if frame.subject ~= nil and ir.subject ~= frame.subject then return false end
+    if frame.target ~= nil and social.target ~= frame.target then return false end
+    if frame.reference ~= nil then
+        local reference = (ir.references and ir.references.reference)
+            or (ir.object and ir.object.reference)
+            or (ir.target and ir.target.reference)
+        if reference ~= frame.reference then return false end
+    end
+    if frame.identityClaim ~= nil and social.identityClaim ~= frame.identityClaim then return false end
+    if frame.selfDirected ~= nil and social.selfDirected ~= frame.selfDirected then return false end
+    if frame.stateType ~= nil and state.type ~= frame.stateType then return false end
+    if frame.stateValue ~= nil and state.value ~= frame.stateValue then return false end
+    if frame.pattern ~= nil
+        and (type(ir.provenance) ~= "table" or ir.provenance.pattern ~= frame.pattern)
+    then
+        return false
+    end
+    return true
+end
+
+function Stories.MatchesAny(frames, ir)
+    if type(frames) ~= "table" then return false, nil end
+    for i = 1, #frames do
+        if Stories.FrameMatches(frames[i], ir) then return true, frames[i] end
+    end
+    return false, nil
+end
+
 -- Runs one complete autonomous NPC <-> NPC exchange with pair cooldown protection.
 function Stories.RunAutonomous(storyID, initiatorActor, responderActor, ctx, opts)
     opts = type(opts) == "table" and opts or {}
