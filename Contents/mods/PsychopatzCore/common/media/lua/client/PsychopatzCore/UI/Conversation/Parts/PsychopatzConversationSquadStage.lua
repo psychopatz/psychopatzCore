@@ -13,6 +13,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackgrounds"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationAtmosphere"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationPart"
+require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage_Overlay"
 
 PsychopatzConversationSquadStage = PsychopatzConversationPart:derive(
     "PsychopatzConversationSquadStage"
@@ -23,6 +24,7 @@ local Conversation = PsychopatzCore.Conversation
 local Backgrounds = Conversation.Backgrounds
 local Atmosphere = Conversation.Atmosphere
 local Backdrop = Conversation.Backdrop
+local Overlay = Conversation.SquadStageOverlay
 
 Stage.MAX_AVATARS = 6
 Stage.THREAT_REFRESH_MS = 1500
@@ -30,7 +32,7 @@ Stage.THREAT_RADIUS = 14
 Stage.MAX_ZOMBIE_SCAN = 32
 Stage.GLIDE_MS = 480
 Stage.ENTRANCE_MS = 520
-Stage.PLATE_RESERVE = 74
+Stage.PLATE_RESERVE = 0
 
 local function nowMillis()
     return (getTimeInMillis and tonumber(getTimeInMillis())) or 0
@@ -352,6 +354,7 @@ function Stage:shiftPage(delta)
     local nextPage = ((self.pageIndex - 1 + delta) % pages) + 1
     if nextPage == self.pageIndex then return false end
     self.pageIndex = nextPage
+    self:closeActionMenu()
     self:buildSlots()
     return true
 end
@@ -364,7 +367,7 @@ end
 local function computeSlotCamera(slotW, slotH, isActive)
     slotW = math.max(64, tonumber(slotW) or 160)
     slotH = math.max(64, tonumber(slotH) or 200)
-    local targetSizeV = isActive and 23.8 or 29.6
+    local targetSizeV = isActive and 23.4 or 31.2
     local xScale = slotW / slotH
     -- Keep full shoulder + rifle width inside narrow resized slots.
     local minAspect = isActive and 0.62 or 0.56
@@ -372,8 +375,8 @@ local function computeSlotCamera(slotW, slotH, isActive)
         targetSizeV = targetSizeV * (minAspect / math.max(0.25, xScale))
     end
     local zoom = math.max(-22, math.min(6, 25 - targetSizeV))
-    -- Anchor feet solidly onto the floor plane (active hero steps visibly closer toward screen!).
-    local yOffset = isActive and -0.52 or -0.45
+    -- Anchor feet solidly onto the floor plane (breathing room above compact floating tag).
+    local yOffset = isActive and -0.49 or -0.43
     return zoom, yOffset
 end
 
@@ -453,10 +456,13 @@ function Stage:layoutSlots(animate)
         self._bgPanCurrent = self._bgPanTarget or 0
     end
     if self.nameplateLayer then
+        local headerH = tonumber(self.headerHeight) or 24
+        local innerTop = headerH + 2
+        local innerH = math.max(80, self.height - innerTop - Stage.PLATE_RESERVE)
         self.nameplateLayer:setX(0)
-        self.nameplateLayer:setY(self.height - Stage.PLATE_RESERVE)
+        self.nameplateLayer:setY(innerTop)
         self.nameplateLayer:setWidth(self.width)
-        self.nameplateLayer:setHeight(Stage.PLATE_RESERVE)
+        self.nameplateLayer:setHeight(innerH)
     end
 end
 
@@ -530,7 +536,7 @@ local function installClickBridge(stageSelf, target, slotIndex)
         if stageSelf.editMode == true then
             return false
         end
-        if stageSelf:selectMemberIndex(slotIndex) then
+        if stageSelf:onAvatarClicked(slotIndex) then
             return true
         end
         if type(baseMouseDown) == "function" then
@@ -576,7 +582,7 @@ function Stage:createAvatarSlot(member, index)
     local slot = {
         member = member,
         actorID = tostring(member.actorID or ""),
-        role = tostring(member.role or "member"),
+        role = tostring(member.role or ""),
         mood = mood,
         displayName = tostring(member.displayName or member.name or "Stranger"),
         panel = panel,
@@ -592,117 +598,40 @@ end
 function Stage:ensureNameplateLayer()
     if not ISPanel or type(ISPanel.new) ~= "function" then return nil end
     self:ensureCRTOverlayLayer()
+    local headerH = tonumber(self.headerHeight) or 24
+    local innerTop = headerH + 2
+    local innerH = math.max(80, self.height - innerTop - Stage.PLATE_RESERVE)
     if self.nameplateLayer then
+        self.nameplateLayer:setX(0)
+        self.nameplateLayer:setY(innerTop)
+        self.nameplateLayer:setWidth(self.width)
+        self.nameplateLayer:setHeight(innerH)
         self:removeChild(self.nameplateLayer)
         self:addChild(self.nameplateLayer)
         return self.nameplateLayer
     end
     local stageSelf = self
-    local layer = ISPanel:new(0, self.height - Stage.PLATE_RESERVE, self.width, Stage.PLATE_RESERVE)
+    local layer = ISPanel:new(0, innerTop, self.width, innerH)
     layer:initialise()
     layer:instantiate()
     layer.background = false
     layer.backgroundColor = { r = 0, g = 0, b = 0, a = 0 }
     layer.borderColor = { r = 0, g = 0, b = 0, a = 0 }
     function layer:render()
-        local baseAlpha = stageSelf:getContentOpacity()
-        if baseAlpha <= 0.001 then return end
-        local ep = stageSelf:entranceProgress()
-        local alpha = baseAlpha * math.max(0, math.min(1, (ep - 0.18) / 0.82))
-        if alpha <= 0.001 then return end
-        local accent = stageSelf:getAccentColor()
-        local activeID = tostring(stageSelf.activeActorID or "")
-        -- Solid grounding bar so model waist/hem blends cleanly with zero overflow.
-        self:drawRect(3, 0, math.max(1, self.width - 6), self.height - 2, alpha * 0.94, 0.010, 0.020, 0.022)
-        self:drawRect(3, 0, math.max(1, self.width - 6), 1, alpha * 0.55, accent.r, accent.g, accent.b)
-        for i = 1, #(stageSelf.slots or {}) do
-            local slot = stageSelf.slots[i]
-            local b = slot and slot.bounds
-            if slot and b then
-                local isActive = (slot.actorID == activeID) or (activeID == "" and i == 1)
-                local plateW = math.max(118, math.min(196, b.w - 4))
-                local plateH = 28
-                local cx = slot.cx or (b.x + math.floor(b.w * 0.5))
-                local px = math.max(24, math.min(self.width - plateW - 24, cx - math.floor(plateW * 0.5)))
-                local py = 6
-                slot.plateBounds = { x = px, y = py, w = plateW, h = plateH }
-                self:drawRect(px, py, plateW, plateH, alpha * (isActive and 0.96 or 0.72), 0.012, 0.028, 0.026)
-                self:drawRectBorder(px, py, plateW, plateH,
-                    alpha * (isActive and 0.95 or 0.38), accent.r, accent.g, accent.b)
-                if isActive then
-                    self:drawRect(px, py, plateW, 2, alpha, accent.r, accent.g, accent.b)
-                    -- Measure exact text widths with generous pill spacing.
-                    local btnGap = 8
-                    local btnY = py + plateH + 6
-                    local btnH = 22
-                    local talkLabel = "Talk"
-                    local viewLabel = "View Character"
-                    local tm = getTextManager and getTextManager() or nil
-                    local talkW = math.max(66, ((tm and tm.MeasureStringX and tm:MeasureStringX(UIFont.Small, talkLabel)) or (#talkLabel * 7)) + 24)
-                    local viewW = math.max(132, ((tm and tm.MeasureStringX and tm:MeasureStringX(UIFont.Small, viewLabel)) or (#viewLabel * 7)) + 26)
-                    local totalW = math.max(talkW + btnGap + viewW, plateW + 30)
-                    local totalX = math.max(16, math.min(self.width - totalW - 16, cx - math.floor(totalW * 0.5)))
-                    viewW = totalW - talkW - btnGap
-                    local viewX = totalX + talkW + btnGap
-                    slot.talkBounds = { x = totalX, y = btnY, w = talkW, h = btnH }
-                    slot.viewCharBounds = { x = viewX, y = btnY, w = viewW, h = btnH }
-                    self:drawRect(totalX, btnY, talkW, btnH, alpha * 0.96, 0.05, 0.24, 0.22)
-                    self:drawRectBorder(totalX, btnY, talkW, btnH, alpha * 0.95, accent.r, accent.g, accent.b)
-                    self:drawTextCentre(talkLabel, totalX + math.floor(talkW * 0.5), btnY + 4,
-                        0.98, 1.0, 0.98, alpha, UIFont.Small)
-                    self:drawRect(viewX, btnY, viewW, btnH, alpha * 0.94, 0.03, 0.09, 0.11)
-                    self:drawRectBorder(viewX, btnY, viewW, btnH, alpha * 0.85, accent.r * 0.85, accent.g * 0.85, accent.b * 0.85)
-                    self:drawTextCentre(viewLabel, viewX + math.floor(viewW * 0.5), btnY + 4,
-                        0.90, 0.96, 0.96, alpha, UIFont.Small)
-                else
-                    slot.talkBounds = nil
-                    slot.viewCharBounds = nil
-                end
-                local roleText = string.upper(tostring(slot.role or ""))
-                local nameY = roleText ~= "" and (py + 2) or (py + 7)
-                self:drawTextCentre(
-                    tostring(slot.displayName or "Stranger"),
-                    px + math.floor(plateW * 0.5), nameY,
-                    isActive and 0.97 or 0.80, isActive and 0.99 or 0.82, isActive and 0.95 or 0.78,
-                    alpha, UIFont.Small
-                )
-                if roleText ~= "" then
-                    self:drawTextCentre(
-                        roleText,
-                        px + math.floor(plateW * 0.5), py + 14,
-                        accent.r, accent.g, accent.b,
-                        alpha * (isActive and 0.95 or 0.65),
-                        UIFont.Tiny or UIFont.Small
-                    )
-                end
-            end
-        end
-        -- Pagination arrows for squads with > MAX_AVATARS members.
-        if stageSelf:pageCount() > 1 then
-            self:drawTextCentre("<", 16, 10, accent.r, accent.g, accent.b, alpha, UIFont.Medium or UIFont.Small)
-            self:drawTextCentre(">", self.width - 16, 10, accent.r, accent.g, accent.b, alpha, UIFont.Medium or UIFont.Small)
-        end
+        local ov = Overlay or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.SquadStageOverlay)
+        if ov and type(ov.Render) == "function" then ov.Render(self, stageSelf) end
+    end
+    function layer:onMouseMove(dx, dy)
+        local ov = Overlay or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.SquadStageOverlay)
+        if ov and type(ov.OnMouseMove) == "function" then ov.OnMouseMove(self, stageSelf, dx, dy) end
+    end
+    function layer:onMouseMoveOutside()
+        local ov = Overlay or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.SquadStageOverlay)
+        if ov and type(ov.OnMouseMoveOutside) == "function" then ov.OnMouseMoveOutside(stageSelf) end
     end
     function layer:onMouseDown(mx, my)
-        if stageSelf:pageCount() > 1 then
-            if mx <= 28 then return stageSelf:shiftPage(-1) end
-            if mx >= self.width - 28 then return stageSelf:shiftPage(1) end
-        end
-        for i = 1, #(stageSelf.slots or {}) do
-            local slot = stageSelf.slots[i]
-            local tb = slot and slot.talkBounds
-            if tb and mx >= tb.x and mx <= tb.x + tb.w and my >= tb.y and my <= tb.y + tb.h then
-                return stageSelf:triggerTalkMember(i)
-            end
-            local vb = slot and slot.viewCharBounds
-            if vb and mx >= vb.x and mx <= vb.x + vb.w and my >= vb.y and my <= vb.y + vb.h then
-                return stageSelf:triggerViewCharacter(i)
-            end
-            local pb = slot and slot.plateBounds
-            if pb and mx >= pb.x and mx <= pb.x + pb.w and my >= pb.y and my <= pb.y + pb.h then
-                return stageSelf:selectMemberIndex(i)
-            end
-        end
+        local ov = Overlay or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.SquadStageOverlay)
+        if ov and type(ov.OnMouseDown) == "function" then return ov.OnMouseDown(self, stageSelf, mx, my) end
         return false
     end
     self.nameplateLayer = layer
@@ -760,6 +689,28 @@ function Stage:getActiveSlot()
         end
     end
     return self.slots[1], 1
+end
+
+function Stage:closeActionMenu()
+    self.actionMenuOpen = false
+    self._hoveredAction = nil
+end
+
+function Stage:onAvatarClicked(index)
+    local slot = self.slots and self.slots[index] or nil
+    if not slot then return false end
+    local alreadyActive = tostring(self.activeActorID or "") == slot.actorID
+    if alreadyActive then
+        self.actionMenuOpen = not self.actionMenuOpen
+        if self.actionMenuOpen then
+            self._menuOpenAt = nowMillis()
+        end
+        return true
+    end
+    self:selectMemberIndex(index)
+    self.actionMenuOpen = true
+    self._menuOpenAt = nowMillis()
+    return true
 end
 
 function Stage:selectMemberIndex(index)
@@ -1018,12 +969,8 @@ function Stage:prerender()
     local overscan = math.floor(bgW * 0.12)
     local introDrift = (1 - ep) * 0.025
     local panX = math.floor(((self._bgPanCurrent or 0) + introDrift) * bgW)
-    local activeSlot = self:getActiveSlot()
-    local spotW = math.floor(bgW * 0.28)
-    local spotCx = (activeSlot and activeSlot.cx) or math.floor(self.width * 0.5)
     if bd and type(bd.Draw) == "function" and self.backdropState then
         local opts = self._backdropDrawOpts
-        local spot = opts.spotlight
         opts.paused = shouldPause
         opts.entranceProgress = ep
         opts.overscan = overscan
@@ -1031,9 +978,7 @@ function Stage:prerender()
         opts.bottomOffset = Stage.PLATE_RESERVE
         opts.staticAlphaScale = 0.94
         opts.useForeground = true
-        spot.cx = spotCx
-        spot.width = spotW
-        spot.accent = accent
+        opts.spotlight = nil
         bd.Draw(self, self.backdropState, bgX, bgY, bgW, bgH, alpha, opts)
     end
     if not self.backdropState or self.backdropState.exposure ~= "remote" then
@@ -1099,8 +1044,12 @@ function Stage:onMouseDown(x, y)
         local slot = self.slots[i]
         local b = slot and slot.bounds
         if b and x >= b.x and x <= b.x + b.w and y >= b.y and y <= b.y + b.h then
-            return self:selectMemberIndex(i)
+            return self:onAvatarClicked(i)
         end
+    end
+    if self.actionMenuOpen == true then
+        self:closeActionMenu()
+        return true
     end
     return PsychopatzConversationPart.onMouseDown(self, x, y)
 end
@@ -1123,6 +1072,10 @@ function Stage:new(x, y, width, height, options)
     o.onTalkMember = options.onTalkMember
     o.onViewCharacter = options.onViewCharacter
     o.slots = {}
+    o.actionMenuOpen = false
+    o._menuOpenAt = 0
+    o._hoveredSlot = nil
+    o._hoveredAction = nil
     o._bgPanCurrent = 0
     o._bgPanTarget = 0
     o._backdropDrawOpts = {
@@ -1132,7 +1085,7 @@ function Stage:new(x, y, width, height, options)
         panX = 0,
         bottomOffset = Stage.PLATE_RESERVE,
         staticAlphaScale = 0.94,
-        spotlight = { cx = 0, width = 0, accent = nil },
+        spotlight = nil,
     }
     local bd = Backdrop or (PsychopatzCore and PsychopatzCore.Conversation and PsychopatzCore.Conversation.Backdrop)
     if bd and type(bd.NewState) == "function" then

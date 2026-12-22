@@ -377,6 +377,16 @@ function Ext.DrawLawnTufts(panel, snap, x, w, seamY, floorH, panX, alpha, lr, lg
     end
 end
 
+-- Draws a soft rounded octagonal disc (3 overlapping rects) so sun & moon never read as boxy squares.
+local function drawRoundedDisc(panel, cx, cy, r, a, cr, cg, cb)
+    if r <= 1 or a <= 0.002 then return end
+    local rw = max(2, floor(r * 0.72))
+    local rh = max(2, floor(r * 0.42))
+    panel:drawRect(cx - r, cy - rh, r * 2, rh * 2, a, cr, cg, cb)
+    panel:drawRect(cx - rw, cy - rw, rw * 2, rw * 2, a, cr, cg, cb)
+    panel:drawRect(cx - rh, cy - r, rh * 2, r * 2, a, cr, cg, cb)
+end
+
 function Ext.DrawCelestialSky(panel, state, sky, x, y, w, skyH, alpha, paused, nowMs)
     local tSec = paused and 0 or (nowMs * 0.001)
     local windMul = 1.0 + clamp(sky.wind or 0.15, 0, 1) * 1.8
@@ -402,22 +412,20 @@ function Ext.DrawCelestialSky(panel, state, sky, x, y, w, skyH, alpha, paused, n
         local sx, sy, sz = x + floor((0.10 + u * 0.80) * w), y + floor((0.76 - arc * 0.62) * skyH), max(12, floor(skyH * 0.16))
         local low = 1.0 - arc
         local sR, sG, sB = 1.0, lerp(0.96, 0.62, low), lerp(0.84, 0.32, low)
-        panel:drawRect(sx - sz, sy - sz, sz * 2, sz * 2, alpha * sunA * 0.18, sR, sG * 0.9, sB * 0.7)
-        local mid, core = floor(sz * 0.65), floor(sz * 0.38)
-        panel:drawRect(sx - mid, sy - mid, mid * 2, mid * 2, alpha * sunA * 0.42, sR, sG, sB)
-        panel:drawRect(sx - core, sy - core, core * 2, core * 2, alpha * sunA * 0.94, 1.0, lerp(0.98, 0.82, low), lerp(0.90, 0.56, low))
+        drawRoundedDisc(panel, sx, sy, sz, alpha * sunA * 0.10, sR, sG * 0.9, sB * 0.7)
+        drawRoundedDisc(panel, sx, sy, floor(sz * 0.64), alpha * sunA * 0.24, sR, sG, sB)
+        drawRoundedDisc(panel, sx, sy, floor(sz * 0.36), alpha * sunA * 0.92, 1.0, lerp(0.98, 0.82, low), lerp(0.90, 0.56, low))
     end
-    -- Soft 3-tier moon halo glow matching the sun.
+    -- Soft rounded 3-tier moon halo glow matching the sun (no square halo behind characters).
     local moonA = sky.moonAlpha or 0
     if moonA > 0.03 then
         local mh = (h >= 19.0) and (h - 19.0) or (h + 5.0)
         local u = clamp(mh / 10.8, 0, 1)
         local arc = 4.0 * u * (1.0 - u)
         local mx, my, mz = x + floor((0.14 + u * 0.72) * w), y + floor((0.70 - arc * 0.54) * skyH), max(12, floor(skyH * 0.15))
-        panel:drawRect(mx - mz, my - mz, mz * 2, mz * 2, alpha * moonA * 0.10, 0.68, 0.78, 0.96)
-        local mid, core = floor(mz * 0.60), floor(mz * 0.34)
-        panel:drawRect(mx - mid, my - mid, mid * 2, mid * 2, alpha * moonA * 0.24, 0.78, 0.86, 0.98)
-        panel:drawRect(mx - core, my - core, core * 2, core * 2, alpha * moonA * 0.90, 0.90, 0.94, 1.0)
+        drawRoundedDisc(panel, mx, my, mz, alpha * moonA * 0.06, 0.68, 0.78, 0.96)
+        drawRoundedDisc(panel, mx, my, floor(mz * 0.58), alpha * moonA * 0.16, 0.78, 0.86, 0.98)
+        drawRoundedDisc(panel, mx, my, floor(mz * 0.32), alpha * moonA * 0.86, 0.90, 0.94, 1.0)
     end
     local ov = sky.overcast or 0
     local isNight = (h >= 19.5 or h < 5.5)

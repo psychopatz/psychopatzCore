@@ -174,40 +174,73 @@ def draw_quad(canvas, tex_img, x1, y1, x2, y2, x3, y3, x4, y4, r, g, b, a):
     affine_tri(canvas, tinted, [(0, 0), (tw, th), (0, th)], [(x1, y1), (x3, y3), (x4, y4)])
 
 
-def render_calls_to_image(w, h, calls, sprite_map, draw_actors=True):
+def render_calls_to_image(w, h, calls, sprite_map, draw_actors=True, fg_calls=None):
     canvas = Image.new("RGBA", (w, h), (10, 12, 16, 255))
-    for c in calls:
-        kind = c["k"]
-        if kind == "rect":
-            rx, ry, rw, rh = int(c["x"]), int(c["y"]), max(1, int(c["w"])), max(1, int(c["h"]))
-            col = (int(max(0, min(1, c["r"])) * 255), int(max(0, min(1, c["g"])) * 255),
-                   int(max(0, min(1, c["b"])) * 255), int(max(0, min(1, c["a"])) * 255))
-            if col[3] > 0:
-                overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-                ImageDraw.Draw(overlay).rectangle([rx, ry, rx + rw, ry + rh], fill=col)
-                canvas = Image.alpha_composite(canvas, overlay)
-        elif kind == "border":
-            rx, ry, rw, rh = int(c["x"]), int(c["y"]), max(1, int(c["w"])), max(1, int(c["h"]))
-            col = (int(max(0, min(1, c["r"])) * 255), int(max(0, min(1, c["g"])) * 255),
-                   int(max(0, min(1, c["b"])) * 255), int(max(0, min(1, c["a"])) * 255))
-            if col[3] > 0:
-                overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-                ImageDraw.Draw(overlay).rectangle([rx, ry, rx + rw, ry + rh], outline=col, width=1)
-                canvas = Image.alpha_composite(canvas, overlay)
-        elif kind == "tex":
-            info = sprite_map.get(c["tex"])
-            if not info:
-                continue
-            dw, dh = max(1, int(c["w"])), max(1, int(c["h"]))
-            resized = info["img"].resize((dw, dh), Image.BILINEAR)
-            tinted = tint_image(resized, c["r"], c["g"], c["b"], c["a"])
-            canvas.alpha_composite(tinted, (int(c["x"]), int(c["y"])))
-        elif kind == "quad":
-            info = sprite_map.get(c["tex"])
-            if not info:
-                continue
-            draw_quad(canvas, info["img"], c["x1"], c["y1"], c["x2"], c["y2"],
-                      c["x3"], c["y3"], c["x4"], c["y4"], c["r"], c["g"], c["b"], c["a"])
+    clip_rect = None
+
+    def apply_layer(layer):
+        nonlocal canvas
+        if clip_rect is None:
+            canvas = Image.alpha_composite(canvas, layer)
+            return
+        cx, cy, cw, ch = clip_rect
+        x0, y0 = max(0, cx), max(0, cy)
+        x1, y1 = min(w, cx + max(0, cw)), min(h, cy + max(0, ch))
+        if x1 <= x0 or y1 <= y0:
+            return
+        cropped = layer.crop((x0, y0, x1, y1))
+        region = canvas.crop((x0, y0, x1, y1))
+        canvas.paste(Image.alpha_composite(region, cropped), (x0, y0))
+
+    def draw_call_list(call_list):
+        nonlocal clip_rect
+        for c in call_list:
+            kind = c["k"]
+            if kind == "stencil":
+                clip_rect = (int(c["x"]), int(c["y"]), max(0, int(c["w"])), max(0, int(c["h"])))
+            elif kind == "clear":
+                clip_rect = None
+            elif kind == "rect":
+                rx, ry, rw, rh = int(c["x"]), int(c["y"]), max(1, int(c["w"])), max(1, int(c["h"]))
+                col = (int(max(0, min(1, c["r"])) * 255), int(max(0, min(1, c["g"])) * 255),
+                       int(max(0, min(1, c["b"])) * 255), int(max(0, min(1, c["a"])) * 255))
+                if col[3] > 0:
+                    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                    ImageDraw.Draw(overlay).rectangle([rx, ry, rx + rw, ry + rh], fill=col)
+                    apply_layer(overlay)
+            elif kind == "border":
+                rx, ry, rw, rh = int(c["x"]), int(c["y"]), max(1, int(c["w"])), max(1, int(c["h"]))
+                col = (int(max(0, min(1, c["r"])) * 255), int(max(0, min(1, c["g"])) * 255),
+                       int(max(0, min(1, c["b"])) * 255), int(max(0, min(1, c["a"])) * 255))
+                if col[3] > 0:
+                    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                    ImageDraw.Draw(overlay).rectangle([rx, ry, rx + rw, ry + rh], outline=col, width=1)
+                    apply_layer(overlay)
+            elif kind == "tex":
+                info = sprite_map.get(c["tex"])
+                if not info:
+                    continue
+                dw, dh = max(1, int(c["w"])), max(1, int(c["h"]))
+                resized = info["img"].resize((dw, dh), Image.BILINEAR)
+                tinted = tint_image(resized, c["r"], c["g"], c["b"], c["a"])
+                layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                layer.alpha_composite(tinted, (int(c["x"]), int(c["y"])))
+                apply_layer(layer)
+            elif kind == "quad":
+                info = sprite_map.get(c["tex"])
+                if not info:
+                    continue
+                # Simulate live UIElement.DrawTexture taking raw screen coords (subtracting absX/absY to composite into panel view).
+                layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                draw_quad(layer, info["img"],
+                          c["x1"] - c.get("ax", 0), c["y1"] - c.get("ay", 0),
+                          c["x2"] - c.get("ax", 0), c["y2"] - c.get("ay", 0),
+                          c["x3"] - c.get("ax", 0), c["y3"] - c.get("ay", 0),
+                          c["x4"] - c.get("ax", 0), c["y4"] - c.get("ay", 0),
+                          c["r"], c["g"], c["b"], c["a"])
+                apply_layer(layer)
+
+    draw_call_list(calls)
     if draw_actors:
         # Stand-in silhouettes matching SquadStage positions (Hattie, Leonora, Angelique)
         d = ImageDraw.Draw(canvas)
@@ -221,7 +254,11 @@ def render_calls_to_image(w, h, calls, sprite_map, draw_actors=True):
             # Body + head stand-in
             d.rectangle([cx - bw // 2, foot_y - bh + bw, cx + bw // 2, foot_y], fill=col)
             d.ellipse([cx - bw // 3, foot_y - bh, cx + bw // 3, foot_y - bh + bw], fill=(215, 190, 165, 225))
-        # Nameplate reserve bar
+    if fg_calls:
+        draw_call_list(fg_calls)
+    if draw_actors:
+        # Nameplate reserve bar drawn above backdrop & foreground props (matches Stage.nameplateLayer)
+        d = ImageDraw.Draw(canvas)
         d.rectangle([0, h - 74, w, h], fill=(12, 16, 18, 255))
         d.line([0, h - 74, w, h - 74], fill=(210, 130, 70, 255), width=2)
     return canvas
@@ -249,6 +286,7 @@ def main():
         "fencing_01_56",
         "lighting_outdoor_01_8",
         "street_decoration_01_0",
+        "street_decoration_01_26",
         "street_decoration_01_32",
         "boulders_0",
         "e_americanholly_1_0",
@@ -359,8 +397,10 @@ local currentRain, currentSnow, currentFog = 0, 0, 0
 _G.getGameTime = function() return { getTimeOfDay = function() return currentHour end, getHour = function() return math.floor(currentHour) end, getMinutes = function() return 30 end, getWorldAgeHours = function() return 48 end } end
 _G.getClimateManager = function() return { getRainIntensity=function() return currentRain end, getSnowIntensity=function() return currentSnow end, getFogIntensity=function() return currentFog end, getWindIntensity=function() return currentRain > 0.5 and 0.8 or 0.15 end, getTemperature=function() return currentSnow > 0 and -2 or 18 end, getPrecipitationIntensity=function() return math.max(currentRain, currentSnow) end, isRaining=function() return currentRain > 0.05 end, isSnowing=function() return currentSnow > 0.05 end, getSeasonName=function() return currentSnow > 0 and "Winter" or "Summer" end } end
 
-local function runScenario(label, squares, ax, ay, hour, vw, vh, wx, az)
+local function runScenario(label, squares, ax, ay, hour, vw, vh, wx, az, absX, absY)
     az = az or 0
+    absX = absX or 115
+    absY = absY or 89
     currentHour = hour or 17.5
     currentRain = wx and wx.rain or 0
     currentSnow = wx and wx.snow or 0
@@ -378,25 +418,33 @@ local function runScenario(label, squares, ax, ay, hour, vw, vh, wx, az)
     local st = Backdrop.NewState()
     Backdrop.Configure(st, { backgroundID = "auto", lockAnchor = true, halfU = 5, halfV = 5 })
     Backdrop.Refresh(st, { mode = "nearby", sceneMode = "squad" }, true)
-    local calls = {}
+    local calls, fgCalls = {}, {}
+    local activeList = calls
     local panel = {
-        drawRect = function(_, x,y,w,h,a,r,g,b) calls[#calls+1] = string.format('{"k":"rect","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"a":%.3f,"r":%.3f,"g":%.3f,"b":%.3f}', x,y,w,h,a,r,g,b) end,
-        drawRectBorder = function(_, x,y,w,h,a,r,g,b) calls[#calls+1] = string.format('{"k":"border","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"a":%.3f,"r":%.3f,"g":%.3f,"b":%.3f}', x,y,w,h,a,r,g,b) end,
-        drawTextureScaled = function(_, tex, x,y,w,h,a,r,g,b) calls[#calls+1] = string.format('{"k":"tex","tex":"%s","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"a":%.3f,"r":%.3f,"g":%.3f,"b":%.3f}', tex:getName(), x,y,w,h,a,r,g,b) end,
-        drawTextureAllPoint = function(_, tex, x1,y1,x2,y2,x3,y3,x4,y4,r,g,b,a) calls[#calls+1] = string.format('{"k":"quad","tex":"%s","x1":%.1f,"y1":%.1f,"x2":%.1f,"y2":%.1f,"x3":%.1f,"y3":%.1f,"x4":%.1f,"y4":%.1f,"r":%.3f,"g":%.3f,"b":%.3f,"a":%.3f}', tex:getName(), x1,y1,x2,y2,x3,y3,x4,y4,r,g,b,a) end,
-        setStencilRect = function() end, clearStencilRect = function() end,
+        getAbsoluteX = function() return absX end,
+        getAbsoluteY = function() return absY end,
+        drawRect = function(_, x,y,w,h,a,r,g,b) activeList[#activeList+1] = string.format('{"k":"rect","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"a":%.3f,"r":%.3f,"g":%.3f,"b":%.3f}', x,y,w,h,a,r,g,b) end,
+        drawRectBorder = function(_, x,y,w,h,a,r,g,b) activeList[#activeList+1] = string.format('{"k":"border","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"a":%.3f,"r":%.3f,"g":%.3f,"b":%.3f}', x,y,w,h,a,r,g,b) end,
+        drawTextureScaled = function(_, tex, x,y,w,h,a,r,g,b) activeList[#activeList+1] = string.format('{"k":"tex","tex":"%s","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f,"a":%.3f,"r":%.3f,"g":%.3f,"b":%.3f}', tex:getName(), x,y,w,h,a,r,g,b) end,
+        drawTextureAllPoint = function(_, tex, x1,y1,x2,y2,x3,y3,x4,y4,r,g,b,a) activeList[#activeList+1] = string.format('{"k":"quad","tex":"%s","ax":%.1f,"ay":%.1f,"x1":%.1f,"y1":%.1f,"x2":%.1f,"y2":%.1f,"x3":%.1f,"y3":%.1f,"x4":%.1f,"y4":%.1f,"r":%.3f,"g":%.3f,"b":%.3f,"a":%.3f}', tex:getName(), absX, absY, x1,y1,x2,y2,x3,y3,x4,y4,r,g,b,a) end,
+        setStencilRect = function(_, x,y,w,h) activeList[#activeList+1] = string.format('{"k":"stencil","x":%.1f,"y":%.1f,"w":%.1f,"h":%.1f}', x,y,w,h) end,
+        clearStencilRect = function() activeList[#activeList+1] = '{"k":"clear"}' end,
     }
-    Backdrop.Draw(panel, st, 0, 0, vw, vh, 1.0, { bottomOffset = 74, panX = 0, paused = (wx == nil) })
+    local drawOpts = { bottomOffset = 74, panX = 0, paused = (wx == nil), useForeground = true }
+    Backdrop.Draw(panel, st, 0, 0, vw, vh, 1.0, drawOpts)
+    activeList = fgCalls
+    Backdrop.DrawForeground(panel, st, 0, 0, vw, vh, 1.0, drawOpts)
     local sn = st.snapshot
-    return string.format('{"label":"%s","vw":%d,"vh":%d,"role":"%s","indoors":%s,"walls":%d,"extWalls":%d,"win":%d,"doors":%d,"fences":%d,"poles":%d,"decor":%d,"art":%d,"stairs":%s,"props":%d,"trees":%d,"foliage":%d,"water":%s,"calls":[%s]}',
-        label, vw, vh, tostring(sn and sn.role or "none"), tostring(sn and sn.indoors or false),
+    local seamY = Backdrop.GetFloorSeamY(st, 0, vw, vh, 74)
+    return string.format('{"label":"%s","vw":%d,"vh":%d,"seamY":%d,"playH":%d,"absX":%d,"absY":%d,"role":"%s","indoors":%s,"walls":%d,"extWalls":%d,"win":%d,"doors":%d,"fences":%d,"poles":%d,"decor":%d,"art":%d,"stairs":%s,"props":%d,"trees":%d,"foliage":%d,"water":%s,"calls":[%s],"fgCalls":[%s]}',
+        label, vw, vh, seamY, math.max(48, vh - 74), absX, absY, tostring(sn and sn.role or "none"), tostring(sn and sn.indoors or false),
         sn and #sn.walls or 0, sn and #sn.exteriorWalls or 0,
         sn and (#sn.windows + #sn.exteriorWindows) or 0, sn and (#sn.doors + #sn.exteriorDoors) or 0,
         sn and #sn.fences or 0, sn and #sn.poles or 0, sn and #sn.groundDecor or 0,
         sn and #sn.wallArt or 0, tostring(sn and sn.hasStairs or false),
         sn and #sn.props or 0, sn and #sn.trees or 0, sn and #sn.foliage or 0,
         tostring(sn and sn.hasWater or false),
-        table.concat(calls, ","))
+        table.concat(calls, ","), table.concat(fgCalls, ","))
 end
 
 local road = makeObj(N["floors_exterior_street_01_16"], {"solidfloor"})
@@ -578,6 +626,14 @@ out[#out+1] = runScenario("20_lush_garden_foliage", {
     makeSq({ x=379, y=200, outside=true, floor=grass, objects={ plant, grassTuft, hedgeTile } }),
     makeSq({ x=381, y=200, outside=true, floor=grass, objects={ bush, plant, woodFence } }),
 }, 380, 200, 15.0)
+-- 21. Live-parity screen-offset SquadStage with concrete path + grass + foreground fire hydrant (exact void-strip repro!).
+local hydrantObj = makeObj(N["street_decoration_01_26"] or "street_decoration_01_26", {})
+hydrantObj:getSprite().getProperties = function() return { has = function() return false end, get = function(_, k) if k == "CustomName" then return "Hydrant" end return nil end } end
+out[#out+1] = runScenario("21_hydrant_offset_stage", {
+    makeSq({ x=400, y=200, outside=true, light={r=0.92,g=0.92,b=0.94}, floor=concretePath, objects={ crate } }),
+    makeSq({ x=401, y=200, outside=true, floor=grass, objects={ hydrantObj } }),
+    makeSq({ x=399, y=200, outside=true, floor=grass, objects={ bush } }),
+}, 400, 200, 14.0, 1020, 360, nil, 0, 115, 89)
 
 print("[" .. table.concat(out, ",") .. "]")
 '''
@@ -597,8 +653,23 @@ print("[" .. table.concat(out, ",") .. "]")
     for sc in scenarios:
         vw, vh = sc.get("vw", 1050), sc.get("vh", 280)
         summary = f"role={sc['role']} w={sc['walls']}/{sc['extWalls']} f={sc['fences']} p={sc['poles']} d={sc['decor']} art={sc.get('art',0)} st={sc.get('stairs',False)} prop={sc['props']} fol={sc['foliage']} water={sc['water']}"
-        print(f"  [{sc['label']}] {summary} calls={len(sc['calls'])}")
-        img = render_calls_to_image(vw, vh, sc["calls"], sprites, draw_actors=(vw >= 600))
+        # Audit raw-screen-space floor quad coverage against [seamY, playH)
+        ax, ay = sc.get("absX", 0), sc.get("absY", 0)
+        seam_y, play_h = sc.get("seamY", 0), sc.get("playH", vh - 74)
+        floor_mask = Image.new("L", (vw, vh), 0)
+        fdraw = ImageDraw.Draw(floor_mask)
+        for c in sc["calls"]:
+            if c["k"] == "quad" and ("floor" in c["tex"] or "blends_" in c["tex"]):
+                fdraw.polygon([
+                    (c["x1"] - ax, c["y1"] - ay), (c["x2"] - ax, c["y2"] - ay),
+                    (c["x3"] - ax, c["y3"] - ay), (c["x4"] - ax, c["y4"] - ay),
+                ], fill=255)
+        uncovered = sum(1 for yy in range(max(0, seam_y), min(vh, play_h)) if any(floor_mask.getpixel((xx, yy)) == 0 for xx in range(0, vw, 8)))
+        cov_tag = "floor=OK" if uncovered == 0 else f"floor=GAP({uncovered}rows)"
+        print(f"  [{sc['label']}] {summary} calls={len(sc['calls'])} {cov_tag} offset=({ax},{ay})")
+        if uncovered > 0:
+            raise AssertionError(f"Scenario {sc['label']} has {uncovered} uncovered floor rows between seamY={seam_y} and playH={play_h}")
+        img = render_calls_to_image(vw, vh, sc["calls"], sprites, draw_actors=(vw >= 600), fg_calls=sc.get("fgCalls"))
         d = ImageDraw.Draw(img)
         d.rectangle([0, 0, vw, 22], fill=(0, 0, 0, 185))
         d.text((8, 4), f"{sc['label']}  |  {summary}", fill=(240, 220, 160, 255))

@@ -362,9 +362,9 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         T.equal(#squadState.snapshot.foliage, 1, "keeps hedge and scattered leaves out of foliage bucket")
         T.equal(recordedDirs["floors_exterior_street_01_16"].dir, "S", "passes obj:getDir() for floor")
         T.equal(recordedDirs["e_americanholly_1_0"].dir, "E", "passes obj:getDir() for tree")
-        -- Verify wall-to-wall horizon-to-foreground road+verge corridor (19x9 = 171 quads, center=road, edges=grass)
+        -- Verify wall-to-wall horizon-to-foreground road+verge corridor (19x12 = 228 quads, center=road, edges=grass)
         local fq, fs = squadState.snapshot.floorQuads, Sampler.FLOOR_QUAD_STRIDE
-        T.equal(squadState.snapshot.floorQuadCount, 171, "builds full 19x9 wall-to-wall floor corridor")
+        T.equal(squadState.snapshot.floorQuadCount, 228, "builds full 19x12 wall-to-wall floor corridor")
         T.equal(fq[1]:getName(), "blends_natural_01_0", "outer shoulder uses grass verge")
         T.equal(fq[9 * fs + 1]:getName(), "floors_exterior_street_01_16", "center lane uses primary road floor")
 
@@ -661,6 +661,30 @@ T.suite("social_conversation.conversation_backdrop_environment", function()
         T.equal(Taxonomy.IsPoleOrLampKey("street_decoration_01_18", 40, 87, 2), false, "keeps mailbox out of tall pole tier")
         T.equal(Taxonomy.IsPoleOrLampKey("street_decoration_01_16", 18, 93, 2), false, "keeps bollard out of tall pole tier")
         T.equal(Taxonomy.IsPoleOrLampKey("street_decoration_01_0", 42, 154, 2), true, "keeps real street sign in tall pole tier")
+        -- 13. Absolute screen-space quad offset & bottom-edge floor coverage (no silver void band!)
+        local offX, offY = 120, 85
+        local absPanel = makeMockPanel()
+        absPanel.getAbsoluteX = function() return offX end
+        absPanel.getAbsoluteY = function() return offY end
+        local zeroPanel = makeMockPanel()
+        zeroPanel.getAbsoluteX = function() return 0 end
+        zeroPanel.getAbsoluteY = function() return 0 end
+        local covState = Backdrop.NewState()
+        covState.resolvedMode, covState.snapshot = "environment", garbSnap
+        T.equal(garbSnap.floorQuadCount, 228, "builds 12x19 floor corridor (ry=10..-1) covering horizon and foreground")
+        Backdrop.Draw(zeroPanel, covState, 3, 25, 1016, 360, 1.0, { bottomOffset = 74, paused = true })
+        Backdrop.Draw(absPanel, covState, 3, 25, 1016, 360, 1.0, { bottomOffset = 74, paused = true })
+        T.truthy(#zeroPanel.calls.quads > 0, "draws floor quads")
+        T.equal(#absPanel.calls.quads, #zeroPanel.calls.quads, "matches quad count regardless of panel screen position")
+        local q0, qA = zeroPanel.calls.quads[1], absPanel.calls.quads[1]
+        T.truthy(math.abs((qA.x1 - q0.x1) - offX) < 0.01 and math.abs((qA.y1 - q0.y1) - offY) < 0.01, "offsets quad vertices by getAbsoluteX/Y for UIElement.DrawTexture")
+        local playBotY = 25 + 360 - 74
+        local maxFrontY = -1e9
+        for i = 1, #zeroPanel.calls.quads do
+            local q = zeroPanel.calls.quads[i]
+            if q.y2 > maxFrontY then maxFrontY = q.y2 end
+        end
+        T.truthy(maxFrontY > playBotY, "retains foreground floor quads crossing the viewport bottom edge")
     end)
 end)
 

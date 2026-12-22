@@ -108,7 +108,8 @@ function PropsExt.Draw(panel, kind, dx, dy, dw, dh, lr, lg, lb, alpha)
         panel:drawRect(dx + dw - 8, dy + floor(dh * 0.68), 4, floor(dh * 0.32), alpha * 0.96, bR * 0.72, bG * 0.72, bB * 0.72)
     elseif kind == "hydrant" then
         local hR, hG, hB = lr * 0.72, lg * 0.18, lb * 0.16
-        panel:drawRect(dx + floor(dw * 0.22), dy + floor(dh * 0.18), floor(dw * 0.56), floor(dh * 0.74), alpha * 0.98, hR, hG, hB)
+        local bodyY = dy + floor(dh * 0.18)
+        panel:drawRect(dx + floor(dw * 0.22), bodyY, floor(dw * 0.56), max(4, dh - (bodyY - dy) - 4), alpha * 0.98, hR, hG, hB)
         panel:drawRect(dx + floor(dw * 0.14), dy + floor(dh * 0.10), floor(dw * 0.72), max(5, floor(dh * 0.14)), alpha * 0.98, hR * 1.10, hG * 1.10, hB * 1.10)
         panel:drawRect(dx, dy + floor(dh * 0.38), dw, max(5, floor(dh * 0.16)), alpha * 0.96, hR * 0.88, hG * 0.88, hB * 0.88)
         panel:drawRect(dx + floor(dw * 0.12), dy + dh - 5, floor(dw * 0.76), 5, alpha * 0.98, hR * 0.76, hG * 0.76, hB * 0.76)

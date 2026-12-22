@@ -28,7 +28,7 @@ Conversation.BackdropSampler = Sampler
 
 Sampler.FLOOR_QUAD_STRIDE = 9 -- [tex, x1,y1, x2,y2, x3,y3, x4,y4]
 Sampler.DEFAULT_RADIUS = 5
-Sampler.MAX_FLOOR_QUADS = 180
+Sampler.MAX_FLOOR_QUADS = 240
 Sampler.MAX_INSPECT_PER_SQUARE = 12
 
 local hasFlag, hasAnyFlag = Taxonomy.HasFlag, Taxonomy.HasAnyFlag
@@ -579,7 +579,7 @@ local function buildFloorCorridor(snap)
     local secondary = snap.floors[2] or primary
     local centerHalf = (snap.role == "street" or snap.role == "road") and 1 or (snap.indoors and 9 or 2)
     local s = 1.20
-    for ry = 8, 0, -1 do
+    for ry = 10, -1, -1 do
         for rx = -9, 9 do
             local f = (math.abs(rx) <= centerHalf) and primary or secondary
             local c = snap.floorQuadCount

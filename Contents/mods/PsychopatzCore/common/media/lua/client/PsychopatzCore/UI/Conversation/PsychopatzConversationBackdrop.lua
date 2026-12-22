@@ -259,6 +259,7 @@ local function drawFloorCorridor(panel, snap, x, y, w, h, horizonY, seamY, fov, 
     local cx, xMin, xMax, yMin, yMax = x + w * 0.5, x - 2, x + w + 2, seamY - 12, y + h + 2
     local camX, camY = 0.5 - clamp(panX / max(120, w * 0.35), -0.60, 0.60), -CAM_BACK
     local fogScale, fogCap, eyeFov = snap.indoors and 0.04 or 0.07, snap.indoors and 0.22 or 0.46, EYE_H * fov
+    local ox, oy = Arch.GetPanelScreenOffset(panel)
     local fq = snap.floorQuads
     for i = 0, count - 1 do
         local b = i * FQ_STRIDE
@@ -267,14 +268,15 @@ local function drawFloorCorridor(panel, snap, x, y, w, h, horizonY, seamY, fov, 
             local iz1, iz3 = fov / z1, fov / z3
             local x1, x3 = cx + (fq[b+2] - camX) * iz1, cx + (fq[b+6] - camX) * iz3
             if x3 >= xMin and x1 <= xMax then
+                -- z2 < z4 so y2 is the front (lower on screen) corner and y4 is the back (higher) corner.
                 local y2, y4 = horizonY + eyeFov / z2, horizonY + eyeFov / z4
-                if y4 >= yMin and y2 <= yMax then
+                if y2 >= yMin and y4 <= yMax then
                     local iz2, iz4 = fov / z2, fov / z4
                     local fog = ((z1 + z3) * 0.5 - 3.0) * fogScale
                     if fog < 0 then fog = 0 elseif fog > fogCap then fog = fogCap end
                     drawQuad(panel, fq[b+1],
-                        x1, horizonY + eyeFov / z1, cx + (fq[b+4] - camX) * iz2, y2,
-                        x3, horizonY + eyeFov / z3, cx + (fq[b+8] - camX) * iz4, y4,
+                        x1 + ox, horizonY + eyeFov / z1 + oy, cx + (fq[b+4] - camX) * iz2 + ox, y2 + oy,
+                        x3 + ox, horizonY + eyeFov / z3 + oy, cx + (fq[b+8] - camX) * iz4 + ox, y4 + oy,
                         lr + (hR - lr) * fog, lg + (hG - lg) * fog, lb + (hB - lb) * fog, alpha)
                 end
             end
@@ -320,6 +322,7 @@ local function drawGroundedItems(panel, items, leftSlots, rightSlots, x, w, seam
     if not items or #items <= 0 or (not panel.drawTextureScaled and not panel.drawTextureAllPoint) then return end
     local li, ri, maxSide = 0, 0, narrow and 1 or #leftSlots
     local drawQuad = panel.drawTextureAllPoint
+    local ox, oy = Arch.GetPanelScreenOffset(panel)
     for i = 1, #items do
         if i ~= skipHeroFgIdx then
             local a = items[i]
@@ -358,14 +361,14 @@ local function drawGroundedItems(panel, items, leftSlots, rightSlots, x, w, seam
                     local drawY = footY - drawH + floor(drawH * (padFrac + 0.04))
                     drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha)
                     local skew = min(floor(drawH * 0.22), max(0, floor((a.tw - 2 * realTs) * 0.34)))
-                    drawQuad(panel, a.tex, drawX, drawY - skew, drawX + drawW, drawY + skew, drawX + drawW, drawY + drawH + skew, drawX, drawY + drawH - skew, cr, cg, cb, alpha)
+                    drawQuad(panel, a.tex, drawX + ox, drawY - skew + oy, drawX + drawW + ox, drawY + skew + oy, drawX + drawW + ox, drawY + drawH + skew + oy, drawX + ox, drawY + drawH - skew + oy, cr, cg, cb, alpha)
                 else
                     local padFrac = clamp((oh - ((a.oy or 0) + a.th)) / oh, 0, 0.28)
                     local drawY = footY - drawH + floor(drawH * (padFrac + (withShadow and 0.06 or 0)))
                     if withShadow then drawGroundShadow(panel, drawX + floor(drawW * 0.5), footY - 1, drawW, alpha) end
                     local flipX = withShadow and isLeft and (type(drawQuad) == "function")
                     if flipX then
-                        drawQuad(panel, a.tex, drawX + drawW, drawY, drawX, drawY, drawX, drawY + drawH, drawX + drawW, drawY + drawH, cr, cg, cb, alpha)
+                        drawQuad(panel, a.tex, drawX + drawW + ox, drawY + oy, drawX + ox, drawY + oy, drawX + ox, drawY + drawH + oy, drawX + drawW + ox, drawY + drawH + oy, cr, cg, cb, alpha)
                     elseif panel.drawTextureScaled then
                         panel:drawTextureScaled(a.tex, drawX, drawY, drawW, drawH, alpha, cr, cg, cb)
                     end

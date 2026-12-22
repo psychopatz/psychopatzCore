@@ -36,11 +36,32 @@ function Arch.DrawGradient(panel, x, y, w, h, alpha, strips, r1,g1,b1, r2,g2,b2,
     end
 end
 
+-- UIElement.DrawTexture(tex, x1..y4, r,g,b,a) sends raw screen coordinates to SpriteRenderer
+-- without adding getAbsoluteX/Y (unlike drawRect, drawTextureScaled, and setStencilRect).
+function Arch.GetPanelScreenOffset(panel)
+    if not panel then return 0, 0 end
+    local ox = (type(panel.getAbsoluteX) == "function") and (tonumber(panel:getAbsoluteX()) or 0) or 0
+    local oy = (type(panel.getAbsoluteY) == "function") and (tonumber(panel:getAbsoluteY()) or 0) or 0
+    return ox, oy
+end
+
+function Arch.DrawQuad(panel, tex, x1, y1, x2, y2, x3, y3, x4, y4, r, g, b, a)
+    local drawQuad = panel and panel.drawTextureAllPoint or nil
+    if type(drawQuad) ~= "function" then return false end
+    local ox, oy = Arch.GetPanelScreenOffset(panel)
+    drawQuad(panel, tex,
+        x1 + ox, y1 + oy,
+        x2 + ox, y2 + oy,
+        x3 + ox, y3 + oy,
+        x4 + ox, y4 + oy,
+        r, g, b, a)
+    return true
+end
+
 -- Exact 2:1 affine un-shear for ANY single-face PZ wall sprite (WallN or WallW, vanilla or modded).
 -- NEVER clamps y1..y4 (clamping caused diagonal sawtooth gaps above the baseboard!).
 function Arch.DrawUnshearedPanel(panel, asset, panelX, panelY, panelW, panelH, lr, lg, lb, alpha)
-    local drawQuad = panel.drawTextureAllPoint
-    if type(drawQuad) ~= "function" then
+    if type(panel.drawTextureAllPoint) ~= "function" then
         if panel.drawTextureScaled then panel:drawTextureScaled(asset.tex, panelX, panelY, panelW, panelH, alpha, lr, lg, lb) end
         return
     end
@@ -61,7 +82,7 @@ function Arch.DrawUnshearedPanel(panel, asset, panelX, panelY, panelW, panelH, l
         -- WallW slants UP right (L=[29,224] R=[1,196]): lift left side up.
         y1, y2, y3, y4 = panelY - shiftY, panelY, panelY + panelH + shiftY, panelY + panelH
     end
-    drawQuad(panel, asset.tex, panelX, y1, panelX + panelW, y2, panelX + panelW, y3, panelX, y4, lr, lg, lb, alpha)
+    Arch.DrawQuad(panel, asset.tex, panelX, y1, panelX + panelW, y2, panelX + panelW, y3, panelX, y4, lr, lg, lb, alpha)
 end
 
 local function drawCleanDoor(panel, door, dx, dy, dW, dH, wallBotY, alpha, lr, lg, lb, sky, isHouseExterior)
@@ -256,7 +277,7 @@ local function drawSingleWallArt(panel, a, fx, fy, boxW, boxH, lr, lg, lb, alpha
         local y1, y2, y3, y4
         if skewRight then y1, y2, y3, y4 = fy, fy - shiftY, fy + boxH, fy + boxH + shiftY
         else y1, y2, y3, y4 = fy - shiftY, fy, fy + boxH + shiftY, fy + boxH end
-        drawQuad(panel, a.tex, fx, y1, fx + boxW, y2, fx + boxW, y3, fx, y4, lr, lg, lb, alpha * 0.98)
+        Arch.DrawQuad(panel, a.tex, fx, y1, fx + boxW, y2, fx + boxW, y3, fx, y4, lr, lg, lb, alpha * 0.98)
     else
         panel:drawRect(fx - 2, fy - 2, boxW + 4, boxH + 4, alpha * 0.96, lr * 0.24, lg * 0.16, lb * 0.10)
         if panel.drawTextureScaled then panel:drawTextureScaled(a.tex, fx, fy, boxW, boxH, alpha * 0.98, lr, lg, lb) end
