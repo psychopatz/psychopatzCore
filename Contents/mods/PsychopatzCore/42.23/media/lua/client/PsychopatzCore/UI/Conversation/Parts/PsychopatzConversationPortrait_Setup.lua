@@ -118,6 +118,11 @@ function Portrait:new(x, y, width, height, options)
     screenVariant = options.screenVariant
         or (portraitSpec and portraitSpec.screenVariant)
     o.screenVariant = Input.NormalizeScreenVariant(screenVariant)
+    o.factionKnown = options.factionKnown == true
+    o.factionName = options.factionName
+    o.factionPresentation = options.factionPresentation
+    o.factionBanner = options.factionBanner
+    o.factionColor = options.factionColor
     local bd = Conversation and Conversation.Backdrop or nil
     if not bd then
         local ok, loaded = pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop")

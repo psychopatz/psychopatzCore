@@ -456,6 +456,23 @@ function PsychopatzConversationView:prerender()
     end
 end
 
+local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionBannerRenderer"
+
+function PsychopatzConversationView:renderBannerOverlay()
+    if self.suspended or self:isSquadMode() then return end
+    local part = self.portraitPart
+    local layout = part and part._bannerOverlay or nil
+    if not layout or (part.reveal or 0) <= 0.18 then return end
+    local ox = (part.x or 0) + layout.localX
+    local oy = (part.y or 0) + layout.localY
+    BannerRenderer.DrawBanner(self, layout.banner, ox, oy, layout.w, layout.h, layout)
+end
+
+function PsychopatzConversationView:render()
+    ISPanel.render(self)
+    self:renderBannerOverlay()
+end
+
 function PsychopatzConversationView:close(reason)
     if self.closing then return end
     if self.editMode then self:toggleEditMode() end

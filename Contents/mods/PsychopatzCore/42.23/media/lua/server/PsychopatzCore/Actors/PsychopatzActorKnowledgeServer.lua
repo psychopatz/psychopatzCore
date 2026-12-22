@@ -397,12 +397,14 @@ local function projectForPlayer(actor, playerKey)
     local factionSymbolID = type(factionVal) == "table" and factionVal.symbolID or nil
     local factionArchetypeID = type(factionVal) == "table" and factionVal.archetypeID or nil
     local factionBanner = nil
+    local factionColor = nil
     if factionID and factionID ~= "" then
         local swReg = survivorWorldRegistry()
         local factionRec = swReg and type(swReg.GetFaction) == "function"
             and swReg:GetFaction(tostring(factionID)) or nil
-        if type(factionRec) == "table" and type(factionRec.banner) == "table" then
-            factionBanner = factionRec.banner
+        if type(factionRec) == "table" then
+            if type(factionRec.banner) == "table" then factionBanner = factionRec.banner end
+            if type(factionRec.color) == "table" then factionColor = factionRec.color end
         end
     end
     local factionPresentation = nil
@@ -448,6 +450,8 @@ local function projectForPlayer(actor, playerKey)
         factionKnown = factionName ~= nil and factionName ~= "",
         factionID = factionID,
         factionName = factionName,
+        factionBanner = factionBanner,
+        factionColor = factionColor,
         factionPresentation = factionPresentation,
         roleKnown = roleKnown,
         knownRoleID = knownRoleID,

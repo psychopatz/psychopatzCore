@@ -210,10 +210,19 @@ local function syncKnowledgeIntoContext(ctx, snapshot)
         ctx.surnameKnown = true
         ctx.knownSurname = snapshot.knownSurname
     end
-    if snapshot.factionKnown == true and snapshot.factionName then
+    if snapshot.factionKnown == true and (snapshot.factionName or type(snapshot.factionBanner) == "table") then
         ctx.factionKnown = true
-        ctx.factionID = snapshot.factionID
-        ctx.factionName = snapshot.factionName
+        ctx.factionID = snapshot.factionID or ctx.factionID
+        if snapshot.factionName then ctx.factionName = snapshot.factionName end
+        if type(snapshot.factionPresentation) == "table" then
+            ctx.factionPresentation = snapshot.factionPresentation
+        end
+        if type(snapshot.factionBanner) == "table" then
+            ctx.factionBanner = snapshot.factionBanner
+        end
+        if type(snapshot.factionColor) == "table" then
+            ctx.factionColor = snapshot.factionColor
+        end
     end
     if snapshot.roleKnown == true and snapshot.knownRoleID then
         ctx.roleKnown = true
