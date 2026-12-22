@@ -35,11 +35,27 @@ Dialogue.Define({
         },
         ["corpse.friend"] = {
             {
+                id = "corpse_friend_kin",
+                when = { bondClass = { "family", "lover" }, isEstranged = false, requiresTokens = { "target.name" } },
+                lines = {
+                    "No, no... not {target.name}. Hold on, we're not leaving you like this.",
+                    "God damn it, {target.name} - you were supposed to come home with us.",
+                },
+            },
+            {
                 id = "corpse_friend_warm",
                 when = { stance = "positive", requiresTokens = { "target.name" } },
                 lines = {
                     "No... {target.name}, we were supposed to make it out of Kentucky together.",
                     "Damn it, {target.name}... you watched my back and I couldn't save you.",
+                },
+            },
+            {
+                id = "corpse_friend_cold",
+                when = { stance = "negative", requiresTokens = { "target.name" } },
+                lines = {
+                    "Damn it, {target.name}. Should've kept your guard up... grab their gear so it doesn't go to waste.",
+                    "Even good folks drop fast out here. Rest easy, {target.name}.",
                 },
             },
             {
@@ -59,6 +75,22 @@ Dialogue.Define({
                 lines = {
                     "Finally in the dirt, {target.name}. Should've happened sooner.",
                     "Rot right there, {target.name}. We're finally even.",
+                },
+            },
+            {
+                id = "corpse_hostile_warm",
+                when = { stance = "positive", requiresTokens = { "target.name" } },
+                lines = {
+                    "You didn't have to push it this far, {target.name}. Waste of a life.",
+                    "Wish it hadn't come to this, {target.name} - you left us no choice.",
+                },
+            },
+            {
+                id = "corpse_hostile_neg",
+                when = { stance = "negative", requiresTokens = { "target.name" } },
+                lines = {
+                    "Good riddance, {target.name}. One less vulture on the highway.",
+                    "Tried to rob the wrong crew, {target.name}. Stay down.",
                 },
             },
             {
@@ -126,10 +158,27 @@ Dialogue.Define({
 
         ["corpse.revenge.comrade"] = {
             {
+                id = "corpse_rev_comrade_admire",
+                when = { relationQuadrant = "admire", requiresTokens = { "slot.killer.name", "target.name" } },
+                lines = {
+                    "{slot.killer.name} murdered {target.name}. I'm not resting until we make them pay.",
+                    "You killed one of our best, {slot.killer.name} - {target.name} won't go unavenged.",
+                },
+            },
+            {
                 id = "corpse_rev_comrade_rough",
-                when = { voiceRegister = "rough", requiresTokens = { "slot.killer.name", "target.name" } },
+                when = { stance = "negative", requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "{slot.killer.name} put {target.name} in the dirt. Next time I see them, I'm emptying the mag.",
+                    "Dead man walking, {slot.killer.name}. Nobody hits our crew and gets away with it.",
+                },
+            },
+            {
+                id = "corpse_rev_comrade_warm",
+                when = { stance = "positive", requiresTokens = { "slot.killer.name", "target.name" } },
+                lines = {
+                    "I swear to you, {target.name} - {slot.killer.name} isn't walking away from what they did.",
+                    "We stood together, {target.name}. {slot.killer.name} is going to answer for every shot.",
                 },
             },
             {
@@ -138,10 +187,35 @@ Dialogue.Define({
                 when = { requiresTokens = { "slot.killer.name", "target.name", "slot.faction.name" } },
                 lines = {
                     "Damn {slot.killer.name}. {target.name} stood with {slot.faction.name} - we'll answer for this.",
+                    "{slot.killer.name} drew blood on {slot.faction.name}. We remember {target.name}.",
                 },
             },
         },
         ["corpse.revenge.friend"] = {
+            {
+                id = "corpse_rev_friend_admire",
+                when = { relationQuadrant = "admire", requiresTokens = { "slot.killer.name", "target.name" } },
+                lines = {
+                    "{slot.killer.name} killed {target.name}... I'll follow your trail to the end of Kentucky.",
+                    "You took my closest friend, {slot.killer.name}. You're dead the second I spot you.",
+                },
+            },
+            {
+                id = "corpse_rev_friend_warm",
+                when = { stance = "positive", requiresTokens = { "slot.killer.name", "target.name" } },
+                lines = {
+                    "I'm sorry I wasn't faster, {target.name}. I promise {slot.killer.name} pays for this.",
+                    "You deserved better, {target.name} - {slot.killer.name} won't get off clean.",
+                },
+            },
+            {
+                id = "corpse_rev_friend_neg",
+                when = { stance = "negative", requiresTokens = { "slot.killer.name", "target.name" } },
+                lines = {
+                    "You just signed your own death warrant, {slot.killer.name}. {target.name} was with me.",
+                    "Better keep looking over your shoulder, {slot.killer.name}. I owe you for {target.name}.",
+                },
+            },
             {
                 id = "corpse_rev_friend",
                 tier = "fallback",
@@ -158,6 +232,23 @@ Dialogue.Define({
                 when = { relBond = { "lover", "spouse" }, requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "{slot.killer.name} took {target.name} from me. I swear I'll hunt them across all of Knox County.",
+                    "You murdered the person I loved, {slot.killer.name}. Nothing left to stop me now.",
+                },
+            },
+            {
+                id = "corpse_rev_relative_warm",
+                when = { stance = "positive", requiresTokens = { "slot.killer.name", "target.name" } },
+                lines = {
+                    "I won't let your death mean nothing, {target.name}. {slot.killer.name} is going to pay.",
+                    "Forgive me, {target.name}... I'm finding {slot.killer.name} myself.",
+                },
+            },
+            {
+                id = "corpse_rev_relative_neg",
+                when = { stance = "negative", requiresTokens = { "slot.killer.name", "target.name" } },
+                lines = {
+                    "You butchered my blood, {slot.killer.name}. Pray the dead reach you before I do.",
+                    "I'm going to bury you myself, {slot.killer.name}. Nobody touches {target.name}.",
                 },
             },
             {
@@ -199,10 +290,27 @@ Dialogue.Define({
         },
         ["death.sacrifice"] = {
             {
+                id = "death_sacrifice_kin",
+                when = { bondClass = { "family", "lover" }, isEstranged = false, requiresTokens = { "target.name" } },
+                lines = {
+                    "{target.name} stood in the doorway so I'd get out alive... I'll carry that forever.",
+                    "Still can't breathe thinking about {target.name} staying behind for us.",
+                },
+            },
+            {
                 id = "death_sacrifice_warm",
                 when = { stance = "positive", requiresTokens = { "target.name" } },
                 lines = {
                     "{target.name} held that doorway so the rest of us could live. Won't ever forget that.",
+                    "We're only still standing because {target.name} refused to run first.",
+                },
+            },
+            {
+                id = "death_sacrifice_cold",
+                when = { stance = "negative", requiresTokens = { "target.name" } },
+                lines = {
+                    "{target.name} bought everyone else time. Don't waste what they paid for.",
+                    "Heroics get you killed out here - still, {target.name} had real grit.",
                 },
             },
             {
