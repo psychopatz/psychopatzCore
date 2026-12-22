@@ -64,10 +64,17 @@ local function empty(value)
     return true
 end
 
-local function same(left, right)
-    local leftEncoded = Json.Encode(left)
-    local rightEncoded = Json.Encode(right)
-    return leftEncoded ~= nil and leftEncoded == rightEncoded
+local function isDefaultSocial(social)
+    if type(social) ~= "table" then return true end
+    if (tonumber(social.revision) or 0) > 0 then return false end
+    if not empty(social.relationships or {}) then return false end
+    if #(social.memoryBank or {}) > 0 then return false end
+    if #(social.recentEventIDs or {}) > 0 then return false end
+    if not empty(social.personality or {}) then return false end
+    if not empty(social.personalityOverrides or {}) then return false end
+    if not empty(social.aliases or {}) then return false end
+    if not empty(social.extensions or {}) then return false end
+    return true
 end
 
 local function compactInventory(actor)
@@ -118,28 +125,27 @@ local function encodeCompact(actor)
         payload.extensions = Util.clone(copy.extensions)
     end
 
-    local defaultSocial = Social.NewState()
-    if not same(copy.social, defaultSocial) then
+    if not isDefaultSocial(copy.social) then
         payload.social = Util.clone(copy.social)
     end
 
     local defaultWorld = World.NewState(nil, copy.actorId)
-    if not same(copy.world, defaultWorld) then
+    if Json.Encode(copy.world) ~= Json.Encode(defaultWorld) then
         payload.world = Util.clone(copy.world)
     end
 
     local defaultProvider = Provider.Normalize(nil, copy.actorId)
-    if not same(copy.providerLease, defaultProvider) then
+    if Json.Encode(copy.providerLease) ~= Json.Encode(defaultProvider) then
         payload.providerLease = Util.clone(copy.providerLease)
     end
 
     local defaultPersona = Persona.NewState()
-    if not same(copy.persona, defaultPersona) then
+    if Json.Encode(copy.persona) ~= Json.Encode(defaultPersona) then
         payload.persona = Util.clone(copy.persona)
     end
 
     local defaultKnowledge = Knowledge.NewState()
-    if not same(copy.knowledge, defaultKnowledge) then
+    if Json.Encode(copy.knowledge) ~= Json.Encode(defaultKnowledge) then
         payload.knowledge = Util.clone(copy.knowledge)
     end
 

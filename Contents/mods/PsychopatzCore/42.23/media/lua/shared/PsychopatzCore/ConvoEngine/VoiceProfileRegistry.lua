@@ -137,6 +137,9 @@ end
 
 function Registry.ResolveVoiceRegister(rawRole, socialStyle, bondClass)
     local b = normKey(bondClass)
+    if b == "enmity" or b == "rival" or b == "nemesis" then
+        return "rough"
+    end
     if b == "family" or b == "lover" then
         return "warm"
     end

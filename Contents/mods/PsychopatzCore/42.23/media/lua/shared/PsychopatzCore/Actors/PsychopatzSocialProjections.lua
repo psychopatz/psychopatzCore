@@ -1,5 +1,6 @@
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Retention = require "PsychopatzCore/Actors/PsychopatzSocialRetention"
+local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
 
 local Projections = {}
 
@@ -302,6 +303,7 @@ function Projections.QueryCandidateProjection(state, target, options, lookupRelF
     local grievance, assistance = 0, 0
     local directCount, witnessedCount, hearsayCount = 0, 0, 0
     local anchorCount, activeCount, episodeCount = 0, 0, 0
+    local topAnchorType, topAnchorTarget, topAnchorSalience = nil, nil, -1
     local ranked = {}
 
     local memories
@@ -315,7 +317,15 @@ function Projections.QueryCandidateProjection(state, target, options, lookupRelF
         if str > 0 then
             activeCount = activeCount + 1
             local cls = Retention.EffectiveClass(mem)
-            if cls == Retention.ANCHOR then anchorCount = anchorCount + 1 end
+            if cls == Retention.ANCHOR then
+                anchorCount = anchorCount + 1
+                local sal = Retention.MemorySalience(mem)
+                if sal > topAnchorSalience then
+                    topAnchorSalience = sal
+                    topAnchorType = mem.type
+                    topAnchorTarget = mem.subjectKey or mem.aboutKey
+                end
+            end
             local cnt = tonumber(mem.count) or 1
             episodeCount = episodeCount + cnt
             local mode = Retention.NormalizeSourceMode(mem.sourceMode, mem.knowledgeSource)
@@ -395,6 +405,16 @@ function Projections.QueryCandidateProjection(state, target, options, lookupRelF
     decision.features.historical = rel.historical == true
     decision.features.targetLifecycleStatus = resolvedTargetStatus
     decision.features.targetLifecycleRevision = resolvedTargetRev
+    local resolvedBond = nil
+    if SocialBonds.IsActive(rel.bond) then
+        resolvedBond = Util.clone(rel.bond)
+    elseif type(rel.extensions) == "table"
+        and type(rel.extensions.ProjectHoomans) == "table"
+        and SocialBonds.IsActive(rel.extensions.ProjectHoomans.bond)
+    then
+        resolvedBond = SocialBonds.Normalize(rel.extensions.ProjectHoomans.bond, { omitEmpty = true })
+    end
+
     return {
         schemaVersion = 1,
         exists = true,
@@ -405,6 +425,9 @@ function Projections.QueryCandidateProjection(state, target, options, lookupRelF
         state = resolvedState,
         previousState = rel.previousState or "unknown",
         attitude = Projections.ResolveAttitude(approvalVal, respectVal),
+        bond = resolvedBond,
+        topAnchorType = topAnchorType,
+        topAnchorTarget = topAnchorTarget,
         revision = relRev,
         relationshipRevision = relRev,
         socialRevision = socialRevision,

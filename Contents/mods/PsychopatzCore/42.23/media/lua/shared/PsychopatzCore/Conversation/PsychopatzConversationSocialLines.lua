@@ -92,9 +92,38 @@ function SocialLines.ResolvePauseSwitch(context, seed)
 end
 
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
+local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
 require "PsychopatzCore/Dialogue/Social/env_hooks"
 require "PsychopatzCore/Dialogue/Social/opening"
 require "PsychopatzCore/Dialogue/Social/farewell"
+
+local function buildCoreDialogueCtx(context, seed)
+    local rel = type(context and context.relationship) == "table" and context.relationship or {}
+    local mode = context and (context.conversationMode or context.mode or context.channel) or "in_person"
+    return SocialBonds.BuildDialogueContext({
+        actorID = seed or (context and (context.npcID or context.actorID)),
+        actor = type(context and context.entry) == "table" and context.entry or {
+            id = context and (context.npcID or context.actorID),
+            name = context and context.npcName,
+            role = context and (context.traderRole or context.role or context.roleID or context.npcType),
+            traits = context and context.traits,
+        },
+        listener = {
+            name = context and (context.playerAddressName or context.playerFirstName),
+            isFemale = context and context.playerIsFemale,
+        },
+        relationship = rel,
+        relationshipState = context and (context.conversationRelationshipID or context.relationshipState or rel.state),
+        bond = (context and context.bond) or rel.bond,
+        role = context and (context.traderRole or context.role or context.roleID or context.npcType),
+        traits = context and context.traits,
+        liveState = context and context.npcState,
+        channel = (tostring(mode) == "radio") and "radio" or "in_person",
+        timeOfDay = context and (context.timeOfDay or context.conversationTimeID or context.timeBand),
+        hour = context and context.hour,
+        factionName = context and context.factionName,
+    })
+end
 
 function SocialLines.ResolveResume(context, seed)
     local p = SocialLines._provider
@@ -104,16 +133,8 @@ function SocialLines.ResolveResume(context, seed)
             return line
         end
     end
-    local rel = type(context and context.relationship) == "table" and context.relationship or {}
-    local line = Dialogue.Select("actor.opening.resume", {
-        actorID = seed,
-        roleID = context and (context.traderRole or context.role or context.roleID) or nil,
-        traits = context and context.traits or nil,
-        trust = tonumber(rel.trust) or 0,
-        approval = tonumber(rel.approval) or 0,
-        familiarity = tonumber(rel.familiarity) or 0,
-        channelMedium = context and (context.conversationMode or context.mode) or "in_person",
-    }, nil, tostring(seed) .. ":resume")
+    local dCtx, tokens = buildCoreDialogueCtx(context, seed)
+    local line = Dialogue.Select("actor.opening.resume", dCtx, tokens, tostring(seed) .. ":resume")
     if type(line) == "string" and line ~= "" then return line end
     local tone = classifyTone(context)
     return hashPick(RESUME_LINES[tone] or RESUME_LINES.neutral, tostring(seed) .. ":resume")
@@ -130,17 +151,8 @@ function SocialLines.ResolveFarewell(context, seed)
             }
         end
     end
-    local rel = type(context and context.relationship) == "table" and context.relationship or {}
-    local dCtx = {
-        actorID = seed,
-        roleID = context and (context.traderRole or context.role or context.roleID) or nil,
-        traits = context and context.traits or nil,
-        trust = tonumber(rel.trust) or 0,
-        approval = tonumber(rel.approval) or 0,
-        familiarity = tonumber(rel.familiarity) or 0,
-        channelMedium = context and (context.conversationMode or context.mode) or "in_person",
-    }
-    local pLine = Dialogue.Select("actor.farewell.player", dCtx, nil, tostring(seed) .. ":p")
+    local dCtx, tokens = buildCoreDialogueCtx(context, seed)
+    local pLine = Dialogue.Select("actor.farewell.player", dCtx, tokens, tostring(seed) .. ":p")
     local nRes = Dialogue.Compose("actor.farewell", dCtx)
     if pLine and nRes and nRes.reply and nRes.reply ~= "" then
         return { playerLine = pLine, npcReply = nRes.reply }

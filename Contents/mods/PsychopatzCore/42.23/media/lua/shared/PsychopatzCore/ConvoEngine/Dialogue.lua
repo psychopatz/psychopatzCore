@@ -65,12 +65,17 @@ local RESERVED_WHEN_KEYS = {
 
 local RELATIONSHIP_KEYS = {
     relTier = true, relationshipTier = true, relBond = true,
+    bondClass = true, bondKind = true, isEstranged = true,
+    relationQuadrant = true, isFirstMeet = true,
+    isColonist = true, isCompanion = true, sameFaction = true,
+    topAnchorType = true,
     identityTrust = true, isCrossGroup = true, familiarity = true,
     effectiveFamiliarity = true, trust = true, approval = true,
 }
 
 local MOOD_KEYS = {
     mood = true, annoyance = true, annoyed = true, fed_up = true, injured = true, tired = true,
+    hungry = true, activity = true, orderKind = true, inSettlement = true,
     speakerInjured = true, healthState = true, needUrgency = true, emotionUrgency = true,
 }
 

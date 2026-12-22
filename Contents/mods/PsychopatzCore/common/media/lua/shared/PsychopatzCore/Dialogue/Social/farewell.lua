@@ -1,5 +1,5 @@
 -- Unified farewell / goodbye dialogue pack for PsychopatzCore.
--- Shared across Player <-> NPC, NPC <-> NPC, and adopter mods.
+-- Shared across Player <-> NPC, NPC <-> NPC, ProjectHoomans, and DynamicTrading.
 -- Self-registering pure data pack (Kahlua2-safe Lua 5.1, domain-neutral).
 
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
@@ -8,6 +8,39 @@ Dialogue.Define({
     owner = "PsychopatzCore",
     pools = {
         ["actor.farewell.player"] = {
+            {
+                id = "core_fw_p_follow",
+                when = { activity = "following", isCompanion = true },
+                lines = {
+                    "Alright, stay right behind me.",
+                    "Let's keep moving.",
+                    "Good. Stick close.",
+                },
+            },
+            {
+                id = "core_fw_p_lover",
+                when = { relBond = { "lover", "spouse" } },
+                lines = {
+                    "Stay close and stay safe, okay?",
+                    "I'll catch up with you in a bit, love.",
+                },
+            },
+            {
+                id = "core_fw_p_family",
+                when = { bondClass = "family", isEstranged = false },
+                lines = {
+                    "Take care of yourself. I'll check back in soon.",
+                    "Stay safe, okay? Catch you in a bit.",
+                },
+            },
+            {
+                id = "core_fw_p_estranged",
+                when = { bondClass = "family", isEstranged = true },
+                lines = {
+                    "That's all I came to say.",
+                    "We're done here for now.",
+                },
+            },
             {
                 id = "core_fw_p_warm",
                 when = { stance = "positive" },
@@ -38,6 +71,63 @@ Dialogue.Define({
         },
 
         ["actor.farewell.npc"] = {
+            {
+                id = "core_fw_n_follow_lover",
+                when = { activity = "following", relBond = { "lover", "spouse" }, channel = "in_person" },
+                lines = {
+                    "Right behind you, love. Lead the way.",
+                    "Not going anywhere without you. Let's move.",
+                },
+            },
+            {
+                id = "core_fw_n_follow_family",
+                when = { activity = "following", bondClass = "family", isEstranged = false, channel = "in_person" },
+                lines = {
+                    "Right on your heels. Lead the way.",
+                    "I've got your back. Let's keep moving.",
+                },
+            },
+            {
+                id = "core_fw_n_follow_member",
+                when = { activity = "following", isCompanion = true, channel = "in_person" },
+                lines = {
+                    "Got it. Right behind you.",
+                    "Lead the way - I'm on your six.",
+                    "Copy that. Moving when you move.",
+                },
+            },
+            {
+                id = "core_fw_n_estranged",
+                when = { bondClass = "family", isEstranged = true },
+                lines = {
+                    "Yeah. Don't get yourself killed.",
+                    "Go on then.",
+                },
+            },
+            {
+                id = "core_fw_n_nemesis",
+                when = { relBond = "nemesis" },
+                lines = {
+                    "Walk away while you still can.",
+                    "Next time won't end in talk.",
+                },
+            },
+            {
+                id = "core_fw_n_lover",
+                when = { relBond = { "lover", "spouse" } },
+                lines = {
+                    "Come back to me in one piece, okay?",
+                    "Watch yourself out there. I'll be waiting.",
+                },
+            },
+            {
+                id = "core_fw_n_family",
+                when = { bondClass = "family", isEstranged = false },
+                lines = {
+                    "Don't do anything reckless. See you soon.",
+                    "Stay safe, alright? Call out if you need me.",
+                },
+            },
             {
                 id = "core_fw_n_forthcoming",
                 when = { traits = { "Forthcoming" }, stance = { "neutral", "positive" } },

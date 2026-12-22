@@ -11,8 +11,15 @@ local function resolveSpeakerLabelForLayout(part, layout)
     local isPlayer = speaker == "player"
     local ctx = part.owner and part.owner.spec and part.owner.spec.context or nil
     if isPlayer then
-        local playerName = ctx and (ctx.playerName or ctx.playerFullName)
-        return string.upper(playerName or Text.Resolve({
+        local selfLabel = ctx and ctx.playerSelfLabel
+        if type(selfLabel) ~= "string" or selfLabel == "" then
+            local candidate = ctx and (ctx.playerName or ctx.playerFullName)
+            local lower = type(candidate) == "string" and string.lower(candidate) or ""
+            if lower ~= "" and lower ~= "stranger" and lower ~= "unknown" then
+                selfLabel = candidate
+            end
+        end
+        return string.upper(selfLabel or Text.Resolve({
             key = "UI_PsychopatzConversation_You",
             fallback = "YOU",
         }))
@@ -50,7 +57,7 @@ local function speakerContextSig(part)
     local ctx = spec and spec.context or nil
     return tostring(ctx and ctx.npcName or "")
         .. "\031" .. tostring(ctx and ctx.identityNameKnown)
-        .. "\031" .. tostring(ctx and (ctx.playerName or ctx.playerFullName) or "")
+        .. "\031" .. tostring(ctx and (ctx.playerSelfLabel or ctx.playerName or ctx.playerFullName) or "")
         .. "\031" .. tostring(spec and spec.npcID or "")
         .. "\031" .. tostring(ctx and ctx.resolveSpeakerName or "")
 end

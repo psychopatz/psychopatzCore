@@ -3,6 +3,7 @@ local function _sortStr(a, b) return tostring(a) < tostring(b) end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Retention = require "PsychopatzCore/Actors/PsychopatzSocialRetention"
 local Projections = require "PsychopatzCore/Actors/PsychopatzSocialProjections"
+local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
 
 local Social = {}
 
@@ -306,6 +307,12 @@ local function normalizeRelationship(target, value)
     if tonumber(value.retiredAt) ~= nil then
         output.retiredAt = tonumber(value.retiredAt)
     end
+    if type(value.bond) == "table" then
+        local normalizedBond = SocialBonds.Normalize(value.bond, { omitEmpty = true })
+        if normalizedBond then
+            output.bond = normalizedBond
+        end
+    end
     return output
 end
 
@@ -545,6 +552,13 @@ function Social.Validate(state)
         then
             return false, "relationship_extensions_invalid"
         end
+        if relationship.bond ~= nil then
+            if type(relationship.bond) ~= "table"
+                or not SocialBonds.IsActive(relationship.bond)
+            then
+                return false, "relationship_bond_invalid"
+            end
+        end
     end
     return true
 end
@@ -698,6 +712,7 @@ function Social.IsSignificantEdge(state, target, rel, options)
     if type(rel) ~= "table" then return false end
     options = type(options) == "table" and options or {}
     if rel.historicalPin == true then return true, "historical_pin" end
+    if SocialBonds.IsActive(rel.bond) then return true, "durable_bond" end
     if math.abs(tonumber(rel.approval) or 0) > 0
         or math.abs(tonumber(rel.respect) or 0) > 0
         or (tonumber(rel.baselineApproval) or 0) ~= 0
@@ -907,6 +922,7 @@ function Social.GetHotRelationshipSnapshot(state, target, options)
         familiarity = tonumber(relationship.familiarity) or 0,
         state = relationship.state or Projections.ResolveState(relationship),
         attitude = Projections.ResolveAttitude(approvalVal, respectVal),
+        bond = SocialBonds.IsActive(relationship.bond) and Util.clone(relationship.bond) or nil,
         revision = relRev,
         relationshipRevision = relRev,
         socialRevision = socialRev,
@@ -1018,6 +1034,9 @@ function Social.MutateRelationship(state, target, mutatorFn, authority, expected
     if tonumber(mutated.targetLifecycleRevision) ~= nil then
         rel.targetLifecycleRevision = math.max(0, math.floor(tonumber(mutated.targetLifecycleRevision)))
     end
+    if mutated.bond ~= nil then
+        rel.bond = SocialBonds.Normalize(mutated.bond, { omitEmpty = true })
+    end
 
     local existingMemories = {}
     for _, m in ipairs(state.memoryBank or {}) do
@@ -1065,6 +1084,49 @@ function Social.MutateRelationship(state, target, mutatorFn, authority, expected
     state.revision = (tonumber(state.revision) or 0) + 1
     Social.InvalidateMemoryIndex(state)
     return cloneRelationshipWithMemories(state, rel, normalized)
+end
+
+function Social.GetBond(state, target)
+    local rel, normalized = lookupRelationshipRef(state, target)
+    if not normalized then return nil, "target_key_invalid" end
+    if not rel then return nil, "relationship_not_found" end
+    if SocialBonds.IsActive(rel.bond) then
+        return Util.clone(rel.bond)
+    end
+    local extBond = type(rel.extensions) == "table"
+        and type(rel.extensions.ProjectHoomans) == "table"
+        and rel.extensions.ProjectHoomans.bond or nil
+    if SocialBonds.IsActive(extBond) then
+        return SocialBonds.Normalize(extBond, { omitEmpty = true })
+    end
+    return nil
+end
+
+function Social.SetBond(state, target, bondSpec, authority, options)
+    if authority ~= "server" then return nil, "server_authority_required" end
+    if type(state) ~= "table" then return nil, "state_required" end
+    local normalized = resolveTargetKey(target)
+    if not normalized then return nil, "target_key_invalid" end
+    if state.aliases and state.aliases[normalized] then
+        normalized = state.aliases[normalized]
+    end
+    local desired = SocialBonds.Normalize(bondSpec, { omitEmpty = true })
+    if not desired then return nil, "invalid_bond" end
+    local rel = Social.GetOrCreate(state, normalized)
+    options = type(options) == "table" and options or {}
+    if options.force ~= true and SocialBonds.IsActive(rel.bond) then
+        local ok, reason = SocialBonds.CanTransition(rel.bond, desired)
+        if not ok then return nil, reason end
+    end
+    if options.worldAgeHours ~= nil and desired.establishedAt == 0 then
+        desired.establishedAt = math.max(0, tonumber(options.worldAgeHours) or 0)
+    end
+    rel.bond = desired
+    rel.knowsName = true
+    rel.revision = (tonumber(rel.revision) or 0) + 1
+    state.revision = (tonumber(state.revision) or 0) + 1
+    Social.InvalidateMemoryIndex(state)
+    return Util.clone(rel.bond), "bond_updated"
 end
 
 function Social.GetExtension(state, target, extensionID)

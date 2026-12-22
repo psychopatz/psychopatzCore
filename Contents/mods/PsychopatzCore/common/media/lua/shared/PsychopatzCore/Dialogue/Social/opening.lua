@@ -1,5 +1,5 @@
 -- Shared opening greeting and resume dialogue pack for PsychopatzCore.
--- Reused across Player <-> NPC, NPC <-> NPC, and adopter mods.
+-- Reused across Player <-> NPC, NPC <-> NPC, ProjectHoomans, and DynamicTrading.
 -- Self-registering pure data pack (Kahlua2-safe Lua 5.1, domain-neutral).
 
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
@@ -8,6 +8,240 @@ Dialogue.Define({
     owner = "PsychopatzCore",
     pools = {
         ["actor.opening.lead"] = {
+            -- ================================================================
+            -- 1. EMERGENCY / PHYSICAL OVERRIDES (tier = "override")
+            -- ================================================================
+            {
+                id = "core_open_injured_family",
+                tier = "override",
+                when = { injured = true, bondClass = "family", isEstranged = false, channel = "in_person" },
+                lines = {
+                    "Wait - I'm hurt, {listener.vocative}. Do you have a bandage?",
+                    "I'm bleeding here, {listener.vocative}. Keep it quick or help me patch this.",
+                    "Hold on, I took a bad hit. Stay close.",
+                },
+            },
+            {
+                id = "core_open_injured_lover",
+                tier = "override",
+                when = { injured = true, bondClass = "lover", channel = "in_person" },
+                lines = {
+                    "I'm bleeding, love - hold on a second and help me look at this.",
+                    "Took a hit... glad it's you. What do you need?",
+                },
+            },
+            {
+                id = "core_open_injured_ip",
+                tier = "override",
+                when = { injured = true, channel = "in_person" },
+                lines = {
+                    "I'm hurt here - make it quick unless you've got bandages.",
+                    "Bleeding out isn't great for small talk. What do you need?",
+                },
+            },
+            {
+                id = "core_open_combat_ip",
+                tier = "override",
+                when = { activity = "combat", channel = "in_person" },
+                lines = {
+                    "Not the time! Watch your back!",
+                    "Keep your head down - we're not clear yet!",
+                },
+            },
+
+            -- ================================================================
+            -- 2. ESTRANGED FAMILY / EX-LOVER / NEMESIS (high emotional weight)
+            -- ================================================================
+            {
+                id = "core_open_estranged_family",
+                when = { bondClass = "family", isEstranged = true, channel = "in_person" },
+                lines = {
+                    "Save the family act. Just tell me what you want.",
+                    "Blood doesn't fix what happened between us. Talk.",
+                    "Yeah, I know who you are. Say what you came to say.",
+                },
+            },
+            {
+                id = "core_open_ex_lover",
+                when = { bondKind = "ex_lover", channel = "in_person" },
+                lines = {
+                    "Didn't think we had much left to say. What is it?",
+                    "Keep it simple. We're past the long talks.",
+                    "Look, let's just keep this practical. What do you need?",
+                },
+            },
+            {
+                id = "core_open_nemesis_ip",
+                when = { relBond = "nemesis", channel = "in_person" },
+                lines = {
+                    "You've got nerve walking up to me after what you did.",
+                    "Say one wrong word and we finish this right here.",
+                    "I haven't forgotten what you owe me. Talk fast.",
+                },
+            },
+            {
+                id = "core_open_rival_ip",
+                when = { relBond = "rival", channel = "in_person" },
+                lines = {
+                    "What do you want? Still trying to prove a point?",
+                    "Let's keep this short. You and I don't need to pretend we're pals.",
+                    "Speak up. I've got better things to do than trade glares.",
+                },
+            },
+
+            -- ================================================================
+            -- 3. ACTIVE STATE + BOND (following / holding / working / resting)
+            -- ================================================================
+            {
+                id = "core_open_follow_parent",
+                when = { activity = "following", bondClass = "family", relBond = "parent", isEstranged = false, channel = "in_person" },
+                lines = {
+                    "Right behind you, {listener.vocative}. Where are we headed?",
+                    "Still on your heels, {listener.vocative}. Need me to check ahead?",
+                    "You stopped - everything alright, {listener.vocative}?",
+                },
+            },
+            {
+                id = "core_open_follow_child",
+                when = { activity = "following", bondClass = "family", relBond = "child", isEstranged = false, channel = "in_person" },
+                lines = {
+                    "Right behind you, {listener.vocative}. Stay sharp, okay?",
+                    "I've got your back. You need a breather or are we pushing on?",
+                    "Still with you, kid. What's the plan?",
+                },
+            },
+            {
+                id = "core_open_follow_sibling",
+                when = { activity = "following", bondClass = "family", relBond = "sibling", isEstranged = false, channel = "in_person" },
+                lines = {
+                    "Right on your six, {listener.vocative}. What's the call?",
+                    "Still keeping up. You spot something up ahead?",
+                    "I'm right here, {listener.vocative}. Need a hand?",
+                },
+            },
+            {
+                id = "core_open_follow_lover",
+                when = { activity = "following", relBond = { "lover", "spouse" }, channel = "in_person" },
+                lines = {
+                    "Right beside you. Everything okay?",
+                    "You stopped - see something, or just checking on me?",
+                    "I've got your back, love. What's the move?",
+                },
+            },
+            {
+                id = "core_open_follow_member_admire",
+                when = { activity = "following", isColonist = true, relationQuadrant = "admire", channel = "in_person" },
+                lines = {
+                    "Right behind you. What's the call?",
+                    "On your heels. Need me to handle something?",
+                    "With you all the way. What's next?",
+                },
+            },
+            {
+                id = "core_open_follow_member_fear",
+                when = { activity = "following", isColonist = true, relationQuadrant = "fear", channel = "in_person" },
+                lines = {
+                    "I'm keeping up. What do you need me to do?",
+                    "Right behind you - just say the word.",
+                },
+            },
+            {
+                id = "core_open_follow_member_despise",
+                when = { activity = "following", isColonist = true, relationQuadrant = "despise", channel = "in_person" },
+                lines = {
+                    "Yeah, I'm still following. What now?",
+                    "I'm here, aren't I? Make it quick.",
+                },
+            },
+            {
+                id = "core_open_follow_member_default",
+                when = { activity = "following", isCompanion = true, channel = "in_person" },
+                lines = {
+                    "Right behind you. What do you need?",
+                    "Still on your six. Need me to hold up or check something?",
+                    "Stopped for a reason? I'm listening.",
+                },
+            },
+            {
+                id = "core_open_holding_member",
+                when = { activity = "holding", isCompanion = true, channel = "in_person" },
+                lines = {
+                    "Still holding position right here. Ready to move?",
+                    "Didn't budge an inch. What's the call?",
+                },
+            },
+            {
+                id = "core_open_working_member",
+                when = { activity = "working", isColonist = true, channel = "in_person" },
+                lines = {
+                    "Hands are a bit full right now, but go ahead - what's up?",
+                    "Mid-task here, give me a sec. What do you need?",
+                    "Keeping busy around camp. Need me off this job?",
+                },
+            },
+            {
+                id = "core_open_guarding_member",
+                when = { activity = "guarding", isColonist = true, channel = "in_person" },
+                lines = {
+                    "Perimeter's quiet on my side. Everything alright?",
+                    "Eyes on the treeline. What do you need?",
+                },
+            },
+            {
+                id = "core_open_resting_member",
+                when = { activity = "resting", isColonist = true, channel = "in_person" },
+                lines = {
+                    "Just catching my breath for a minute. What's up?",
+                    "Taking five before the next push. Need something?",
+                },
+            },
+
+            -- ================================================================
+            -- 4. KINSHIP & ROMANTIC OPENINGS (day/night + radio)
+            -- ================================================================
+            {
+                id = "core_open_parent_ip",
+                when = { bondClass = "family", relBond = "parent", isEstranged = false, channel = "in_person" },
+                lines = {
+                    "Hey {listener.vocative}. You holding up alright?",
+                    "Good to see you, {listener.vocative}. Everything steady?",
+                    "Hey {listener.vocative}, glad you're safe. What's on your mind?",
+                },
+            },
+            {
+                id = "core_open_child_ip",
+                when = { bondClass = "family", relBond = "child", isEstranged = false, channel = "in_person" },
+                lines = {
+                    "Hey, you eating enough out there? Good to see you.",
+                    "Glad you're back in one piece. What do you need, kid?",
+                    "There you are. Everything okay?",
+                },
+            },
+            {
+                id = "core_open_sibling_ip",
+                when = { bondClass = "family", relBond = "sibling", isEstranged = false, channel = "in_person" },
+                lines = {
+                    "Hey {listener.vocative}. Still standing, huh?",
+                    "Good timing, {listener.vocative}. What's the plan?",
+                    "Look who finally checked in. What's up?",
+                },
+            },
+            {
+                id = "core_open_family_ip",
+                when = { bondClass = "family", isEstranged = false, channel = "in_person" },
+                lines = {
+                    "Always a relief seeing family still breathing. What's up?",
+                    "Hey - glad you're nearby. Need something?",
+                },
+            },
+            {
+                id = "core_open_family_radio",
+                when = { bondClass = "family", isEstranged = false, channel = "radio" },
+                lines = {
+                    "God, I'm glad to hear your voice on the air. You safe?",
+                    "Copy, loud and clear - don't scare me like that. What's going on?",
+                },
+            },
             {
                 id = "core_open_lover_dawn",
                 when = { relBond = { "lover", "spouse" }, timeOfDay = "dawn", channel = "in_person" },
@@ -19,14 +253,46 @@ Dialogue.Define({
                 lines = { "Morning. Stay close today, okay?", "Seeing you first thing makes this place feel almost normal." },
             },
             {
+                id = "core_open_lover_afternoon",
+                when = { relBond = { "lover", "spouse" }, timeOfDay = "afternoon", channel = "in_person" },
+                lines = { "Hey you. Glad I caught you for a minute.", "Missed having you nearby. Everything alright?" },
+            },
+            {
                 id = "core_open_lover_dusk",
                 when = { relBond = { "lover", "spouse" }, timeOfDay = { "dusk", "night" }, channel = "in_person" },
                 lines = { "Stay with me a minute before night watch.", "You're safe - I can breathe again." },
             },
             {
+                id = "core_open_lover_radio",
+                when = { relBond = { "lover", "spouse" }, channel = "radio" },
+                lines = {
+                    "I read you, love. Hearing your voice makes the static worth it.",
+                    "Copy - stay safe out there, okay? Tell me what you need.",
+                },
+            },
+            {
+                id = "core_open_lover_default",
+                when = { relBond = { "lover", "spouse" }, channel = "in_person" },
+                lines = { "Hey. Always better when you're close.", "Glad you're right here. What's on your mind?" },
+            },
+
+            -- ================================================================
+            -- 5. COLONIST / MEMBER / FRIEND / ACQUAINTANCE / FIRST MEET
+            -- ================================================================
+            {
                 id = "core_open_member_dawn",
                 when = { relBond = "member", timeOfDay = "dawn", channel = "in_person" },
                 lines = { "You're up. Good - already checked the perimeter.", "First light. What's the plan today?" },
+            },
+            {
+                id = "core_open_member_morning",
+                when = { relBond = "member", timeOfDay = "morning", channel = "in_person" },
+                lines = { "Morning. Everything's holding steady so far - what's the call?", "Good morning. Need me on anything?" },
+            },
+            {
+                id = "core_open_member_afternoon",
+                when = { relBond = "member", timeOfDay = "afternoon", channel = "in_person" },
+                lines = { "Hey. Things are holding together on my end - what's up?", "Good timing. Need a hand with something?" },
             },
             {
                 id = "core_open_member_dusk",
@@ -37,6 +303,20 @@ Dialogue.Define({
                 id = "core_open_member_night",
                 when = { relBond = "member", timeOfDay = "night", channel = "in_person" },
                 lines = { "Quiet night so far. Let's keep it that way.", "Good, it's you. Keep your voice low." },
+            },
+            {
+                id = "core_open_member_default",
+                when = { relBond = "member", channel = "in_person" },
+                lines = { "Hey. What do you need from me?", "Good to catch you. What's the plan?" },
+            },
+            {
+                id = "core_open_friend_ip",
+                when = { relBond = "friend", channel = "in_person" },
+                lines = {
+                    "Hey, good to see you again. Holding up alright?",
+                    "Always glad to run into a friendly face out here. What's new?",
+                    "Look who made it back in one piece. Talk to me.",
+                },
             },
             {
                 id = "core_open_firstmeet_night",
@@ -68,6 +348,15 @@ Dialogue.Define({
                 when = { relBond = "acquaintance", timeOfDay = "dusk", channel = "in_person" },
                 lines = { "Evening. Need something before we turn in?", "Not much daylight left. Talk to me." },
             },
+            {
+                id = "core_open_acquaint_day",
+                when = { relBond = "acquaintance", channel = "in_person" },
+                lines = { "Hey again. Everything quiet your way?", "Good seeing a face I recognize. What's going on?" },
+            },
+
+            -- ================================================================
+            -- 6. TRAIT / STANCE / RADIO / FALLBACKS
+            -- ================================================================
             {
                 id = "core_open_forthcoming_ip",
                 when = { traits = { "Forthcoming" }, channel = "in_person", stance = { "neutral", "positive" } },
@@ -146,6 +435,22 @@ Dialogue.Define({
         },
 
         ["actor.opening.resume"] = {
+            {
+                id = "core_resume_lover",
+                when = { relBond = { "lover", "spouse" } },
+                lines = {
+                    "Back with me? Go ahead, love.",
+                    "All sorted over there? I'm right here.",
+                },
+            },
+            {
+                id = "core_resume_family",
+                when = { bondClass = "family", isEstranged = false },
+                lines = {
+                    "All set over there? What else did you need?",
+                    "Back with me? Go ahead.",
+                },
+            },
             {
                 id = "core_resume_warm",
                 when = { stance = "positive" },

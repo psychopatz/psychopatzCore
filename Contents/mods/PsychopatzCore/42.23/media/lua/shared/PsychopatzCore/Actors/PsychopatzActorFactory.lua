@@ -413,6 +413,8 @@ local function normalizeIdentity(spec, seed)
             Util.text(spec.archetypeID, "core.actor")),
         displayName = Util.text(supplied.displayName,
             forename .. " " .. surname),
+        familyId = Util.text(supplied.familyId, Util.text(spec.familyId, nil)),
+        age = tonumber(supplied.age or spec.age),
         generatorVersion = Factory.GENERATOR_VERSION,
         gender = gender,
         survivor = {

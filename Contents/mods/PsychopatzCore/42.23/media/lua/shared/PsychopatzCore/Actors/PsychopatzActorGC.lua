@@ -203,6 +203,12 @@ end
 local function isStrongRelationship(rel, strongBankTargets, targetKey)
     if type(rel) ~= "table" then return false end
     if rel.historicalPin == true then return true, "historical_pin" end
+    if type(rel.bond) == "table" then
+        local nativeCls = rel.bond.class
+        if type(nativeCls) == "string" and nativeCls ~= "" and nativeCls ~= "none" then
+            return true, "durable_bond"
+        end
+    end
     local ext = rel.extensions
     if type(ext) == "table" and type(ext.ProjectHoomans) == "table"
         and type(ext.ProjectHoomans.bond) == "table"

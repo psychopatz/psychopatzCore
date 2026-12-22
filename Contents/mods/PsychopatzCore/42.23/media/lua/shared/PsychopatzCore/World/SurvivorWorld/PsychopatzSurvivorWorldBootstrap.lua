@@ -3,6 +3,7 @@ local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Generation = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldGeneration"
 local Identity = require "PsychopatzCore/Actors/PsychopatzActorIdentity"
+local GroupBondGenerator = require "PsychopatzCore/Actors/PsychopatzGroupBondGenerator"
 local Types = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTypes"
 
@@ -650,6 +651,19 @@ function Bootstrap.CommitGroupPlan(registry, item, actorRegistry)
         if not actor then return nil, reason end
     end
 
+    if actorRegistry and item.skipAutoBonds ~= true
+        and type(item.memberActorIDs) == "table" and #item.memberActorIDs >= 2
+    then
+        pcall(GroupBondGenerator.SeedGroup, actorRegistry, item.memberActorIDs, {
+            groupID = item.groupID,
+            seed = item.seed,
+            archetypeID = item.factionArchetypeID,
+            createdAt = item.createdAt,
+            templateID = item.bondTemplateID,
+            preserveNames = item.preserveMemberNames == true,
+        })
+    end
+
     local recorded
     recorded, reason = recordGeneration(registry, item, "GROUP")
     if not recorded then return nil, reason end
@@ -808,6 +822,19 @@ function Bootstrap.CommitCommunityPlan(registry, item, actorRegistry)
         if not actor then return nil, reason end
     end
 
+    if actorRegistry and item.skipAutoBonds ~= true
+        and type(item.memberActorIDs) == "table" and #item.memberActorIDs >= 2
+    then
+        pcall(GroupBondGenerator.SeedGroup, actorRegistry, item.memberActorIDs, {
+            groupID = item.communityID,
+            seed = item.seed,
+            archetypeID = item.factionArchetypeID,
+            createdAt = item.createdAt,
+            templateID = item.bondTemplateID,
+            preserveNames = item.preserveMemberNames == true,
+        })
+    end
+
     local recorded
     recorded, reason = recordGeneration(registry, item, "COMMUNITY")
     if not recorded then return nil, reason end
@@ -897,6 +924,18 @@ function Bootstrap.Commit(registry, plan, actorRegistry)
                 item.memberSpecs and item.memberSpecs[index] or nil
             )
             if not actor then return nil, reason end
+        end
+        if actorRegistry and item.skipAutoBonds ~= true
+            and type(item.memberActorIDs) == "table" and #item.memberActorIDs >= 2
+        then
+            pcall(GroupBondGenerator.SeedGroup, actorRegistry, item.memberActorIDs, {
+                groupID = item.communityID,
+                seed = item.seed,
+                archetypeID = item.factionArchetypeID,
+                createdAt = item.createdAt,
+                templateID = item.bondTemplateID,
+                preserveNames = item.preserveMemberNames == true,
+            })
         end
     end
 

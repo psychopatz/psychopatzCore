@@ -148,10 +148,10 @@ function Renderer.DrawBanner(target, emblem, x, y, width, height, options)
     local a = alpha * min(1, dropP * 1.15)
     if a <= 0.01 then return false, nil end
 
-    local flagW = max(24, floor(tonumber(width) or 48))
-    local fullH = max(32, floor(tonumber(height) or 64))
-    local flagH = max(12, floor(fullH * (0.25 + 0.75 * dropP)))
-    local notchH = max(6, floor(flagH * 0.22))
+    local flagW = max(16, floor(tonumber(width) or 48))
+    local fullH = max(22, floor(tonumber(height) or 64))
+    local flagH = max(10, floor(fullH * (0.25 + 0.75 * dropP)))
+    local notchH = max(4, floor(flagH * 0.22))
     local bodyH = max(6, flagH - notchH)
 
     local wind = max(0.15, min(1.0, tonumber(options.wind) or 0.22))
@@ -212,9 +212,10 @@ function Renderer.DrawBanner(target, emblem, x, y, width, height, options)
 
     -- Render unified layered map-symbol emblem directly onto the cloth (no square box!).
     if dropP >= 0.45 then
-        local emblemSz = max(16, min(flagW - 10, bodyH - 8))
+        local pad = flagW >= 28 and 10 or 4
+        local emblemSz = max(10, min(flagW - pad, bodyH - max(4, pad - 2)))
         local emblemX = x + floor((flagW - emblemSz) * 0.5)
-        local emblemY = y + 2 + floor((bodyH - emblemSz) * 0.5) + 1
+        local emblemY = y + 2 + floor((bodyH - emblemSz) * 0.5) + (flagW >= 28 and 1 or 0)
         local emblemAlpha = a * min(1, (dropP - 0.35) / 0.65)
         local _, drawnTex = Renderer.Draw(target, emblem, emblemX, emblemY, emblemSz, {
             alpha = emblemAlpha,
