@@ -268,6 +268,18 @@ function Client.SubmitIdentityClaim(actorID, options)
         claimedName = options.claimedName,
         responseStyle = options.responseStyle,
         origin = options.origin or "trader_conversation",
+        trust = tonumber(options.trust),
+        approval = tonumber(options.approval),
+        socialStyle = options.socialStyle,
+        channelMedium = options.channelMedium,
+        signalQuality = options.signalQuality,
+        turnIndex = tonumber(options.turnIndex),
+        foggy = options.foggy,
+        raining = options.raining,
+        cold = options.cold,
+        isNightOrDusk = options.isNightOrDusk,
+        injured = options.injured,
+        tired = options.tired,
     }
     return dispatchToServer(Client.COMMAND_IDENTITY_CLAIM, args, "HandleIdentityClaim")
 end
@@ -288,6 +300,18 @@ function Client.RequestDisclosure(actorID, topicID, options)
         topicID = topicID,
         origin = options.origin or "trader_conversation",
         suppressReply = options.suppressReply == true,
+        trust = tonumber(options.trust),
+        approval = tonumber(options.approval),
+        socialStyle = options.socialStyle,
+        channelMedium = options.channelMedium,
+        signalQuality = options.signalQuality,
+        turnIndex = tonumber(options.turnIndex),
+        foggy = options.foggy,
+        raining = options.raining,
+        cold = options.cold,
+        isNightOrDusk = options.isNightOrDusk,
+        injured = options.injured,
+        tired = options.tired,
     }
     return dispatchToServer(Client.COMMAND_DISCLOSE, args, "HandleDiscloseTopic")
 end
@@ -310,6 +334,7 @@ function Client.SubmitReferral(sourceActorID, subjectActorID, facts, options)
         facts = facts,
         provider = options.provider,
         sourceType = options.sourceType or "referral",
+        revealNameFromAuthority = options.revealNameFromAuthority == true,
     }
     return dispatchToServer(Client.COMMAND_REFERRAL, args, "HandleReferral")
 end

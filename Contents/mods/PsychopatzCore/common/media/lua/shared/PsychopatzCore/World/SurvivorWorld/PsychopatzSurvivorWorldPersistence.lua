@@ -214,6 +214,9 @@ end
 
 local function compactFaction(id, f, worldSeed)
     local out = { name = f.name }
+    if f.shortName ~= nil and f.shortName ~= "" then out.shortName = f.shortName end
+    if f.tag ~= nil and f.tag ~= "" then out.tag = f.tag end
+    if f.leaderSurname ~= nil and f.leaderSurname ~= "" then out.leaderSurname = f.leaderSurname end
     if f.seed ~= Types.StableSeed(worldSeed, "faction", id) then
         out.seed = f.seed
     end

@@ -102,7 +102,7 @@ end
 
 function Session:start()
     self:loadHistory()
-    self:enterNode(self.spec.start or "start")
+    self:enterNode(self.spec.start or "start", self.spec.suppressStartPrompt == true)
 end
 
 function Session:getNode(nodeID)
@@ -126,6 +126,15 @@ local function speakerDetails(session, speaker, metadata)
             or context.playerFullName or session.spec.playerName
     else
         speakerID = speakerID or metadata.npcID or session.npcID
+        if not speakerName then
+            local host = session.view and session.view.host or nil
+            if host and type(host.resolveSpeakerLabel) == "function" then
+                local ok, resolved = pcall(host.resolveSpeakerLabel, host)
+                if ok and type(resolved) == "string" and resolved ~= "" then
+                    speakerName = resolved
+                end
+            end
+        end
         speakerName = speakerName or context.npcName
             or context.npcFullName or session.spec.npcName
     end

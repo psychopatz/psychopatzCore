@@ -1,0 +1,228 @@
+# Core procedural faction introduction clauses (Tagalog).
+# Loaded by PsychopatzCore's shared runtime ConvoDSL engine.
+# Keep domain-isolated: zero Dynamic Trading terms in Core pools.
+language TL
+namespace core
+
+dialogue faction.intro.settler
+  say [topic=lead, actor.social_style=warm] as settler_lead_pos:
+    "Kasama ko ang {spoken}"
+    "Dito ako nakatira sa mga taga-{spoken}"
+    "Taga-{spoken} ako"
+    "Itinuturing kong tahanan ang {spoken}"
+  say [topic=lead, actor.social_style=hostile] as settler_lead_neg:
+    "{spoken}. Sapat na 'yon sa ngayon"
+    "Kasama ko ang {spoken}. Bilisan natin"
+    "{spoken}"
+  say [topic=lead] as settler_lead_neu:
+    "Kasama ko ang {spoken}"
+    "Nasa {spoken} ako"
+    "{spoken} kami"
+    "{spoken}, kung narinig mo na kami"
+  say [topic=role_lead] as settler_role_lead:
+    "Ako ang humahawak ng {role} para sa {spoken}"
+    "Isa akong {role} mula sa {spoken}"
+    "Abala ako bilang {role} ng {spoken}"
+  say [topic=purpose] as settler_purpose:
+    "Pinananatili lang naming nakatayo ang bakod at may pagkain sa mesa"
+    "Sinusubukan naming maging normal ulit dito"
+    "Nagbabantay kami sa isa't isa at hinaharang ang mga patay"
+    "Tahimik lang—nagtatahi ng bubong, nagtitipid ng pagkain, nabubuhay"
+  say [topic=origin] as settler_origin:
+    "Nakatira kami malapit sa {region}"
+    "Nasa banda ng {region} ang kampo namin, simple lang"
+    "Doon sa may {region} kami nagkatipon"
+  say [topic=founder] as settler_founder:
+    "{spoken}—si {founder} ang nag-ayos sa amin noong una"
+    "Kasama ko ang {spoken}. Dahil kay {founder} may silong pa kami"
+    "Mga tao ni {founder}—{spoken} ang tawag sa amin"
+  say [topic=teammate] as settler_teammate:
+    "Kasama ko si {teammate}—siya ang {teammate_role} namin"
+    "Nandito si {teammate}, nagbabantay bilang {teammate_role} namin"
+  say [topic=repeat, actor.social_style=warm] as settler_repeat_pos:
+    "Gaya ng sabi ko, {short}—masaya akong makilala ang kapitbahay."
+  say [topic=repeat, actor.social_style=hostile] as settler_repeat_neg:
+    "Nasabi ko na, {short}."
+    "{short}. Gaya kanina."
+  say [topic=repeat] as settler_repeat_neu:
+    "Nasabi ko na sa'yo, {short}."
+    "{short} pa rin."
+  say [topic=evade] as settler_evade:
+    "Hindi pa tayo ganoon kakilala para banggitin ko kung sino ang kasama ko."
+    "Mas mabuting huwag ko munang sabihin ang pangalan ng grupo namin."
+    "Tanungin mo ulit kapag mas kilala na natin ang isa't isa."
+
+dialogue faction.intro.looter
+  say [topic=lead, actor.social_style=warm] as looter_lead_pos:
+    "Kasama ako ng {spoken}"
+    "Nakakabit ang pangalan ko sa {spoken}"
+    "Oo, isa ako sa {spoken}"
+  say [topic=lead, actor.social_style=hostile] as looter_lead_neg:
+    "{spoken}. Huwag mo kaming subukan"
+    "Tinatanong mo ang {spoken}? Mag-ingat ka"
+    "{spoken}. Iyan lang ang kailangan mong malaman"
+  say [topic=lead] as looter_lead_neu:
+    "Kasama ko ang {spoken}"
+    "{spoken}. Umiiwas ang karamihan sa amin"
+    "Nasa {spoken} ako"
+  say [topic=role_lead] as looter_role_lead:
+    "Ako ang {role} ng {spoken}"
+    "Nagsisilbi akong {role} para sa {spoken}"
+    "Humahawak ng {role} para sa {spoken}"
+  say [topic=purpose] as looter_purpose:
+    "Kinukuha namin ang kailangan bago pa makuha ng iba"
+    "Nililinis namin ang kalsada sa mga madaling target"
+    "Walang libreng tulong dito—pinaghihirapan namin ang dala namin"
+    "Hawak namin ang teritoryo namin at hindi kami nagtatanong nang dalawang beses"
+  say [topic=origin] as looter_origin:
+    "Makikita mo ang tatak namin malapit sa {region}"
+    "Madalas kaming dumadaan sa banda ng {region}"
+  say [topic=founder] as looter_founder:
+    "{spoken}. Si {founder} ang nagpapasya"
+    "Kay {founder} ako sumasagot—{spoken}"
+  say [topic=teammate] as looter_teammate:
+    "Si {teammate} ang likod ko—siya ang {teammate_role}"
+  say [topic=repeat, actor.social_style=warm] as looter_repeat_pos:
+    "{short} pa rin, kung gusto mong sumama."
+  say [topic=repeat, actor.social_style=hostile] as looter_repeat_neg:
+    "Tama na ang tanong. {short}."
+  say [topic=repeat] as looter_repeat_neu:
+    "{short} pa rin."
+    "Maikli ang memorya? {short}."
+  say [topic=evade] as looter_evade:
+    "Depende kung sino ang nagtatanong."
+    "Wala kang pakialam kung sino ang nasa likod ko."
+    "Hindi mo kailangan ng pangalan ngayon."
+
+dialogue faction.intro.refugee
+  say [topic=lead, actor.social_style=warm] as refugee_lead_pos:
+    "Naglalakbay ako kasama ang {spoken}"
+    "Sumasama ako sa {spoken}"
+    "Sinusubukan lang naming magpatuloy kasama ang {spoken}"
+  say [topic=lead, actor.social_style=hostile] as refugee_lead_neg:
+    "{spoken}. Ayaw namin ng gulo"
+    "Kasama ko ang {spoken}. Magpatuloy ka na"
+    "{spoken}"
+  say [topic=lead] as refugee_lead_neu:
+    "Kasama ko ang {spoken}"
+    "Sumasama muna ako sa {spoken}"
+    "{spoken}, kung narinig mo na"
+  say [topic=role_lead] as refugee_role_lead:
+    "Tumutulong ako bilang {role} sa {spoken}"
+    "Ako ang humahawak ng {role} para sa {spoken}"
+    "Ginagawa ko ang makakaya bilang {role} ng {spoken}"
+  say [topic=purpose] as refugee_purpose:
+    "Lagi lang kaming nauuna sa mga patay at naghahanap ng tuyong higaan"
+    "Naghahanap kami ng tahimik na lugar para huminto na"
+    "Pinapakain namin ang isa't isa hanggang makakita ng ligtas na lupa"
+    "Magkakasama, tuloy sa paglakad, tumutulong kung kaya"
+  say [topic=origin] as refugee_origin:
+    "Huli kaming nagkampo malapit sa {region}"
+    "Dumaraan lang kami sa banda ng {region}"
+    "Sinusubukan naming malampasan ang {region}"
+  say [topic=founder] as refugee_founder:
+    "{spoken}—si {founder} ang nag-ingat sa amin sa daan"
+    "Mga tao ni {founder} ako, {spoken}"
+  say [topic=teammate] as refugee_teammate:
+    "Kasama kong naglalakbay si {teammate}—siya ang {teammate_role} namin"
+    "Binabantayan ko si {teammate}, ang {teammate_role} namin"
+  say [topic=repeat, actor.social_style=warm] as refugee_repeat_pos:
+    "{short} pa rin—sana maayos ang pagkikita natin."
+  say [topic=repeat, actor.social_style=hostile] as refugee_repeat_neg:
+    "{short} pa rin. Gusto lang naming mapag-isa."
+  say [topic=repeat] as refugee_repeat_neu:
+    "{short} pa rin."
+    "Parehong grupo pa rin, {short}."
+  say [topic=evade] as refugee_evade:
+    "Mababa lang ang profile namin sa mga estranghero."
+    "Hindi pa kita ganoon kakilala para pag-usapan ang mga kasama ko."
+    "Mahirap magtiwala sa daan ngayon—sa susunod na lang."
+
+dialogue faction.intro.independent
+  say [topic=lead, actor.social_style=warm] as ind_lead_pos:
+    "Ako lang mag-isa ngayon—magaan maglakbay"
+    "Mag-isa lang ako ngayon, pero ayos din kung may mabuting kasama"
+    "Walang bandila, walang amo—sariling sikap lang"
+  say [topic=lead, actor.social_style=hostile] as ind_lead_neg:
+    "Wala. Mas gusto ko nang ganito"
+    "Mag-isa. Hayaan mo na lang"
+    "Sarili ko lang ang sinusunod ko"
+  say [topic=lead] as ind_lead_neu:
+    "Wala akong kinabibilangang grupo"
+    "Ako lang ngayon"
+    "Mag-isa akong naglalakbay"
+
+dialogue faction.intro.role_clause
+  say [topic=leader] as role_leader:
+    "Ako ang nagpapanatiling buo sa grupo."
+    "Ako ang nagpapasya para sa amin."
+    "Sa akin umaasa ang mga tao kapag magulo na."
+  say [topic=trader] as role_trader:
+    "Ako ang humahawak ng bilihan at palitan."
+    "Ako ang nag-aasikaso ng stock at barter namin."
+  say [topic=merchant] as role_merchant:
+    "Ako ang humahawak ng bilihan at palitan."
+    "Ako ang nag-aasikaso ng stock at barter namin."
+  say [topic=guard] as role_guard:
+    "Nagbabantay ako para walang magtangka ng masama."
+    "Sa akin ang seguridad."
+    "Binabantayan ko ang paligid."
+  say [topic=medic] as role_medic:
+    "Ako ang gumagamot kapag may nasasaktan."
+    "Sa akin ang medikal."
+  say [topic=scavenger] as role_scavenger:
+    "Ako ang naghahanap ng supply sa mga bakanteng gusali."
+  say [topic=farmer] as role_farmer:
+    "Ako ang nagtatanim para may makain kami."
+  say [topic=builder] as role_builder:
+    "Ako ang nagkukumpuni ng bakod at dingding."
+  say [topic=mechanic] as role_mechanic:
+    "Ako ang nag-aayos ng mga makina kapag may piyesa."
+  say [topic=cook] as role_cook:
+    "Ako ang nag-iimpok ng anumang pagkaing makuha namin."
+
+dialogue faction.intro.companion
+  say [topic=named, actor.social_style=warm] as comp_named_pos:
+    "Iyan si {teammate}—siya ang {teammate_role} na nagbabantay sa likod ko."
+    "Kasama kong naglalakbay si {teammate}, siya ang {teammate_role} namin."
+    "Kasama ko si {teammate}. Maaasahang {teammate_role}."
+  say [topic=named] as comp_named_neu:
+    "Iyan si {teammate}—humahawak ng {teammate_role} kasama ko."
+    "Si {teammate} ang {teammate_role} namin."
+    "Si {teammate} ang nasa {teammate_role}."
+  say [topic=unnamed, actor.social_style=warm] as comp_unnamed_pos:
+    "May kasama akong magaling na {teammate_role} na nagbabantay."
+  say [topic=unnamed] as comp_unnamed_neu:
+    "Isa sa mga kasama ko ang humahawak ng {teammate_role}."
+  say [topic=hostile] as comp_hostile:
+    "Kung sino man ang nagbabantay sa akin, hindi mo na kailangang makilala."
+    "Wala kang pakialam sa mga kasama ko."
+  say [topic=solo, actor.social_style=warm] as comp_solo_pos:
+    "Ako lang ngayon—pero masaya sana kung may mabuting kasama."
+    "Mag-isa lang ako muna."
+  say [topic=solo, actor.social_style=hostile] as comp_solo_neg:
+    "Wala. Bakit mo tinatanong?"
+    "Ako lang. May problema?"
+  say [topic=solo] as comp_solo_neu:
+    "Ako lang mag-isa dito."
+    "Sarili ko lang ngayon."
+
+dialogue faction.intro.role_lead_solo
+  say [topic=guard, actor.social_style=warm] as rsolo_guard_pos:
+    "Bantay ako—sinisiguro ko lang na ligtas ang lahat."
+  say [topic=guard, actor.social_style=hostile] as rsolo_guard_neg:
+    "Bantay ako. Huwag kang magtangka ng kalokohan."
+  say [topic=guard] as rsolo_guard_neu:
+    "Bantay ako. Nagbabantay ako sa paligid."
+  say [topic=merchant, actor.social_style=warm] as rsolo_merch_pos:
+    "Ako ang mangangalakal—tingnan natin kung ano ang mapapalitan."
+  say [topic=merchant, actor.social_style=hostile] as rsolo_merch_neg:
+    "Mangangalakal. Bibili ka ba o aalis na?"
+  say [topic=merchant] as rsolo_merch_neu:
+    "Ako ang mangangalakal—ako ang nag-aasikaso ng bilihan at bentahan."
+  say [topic=trader] as rsolo_trader:
+    "Ako ang negosyante—ako ang nag-aasikaso ng bilihan at bentahan."
+  say [topic=unassigned] as rsolo_none:
+    "Nabubuhay lang dito, gaya ng iba."
+  say [topic=refuse] as rsolo_refuse:
+    "Negosyo ko na 'yon, hindi sa'yo."

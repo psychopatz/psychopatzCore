@@ -151,7 +151,14 @@ function Traits.AppendZeroPointTraits(screen, list)
     local definition
     for index = 1, #definitions do
         spec = definitions[index]
-        if spec.cost == 0 then
+        local playerAllowed = spec.hidden ~= true
+        if playerAllowed and type(spec.appliesTo) == "table" then
+            playerAllowed = false
+            for j = 1, #spec.appliesTo do
+                if tostring(spec.appliesTo[j]) == "player" then playerAllowed = true; break end
+            end
+        end
+        if playerAllowed and spec.cost == 0 then
             definition = Traits.EngineTraits[spec.id]
                 and CharacterTraitDefinition.getCharacterTraitDefinition(
                     Traits.EngineTraits[spec.id]

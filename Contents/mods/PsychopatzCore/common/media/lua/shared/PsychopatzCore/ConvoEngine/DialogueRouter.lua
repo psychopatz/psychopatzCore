@@ -151,7 +151,7 @@ function Router:ResolveIR(ir, context, options)
     return resolved
 end
 
-function Router:Preview(text, context, options)
+local function previewInternal(self, text, context, options, runDecide)
     context = context or self.context
     options = options or self.options
     local parseOptions = options
@@ -228,12 +228,16 @@ function Router:Preview(text, context, options)
         kind = "semantic_dialogue_preview",
         accepted = true,
         ir = ir,
-        decision = self:Decide(ir, context, options),
+        decision = runDecide and self:Decide(ir, context, options) or nil,
         candidates = candidateSet,
         candidateDiagnostics = candidateDiagnostics,
         state = self.state,
         sequence = self.state.sequence,
     }
+end
+
+function Router:Preview(text, context, options)
+    return previewInternal(self, text, context, options, true)
 end
 
 function Router:ProcessIR(ir, context, options)
@@ -299,7 +303,7 @@ function Router:ProcessIR(ir, context, options)
 end
 
 function Router:Process(text, context, options)
-    local preview = self:Preview(text, context, options)
+    local preview = previewInternal(self, text, context, options, false)
     if preview.accepted ~= true then
         preview.kind = "semantic_dialogue_result"
         return preview

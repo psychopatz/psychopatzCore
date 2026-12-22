@@ -463,6 +463,7 @@ function PsychopatzConversationView:close(reason)
     self.closeReason = reason or self.closeReason or "closed"
     if (self.closeReason == "close_button" or self.closeReason == "escape")
         and self.session and self.squadStage
+        and not (self.spec and self.spec.suppressFarewellOnClose == true)
     then
         local social = PsychopatzCore and PsychopatzCore.Conversation
             and PsychopatzCore.Conversation.SocialLines or nil

@@ -224,6 +224,7 @@ function Traits.RegisterCatalog(owner, definitions, exclusions, options)
                     cost = tonumber(def.cost) or 0,
                     profession = def.profession == true,
                     hidden = def.hidden == true,
+                    appliesTo = copy(def.appliesTo),
                 }
             end
         end

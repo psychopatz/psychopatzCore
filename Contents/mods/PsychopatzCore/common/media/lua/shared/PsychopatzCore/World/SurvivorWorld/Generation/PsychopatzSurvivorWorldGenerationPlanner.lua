@@ -115,9 +115,17 @@ function Planner.BuildCommunityPlan(request)
     local factionID = Types.SafeID(request.factionID)
     local factionName = request.factionName
     local factionPlan
+    local generatedIdentity
     if not factionID then
-        factionName = factionName
-            or Profiles.FactionName(archetype, seed)
+        generatedIdentity = Profiles.BuildFactionIdentity(archetype, seed, {
+            location = location,
+            locationKind = request.locationKind,
+            usedNames = request.usedNames,
+            usedNamesNormalized = request.usedNamesNormalized,
+            usedCommunityNames = request.usedCommunityNames,
+            usedCommunityNamesNormalized = request.usedCommunityNamesNormalized,
+        })
+        factionName = factionName or generatedIdentity.name
         factionID = Generation.EntityID(
             "faction",
             worldSeed,
@@ -135,6 +143,9 @@ function Planner.BuildCommunityPlan(request)
                 archetype
             ),
             name = factionName,
+            shortName = generatedIdentity.shortName,
+            tag = generatedIdentity.tag,
+            leaderSurname = generatedIdentity.leaderSurname,
             archetypeID = archetype,
             status = "active",
             generation = generationMetadata(
@@ -158,7 +169,17 @@ function Planner.BuildCommunityPlan(request)
             factionName or archetype
         )
     local communityName = request.communityName
-        or Profiles.CommunityName(archetype, factionName, seed)
+        or (generatedIdentity and not request.factionName and generatedIdentity.siteName)
+        or Profiles.CommunityName(
+            archetype,
+            factionName,
+            seed,
+            {
+                locationKind = request.locationKind,
+                usedNames = request.usedCommunityNames,
+                usedNamesNormalized = request.usedCommunityNamesNormalized,
+            }
+        )
     local population = math.max(
         1,
         math.min(
@@ -256,8 +277,13 @@ function Planner.BuildGroupPlan(request)
     local factionName = request.factionName
     local factionPlan
     if not factionID then
-        factionName = factionName
-            or Profiles.FactionName(archetype, seed)
+        local groupIdentity = Profiles.BuildFactionIdentity(archetype, seed, {
+            location = location,
+            locationKind = request.locationKind,
+            usedNames = request.usedNames,
+            usedNamesNormalized = request.usedNamesNormalized,
+        })
+        factionName = factionName or groupIdentity.name
         factionID = Generation.EntityID(
             "faction",
             worldSeed,
@@ -275,6 +301,9 @@ function Planner.BuildGroupPlan(request)
                 groupType
             ),
             name = factionName,
+            shortName = groupIdentity.shortName,
+            tag = groupIdentity.tag,
+            leaderSurname = groupIdentity.leaderSurname,
             archetypeID = archetype,
             status = "active",
             generation = generationMetadata(

@@ -195,6 +195,9 @@ local function createCardSupport()
     end
 
     function Card:applyNotification(definition)
+        local previousID = self.notification and tostring(self.notification.id or "") or ""
+        local nextID = tostring(definition and definition.id or "")
+        local isSameCard = previousID ~= "" and previousID == nextID
         self.notification = definition
         local spec = definition.portraitSpec
         local key = spec and tostring(spec.key or spec.actorID or "") or ""
@@ -202,10 +205,12 @@ local function createCardSupport()
             self._portraitKey = key
             self.portrait:setTarget(nil, spec, true)
         end
-        self.startedAt = nowMs()
+        if not isSameCard or not self.startedAt then
+            self.startedAt = nowMs()
+        end
         if definition.persistent == true then
             self.expiresAt = 0
-        else
+        elseif not isSameCard or self.expiresAt == 0 then
             local duration = math.max(0, tonumber(definition.durationMs) or Notifications.DISPLAY_MS)
             self.expiresAt = self.startedAt > 0 and (self.startedAt + duration) or 0
         end
@@ -365,9 +370,19 @@ local function createCardSupport()
 
         -- Show queued count badge on bottom card if more groups are waiting
         local queuedCount = #Notifications.Queue
-        if queuedCount > 0 and self.slotIndex == #Notifications.ActiveCards then
+        local hasMoreBadge = queuedCount > 0 and self.slotIndex == #Notifications.ActiveCards
+        if hasMoreBadge then
             local badge = "+" .. tostring(queuedCount) .. " MORE"
             self:drawTextRight(badge, self.width - 10, 47, accent.r, accent.g, accent.b, alpha * 0.90, UIFont.Tiny or UIFont.Small)
+        end
+        -- Optional secondary readout (e.g. proximity in feet) on the right side of the pill row
+        if def.secondary and def.secondary ~= "" then
+            local sc = type(def.secondaryColor) == "table" and def.secondaryColor or nil
+            local sr = sc and tonumber(sc.r) or 0.72
+            local sg = sc and tonumber(sc.g) or 0.84
+            local sb = sc and tonumber(sc.b) or 0.86
+            local secX = hasMoreBadge and (self.width - 66) or (self.width - 10)
+            self:drawTextRight(boundedText(def.secondary, 18, ""), secX, 47, sr, sg, sb, alpha * 0.94, UIFont.Tiny or UIFont.Small)
         end
     end
 
@@ -404,6 +419,7 @@ local function buildItem(definition, id)
         name = boundedText(definition.name or definition.title, 96, definition.actorID or "Actor"),
         message = boundedText(definition.message, 180, ""),
         secondary = boundedText(definition.secondary, 96, nil),
+        secondaryColor = type(definition.secondaryColor) == "table" and definition.secondaryColor or nil,
         portraitSpec = resolvePortrait(definition.portraitSpec or definition.actorID),
         factionBadge = type(definition.factionBadge) == "table" and definition.factionBadge or nil,
         persistent = definition.persistent == true,
@@ -495,6 +511,36 @@ function Notifications.Update(id, definition)
         return true, item
     end
     return false, "notification_not_found"
+end
+
+function Notifications.UpdateSecondary(id, secondary, secondaryColor)
+    id = notificationID({ id = id }, "")
+    if id == "" then return false, "notification_id_required" end
+    local text = boundedText(secondary, 96, nil)
+    local color = type(secondaryColor) == "table" and secondaryColor or nil
+    local updated = false
+    local stored = Notifications.Stored[id]
+    if stored then
+        stored.secondary = text
+        stored.secondaryColor = color
+        updated = true
+    end
+    for index = 1, #Notifications.Queue do
+        local q = Notifications.Queue[index]
+        if tostring(q.id or "") == id then
+            q.secondary = text
+            q.secondaryColor = color
+            updated = true
+            break
+        end
+    end
+    local card = findCardByID(id)
+    if card and card.notification then
+        card.notification.secondary = text
+        card.notification.secondaryColor = color
+        updated = true
+    end
+    return updated
 end
 
 function Notifications.ShowNext()

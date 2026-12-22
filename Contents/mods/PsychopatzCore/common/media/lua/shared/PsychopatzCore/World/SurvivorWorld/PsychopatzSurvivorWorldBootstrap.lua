@@ -286,6 +286,8 @@ local function communityPlans(spec, sites, worldSeed)
         math.min(Bootstrap.DEFAULT_COMMUNITIES, #sites)
     )
     local output = {}
+    local usedFactionNames = {}
+    local usedCommunityNames = {}
     for index = 1, count do
         local site = sites[index]
         local sectorID = site.sectorID
@@ -306,6 +308,10 @@ local function communityPlans(spec, sites, worldSeed)
             locationKind = site.kind,
             initialPopulation = spec.communityPopulation,
             createdAt = spec.createdAt,
+            usedNames = usedFactionNames,
+            usedNamesNormalized = true,
+            usedCommunityNames = usedCommunityNames,
+            usedCommunityNamesNormalized = true,
         }
         -- Adopters may request a deterministic primary archetype, but Core
         -- never assumes that an optional product profile exists.
@@ -316,6 +322,12 @@ local function communityPlans(spec, sites, worldSeed)
         local plan, reason =
             Generation.BuildCommunityPlan(request)
         if not plan then return nil, reason end
+        if plan.factionPlan and plan.factionPlan.name then
+            usedFactionNames[string.lower(tostring(plan.factionPlan.name))] = true
+        end
+        if plan.communityName then
+            usedCommunityNames[string.lower(tostring(plan.communityName))] = true
+        end
         output[#output + 1] = plan
     end
     return output
@@ -667,6 +679,17 @@ function Bootstrap.CreateUnifiedGroup(registry, spec, actorRegistry)
     local sectorID = tostring(spec.sectorID or Generation.SectorID(pos.x, pos.y, sectorSize))
     local serial = math.floor(tonumber(spec.serial)
         or (Util.hash(tostring(spec.source or "UNIFIED") .. ":" .. tostring(pos.x) .. ":" .. tostring(pos.y) .. ":" .. tostring(spec.createdAt or 0)) % 900000) + 10000)
+    local usedFactionNames = nil
+    if not spec.factionID and type(registry.ListFactions) == "function" then
+        usedFactionNames = {}
+        local existingFactions = registry:ListFactions() or {}
+        for i = 1, #existingFactions do
+            local existing = existingFactions[i]
+            if existing and existing.name then
+                usedFactionNames[string.lower(tostring(existing.name))] = true
+            end
+        end
+    end
     local request = {
         worldSeed = worldSeed,
         sectorID = sectorID,
@@ -682,6 +705,8 @@ function Bootstrap.CreateUnifiedGroup(registry, spec, actorRegistry)
         memberCount = math.max(1, math.min(Types.MAX_GROUP_MEMBERS or 8, math.floor(tonumber(spec.memberCount or spec.groupSize) or 3))),
         initialMission = tostring(spec.initialMission or spec.mission or "SCAVENGE"),
         createdAt = tonumber(spec.createdAt) or 0,
+        usedNames = usedFactionNames,
+        usedNamesNormalized = true,
     }
     local plan, reason = Generation.BuildGroupPlan(request)
     if not plan then return nil, reason end

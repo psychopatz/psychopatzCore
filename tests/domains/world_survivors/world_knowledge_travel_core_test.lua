@@ -1463,13 +1463,25 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
         equal(seedA, seedB, "world seed deterministic")
         truthy(seedA > 0, "world seed positive")
 
-        -- Core ships a provider-neutral fallback name pool; adopters register their own
-        -- archetype pools via Profiles.RegisterNamePool.
+        -- Core ships unified Kentucky-themed baseline faction name pools; adopters
+        -- may register additional or override pools via Profiles.RegisterNamePool.
         equal(Generation.GenerationSeed(
             123, "GROUP", "psector_1_2", 7, "fixture"),
             1945112353, "PNC-compatible generation seed")
-        equal(Generation.Profiles.FactionName("settler", 12345),
-            "Survivor Group", "default fallback faction name")
+        local settlerA = Generation.Profiles.FactionName("settler", 12345)
+        local settlerB = Generation.Profiles.FactionName("settler", 12345)
+        equal(settlerA, settlerB, "core settler faction-name determinism")
+        truthy(settlerA ~= "Survivor Group",
+            "core settler faction name is themed, not generic fallback")
+        local looterA = Generation.Profiles.FactionName("looter", 12345)
+        truthy(string.find(looterA, "The ", 1, true) == 1,
+            "core looter faction name uses gang-style article")
+        truthy(settlerA ~= looterA,
+            "core archetypes produce distinct naming styles")
+        local settlerDedup = Generation.Profiles.FactionName(
+            "settler", 12345, { usedNames = { [settlerA] = true } })
+        truthy(settlerDedup ~= settlerA,
+            "collision avoidance picks a distinct faction name")
         equal(Generation.Profiles.RegisterNamePool("fixture_looter", {
             first = { "Broken" },
             second = { "Fangs" },
@@ -1481,6 +1493,93 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
         equal(Generation.Profiles.CommunityName(
             "fixture_looter", "The Broken Fangs", 12345),
             "Broken Fangs Hold", "registered community-name determinism")
+        equal(Generation.Profiles.CommunityName(
+            "fixture_looter", "The Broken Hold", 12345),
+            "Broken Hold", "duplicate trailing site word collapses cleanly")
+
+        local Geo = require "PsychopatzCore/Actors/PsychopatzFactionGeography"
+        equal(Geo.ResolvePlaceName({ x = 10720, y = 9780 }), "Muldraugh",
+            "geography resolves Muldraugh")
+        equal(Geo.ResolvePlaceName({ x = 11610, y = 6910 }), "West Point",
+            "geography resolves West Point")
+        equal(Geo.ResolvePlaceName({ x = 6310, y = 5310 }), "Riverside",
+            "geography resolves Riverside")
+        equal(Geo.ResolvePlaceName({ x = 50000, y = 50000 }), nil,
+            "geography returns nil far outside Knox Country")
+
+        local Emblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
+        local wolfEmblem = Emblems.Generate("looter", "motif-seed-1", "The Red Wolves")
+        equal(wolfEmblem.backgroundColorID, "red", "red wolves gets red banner")
+        equal(wolfEmblem.layers[1].symbolID, "Pawprint", "red wolves gets pawprint symbol")
+        local treeEmblem = Emblems.Generate("settler", "motif-seed-2", "Pine Hollow Watch")
+        equal(treeEmblem.backgroundColorID, "green", "pine hollow gets green banner")
+        equal(treeEmblem.layers[1].symbolID, "Tree", "pine hollow gets tree symbol")
+
+        local FactionNames = require "PsychopatzCore/Actors/PsychopatzFactionNames"
+        equal(FactionNames.BuildTag("Dixie Line Freight Co."), "DLF",
+            "tag extracts clean initials")
+        equal(FactionNames.BuildShortName("Dixie Line Freight Co."), "Dixie Line",
+            "shortName trims corporate suffix")
+        equal(FactionNames.IsLegacyFallbackName("Survivor Group"), true,
+            "detects legacy fallback name")
+        equal(FactionNames.IsLegacyFallbackName("Muldraugh Watch"), false,
+            "does not flag themed faction name")
+
+        local identity = FactionNames.BuildIdentity("settler", "id-seed-9", {
+            location = { x = 10700, y = 9800 },
+            locationKind = "farm",
+        })
+        truthy(type(identity.name) == "string" and identity.name ~= "Survivor Group",
+            "identity produces themed name")
+        truthy(type(identity.shortName) == "string" and #identity.shortName > 0,
+            "identity produces shortName")
+        truthy(type(identity.tag) == "string" and #identity.tag >= 2,
+            "identity produces tag")
+        truthy(type(identity.siteName) == "string" and #identity.siteName > 0,
+            "identity produces siteName")
+
+        local RuntimeStore = require
+            "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldRuntimeStore"
+        local mockReg = {
+            snapshot = {
+                factions = {
+                    fc_legacy = {
+                        id = "fc_legacy",
+                        seed = 4242,
+                        name = "Survivor Group",
+                        archetypeID = "refugee",
+                    },
+                    fc_custom = {
+                        id = "fc_custom",
+                        seed = 9999,
+                        name = "West Point Watch",
+                        archetypeID = "settler",
+                    },
+                },
+                communities = {
+                    cm_legacy = {
+                        id = "cm_legacy",
+                        factionID = "fc_legacy",
+                        name = "Survivor Group Camp",
+                    },
+                },
+                groups = {},
+            },
+        }
+        local repaired = RuntimeStore.SanitizeLoadedRegistry(mockReg)
+        equal(repaired, 1, "legacy migration renames exactly one legacy faction")
+        truthy(mockReg.snapshot.factions.fc_legacy.name ~= "Survivor Group",
+            "legacy faction renamed")
+        truthy(mockReg.snapshot.factions.fc_legacy.shortName ~= nil,
+            "legacy migration populates shortName")
+        truthy(mockReg.snapshot.factions.fc_legacy.tag ~= nil,
+            "legacy migration populates tag")
+        truthy(type(mockReg.snapshot.factions.fc_legacy.emblem) == "table",
+            "legacy migration syncs emblem")
+        equal(mockReg.snapshot.factions.fc_custom.name, "West Point Watch",
+            "non-legacy faction untouched")
+        truthy(not string.find(string.lower(mockReg.snapshot.communities.cm_legacy.name), "survivor group", 1, true),
+            "legacy community renamed with faction")
 
         local sectorID, sx, sy = Generation.SectorID(2450, -150, 1000)
         equal(sectorID, "psector_2_-1", "sector id")

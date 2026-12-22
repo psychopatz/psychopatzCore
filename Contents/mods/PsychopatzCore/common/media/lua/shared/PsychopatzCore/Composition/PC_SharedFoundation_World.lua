@@ -1,6 +1,7 @@
 PsychopatzCore = PsychopatzCore or {}
 
 require "PsychopatzCore/Radio/PC_RadioDeviceState"
+require "PsychopatzCore/Spatial/PC_Distance"
 require "PsychopatzCore/Spatial/PsychopatzSpatialRelation"
 require "PsychopatzCore/World/PC_GridRegion"
 require "PsychopatzCore/World/PC_GridRegionEditor"

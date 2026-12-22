@@ -6,6 +6,8 @@
 -- strictly client-side by PsychopatzFactionEmblemRenderer.
 -- Kahlua2-safe Lua 5.1.
 
+local Motifs = require "PsychopatzCore/Actors/PsychopatzFactionMotifs"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.FactionEmblems = PsychopatzCore.FactionEmblems or {}
 
@@ -212,15 +214,25 @@ function Emblems.EnsureReadableContrast(emblem, minDelta)
     return normalized
 end
 
-function Emblems.Generate(archetypeID, seed)
+function Emblems.Generate(archetypeID, seed, factionName)
     local bucket = normalizeArchetypeBucket(archetypeID)
     local symbols = ARCHETYPE_SYMBOLS[bucket] or ARCHETYPE_SYMBOLS.settler
     local colors = ARCHETYPE_COLORS[bucket] or ARCHETYPE_COLORS.settler
-    local primary = pick(symbols, seed, "primary")
+    local motifColor, motifSymbol = Motifs.MatchFactionName(factionName)
+    local primary = (motifSymbol and Emblems.SYMBOLS[motifSymbol]) and motifSymbol
+        or pick(symbols, seed, "primary")
     local accent = pick({ "Asterisk", "Circle", "Diamond", "Triangle", "Star" }, seed, "accent")
-    local background = pick(colors, seed, "background")
-    local foreground = (background == "black") and "white"
-        or pick({ "white", "black", "gold" }, seed, "foreground")
+    local background = (motifColor and Emblems.COLORS[motifColor]) and motifColor
+        or pick(colors, seed, "background")
+    local bgLum = Emblems.Luminance(Emblems.GetColor(background))
+    local foreground
+    if bgLum >= 0.42 then
+        foreground = "black"
+    elseif background == "black" or background == "gray" then
+        foreground = pick({ "white", "gold", "red" }, seed, "foreground")
+    else
+        foreground = pick({ "white", "gold" }, seed, "foreground")
+    end
     return {
         schemaVersion = Emblems.SCHEMA_VERSION,
         backgroundColorID = background,
@@ -253,9 +265,13 @@ function Emblems.NormalizeLayer(value)
     }
 end
 
-function Emblems.Normalize(value, archetypeID, seed)
+function Emblems.Normalize(value, archetypeID, seed, factionName)
     local source = type(value) == "table" and value or nil
-    local fallback = Emblems.Generate(archetypeID, tostring(seed or archetypeID or "faction"))
+    local fallback = Emblems.Generate(
+        archetypeID,
+        tostring(seed or archetypeID or "faction"),
+        factionName
+    )
     if not source then return fallback end
     local output = {
         schemaVersion = Emblems.SCHEMA_VERSION,

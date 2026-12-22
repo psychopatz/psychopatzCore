@@ -97,7 +97,11 @@ function Marker:getDuration()
 end
 
 function Marker:formatDistance(tiles)
-    local meters = tonumber(tiles) or 0
+    local dist = PsychopatzCore and PsychopatzCore.Distance or nil
+    if dist and type(dist.Format) == "function" then
+        return dist.Format(tiles)
+    end
+    local meters = math.max(0, tonumber(tiles) or 0)
     if meters < 1000 then return string.format("%.0fm", meters) end
     if meters < 10000 then return string.format("%.1fkm", meters / 1000) end
     return string.format("%.0fkm", meters / 1000)

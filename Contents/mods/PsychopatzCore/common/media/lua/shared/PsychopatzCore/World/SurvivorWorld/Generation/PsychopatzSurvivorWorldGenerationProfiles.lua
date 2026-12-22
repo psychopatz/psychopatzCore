@@ -1,19 +1,9 @@
-local function _sortAsc(a, b) return a < b end
 local Generation = require
     "PsychopatzCore/World/SurvivorWorld/Generation/PsychopatzSurvivorWorldGenerationCore"
+local FactionNames = require "PsychopatzCore/Actors/PsychopatzFactionNames"
 local I = Generation.Internal
 
 local Profiles = {}
-
--- Core owns only the registration and generation logic. Mod-specific faction
--- name definitions (PNC settler/looter/refugee, DT trader, or expansion packs)
--- live in their respective mods and register via Profiles.RegisterNamePool.
-local NAME_POOLS = {}
-local FALLBACK_POOL = {
-    first = { "Survivor" },
-    second = { "Group" },
-    site = { "Camp" },
-}
 
 Profiles.DEFAULT = {
     id = "core.default.v1",
@@ -115,80 +105,27 @@ function Profiles.Normalize(value)
 end
 
 function Profiles.RegisterNamePool(archetypeID, pool)
-    archetypeID = tostring(archetypeID or "")
-    if archetypeID == "" or type(pool) ~= "table"
-        or type(pool.first) ~= "table" or #pool.first == 0
-        or type(pool.second) ~= "table" or #pool.second == 0
-        or type(pool.site) ~= "table" or #pool.site == 0
-    then
-        return false
-    end
-    NAME_POOLS[archetypeID] = pool
-    return true
+    return FactionNames.RegisterPool(archetypeID, pool)
 end
 
 function Profiles.GetNamePool(archetypeID)
-    return NAME_POOLS[tostring(archetypeID or "")]
+    return FactionNames.GetPool(archetypeID)
 end
 
 function Profiles.ListNamePools()
-    local ids = {}
-    for id in pairs(NAME_POOLS) do
-        ids[#ids + 1] = id
-    end
-    table.sort(ids, _sortAsc)
-    return ids
+    return FactionNames.ListPools()
 end
 
-local function poolFor(archetypeID)
-    return NAME_POOLS[tostring(archetypeID or "")]
-        or NAME_POOLS.settler
-        or FALLBACK_POOL
+function Profiles.FactionName(archetypeID, seed, options)
+    return FactionNames.GenerateFactionName(archetypeID, seed, options)
 end
 
-local function pick(values, seed, salt)
-    local index = (
-        Generation.SeedText(
-            tostring(seed) .. ":" .. tostring(salt)
-        ) % #values
-    ) + 1
-    return values[index]
+function Profiles.CommunityName(archetypeID, factionName, seed, options)
+    return FactionNames.GenerateCommunityName(archetypeID, factionName, seed, options)
 end
 
-local function stripArticle(value)
-    value = tostring(value or "")
-    if string.sub(value, 1, 4) == "The " then
-        return string.sub(value, 5)
-    end
-    return value
-end
-
-function Profiles.FactionName(archetypeID, seed)
-    local pool = poolFor(archetypeID)
-    local first = pick(pool.first, seed, "first")
-    local second = pick(pool.second, seed, "second")
-    local name = first .. " " .. second
-    if pool.article == true then name = "The " .. name end
-    return name
-end
-
-function Profiles.CommunityName(archetypeID, factionName, seed)
-    local pool = poolFor(archetypeID)
-    local base = stripArticle(factionName)
-    local suffix = pick(pool.site, seed, "site")
-    if string.lower(string.sub(base, -#suffix))
-        == string.lower(suffix)
-    then
-        for index = 1, #pool.site do
-            if string.lower(pool.site[index])
-                ~= string.lower(suffix)
-            then
-                suffix = pool.site[index]
-                break
-            end
-        end
-    end
-    return base .. " " .. suffix
+function Profiles.BuildFactionIdentity(archetypeID, seed, options)
+    return FactionNames.BuildIdentity(archetypeID, seed, options)
 end
 
 Generation.Profiles = Profiles

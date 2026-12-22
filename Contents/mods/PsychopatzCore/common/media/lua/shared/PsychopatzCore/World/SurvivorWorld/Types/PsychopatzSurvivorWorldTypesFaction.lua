@@ -97,8 +97,11 @@ function Types.NormalizeFaction(value, worldSeed, factionID)
         id = id,
         seed = seed,
         name = name,
+        shortName = I.BoundedText(value.shortName, Types.MAX_NAME_LENGTH, nil),
+        tag = I.BoundedText(value.tag, 8, nil),
+        leaderSurname = I.BoundedText(value.leaderSurname, 48, nil),
         archetypeID = archetypeID,
-        emblem = Emblems.Normalize(value.emblem, archetypeID, seed),
+        emblem = Emblems.Normalize(value.emblem, archetypeID, seed, name),
         status = status,
         leaderActorID = I.SafeID(
             value.leaderActorID

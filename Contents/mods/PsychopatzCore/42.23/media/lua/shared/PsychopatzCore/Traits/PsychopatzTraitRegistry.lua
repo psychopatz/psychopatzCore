@@ -140,6 +140,18 @@ local function engineTraitFor(resource)
     return trait
 end
 
+local function isPlayerTrait(spec)
+    if type(spec) ~= "table" then return false end
+    if spec.hidden == true then return false end
+    if type(spec.appliesTo) == "table" then
+        for i = 1, #spec.appliesTo do
+            if tostring(spec.appliesTo[i]) == "player" then return true end
+        end
+        return false
+    end
+    return true
+end
+
 function Traits.RegisterAll()
     if not CharacterTrait or not CharacterTraitDefinition
         or not CharacterTraitDefinition.addCharacterTraitDefinition
@@ -152,27 +164,29 @@ function Traits.RegisterAll()
     local existing
     local ok
     for id, spec in pairs(Traits.Definitions) do
-        trait = Traits.EngineTraits[id] or engineTraitFor(spec.resource)
-        if not trait then return false, "trait_registration_failed:" .. id end
-        Traits.EngineTraits[id] = trait
-        existing = CharacterTraitDefinition.getCharacterTraitDefinition
-            and CharacterTraitDefinition.getCharacterTraitDefinition(trait)
-            or nil
-        if not existing then
-            local safeUiName = (type(spec.uiName) == "string" and spec.uiName ~= "")
-                and spec.uiName or tostring(spec.labelKey or spec.id or "")
-            local safeUiDesc = (type(spec.uiDescription) == "string" and spec.uiDescription ~= "")
-                and spec.uiDescription or tostring(spec.descriptionKey or spec.uiName or spec.id or "")
-            existing = CharacterTraitDefinition.addCharacterTraitDefinition(
-                trait,
-                safeUiName,
-                tonumber(spec.cost) or 0,
-                safeUiDesc,
-                false,
-                false
-            )
+        if isPlayerTrait(spec) then
+            trait = Traits.EngineTraits[id] or engineTraitFor(spec.resource)
+            if not trait then return false, "trait_registration_failed:" .. id end
+            Traits.EngineTraits[id] = trait
+            existing = CharacterTraitDefinition.getCharacterTraitDefinition
+                and CharacterTraitDefinition.getCharacterTraitDefinition(trait)
+                or nil
             if not existing then
-                return false, "definition_registration_failed:" .. id
+                local safeUiName = (type(spec.uiName) == "string" and spec.uiName ~= "")
+                    and spec.uiName or tostring(spec.labelKey or spec.id or "")
+                local safeUiDesc = (type(spec.uiDescription) == "string" and spec.uiDescription ~= "")
+                    and spec.uiDescription or tostring(spec.descriptionKey or spec.uiName or spec.id or "")
+                existing = CharacterTraitDefinition.addCharacterTraitDefinition(
+                    trait,
+                    safeUiName,
+                    tonumber(spec.cost) or 0,
+                    safeUiDesc,
+                    false,
+                    false
+                )
+                if not existing then
+                    return false, "definition_registration_failed:" .. id
+                end
             end
         end
     end

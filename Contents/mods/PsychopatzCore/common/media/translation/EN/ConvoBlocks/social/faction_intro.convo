@@ -1,0 +1,236 @@
+# Core procedural faction introduction clauses: settler, looter, refugee, independent.
+# Loaded by PsychopatzCore's shared runtime ConvoDSL engine.
+# Keep domain-isolated: zero Dynamic Trading terms in Core pools.
+language EN
+namespace core
+
+dialogue faction.intro.settler
+  say [topic=lead, actor.social_style=warm] as settler_lead_pos:
+    "I'm with {spoken}"
+    "I live with the folks at {spoken}"
+    "You're talking to someone from {spoken}"
+    "I call {spoken} home these days"
+  say [topic=lead, actor.social_style=hostile] as settler_lead_neg:
+    "{spoken}. That's enough for now"
+    "I'm with {spoken}. Keep it short"
+    "{spoken}"
+  say [topic=lead] as settler_lead_neu:
+    "I'm with {spoken}"
+    "I run with {spoken}"
+    "That'd be {spoken}"
+    "{spoken}, if you've heard of us"
+  say [topic=role_lead] as settler_role_lead:
+    "I handle {role} work for {spoken}"
+    "I'm a {role} out of {spoken}"
+    "Keep busy as a {role} with {spoken}"
+  say [topic=purpose] as settler_purpose:
+    "Mostly just keeping walls up and stomachs full"
+    "Trying to hold onto something normal out here"
+    "We look after our own and keep the dead off the fence"
+    "Quiet work—patching roofs, stretching food, staying alive"
+  say [topic=origin] as settler_origin:
+    "We're set up over near {region}"
+    "Camp's out by {region}, nothing fancy"
+    "Most of us came together around {region}"
+  say [topic=founder] as settler_founder:
+    "{spoken}—{founder} got us organized early on"
+    "I'm with {spoken}. {founder}'s the reason we still have a roof"
+    "{founder}'s folks—we go by {spoken}"
+  say [topic=teammate] as settler_teammate:
+    "{teammate} is with me—my {teammate_role}"
+    "I'm here with {teammate}, keeps an eye on things as our {teammate_role}"
+  say [topic=repeat, actor.social_style=warm] as settler_repeat_pos:
+    "Like I said, {short}—always happy to put a face to a neighbor."
+  say [topic=repeat, actor.social_style=hostile] as settler_repeat_neg:
+    "I said {short} already."
+    "{short}. Same as a minute ago."
+  say [topic=repeat] as settler_repeat_neu:
+    "Already told you, {short}."
+    "Still with {short}."
+  say [topic=evade] as settler_evade:
+    "We haven't known each other long enough for me to get into who I'm with."
+    "I'd rather not put my folks' name out there to a stranger."
+    "Ask me again once we know each other a bit better."
+
+dialogue faction.intro.looter
+  say [topic=lead, actor.social_style=warm] as looter_lead_pos:
+    "I run with {spoken}"
+    "Name's tied to {spoken}"
+    "Yeah, I'm one of {spoken}"
+  say [topic=lead, actor.social_style=hostile] as looter_lead_neg:
+    "{spoken}. Don't test us"
+    "You're asking about {spoken}? Watch yourself"
+    "{spoken}. That's all you need to know"
+  say [topic=lead] as looter_lead_neu:
+    "I'm with {spoken}"
+    "{spoken}. Folks usually steer clear"
+    "Run with {spoken}"
+  say [topic=role_lead] as looter_role_lead:
+    "I pull {role} duty for {spoken}"
+    "I'm a {role} with {spoken}"
+    "Run {role} work for {spoken}"
+  say [topic=purpose] as looter_purpose:
+    "We take what we need before someone else does"
+    "Keep the road cleared of easy marks and scrap"
+    "Nobody's handing out favors—we earn what we carry"
+    "We hold our stretch and don't ask twice"
+  say [topic=origin] as looter_origin:
+    "You'll find our sign around {region}"
+    "Most of our runs cut through {region}"
+  say [topic=founder] as looter_founder:
+    "{spoken}. {founder} calls the shots"
+    "I answer to {founder}—{spoken}"
+  say [topic=teammate] as looter_teammate:
+    "{teammate} backs me up—handles {teammate_role}"
+  say [topic=repeat, actor.social_style=warm] as looter_repeat_pos:
+    "Still {short}, if you're looking to run together."
+  say [topic=repeat, actor.social_style=hostile] as looter_repeat_neg:
+    "Quit asking. {short}."
+  say [topic=repeat] as looter_repeat_neu:
+    "Still {short}."
+    "Memory short? {short}."
+  say [topic=evade] as looter_evade:
+    "Depends who's asking."
+    "None of your business who backs me."
+    "You don't need names right now."
+
+dialogue faction.intro.refugee
+  say [topic=lead, actor.social_style=warm] as refugee_lead_pos:
+    "I'm traveling with {spoken}"
+    "I've been sticking with {spoken}"
+    "Just trying to keep going with {spoken}"
+  say [topic=lead, actor.social_style=hostile] as refugee_lead_neg:
+    "{spoken}. We don't want trouble"
+    "I'm with {spoken}. Keep moving"
+    "{spoken}"
+  say [topic=lead] as refugee_lead_neu:
+    "I'm with {spoken}"
+    "Moving with {spoken} for now"
+    "{spoken}, if that rings a bell"
+  say [topic=role_lead] as refugee_role_lead:
+    "I help out as a {role} with {spoken}"
+    "I handle {role} duties for {spoken}"
+    "Doing what I can as a {role} for {spoken}"
+  say [topic=purpose] as refugee_purpose:
+    "Mostly just staying ahead of the herds and finding dry beds"
+    "We're looking for somewhere quiet enough to finally stop"
+    "Keeping each other fed until we find solid ground"
+    "Stick together, keep moving, help where we can"
+  say [topic=origin] as refugee_origin:
+    "Last we camped was near {region}"
+    "We've been passing through {region}"
+    "Trying to make it past {region}"
+  say [topic=founder] as refugee_founder:
+    "{spoken}—{founder} kept us together on the road"
+    "I'm with {founder}'s people, {spoken}"
+  say [topic=teammate] as refugee_teammate:
+    "{teammate} is traveling with me—helps out as our {teammate_role}"
+    "I'm watching out for {teammate}, our {teammate_role}"
+  say [topic=repeat, actor.social_style=warm] as refugee_repeat_pos:
+    "Still with {short}—hope we're crossing paths on good terms."
+  say [topic=repeat, actor.social_style=hostile] as refugee_repeat_neg:
+    "Still {short}. We just want to be left alone."
+  say [topic=repeat] as refugee_repeat_neu:
+    "Still with {short}."
+    "Same group as before, {short}."
+  say [topic=evade] as refugee_evade:
+    "We keep a low profile around strangers."
+    "I don't know you well enough to talk about who I travel with."
+    "Hard to trust anyone on the road lately—ask me another time."
+
+dialogue faction.intro.independent
+  say [topic=lead, actor.social_style=warm] as ind_lead_pos:
+    "Just me right now—traveling light"
+    "On my own these days, though good company never hurts"
+    "No banner, no boss—just making my own way"
+  say [topic=lead, actor.social_style=hostile] as ind_lead_neg:
+    "Nobody. I prefer it that way"
+    "On my own. Leave it at that"
+    "I answer to myself"
+  say [topic=lead] as ind_lead_neu:
+    "I don't belong to any group I can name"
+    "Just myself right now"
+    "Traveling solo"
+
+dialogue faction.intro.role_clause
+  say [topic=leader] as role_leader:
+    "I'm the one keeping things together."
+    "I call the shots for us."
+    "Most folks look to me when things go sideways."
+  say [topic=trader] as role_trader:
+    "I handle the buying and selling."
+    "I run our stock and barter."
+    "Trade's my end of things."
+  say [topic=merchant] as role_merchant:
+    "I handle the buying and selling."
+    "I run our stock and barter."
+    "Trade's my end of things."
+  say [topic=guard] as role_guard:
+    "I keep watch so nobody tries anything."
+    "Security's on me."
+    "I watch the perimeter."
+  say [topic=medic] as role_medic:
+    "I patch people up when things go bad."
+    "I handle the medical end."
+  say [topic=scavenger] as role_scavenger:
+    "I run supplies and check empty buildings."
+    "I handle most of the supply runs."
+  say [topic=farmer] as role_farmer:
+    "I keep the beds planted and fed."
+    "I work the ground for us."
+  say [topic=builder] as role_builder:
+    "I keep the fences and boards standing."
+    "I handle repairs and walls."
+  say [topic=mechanic] as role_mechanic:
+    "I keep engines running when we've got parts."
+    "If something rolls, I fix it."
+  say [topic=cook] as role_cook:
+    "I stretch whatever food we bring in."
+
+dialogue faction.intro.companion
+  say [topic=named, actor.social_style=warm] as comp_named_pos:
+    "That's {teammate}—watches my back as our {teammate_role}."
+    "I'm traveling with {teammate}, handles {teammate_role} duty for us."
+    "{teammate}'s with me. Solid {teammate_role}."
+  say [topic=named] as comp_named_neu:
+    "That's {teammate}—handles {teammate_role} duty with me."
+    "{teammate} is our {teammate_role}."
+    "I've got {teammate} handling {teammate_role} work."
+  say [topic=unnamed, actor.social_style=warm] as comp_unnamed_pos:
+    "Got a good {teammate_role} with me keeping an eye out."
+  say [topic=unnamed] as comp_unnamed_neu:
+    "One of my crew handles {teammate_role} duty."
+    "I've got someone on {teammate_role} duty."
+  say [topic=hostile] as comp_hostile:
+    "Whoever's watching my back doesn't need to know you."
+    "My crew's none of your business."
+    "Doesn't matter who's with me. Keep your distance."
+  say [topic=solo, actor.social_style=warm] as comp_solo_pos:
+    "Just me right now—could always use good company though."
+    "Traveling solo for now."
+  say [topic=solo, actor.social_style=hostile] as comp_solo_neg:
+    "Nobody. Why do you ask?"
+    "Just me. Problem?"
+  say [topic=solo] as comp_solo_neu:
+    "It's just me out here."
+    "Just myself right now."
+
+dialogue faction.intro.role_lead_solo
+  say [topic=guard, actor.social_style=warm] as rsolo_guard_pos:
+    "I'm a guard—mostly just keeping everyone safe."
+  say [topic=guard, actor.social_style=hostile] as rsolo_guard_neg:
+    "I'm a guard. Don't try anything stupid."
+  say [topic=guard] as rsolo_guard_neu:
+    "I'm a guard. I keep watch so nobody gets cute."
+  say [topic=merchant, actor.social_style=warm] as rsolo_merch_pos:
+    "I'm the merchant—happy to see what we can trade."
+  say [topic=merchant, actor.social_style=hostile] as rsolo_merch_neg:
+    "Merchant. Buy something or move on."
+  say [topic=merchant] as rsolo_merch_neu:
+    "I'm the merchant—I handle the buying and selling."
+  say [topic=trader] as rsolo_trader:
+    "I'm the trader—I handle the buying and selling."
+  say [topic=unassigned] as rsolo_none:
+    "Just getting by out here, same as everyone else."
+  say [topic=refuse] as rsolo_refuse:
+    "That's my business, not yours."
