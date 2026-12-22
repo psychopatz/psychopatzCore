@@ -605,8 +605,8 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
         })
         local okAgg = Stories.ApplyEffects(traderActor.actorId, "player:char:buyer1", aggStep.effects, { core = core })
         truthy(okAgg == true, "aggressive trader conflict deltas committed")
-        truthy(aggStep.choices ~= nil and #aggStep.choices == 2,
-            "aggressive trader opens apologize vs walk_away_clash follow-up")
+        truthy(aggStep.choices ~= nil and #aggStep.choices >= 3,
+            "aggressive trader opens 3-choice apologize / pragmatic / walk_away_clash follow-up")
 
         local socialAfterConflict = Authority.GetSocial(traderActor.actorId, core)
         local relAfterConflict = socialAfterConflict.relationships["player:char:buyer1"]

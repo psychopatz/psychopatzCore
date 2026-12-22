@@ -13,6 +13,7 @@
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 local Director = require "PsychopatzCore/ConvoEngine/ConversationDirector"
 local Disclosure = require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
+local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
 local Util = require "PsychopatzCore/Collections/PC_Util"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -38,12 +39,71 @@ Stories.EFFECT_BOUNDS = {
 }
 
 Stories.ALLOWED_ACTIONS = {
-    trade = true, follow = true, stay = true, wait = true,
-    camp = true, guard_perimeter = true, walk_away = true,
+    trade = true,
+    follow = true,
+    stay = true,
+    wait = true,
+    camp = true,
+    guard_perimeter = true,
+    walk_away = true,
+    share_gossip = true,
+    bond_milestone_check = true,
+    escalate_rivalry = true,
+    mend_estrangement = true,
+    summon_caravan = true,
+    offer_supply = true,
+    recruit_pitch = true,
 }
 
 Stories._stories = Stories._stories or {}
+Stories._fragments = Stories._fragments or {}
+Stories._actionHandlers = Stories._actionHandlers or {}
 Stories._diagnostics = Stories._diagnostics or { errors = {}, warnings = {} }
+
+---Registers a reusable closed-end sub-branch choice list that any story reply
+---may attach via `choicesRef = "<fragmentID>"` (pre-compiled at Define time).
+function Stories.DefineFragment(fragmentID, choices)
+    local id = tostring(fragmentID or "")
+    if id == "" or type(choices) ~= "table" or #choices == 0 then
+        diag("error", "invalid fragment: " .. id)
+        return false, "invalid_fragment"
+    end
+    Stories._fragments[id] = choices
+    return true, id
+end
+
+function Stories.GetFragment(fragmentID)
+    return Stories._fragments[tostring(fragmentID or "")]
+end
+
+function Stories.RegisterActionHandler(actionID, fn)
+    local key = tostring(actionID or "")
+    if not Stories.ALLOWED_ACTIONS[key] then
+        return false, "unknown_story_action:" .. key
+    end
+    if type(fn) ~= "function" then
+        return false, "action_handler_must_be_function"
+    end
+    Stories._actionHandlers[key] = fn
+    return true, key
+end
+
+function Stories.ExecuteAction(actionID, actorID, targetKey, ctx, opts)
+    local key = tostring(actionID or "")
+    if key == "" or not Stories.ALLOWED_ACTIONS[key] then
+        return false, "unknown_story_action"
+    end
+    local handler = Stories._actionHandlers[key]
+    if type(handler) ~= "function" then
+        return false, "action_handler_not_registered"
+    end
+    local ok, res, detail = pcall(handler, actorID, targetKey, ctx, opts)
+    if not ok then
+        diag("error", "story action '" .. key .. "' failed: " .. tostring(res))
+        return false, tostring(res)
+    end
+    return res ~= false, detail or res
+end
 
 local function diag(kind, msg)
     local list = (kind == "error") and Stories._diagnostics.errors or Stories._diagnostics.warnings
@@ -70,6 +130,61 @@ local function clampEffects(raw)
         end
     end
     return any and out or nil
+end
+
+local function cloneChoiceTemplate(src, prefix)
+    local out = {}
+    for k, v in pairs(src) do
+        if k == "id" then
+            out.id = prefix .. "_" .. tostring(v)
+        elseif k == "replies" and type(v) == "table" then
+            out.replies = {}
+            for ri = 1, #v do
+                local rCopy = {}
+                for rk, rv in pairs(v[ri]) do
+                    if rk == "id" then
+                        rCopy.id = prefix .. "_" .. tostring(rv)
+                    elseif rk == "choices" and type(rv) == "table" then
+                        rCopy.choices = {}
+                        for ci = 1, #rv do
+                            rCopy.choices[ci] = cloneChoiceTemplate(rv[ci], prefix)
+                        end
+                    else
+                        rCopy[rk] = rv
+                    end
+                end
+                out.replies[ri] = rCopy
+            end
+        elseif k == "choices" and type(v) == "table" then
+            out.choices = {}
+            for ci = 1, #v do
+                out.choices[ci] = cloneChoiceTemplate(v[ci], prefix)
+            end
+        else
+            out[k] = v
+        end
+    end
+    return out
+end
+
+local function resolveReplyChoices(r)
+    if type(r.choices) == "table" and #r.choices > 0 then
+        return r.choices, nil
+    end
+    if type(r.choicesRef) == "string" and r.choicesRef ~= "" then
+        local frag = Stories._fragments[r.choicesRef]
+        if type(frag) ~= "table" or #frag == 0 then
+            return nil, "unknown_choices_ref:" .. tostring(r.choicesRef) .. " in " .. tostring(r.id)
+        end
+        local resolved = {}
+        local prefix = tostring(r.id or "frag")
+        for fi = 1, #frag do
+            resolved[fi] = cloneChoiceTemplate(frag[fi], prefix)
+        end
+        r.choices = resolved
+        return resolved, nil
+    end
+    return nil, nil
 end
 
 local function registerChoiceReplies(storyID, choice, depth, maxDepth, seenIDs, endingsMap)
@@ -99,7 +214,9 @@ local function registerChoiceReplies(storyID, choice, depth, maxDepth, seenIDs, 
         if gotoTarget and (not endingsMap or not endingsMap[gotoTarget]) then
             return false, "invalid_goto_ending:" .. tostring(gotoTarget) .. " in " .. r.id
         end
-        local hasNext = type(r.choices) == "table" and #r.choices > 0
+        local resolvedChoices, refErr = resolveReplyChoices(r)
+        if refErr then return false, refErr end
+        local hasNext = type(resolvedChoices) == "table" and #resolvedChoices > 0
         if hasNext and gotoTarget then
             return false, "reply_cannot_have_both_choices_and_goto:" .. r.id
         end
@@ -110,8 +227,8 @@ local function registerChoiceReplies(storyID, choice, depth, maxDepth, seenIDs, 
             if depth >= maxDepth then
                 return false, "reply_choices_exceed_max_depth:" .. r.id
             end
-            for ni = 1, #r.choices do
-                local ok, err = registerChoiceReplies(storyID, r.choices[ni], depth + 1, maxDepth, seenIDs, endingsMap)
+            for ni = 1, #resolvedChoices do
+                local ok, err = registerChoiceReplies(storyID, resolvedChoices[ni], depth + 1, maxDepth, seenIDs, endingsMap)
                 if not ok then return false, err end
             end
         end
@@ -206,12 +323,72 @@ function Stories.Define(def)
         owner = def.owner or "core",
         maxDepth = maxDepth,
         trigger = def.trigger,
+        allowFewChoices = def.allowFewChoices == true,
         cooldownMs = tonumber(def.cooldownMs) or Stories.DEFAULT_COOLDOWN_MS,
         openingPoolID = openingPoolID,
         choices = def.choices,
         endings = endingsMap,
     }
     return true, storyID
+end
+
+---Audits all registered stories (or one specific storyID) against the closed-end
+---3-choice branching standard: >= 3 choices at every branch (unless allowFewChoices),
+---aiBias present, and natural spoken `say` text on every choice.
+function Stories.Audit(options)
+    options = type(options) == "table" and options or {}
+    local targetID = options.storyID
+    local minChoices = tonumber(options.minChoices) or 3
+    local issues = {}
+    local function addIssue(severity, storyID, kind, detail)
+        issues[#issues + 1] = {
+            severity = severity,
+            storyID = tostring(storyID or ""),
+            kind = tostring(kind or ""),
+            detail = tostring(detail or ""),
+        }
+    end
+    local ids = targetID and { tostring(targetID) } or Stories.List()
+    for _, id in ipairs(ids) do
+        local s = Stories._stories[id]
+        if type(s) == "table" and type(s.choices) == "table" then
+            local function checkList(list, path)
+                if s.allowFewChoices ~= true and #list < minChoices then
+                    addIssue("warning", id, "fewer_than_min_choices",
+                        path .. " has " .. tostring(#list) .. " choices (min=" .. tostring(minChoices) .. ")")
+                end
+                for i = 1, #list do
+                    local c = list[i]
+                    local cPath = path .. "." .. tostring(c.id or i)
+                    if type(c.aiBias) ~= "table" then
+                        addIssue("warning", id, "choice_missing_ai_bias", cPath)
+                    end
+                    local hasSay = (type(c.say) == "string" and c.say ~= "")
+                        or (type(c.say) == "table" and #c.say > 0)
+                    if not hasSay then
+                        addIssue("warning", id, "choice_missing_say", cPath)
+                    end
+                    for _, r in ipairs(c.replies or {}) do
+                        if type(r.choices) == "table" and #r.choices > 0 then
+                            checkList(r.choices, cPath .. "->" .. tostring(r.id or "reply"))
+                        end
+                    end
+                end
+            end
+            checkList(s.choices, "root")
+        end
+    end
+    local errCount = 0
+    for i = 1, #issues do
+        if issues[i].severity == "error" then errCount = errCount + 1 end
+    end
+    return {
+        ok = #issues == 0,
+        storyCount = #ids,
+        errorCount = errCount,
+        warningCount = #issues - errCount,
+        issues = issues,
+    }
 end
 
 function Stories.Get(storyID)
@@ -231,34 +408,33 @@ local function isHigh(val)
     return n ~= nil and n >= 0.65
 end
 
-local function choiceMatchesContext(choice, ctx)
+local function choiceMatchesContext(choice, ctx, prepared)
     local w = type(choice) == "table" and choice.when or nil
     if type(w) ~= "table" then return true end
+    if prepared and type(Dialogue.MatchesPrepared) == "function" then
+        return Dialogue.MatchesPrepared(w, prepared) == true
+    end
     ctx = type(ctx) == "table" and ctx or {}
-    for k, expected in pairs(w) do
-        local actual = ctx[k]
-        if type(expected) == "boolean" then
-            if actual == nil or actual ~= expected then return false end
-        elseif type(expected) == "table" then
-            local ok = false
-            for i = 1, #expected do
-                if tostring(actual or ""):lower() == tostring(expected[i]):lower() then
-                    ok = true; break
-                end
-            end
-            if not ok then return false end
-        elseif actual == nil or tostring(actual):lower() ~= tostring(expected):lower() then
-            return false
-        end
+    if type(Dialogue.MatchesWhen) == "function" then
+        return Dialogue.MatchesWhen(w, ctx, ctx.tokens) == true
     end
     return true
 end
 
-local function filterChoices(choices, ctx)
+local function filterChoices(choices, ctx, prepared)
     if type(choices) ~= "table" or #choices == 0 then return nil end
+    local needsPrep = false
+    for i = 1, #choices do
+        if type(choices[i]) == "table" and type(choices[i].when) == "table" then
+            needsPrep = true; break
+        end
+    end
+    if needsPrep and not prepared and type(Dialogue.PrepareContext) == "function" then
+        prepared = Dialogue.PrepareContext(ctx, type(ctx) == "table" and ctx.tokens or nil)
+    end
     local out = nil
     for i = 1, #choices do
-        if not choiceMatchesContext(choices[i], ctx) then
+        if not choiceMatchesContext(choices[i], ctx, prepared) then
             if not out then
                 out = {}
                 for j = 1, i - 1 do out[#out + 1] = choices[j] end
@@ -277,8 +453,24 @@ local function scoreChoiceForActor(choice, actor, ctx)
     local pers = (type(actor) == "table" and type(actor.personality) == "table") and actor.personality or {}
     local _, _, isForth, isGuard = Disclosure.EffectiveFamiliarity(0, actor and actor.traits or nil)
     local rel = type(ctx and ctx.relationship) == "table" and ctx.relationship or {}
-    local bond = string.lower(tostring(rel.bond or ""))
-    local approval = tonumber(rel.approval) or 0
+    local approval = tonumber((ctx and ctx.approval) or rel.approval) or 0
+    local respect = tonumber((ctx and ctx.respect) or rel.respect) or 0
+    local rawBond = (ctx and ctx.bond) or rel.bond
+    local bondDesc = (type(rawBond) == "table" and SocialBonds.Describe)
+        and SocialBonds.Describe(rawBond, nil, { approval = approval, respect = respect })
+        or nil
+    local bondClass = (bondDesc and bondDesc.bondClass)
+        or string.lower(tostring((ctx and ctx.bondClass) or (type(rawBond) == "string" and rawBond) or "none"))
+    local relBond = (bondDesc and bondDesc.relBond)
+        or string.lower(tostring((ctx and ctx.relBond) or (type(rawBond) == "string" and rawBond) or ""))
+    local isEstranged = (bondDesc and bondDesc.isEstranged == true) or (ctx and ctx.isEstranged == true)
+    local quadrant = string.lower(tostring((ctx and ctx.relationQuadrant) or ""))
+    if quadrant == "" then
+        if approval >= 10 and respect >= 10 then quadrant = "admire"
+        elseif approval >= 10 and respect <= -10 then quadrant = "pity"
+        elseif approval <= -10 and respect >= 10 then quadrant = "fear"
+        elseif approval <= -10 and respect <= -10 then quadrant = "despise" end
+    end
     local style = string.lower(tostring((actor and actor.socialStyle) or (ctx and ctx.socialStyle) or ""))
     local cStyle = string.lower(tostring((actor and actor.combatStyle) or (ctx and (ctx.combatStyle or ctx.combatReactionStyle)) or ""))
     local mood = string.lower(tostring((ctx and ctx.mood) or ""))
@@ -287,8 +479,15 @@ local function scoreChoiceForActor(choice, actor, ctx)
         local weight = tonumber(w) or 0
         if k == "forthcoming" and isForth then score = score + weight
         elseif (k == "guarded" or k == "withdrawn") and isGuard then score = score + weight
-        elseif k == "friend" and (bond == "friend" or approval >= 20) then score = score + weight
-        elseif k == "rival" and (bond == "rival" or approval <= -15) then score = score + weight
+        elseif k == "family" and (bondClass == "family" and not isEstranged) then score = score + weight
+        elseif k == "estranged" and isEstranged then score = score + weight
+        elseif k == "lover" and (bondClass == "lover" and relBond ~= "ex_lover") then score = score + weight
+        elseif k == "nemesis" and (relBond == "nemesis" or bondClass == "enmity") then score = score + weight
+        elseif k == "friend" and (bondClass == "friend" or relBond == "friend" or approval >= 20) then score = score + weight
+        elseif k == "rival" and (relBond == "rival" or bondClass == "enmity" or approval <= -15) then score = score + weight
+        elseif k == "admire" and quadrant == "admire" then score = score + weight
+        elseif k == "fear" and quadrant == "fear" then score = score + weight
+        elseif k == "despise" and quadrant == "despise" then score = score + weight
         elseif k == "stressed" and (mood == "stressed" or (ctx and ctx.injured == true)) then score = score + weight
         elseif k == "shaken" and (mood == "panicked" or cStyle == "shaken") then score = score + weight
         elseif k == "warm" and (style == "warm" or style == "friendly" or style == "protective") then score = score + weight
@@ -326,6 +525,14 @@ end
 function Stories.ApplyEffects(actorID, targetKey, effects, opts)
     if not actorID or not targetKey or type(effects) ~= "table" then return false, "no_effects" end
     opts = type(opts) == "table" and opts or {}
+    if opts.enforceCooldown == true and opts.storyID then
+        local scopeKey = "story_eff:" .. tostring(actorID) .. ":" .. tostring(targetKey)
+        local now = tonumber(opts.now) or 0
+        if Director.IsSaturated(scopeKey, tostring(opts.storyID), now) then
+            return false, "effect_cooldown"
+        end
+        Director.MarkSpoken(scopeKey, tostring(opts.storyID), now, tonumber(opts.cooldownMs) or Stories.DEFAULT_COOLDOWN_MS)
+    end
     local sink = opts.effectSink
     if type(sink) == "function" then
         local ok, res = pcall(sink, actorID, targetKey, effects, opts)
@@ -344,17 +551,22 @@ function Stories.ApplyEffects(actorID, targetKey, effects, opts)
         if v > hi then return hi end
         return v
     end
-    local appD = tonumber(effects.approval) or 0
     local truD = tonumber(effects.trust) or 0
-    local resD = tonumber(effects.respect) or 0
+    -- Fold `trust` into approval/respect on Core social edges so trust effects
+    -- are never silently dropped on actors without a separate trust column.
+    local appD = (tonumber(effects.approval) or 0) + (truD ~= 0 and math.floor(truD * 0.6 + (truD > 0 and 0.5 or -0.5)) or 0)
+    local resD = (tonumber(effects.respect) or 0) + (truD ~= 0 and math.floor(truD * 0.4 + (truD > 0 and 0.5 or -0.5)) or 0)
     local famD = tonumber(effects.familiarity) or 0
-    local morD = tonumber(effects.morale) or 0
     local ok, committed, reason = pcall(auth.MutateRelationship, actorID, tostring(targetKey), function(rel)
         rel.approval = clamp((tonumber(rel.approval) or 0) + appD, -100, 100)
-        rel.trust = clamp((tonumber(rel.trust) or 0) + truD, -100, 100)
         rel.respect = clamp((tonumber(rel.respect) or 0) + resD, -100, 100)
         rel.familiarity = clamp((tonumber(rel.familiarity) or 0) + famD, 0, 100)
-        rel.morale = clamp((tonumber(rel.morale) or 0) + morD, -100, 100)
+        if rel.baselineApproval ~= nil then
+            rel.baselineApproval = clamp((tonumber(rel.baselineApproval) or 0) + appD, -100, 100)
+        end
+        if rel.baselineRespect ~= nil then
+            rel.baselineRespect = clamp((tonumber(rel.baselineRespect) or 0) + resD, -100, 100)
+        end
         return rel
     end, opts.core)
     if not ok then return false, tostring(committed) end
@@ -376,6 +588,25 @@ function Stories.Open(storyID, ctx)
     }
 end
 
+local function resolveChoiceSay(sayField, storyID, choiceID, ctx)
+    local picked = nil
+    if type(sayField) == "table" and #sayField > 0 then
+        local h = 5381
+        local s = tostring(ctx and (ctx.actorID or ctx.npcID) or "p")
+            .. ":" .. tostring(storyID or "")
+            .. ":" .. tostring(choiceID or "")
+            .. ":" .. tostring(ctx and ctx.turnIndex or 0)
+        for i = 1, #s do h = (h * 33 + string.byte(s, i)) % 2147483647 end
+        picked = sayField[(h % #sayField) + 1]
+    elseif type(sayField) == "string" then
+        picked = sayField
+    end
+    if type(picked) == "string" and picked ~= "" and type(Dialogue.RenderTokens) == "function" then
+        return Dialogue.RenderTokens(picked, ctx and ctx.tokens or nil)
+    end
+    return picked
+end
+
 function Stories.ResolveChoice(storyID, choiceNode, ctx)
     if type(choiceNode) ~= "table" or not choiceNode._replyPoolID then
         return nil, "invalid_choice"
@@ -383,7 +614,7 @@ function Stories.ResolveChoice(storyID, choiceNode, ctx)
     ctx = type(ctx) == "table" and ctx or {}
     local line, vid = Dialogue.Select(choiceNode._replyPoolID, ctx, ctx.tokens)
     local meta = vid and choiceNode._replyMeta and choiceNode._replyMeta[vid] or nil
-    local sayText = type(choiceNode.say) == "table" and choiceNode.say[1] or choiceNode.say
+    local sayText = resolveChoiceSay(choiceNode.say, storyID, choiceNode.id, ctx)
     local endingID = meta and meta.gotoEnding or nil
     local story = endingID and Stories.Get(storyID) or nil
     local ending = story and story.endings and story.endings[endingID] or nil

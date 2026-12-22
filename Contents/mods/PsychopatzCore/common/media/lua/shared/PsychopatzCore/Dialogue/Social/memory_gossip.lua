@@ -9,6 +9,21 @@ Dialogue.Define({
     pools = {
         ["corpse.comrade"] = {
             {
+                id = "corpse_comrade_admire",
+                when = { relationQuadrant = "admire", requiresTokens = { "target.name" } },
+                lines = {
+                    "Not {target.name}... damn it, you were one of the best we had.",
+                    "Rest easy, {target.name}. We won't forget how you stood by us.",
+                },
+            },
+            {
+                id = "corpse_comrade_cold",
+                when = { stance = "negative", requiresTokens = { "target.name" } },
+                lines = {
+                    "One less pair of hands. Grab what's usable from {target.name} and keep moving.",
+                },
+            },
+            {
                 id = "corpse_comrade_default",
                 tier = "fallback",
                 when = { requiresTokens = { "target.name" } },
@@ -19,6 +34,14 @@ Dialogue.Define({
             },
         },
         ["corpse.friend"] = {
+            {
+                id = "corpse_friend_warm",
+                when = { stance = "positive", requiresTokens = { "target.name" } },
+                lines = {
+                    "No... {target.name}, we were supposed to make it out of Kentucky together.",
+                    "Damn it, {target.name}... you watched my back and I couldn't save you.",
+                },
+            },
             {
                 id = "corpse_friend_default",
                 tier = "fallback",
@@ -31,6 +54,14 @@ Dialogue.Define({
         },
         ["corpse.hostile"] = {
             {
+                id = "corpse_hostile_nemesis",
+                when = { relBond = "nemesis", requiresTokens = { "target.name" } },
+                lines = {
+                    "Finally in the dirt, {target.name}. Should've happened sooner.",
+                    "Rot right there, {target.name}. We're finally even.",
+                },
+            },
+            {
                 id = "corpse_hostile_default",
                 tier = "fallback",
                 when = { requiresTokens = { "target.name" } },
@@ -41,6 +72,20 @@ Dialogue.Define({
             },
         },
         ["corpse.neutral"] = {
+            {
+                id = "corpse_neutral_warm",
+                when = { stance = "positive", requiresTokens = { "target.name" } },
+                lines = {
+                    "Poor soul... didn't even know you, {target.name}, and it still hurts to see.",
+                },
+            },
+            {
+                id = "corpse_neutral_cold",
+                when = { stance = "negative", requiresTokens = { "target.name" } },
+                lines = {
+                    "Another body on the road. Check {target.name}'s pockets and move on.",
+                },
+            },
             {
                 id = "corpse_neutral_default",
                 tier = "fallback",
@@ -53,17 +98,40 @@ Dialogue.Define({
         },
         ["corpse.relative"] = {
             {
+                id = "corpse_relative_lover",
+                when = { relBond = { "lover", "spouse" }, requiresTokens = { "target.name" } },
+                lines = {
+                    "No, no, please not {target.name}... don't leave me alone in this world!",
+                    "God damn it, {target.name}... I loved you!",
+                },
+            },
+            {
+                id = "corpse_relative_estranged",
+                when = { bondClass = "family", isEstranged = true, requiresTokens = { "target.name" } },
+                lines = {
+                    "We never even fixed things, {target.name}... damn it.",
+                    "Thought I hated you, {target.name}, and it still hits like a brick.",
+                },
+            },
+            {
                 id = "corpse_relative_default",
                 tier = "fallback",
                 when = { requiresTokens = { "target.name" } },
                 lines = {
                     "No, {target.name}. You were family.",
-                    "God damn it, {target.name}... not family.",
+                    "God damn it, {target.name}... not my own blood.",
                 },
             },
         },
 
         ["corpse.revenge.comrade"] = {
+            {
+                id = "corpse_rev_comrade_rough",
+                when = { voiceRegister = "rough", requiresTokens = { "slot.killer.name", "target.name" } },
+                lines = {
+                    "{slot.killer.name} put {target.name} in the dirt. Next time I see them, I'm emptying the mag.",
+                },
+            },
             {
                 id = "corpse_rev_comrade",
                 tier = "fallback",
@@ -80,25 +148,44 @@ Dialogue.Define({
                 when = { requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "Damn {slot.killer.name}. {target.name} was my friend, and this will cost you.",
+                    "I'll remember your face, {slot.killer.name}. You don't kill {target.name} and walk free.",
                 },
             },
         },
         ["corpse.revenge.relative"] = {
+            {
+                id = "corpse_rev_relative_lover",
+                when = { relBond = { "lover", "spouse" }, requiresTokens = { "slot.killer.name", "target.name" } },
+                lines = {
+                    "{slot.killer.name} took {target.name} from me. I swear I'll hunt them across all of Knox County.",
+                },
+            },
             {
                 id = "corpse_rev_relative",
                 tier = "fallback",
                 when = { requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "Damn it, {slot.killer.name}. You took {target.name} from their family. This won't go unanswered.",
+                    "Blood for blood, {slot.killer.name}. You killed {target.name} - you're dead to me.",
                 },
             },
         },
 
         ["death.report"] = {
             {
+                id = "death_report_firsthand_kin",
+                when = { firsthand = true, bondClass = { "family", "lover" }, isEstranged = false, requiresTokens = { "target.name" } },
+                lines = { "I watched {target.name} fall right in front of me... couldn't reach them in time." },
+            },
+            {
                 id = "death_report_firsthand",
                 when = { firsthand = true, requiresTokens = { "target.name" } },
                 lines = { "I saw it happen - {target.name} didn't make it out." },
+            },
+            {
+                id = "death_report_cold",
+                when = { stance = "negative", requiresTokens = { "target.name" } },
+                lines = { "Heard {target.name} finally ran out of luck out there." },
             },
             {
                 id = "death_report_default",
@@ -111,6 +198,13 @@ Dialogue.Define({
             },
         },
         ["death.sacrifice"] = {
+            {
+                id = "death_sacrifice_warm",
+                when = { stance = "positive", requiresTokens = { "target.name" } },
+                lines = {
+                    "{target.name} held that doorway so the rest of us could live. Won't ever forget that.",
+                },
+            },
             {
                 id = "death_sacrifice_default",
                 tier = "fallback",

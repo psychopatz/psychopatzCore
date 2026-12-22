@@ -10,19 +10,33 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 local Director = PsychopatzCore.ConvoEngine.ConversationDirector or {}
 PsychopatzCore.ConvoEngine.ConversationDirector = Director
 
-Director.VERSION = 1
+Director.VERSION = 2
 Director.MAX_STORY_MOMENTS = 24
+Director.MAX_SATURATION_KEYS = 256
 Director.DEFAULT_SATURATION_MS = 30000
 
 Director._saturatedUntil = Director._saturatedUntil or {}
+Director._saturatedOrder = Director._saturatedOrder or {}
 Director._storyMoments = Director._storyMoments or {}
+Director._storyMomentOrder = Director._storyMomentOrder or {}
+
+local function boundedInsert(map, order, key, value, maxSize)
+    if map[key] == nil then
+        order[#order + 1] = key
+        while #order > maxSize do
+            local oldest = table.remove(order, 1)
+            if oldest ~= nil then map[oldest] = nil end
+        end
+    end
+    map[key] = value
+end
 
 function Director.RecordStoryMoment(scopeKey, moment, now)
     scopeKey = tostring(scopeKey or "world:nearby")
     if type(moment) ~= "table" or tostring(moment.topic or "") == "" then return false end
     now = tonumber(now) or 0
     local ttl = tonumber(moment.ttlMs) or 180000
-    Director._storyMoments[scopeKey] = {
+    boundedInsert(Director._storyMoments, Director._storyMomentOrder, scopeKey, {
         kind = tostring(moment.kind or "WORLD_EVENT"),
         topic = tostring(moment.topic),
         label = moment.label and tostring(moment.label) or nil,
@@ -31,7 +45,7 @@ function Director.RecordStoryMoment(scopeKey, moment, now)
         recordedAt = now,
         expiresAt = now + ttl,
         meta = type(moment.meta) == "table" and moment.meta or nil,
-    }
+    }, Director.MAX_STORY_MOMENTS)
     return true
 end
 
@@ -61,7 +75,7 @@ function Director.MarkSpoken(scopeKey, topic, now, windowMs)
     local key = tostring(scopeKey or "global") .. "|" .. tostring(topic or "")
     now = tonumber(now) or 0
     local win = math.max(1000, tonumber(windowMs) or Director.DEFAULT_SATURATION_MS)
-    Director._saturatedUntil[key] = now + win
+    boundedInsert(Director._saturatedUntil, Director._saturatedOrder, key, now + win, Director.MAX_SATURATION_KEYS)
     return true
 end
 
@@ -85,7 +99,9 @@ end
 
 function Director.ResetForTests()
     Director._saturatedUntil = {}
+    Director._saturatedOrder = {}
     Director._storyMoments = {}
+    Director._storyMomentOrder = {}
 end
 
 return Director

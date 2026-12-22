@@ -1138,6 +1138,49 @@ function Dialogue.Compose(chainID, rawCtx, depth)
     }
 end
 
+---Normalizes context and populates reusable trait/knowledge sets once so
+---multi-choice callers (e.g. DialogueStories.filterChoices) evaluate N choices
+---without repeating context normalization or set population.
+function Dialogue.PrepareContext(rawCtx, tokens)
+    local ctx = normalizeContext(rawCtx)
+    local traitSet, playerTraitSet, knowsSet = {}, {}, {}
+    populateSet(ctx.traits, traitSet)
+    populateSet(ctx.playerTraits, playerTraitSet)
+    populateSet(ctx.knows, knowsSet)
+    return {
+        ctx = ctx,
+        tokens = tokens or ctx.tokens,
+        traitSet = traitSet,
+        playerTraitSet = playerTraitSet,
+        knowsSet = knowsSet,
+    }
+end
+
+function Dialogue.MatchesPrepared(when, prepared, tokensOverride)
+    if type(when) ~= "table" then return true, nil end
+    if type(prepared) ~= "table" or type(prepared.ctx) ~= "table" then
+        return Dialogue.MatchesWhen(when, prepared, tokensOverride)
+    end
+    return checkWhen(
+        { when = when },
+        prepared.ctx,
+        tokensOverride or prepared.tokens,
+        prepared.traitSet,
+        prepared.playerTraitSet,
+        prepared.knowsSet
+    )
+end
+
+function Dialogue.MatchesWhen(when, rawCtx, tokens)
+    if type(when) ~= "table" then return true, nil end
+    local ctx = normalizeContext(rawCtx)
+    populateSet(ctx.traits, SCRATCH_TRAITS)
+    populateSet(ctx.playerTraits, SCRATCH_PLAYER_TRAITS)
+    populateSet(ctx.knows, SCRATCH_KNOWS)
+    local useTokens = tokens or ctx.tokens
+    return checkWhen({ when = when }, ctx, useTokens, SCRATCH_TRAITS, SCRATCH_PLAYER_TRAITS, SCRATCH_KNOWS)
+end
+
 function Dialogue.Explain(poolID, rawCtx, tokens)
     local pool = Dialogue._pools[trim(poolID)]
     if not pool then return { poolID = poolID, error = "pool_not_found" } end

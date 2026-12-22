@@ -10,6 +10,7 @@ local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 local Director = require "PsychopatzCore/ConvoEngine/ConversationDirector"
 local Epistemic = require "PsychopatzCore/ConvoEngine/EpistemicReference"
 local Disclosure = require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
+local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
 require "PsychopatzCore/Dialogue/Social/env_hooks"
 require "PsychopatzCore/Dialogue/Social/opening"
 require "PsychopatzCore/Dialogue/Social/farewell"
@@ -116,17 +117,40 @@ local function scoreCandidate(circle, actor)
         -- 3rd+ actor bystander interjection scoring
         local relToListener = relBetween(actor, listenerObj)
         local relToSpeaker = relBetween(actor, speakerObj)
-        local function isAllied(target, rel)
-            if not target then return false end
-            return (tonumber(rel.trust) or 0) >= 20
-                or (tonumber(rel.approval) or 0) >= 20
-                or tostring(rel.bond or "") == "friend"
-                or (actor.factionID ~= nil and actor.factionID == target.factionID)
+        local function bondPriority(rel)
+            if type(rel) ~= "table" then return 0, false end
+            if type(rel.bond) == "table" and SocialBonds.Describe then
+                local d = SocialBonds.Describe(rel.bond, nil, rel)
+                if d.bondClass == "family" and not d.isEstranged then return 3, true end
+                if d.bondClass == "lover" and d.relBond ~= "ex_lover" then return 3, true end
+                if d.bondClass == "friend" then return 2, true end
+                if d.bondClass == "enmity" then return -2, false end
+            else
+                local b = string.lower(tostring(rel.bond or ""))
+                if b == "family" or b == "lover" or b == "spouse" then return 3, true end
+                if b == "friend" then return 2, true end
+                if b == "rival" or b == "nemesis" or b == "enmity" then return -2, false end
+            end
+            return 0, false
         end
-        local friendInvolved = isAllied(listenerObj, relToListener)
-            or (f.lastSpeechAct == "back_up" and isAllied(speakerObj, relToSpeaker))
+        local function isAllied(target, rel)
+            if not target then return false, 0 end
+            local bp, bondedAlly = bondPriority(rel)
+            if bondedAlly then return true, bp end
+            local allied = (tonumber(rel.trust) or 0) >= 20
+                or (tonumber(rel.approval) or 0) >= 20
+                or (actor.factionID ~= nil and actor.factionID == target.factionID)
+            return allied, allied and 1 or bp
+        end
+        local listenerAllied, listenerBondPri = isAllied(listenerObj, relToListener)
+        local speakerAllied, speakerBondPri = isAllied(speakerObj, relToSpeaker)
+        local friendInvolved = listenerAllied or (f.lastSpeechAct == "back_up" and speakerAllied)
+        local kinDefend = (listenerBondPri >= 3) or (f.lastSpeechAct == "back_up" and speakerBondPri >= 3)
 
-        if f.lastHeat >= 20 and friendInvolved
+        if f.lastHeat >= 20 and kinDefend then
+            urge = 60
+            chainID = "actor.interject.back_up"
+        elseif f.lastHeat >= 20 and friendInvolved
             and (isHigh(pers.loyalty) or isHigh(pers.bravery) or hasTrait(actor, "protective"))
         then
             urge = 45
@@ -134,8 +158,8 @@ local function scoreCandidate(circle, actor)
         elseif f.lastHeat >= 15 and isHigh(pers.compassion) then
             urge = 35
             chainID = "actor.interject.calm_down"
-        elseif f.lastHeat >= 10 and (isHigh(pers.aggression) or (tonumber(relToSpeaker.approval) or 0) <= -15) then
-            urge = 30
+        elseif f.lastHeat >= 10 and (speakerBondPri <= -2 or isHigh(pers.aggression) or (tonumber(relToSpeaker.approval) or 0) <= -15) then
+            urge = 34
             chainID = "actor.interject.disagree"
         elseif isForth or isHigh(pers.sociability) then
             urge = 28
@@ -280,33 +304,31 @@ function Circle:Step(opts)
     local rel = relBetween(bestActor, listener)
     local pers = personalityOf(bestActor)
     local stance = buildStance(bestActor, listener, f)
-    local ctx = {
+    local ctx, tokens = SocialBonds.BuildDialogueContext({
         actorID = tostring(bestActor.id),
-        roleID = bestActor.roleID,
+        actor = bestActor,
+        listener = listener,
+        relationship = rel,
+        bond = rel.bond,
+        role = bestActor.roleID or bestActor.role,
         traits = bestActor.traits,
         stance = stance,
-        trust = tonumber(rel.trust) or 0,
-        approval = tonumber(rel.approval) or 0,
-        familiarity = tonumber(rel.familiarity) or 0,
-        channelMedium = self.channelMedium,
-        personalitySociability = isHigh(pers.sociability) and "high" or nil,
-        personalityLoyalty = isHigh(pers.loyalty) and "high" or nil,
-        personalityAggression = isHigh(pers.aggression) and "high" or nil,
-        personalityCompassion = isHigh(pers.compassion) and "high" or nil,
-        foggy = self.env.foggy == true,
-        raining = self.env.raining == true,
-        snowing = self.env.snowing == true,
-        cold = self.env.cold == true,
-        isNightOrDusk = self.env.isNightOrDusk == true,
+        channel = self.channelMedium,
+        env = self.env,
         injured = bestActor.injured == true,
         tired = bestActor.tired == true,
         turnIndex = f.turnCount + 1,
-        lastSpeechAct = f.lastSpeechAct,
         tokens = {
             target = targetKnown and targetName or "",
             speaker = bestActor.name or "",
         },
-    }
+    })
+    ctx.personalitySociability = isHigh(pers.sociability) and "high" or nil
+    ctx.personalityLoyalty = isHigh(pers.loyalty) and "high" or nil
+    ctx.personalityAggression = isHigh(pers.aggression) and "high" or nil
+    ctx.personalityCompassion = isHigh(pers.compassion) and "high" or nil
+    ctx.lastSpeechAct = f.lastSpeechAct
+    ctx.tokens = tokens
 
     local composed = Dialogue.Compose(bestChain, ctx)
     local reply = (composed and type(composed.reply) == "string" and composed.reply ~= "")

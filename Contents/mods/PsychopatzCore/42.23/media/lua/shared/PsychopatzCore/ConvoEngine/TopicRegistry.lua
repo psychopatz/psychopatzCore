@@ -40,7 +40,7 @@ local ALLOWED_SPEC_KEYS = {
     lane = true, sceneLock = true, concept = true, conceptKind = true, patternID = true,
     utterances = true, keywords = true, suggest = true, choice = true, roles = true,
     modes = true, capabilities = true, patternCapabilities = true, gates = true, onBlocked = true, handler = true,
-    pool = true, fallback = true, nodes = true, entryNode = true,
+    pool = true, storyID = true, fallback = true, nodes = true, entryNode = true,
 }
 
 local function cleanString(value)
@@ -253,6 +253,29 @@ local function runHandler(record, ctx, ir, isFallback)
         end
         return nil
     end
+    if type(record.storyID) == "string" and record.storyID ~= "" then
+        local Stories = ConvoEngine.DialogueStories
+        if not Stories then
+            local okS, modS = pcall(require, "PsychopatzCore/ConvoEngine/DialogueStories")
+            if okS and type(modS) == "table" then Stories = modS end
+        end
+        if Stories and type(Stories.Open) == "function" then
+            local opened = Stories.Open(record.storyID, ctx)
+            if opened then
+                if type(ctx) == "table" then
+                    ctx.activeStoryID = record.storyID
+                    ctx.activeStoryChoices = opened.choices
+                end
+                return {
+                    text = opened.opening,
+                    storyID = record.storyID,
+                    storySession = opened,
+                    choices = opened.choices,
+                    branch = record.branch or string.upper(tostring(record.topic or record.id)),
+                }
+            end
+        end
+    end
     if type(record.pool) == "string" and record.pool ~= "" then
         local line = resolveConvoPool(record.pool, ctx)
         if line then
@@ -398,6 +421,7 @@ function TopicRegistry.Register(spec)
         onBlocked = spec.onBlocked,
         handler = type(spec.handler) == "function" and spec.handler or nil,
         pool = cleanString(spec.pool),
+        storyID = cleanString(spec.storyID),
         fallback = type(spec.fallback) == "string" and spec.fallback or nil,
         nodes = type(spec.nodes) == "table" and spec.nodes or nil,
         entryNode = cleanString(spec.entryNode),
@@ -433,6 +457,7 @@ function TopicRegistry.BindHandler(key, binding)
         onBlocked = binding.onBlocked,
         handler = type(binding.handler) == "function" and binding.handler or nil,
         pool = cleanString(binding.pool),
+        storyID = cleanString(binding.storyID),
         fallback = type(binding.fallback) == "string" and binding.fallback or nil,
     }
     return true, TopicRegistry.Bindings[owner][key]
@@ -615,9 +640,62 @@ end
 -- Dispatches a parsed Semantic IR against registered topics and bindings in O(1).
 -- Checks active multi-turn node choices FIRST, then global topics/bindings.
 -- Handles role/mode/capability/DialogueFlow gates, `onBlocked` fallbacks, and SceneLock.
+local function dispatchActiveStory(ctx, ir)
+    if type(ctx) ~= "table" or not ctx.activeStoryID or type(ctx.activeStoryChoices) ~= "table" then
+        return nil
+    end
+    local Stories = ConvoEngine.DialogueStories
+    if not Stories or type(Stories.ResolveChoice) ~= "function" then return nil end
+    local normInput = normalizeAlias(tostring(ir and (ir.rawText or ir.normalizedText) or ""))
+    if normInput == "" then return nil end
+    for i = 1, #ctx.activeStoryChoices do
+        local ch = ctx.activeStoryChoices[i]
+        local candList = { ch.label, ch.id }
+        if type(ch.say) == "string" then candList[#candList + 1] = ch.say
+        elseif type(ch.say) == "table" then
+            for si = 1, #ch.say do candList[#candList + 1] = ch.say[si] end
+        end
+        local matched = false
+        for ci = 1, #candList do
+            local cand = normalizeAlias(candList[ci])
+            if cand ~= "" and (normInput == cand
+                or string.find(normInput, cand, 1, true) ~= nil
+                or (#normInput >= 4 and string.find(cand, normInput, 1, true) ~= nil))
+            then
+                matched = true; break
+            end
+        end
+        if matched then
+            local step = Stories.ResolveChoice(ctx.activeStoryID, ch, ctx)
+            if not step then return nil end
+            if step.done or type(step.choices) ~= "table" or #step.choices == 0 then
+                ctx.activeStoryID = nil
+                ctx.activeStoryChoices = nil
+            else
+                ctx.activeStoryChoices = step.choices
+            end
+            return {
+                text = step.reply,
+                storyID = step.storyID,
+                choiceID = step.choiceID,
+                playerSay = step.playerSay,
+                effects = step.effects,
+                action = step.action,
+                choices = step.choices,
+                done = step.done == true,
+                branch = tostring(step.storyID) .. ":" .. tostring(step.choiceID),
+            }
+        end
+    end
+    return nil
+end
+
 function TopicRegistry.Dispatch(ir, ctx, options)
     options = type(options) == "table" and options or {}
     local owner = cleanString(options.owner)
+
+    local storyRes = dispatchActiveStory(ctx, ir)
+    if storyRes ~= nil then return storyRes end
 
     local nodeRes = dispatchActiveNode(ctx, ir)
     if nodeRes ~= nil then return nodeRes end
