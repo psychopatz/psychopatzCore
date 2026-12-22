@@ -471,11 +471,22 @@ local function discardSuppressed(current)
     local index = 1
     while index <= #queue do
         local item = queue[index]
-        if suppressionReason(item, current) ~= nil then
+        local dropReason = suppressionReason(item, current)
+        if dropReason ~= nil then
             cancelLLM(item)
             removeAt(index)
             log("discarded", "event=" .. tostring(item.eventID)
-                .. " reason=delivery_cooldown")
+                .. " reason=" .. tostring(dropReason))
+            if telemetryObserver ~= nil then
+                telemetryObserver("discard_suppressed", {
+                    eventID = item.eventID,
+                    family = item.family,
+                    speakerID = item.speakerID,
+                    lane = item.lane,
+                    priority = item.priority,
+                    reason = dropReason,
+                })
+            end
         else
             index = index + 1
         end
@@ -1007,13 +1018,19 @@ EventBus.clearOwner(OWNER_TOKEN)
 local gw = PsychopatzCore and PsychopatzCore.VoiceGateway or nil
 local lifecycleEvent = (gw and gw.LIFECYCLE_EVENT_TYPE) or Client.VOICE_LIFECYCLE_EVENT
 EventBus.subscribe(lifecycleEvent, onVoiceLifecycle, OWNER_TOKEN)
+local function onTickPump()
+    -- Events.OnTick passes the integer tick counter (0, 1, 2, ...) through
+    -- PC_TickBus. Never forward that tick number as `current` epoch ms.
+    Client.Pump()
+end
+
 if not Client.TickRegistered then
     local _tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
     if _tickBus and type(_tickBus.Subscribe) == "function" then
-        _tickBus.Subscribe("pc.social_flavor_client", Client.Pump, { priority = 85 })
+        _tickBus.Subscribe("pc.social_flavor_client", onTickPump, { priority = 85 })
         Client.TickRegistered = true
     elseif Events and Events.OnTick then
-        Events.OnTick.Add(function() Client.Pump() end)
+        Events.OnTick.Add(onTickPump)
         Client.TickRegistered = true
     end
 end

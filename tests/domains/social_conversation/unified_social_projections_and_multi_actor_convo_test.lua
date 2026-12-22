@@ -388,6 +388,88 @@ T.suite("social_conversation.unified_social_projections_and_multi_actor_convo", 
         T.equal(multiHost.session.queue[2].metadata.speakerName, "Carroll", "second reply preserves Carroll attribution")
         multiHost:close("test_done")
     end)
+
+    T.test("social_flavor_tickbus_ignores_pz_integer_tick_counter", function()
+        T.addPackagePaths()
+        local epochMs = 1797963640000
+        getTimeInMillis = function() return epochMs end
+        getTimestampMs = getTimeInMillis
+
+        local onTickHandlers = {}
+        Events = {
+            OnTick = {
+                Add = function(fn) onTickHandlers[#onTickHandlers + 1] = fn end,
+                Remove = function(fn)
+                    for i = #onTickHandlers, 1, -1 do
+                        if onTickHandlers[i] == fn then table.remove(onTickHandlers, i) end
+                    end
+                end,
+            },
+            OnServerCommand = { Add = function() end },
+        }
+
+        package.loaded["PsychopatzCore/Events/PC_TickBus"] = nil
+        package.loaded["PsychopatzCore/Conversation/PsychopatzSocialFlavorClient"] = nil
+        PsychopatzCore = PsychopatzCore or {}
+        PsychopatzCore.TickBus = nil
+        if PsychopatzCore.SocialFlavorClient then
+            PsychopatzCore.SocialFlavorClient.TickRegistered = nil
+        end
+
+        local TickBusMod = require "PsychopatzCore/Events/PC_TickBus"
+        local EventBus = require "PsychopatzCore/Events/PC_EventBus"
+        local FlavorClient = require "PsychopatzCore/Conversation/PsychopatzSocialFlavorClient"
+        FlavorClient.Reset()
+
+        local delivered = {}
+        EventBus.subscribe(FlavorClient.EVENT_DELIVERED, function(payload)
+            delivered[#delivered + 1] = payload
+        end, "tick_counter_regression_test")
+
+        local function firePZTick(tickNumber)
+            for i = 1, #onTickHandlers do
+                onTickHandlers[i](tickNumber)
+            end
+        end
+
+        -- Turn 1: enqueue first combat callout at real epoch ms, fire PZ OnTick(10)
+        local ok1 = FlavorClient.Enqueue({
+            eventID = "cbt_1",
+            speakerID = "npc_ora",
+            speakerName = "Ora",
+            family = "combat_ally_warn",
+            lane = "beat",
+            priority = 62,
+            text = "Too many on me! Get 'em off!",
+            cooldowns = { ambientMs = 700, familyMs = 2500, speakerMs = 2500 },
+            holdMs = 1800,
+        })
+        T.equal(ok1, true, "first combat callout enqueues")
+        firePZTick(10)
+        T.equal(#delivered, 1, "first combat callout delivers on OnTick(10)")
+
+        -- Advance real epoch clock by 3000ms (only 12 ticks later: tick 22).
+        -- Previously activeUntil was stamped as 10+1800=1810, silencing all speech for 1800 ticks!
+        epochMs = epochMs + 3000
+        local ok2 = FlavorClient.Enqueue({
+            eventID = "cbt_2",
+            speakerID = "npc_carroll",
+            speakerName = "Carroll",
+            family = "combat_ally_warn",
+            lane = "beat",
+            priority = 62,
+            text = "Fall back - I'll cover!",
+            cooldowns = { ambientMs = 700, familyMs = 2500, speakerMs = 2500 },
+            holdMs = 1800,
+        })
+        T.equal(ok2, true, "second combat callout enqueues after real 3000ms elapsed")
+        firePZTick(22)
+        T.equal(#delivered, 2, "second combat callout delivers on OnTick(22) without tick-counter lockout")
+        T.equal(delivered[2].text, "Fall back - I'll cover!", "second combat line text preserved")
+
+        EventBus.clearOwner("tick_counter_regression_test")
+        TickBusMod.TickBus.Reset()
+    end)
 end)
 
 return T.finish("social_conversation.unified_social_projections_and_multi_actor_convo")
