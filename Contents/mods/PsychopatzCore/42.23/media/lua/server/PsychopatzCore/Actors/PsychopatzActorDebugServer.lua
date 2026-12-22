@@ -53,6 +53,10 @@ local function worldAgeHours()
 end
 
 local function playerKeyFor(player)
+    local socialSrv = PsychopatzCore and PsychopatzCore.ActorSocialServer or nil
+    if socialSrv and type(socialSrv.ResolvePlayerKey) == "function" then
+        return socialSrv.ResolvePlayerKey(player)
+    end
     if type(player) == "table" and type(player.characterUUID) == "string" and player.characterUUID ~= "" then
         return "player:" .. player.characterUUID
     end

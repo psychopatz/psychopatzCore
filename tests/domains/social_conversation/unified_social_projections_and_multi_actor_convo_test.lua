@@ -242,6 +242,33 @@ T.suite("social_conversation.unified_social_projections_and_multi_actor_convo", 
         T.equal(env.mpSent[1].command, Server.COMMAND_SOCIAL_SNAPSHOT_RESULT, "uses snapshot result command")
         T.equal(#(env.mpSent[1].payload.memories or {}), 2, "MP packet carries projected memories")
 
+        -- Fallback key resolution: SP player with getOnlineID() == -1 still resolves legacy player:local relationships
+        Server.FallbackSocial["trader_legacy_key"] = {
+            revision = 1,
+            relationships = {
+                ["player:local"] = {
+                    approval = 22,
+                    respect = 18,
+                    familiarity = 35,
+                    state = "neutral",
+                    bond = { class = "friend", kind = "friend" },
+                    memories = {
+                        { id = "leg_1", type = "social_gift", approvalEffect = 6, respectEffect = 2, createdAt = 10 },
+                    },
+                    revision = 1,
+                },
+            },
+        }
+        local spPlayerNegId = {
+            getOnlineID = function() return -1 end,
+            getUsername = function() return "Bob" end,
+            isLocalPlayer = function() return false end,
+        }
+        local okFallback, fbSnap = Server.HandleSocialSnapshot(spPlayerNegId, { requestID = "sp_fb_1", actorID = "trader_legacy_key" })
+        T.equal(okFallback, true, "SP player with onlineID=-1 resolves snapshot cleanly")
+        T.equal(fbSnap.exists, true, "falls back to existing player:local relationship instead of returning empty")
+        T.equal(#(fbSnap.memories or {}), 1, "fallback snapshot preserves memories")
+
         -- Core CharacterWindow Interactions tab renders ESTABLISHED BOND, KEY MEMORIES, SOCIAL CIRCLE
         local drawnTexts = {}
         local mockView = {

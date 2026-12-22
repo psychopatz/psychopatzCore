@@ -90,26 +90,54 @@ local function worldAgeHours()
     return 0
 end
 
-local function playerKeyFor(player)
+local function playerKeyCandidates(player)
+    local out = {}
+    local seen = {}
+    local function push(k)
+        if type(k) == "string" and k ~= "" and not seen[k] then
+            seen[k] = true
+            out[#out + 1] = k
+        end
+    end
+    local actorsMod = rawget(PsychopatzCore, "Actors")
+    local pi = type(actorsMod) == "table" and rawget(actorsMod, "PlayerIdentity") or nil
+    if player and type(pi) == "table" and type(pi.GetTargetKey) == "function" then
+        local okKey, canonical = pcall(pi.GetTargetKey, player)
+        if okKey and type(canonical) == "string" and canonical ~= "" then
+            push(canonical)
+        end
+    end
     if type(player) == "table" and type(player.characterUUID) == "string" and player.characterUUID ~= "" then
-        return "player:" .. player.characterUUID
+        push("player:" .. player.characterUUID)
     end
     if player then
         if type(player.getOnlineID) == "function" then
             local ok, oid = pcall(player.getOnlineID, player)
             if ok and tonumber(oid) ~= nil and tonumber(oid) >= 0 then
-                return "player:online_" .. tostring(math.floor(tonumber(oid)))
+                local idStr = tostring(math.floor(tonumber(oid)))
+                push("player:online_" .. idStr)
+                push("player:online:" .. idStr)
             end
         end
         if type(player.getUsername) == "function" then
             local ok, uname = pcall(player.getUsername, player)
             if ok and type(uname) == "string" and uname ~= "" then
-                return "player:" .. uname
+                push("player:" .. uname)
+                push("player:user:" .. uname)
             end
         end
     end
-    return "player:local"
+    push("player:local")
+    return out
 end
+
+local function playerKeyFor(player)
+    local candidates = playerKeyCandidates(player)
+    return candidates[1] or "player:local", candidates
+end
+
+Server.ResolvePlayerKey = playerKeyFor
+Server.ResolvePlayerKeyCandidates = playerKeyCandidates
 
 local function relTierFrom(approval)
     approval = tonumber(approval) or 0
@@ -192,11 +220,12 @@ local function resolveSocialTable(actorID)
     return nil, registry
 end
 
-local function buildSnapshotFor(actorID, targetKey)
+local function buildSnapshotFor(actorID, targetKey, fallbackKeys)
     local socialTbl, registry = resolveSocialTable(actorID)
     if type(SocialAuthority.BuildSocialSnapshotFromTable) == "function" then
         return SocialAuthority.BuildSocialSnapshotFromTable(socialTbl, targetKey, {
             registry = registry,
+            fallbackKeys = fallbackKeys,
         })
     end
     return nil
@@ -245,7 +274,7 @@ function Server.HandleSocialAct(player, args)
         return false, "capability_unavailable"
     end
 
-    local targetKey = playerKeyFor(player)
+    local targetKey, fallbackKeys = playerKeyFor(player)
     local ok, status, res = resolveAndMutate(actorID, targetKey, {
         eventID = args.requestID,
         worldAgeHours = worldAgeHours(),
@@ -288,7 +317,7 @@ function Server.HandleSocialAct(player, args)
     }
     SocialActRegistry.EmitApplied(event)
 
-    local snap = buildSnapshotFor(actorID, targetKey)
+    local snap = buildSnapshotFor(actorID, targetKey, fallbackKeys)
     sendResult(player, Server.COMMAND_SOCIAL_RESULT, {
         requestID = args.requestID,
         actorID = actorID,
@@ -343,7 +372,7 @@ function Server.HandleGiftOffer(player, args)
     end
 
     local eval = GiftService.EvaluateDisposition(itemType, args.actorProfile)
-    local targetKey = playerKeyFor(player)
+    local targetKey, fallbackKeys = playerKeyFor(player)
     local ok, status, res = resolveAndMutate(actorID, targetKey, {
         eventID = args.requestID,
         worldAgeHours = worldAgeHours(),
@@ -376,7 +405,7 @@ function Server.HandleGiftOffer(player, args)
     }
     SocialActRegistry.EmitApplied(event)
 
-    local snap = buildSnapshotFor(actorID, targetKey)
+    local snap = buildSnapshotFor(actorID, targetKey, fallbackKeys)
     sendResult(player, Server.COMMAND_GIFT_RESULT, {
         requestID = args.requestID,
         actorID = actorID,
@@ -404,8 +433,8 @@ function Server.HandleSocialSnapshot(player, args)
     args = type(args) == "table" and args or {}
     local actorID = tostring(args.actorID or "")
     if actorID == "" then return false, "actor_id_required" end
-    local targetKey = playerKeyFor(player)
-    local snap = buildSnapshotFor(actorID, targetKey) or {
+    local targetKey, fallbackKeys = playerKeyFor(player)
+    local snap = buildSnapshotFor(actorID, targetKey, fallbackKeys) or {
         exists = false,
         targetKey = targetKey,
         approval = 0,

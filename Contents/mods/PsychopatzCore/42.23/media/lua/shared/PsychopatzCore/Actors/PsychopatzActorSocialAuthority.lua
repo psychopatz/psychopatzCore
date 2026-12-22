@@ -387,6 +387,16 @@ function Authority.BuildSocialSnapshotFromTable(socialState, targetKey, opts)
     local rels = type(socialState) == "table" and type(socialState.relationships) == "table"
         and socialState.relationships or {}
     local rel = type(rels[target]) == "table" and rels[target] or nil
+    if not rel and type(opts.fallbackKeys) == "table" then
+        for i = 1, #opts.fallbackKeys do
+            local fk = tostring(opts.fallbackKeys[i] or "")
+            if fk ~= "" and type(rels[fk]) == "table" then
+                target = fk
+                rel = rels[fk]
+                break
+            end
+        end
+    end
     local bond = nil
     if rel and type(rel.bond) == "table" and SocialBonds.IsActive(rel.bond) then
         bond = SocialBonds.Normalize(rel.bond, { omitEmpty = true })
