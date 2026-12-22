@@ -393,7 +393,7 @@ function Grammar.Possessive(name)
     return s .. "'s"
 end
 
--- Build a flat token table for TokenFormatter / .convo templates from a subject spec:
+-- Build a flat token table for TokenFormatter / Dialogue templates from a subject spec:
 --   spec = { person = 1|2|3, number = "sg"|"pl", gender = "male"|"female"|"any",
 --            tense = "present"|"past"|"future", mood = "indicative"|"subjunctive" }
 function Grammar.BuildSubjectTokens(spec, prefix)

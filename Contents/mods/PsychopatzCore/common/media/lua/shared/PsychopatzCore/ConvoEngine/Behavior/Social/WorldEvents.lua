@@ -6,12 +6,9 @@ return {
         ["id"] = "behavior.world_event_warn",
         ["kind"] = "behavior",
         ["lineage"] = {
-            ["authoringSchema"] = "psychopatz.convo-engine.v1",
-            ["canonicalSchema"] = "psychopatz.convo-engine.v1",
             ["localId"] = "world_event_warn",
             ["sourceId"] = "behavior.world_event_warn",
             ["sourcePath"] = "behavior/social/world_events/world_event_warn.json",
-            ["sourceSchema"] = "psychopatz.convo-engine.v1",
         },
         ["module"] = "PsychopatzCore/ConvoEngine/Behavior/Social/WorldEvents",
         ["namespace"] = "behavior",

@@ -1,5 +1,5 @@
 -- Core epistemic knowledge & gossip response pools (honest token gating via
--- requiresTokens so unknown names never leak). Consolidates core_knowledge_*.convo.
+-- requiresTokens so unknown names never leak). Self-registering Lua Dialogue pack.
 
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 

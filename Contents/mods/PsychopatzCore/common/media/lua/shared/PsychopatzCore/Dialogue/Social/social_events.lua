@@ -158,7 +158,7 @@ Dialogue.Define({
             },
         },
 
-        -- Urgency-aware gift reception (consolidates needs_support.convo)
+        -- Urgency-aware gift reception
         ["gift.received.food"] = {
             { id = "gift_rec_food_crit", tier = "override", when = { needUrgency = { "critical", "emergency" } }, lines = { "God, thank you - I was about to drop from hunger." } },
             { id = "gift_rec_food_lov", when = { relBond = { "lover", "spouse" } }, lines = { "You remembered me. I won't forget the gesture." } },
@@ -181,7 +181,7 @@ Dialogue.Define({
             { id = "gift_rec_gen_def", tier = "fallback", lines = { "I can make use of this. Thank you." } },
         },
 
-        -- Settlement admission & territory claim (consolidates social_settlement_admission.convo)
+        -- Settlement admission & territory claim
         ["recruitment.admission.opening"] = {
             { id = "rec_adm_desp", tier = "override", when = { injured = true }, lines = { "Please - let me stay. Hurt and walking for days, I'll earn my keep." } },
             { id = "rec_adm_tired", when = { tired = true }, lines = { "A roof, a meal, and a chance to be useful. Please let us join." } },

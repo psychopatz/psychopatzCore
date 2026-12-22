@@ -2,7 +2,7 @@
 -- trait/relationship/mood predicate matcher, composable chain runner,
 -- bounded anti-repeat ring buffer, and active-language overlay resolver.
 --
--- Replaces scattered .convo loaders, manual Pack manifests, and hardcoded
+-- Unified self-registering Dialogue engine replacing hardcoded
 -- fallback prose while staying Kahlua2-safe (Lua 5.1), zero-alloc on hot
 -- paths, and safe for hundreds of NPCs in Build 42 SP/MP.
 

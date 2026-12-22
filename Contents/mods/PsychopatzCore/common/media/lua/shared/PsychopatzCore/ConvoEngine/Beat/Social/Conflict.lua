@@ -6,12 +6,9 @@ return {
         ["id"] = "beat.argument_escalation",
         ["kind"] = "beat",
         ["lineage"] = {
-            ["authoringSchema"] = "psychopatz.convo-engine.v1",
-            ["canonicalSchema"] = "psychopatz.convo-engine.v1",
             ["localId"] = "argument_escalation",
             ["sourceId"] = "beat.argument_escalation",
             ["sourcePath"] = "beat/social/conflict/argument_escalation.json",
-            ["sourceSchema"] = "psychopatz.convo-engine.v1",
         },
         ["module"] = "PsychopatzCore/ConvoEngine/Beat/Social/Conflict",
         ["namespace"] = "beat",

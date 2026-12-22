@@ -1,7 +1,7 @@
 # Unified Lua Dialogue Authoring Guide
 
 Canonical standard for **PsychopatzCore**, **DynamicTrading**, and **ProjectHoomans**.
-Replaces legacy `.convo` packs, manual `Pack.MODULES` manifests, and inline fallback prose.
+Unified self-registering Lua `Dialogue` authoring guide.
 
 ## 1. Directory Layout (Self-Registering)
 

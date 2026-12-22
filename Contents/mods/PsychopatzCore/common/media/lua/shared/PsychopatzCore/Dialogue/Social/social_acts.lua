@@ -1,5 +1,5 @@
 -- Core social act reactions (apologize, complain, compliment, gift, hostile_remark,
--- insult, thank, threaten). Hand-converted from social/acts/*.convo with graduated
+-- insult, thank, threaten). Self-registering Lua Dialogue pack.
 -- emotional memory (first hit vs annoyed vs fed_up), forgiveness gating, traits,
 -- and radio/in_person voice parity. Pure ASCII, domain-neutral.
 

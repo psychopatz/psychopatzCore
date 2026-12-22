@@ -6,12 +6,9 @@ return {
         ["id"] = "beat.reconciliation",
         ["kind"] = "beat",
         ["lineage"] = {
-            ["authoringSchema"] = "psychopatz.convo-engine.v1",
-            ["canonicalSchema"] = "psychopatz.convo-engine.v1",
             ["localId"] = "reconciliation",
             ["sourceId"] = "beat.reconciliation",
             ["sourcePath"] = "beat/social/repair/reconciliation.json",
-            ["sourceSchema"] = "psychopatz.convo-engine.v1",
         },
         ["module"] = "PsychopatzCore/ConvoEngine/Beat/Social/Repair",
         ["namespace"] = "beat",

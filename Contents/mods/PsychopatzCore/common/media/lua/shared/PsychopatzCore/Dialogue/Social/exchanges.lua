@@ -1,5 +1,5 @@
--- Core exchange pools migrated from PsychopatzCore/ConvoBlocks/exchanges/*.convo.
--- Replaces: core_check_in.convo, core_identity.convo, social.convo.
+-- Core exchange pools defined via Dialogue.Define.
+-- Self-registering Lua Dialogue pack.
 -- Pure ASCII, self-registering via PsychopatzCore.ConvoEngine.Dialogue.
 
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"

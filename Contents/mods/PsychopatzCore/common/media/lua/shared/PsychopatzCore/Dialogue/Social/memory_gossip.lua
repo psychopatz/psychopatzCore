@@ -1,6 +1,6 @@
 -- Core memory & gossip reaction pools (corpse, revenge, death, sighting, praise,
 -- warnings). Distinguishes firsthand sightings from secondhand rumors.
--- Consolidates core_memory_gossip_*.convo. Pure ASCII, domain-neutral.
+-- Self-registering Lua Dialogue pack. Pure ASCII, domain-neutral.
 
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 
