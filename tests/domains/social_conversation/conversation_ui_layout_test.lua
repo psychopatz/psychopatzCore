@@ -7,8 +7,8 @@ T.suite("social_conversation.conversation_ui_layout", function()
         T.addPackagePaths()
 
         local ROOT =
-            T.path("common_client", "PsychopatzCore/")
-        package.path = T.path("common_client", "?.lua;")
+            T.path("client", "PsychopatzCore/")
+        package.path = T.path("client", "?.lua;")
             .. package.path
 
         local Part = {}
@@ -246,7 +246,7 @@ T.suite("social_conversation.conversation_ui_layout", function()
         T.addPackagePaths()
 
         local ROOT =
-            T.path("common_client", "PsychopatzCore/UI/Conversation/")
+            T.path("client", "PsychopatzCore/UI/Conversation/")
 
         local function assertEqual(actual, expected, label)
             if actual ~= expected then
@@ -335,8 +335,8 @@ T.suite("social_conversation.conversation_ui_layout", function()
         T.addPackagePaths()
 
         local ROOT =
-            T.path("common_client", "PsychopatzCore/")
-        package.path = T.path("common_client", "?.lua;")
+            T.path("client", "PsychopatzCore/")
+        package.path = T.path("client", "?.lua;")
             .. package.path
 
         local function assertEqual(actual, expected, label)
@@ -652,7 +652,7 @@ T.suite("social_conversation.conversation_ui_layout", function()
         local SETTINGS_ROOT =
             T.path("runtime_client", "PsychopatzCore/Settings/")
         local CONVERSATION_ROOT =
-            T.path("common_client", "PsychopatzCore/UI/Conversation/")
+            T.path("client", "PsychopatzCore/UI/Conversation/")
         local SETTINGS_UI_FILE = CONVERSATION_ROOT .. "PsychopatzConversationSettings_UI.lua"
 
         local function assertEqual(actual, expected, label)
@@ -726,11 +726,11 @@ T.suite("social_conversation.conversation_ui_layout", function()
         T.addPackagePaths()
 
         local ROOT =
-            T.path("common_client", "PsychopatzCore/")
+            T.path("client", "PsychopatzCore/")
 
         package.path = table.concat({
             (T.layerRoot("runtime_client") .. "?.lua"),
-            (T.layerRoot("common_client") .. "?.lua"),
+            (T.layerRoot("client") .. "?.lua"),
             package.path,
         }, ";")
 
@@ -921,7 +921,7 @@ T.suite("social_conversation.conversation_ui_layout", function()
         T.addPackagePaths()
 
         local ROOT =
-            T.path("common_client", "PsychopatzCore/")
+            T.path("client", "PsychopatzCore/")
 
         local Panel = {}
         Panel.__index = Panel
@@ -1058,7 +1058,7 @@ T.suite("social_conversation.conversation_ui_layout", function()
         T.addPackagePaths()
 
         local ROOT =
-            T.path("common_client", "PsychopatzCore/")
+            T.path("client", "PsychopatzCore/")
 
         local values = {
             conversationOpacityBase = 0.82,
@@ -1133,9 +1133,9 @@ T.suite("social_conversation.conversation_ui_layout", function()
         T.addPackagePaths()
 
         local ROOT =
-            T.path("common_client", "PsychopatzCore/")
+            T.path("client", "PsychopatzCore/")
 
-        package.path = T.path("common_client", "?.lua;")
+        package.path = T.path("client", "?.lua;")
             .. package.path
 
         local function assertEqual(actual, expected, label)
@@ -1382,10 +1382,10 @@ T.suite("social_conversation.conversation_ui_layout", function()
         T.addPackagePaths()
 
         local FILE =
-            T.layerRoot("common_client")
+            T.layerRoot("client")
             .. "PsychopatzCore/UI/Conversation/PsychopatzConversationSettings.lua"
         local UI_FILE =
-            T.layerRoot("common_client")
+            T.layerRoot("client")
             .. "PsychopatzCore/UI/Conversation/PsychopatzConversationSettings_UI.lua"
 
         local function assertEqual(actual, expected, label)
@@ -1463,8 +1463,8 @@ T.suite("social_conversation.conversation_ui_layout", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.path("common_client", "PsychopatzCore/UI/Conversation/")
-        local SHARED = T.layerRoot("common_shared")
+        local ROOT = T.path("client", "PsychopatzCore/UI/Conversation/")
+        local SHARED = T.layerRoot("shared")
         package.path = SHARED .. "?.lua;" .. package.path
 
         local function assertEqual(actual, expected, label)

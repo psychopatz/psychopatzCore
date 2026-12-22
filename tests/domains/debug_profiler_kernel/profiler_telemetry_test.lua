@@ -15,7 +15,7 @@ T.suite("debug_profiler_kernel.profiler_telemetry", function()
         end
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             package.path,
         }, ";")
@@ -100,7 +100,7 @@ T.suite("debug_profiler_kernel.profiler_telemetry", function()
         end
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             (T.layerRoot("runtime_client") .. "?.lua"),
             package.path,
@@ -203,7 +203,7 @@ T.suite("debug_profiler_kernel.profiler_telemetry", function()
         end
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             package.path,
         }, ";")
@@ -407,7 +407,7 @@ T.suite("debug_profiler_kernel.profiler_telemetry", function()
         end
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             package.path,
         }, ";")
@@ -474,7 +474,7 @@ T.suite("debug_profiler_kernel.profiler_telemetry", function()
         end
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             (T.layerRoot("runtime_server") .. "?.lua"),
             package.path,
@@ -520,6 +520,9 @@ T.suite("debug_profiler_kernel.profiler_telemetry", function()
         package.preload["PsychopatzCore/WorldEvents/PsychopatzVanillaDiscoveryAdapter"] = function()
             return true
         end
+        package.preload["PsychopatzCore/Inventory/PsychopatzItemDurabilityServer"] = function()
+            return true
+        end
 
         PsychopatzCore = PsychopatzCore or {}
         PsychopatzCore.COMMAND_MODULE = "PsychopatzCore"
@@ -555,7 +558,7 @@ T.suite("debug_profiler_kernel.profiler_telemetry", function()
         end
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             package.path,
         }, ";")

@@ -131,7 +131,7 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local engineDebug = false
@@ -585,7 +585,7 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
         local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 
         local Settings = dofile(
-            T.layerRoot("common_shared")
+            T.layerRoot("shared")
                 .. "PsychopatzCore/Debug/PsychopatzDebugSettings.lua"
         )
 
@@ -645,7 +645,7 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
@@ -683,7 +683,7 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED = T.layerRoot("common_shared")
+        local SHARED = T.layerRoot("shared")
         local CLIENT = T.layerRoot("runtime_client")
         package.path = SHARED .. "?.lua;" .. CLIENT .. "?.lua;" .. package.path
 
@@ -767,7 +767,7 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED = T.layerRoot("common_shared")
+        local SHARED = T.layerRoot("shared")
         local CLIENT = T.layerRoot("runtime_client")
         package.path = SHARED .. "?.lua;" .. CLIENT .. "?.lua;" .. package.path
 
@@ -917,7 +917,7 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED = T.layerRoot("common_shared")
+        local SHARED = T.layerRoot("shared")
         local CLIENT = T.layerRoot("runtime_client")
         package.path = SHARED .. "?.lua;" .. CLIENT .. "?.lua;" .. package.path
 

@@ -8,7 +8,7 @@ T.suite("radio_os.radio_os_core", function()
         T.addPackagePaths()
 
         local ROOT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/"
-        local COMMON = T.layerRoot("common_shared")
+        local COMMON = T.layerRoot("shared")
         package.path = COMMON .. "?.lua;" .. ROOT .. "shared/?.lua;" .. ROOT .. "client/?.lua;"
             .. package.path
 
@@ -147,7 +147,7 @@ T.suite("radio_os.radio_os_core", function()
         T.addPackagePaths()
 
         local ROOT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/"
-        local COMMON = T.layerRoot("common_shared")
+        local COMMON = T.layerRoot("shared")
         package.path = COMMON .. "?.lua;" .. ROOT .. "shared/?.lua;" .. ROOT .. "server/?.lua;"
             .. package.path
 
@@ -357,7 +357,7 @@ T.suite("radio_os.radio_os_core", function()
             prerender = function() end,
         }
         PsychopatzCore = {}
-        dofile(T.layerRoot("common_shared")
+        dofile(T.layerRoot("shared")
             .. "PsychopatzCore/Radio/PC_RadioDeviceState.lua")
 
         dofile(ROOT .. "UI/Radio/PsychopatzRadioActions.lua")
@@ -567,7 +567,7 @@ T.suite("radio_os.radio_os_core", function()
         T.addPackagePaths()
 
         local ROOT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/"
-        local COMMON = T.layerRoot("common_shared")
+        local COMMON = T.layerRoot("shared")
         package.path = COMMON .. "?.lua;" .. ROOT .. "shared/?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -626,7 +626,7 @@ T.suite("radio_os.radio_os_core", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
 
         local function equal(actual, expected, label)
             if actual ~= expected then
@@ -696,7 +696,7 @@ T.suite("radio_os.radio_os_core", function()
         T.addPackagePaths()
 
         local ROOT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/"
-        local COMMON = T.layerRoot("common_shared")
+        local COMMON = T.layerRoot("shared")
         package.path = COMMON .. "?.lua;" .. ROOT .. "shared/?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -880,7 +880,7 @@ T.suite("radio_os.radio_os_core", function()
 
     T.test("radio_manifest", function()
         local CLIENT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/client/"
-        local COMMON = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
+        local COMMON = T.layerRoot("shared")
         package.path = CLIENT .. "?.lua;" .. COMMON .. "?.lua;" .. package.path
 
         getModFileReader = function(_, filename, _)
@@ -917,8 +917,8 @@ T.suite("radio_os.radio_os_core", function()
 
     T.test("radio_os_action", function()
         local CLIENT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/client/"
-        local COMMON_CLIENT = "Contents/mods/PsychopatzCore/common/media/lua/client/"
-        local COMMON = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
+        local COMMON_CLIENT = T.layerRoot("client")
+        local COMMON = T.layerRoot("shared")
         package.path = CLIENT .. "?.lua;" .. COMMON_CLIENT .. "?.lua;"
             .. COMMON .. "?.lua;" .. package.path
 
@@ -1026,7 +1026,7 @@ T.suite("radio_os.radio_os_core", function()
     T.test("radio_os_diagnostics", function()
         local ROOT = "Contents/mods/PsychopatzCore/"
         local CLIENT = ROOT .. T.runtime() .. "/media/lua/client/"
-        local COMMON = ROOT .. "common/media/lua/shared/"
+        local COMMON = T.layerRoot("shared")
 
         package.path = CLIENT .. "?.lua;" .. COMMON .. "?.lua;" .. package.path
 
@@ -1150,7 +1150,7 @@ T.suite("radio_os.radio_os_core", function()
 
     T.test("radio_os_lifecycle", function()
         local CLIENT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/client/"
-        local COMMON = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
+        local COMMON = T.layerRoot("shared")
         package.path = CLIENT .. "?.lua;" .. COMMON .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
@@ -1217,7 +1217,7 @@ T.suite("radio_os.radio_os_core", function()
 
     T.test("radio_os_registry", function()
         local CLIENT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/client/"
-        local COMMON = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
+        local COMMON = T.layerRoot("shared")
         package.path = CLIENT .. "?.lua;" .. COMMON .. "?.lua;" .. package.path
 
         local function manifestReader(_, filename, _)
@@ -1335,7 +1335,7 @@ T.suite("radio_os.radio_os_core", function()
 
     T.test("radio_os_vanilla_bridge", function()
         local CLIENT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/client/"
-        local COMMON = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
+        local COMMON = T.layerRoot("shared")
         package.path = CLIENT .. "?.lua;" .. COMMON .. "?.lua;" .. package.path
 
         package.preload["RadioCom/ISRadioWindow"] = function() return true end
@@ -1474,8 +1474,8 @@ T.suite("radio_os.radio_os_core", function()
 
     T.test("radio_os_window", function()
         local CLIENT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/client/"
-        local COMMON_CLIENT = "Contents/mods/PsychopatzCore/common/media/lua/client/"
-        local COMMON = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
+        local COMMON_CLIENT = T.layerRoot("client")
+        local COMMON = T.layerRoot("shared")
         package.path = CLIENT .. "?.lua;" .. COMMON_CLIENT .. "?.lua;"
             .. COMMON .. "?.lua;" .. package.path
 

@@ -13,6 +13,8 @@ T.suite("convo_engine_semantics.semantic_foundation", function()
 
         local Foundation = require
             "PsychopatzCore/ConvoEngine/Foundation"
+        T.autoLoadDir("PsychopatzCore", "common_shared", "PsychopatzCore/ConvoEngine/Patterns")
+        T.autoLoadDir("PsychopatzCore", "common_shared", "PsychopatzCore/ConvoEngine/UI/Dialogue")
 
         local function truthy(value, label)
             if not value then error(label or "expected truthy") end

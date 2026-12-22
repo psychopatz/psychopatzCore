@@ -8,7 +8,7 @@ T.suite("ui_preview_map.ui_widgets_theme", function()
         T.addPackagePaths()
 
         local CLIENT = T.layerRoot("runtime_client")
-        local COMMON_CLIENT = T.layerRoot("common_client")
+        local COMMON_CLIENT = T.layerRoot("client")
         package.path = CLIENT .. "?.lua;" .. COMMON_CLIENT .. "?.lua;" .. package.path
 
         local function truthy(value, message)

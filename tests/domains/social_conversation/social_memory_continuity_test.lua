@@ -7,7 +7,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_client")
+        local ROOT = T.layerRoot("client")
         package.path = ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {
@@ -157,7 +157,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
@@ -269,7 +269,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -345,7 +345,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
@@ -503,7 +503,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -622,7 +622,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
@@ -873,7 +873,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -1007,7 +1007,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -1290,7 +1290,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -1427,8 +1427,8 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED = T.layerRoot("common_shared")
-        local CLIENT = T.layerRoot("common_client")
+        local SHARED = T.layerRoot("shared")
+        local CLIENT = T.layerRoot("client")
         package.path = SHARED .. "?.lua;" .. CLIENT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -1706,7 +1706,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -2161,7 +2161,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local CORE_ROOT = T.layerRoot("common_shared")
+        local CORE_ROOT = T.layerRoot("shared")
         local CORE_42_ROOT = T.layerRoot("runtime_shared")
         package.path = CORE_ROOT .. "?.lua;" .. CORE_42_ROOT .. "?.lua;" .. package.path
 
@@ -2581,7 +2581,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local CORE_ROOT = T.layerRoot("common_shared")
+        local CORE_ROOT = T.layerRoot("shared")
         local HOOM_ROOT = "../ProjectHoomans/Contents/mods/ProjectHoomans/common/media/lua/shared/"
         local DT_ROOT = "../DynamicTrading/Contents/mods/DTCommon/common/media/lua/shared/"
         package.path = CORE_ROOT .. "?.lua;" .. HOOM_ROOT .. "?.lua;" .. DT_ROOT .. "?.lua;" .. package.path
@@ -2738,7 +2738,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -2953,7 +2953,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         T.addPackagePaths()
         local mem = T.installMemoryStorage()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         local ROOT_42 = T.layerRoot("runtime_shared")
         package.path = ROOT .. "?.lua;" .. ROOT_42 .. "?.lua;" .. package.path
 
@@ -3289,7 +3289,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local CORE_COMMON = T.layerRoot("common_shared")
+        local CORE_COMMON = T.layerRoot("shared")
         local CORE_42 = T.layerRoot("runtime_shared")
         local HOOMANS_REPO = os.getenv("PZ_TEST_HOOMANS_REPOSITORY") or "../ProjectHoomans"
         local DT_REPO = os.getenv("PZ_TEST_DT_REPOSITORY") or "../DynamicTrading"
@@ -3696,7 +3696,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)

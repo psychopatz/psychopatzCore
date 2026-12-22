@@ -7,7 +7,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local COMMON = T.layerRoot("common_shared")
+        local COMMON = T.layerRoot("shared")
         package.path = COMMON .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
@@ -40,7 +40,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -202,7 +202,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         package.path = SHARED_ROOT .. "?.lua;" .. package.path
 
         local item = { recipe = "UnbundleMoney" }
@@ -289,7 +289,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         local MODULE = "PsychopatzCore/Compatibility/PsychopatzMoneyWeight"
         package.path = SHARED_ROOT .. "?.lua;" .. package.path
 
@@ -342,7 +342,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         package.path = SHARED_ROOT .. "?.lua;" .. package.path
 
         local function assertEqual(actual, expected, message)
@@ -434,7 +434,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -745,7 +745,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
@@ -783,7 +783,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- Smoke test for P7 Runtime-Role Split Enforcement
 
         package.path = table.concat({
-            "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua",
+            (T.layerRoot("shared") .. "?.lua"),
             "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/shared/?.lua",
             package.path,
         }, ";")
@@ -791,9 +791,8 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         local function run_role_test(testName, roleSetup, testBody)
             local script = string.format(([[
                 package.path = table.concat({
-                    "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua",
                     "Contents/mods/PsychopatzCore/__RT__/media/lua/shared/?.lua",
-                    "Contents/mods/PsychopatzCore/common/media/lua/client/?.lua",
+                    "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua",
                     "Contents/mods/PsychopatzCore/__RT__/media/lua/client/?.lua",
                     "Contents/mods/PsychopatzCore/__RT__/media/lua/server/?.lua",
                     package.path,
@@ -968,7 +967,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- Smoke test for P6 Domain Capsule Refinement and Services Lookup Facade
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             package.path,
         }, ";")
@@ -1133,7 +1132,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         package.path = SHARED_ROOT .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
@@ -1326,7 +1325,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         end
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             package.path,
         }, ";")
 
@@ -1609,7 +1608,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
 
         local VERSIONED_SERVER = T.layerRoot("runtime_server")
         local VERSIONED_SHARED = T.layerRoot("runtime_shared")
-        local COMMON_SHARED = T.layerRoot("common_shared")
+        local COMMON_SHARED = T.layerRoot("shared")
         package.path = VERSIONED_SERVER .. "?.lua;"
             .. VERSIONED_SHARED .. "?.lua;"
             .. COMMON_SHARED .. "?.lua;"
@@ -1988,7 +1987,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local COMMON_SHARED = T.layerRoot("common_shared")
+        local COMMON_SHARED = T.layerRoot("shared")
         local VERSIONED_SHARED = T.layerRoot("runtime_shared")
         package.path = COMMON_SHARED .. "?.lua;"
             .. VERSIONED_SHARED .. "?.lua;"
@@ -2230,7 +2229,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         local VERSIONED_ROOT = T.layerRoot("runtime_shared")
         package.path = VERSIONED_ROOT .. "?.lua;" .. SHARED_ROOT .. "?.lua;" .. package.path
 
@@ -2416,7 +2415,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         T.addPackagePaths()
         T.installMemoryStorage()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         local VERSIONED_ROOT = T.layerRoot("runtime_shared")
         package.path = VERSIONED_ROOT .. "?.lua;" .. SHARED_ROOT .. "?.lua;" .. package.path
 
@@ -2565,7 +2564,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local handlers = {}
@@ -2670,7 +2669,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local handlers = {}

@@ -665,7 +665,7 @@ T.suite("ui_preview_map.map_and_preview", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED = T.layerRoot("common_shared")
+        local SHARED = T.layerRoot("shared")
         local CLIENT = T.layerRoot("runtime_client")
         package.path = SHARED .. "?.lua;" .. CLIENT .. "?.lua;" .. package.path
 
@@ -1200,9 +1200,7 @@ T.suite("ui_preview_map.map_and_preview", function()
         local panel = PsychopatzCore.UI.PortraitPanel:new(0, 0, 130, 260)
         panel:initialise()
         panel:createChildren()
-        assertEqual(lastModel.zoom, 14, "portrait zoom")
-        assertEqual(lastModel.state, "idle", "portrait state")
-        assertEqual(lastModel.direction, "south", "portrait direction")
+        assertEqual(lastModel.zoom, nil, "unbound portrait skips pre-target zoom")
 
         assert(panel:setTarget(nil, {
             id = "npc_portrait",
@@ -1211,6 +1209,9 @@ T.suite("ui_preview_map.map_and_preview", function()
             appearance = { hairModel = "Long", outfitItems = { "Base.Shirt" } },
             equipment = { worn = { Jacket = "Base.Jacket" } },
         }), "descriptor target failed")
+        assertEqual(lastModel.zoom, 14, "portrait zoom")
+        assertEqual(lastModel.state, "idle", "portrait state")
+        assertEqual(lastModel.direction, "south", "portrait direction")
         assertEqual(lastModel.descriptor, descriptor, "descriptor applied")
         assertEqual(descriptor.female, true, "descriptor gender")
         assertEqual(visual.hair, "Long", "descriptor hair")
@@ -1253,8 +1254,6 @@ T.suite("ui_preview_map.map_and_preview", function()
         uprightPanel:initialise()
         uprightPanel:createChildren()
         assertEqual(lastModel.animSet, nil, "vanilla human anim set remains untouched")
-        assertEqual(lastModel.zoom, -3, "full-body portrait zoom")
-        assertEqual(lastModel.yOffset, 0, "full-body portrait vertical offset")
         assert(uprightPanel:setTarget(character, {
             id = "npc_upright",
             key = "upright",
@@ -1262,6 +1261,8 @@ T.suite("ui_preview_map.map_and_preview", function()
             appearance = { hairModel = "Long" },
             equipment = { worn = {} },
         }), "descriptor-first target failed")
+        assertEqual(lastModel.zoom, -3, "full-body portrait zoom")
+        assertEqual(lastModel.yOffset, 0, "full-body portrait vertical offset")
         assertEqual(uprightPanel.targetMode, "descriptor", "descriptor-first target mode")
         assertEqual(lastModel.character, nil, "live IsoZombie is not used by descriptor-first portrait")
         assertEqual(lastModel.descriptor, descriptor, "upright descriptor applied")
@@ -1405,7 +1406,9 @@ T.suite("ui_preview_map.map_and_preview", function()
         local regionPanel = PsychopatzCore.UI.PortraitPanel:new(0, 0, 100, 200, { viewRegion = 'feet' })
         regionPanel:initialise(); regionPanel:createChildren()
         assertEqual(regionPanel:getViewRegion(), 'feet', 'constructor supports reusable named views')
-        assertEqual(regionPanel.modelView.yOffset, -.06, 'constructor applies the region when the native model is created')
+        assertEqual(regionPanel.modelView.yOffset, nil, 'unbound region panel skips pre-target camera push')
+        assert(regionPanel:setTarget(character, { id = "npc_region", key = "region" }), 'region target failed')
+        assertEqual(regionPanel.modelView.yOffset, -.06, 'constructor region applies once target is bound')
 
         local now = 1000
         uprightPanel.showBackground, uprightPanel.showBorder = false, false

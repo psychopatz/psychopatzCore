@@ -273,7 +273,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- 2. Semantic Pack Action Provider capability gating strictly isolates DT-only vs Hoomans-only actions.
         -- 3. Unknown capabilities or malicious calls fail closed.
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -412,7 +412,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- Smoke test for capability contract and built-in catalog validation
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             package.path,
         }, ";")
@@ -710,7 +710,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         local VERSIONED_ROOT = T.layerRoot("runtime_shared")
         package.path = VERSIONED_ROOT .. "?.lua;" .. SHARED_ROOT .. "?.lua;" .. package.path
 
@@ -1282,7 +1282,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         package.path = SHARED_ROOT .. "?.lua;" .. package.path
 
         local function assertEqual(actual, expected, message)
@@ -1387,7 +1387,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         local SERVER_ROOT = T.layerRoot("runtime_server")
         package.path = SHARED_ROOT .. "?.lua;" .. SERVER_ROOT .. "?.lua;"
             .. package.path
@@ -1549,7 +1549,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         package.path = SHARED_ROOT .. "?.lua;" .. package.path
 
         local function assertEqual(actual, expected, message)
@@ -1634,7 +1634,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
 
     T.test("custom_core_translation", function()
         local ROOT = "Contents/mods/PsychopatzCore/"
-        local SHARED = ROOT .. "common/media/lua/shared/"
+        local SHARED = T.layerRoot("shared")
         package.path = SHARED .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
@@ -1751,7 +1751,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
 
     T.test("custom_translation_manifest", function()
         local ROOT = "Contents/mods/PsychopatzCore/"
-        local SHARED = ROOT .. "common/media/lua/shared/"
+        local SHARED = T.layerRoot("shared")
         package.path = SHARED .. "?.lua;" .. package.path
 
         PsychopatzCore = {}
@@ -1907,7 +1907,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local function equal(actual, expected, label)
@@ -2065,7 +2065,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- Smoke test for P8 Diagnostics and Mechanical Assertions
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             package.path,
         }, ";")
@@ -2120,7 +2120,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local Inventory = require "PsychopatzCore/Inventory/PsychopatzInventory"
@@ -2286,7 +2286,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         end
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             package.path,
         }, ";")
@@ -2364,7 +2364,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         T.addPackagePaths()
         T.installMemoryStorage()
 
-        local SHARED_ROOT = T.layerRoot("common_shared")
+        local SHARED_ROOT = T.layerRoot("shared")
         local VERSIONED_ROOT = T.layerRoot("runtime_shared")
         package.path = VERSIONED_ROOT .. "?.lua;" .. SHARED_ROOT .. "?.lua;" .. package.path
 
@@ -2709,7 +2709,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- uses shared kernel T
         T.addPackagePaths()
 
-        local ROOT = T.layerRoot("common_shared")
+        local ROOT = T.layerRoot("shared")
         package.path = ROOT .. "?.lua;" .. package.path
 
         local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
@@ -2763,7 +2763,7 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- Smoke test for PsychopatzCore Minimal Kernel (P1 acceptance)
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
             package.path,
         }, ";")
@@ -3185,9 +3185,9 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         -- Verifies that features own their event callbacks via activate and detach them on deactivate.
 
         package.path = table.concat({
-            (T.layerRoot("common_shared") .. "?.lua"),
+            (T.layerRoot("shared") .. "?.lua"),
             (T.layerRoot("runtime_shared") .. "?.lua"),
-            (T.layerRoot("common_client") .. "?.lua"),
+            (T.layerRoot("client") .. "?.lua"),
             (T.layerRoot("runtime_client") .. "?.lua"),
             package.path,
         }, ";")
