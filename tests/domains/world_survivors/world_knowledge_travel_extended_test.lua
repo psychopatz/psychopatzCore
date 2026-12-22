@@ -2134,8 +2134,9 @@ T.suite("world_survivors.world_knowledge_travel_extended", function()
     T.test("world_knowledge_topics", function()
         -- Smoke test for unified PsychopatzCore.WorldKnowledge conversation topics
         -- and PsychopatzCore.WorldEventLocation relative spatial/time phrasing.
-        local root = "/home/psychopatz/Zomboid/Workshop/psychopatzCore/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua"
-        package.path = root .. ";" .. package.path
+        local runtimeRoot = "/home/psychopatz/Zomboid/Workshop/psychopatzCore/Contents/mods/PsychopatzCore/" .. T.runtime("PsychopatzCore") .. "/media/lua/shared/?.lua"
+        local commonRoot = "/home/psychopatz/Zomboid/Workshop/psychopatzCore/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua"
+        package.path = runtimeRoot .. ";" .. commonRoot .. ";" .. package.path
 
         local Location = require "PsychopatzCore/WorldEvents/PsychopatzWorldEventLocation"
         local WKG = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldKnowledge"
