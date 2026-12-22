@@ -25,6 +25,8 @@ Server.COMMAND_SOCIAL_ACT = "ActorSocialActRequest"
 Server.COMMAND_SOCIAL_RESULT = "ActorSocialActResult"
 Server.COMMAND_GIFT_OFFER = "ActorGiftOfferRequest"
 Server.COMMAND_GIFT_RESULT = "ActorGiftOfferResult"
+Server.COMMAND_SOCIAL_SNAPSHOT = "ActorSocialSnapshotRequest"
+Server.COMMAND_SOCIAL_SNAPSHOT_RESULT = "ActorSocialSnapshotResult"
 Server.FallbackSocial = Server.FallbackSocial or {}
 
 local FALLBACK_REPLIES = {
@@ -171,6 +173,35 @@ local function selectReactionText(act, channel, result, args, seed)
     return Channel.WrapDelivery(text, channel, seed), fedUp, annoyed
 end
 
+local function resolveSocialTable(actorID)
+    local registry = PsychopatzCore.Actors and PsychopatzCore.Actors.DefaultRegistry or nil
+    if registry and type(registry.Get) == "function" then
+        local actor = registry:Get(actorID)
+        if type(actor) == "table" and type(actor.social) == "table" then
+            return actor.social, registry
+        end
+    end
+    local knowledgeSrv = PsychopatzCore.ActorKnowledgeServer
+    local fbActor = knowledgeSrv and knowledgeSrv.FallbackActors and knowledgeSrv.FallbackActors[actorID] or nil
+    if type(fbActor) == "table" and type(fbActor.social) == "table" then
+        return fbActor.social, registry
+    end
+    if type(Server.FallbackSocial[actorID]) == "table" then
+        return Server.FallbackSocial[actorID], registry
+    end
+    return nil, registry
+end
+
+local function buildSnapshotFor(actorID, targetKey)
+    local socialTbl, registry = resolveSocialTable(actorID)
+    if type(SocialAuthority.BuildSocialSnapshotFromTable) == "function" then
+        return SocialAuthority.BuildSocialSnapshotFromTable(socialTbl, targetKey, {
+            registry = registry,
+        })
+    end
+    return nil
+end
+
 local function resolveAndMutate(actorID, targetKey, spec)
     local registry = PsychopatzCore.Actors and PsychopatzCore.Actors.DefaultRegistry or nil
     if registry and type(registry.Get) == "function" and registry:Get(actorID) then
@@ -257,6 +288,7 @@ function Server.HandleSocialAct(player, args)
     }
     SocialActRegistry.EmitApplied(event)
 
+    local snap = buildSnapshotFor(actorID, targetKey)
     sendResult(player, Server.COMMAND_SOCIAL_RESULT, {
         requestID = args.requestID,
         actorID = actorID,
@@ -268,6 +300,12 @@ function Server.HandleSocialAct(player, args)
         respect = res.respect,
         familiarity = res.familiarity,
         state = res.state,
+        bond = snap and snap.bond or nil,
+        topAnchorType = snap and snap.topAnchorType or nil,
+        topAnchorTarget = snap and snap.topAnchorTarget or nil,
+        memories = snap and snap.memories or nil,
+        socialCircle = snap and snap.socialCircle or nil,
+        revision = snap and snap.revision or res.revision,
         hostilityCount = res.hostilityCount,
         fedUp = fedUp,
         annoyed = annoyed,
@@ -338,6 +376,7 @@ function Server.HandleGiftOffer(player, args)
     }
     SocialActRegistry.EmitApplied(event)
 
+    local snap = buildSnapshotFor(actorID, targetKey)
     sendResult(player, Server.COMMAND_GIFT_RESULT, {
         requestID = args.requestID,
         actorID = actorID,
@@ -350,9 +389,53 @@ function Server.HandleGiftOffer(player, args)
         respect = res.respect,
         familiarity = res.familiarity,
         state = res.state,
+        bond = snap and snap.bond or nil,
+        topAnchorType = snap and snap.topAnchorType or nil,
+        topAnchorTarget = snap and snap.topAnchorTarget or nil,
+        memories = snap and snap.memories or nil,
+        socialCircle = snap and snap.socialCircle or nil,
+        revision = snap and snap.revision or res.revision,
         responseText = replyText,
     })
     return true, event
+end
+
+function Server.HandleSocialSnapshot(player, args)
+    args = type(args) == "table" and args or {}
+    local actorID = tostring(args.actorID or "")
+    if actorID == "" then return false, "actor_id_required" end
+    local targetKey = playerKeyFor(player)
+    local snap = buildSnapshotFor(actorID, targetKey) or {
+        exists = false,
+        targetKey = targetKey,
+        approval = 0,
+        respect = 0,
+        familiarity = 0,
+        state = "unknown",
+        hostilityCount = 0,
+        memories = {},
+        socialCircle = {},
+        revision = 0,
+    }
+    sendResult(player, Server.COMMAND_SOCIAL_SNAPSHOT_RESULT, {
+        requestID = args.requestID,
+        actorID = actorID,
+        sourceActorID = args.sourceActorID,
+        isSnapshot = true,
+        exists = snap.exists == true,
+        approval = snap.approval,
+        respect = snap.respect,
+        familiarity = snap.familiarity,
+        state = snap.state,
+        bond = snap.bond,
+        topAnchorType = snap.topAnchorType,
+        topAnchorTarget = snap.topAnchorTarget,
+        memories = snap.memories,
+        socialCircle = snap.socialCircle,
+        revision = snap.revision,
+        hostilityCount = snap.hostilityCount,
+    })
+    return true, snap
 end
 
 local function onClientCommand(module, command, player, args)
@@ -361,6 +444,8 @@ local function onClientCommand(module, command, player, args)
         Server.HandleSocialAct(player, args)
     elseif command == Server.COMMAND_GIFT_OFFER then
         Server.HandleGiftOffer(player, args)
+    elseif command == Server.COMMAND_SOCIAL_SNAPSHOT then
+        Server.HandleSocialSnapshot(player, args)
     end
 end
 

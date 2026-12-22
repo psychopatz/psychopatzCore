@@ -218,6 +218,10 @@ local function ensureWindowClass()
         if knowledge and type(knowledge.RequestKnowledge) == "function" and self.actorID ~= "" then
             pcall(knowledge.RequestKnowledge, self.actorID)
         end
+        local socialClient = PsychopatzCore and PsychopatzCore.ActorSocialClient or nil
+        if socialClient and type(socialClient.RequestSnapshot) == "function" and self.actorID ~= "" then
+            pcall(socialClient.RequestSnapshot, self.actorID)
+        end
     end
     function Window:close()
         if self._unsubSocial then self._unsubSocial(); self._unsubSocial = nil end

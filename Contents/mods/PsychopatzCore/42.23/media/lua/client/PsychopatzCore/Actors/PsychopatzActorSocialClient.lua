@@ -12,6 +12,8 @@ Client.COMMAND_SOCIAL_ACT = "ActorSocialActRequest"
 Client.COMMAND_SOCIAL_RESULT = "ActorSocialActResult"
 Client.COMMAND_GIFT_OFFER = "ActorGiftOfferRequest"
 Client.COMMAND_GIFT_RESULT = "ActorGiftOfferResult"
+Client.COMMAND_SOCIAL_SNAPSHOT = "ActorSocialSnapshotRequest"
+Client.COMMAND_SOCIAL_SNAPSHOT_RESULT = "ActorSocialSnapshotResult"
 
 Client.State = Client.State or {}
 Client.Diary = Client.Diary or {}
@@ -142,67 +144,87 @@ function Client.SubmitGiftOffer(actorID, itemType, options)
     return dispatchToServer(Client.COMMAND_GIFT_OFFER, args, "HandleGiftOffer")
 end
 
+function Client.RequestSnapshot(actorID, options)
+    actorID = tostring(actorID or "")
+    if actorID == "" then return false, "actor_id_required" end
+    options = type(options) == "table" and options or {}
+    local args = {
+        requestID = options.requestID or nextRequestID("core_snap"),
+        actorID = actorID,
+        sourceActorID = options.sourceActorID,
+    }
+    return dispatchToServer(Client.COMMAND_SOCIAL_SNAPSHOT, args, "HandleSocialSnapshot")
+end
+
 function Client.ApplyResult(args)
     if type(args) ~= "table" then return end
     local actorID = tostring(args.actorID or "")
+    local isSnapshot = args.isSnapshot == true
     if actorID ~= "" then
         local prev = Client.State[actorID]
         Client.State[actorID] = {
-            lastActID = args.actID,
-            lastOutcome = args.status or (args.accepted and "applied" or args.reason),
-            approval = tonumber(args.approval),
-            respect = tonumber(args.respect),
-            familiarity = tonumber(args.familiarity),
-            state = args.state,
+            lastActID = args.actID or (prev and prev.lastActID or nil),
+            lastOutcome = isSnapshot and (prev and prev.lastOutcome or "snapshot")
+                or (args.status or (args.accepted and "applied" or args.reason)),
+            approval = tonumber(args.approval) ~= nil and tonumber(args.approval) or (prev and prev.approval or 0),
+            respect = tonumber(args.respect) ~= nil and tonumber(args.respect) or (prev and prev.respect or 0),
+            familiarity = tonumber(args.familiarity) ~= nil and tonumber(args.familiarity) or (prev and prev.familiarity or 0),
+            state = args.state or (prev and prev.state or "unknown"),
             bond = args.bond ~= nil and args.bond or (prev and prev.bond or nil),
             topAnchorType = args.topAnchorType or (prev and prev.topAnchorType or nil),
             topAnchorTarget = args.topAnchorTarget or (prev and prev.topAnchorTarget or nil),
+            memories = type(args.memories) == "table" and args.memories or (prev and prev.memories or nil),
+            socialCircle = type(args.socialCircle) == "table" and args.socialCircle or (prev and prev.socialCircle or nil),
             revision = tonumber(args.revision) or (prev and tonumber(prev.revision) or 0),
-            hostilityCount = tonumber(args.hostilityCount) or 0,
-            fedUp = args.fedUp == true,
-            annoyed = args.annoyed == true,
-            escalationExit = args.escalationExit,
+            hostilityCount = tonumber(args.hostilityCount) or (prev and tonumber(prev.hostilityCount) or 0),
+            fedUp = isSnapshot and (prev and prev.fedUp == true or false) or (args.fedUp == true),
+            annoyed = isSnapshot and (prev and prev.annoyed == true or false) or (args.annoyed == true),
+            escalationExit = args.escalationExit or (prev and prev.escalationExit or nil),
         }
-        local diary = Client.Diary[actorID]
-        if type(diary) ~= "table" then
-            diary = {}
-            Client.Diary[actorID] = diary
-        end
-        diary[#diary + 1] = {
-            kind = "social_act",
-            actID = args.actID,
-            outcome = Client.State[actorID].lastOutcome,
-            approval = Client.State[actorID].approval,
-            respect = Client.State[actorID].respect,
-            familiarity = Client.State[actorID].familiarity,
-            appliedDelta = args.appliedDelta,
-            responseText = args.responseText,
-            hostilityCount = Client.State[actorID].hostilityCount,
-        }
-        while #diary > Client.MAX_DIARY_ENTRIES do
-            table.remove(diary, 1)
-        end
-    end
-    local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
-    local host = conv and type(conv.GetActiveHost) == "function"
-        and conv.GetActiveHost(args.actorID, args.sourceActorID) or nil
-    if host then
-        host._lastSocialAct = args.actID
-        host._hostilityCount = tonumber(args.hostilityCount) or host._hostilityCount or 0
-        host._lastSocialState = Client.State[actorID]
-        if type(args.responseText) == "string" and args.responseText ~= "" and host.session then
-            if type(host.session.queueMessage) == "function" then
-                host.session:queueMessage("npc", { text = args.responseText, fallback = args.responseText })
-            elseif type(host.session.append) == "function" then
-                host.session:append("npc", { text = args.responseText, fallback = args.responseText })
+        if not isSnapshot then
+            local diary = Client.Diary[actorID]
+            if type(diary) ~= "table" then
+                diary = {}
+                Client.Diary[actorID] = diary
+            end
+            diary[#diary + 1] = {
+                kind = "social_act",
+                actID = args.actID,
+                outcome = Client.State[actorID].lastOutcome,
+                approval = Client.State[actorID].approval,
+                respect = Client.State[actorID].respect,
+                familiarity = Client.State[actorID].familiarity,
+                appliedDelta = args.appliedDelta,
+                responseText = args.responseText,
+                hostilityCount = Client.State[actorID].hostilityCount,
+            }
+            while #diary > Client.MAX_DIARY_ENTRIES do
+                table.remove(diary, 1)
             end
         end
-        if args.shouldClose == true and host.session then
-            host.session.pendingClose = true
-            host.session.pendingCloseReason = args.escalationExit or "social_escalation"
-        end
-        if type(host.markDirty) == "function" then
-            host:markDirty(actorID)
+    end
+    if not isSnapshot then
+        local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+        local host = conv and type(conv.GetActiveHost) == "function"
+            and conv.GetActiveHost(args.actorID, args.sourceActorID) or nil
+        if host then
+            host._lastSocialAct = args.actID
+            host._hostilityCount = tonumber(args.hostilityCount) or host._hostilityCount or 0
+            host._lastSocialState = Client.State[actorID]
+            if type(args.responseText) == "string" and args.responseText ~= "" and host.session then
+                if type(host.session.queueMessage) == "function" then
+                    host.session:queueMessage("npc", { text = args.responseText, fallback = args.responseText })
+                elseif type(host.session.append) == "function" then
+                    host.session:append("npc", { text = args.responseText, fallback = args.responseText })
+                end
+            end
+            if args.shouldClose == true and host.session then
+                host.session.pendingClose = true
+                host.session.pendingCloseReason = args.escalationExit or "social_escalation"
+            end
+            if type(host.markDirty) == "function" then
+                host:markDirty(actorID)
+            end
         end
     end
     notifyListeners(args)
@@ -210,7 +232,10 @@ end
 
 local function onServerCommand(module, command, args)
     if module ~= commandModule() then return end
-    if command == Client.COMMAND_SOCIAL_RESULT or command == Client.COMMAND_GIFT_RESULT then
+    if command == Client.COMMAND_SOCIAL_RESULT
+        or command == Client.COMMAND_GIFT_RESULT
+        or command == Client.COMMAND_SOCIAL_SNAPSHOT_RESULT
+    then
         Client.ApplyResult(args)
     end
 end

@@ -775,9 +775,37 @@ function Stage:triggerViewCharacter(index)
     return false
 end
 
+function Stage:pulseSpeech(actorID, text)
+    local key = tostring(actorID or self.activeActorID or "")
+    local slot = nil
+    if key ~= "" then
+        for i = 1, #(self.slots or {}) do
+            if self.slots[i] and self.slots[i].actorID == key then
+                slot = self.slots[i]
+                break
+            end
+        end
+    end
+    if not slot then slot = self:getActiveSlot() end
+    if not slot then return false end
+    slot.lastSpokenAt = nowMillis()
+    if slot.panel and type(slot.panel.pulseSpeech) == "function" then
+        pcall(slot.panel.pulseSpeech, slot.panel, tostring(text or ""))
+    end
+    return true
+end
+
 function Stage:pushAmbientLine(speakerID, speakerName, text)
     text = tostring(text or "")
     if text == "" then return false end
+    local host = self.owner and self.owner.host or nil
+    if host and type(host.mirrorAmbientLine) == "function" then
+        local ok = host:mirrorAmbientLine(speakerID, speakerName, text, {
+            source = "squad_ambient",
+            skipInlineOverhead = true,
+        })
+        return ok == true
+    end
     local session = self.owner and self.owner.session or nil
     if not session then return false end
     local payload = {
@@ -789,9 +817,11 @@ function Stage:pushAmbientLine(speakerID, speakerName, text)
     }
     if type(session.append) == "function" then
         session:append("npc", payload)
+        self:pulseSpeech(speakerID, text)
         return true
     elseif type(session.queueMessage) == "function" then
         session:queueMessage("npc", payload)
+        self:pulseSpeech(speakerID, text)
         return true
     end
     return false

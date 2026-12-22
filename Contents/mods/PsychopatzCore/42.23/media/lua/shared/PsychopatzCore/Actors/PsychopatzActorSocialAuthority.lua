@@ -1,5 +1,7 @@
 local Social = require "PsychopatzCore/Actors/PsychopatzSocial"
 local SocialQuery = require "PsychopatzCore/Actors/PsychopatzSocialQuery"
+local SocialProjections = require "PsychopatzCore/Actors/PsychopatzSocialProjections"
+local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
 
 local Authority = {}
 
@@ -329,6 +331,26 @@ function Authority.ApplySocialEventOnTable(socialState, targetKey, spec)
 
     socialState.morale = math.max(-100, math.min(100, (tonumber(socialState.morale) or 0) + morDelta))
 
+    if not onCooldown and memoryType ~= ""
+        and (appDelta ~= 0 or resDelta ~= 0 or famDelta ~= 0 or hostDelta ~= 0)
+    then
+        rel.memories = type(rel.memories) == "table" and rel.memories or {}
+        rel.memories[#rel.memories + 1] = {
+            id = eventID ~= "" and eventID or ("mem:" .. memoryType .. ":" .. tostring(#rel.memories + 1)),
+            type = memoryType,
+            createdAt = at,
+            approvalEffect = appDelta,
+            respectEffect = resDelta,
+            familiarityEffect = famDelta,
+            sourceMode = "direct",
+            retentionClass = spec.retentionClass or Social.RETENTION_SHORT,
+            permanent = spec.permanent == true or spec.retentionClass == Social.RETENTION_ANCHOR,
+        }
+        while #rel.memories > 16 do
+            table.remove(rel.memories, 1)
+        end
+    end
+
     if eventID ~= "" then
         socialState.recentEventIDs[#socialState.recentEventIDs + 1] = eventID
         local maxEvents = Social.MAX_RECENT_EVENTS or 128
@@ -336,6 +358,9 @@ function Authority.ApplySocialEventOnTable(socialState, targetKey, spec)
             table.remove(socialState.recentEventIDs, 1)
         end
     end
+
+    rel.revision = (tonumber(rel.revision) or 0) + 1
+    socialState.revision = (tonumber(socialState.revision) or 0) + 1
 
     return true, onCooldown and "cooldown_suppressed" or "applied", {
         targetKey = target,
@@ -345,6 +370,7 @@ function Authority.ApplySocialEventOnTable(socialState, targetKey, spec)
         state = rel.state,
         hostilityCount = rel.hostilityCount,
         morale = socialState.morale,
+        revision = rel.revision,
         appliedDelta = {
             approval = appDelta,
             respect = resDelta,
@@ -352,6 +378,63 @@ function Authority.ApplySocialEventOnTable(socialState, targetKey, spec)
             morale = morDelta,
         },
         onCooldown = onCooldown,
+    }
+end
+
+function Authority.BuildSocialSnapshotFromTable(socialState, targetKey, opts)
+    opts = type(opts) == "table" and opts or {}
+    local target = tostring(targetKey or "player:local")
+    local rels = type(socialState) == "table" and type(socialState.relationships) == "table"
+        and socialState.relationships or {}
+    local rel = type(rels[target]) == "table" and rels[target] or nil
+    local bond = nil
+    if rel and type(rel.bond) == "table" and SocialBonds.IsActive(rel.bond) then
+        bond = SocialBonds.Normalize(rel.bond, { omitEmpty = true })
+    end
+    local rawMemories = rel and rel.memories or nil
+    if (type(rawMemories) ~= "table" or #rawMemories == 0)
+        and type(socialState) == "table" and type(socialState.memories) == "table"
+    then
+        rawMemories = {}
+        for i = 1, #socialState.memories do
+            local m = socialState.memories[i]
+            if type(m) == "table" and (m.aboutKey == target or m.subjectKey == target) then
+                rawMemories[#rawMemories + 1] = m
+            end
+        end
+    end
+    local topAnchorType, topAnchorTarget, topAnchorSalience = nil, nil, -1
+    if type(rawMemories) == "table" then
+        for i = 1, #rawMemories do
+            local mem = rawMemories[i]
+            if type(mem) == "table" and (mem.permanent == true or mem.retentionClass == "ANCHOR") then
+                local sal = tonumber(mem.salience) or 100
+                if sal > topAnchorSalience then
+                    topAnchorSalience = sal
+                    topAnchorType = mem.type
+                    topAnchorTarget = mem.subjectKey or mem.aboutKey
+                end
+            end
+        end
+    end
+    return {
+        exists = rel ~= nil,
+        targetKey = target,
+        approval = rel and (tonumber(rel.approval) or 0) or 0,
+        respect = rel and (tonumber(rel.respect) or 0) or 0,
+        familiarity = rel and (tonumber(rel.familiarity) or 0) or 0,
+        state = rel and tostring(rel.state or "neutral") or "unknown",
+        hostilityCount = rel and (tonumber(rel.hostilityCount) or 0) or 0,
+        bond = bond,
+        topAnchorType = topAnchorType or (rel and rel.topAnchorType or nil),
+        topAnchorTarget = topAnchorTarget or (rel and rel.topAnchorTarget or nil),
+        memories = SocialProjections.ProjectMemories(rawMemories, { limit = opts.memoryLimit or 12 }),
+        socialCircle = SocialProjections.ProjectSocialCircle(socialState, target, {
+            limit = opts.circleLimit or 8,
+            registry = opts.registry or registryFor(opts.core),
+            resolveActor = opts.resolveActor,
+        }),
+        revision = rel and (tonumber(rel.revision) or 0) or (type(socialState) == "table" and tonumber(socialState.revision) or 0),
     }
 end
 

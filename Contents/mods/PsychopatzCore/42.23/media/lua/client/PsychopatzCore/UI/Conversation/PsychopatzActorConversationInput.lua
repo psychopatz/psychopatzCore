@@ -119,11 +119,21 @@ local function queueResponses(view, value, result, responses)
     local queued = 0
     for _, response in ipairs(responses) do
         if response ~= nil then
-            session:queueMessage("npc", response, {
+            local meta = {
                 source = "actor_semantic_response",
                 input = value,
                 actorID = result and result.actorID,
-            })
+            }
+            if type(response) == "table" then
+                if response.speakerID ~= nil then
+                    meta.speakerID = tostring(response.speakerID)
+                    meta.actorID = meta.speakerID
+                end
+                if type(response.speakerName) == "string" and response.speakerName ~= "" then
+                    meta.speakerName = response.speakerName
+                end
+            end
+            session:queueMessage("npc", response, meta)
             queued = queued + 1
         end
     end
@@ -251,6 +261,27 @@ function Input.CreatePart(bounds, options)
     options.sendTitle = options.sendTitle or "SEND"
     local spec = tableValue(options.spec)
     local config = tableValue(spec.actorConversation)
+    if options.modeButtons == nil then
+        options.modeButtons = spec.modeButtons or config.modeButtons
+    end
+    if options.initialMode == nil then
+        options.initialMode = spec.initialMode or config.initialMode
+    end
+    if options.onModeChanged == nil then
+        options.onModeChanged = spec.onModeChanged or config.onModeChanged
+    end
+    if options.onModeCommitted == nil then
+        options.onModeCommitted = spec.onModeCommitted or config.onModeCommitted
+    end
+    if options.multiline == nil and (spec.multiline ~= nil or config.multiline ~= nil) then
+        options.multiline = (spec.multiline ~= nil) and spec.multiline or config.multiline
+    end
+    if options.maxInputLines == nil then
+        options.maxInputLines = spec.maxInputLines or config.maxInputLines
+    end
+    if options.maxInputHeight == nil then
+        options.maxInputHeight = spec.maxInputHeight or config.maxInputHeight
+    end
     local fallbackPrev = options.onPrevTarget or spec.onPrevTarget or config.onPrevTarget
     local fallbackNext = options.onNextTarget or spec.onNextTarget or config.onNextTarget
     if type(fallbackPrev) == "function" then
@@ -288,6 +319,29 @@ function Input.Submit(view, value, part)
     local session = view and view.session or nil
     if not session or session.actorConversationPending == true then
         return false, "actor_conversation_pending"
+    end
+    local config = configFor(view)
+    if type(config.submitMulti) == "function" then
+        session.actorConversationPending = true
+        local okMulti, handledMulti, multiRes = invoke(config.submitMulti, view, value, part)
+        session.actorConversationPending = nil
+        if okMulti and handledMulti == true then
+            if type(multiRes) == "table" and type(multiRes.responses) == "table" then
+                if not appendPlayerInput(view, value, multiRes) then
+                    return false, "conversation_history_unavailable"
+                end
+                local queued, queueReason = queueResponses(view, value, multiRes, multiRes.responses)
+                if not queued then return false, queueReason end
+                if type(config.onPresented) == "function" then
+                    invoke(config.onPresented, view, value, multiRes, nil)
+                end
+            end
+            return true
+        end
+        if not okMulti then
+            invoke(config.onRejected, view, value, handledMulti)
+            return false, handledMulti or "multi_submit_failed"
+        end
     end
     session.actorConversationPending = true
 

@@ -195,7 +195,11 @@ function Session:append(speaker, payload, metadata)
     if kind == "npc" then
         self.lastNpcMessageAt = now()
     end
-    if kind == "npc" and self.view.portraitPart
+    if kind == "npc" and self.view.squadStage
+        and type(self.view.squadStage.pulseSpeech) == "function"
+    then
+        self.view.squadStage:pulseSpeech(speakerID, resolvedText)
+    elseif kind == "npc" and self.view.portraitPart
         and self.view.portraitPart.portrait
     then
         if self.view.portraitPart.portrait.pulseSpeech then

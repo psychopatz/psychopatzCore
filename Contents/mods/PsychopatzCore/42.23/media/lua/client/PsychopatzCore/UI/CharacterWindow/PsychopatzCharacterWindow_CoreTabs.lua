@@ -228,6 +228,117 @@ local function formatInteractionTitle(ev)
     return string.upper(raw)
 end
 
+-- Shared social presentation section renderers used by both PsychopatzCore's
+-- Core Interactions tab (standalone DynamicTrading traders) and ProjectHoomans'
+-- Interactions tab so there is zero split rendering logic.
+function CW.RenderEstablishedBond(view, y, pad, lineHeight, color, muted, established, current, opts)
+    opts = type(opts) == "table" and opts or {}
+    local SocialBonds = PsychopatzCore
+        and (PsychopatzCore.SocialBonds or (PsychopatzCore.Actors and PsychopatzCore.Actors.SocialBonds))
+        or nil
+    local bond = type(current) == "table" and type(current.bond) == "table" and current.bond or nil
+    local badge, desc = nil, nil
+    if bond and SocialBonds and type(SocialBonds.FormatBadge) == "function" then
+        badge, desc = SocialBonds.FormatBadge(bond, current)
+    end
+    if not established and (not badge or badge == "") then return y end
+
+    local indent = tonumber(opts.indent) or 10
+    local gapAfter = tonumber(opts.gapAfter) or 10
+    local font = UIFont and UIFont.Small
+    safeDrawText(view, tr(opts.headerKey or "UI_PC_EstablishedRelationship", "ESTABLISHED BOND"),
+        pad, y, muted.r, muted.g, muted.b, muted.a or 1, font)
+    y = y + lineHeight + 4
+    local label = (badge and badge ~= "") and humanizeEnum(badge, badge)
+        or humanizeEnum(established and established.kind or "bond", "Bond")
+    local lr, lg, lb = color.r, color.g, color.b
+    if desc then
+        if desc.isEstranged or desc.bondClass == "enmity" then lr, lg, lb = 0.96, 0.38, 0.38
+        elseif desc.bondClass == "lover" then lr, lg, lb = 0.98, 0.56, 0.78
+        elseif desc.bondClass == "family" then lr, lg, lb = 0.42, 0.88, 0.96
+        elseif desc.bondClass == "friend" then lr, lg, lb = 0.42, 0.92, 0.56 end
+    end
+    safeDrawText(view, label, pad, y, lr, lg, lb, 1, font)
+    y = y + lineHeight
+    if established then
+        safeDrawText(view, tr(opts.outbreakKey or "UI_PC_KnownBeforeOutbreak",
+            "Known since before the outbreak - Lifelong familiarity"),
+            pad + indent, y, muted.r, muted.g, muted.b, muted.a or 1, font)
+        y = y + lineHeight
+    elseif bond and bond.source then
+        local src = string.gsub(tostring(bond.source), "_", " ")
+        safeDrawText(view, "Origin: " .. capitalize(src),
+            pad + indent, y, muted.r, muted.g, muted.b, muted.a or 1, font)
+        y = y + lineHeight
+    end
+    return y + gapAfter
+end
+
+function CW.RenderKeyMemories(view, y, pad, lineHeight, width, color, muted, current, opts)
+    opts = type(opts) == "table" and opts or {}
+    local memories = type(current) == "table" and type(current.memories) == "table" and current.memories or nil
+    if not memories or #memories == 0 then return y end
+    local indent = tonumber(opts.indent) or 10
+    local gapAfter = tonumber(opts.gapAfter) or 10
+    local maxRows = math.max(1, math.floor(tonumber(opts.limit) or 8))
+    local font = UIFont and UIFont.Small
+    safeDrawText(view, tr(opts.headerKey or "UI_PC_KeyMemories", "KEY MEMORIES"),
+        pad, y, muted.r, muted.g, muted.b, muted.a or 1, font)
+    y = y + lineHeight + 4
+    local limit = math.min(maxRows, #memories)
+    for i = 1, limit do
+        local m = memories[i]
+        local app = tonumber(m.approvalEffect) or 0
+        local resp = tonumber(m.respectEffect) or 0
+        local tag = m.permanent == true and "Anchor"
+            or capitalize(tostring(m.sourceMode or "experienced"))
+        local impact = ""
+        if app ~= 0 or resp ~= 0 then
+            impact = " (" .. signed(app) .. " App / " .. signed(resp) .. " Resp)"
+        end
+        local line = tostring(m.label or m.type or "Memory") .. " [" .. tag .. "]" .. impact
+        local r, g, b = color.r, color.g, color.b
+        if app > 0 or resp > 0 then r, g, b = 0.42, 0.90, 0.60
+        elseif app < 0 or resp < 0 then r, g, b = 0.94, 0.44, 0.42 end
+        safeDrawText(view, ellipsize(line, font, width),
+            pad + indent, y, r, g, b, 1, font)
+        y = y + lineHeight
+    end
+    return y + gapAfter
+end
+
+function CW.RenderSocialCircle(view, y, pad, lineHeight, width, color, muted, current, opts)
+    opts = type(opts) == "table" and opts or {}
+    local circle = type(current) == "table" and type(current.socialCircle) == "table" and current.socialCircle or nil
+    if not circle or #circle == 0 then return y end
+    local indent = tonumber(opts.indent) or 10
+    local gapAfter = tonumber(opts.gapAfter) or 10
+    local maxRows = math.max(1, math.floor(tonumber(opts.limit) or 8))
+    local font = UIFont and UIFont.Small
+    safeDrawText(view, tr(opts.headerKey or "UI_PC_SocialCircle", "SOCIAL CIRCLE"),
+        pad, y, muted.r, muted.g, muted.b, muted.a or 1, font)
+    y = y + lineHeight + 4
+    local limit = math.min(maxRows, #circle)
+    for i = 1, limit do
+        local row = circle[i]
+        local roleTag = (row.bondBadge and row.bondBadge ~= "") and humanizeEnum(row.bondBadge, row.bondBadge)
+            or "Acquaintance"
+        local status = row.deceased == true and " (Deceased)"
+            or (" - " .. capitalize(tostring(row.attitude or "neutral")))
+        local line = tostring(row.name or row.targetID) .. " : " .. roleTag .. status
+        local r, g, b = color.r, color.g, color.b
+        local cls = type(row.bond) == "table" and tostring(row.bond.class or "") or ""
+        if cls == "family" then r, g, b = 0.42, 0.88, 0.96
+        elseif cls == "lover" then r, g, b = 0.98, 0.56, 0.78
+        elseif cls == "enmity" then r, g, b = 0.96, 0.38, 0.38
+        elseif cls == "friend" then r, g, b = 0.42, 0.92, 0.56 end
+        safeDrawText(view, ellipsize(line, font, width),
+            pad + indent, y, r, g, b, 1, font)
+        y = y + lineHeight
+    end
+    return y + gapAfter
+end
+
 function CW.RegisterCoreTabs()
     -- 1. Info Tab (exact Project Hoomans layout; zero raw dev IDs)
     CW.RegisterTab({
@@ -475,6 +586,9 @@ function CW.RegisterCoreTabs()
             local diary = (context and context.diary)
                 or ((socialClient and type(socialClient.GetDiary) == "function") and socialClient.GetDiary(view.actorID) or {})
 
+            local established = context and context.establishedRelationship or nil
+            y = CW.RenderEstablishedBond(view, y, pad, lineHeight, colors.text, colors.muted, established, st)
+
             safeDrawText(view, tr("UI_PC_CurrentRelationship", "CURRENT RELATION"),
                 pad, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
             y = y + lineHeight + 4
@@ -493,6 +607,9 @@ function CW.RegisterCoreTabs()
                 tr("UI_PC_RelationshipFamiliarity", "Familiarity") .. " " .. signed(familiarity),
                 pad + 10, y, colors.muted.r, colors.muted.g, colors.muted.b, 1)
             y = y + lineHeight + 12
+
+            y = CW.RenderKeyMemories(view, y, pad, lineHeight, width, colors.text, colors.muted, st)
+            y = CW.RenderSocialCircle(view, y, pad, lineHeight, width, colors.text, colors.muted, st)
 
             if #diary == 0 then
                 safeDrawText(view, tr("UI_PC_NoPlayerInteractions", "NO PLAYER INTERACTIONS RECORDED"),

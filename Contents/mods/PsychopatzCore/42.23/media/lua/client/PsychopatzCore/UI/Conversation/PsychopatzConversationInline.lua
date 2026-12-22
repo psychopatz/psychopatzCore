@@ -567,16 +567,36 @@ function Inline.Open(spec)
             local kind = tostring(message.speaker or "npc")
             local currentLabel = host:resolveSpeakerLabel()
             state.speakerName = currentLabel
-            local name = (kind == "player")
-                and tostring(message.speakerName or "You")
-                or currentLabel
+            local name
+            if kind == "player" then
+                name = tostring(message.speakerName or "You")
+            else
+                local primaryID = tostring(
+                    (host.session and host.session.npcID)
+                    or (host.spec and host.spec.npcID)
+                    or ""
+                )
+                local msgID = tostring(message.speakerID or message.npcUUID or "")
+                local isOtherSpeaker = msgID ~= "" and primaryID ~= "" and msgID ~= primaryID
+                if (isOtherSpeaker or message.ambient == true)
+                    and type(message.speakerName) == "string" and message.speakerName ~= ""
+                then
+                    name = message.speakerName
+                else
+                    name = currentLabel
+                end
+            end
             local added = appendTranscript(state, kind, name, text)
             if added then
                 if kind ~= "player" then
                     state.lastStatus = name .. ": " .. text
                     host._statusText = state.lastStatus
                 end
-                speakOverhead(state, currentPlayer(), kind, name, text)
+                local skipOverhead = type(message.presentationState) == "table"
+                    and message.presentationState.skipInlineOverhead == true
+                if not skipOverhead then
+                    speakOverhead(state, currentPlayer(), kind, name, text)
+                end
             end
             state.dirty = true
         end
