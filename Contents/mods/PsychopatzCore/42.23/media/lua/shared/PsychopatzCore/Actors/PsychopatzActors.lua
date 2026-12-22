@@ -31,6 +31,7 @@ local Knowledge = require "PsychopatzCore/Actors/PsychopatzActorKnowledge"
 local PlayerIdentity = require "PsychopatzCore/Actors/PsychopatzPlayerIdentity"
 local Lifecycle = require "PsychopatzCore/Actors/PsychopatzActorLifecycle"
 local GC = require "PsychopatzCore/Actors/PsychopatzActorGC"
+local UniqueNPCs = require "PsychopatzCore/Actors/PsychopatzUniqueNPCs"
 
 local Actors = PsychopatzCore.Actors or {}
 Actors.Factory = Factory
@@ -64,6 +65,7 @@ Actors.Persona = Persona
 Actors.Knowledge = Knowledge
 Actors.Lifecycle = Lifecycle
 Actors.GC = GC
+Actors.UniqueNPCs = UniqueNPCs
 GC.RegisterBuiltinProviders()
 Actors.DefaultRegistry = Actors.DefaultRegistry or Registry.new()
 RuntimeStore.Attach(Actors.DefaultRegistry)

@@ -17,12 +17,12 @@ local DEFAULT_STARTERS = {
     {
         fullType = "Base.Tshirt_DefaultTEXTURE_TINT",
         quantity = 1,
-        wornSlot = "Torso_Upper",
+        wornSlot = "Tshirt",
     },
     {
         fullType = "Base.Trousers_Denim",
         quantity = 1,
-        wornSlot = "Legs",
+        wornSlot = "Pants",
     },
     {
         fullType = "Base.Shoes_Random",

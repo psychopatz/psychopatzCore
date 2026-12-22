@@ -35,9 +35,82 @@ local SKIN_COLORS = {
     { r = 0.38, g = 0.23, b = 0.15 },
 }
 local BEARDS = { "FullBeard", "Goatee", "Moustache", "ShortBoxedBeard" }
--- Keep the visual contract provider-neutral: Core supplies a base-game named
--- outfit plus concrete item specs.  Providers may materialize those specs,
--- while portrait panels can render the same data without a body.
+-- Single canonical clothing-slot resolver shared across Core, DTAbstract,
+-- DTLive, and ProjectHoomans. Uses PZ's native ScriptManager when live; falls
+-- back to an injectable test resolver or deterministic vanilla prefix mapping
+-- in headless runs. Never invents legacy aliases like Torso_Upper or Legs.
+local FALLBACK_SLOT_PATTERNS = {
+    { "^Base%.Bag_", "Back" },
+    { "^Base%.Hat_", "Hat" },
+    { "^Base%.Glasses_", "Eyes" },
+    { "^Base%.Scarf_", "Scarf" },
+    { "^Base%.Gloves_", "Hands" },
+    { "^Base%.Tshirt_", "Tshirt" },
+    { "^Base%.TankTop", "TankTop" },
+    { "^Base%.Shirt_", "Shirt" },
+    { "^Base%.Hoodie", "SweaterHat" },
+    { "^Base%.Sweater", "Sweater" },
+    { "^Base%.Jacket_", "Jacket" },
+    { "^Base%.Poncho", "Jacket" },
+    { "^Base%.Vest_", "TorsoExtraVest" },
+    { "^Base%.Dress_", "Dress" },
+    { "^Base%.Skirt_", "Skirt" },
+    { "^Base%.Shorts_", "ShortPants" },
+    { "^Base%.Trousers_", "Pants" },
+    { "^Base%.Socks_", "Socks" },
+    { "^Base%.Shoes_", "Shoes" },
+}
+
+local LEGACY_SLOT_ALIASES = {
+    Torso_Upper = "Tshirt",
+    Legs = "Pants",
+}
+
+local function canonicalSlotName(value)
+    if value == nil then return nil end
+    local text = tostring(value)
+    if text == "" then return nil end
+    local stripped = string.match(text, "([^:%.]+)$") or text
+    return LEGACY_SLOT_ALIASES[stripped] or stripped
+end
+
+function Factory.ResolveBodyLocation(fullType, explicitSlot)
+    local ft = fullType ~= nil and tostring(fullType) or ""
+    if ft ~= "" and type(Factory.BodyLocationResolver) == "function" then
+        local ok, resolved = pcall(Factory.BodyLocationResolver, ft)
+        if ok and resolved ~= nil and tostring(resolved) ~= "" then
+            return canonicalSlotName(resolved)
+        end
+    end
+    if ft ~= "" and getScriptManager then
+        local okSM, sm = pcall(getScriptManager)
+        if okSM and sm then
+            local finder = sm.FindItem or sm.getItem
+            if type(finder) == "function" then
+                local okItem, script = pcall(finder, sm, ft)
+                if okItem and script and type(script.getBodyLocation) == "function" then
+                    local okLoc, loc = pcall(script.getBodyLocation, script)
+                    if okLoc and loc ~= nil and tostring(loc) ~= "" then
+                        return canonicalSlotName(loc)
+                    end
+                end
+            end
+        end
+    end
+    if explicitSlot ~= nil and tostring(explicitSlot) ~= "" then
+        return canonicalSlotName(explicitSlot)
+    end
+    for i = 1, #FALLBACK_SLOT_PATTERNS do
+        local entry = FALLBACK_SLOT_PATTERNS[i]
+        if string.match(ft, entry[1]) then
+            return entry[2]
+        end
+    end
+    return nil
+end
+
+-- Keep the visual contract provider-neutral: Core supplies canonical PZ
+-- ItemBodyLocation item specs so live bodies and portraits share one schema.
 local OUTFIT_LOADOUTS = {
     {
         profile = "caravan_casual",
@@ -50,9 +123,9 @@ local OUTFIT_LOADOUTS = {
         specs = {
             {
                 type = "Base.Tshirt_DefaultTEXTURE_TINT",
-                wornSlot = "Torso_Upper",
+                wornSlot = "Tshirt",
             },
-            { type = "Base.Trousers_Denim", wornSlot = "Legs" },
+            { type = "Base.Trousers_Denim", wornSlot = "Pants" },
             { type = "Base.Shoes_Random", wornSlot = "Shoes" },
         },
     },
@@ -65,8 +138,8 @@ local OUTFIT_LOADOUTS = {
             "Base.Shoes_WorkBoots",
         },
         specs = {
-            { type = "Base.Shirt_Workman", wornSlot = "Torso_Upper" },
-            { type = "Base.Trousers_JeanBaggy", wornSlot = "Legs" },
+            { type = "Base.Shirt_Workman", wornSlot = "Shirt" },
+            { type = "Base.Trousers_JeanBaggy", wornSlot = "Pants" },
             { type = "Base.Shoes_WorkBoots", wornSlot = "Shoes" },
         },
     },
@@ -79,8 +152,8 @@ local OUTFIT_LOADOUTS = {
             "Base.Shoes_HikingBoots",
         },
         specs = {
-            { type = "Base.HoodieDOWN_WhiteTINT", wornSlot = "Torso_Upper" },
-            { type = "Base.Trousers_Padded", wornSlot = "Legs" },
+            { type = "Base.HoodieDOWN_WhiteTINT", wornSlot = "SweaterHat" },
+            { type = "Base.Trousers_Padded", wornSlot = "Pants" },
             { type = "Base.Shoes_HikingBoots", wornSlot = "Shoes" },
         },
     },
@@ -93,8 +166,8 @@ local OUTFIT_LOADOUTS = {
             "Base.Shoes_Black",
         },
         specs = {
-            { type = "Base.Shirt_FormalWhite", wornSlot = "Torso_Upper" },
-            { type = "Base.Trousers_Suit", wornSlot = "Legs" },
+            { type = "Base.Shirt_FormalWhite", wornSlot = "Shirt" },
+            { type = "Base.Trousers_Suit", wornSlot = "Pants" },
             { type = "Base.Shoes_Black", wornSlot = "Shoes" },
         },
     },

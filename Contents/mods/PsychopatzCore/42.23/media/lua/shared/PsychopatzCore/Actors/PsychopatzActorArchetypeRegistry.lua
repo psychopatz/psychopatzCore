@@ -25,6 +25,8 @@ local function itemType(value)
     return Util.text(value, nil)
 end
 
+local Factory = require "PsychopatzCore/Actors/PsychopatzActorFactory"
+
 local function copyAppearanceItem(value)
     local fullType = itemType(value)
     if not fullType then return nil end
@@ -32,11 +34,16 @@ local function copyAppearanceItem(value)
         local output = Util.clone(value)
         output.fullType = fullType
         output.type = fullType
+        if Factory and type(Factory.ResolveBodyLocation) == "function" then
+            output.wornSlot = Factory.ResolveBodyLocation(fullType, output.wornSlot or output.bodyLocation)
+        end
         return output
     end
     return {
         fullType = fullType,
         type = fullType,
+        wornSlot = Factory and type(Factory.ResolveBodyLocation) == "function"
+            and Factory.ResolveBodyLocation(fullType) or nil,
     }
 end
 
@@ -294,12 +301,48 @@ function Registry:ResolvePlan(value, options)
         11
     )
     starterItems = Util.clone(items)
+    -- Canonical single-source contract: every archetype garment and bag is
+    -- emitted directly into starterItems with its canonical wornSlot so
+    -- personalInventory.equipment.worn is authoritative in DTAbstract, DTLive,
+    -- and ProjectHoomans alike.
+    local wornSeen = {}
+    for sIdx = 1, #starterItems do
+        local st = starterItems[sIdx]
+        if type(st) == "table" and st.wornSlot then
+            wornSeen[tostring(st.wornSlot)] = true
+        end
+    end
+    for aIdx = 1, #(appearanceItems or {}) do
+        local appItem = appearanceItems[aIdx]
+        local appType = itemType(appItem)
+        if appType then
+            local appSlot = (type(appItem) == "table" and appItem.wornSlot)
+                or (Factory and Factory.ResolveBodyLocation and Factory.ResolveBodyLocation(appType))
+                or nil
+            if not appSlot or not wornSeen[tostring(appSlot)] then
+                if appSlot then wornSeen[tostring(appSlot)] = true end
+                starterItems[#starterItems + 1] = {
+                    fullType = appType,
+                    type = appType,
+                    quantity = 1,
+                    stack = 1,
+                    wornSlot = appSlot,
+                    key = "tmpl:look:" .. tostring(appType) .. ":" .. tostring(aIdx),
+                    itemState = type(appItem) == "table" and Util.clone(appItem.itemState) or nil,
+                }
+            end
+        end
+    end
     if bagType and not hasItem(starterItems, bagType) then
+        local bagSlot = Factory and Factory.ResolveBodyLocation
+            and Factory.ResolveBodyLocation(bagType, "Back") or "Back"
         bagItem = {
             fullType = bagType,
             type = bagType,
             quantity = 1,
             stack = 1,
+            wornSlot = bagSlot,
+            key = "tmpl:bag:0",
         }
         starterItems[#starterItems + 1] = bagItem
     end

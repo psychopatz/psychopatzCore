@@ -4,7 +4,13 @@ local Presentation = {}
 Presentation.SCHEMA_VERSION = 1
 
 local function equipmentFor(actor)
-    local output = { worn = {} }
+    local output = {
+        worn = {},
+        wornVisuals = {},
+        attached = {},
+        primaryFullType = nil,
+        secondaryFullType = nil,
+    }
     local payload = actor and actor.personalInventory
     if type(payload) ~= "table" then return output end
 
@@ -31,6 +37,31 @@ local function equipmentFor(actor)
             and item.fullType ~= ""
         then
             output.worn[tostring(slot)] = item.fullType
+        end
+    end
+    local attached = type(equipment.attached) == "table"
+        and equipment.attached or {}
+    for slot, itemID in pairs(attached) do
+        local item = ledger:Get(itemID)
+        if type(item) == "table"
+            and type(item.fullType) == "string"
+            and item.fullType ~= ""
+        then
+            output.attached[tostring(slot)] = item.fullType
+        end
+    end
+    local equipped = type(equipment.equipped) == "table"
+        and equipment.equipped or {}
+    if equipped.primary then
+        local primary = ledger:Get(equipped.primary)
+        if type(primary) == "table" and primary.fullType then
+            output.primaryFullType = primary.fullType
+        end
+    end
+    if equipped.secondary then
+        local secondary = ledger:Get(equipped.secondary)
+        if type(secondary) == "table" and secondary.fullType then
+            output.secondaryFullType = secondary.fullType
         end
     end
     return output
