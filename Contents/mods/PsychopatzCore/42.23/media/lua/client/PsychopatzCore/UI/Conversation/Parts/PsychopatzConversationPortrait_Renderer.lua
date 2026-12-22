@@ -24,81 +24,28 @@ end
 
 local function resolveCachedBanner(part, spec, context)
     local aid = (spec and spec.npcID) or (context and (context.actorID or context.npcID)) or nil
-    aid = (aid and tostring(aid) ~= "") and tostring(aid) or nil
-    local fKnown = (part.factionKnown == true)
-        or (spec and spec.factionKnown == true)
-        or (context and context.factionKnown == true)
-    local fName = part.factionName
-        or (spec and spec.factionName)
-        or (context and context.factionName)
-    local fPres = part.factionPresentation
-        or (spec and spec.factionPresentation)
-        or (context and context.factionPresentation)
-    local fBanner = part.factionBanner
-        or (spec and spec.factionBanner)
-        or (context and context.factionBanner)
-    local fColor = part.factionColor
-        or (spec and spec.factionColor)
-        or (context and context.factionColor)
-
-    local snapRev = nil
-    if aid then
-        local client = PsychopatzCore and PsychopatzCore.ActorKnowledgeClient or nil
-        if client and type(client.Get) == "function" then
-            local snap = client.Get(aid)
-            if type(snap) == "table" then
-                snapRev = snap.revision
-                if snap.factionKnown == true then
-                    fKnown = true
-                    if (not fName or fName == "") and snap.factionName and tostring(snap.factionName) ~= "" then
-                        fName = tostring(snap.factionName)
-                    end
-                    if not fPres and type(snap.factionPresentation) == "table" then
-                        fPres = snap.factionPresentation
-                    end
-                    if not fBanner and type(snap.factionBanner) == "table" then
-                        fBanner = snap.factionBanner
-                    end
-                    if not fColor and type(snap.factionColor) == "table" then
-                        fColor = snap.factionColor
-                    end
-                end
-            end
-        end
+    local actorIDs = (aid and tostring(aid) ~= "") and { tostring(aid) } or nil
+    if type(BannerRenderer.ResolveBannerCached) == "function" then
+        return BannerRenderer.ResolveBannerCached(part, spec, context, actorIDs)
     end
-
-    local cache = part._bannerCache
-    if cache
-        and cache.aid == aid
-        and cache.fKnown == fKnown
-        and cache.fName == fName
-        and cache.fPres == fPres
-        and cache.fBanner == fBanner
-        and cache.fColor == fColor
-        and cache.snapRev == snapRev
-    then
-        return cache.info
-    end
-
-    local info = BannerRenderer.ResolveBanner({
-        factionKnown = fKnown,
-        factionName = fName,
-        factionPresentation = fPres,
-        factionBanner = fBanner,
-        factionColor = fColor,
-        actorIDs = aid and { aid } or nil,
+    return BannerRenderer.ResolveBanner({
+        factionKnown = (part.factionKnown == true)
+            or (spec and spec.factionKnown == true)
+            or (context and context.factionKnown == true),
+        factionName = part.factionName
+            or (spec and spec.factionName)
+            or (context and context.factionName),
+        factionPresentation = part.factionPresentation
+            or (spec and spec.factionPresentation)
+            or (context and context.factionPresentation),
+        factionBanner = part.factionBanner
+            or (spec and spec.factionBanner)
+            or (context and context.factionBanner),
+        factionColor = part.factionColor
+            or (spec and spec.factionColor)
+            or (context and context.factionColor),
+        actorIDs = actorIDs,
     })
-    part._bannerCache = {
-        aid = aid,
-        fKnown = fKnown,
-        fName = fName,
-        fPres = fPres,
-        fBanner = fBanner,
-        fColor = fColor,
-        snapRev = snapRev,
-        info = info,
-    }
-    return info
 end
 
 local function computeBannerLayout(part, contentAlpha, accent, info, plateY, plateHeight)

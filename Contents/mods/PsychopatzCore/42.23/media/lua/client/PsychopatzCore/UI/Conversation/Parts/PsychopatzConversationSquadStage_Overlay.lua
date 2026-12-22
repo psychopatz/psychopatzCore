@@ -247,6 +247,9 @@ local function resolveFactionBannerInfo(stageSelf, slots)
             actorIDs[#actorIDs + 1] = s.actorID
         end
     end
+    if type(CoreBannerRenderer.ResolveBannerCached) == "function" then
+        return CoreBannerRenderer.ResolveBannerCached(stageSelf, spec, ctx, actorIDs)
+    end
     return CoreBannerRenderer.ResolveBanner({
         factionKnown = (stageSelf.factionKnown == true)
             or (spec and spec.factionKnown == true)

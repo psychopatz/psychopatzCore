@@ -184,17 +184,18 @@ function Card:render()
         1, 1, 1, 1,
         UIFont.Small
     )
-    if self.contextBanner and BannerRenderer and BannerRenderer.DrawBanner then
+    local bannerInfo = self.contextBanner
+    if bannerInfo and BannerRenderer and BannerRenderer.DrawBanner then
         BannerRenderer.DrawBanner(
             self,
-            self.contextBanner.banner,
+            bannerInfo.banner,
             self.width - 28,
             6,
             22,
             30,
             {
-                accentColor = self.contextBanner.accentColor,
-                fallbackGlyph = self.contextBanner.glyph,
+                accentColor = bannerInfo.accentColor,
+                fallbackGlyph = bannerInfo.glyph,
                 useBannerBackground = true,
             }
         )

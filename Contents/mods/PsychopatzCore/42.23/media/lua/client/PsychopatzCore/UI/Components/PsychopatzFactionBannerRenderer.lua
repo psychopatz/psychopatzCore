@@ -94,6 +94,89 @@ function Renderer.ResolveBanner(input)
     }
 end
 
+-- Memoized wrapper around ResolveBanner shared by Portrait and SquadStage.
+-- Recomputes only when actor IDs, ActorKnowledgeClient snapshot revisions, or
+-- explicit faction fields change (zero per-frame normalization overhead).
+function Renderer.ResolveBannerCached(holder, spec, context, actorIDs)
+    holder = type(holder) == "table" and holder or nil
+    local fKnown = (holder and holder.factionKnown == true)
+        or (spec and spec.factionKnown == true)
+        or (context and context.factionKnown == true)
+    local fName = (holder and holder.factionName)
+        or (spec and spec.factionName)
+        or (context and context.factionName)
+    local fPres = (holder and holder.factionPresentation)
+        or (spec and spec.factionPresentation)
+        or (context and context.factionPresentation)
+    local fBanner = (holder and holder.factionBanner)
+        or (spec and spec.factionBanner)
+        or (context and context.factionBanner)
+    local fColor = (holder and holder.factionColor)
+        or (spec and spec.factionColor)
+        or (context and context.factionColor)
+
+    local idsKey = ""
+    local revKey = ""
+    local client = PsychopatzCore and PsychopatzCore.ActorKnowledgeClient or nil
+    local canLookup = client and type(client.Get) == "function"
+    if type(actorIDs) == "table" and #actorIDs > 0 then
+        local idParts = {}
+        local revParts = {}
+        for i = 1, #actorIDs do
+            local aid = actorIDs[i]
+            if aid and tostring(aid) ~= "" then
+                local s = tostring(aid)
+                idParts[#idParts + 1] = s
+                if canLookup then
+                    local snap = client.Get(s)
+                    if type(snap) == "table" then
+                        revParts[#revParts + 1] = tostring(snap.revision or 0)
+                    else
+                        revParts[#revParts + 1] = "-"
+                    end
+                end
+            end
+        end
+        idsKey = table.concat(idParts, "|")
+        revKey = table.concat(revParts, "|")
+    end
+
+    local cache = holder and holder._bannerCache or nil
+    if cache
+        and cache.idsKey == idsKey
+        and cache.revKey == revKey
+        and cache.fKnown == fKnown
+        and cache.fName == fName
+        and cache.fPres == fPres
+        and cache.fBanner == fBanner
+        and cache.fColor == fColor
+    then
+        return cache.info
+    end
+
+    local info = Renderer.ResolveBanner({
+        factionKnown = fKnown,
+        factionName = fName,
+        factionPresentation = fPres,
+        factionBanner = fBanner,
+        factionColor = fColor,
+        actorIDs = actorIDs,
+    })
+    if holder then
+        holder._bannerCache = {
+            idsKey = idsKey,
+            revKey = revKey,
+            fKnown = fKnown,
+            fName = fName,
+            fPres = fPres,
+            fBanner = fBanner,
+            fColor = fColor,
+            info = info,
+        }
+    end
+    return info
+end
+
 -- Internal helper: composites persistent layered map symbols inside (x, y, size, size)
 -- directly onto a banner cloth (no square box/border).
 local function drawLayers(target, banner, x, y, size, options)
