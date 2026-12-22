@@ -59,33 +59,37 @@ function Internal.renderNameplate(part, contentAlpha, accent, bright, context)
         accent.g,
         accent.b
     )
-    part:drawRect(13, plateY + 13, 7, 7,
-        contentAlpha, accent.r, accent.g, accent.b)
+    local nameFont = UIFont.MediumBold or UIFont.SmallBold or UIFont.Medium or UIFont.Small
+    local factionName = tostring(context.factionName or "")
+    local factionRole = tostring(context.factionRole or "")
+    local nameX = factionName ~= "" and 13 or 27
+    if factionName == "" then
+        part:drawRect(13, plateY + 13, 7, 7,
+            contentAlpha, accent.r, accent.g, accent.b)
+    end
     part:drawText(
         string.upper(tostring(context.npcName or "NPC")),
-        27,
-        plateY + 8,
+        nameX,
+        factionName ~= "" and (plateY + 5) or (plateY + 8),
         bright.r,
         bright.g,
         bright.b,
         contentAlpha,
-        UIFont.Small
+        factionName ~= "" and nameFont or UIFont.Small
     )
-    local factionName = tostring(context.factionName or "")
-    local factionRole = tostring(context.factionRole or "")
     if factionName ~= "" then
         local affiliation = string.upper(factionName)
         if factionRole ~= "" then
-            affiliation = affiliation .. " / " .. string.upper(factionRole)
+            affiliation = affiliation .. "  /  " .. string.upper(factionRole)
         end
         part:drawText(
             affiliation,
             13,
             plateY + 28,
-            bright.r,
-            bright.g,
-            bright.b,
-            contentAlpha * 0.92,
+            bright.r * 0.88,
+            bright.g * 0.88,
+            bright.b * 0.88,
+            contentAlpha * 0.85,
             UIFont.Small
         )
     end

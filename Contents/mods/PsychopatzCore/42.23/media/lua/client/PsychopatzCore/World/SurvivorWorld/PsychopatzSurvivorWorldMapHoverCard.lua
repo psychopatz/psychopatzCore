@@ -3,6 +3,7 @@
 
 require "ISUI/ISPanel"
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel"
+local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.SurvivorWorldMapHoverCard =
@@ -17,19 +18,12 @@ Card.FaceYOffset = -0.85
 Card.DebugBackground = false
 
 local FACTION_COLOR = { r = 0.82, g = 0.61, b = 0.16 }
-local ROLE_COLOR = { r = 0.16, g = 0.55, b = 0.78 }
 local PRESENCE_COLORS = {
     LIVE = { r = 0.24, g = 0.86, b = 0.38 },
     ABSTRACT = { r = 1.00, g = 0.68, b = 0.18 },
     CORPSE = { r = 0.65, g = 0.65, b = 0.65 },
     UNKNOWN = { r = 0.70, g = 0.70, b = 0.70 },
 }
-
-local function firstGlyph(value, fallback)
-    local text = tostring(value or "")
-    if text == "" then return fallback end
-    return string.upper(string.sub(text, 1, 1))
-end
 
 local function normalizePresence(value)
     local presence = string.upper(tostring(value or "UNKNOWN"))
@@ -119,17 +113,21 @@ function Card:setContext(entry, marker, suppliedMetadata)
     local presence = normalizePresence(presenceValue)
     local factionBadge = metadata.factionBadge or metadata.badge
         or factionSource and (factionSource.badge or factionSource.emblem)
-    local actorIcon = metadata.actorIcon or metadata.icon
-    local factionGlyph = factionBadge and factionBadge.glyph
-        or metadata.factionGlyph or faction
-    local roleGlyph = actorIcon and actorIcon.glyph
-        or metadata.roleGlyph or role or "?"
+    local factionKnown = (metadata.factionKnown == true)
+        or (entry and entry.factionKnown == true)
+        or (faction ~= "")
+    local bannerInfo = BannerRenderer and BannerRenderer.ResolveBanner
+        and BannerRenderer.ResolveBanner({
+            factionKnown = factionKnown,
+            factionName = faction ~= "" and faction or nil,
+            factionPresentation = factionSource,
+            factionEmblem = type(factionBadge) == "table" and factionBadge or nil,
+        }) or nil
     if self.contextName == name
         and self.contextFaction == faction
         and self.contextRole == role
         and self.contextPresence == presence
-        and self.contextFactionGlyph == factionGlyph
-        and self.contextRoleGlyph == roleGlyph
+        and self.contextBanner == bannerInfo
     then
         return
     end
@@ -139,8 +137,7 @@ function Card:setContext(entry, marker, suppliedMetadata)
     self.contextPresence = presence
     self.contextPresenceColor = PRESENCE_COLORS[presence]
         or PRESENCE_COLORS.UNKNOWN
-    self.contextFactionGlyph = firstGlyph(factionGlyph, "?")
-    self.contextRoleGlyph = firstGlyph(roleGlyph, "?")
+    self.contextBanner = bannerInfo
 end
 
 function Card:drawPresenceBadge()
@@ -172,25 +169,6 @@ function Card:setCardPosition(x, y)
     if self.setY then self:setY(y) else self.y = y end
 end
 
-function Card:drawBadge(x, color, glyph)
-    local y = self.portraitSize - self.badgeSize - self.badgeInset
-    self:drawRect(x + 2, y + 2, self.badgeSize, self.badgeSize,
-        0.55, 0, 0, 0)
-    self:drawRect(x, y, self.badgeSize, self.badgeSize, 0.96,
-        color.r, color.g, color.b)
-    if self.drawRectBorder then
-        self:drawRectBorder(x, y, self.badgeSize, self.badgeSize, 1,
-            0.05, 0.05, 0.05)
-    end
-    self:drawTextCentre(
-        glyph or "?",
-        x + self.badgeSize / 2,
-        y + 3,
-        1, 1, 1, 1,
-        UIFont.Small
-    )
-end
-
 function Card:render()
     ISPanel.render(self)
     self:drawPresenceBadge()
@@ -206,13 +184,21 @@ function Card:render()
         1, 1, 1, 1,
         UIFont.Small
     )
-    self:drawBadge(self.badgeInset, FACTION_COLOR,
-        self.contextFactionGlyph)
-    self:drawBadge(
-        self.width - self.badgeSize - self.badgeInset,
-        ROLE_COLOR,
-        self.contextRoleGlyph
-    )
+    if self.contextBanner and BannerRenderer and BannerRenderer.DrawBanner then
+        BannerRenderer.DrawBanner(
+            self,
+            self.contextBanner.emblem,
+            self.width - 28,
+            6,
+            22,
+            30,
+            {
+                accentColor = self.contextBanner.accentColor,
+                fallbackGlyph = self.contextBanner.glyph,
+                useEmblemBackground = true,
+            }
+        )
+    end
 end
 
 function Card:new(x, y, portraitSize, options)
@@ -224,8 +210,6 @@ function Card:new(x, y, portraitSize, options)
     self.__index = self
     o.portraitSize = size
     o.nameHeight = nameHeight
-    o.badgeSize = math.max(18, tonumber(values.badgeSize) or 24)
-    o.badgeInset = math.max(2, tonumber(values.badgeInset) or 5)
     o.portraitZoom = tonumber(values.portraitZoom)
         or tonumber(self.FaceZoom) or 18
     o.portraitYOffset = tonumber(values.portraitYOffset)
@@ -233,8 +217,6 @@ function Card:new(x, y, portraitSize, options)
     o.debugBackground = values.debugBackground == true
         or self.DebugBackground == true
     o.contextPresence = "UNKNOWN"
-    o.contextFactionGlyph = "?"
-    o.contextRoleGlyph = "?"
     return o
 end
 

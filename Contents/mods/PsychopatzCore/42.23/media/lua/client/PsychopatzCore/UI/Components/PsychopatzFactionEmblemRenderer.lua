@@ -1,7 +1,8 @@
--- Unified client renderer for persistent layered faction emblems and animated
--- hanging swallowtail banners. Single pipeline shared by ProjectHoomans (Emblem
--- Editor, Map Layers, Portrait Plate, Member Window), PsychopatzCore SquadStage,
--- and DynamicTrading caravans.
+-- Unified client renderer for animated hanging swallowtail faction banners
+-- (compositing persistent layered vanilla map-symbol emblems directly onto the
+-- cloth). Legacy square badge/emblem Draw API is retired — DrawBanner is the
+-- sole public rendering pipeline shared by PsychopatzCore, ProjectHoomans, and
+-- DynamicTrading.
 -- Kahlua2-safe Lua 5.1.
 
 local Emblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
@@ -93,26 +94,13 @@ function Renderer.ResolveBanner(input)
     }
 end
 
--- Renders a persistent faction emblem inside (x, y, size, size).
--- Options:
---   alpha      number  (default 0.96)
---   background boolean (default true; set false when compositing onto a banner cloth)
---   border     boolean (default true; set false when compositing onto a banner cloth)
-function Renderer.Draw(target, emblem, x, y, size, options)
-    if not target or type(emblem) ~= "table" then return false end
+-- Internal helper: composites persistent layered map symbols inside (x, y, size, size)
+-- directly onto a banner cloth (no square box/border).
+local function drawLayers(target, emblem, x, y, size, options)
+    if not target or type(emblem) ~= "table" then return false, false end
     options = type(options) == "table" and options or {}
     size = max(8, tonumber(size) or 24)
     local alpha = tonumber(options.alpha) or 0.96
-    local drawBg = (options.background ~= false)
-    local drawBorder = (options.border ~= false)
-
-    if drawBg and target.drawRect then
-        local background = Emblems.GetColor(emblem.backgroundColorID)
-        target:drawRect(x, y, size, size, alpha, background.r, background.g, background.b)
-    end
-    if drawBorder and target.drawRectBorder then
-        target:drawRectBorder(x, y, size, size, min(1, alpha + 0.04), 0.05, 0.05, 0.05)
-    end
 
     local layers = emblem.layers or {}
     local drawnAny = false
@@ -217,10 +205,8 @@ function Renderer.DrawBanner(target, emblem, x, y, width, height, options)
         local emblemX = x + floor((flagW - emblemSz) * 0.5)
         local emblemY = y + 2 + floor((bodyH - emblemSz) * 0.5) + (flagW >= 28 and 1 or 0)
         local emblemAlpha = a * min(1, (dropP - 0.35) / 0.65)
-        local _, drawnTex = Renderer.Draw(target, emblem, emblemX, emblemY, emblemSz, {
+        local _, drawnTex = drawLayers(target, emblem, emblemX, emblemY, emblemSz, {
             alpha = emblemAlpha,
-            background = false,
-            border = false,
         })
         -- Only fall back to ASCII monogram if no vanilla map-symbol texture loaded (e.g. headless tests).
         if not drawnTex and options.fallbackGlyph and target.drawTextCentre then

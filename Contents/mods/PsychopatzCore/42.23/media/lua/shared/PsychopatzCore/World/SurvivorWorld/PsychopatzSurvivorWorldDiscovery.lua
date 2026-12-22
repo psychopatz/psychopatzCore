@@ -112,8 +112,16 @@ end
 local function factionInfo(registry, factionID)
     local faction = factionID
         and registry:GetFaction(factionID) or nil
-    return faction and faction.name or nil,
-        faction and faction.archetypeID or nil
+    if not faction then return nil, nil, nil, nil, nil end
+    local presentation = type(faction.presentation) == "table"
+        and faction.presentation or nil
+    local emblem = (type(faction.emblem) == "table" and faction.emblem)
+        or (presentation and type(presentation.emblem) == "table" and presentation.emblem)
+        or nil
+    local color = (type(faction.color) == "table" and faction.color)
+        or (presentation and type(presentation.color) == "table" and presentation.color)
+        or nil
+    return faction.name, faction.archetypeID, emblem, presentation, color
 end
 
 local function communityEntity(registry, community)
@@ -124,7 +132,7 @@ local function communityEntity(registry, community)
     if tonumber(home.x) == nil or tonumber(home.y) == nil then
         return nil
     end
-    local factionName, archetypeID =
+    local factionName, archetypeID, factionEmblem, factionPresentation, factionColor =
         factionInfo(registry, community.factionID)
     return {
         entityID = community.id,
@@ -132,6 +140,9 @@ local function communityEntity(registry, community)
         name = community.name,
         factionID = community.factionID,
         factionName = factionName,
+        factionEmblem = factionEmblem,
+        factionPresentation = factionPresentation,
+        factionColor = factionColor,
         archetypeID = archetypeID,
         x = tonumber(home.x),
         y = tonumber(home.y),
@@ -151,7 +162,7 @@ local function groupEntity(registry, group, now)
     position = entityPoint(position)
         or entityPoint(group.location)
     if not position then return nil end
-    local factionName, archetypeID =
+    local factionName, archetypeID, factionEmblem, factionPresentation, factionColor =
         factionInfo(registry, group.factionID)
     return {
         entityID = group.id,
@@ -161,6 +172,9 @@ local function groupEntity(registry, group, now)
             or "Mobile group",
         factionID = group.factionID,
         factionName = factionName,
+        factionEmblem = factionEmblem,
+        factionPresentation = factionPresentation,
+        factionColor = factionColor,
         archetypeID = archetypeID,
         groupType = group.groupType,
         x = position.x,
@@ -230,6 +244,12 @@ local function normalizeExternalEntity(value, providerID)
         ),
         factionName = value.factionName
             and tostring(value.factionName) or nil,
+        factionEmblem = type(value.factionEmblem) == "table"
+            and value.factionEmblem or nil,
+        factionPresentation = type(value.factionPresentation) == "table"
+            and value.factionPresentation or nil,
+        factionColor = type(value.factionColor) == "table"
+            and value.factionColor or nil,
         archetypeID = value.archetypeID
             and tostring(value.archetypeID) or nil,
         x = position.x,
@@ -807,6 +827,21 @@ function Discovery.BuildSnapshot(registry, key, now)
                 factionID = factionID,
                 factionKnown = factionKnown,
                 factionName = factionName,
+                factionEmblem = factionKnown
+                    and (type(entry.factionEmblem) == "table" and entry.factionEmblem
+                        or (live and type(live.factionEmblem) == "table" and live.factionEmblem)
+                        or nil)
+                    or nil,
+                factionPresentation = factionKnown
+                    and (type(entry.factionPresentation) == "table" and entry.factionPresentation
+                        or (live and type(live.factionPresentation) == "table" and live.factionPresentation)
+                        or nil)
+                    or nil,
+                factionColor = factionKnown
+                    and (type(entry.factionColor) == "table" and entry.factionColor
+                        or (live and type(live.factionColor) == "table" and live.factionColor)
+                        or nil)
+                    or nil,
                 groupType = phase
                     >= Discovery.PHASE_LOCATED
                     and live and live.groupType

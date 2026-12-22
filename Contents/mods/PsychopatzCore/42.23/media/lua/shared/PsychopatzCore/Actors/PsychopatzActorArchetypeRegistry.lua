@@ -72,6 +72,47 @@ local function appearancePlan(source, gender, seed, archetypeID)
                 specs[#specs + 1] = item
             end
         end
+        -- Unified schema: also resolve authored policy.slots / appearance.slots
+        -- (same format used by Unique NPC definitions) when no explicit
+        -- outfitItemSpecs were resolved yet.
+        local slotMap = (type(input.policy) == "table" and type(input.policy.slots) == "table" and input.policy.slots)
+            or (type(input.slots) == "table" and input.slots)
+            or nil
+        if #specs == 0 and slotMap then
+            local slotKeys = {}
+            for sk in pairs(slotMap) do slotKeys[#slotKeys + 1] = tostring(sk) end
+            table.sort(slotKeys, _sortAsc)
+            for si = 1, #slotKeys do
+                local sk = slotKeys[si]
+                local entry = slotMap[sk]
+                if type(entry) == "table"
+                    and (entry.mode == nil or entry.mode == "item" or entry.mode == "selected")
+                    and (entry.type or entry.fullType)
+                then
+                    item = copyAppearanceItem({
+                        fullType = entry.fullType or entry.type,
+                        wornSlot = entry.wornSlot or entry.bodyLocation or sk,
+                        itemState = entry.itemState,
+                    })
+                    if item then
+                        items[#items + 1] = item
+                        specs[#specs + 1] = item
+                    end
+                elseif type(entry) == "string" and entry ~= "" then
+                    item = copyAppearanceItem({ fullType = entry, wornSlot = sk })
+                    if item then
+                        items[#items + 1] = item
+                        specs[#specs + 1] = item
+                    end
+                end
+            end
+            local cloned = Util.clone(input)
+            cloned.resolved = type(cloned.resolved) == "table" and cloned.resolved or {}
+            cloned.resolved.outfitItems = items
+            cloned.resolved.outfitItemSpecs = specs
+            cloned.resolved.gender = tostring(gender or "male"):lower()
+            return cloned, specs, Util.clone(input.spawnOutfit or {})
+        end
         return Util.clone(input), specs, Util.clone(input.spawnOutfit or {})
     end
 

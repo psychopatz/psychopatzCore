@@ -12,13 +12,13 @@ Actors.Archetypes:Register({
         variants = {
             male = {
                 { "Base.Hat_HardHat", "Base.Vest_Foreman", "Base.Shirt_Workman", "Base.Trousers_JeanBaggy", "Base.Shoes_WorkBoots" },
-                { "Base.Hat_HardHat", "Base.Vest_HighViz", "Base.Tshirt_White", "Base.Trousers_Denim", "Base.Shoes_WorkBoots" },
+                { "Base.Hat_HardHat", "Base.Vest_HighViz", "Base.Tshirt_WhiteTINT", "Base.Trousers_Denim", "Base.Shoes_WorkBoots" },
                 { "Base.Hat_HardHat_Miner", "Base.Boilersuit", "Base.Shoes_WorkBoots" },
                 { "Base.Hat_EarMuff_Protectors", "Base.Shirt_Denim", "Base.Trousers_Padded", "Base.Shoes_WorkBoots" },
             },
             female = {
                 { "Base.Hat_HardHat", "Base.Vest_Foreman", "Base.Shirt_Workman", "Base.Trousers_JeanBaggy", "Base.Shoes_WorkBoots" },
-                { "Base.Hat_HardHat", "Base.Vest_HighViz", "Base.Tshirt_White", "Base.Trousers_Denim", "Base.Shoes_WorkBoots" },
+                { "Base.Hat_HardHat", "Base.Vest_HighViz", "Base.Tshirt_WhiteTINT", "Base.Trousers_Denim", "Base.Shoes_WorkBoots" },
                 { "Base.Hat_HardHat_Miner", "Base.Boilersuit", "Base.Shoes_WorkBoots" },
                 { "Base.Hat_EarMuff_Protectors", "Base.Shirt_Denim", "Base.Trousers_Padded", "Base.Shoes_WorkBoots" },
             },

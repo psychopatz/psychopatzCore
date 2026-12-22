@@ -61,17 +61,11 @@ local FALLBACK_SLOT_PATTERNS = {
     { "^Base%.Shoes_", "Shoes" },
 }
 
-local LEGACY_SLOT_ALIASES = {
-    Torso_Upper = "Tshirt",
-    Legs = "Pants",
-}
-
 local function canonicalSlotName(value)
     if value == nil then return nil end
     local text = tostring(value)
     if text == "" then return nil end
-    local stripped = string.match(text, "([^:%.]+)$") or text
-    return LEGACY_SLOT_ALIASES[stripped] or stripped
+    return string.match(text, "([^:%.]+)$") or text
 end
 
 function Factory.ResolveBodyLocation(fullType, explicitSlot)

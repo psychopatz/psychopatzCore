@@ -28,6 +28,14 @@ local function equipmentFor(actor)
     if not ledger then return output end
     local equipment = type(ledger.equipment) == "table"
         and ledger.equipment or {}
+    local okVS, VisualState = pcall(
+        require,
+        "PsychopatzCore/Inventory/PsychopatzItemVisualState"
+    )
+    local readVisual = okVS and type(VisualState) == "table"
+        and type(VisualState.Read) == "function"
+        and VisualState.Read or nil
+
     local worn = type(equipment.worn) == "table"
         and equipment.worn or {}
     for slot, itemID in pairs(worn) do
@@ -36,7 +44,17 @@ local function equipmentFor(actor)
             and type(item.fullType) == "string"
             and item.fullType ~= ""
         then
-            output.worn[tostring(slot)] = item.fullType
+            local slotKey = tostring(slot)
+            output.worn[slotKey] = item.fullType
+            if readVisual then
+                local state = (type(item.record) == "table" and item.record[5])
+                    or item.itemState
+                local visual = type(state) == "table"
+                    and readVisual(state, item.fullType) or nil
+                if type(visual) == "table" then
+                    output.wornVisuals[slotKey] = visual
+                end
+            end
         end
     end
     local attached = type(equipment.attached) == "table"

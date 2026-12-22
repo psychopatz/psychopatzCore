@@ -67,11 +67,6 @@ local function addWornItem(wornItems, fullType, explicitLocation, visualState)
     end
     local location = explicitLocation
     if location and location ~= "" then
-        -- Actor records intentionally use compact, provider-neutral slot
-        -- aliases in a few older saves (for example Torso_Upper and Legs).
-        -- Build 42's WornItems API only accepts native ItemBodyLocation
-        -- values, so an unknown explicit slot must defer to the item
-        -- metadata instead of making the whole portrait lose that garment.
         location = resolveBodyLocation(location)
     end
     if not location then
@@ -128,18 +123,21 @@ local function buildDescriptor(spec)
     local _, wornItems = safeCall(descriptor, "getWornItems")
     if wornItems then
         safeCall(wornItems, "clear")
-        if appearance.outfitMode == "item" and appearance.outfit then
-            safeCall(descriptor, "dressInNamedOutfit", appearance.outfit)
-        end
-        local hasWornItem = false
-        for _, _ in pairs(wornSpec) do hasWornItem = true break end
-        if spec and (spec.faceOnly ~= true or not hasWornItem) then
+        -- equipment.worn is the sole garment authority whenever an actor has
+        -- an equipment/inventory table (including an empty worn table when
+        -- stripped naked). Only fall back to appearance outfit specs when no
+        -- equipment table exists at all (pure authoring drafts).
+        local hasEquipmentTable = type(spec and spec.equipment) == "table"
+        if not hasEquipmentTable then
+            if appearance.outfitMode == "item" and appearance.outfit then
+                safeCall(descriptor, "dressInNamedOutfit", appearance.outfit)
+            end
             if type(appearance.outfitItemSpecs) == "table"
                 and #appearance.outfitItemSpecs > 0
             then
                 for i = 1, #appearance.outfitItemSpecs do
                     local itemSpec = appearance.outfitItemSpecs[i]
-                    local itemType = itemSpec and itemSpec.type
+                    local itemType = itemSpec and (itemSpec.type or itemSpec.fullType)
                     local itemState = itemSpec and itemSpec.itemState
                     local visualState
                     if PNC and PNC.Equipment

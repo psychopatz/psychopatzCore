@@ -1984,6 +1984,270 @@ T.suite("actors.actor_services_providers_extended", function()
 
         print("psychopatz_world_metadata_extractor_smoke: ok")
     end)
+
+    T.test("unified_clothing_unique_and_banner_parity", function()
+        T.addPackagePaths()
+        local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+        local ActorInventory = require "PsychopatzCore/Actors/PsychopatzActorInventory"
+        local Presentation = require "PsychopatzCore/Actors/PsychopatzActorPresentation"
+        local UniqueNPCs = Actors.UniqueNPCs
+
+        assert(type(UniqueNPCs) == "table", "Actors.UniqueNPCs missing")
+        local defId = "test.unique.parity.tomiko"
+        UniqueNPCs.Unregister(defId)
+        local okReg, regId = UniqueNPCs.Register({
+            id = defId,
+            displayName = "Tomiko Parity",
+            isFemale = true,
+            archetypeID = "general",
+            appearance = {
+                policy = {
+                    schemaVersion = 2,
+                    mode = "authored",
+                    outfit = "none",
+                    slots = {
+                        Tshirt = {
+                            mode = "item",
+                            type = "Base.Tshirt_PoloStripedTINT",
+                            wornSlot = "Tshirt",
+                        },
+                        Pants = {
+                            mode = "item",
+                            type = "Base.Trousers_Denim",
+                            wornSlot = "Pants",
+                        },
+                    },
+                },
+            },
+            startingItems = {
+                { fullType = "Base.Bag_ALICEpack", wornSlot = "Back", quantity = 1 },
+            },
+        }, { override = true })
+        assert(okReg and regId == defId, "UniqueNPCs.Register failed: " .. tostring(regId))
+
+        local reg = Actors.NewRegistry()
+        local actor, actorErr = UniqueNPCs.Generate(defId, { actorId = "actor:unique:tomiko" }, reg)
+        assert(actor, "UniqueNPCs.Generate failed: " .. tostring(actorErr))
+        local ledger = ActorInventory.Decode(actor.personalInventory)
+        assert(ledger and type(ledger.equipment) == "table", "Unique actor ledger missing")
+        local portrait = Presentation.BuildPortrait(actor)
+        assert(portrait and type(portrait.equipment) == "table", "Unique portrait missing")
+        assert(portrait.equipment.worn.Tshirt == "Base.Tshirt_PoloStripedTINT",
+            "Unique actor Tshirt not canonicalized")
+        assert(portrait.equipment.worn.Pants == "Base.Trousers_Denim",
+            "Unique actor Pants not canonicalized")
+        assert(portrait.equipment.worn.Back == "Base.Bag_ALICEpack",
+            "Unique actor backpack missing")
+        assert(portrait.equipment.worn.Torso_Upper == nil and portrait.equipment.worn.Legs == nil,
+            "Legacy Torso_Upper/Legs leaked into Unique actor equipment.worn")
+        UniqueNPCs.Unregister(defId)
+
+        -- Stripped NPC must stay naked in PortraitPanel_Descriptor even if
+        -- appearance.outfitItemSpecs is still present; authoring drafts without
+        -- an equipment table may still preview appearance.outfitItemSpecs.
+        local prevISUI3DModel = package.preload["ISUI/ISUI3DModel"]
+        local prevISUI3DModelGlobal = ISUI3DModel
+        ISUI3DModel = { derive = function() return {} end }
+        package.preload["ISUI/ISUI3DModel"] = function() return ISUI3DModel end
+        package.loaded["PsychopatzCore/UI/Components/PsychopatzPortraitPanel_DescriptorSupport"] = nil
+        package.loaded["PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Descriptor"] = nil
+        local Descriptor = require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Descriptor"
+        package.preload["ISUI/ISUI3DModel"] = prevISUI3DModel
+        ISUI3DModel = prevISUI3DModelGlobal
+        local wornList = {}
+        local fakeWorn = {
+            clear = function() wornList = {} end,
+            setItem = function(_, loc, item) wornList[loc] = item end,
+        }
+        local fakeDescriptor = {
+            setFemale = function() end,
+            getHumanVisual = function() return nil end,
+            getWornItems = function() return fakeWorn end,
+            resetModel = function() end,
+        }
+        local oldInventoryItemFactory = InventoryItemFactory
+        InventoryItemFactory = { CreateItem = function(ft) return { fullType = ft } end }
+        local oldSurvivorFactory = SurvivorFactory
+        SurvivorFactory = { CreateSurvivor = function() return fakeDescriptor end }
+        local okStripped, strippedErr = pcall(function()
+            Descriptor.Build({
+                actorID = "test:parity:stripped",
+                isFemale = true,
+                appearance = {
+                    outfitItemSpecs = {
+                        { type = "Base.Tshirt_DefaultTEXTURE_TINT", wornSlot = "Tshirt" },
+                        { type = "Base.Trousers_Denim", wornSlot = "Pants" },
+                    },
+                },
+                equipment = { worn = {} },
+            })
+            local strippedCount = 0
+            for _ in pairs(wornList) do strippedCount = strippedCount + 1 end
+            assert(strippedCount == 0, "stripped NPC with equipment.worn={} must stay naked")
+            Descriptor.Build({
+                actorID = "test:parity:draft",
+                isFemale = true,
+                appearance = {
+                    outfitItemSpecs = {
+                        { type = "Base.Tshirt_DefaultTEXTURE_TINT", wornSlot = "Tshirt" },
+                    },
+                },
+                equipment = nil,
+            })
+            assert(wornList.Tshirt and wornList.Tshirt.fullType == "Base.Tshirt_DefaultTEXTURE_TINT",
+                "pure authoring draft without equipment table should preview outfitItemSpecs")
+        end)
+        InventoryItemFactory = oldInventoryItemFactory
+        SurvivorFactory = oldSurvivorFactory
+        assert(okStripped, "Descriptor parity assertion failed: " .. tostring(strippedErr))
+
+        -- Banner-only renderer contract: public Draw is retired, DrawBanner works
+        -- at both hero (104x144) and compact map (18x26) sizes.
+        package.loaded["PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"] = nil
+        local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"
+        assert(BannerRenderer.Draw == nil, "legacy public Draw API must be retired")
+        local rects = 0
+        local fakeUI = {
+            drawRect = function() rects = rects + 1 end,
+            drawTextCentre = function() end,
+            drawTextureScaledAspect = function() end,
+        }
+        local emblem = { backgroundColorID = "blue", layers = { { symbolID = "House", colorID = "white" } } }
+        assert(BannerRenderer.DrawBanner(fakeUI, emblem, 0, 0, 104, 144, { nowMs = 0 }))
+        assert(BannerRenderer.DrawBanner(fakeUI, emblem, 0, 0, 18, 26, { nowMs = 100 }))
+        assert(rects > 0, "DrawBanner drew nothing")
+
+        -- 1) Unified appearance.policy.slots resolution directly via Archetypes:ResolvePlan
+        local archReg = Actors.Archetypes
+        local archId = "test.unified.policy_slots"
+        if not archReg:Has(archId) then
+            local okArch, archErr = archReg:Register({
+                id = archId,
+                role = "trader",
+                appearance = {
+                    policy = {
+                        schemaVersion = 2,
+                        mode = "authored",
+                        slots = {
+                            Tshirt = {
+                                mode = "item",
+                                type = "Base.Tshirt_PoloStripedTINT",
+                                wornSlot = "Tshirt",
+                                itemState = {
+                                    visualTintR = 0.25,
+                                    visualTintG = 0.5,
+                                    visualTintB = 0.75,
+                                    visualBaseTexture = 2,
+                                },
+                            },
+                            Pants = {
+                                mode = "item",
+                                type = "Base.Trousers_Denim",
+                                wornSlot = "Pants",
+                            },
+                        },
+                    },
+                },
+            })
+            assert(okArch, "policy.slots archetype register failed: " .. tostring(archErr))
+        end
+        local slotPlan, slotPlanErr = archReg:ResolvePlan(archId, { identitySeed = "policy-slots-seed" })
+        assert(slotPlan, "policy.slots ResolvePlan failed: " .. tostring(slotPlanErr))
+        local planSlots = {}
+        for i = 1, #(slotPlan.starterItems or {}) do
+            local si = slotPlan.starterItems[i]
+            if si.wornSlot then planSlots[si.wornSlot] = si end
+        end
+        assert(planSlots.Tshirt and planSlots.Tshirt.fullType == "Base.Tshirt_PoloStripedTINT",
+            "policy.slots did not emit canonical Tshirt starterItem")
+        assert(planSlots.Pants and planSlots.Pants.fullType == "Base.Trousers_Denim",
+            "policy.slots did not emit canonical Pants starterItem")
+
+        -- 2) Presentation.BuildPortrait propagates equipment.wornVisuals from ledger item state
+        local visualLedger = ActorInventory.new({
+            actorId = "actor:vis:1",
+            starterItems = {
+                {
+                    itemId = "actor:vis:1:shirt",
+                    fullType = "Base.Tshirt_PoloStripedTINT",
+                    quantity = 1,
+                    wornSlot = "Tshirt",
+                    state = {
+                        visualTintR = 0.2,
+                        visualTintG = 0.4,
+                        visualTintB = 0.8,
+                        visualBaseTexture = 1,
+                    },
+                },
+            },
+        })
+        assert(visualLedger, "visualLedger create failed")
+        local visActor = {
+            actorId = "actor:vis:1",
+            revision = 1,
+            identity = { displayName = "Vis Tester", gender = "female", identitySeed = "vis-1", survivor = {} },
+            appearance = { resolved = {}, contract = { mode = "AUTHORED_POLICY" }, policy = {} },
+            personalInventory = visualLedger:ToPayload("FULL"),
+        }
+        local visPortrait = Presentation.BuildPortrait(visActor)
+        assert(visPortrait and visPortrait.equipment and visPortrait.equipment.wornVisuals,
+            "BuildPortrait missing wornVisuals")
+        local tv = visPortrait.equipment.wornVisuals.Tshirt
+        assert(tv and tv.tint and math.abs(tv.tint.b - 0.8) < 0.001 and tv.baseTexture == 1,
+            "BuildPortrait did not propagate wornVisuals tint/baseTexture")
+
+        -- 3) Discovery snapshot forwards faction banner fields only when factionKnown == true
+        local Discovery = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldDiscovery"
+        local testEmblem = { backgroundColorID = "green", layers = { { symbolID = "Star", colorID = "white" } } }
+        local testColor = { r = 0.1, g = 0.8, b = 0.2 }
+        local fakeWorldRegistry = {
+            ListCommunities = function()
+                return {
+                    { id = "comm:known", status = "active", name = "Known Hub", factionID = "fac:a",
+                      home = { x = 100, y = 200, z = 0 }, population = 5 },
+                    { id = "comm:rumor", status = "active", name = "Secret Hub", factionID = "fac:a",
+                      home = { x = 300, y = 400, z = 0 }, population = 3 },
+                }
+            end,
+            ListGroups = function() return {} end,
+            GetFaction = function(_, fid)
+                if fid == "fac:a" then
+                    return { id = "fac:a", name = "Green Wolves", emblem = testEmblem, color = testColor }
+                end
+                return nil
+            end,
+            GetDiscovery = function()
+                return {
+                    players = {
+                        p1 = {
+                            revision = 1,
+                            entities = {
+                                community = {
+                                    ["comm:known"] = { phase = Discovery.PHASE_CONTACTED, factionKnown = true },
+                                    ["comm:rumor"] = { phase = Discovery.PHASE_RUMORED, factionKnown = false },
+                                },
+                                group = {},
+                                signal = {},
+                            },
+                        },
+                    },
+                }
+            end,
+        }
+        local snap = Discovery.BuildSnapshot(fakeWorldRegistry, "p1", 10)
+        local byId = {}
+        for i = 1, #(snap.entities or {}) do
+            byId[snap.entities[i].entityID] = snap.entities[i]
+        end
+        assert(byId["comm:known"] and type(byId["comm:known"].factionEmblem) == "table"
+            and byId["comm:known"].factionEmblem.backgroundColorID == "green",
+            "Discovery snapshot dropped factionEmblem on contacted community")
+        assert(byId["comm:known"].factionColor and byId["comm:known"].factionColor.g == 0.8,
+            "Discovery snapshot dropped factionColor on contacted community")
+        assert(byId["comm:rumor"] and byId["comm:rumor"].factionEmblem == nil
+            and byId["comm:rumor"].factionColor == nil,
+            "Discovery snapshot leaked faction banner fields on rumored community")
+    end)
 end)
 
 return T.finish("actors.actor_services_providers_extended")

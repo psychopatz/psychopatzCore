@@ -9,8 +9,8 @@ Actors.Archetypes:Register({
     appearance = {
         schemaVersion = 2, mode = "authored", authority = "authored",
         variants = {
-            male = { { "Base.HoodieDOWN_GreenTINT", "Base.Trousers_JeanBaggy", "Base.Shoes_TrainerTINT" } },
-            female = { { "Base.HoodieDOWN_GreenTINT", "Base.Trousers_JeanBaggy", "Base.Shoes_TrainerTINT" } },
+            male = { { "Base.HoodieDOWN_WhiteTINT", "Base.Trousers_JeanBaggy", "Base.Shoes_TrainerTINT" } },
+            female = { { "Base.HoodieDOWN_WhiteTINT", "Base.Trousers_JeanBaggy", "Base.Shoes_TrainerTINT" } },
         },
     },
     skills = {
