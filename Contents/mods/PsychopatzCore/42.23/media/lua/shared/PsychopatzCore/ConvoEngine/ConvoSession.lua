@@ -1,17 +1,24 @@
 -- ConvoEngine: hand-written
 -- Unified, actor-agnostic multi-actor conversation session runtime for PsychopatzCore.
--- Serves ambient group circles (2..N NPCs + optional player chime-in), event-triggered
--- conversations (Helicopter, Discovery, Post-Combat), special encounters (Looter Toll,
--- Surrender Mercy, Injury Triage), and DynamicTrading trader stories through ONE engine.
+-- Runs native closed-end DialogueStories blueprints directly (zero legacy flow
+-- adapters or ConvoDSL shims) across ambient NPC <-> NPC circles, event-triggered
+-- scenes (Helicopter, Discovery, Post-Combat), special encounters (Looter Toll,
+-- Surrender Mercy, Injury Triage), and DynamicTrading trader stories.
+--
+-- Features:
+--   - Native depth 2..3 branching, `choicesRef` fragments, diamond `goto` endings
+--   - Bounded social effects (`DialogueStories.ApplyEffects` or domain `hooks.onEffects`)
+--   - Live closure actions (`DialogueStories.ExecuteAction` or domain `hooks.onAction`)
+--   - Seamless player chime-in, anaphora resolution, casual polarity, 1-deep suspend/resume
 -- Kahlua2 / Lua 5.1 safe.
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
+local Dialogue = PsychopatzCore.ConvoEngine.Dialogue
+    or require "PsychopatzCore/ConvoEngine/Dialogue"
 local DialogueStories = PsychopatzCore.ConvoEngine.DialogueStories
     or require "PsychopatzCore/ConvoEngine/DialogueStories"
-local OfferRealizer = PsychopatzCore.ConvoEngine.OfferRealizer
-    or require "PsychopatzCore/ConvoEngine/OfferRealizer"
 local SessionMemory = PsychopatzCore.ConvoEngine.ConvoSessionMemory
     or require "PsychopatzCore/ConvoEngine/ConvoSessionMemory"
 local SessionNLP = PsychopatzCore.ConvoEngine.ConvoSessionNLP
@@ -20,9 +27,9 @@ local SessionNLP = PsychopatzCore.ConvoEngine.ConvoSessionNLP
 local ConvoSession = PsychopatzCore.ConvoEngine.ConvoSession or {}
 PsychopatzCore.ConvoEngine.ConvoSession = ConvoSession
 
-ConvoSession.VERSION = 1
+ConvoSession.VERSION = 2
 ConvoSession.MAX_PARTICIPANTS = 6
-ConvoSession.DEFAULT_AMBIENT_MAX_TURNS = 4
+ConvoSession.DEFAULT_AMBIENT_MAX_TURNS = 6
 ConvoSession.RECENCY_PENALTY_LAST = 0.25
 ConvoSession.RECENCY_PENALTY_PRIOR = 0.12
 ConvoSession.STANCE_CONTRAST_BONUS = 0.10
@@ -60,13 +67,11 @@ local function expandText(rawText, session, actorID, extraTokens)
             salt = tostring(session.id) .. ":" .. tostring(actorID or "") .. ":" .. tostring(session.turnCount),
         })
     end
-    local fmt = session.tokenFormatter
-        or (PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TextFilters)
-        or nil
     if type(session.tokenFormatter) == "table" and type(session.tokenFormatter.Format) == "function" then
         text = session.tokenFormatter.Format(text, tokens)
+    elseif type(Dialogue.RenderTokens) == "function" then
+        text = Dialogue.RenderTokens(text, tokens)
     else
-        -- Minimal safe brace substitution when no custom TokenFormatter is bound.
         text = string.gsub(text, "{([%w_%.]+)}", function(key)
             local val = tokens[key]
             if val ~= nil and tostring(val) ~= "" then return tostring(val) end
@@ -79,19 +84,6 @@ local function expandText(rawText, session, actorID, extraTokens)
     return text
 end
 
-local function resolveCatalog(session)
-    if type(session.catalog) == "table" then return session.catalog end
-    if type(PsychopatzCore.ConvoEngine.ResponseCatalog) == "table" then
-        return PsychopatzCore.ConvoEngine.ResponseCatalog
-    end
-    return nil
-end
-
-local function resolveDSL(session)
-    if type(session.convoDSL) == "table" then return session.convoDSL end
-    return nil
-end
-
 local function offerStance(offer)
     if type(offer) ~= "table" then return "neutral" end
     if offer.tone == "warm" or offer.utility == "compassion" or offer.utility == "forgiveness" then
@@ -100,7 +92,60 @@ local function offerStance(offer)
     if offer.tone == "guarded" or offer.utility == "assertive" then
         return "guarded"
     end
+    local bias = type(offer.aiBias) == "table" and offer.aiBias or nil
+    if bias then
+        if (tonumber(bias.compassion) or 0) >= 2 or (tonumber(bias.forgiveness) or 0) >= 2
+            or (tonumber(bias.warm) or 0) >= 2 or (tonumber(bias.family) or 0) >= 2
+        then
+            return "warm"
+        end
+        if (tonumber(bias.aggression) or 0) >= 2 or (tonumber(bias.hostile) or 0) >= 2
+            or (tonumber(bias.rival) or 0) >= 2
+        then
+            return "guarded"
+        end
+    end
     return tostring(offer.tone or "neutral")
+end
+
+local function deriveChoiceFrame(choice, subject)
+    if type(choice.frame) == "table" then return choice.frame end
+    local cid = string.lower(tostring(choice.id or ""))
+    local intent = "AGREE"
+    if string.find(cid, "refus", 1, true) or string.find(cid, "push", 1, true)
+        or string.find(cid, "dismiss", 1, true) or string.find(cid, "negative", 1, true)
+        or string.find(cid, "double_down", 1, true) or string.find(cid, "escalate", 1, true)
+        or string.find(cid, "accuse", 1, true) or string.find(cid, "block", 1, true)
+        or string.find(cid, "strain", 1, true) or string.find(cid, "no_mercy", 1, true)
+    then
+        intent = "DISAGREE"
+    elseif string.find(cid, "ask", 1, true) or string.find(cid, "press", 1, true)
+        or string.find(cid, "check", 1, true)
+    then
+        intent = "QUESTION"
+    elseif string.find(cid, "apolog", 1, true) or string.find(cid, "deescal", 1, true)
+        or string.find(cid, "mend", 1, true)
+    then
+        intent = "APOLOGIZE"
+    end
+    return {
+        intent = choice.intent or intent,
+        subject = choice.subject or subject or "SOCIAL",
+    }
+end
+
+local function pickChoiceSay(choice, session, actorID)
+    local say = choice.say
+    if type(say) == "table" and #say > 0 then
+        local h = 5381
+        local s = tostring(session.id) .. ":" .. tostring(actorID or "")
+            .. ":" .. tostring(choice.id or "") .. ":" .. tostring(session.turnCount)
+        for i = 1, #s do h = (h * 33 + string.byte(s, i)) % 2147483647 end
+        return tostring(say[(h % #say) + 1])
+    elseif type(say) == "string" and say ~= "" then
+        return say
+    end
+    return tostring(choice.label or choice.id or "")
 end
 
 local function buildParticipantMap(list)
@@ -129,86 +174,14 @@ local function buildParticipantMap(list)
     return byID, order
 end
 
-local function adaptDialogueStoryToFlow(story)
-    if type(story) ~= "table" then return nil end
-    if type(story.nodes) == "table" and story.initial and story.nodes[story.initial] then
-        return story
-    end
-    local nodes = {}
-    local function compileNode(nodeID, openingPoolID, rawChoices)
-        local choiceTargets = {}
-        local offers = {}
-        local accepts = {}
-        rawChoices = type(rawChoices) == "table" and rawChoices or {}
-        for i = 1, #rawChoices do
-            local c = rawChoices[i]
-            if type(c) == "table" and type(c.id) == "string" and c.id ~= "" then
-                local cid = story.id .. "." .. c.id
-                local replyNodeID = "reply_" .. c.id
-                local labelText = tostring(c.label or c.id)
-                local sayText = (type(c.say) == "table" and c.say[1]) or c.say or labelText
-                local frame = (type(c.frame) == "table" and c.frame)
-                    or { intent = c.intent or "AGREE", subject = c.subject or "SOCIAL" }
-                offers[#offers + 1] = {
-                    id = cid,
-                    labelKey = c.labelKey or (cid .. ".label"),
-                    labelFallback = labelText,
-                    utteranceKey = c.utteranceKey or (cid .. ".say"),
-                    utteranceFallback = tostring(sayText),
-                    frame = frame,
-                    utility = c.utility,
-                    aiBias = c.aiBias,
-                    tone = c.tone,
-                    when = c.when,
-                }
-                accepts[#accepts + 1] = frame
-                choiceTargets[cid] = replyNodeID
-                local replyPool = c._replyPoolID or c.replyPool or (story.id .. ".reply." .. c.id)
-                if type(c.choices) == "table" and #c.choices > 0 then
-                    compileNode(replyNodeID, replyPool, c.choices)
-                else
-                    nodes[replyNodeID] = {
-                        id = replyNodeID,
-                        terminal = true,
-                        responsePool = replyPool,
-                        accepts = {},
-                        branchOffers = {},
-                    }
-                end
-            end
-        end
-        nodes[nodeID] = {
-            id = nodeID,
-            terminal = #offers == 0,
-            responsePool = openingPoolID,
-            branchOffers = offers,
-            accepts = accepts,
-            choiceTargets = choiceTargets,
-            onMatch = (#offers > 0) and ("reply_" .. tostring(rawChoices[1].id)) or nil,
-        }
-    end
-    compileNode("start", story._openingPoolID or (story.id .. ".opening"), story.choices)
-    return {
-        id = story.id,
-        version = 1,
-        initial = "start",
-        nodes = nodes,
-    }
-end
-
 function ConvoSession.Open(spec)
     spec = type(spec) == "table" and spec or {}
     local storyID = tostring(spec.storyID or "")
     if storyID == "" then return nil, "story_id_required" end
 
-    local flow = nil
-    local adaptedFlow = nil
     local storiesMod = (PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueStories) or DialogueStories
-    if storiesMod and type(storiesMod.Get) == "function" then
-        adaptedFlow = adaptDialogueStoryToFlow(storiesMod.Get(storyID))
-        flow = adaptedFlow
-    end
-    if type(flow) ~= "table" then
+    local story = storiesMod and type(storiesMod.Get) == "function" and storiesMod.Get(storyID) or nil
+    if type(story) ~= "table" or type(story.choices) ~= "table" then
         return nil, "story_not_found:" .. storyID
     end
 
@@ -217,10 +190,6 @@ function ConvoSession.Open(spec)
 
     _seq = _seq + 1
     local mode = (spec.mode == "encounter") and "encounter" or "ambient_circle"
-    local initialNodeID = tostring(spec.nodeID or flow.initial or "start")
-    if not flow.nodes or not flow.nodes[initialNodeID] then
-        return nil, "initial_node_missing:" .. initialNodeID
-    end
 
     local working = SessionMemory.NewWorking({
         topic = spec.topic or storyID,
@@ -232,7 +201,7 @@ function ConvoSession.Open(spec)
     local session = {
         id = tostring(spec.id or ("convo_session:" .. tostring(_seq))),
         storyID = storyID,
-        nodeID = initialNodeID,
+        nodeID = "start",
         mode = mode,
         status = "active",
         participants = byID,
@@ -249,56 +218,86 @@ function ConvoSession.Open(spec)
         tokens = copyShallow(spec.tokens),
         working = working,
         hooks = type(spec.hooks) == "table" and spec.hooks or {},
-        catalog = spec.catalog,
-        convoDSL = spec.convoDSL,
         lexicon = spec.lexicon,
         tokenFormatter = spec.tokenFormatter,
-        _adaptedFlow = adaptedFlow,
+        _story = story,
+        _activeChoices = nil,
+        _suspendedChoices = nil,
         nowHours = tonumber(spec.nowHours) or 0,
     }
 
     local Methods = {}
 
-    function Methods:CurrentNode()
-        if self._adaptedFlow and type(self._adaptedFlow.nodes) == "table" then
-            return self._adaptedFlow.nodes[self.nodeID]
+    local function buildStepContext(selfObj, actor, extraTokens)
+        local ctx = copyShallow(selfObj.context)
+        ctx.topic = selfObj.topic
+        ctx.turnIndex = selfObj.turnCount
+        if type(actor) == "table" then
+            ctx.actorID = actor.id
+            ctx.actor = actor.actor or ctx.actor
+            if type(actor.context) == "table" then
+                for k, v in pairs(actor.context) do ctx[k] = v end
+            end
         end
-        return nil
+        local tokens = copyShallow(selfObj.tokens)
+        if tokens["scene.location"] == nil then
+            tokens["scene.location"] = selfObj.working.lastLocation or "nearby"
+        end
+        if type(extraTokens) == "table" then
+            for k, v in pairs(extraTokens) do tokens[k] = v end
+        end
+        ctx.tokens = tokens
+        return ctx
     end
 
     function Methods:GetOffersForActor(actorID)
         if self.status ~= "active" then return {} end
-        local node = self:CurrentNode()
-        if type(node) ~= "table" or type(node.branchOffers) ~= "table" then
-            return {}
-        end
+        local rawChoices = self._activeChoices
+        if type(rawChoices) ~= "table" or #rawChoices == 0 then return {} end
+
         local participant = actorID and self.participants[tostring(actorID)] or nil
+        local actorCtx = buildStepContext(self, participant)
+        local prepared = type(Dialogue.PrepareContext) == "function"
+            and Dialogue.PrepareContext(actorCtx, actorCtx.tokens) or nil
         local filterFn = type(self.hooks.filterOffer) == "function" and self.hooks.filterOffer or nil
+
         local out = {}
-        for i = 1, #node.branchOffers do
-            local raw = node.branchOffers[i]
-            if type(raw) == "table" then
+        for i = 1, #rawChoices do
+            local ch = rawChoices[i]
+            if type(ch) == "table" then
                 local allowed = true
-                if filterFn then
-                    local ok, keep = pcall(filterFn, raw, self, participant)
+                if type(ch.when) == "table" then
+                    if prepared and type(Dialogue.MatchesPrepared) == "function" then
+                        allowed = Dialogue.MatchesPrepared(ch.when, prepared) == true
+                    elseif type(Dialogue.MatchesWhen) == "function" then
+                        allowed = Dialogue.MatchesWhen(ch.when, actorCtx, actorCtx.tokens) == true
+                    end
+                end
+                local offerID = self.storyID .. "." .. tostring(ch.id or i)
+                local rawSay = pickChoiceSay(ch, self, actorID)
+                local label = expandText(ch.label or rawSay or ch.id, self, actorID)
+                local say = expandText(rawSay, self, actorID)
+                local offer = {
+                    id = offerID,
+                    choiceID = ch.id,
+                    _choiceNode = ch,
+                    label = label,
+                    labelFallback = label,
+                    say = say,
+                    utteranceFallback = say,
+                    frame = deriveChoiceFrame(ch, self.subject),
+                    utility = ch.utility,
+                    aiBias = ch.aiBias,
+                    style = ch.style,
+                    tone = ch.tone,
+                    when = ch.when,
+                }
+                if allowed and filterFn then
+                    local ok, keep = pcall(filterFn, offer, self, participant)
                     if ok and keep == false then allowed = false end
                 end
                 if allowed then
-                    local label = expandText(raw.labelFallback or raw.label or raw.id, self, actorID)
-                    local say = expandText(raw.utteranceFallback or raw.say or label, self, actorID)
-                    out[#out + 1] = {
-                        id = raw.id,
-                        label = label,
-                        labelFallback = label,
-                        say = say,
-                        utteranceFallback = say,
-                        frame = raw.frame,
-                        utility = raw.utility,
-                        aiBias = raw.aiBias,
-                        style = raw.style,
-                        tone = raw.tone,
-                        when = raw.when,
-                    }
+                    out[#out + 1] = offer
                 end
             end
         end
@@ -307,57 +306,44 @@ function ConvoSession.Open(spec)
 
     function Methods:OpenTurn()
         if self.status ~= "active" then return nil, "session_not_active" end
-        local node = self:CurrentNode()
-        if type(node) ~= "table" then return nil, "node_missing" end
         local speakerID = self.initiatorID
         local speaker = self.participants[speakerID]
-        local cat = resolveCatalog(self)
-        local rawText = nil
-        if type(node.responsePool) == "string" and node.responsePool ~= ""
-            and cat and type(cat.Select) == "function"
-        then
-            local selectCtx = copyShallow(self.context)
-            selectCtx.topic = self.topic
-            selectCtx.actor = speaker and speaker.actor or selectCtx.actor
-            local variant = cat.Select(node.responsePool, selectCtx, self.id .. ":open")
-            if type(variant) == "table" then
-                rawText = variant.fallback
-            elseif type(cat.Get) == "function" then
-                local pool = cat.Get(node.responsePool)
-                if type(pool) == "table" and type(pool.variants) == "table" and type(pool.variants[1]) == "table" then
-                    rawText = pool.variants[1].fallback
-                end
-            end
+        local openCtx = buildStepContext(self, speaker)
+        local opened, err = storiesMod.Open(self.storyID, openCtx)
+        if not opened or type(opened.opening) ~= "string" or opened.opening == "" then
+            return nil, err or "opening_line_unavailable"
         end
-        if not rawText or rawText == "" then
-            return nil, "opening_line_unavailable"
-        end
-        local rendered = expandText(rawText, self, speakerID)
+        self.nodeID = "start"
+        self._activeChoices = opened.choices or {}
+        local rendered = expandText(opened.opening, self, speakerID)
         self.turnCount = self.turnCount + 1
         if speaker then speaker.spokeCount = speaker.spokeCount + 1 end
         SessionMemory.RecordTurn(self.working, {
             speakerID = speakerID,
-            nodeID = node.id,
+            nodeID = self.nodeID,
             intent = "OPEN",
             stance = "neutral",
             topic = self.topic,
             subject = self.subject,
             location = self.working.lastLocation,
         })
+        local offers = self:GetOffersForActor(self.waitForActorID)
+        local terminal = (#offers == 0)
         local turn = {
             kind = "open",
             sessionID = self.id,
             storyID = self.storyID,
-            nodeID = node.id,
+            nodeID = self.nodeID,
             speakerID = speakerID,
+            variantID = opened.variantID,
             text = rendered,
-            offers = self:GetOffersForActor(self.waitForActorID),
-            terminal = node.terminal == true,
+            offers = offers,
+            terminal = terminal,
         }
         if type(self.hooks.onTurn) == "function" then
             pcall(self.hooks.onTurn, self, turn)
         end
-        if turn.terminal then self:Close("story_terminal") end
+        if terminal then self:Close("story_terminal") end
         return turn
     end
 
@@ -380,22 +366,26 @@ function ConvoSession.Open(spec)
             if p and not p.isPlayer and pid ~= lastSpeaker then
                 local offers = self:GetOffersForActor(pid)
                 if #offers > 0 then
-                    local actorCtx = copyShallow(self.context)
-                    for k, v in pairs(p.context) do actorCtx[k] = v end
-                    local picked, rawScore = OfferRealizer.PickAutonomous(
-                        offers,
-                        p.disposition,
-                        actorCtx,
-                        { seed = self.id .. ":" .. pid .. ":" .. tostring(self.turnCount) .. ":" .. tostring(seedSuffix or "") }
-                    )
+                    local actorCtx = buildStepContext(self, p)
+                    local rawActor = type(p.actor) == "table" and p.actor or nil
+                    local actorSpec = {
+                        id = pid,
+                        personality = p.disposition,
+                        traits = (rawActor and rawActor.traits) or actorCtx.traits,
+                        socialStyle = (rawActor and rawActor.socialStyle) or actorCtx.socialStyle,
+                        combatStyle = (rawActor and rawActor.combatStyle) or actorCtx.combatStyle,
+                        roleID = (rawActor and (rawActor.roleID or rawActor.role)) or actorCtx.roleID,
+                    }
+                    local seed = self.id .. ":" .. pid .. ":" .. tostring(self.turnCount) .. ":" .. tostring(seedSuffix or "")
+                    local picked, rawScore = storiesMod.PickAutonomousChoice(offers, actorSpec, actorCtx, seed)
                     if type(picked) == "table" then
-                        local score = tonumber(rawScore) or 0.5
+                        local score = tonumber(rawScore) or 0
                         if p.spokeCount > 0 then
-                            score = score - ConvoSession.RECENCY_PENALTY_PRIOR * math.min(p.spokeCount, 3)
+                            score = score - (1.5 * math.min(p.spokeCount, 3))
                         end
                         local stance = offerStance(picked)
                         if lastStance and stance ~= lastStance and stance ~= "neutral" then
-                            score = score + ConvoSession.STANCE_CONTRAST_BONUS
+                            score = score + 0.75
                         end
                         if score > bestScore then
                             bestActorID, bestOffer, bestScore = pid, picked, score
@@ -419,10 +409,13 @@ function ConvoSession.Open(spec)
         if self.status ~= "active" then return nil, "session_not_active" end
         opts = type(opts) == "table" and opts or {}
         actorID = tostring(actorID or "")
-        local node = self:CurrentNode()
-        if type(node) ~= "table" then return nil, "node_missing" end
 
         local offers = self:GetOffersForActor(actorID)
+        if #offers == 0 then
+            self:Close("no_offers")
+            return nil, "no_offers"
+        end
+
         local resolvedInput = choiceIDOrIR
         if type(choiceIDOrIR) == "table" then
             resolvedInput = SessionNLP.ResolveAnaphora(choiceIDOrIR, self.working)
@@ -433,6 +426,7 @@ function ConvoSession.Open(spec)
             local pivotKind = SessionNLP.ClassifyPivot(resolvedInput)
             if pivotKind and opts.allowPivot ~= false then
                 if pivotKind == "suspend" then
+                    self._suspendedChoices = self._activeChoices
                     SessionMemory.Suspend(self.working, {
                         storyID = self.storyID,
                         nodeID = self.nodeID,
@@ -440,6 +434,7 @@ function ConvoSession.Open(spec)
                         subject = self.subject,
                     })
                 else
+                    self._suspendedChoices = nil
                     SessionMemory.AbandonSuspended(self.working)
                     self:Close("pivot_abandon")
                 end
@@ -474,6 +469,7 @@ function ConvoSession.Open(spec)
                 end
             end
         end
+        local responder = responderID and self.participants[responderID] or nil
 
         local choiceText = matched.say or matched.utteranceFallback or matched.label
         local stance = offerStance(matched)
@@ -483,7 +479,7 @@ function ConvoSession.Open(spec)
         SessionMemory.RecordTurn(self.working, {
             speakerID = actorID,
             targetID = responderID,
-            nodeID = node.id,
+            nodeID = self.nodeID,
             intent = intent,
             stance = stance,
             topic = self.topic,
@@ -491,78 +487,67 @@ function ConvoSession.Open(spec)
             location = self.working.lastLocation,
         })
 
-        local nextNodeID = type(node.choiceTargets) == "table" and node.choiceTargets[matched.id] or nil
-        local reaction = nil
-        local replyText = nil
-        local terminal = false
+        local reactCtx = buildStepContext(self, responder, {
+            ["listener.name"] = speaker and speaker.name or "friend",
+        })
+        local resolved = storiesMod.ResolveChoice(self.storyID, matched._choiceNode, reactCtx)
+        local replyText = resolved and type(resolved.reply) == "string" and resolved.reply ~= ""
+            and expandText(resolved.reply, self, responderID, {
+                ["listener.name"] = speaker and speaker.name or "friend",
+            }) or nil
 
-        if nextNodeID and nextNodeID ~= "" then
-            self.nodeID = nextNodeID
-            local dsl = resolveDSL(self)
-            local responder = responderID and self.participants[responderID] or nil
-            local reactCtx = copyShallow(self.context)
-            if responder and type(responder.context) == "table" then
-                for k, v in pairs(responder.context) do reactCtx[k] = v end
-            end
-            if dsl and type(dsl.ResolveReaction) == "function" then
-                reaction = dsl.ResolveReaction(self.storyID, nextNodeID, reactCtx, {
-                    seed = self.id .. ":react:" .. tostring(self.turnCount),
-                })
-            end
-            if type(reaction) == "table" and type(reaction.line) == "string" and reaction.line ~= "" then
-                replyText = expandText(reaction.line, self, responderID, {
-                    ["listener.name"] = speaker and speaker.name or "friend",
-                })
-                if reaction.nextNode and reaction.nextNode ~= "" then
-                    self.nodeID = reaction.nextNode
-                end
-                terminal = reaction.terminal == true
-                if dsl and type(dsl.ApplyReactionEffects) == "function" and responderID and opts.applyEffects ~= false then
-                    pcall(dsl.ApplyReactionEffects, responderID, actorID, reaction, { now = opts.now })
-                end
-            else
-                local nextNode = self:CurrentNode()
-                if type(nextNode) == "table" and type(nextNode.responsePool) == "string" and nextNode.responsePool ~= "" then
-                    local rawLine = nil
-                    local dlg = PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
-                    if dlg and type(dlg.HasPool) == "function" and dlg.HasPool(nextNode.responsePool) then
-                        rawLine = dlg.Select(nextNode.responsePool, reactCtx, nil, self.id .. ":react:" .. tostring(self.turnCount))
-                    end
-                    if not rawLine or rawLine == "" then
-                        local cat = resolveCatalog(self)
-                        if cat and type(cat.Select) == "function" then
-                            local v = cat.Select(nextNode.responsePool, reactCtx, self.id .. ":react:" .. tostring(self.turnCount))
-                            if type(v) == "table" then rawLine = v.fallback or v.text end
-                        end
-                    end
-                    if type(rawLine) == "string" and rawLine ~= "" then
-                        replyText = expandText(rawLine, self, responderID, {
-                            ["listener.name"] = speaker and speaker.name or "friend",
-                        })
-                    end
-                end
-                terminal = (type(nextNode) ~= "table") or (nextNode.terminal == true)
-            end
-        else
-            terminal = true
-        end
+        self.nodeID = "reply_" .. tostring(matched.choiceID or matched.id)
+        self._activeChoices = (resolved and type(resolved.choices) == "table" and #resolved.choices > 0)
+            and resolved.choices or nil
 
         if replyText then
             self.turnCount = self.turnCount + 1
-            local responder = responderID and self.participants[responderID] or nil
             if responder then responder.spokeCount = responder.spokeCount + 1 end
             SessionMemory.RecordTurn(self.working, {
                 speakerID = responderID,
                 targetID = actorID,
                 nodeID = self.nodeID,
                 intent = "REACT",
-                stance = "neutral",
+                stance = stance,
                 topic = self.topic,
                 subject = self.subject,
                 location = self.working.lastLocation,
             })
         end
 
+        -- Commit bounded social effects and closure actions natively.
+        local effects = resolved and resolved.effects or nil
+        if effects and responderID and opts.applyEffects ~= false then
+            if type(self.hooks.onEffects) == "function" then
+                pcall(self.hooks.onEffects, self, responderID, actorID, effects, resolved, opts)
+            else
+                storiesMod.ApplyEffects(responderID, actorID, effects, {
+                    storyID = self.storyID,
+                    now = opts.now or self.nowHours,
+                })
+            end
+        end
+
+        local action = resolved and resolved.action or nil
+        local actionExecuted, actionDetail = nil, nil
+        if action and responderID and opts.executeAction ~= false then
+            if type(self.hooks.onAction) == "function" then
+                local okA, handled, det = pcall(self.hooks.onAction, self, action, responderID, actorID, resolved, opts)
+                if okA and handled == true then
+                    actionExecuted, actionDetail = true, det
+                end
+            end
+            if actionExecuted ~= true and type(storiesMod.ExecuteAction) == "function" then
+                actionExecuted, actionDetail = storiesMod.ExecuteAction(action, responderID, actorID, reactCtx, {
+                    storyID = self.storyID,
+                    choiceID = matched.choiceID,
+                    now = opts.now or self.nowHours,
+                    autonomous = opts.autonomous == true,
+                })
+            end
+        end
+
+        local terminal = (not resolved) or (resolved.done == true) or (self._activeChoices == nil)
         local nextOffers = (not terminal and self.turnCount < self.maxTurns)
             and self:GetOffersForActor(self.waitForActorID) or {}
         if #nextOffers == 0 then terminal = true end
@@ -578,7 +563,12 @@ function ConvoSession.Open(spec)
             offer = matched,
             choiceText = choiceText,
             replyText = replyText,
-            reaction = reaction,
+            variantID = resolved and resolved.variantID or nil,
+            endingID = resolved and resolved.endingID or nil,
+            effects = effects,
+            action = action,
+            actionExecuted = actionExecuted,
+            actionDetail = actionDetail,
             offers = nextOffers,
             terminal = terminal,
             autonomous = opts.autonomous == true,
@@ -586,7 +576,7 @@ function ConvoSession.Open(spec)
         }
 
         if type(self.hooks.onChoice) == "function" then
-            pcall(self.hooks.onChoice, self, actorID, matched, reaction, step)
+            pcall(self.hooks.onChoice, self, actorID, matched, resolved, step)
         end
         if terminal then
             self:Close("story_terminal")
@@ -601,6 +591,10 @@ function ConvoSession.Open(spec)
         self.nodeID = frame.nodeID or "start"
         self.topic = frame.topic or self.topic
         self.subject = frame.subject or self.subject
+        if type(self._suspendedChoices) == "table" then
+            self._activeChoices = self._suspendedChoices
+            self._suspendedChoices = nil
+        end
         self.status = "active"
         return {
             mode = "resumed",

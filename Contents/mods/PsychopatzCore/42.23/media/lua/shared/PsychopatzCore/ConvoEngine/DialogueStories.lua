@@ -302,10 +302,6 @@ function Stories.Define(def)
         return false, "story_missing_id"
     end
     local storyID = def.id
-    if type(def.nodes) == "table" and def.initial and def.nodes[def.initial] then
-        Stories._stories[storyID] = def
-        return true, def
-    end
     local maxDepth = math.max(1, math.min(Stories.HARD_MAX_DEPTH, tonumber(def.maxDepth) or Stories.DEFAULT_MAX_DEPTH))
     if type(def.opening) ~= "table" or #def.opening == 0 then
         diag("error", "story " .. storyID .. ": missing opening")
@@ -490,7 +486,8 @@ local function scoreChoiceForActor(choice, actor, ctx)
     local bias = type(choice.aiBias) == "table" and choice.aiBias or nil
     if not bias then return 1 end
     local score = 0
-    local pers = (type(actor) == "table" and type(actor.personality) == "table") and actor.personality or {}
+    local pers = (type(actor) == "table" and (type(actor.personality) == "table" and actor.personality
+        or type(actor.disposition) == "table" and actor.disposition)) or {}
     local _, _, isForth, isGuard = Disclosure.EffectiveFamiliarity(0, actor and actor.traits or nil)
     local rel = type(ctx and ctx.relationship) == "table" and ctx.relationship or {}
     local approval = tonumber((ctx and ctx.approval) or rel.approval) or 0
@@ -555,11 +552,11 @@ function Stories.PickAutonomousChoice(choices, actor, ctx, seed)
             tied[#tied + 1] = ch
         end
     end
-    if #tied == 1 then return tied[1] end
+    if #tied == 1 then return tied[1], bestScore end
     local h = 5381
     local s = tostring(seed or (actor and actor.id) or "ai")
     for i = 1, #s do h = (h * 33 + string.byte(s, i)) % 2147483647 end
-    return tied[(h % #tied) + 1]
+    return tied[(h % #tied) + 1], bestScore
 end
 
 function Stories.ApplyEffects(actorID, targetKey, effects, opts)

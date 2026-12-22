@@ -1,113 +1,155 @@
 -- Unit tests for PsychopatzCore.ConvoEngine.ConvoSession, ConvoSessionMemory, and ConvoSessionNLP.
+-- Exercises native DialogueStories blueprints (depth-2 branching, effects, actions,
+-- multi-actor recency, player chime-in, anaphora, polarity, pivot & resume).
 local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
 
 local function registerSampleStory(DialogueStories)
-    local pools = {}
-    local Catalog = {
-        Register = function(id, def) pools[id] = def; return true end,
-        Select = function(id, ctx)
-            local p = pools[id]
-            if not p or type(p.variants) ~= "table" then return nil end
-            for _, v in ipairs(p.variants) do
-                if type(v.when) ~= "table" or (ctx and v.when.topic == ctx.topic) then
-                    return v
-                end
-            end
-            return p.variants[#p.variants]
-        end,
-    }
-    PsychopatzCore.ConvoEngine.ResponseCatalog = Catalog
-    Catalog.Register("test.chopper.group.open", {
-        variants = {
-            { id = "chopper", when = { topic = "chopper" }, fallback = "Hear that chopper over {scene.location}? It's going to drag every walker right to us." },
-            { id = "default", fallback = "Keep your head down at {scene.location} - trouble's coming." },
-        },
-    })
-    Catalog.Register("test.chopper.group.take_cover.reply", {
-        variants = { { id = "default", fallback = "Smart call, {listener.name}. Everyone off the street." } },
-    })
-    Catalog.Register("test.chopper.group.watch_doors.reply", {
-        variants = { { id = "default", fallback = "Got your six, {listener.name}. We'll hold here." } },
-    })
-    Catalog.Register("test.chopper.group.dismiss.reply", {
-        variants = { { id = "default", fallback = "Your funeral, {listener.name} - stay sharp then." } },
-    })
     local ok, err = DialogueStories.Define({
         id = "test.chopper.group",
-        version = 1,
-        initial = "start",
-        triggers = { { intent = "INFORM", subject = "HELICOPTER" } },
-        nodes = {
-            start = {
-                id = "start",
-                responsePool = "test.chopper.group.open",
-                branchOffers = {
-                    {
-                        id = "test.chopper.group.take_cover",
-                        labelKey = "test.chopper.group.take_cover.label",
-                        labelFallback = "Take cover and stay quiet",
-                        utteranceKey = "test.chopper.group.take_cover.say",
-                        utteranceFallback = "Get inside and stay low until those rotors pass.",
-                        frame = { intent = "AGREE", subject = "HELICOPTER" },
-                        utility = "caution",
-                        aiBias = { caution = 1, compassion = 1 },
-                        tone = "warm",
-                    },
-                    {
-                        id = "test.chopper.group.dismiss",
-                        labelKey = "test.chopper.group.dismiss.label",
-                        labelFallback = "Brush it off - keep moving",
-                        utteranceKey = "test.chopper.group.dismiss.say",
-                        utteranceFallback = "Forget hiding. Let's keep moving before they box us in.",
-                        frame = { intent = "DISAGREE", subject = "HELICOPTER" },
-                        utility = "assertive",
-                        aiBias = { aggression = 1, bravery = 1 },
-                        tone = "guarded",
-                    },
-                },
-                accepts = {
-                    { intent = "AGREE", subject = "HELICOPTER" },
-                    { intent = "DISAGREE", subject = "HELICOPTER" },
-                },
-                choiceTargets = {
-                    ["test.chopper.group.take_cover"] = "after_cover",
-                    ["test.chopper.group.dismiss"] = "done_dismiss",
-                },
-                onMatch = "after_cover",
+        owner = "PsychopatzCore",
+        maxDepth = 2,
+        trigger = { intent = "INFORM", subject = "HELICOPTER" },
+        opening = {
+            {
+                id = "tcg_open_chopper",
+                when = { topic = "chopper" },
+                lines = { "Hear that chopper over {scene.location}? It's going to drag every walker right to us." },
             },
-            after_cover = {
-                id = "after_cover",
-                responsePool = "test.chopper.group.take_cover.reply",
-                branchOffers = {
+            {
+                id = "tcg_open_default",
+                tier = "fallback",
+                lines = { "Keep your head down at {scene.location} - trouble's coming." },
+            },
+        },
+        choices = {
+            {
+                id = "take_cover",
+                label = "Take cover and stay quiet",
+                say = {
+                    "Get inside and stay low until those rotors pass.",
+                    "Off the street right now - wait it out indoors.",
+                },
+                frame = { intent = "AGREE", subject = "HELICOPTER" },
+                utility = "caution",
+                tone = "warm",
+                aiBias = { caution = 2, compassion = 2 },
+                replies = {
                     {
-                        id = "test.chopper.group.watch_doors",
-                        labelKey = "test.chopper.group.watch_doors.label",
-                        labelFallback = "Watch the doors",
-                        utteranceKey = "test.chopper.group.watch_doors.say",
-                        utteranceFallback = "I'll hold the front entrance in case stragglers push in.",
-                        frame = { intent = "SUGGEST", subject = "GUARD" },
-                        utility = "loyalty",
-                        aiBias = { bravery = 1, loyalty = 1 },
-                        tone = "neutral",
+                        id = "tcg_rep_cover",
+                        tier = "fallback",
+                        lines = { "Smart call, {listener.name}. Everyone off the street." },
+                        effects = { approval = 2, respect = 2 },
+                        choices = {
+                            {
+                                id = "watch_doors",
+                                label = "Watch the doors",
+                                say = { "I'll hold the front entrance in case stragglers push in." },
+                                frame = { intent = "SUGGEST", subject = "GUARD" },
+                                utility = "loyalty",
+                                tone = "neutral",
+                                aiBias = { bravery = 2, loyalty = 2 },
+                                replies = {
+                                    {
+                                        id = "tcg_rep_watch",
+                                        tier = "fallback",
+                                        lines = { "Got your six, {listener.name}. We'll hold here." },
+                                        effects = { respect = 2 },
+                                        action = "guard_perimeter",
+                                        done = true,
+                                    },
+                                },
+                            },
+                            {
+                                id = "check_windows",
+                                label = "Check the blinds and back exit",
+                                say = { "Draw the curtains and keep the back door clear." },
+                                frame = { intent = "SUGGEST", subject = "CAMP" },
+                                utility = "caution",
+                                tone = "warm",
+                                aiBias = { caution = 2 },
+                                replies = {
+                                    {
+                                        id = "tcg_rep_blinds",
+                                        tier = "fallback",
+                                        lines = { "Curtains shut, back exit clear, {listener.name}." },
+                                        action = "camp",
+                                        done = true,
+                                    },
+                                },
+                            },
+                            {
+                                id = "slip_out_back",
+                                label = "Slip out the back lane",
+                                say = { "Let's slip out the back while the rotors pull them east." },
+                                frame = { intent = "SUGGEST", subject = "FOLLOW" },
+                                utility = "tactical",
+                                tone = "neutral",
+                                aiBias = { tactical = 2 },
+                                replies = {
+                                    {
+                                        id = "tcg_rep_slip",
+                                        tier = "fallback",
+                                        lines = { "Right behind you, {listener.name}." },
+                                        action = "follow",
+                                        done = true,
+                                    },
+                                },
+                            },
+                        },
                     },
                 },
-                accepts = {
-                    { intent = "SUGGEST", subject = "GUARD" },
-                },
-                choiceTargets = {
-                    ["test.chopper.group.watch_doors"] = "done_cover",
-                },
-                onMatch = "done_cover",
             },
-            done_cover = { id = "done_cover", terminal = true, responsePool = "test.chopper.group.watch_doors.reply" },
-            done_dismiss = { id = "done_dismiss", terminal = true, responsePool = "test.chopper.group.dismiss.reply" },
+            {
+                id = "hold_line",
+                label = "Hold the corner and clear stragglers",
+                say = {
+                    "Weapons up - drop the first wave before they bunch up.",
+                    "Stay tight on the corner and clear what pushes through.",
+                },
+                frame = { intent = "SUGGEST", subject = "COMBAT" },
+                utility = "tactical",
+                tone = "neutral",
+                aiBias = { tactical = 2, bravery = 1 },
+                replies = {
+                    {
+                        id = "tcg_rep_hold",
+                        tier = "fallback",
+                        lines = { "Copy that, {listener.name}. Watching the alley." },
+                        effects = { respect = 2 },
+                        action = "guard_perimeter",
+                        done = true,
+                    },
+                },
+            },
+            {
+                id = "dismiss",
+                label = "Brush it off - keep moving",
+                say = {
+                    "Forget hiding. Let's keep moving before they box us in.",
+                    "No sense cowering inside - move out now.",
+                },
+                frame = { intent = "DISAGREE", subject = "HELICOPTER" },
+                utility = "assertive",
+                tone = "guarded",
+                aiBias = { aggression = 2, bravery = 1 },
+                replies = {
+                    {
+                        id = "tcg_rep_dismiss",
+                        tier = "fallback",
+                        lines = { "Your funeral, {listener.name} - stay sharp then." },
+                        effects = { approval = -2 },
+                        action = "follow",
+                        done = true,
+                    },
+                },
+            },
         },
     })
     T.truthy(ok, "sample story registers in DialogueStories: " .. tostring(err))
 end
 
 T.suite("convo_session", function()
-    T.test("multi_actor_circle_recency_and_episodic_memory", function()
+    T.test("multi_actor_circle_depth2_effects_actions_and_episodic_memory", function()
         T.addPackagePaths()
         local DialogueStories = require("PsychopatzCore/ConvoEngine/DialogueStories")
         local ConvoSession = require("PsychopatzCore/ConvoEngine/ConvoSession")
@@ -115,6 +157,8 @@ T.suite("convo_session", function()
         SessionMemory.ResetAll()
         registerSampleStory(DialogueStories)
 
+        local seenEffects = {}
+        local seenActions = {}
         local session, err = ConvoSession.Open({
             storyID = "test.chopper.group",
             mode = "ambient_circle",
@@ -127,6 +171,15 @@ T.suite("convo_session", function()
                 { id = "npc_b", name = "Bob", disposition = { compassion = 0.95, caution = 0.9, aggression = 0.1 } },
                 { id = "npc_c", name = "Carl", disposition = { bravery = 0.95, loyalty = 0.95, aggression = 0.2 } },
             },
+            hooks = {
+                onEffects = function(_, resp, act, eff)
+                    seenEffects[#seenEffects + 1] = { responder = resp, actor = act, effects = eff }
+                end,
+                onAction = function(_, actionID, resp, act)
+                    seenActions[#seenActions + 1] = { action = actionID, responder = resp, actor = act }
+                    return true
+                end,
+            },
         })
         T.truthy(session, "session opens: " .. tostring(err))
 
@@ -138,14 +191,16 @@ T.suite("convo_session", function()
         T.truthy(step1 and step1.mode == "emit", "second actor replies autonomously")
         T.truthy(step1.actorID ~= "npc_a", "previous speaker does not talk to self")
         T.truthy(step1.replyText ~= nil and step1.replyText ~= "", "asymmetric reply resolves")
+        T.equal(step1.terminal, false, "depth-2 branch stays active after take_cover")
+        T.equal(#step1.offers, 3, "depth-2 branch exposes all 3 follow-up choices")
 
-        if session.status == "active" then
-            local step2 = session:SelectNextAutonomousTurn("s2")
-            T.truthy(step2 and step2.mode == "emit", "third actor chimes in on follow-up branch")
-            T.truthy(step2.actorID ~= step1.responderID, "non-last-speaker chimes in")
-        end
+        local step2 = session:SelectNextAutonomousTurn("s2")
+        T.truthy(step2 and step2.mode == "emit", "third actor chimes in on depth-2 follow-up branch")
+        T.truthy(step2.actorID ~= step1.responderID, "non-last-speaker chimes in")
+        T.equal(step2.terminal, true, "depth-2 leaf closes cleanly")
+        T.truthy(#seenEffects >= 1, "onEffects fired for autonomous story steps")
+        T.truthy(#seenActions >= 1, "onAction fired for terminal story action")
 
-        session:Close("test_done")
         local discussed, ep = SessionMemory.HasRecentlyDiscussed("npc_b", "chopper", 43.0, 6)
         T.equal(discussed, true, "Tier 2 episodic memory records discussed topic")
         T.equal(ep.location, "ZipperStore", "Tier 2 episodic memory preserves location")
@@ -175,12 +230,10 @@ T.suite("convo_session", function()
         })
         session:OpenTurn()
 
-        -- 1. Unintelligible free text -> in-character contextual clarification (NOT "What do you mean?")
         local clarify = session:SubmitChoice("player_1", { intent = "UNKNOWN" }, { rawText = "blargh xyz" })
         T.equal(clarify.mode, "clarify", "unintelligible text triggers contextual clarification")
         T.truthy(not string.find(clarify.text, "What do you mean", 1, true), "never generic 'What do you mean?'")
 
-        -- 2. Benign off-topic pivot ("Are you hurt?") -> 1-deep suspend + resume
         local pivot = session:SubmitChoice("player_1", {
             intent = "QUESTION",
             subject = "INJURY",
@@ -194,12 +247,10 @@ T.suite("convo_session", function()
         T.equal(resumed.mode, "resumed", "suspended story resumes cleanly")
         T.truthy(string.find(resumed.bridgeText, "chopper", 1, true), "bridge line references suspended topic")
 
-        -- 3. Casual polarity ("yeah, good idea") matches positive branch
         local agreed = session:SubmitChoice("player_1", {}, { rawText = "yeah, good idea" })
         T.equal(agreed.mode, "emit", "casual 'yeah' matches AGREE branch")
         T.equal(agreed.matchKind, "polarity_positive", "matched via polarity")
 
-        -- 4. Severe hostility pivot ("INSULT") abandons cleanly and closes session
         if session.status == "active" then
             local hostile = session:SubmitChoice("player_1", { intent = "INSULT" }, { rawText = "shut up idiot" })
             T.equal(hostile.mode, "pivot", "insult triggers pivot")
@@ -227,6 +278,7 @@ T.suite("convo_session", function()
             hooks = {
                 filterOffer = function(offer)
                     return not string.find(offer.id, "dismiss", 1, true)
+                        and not string.find(offer.id, "hold_line", 1, true)
                 end,
                 onChoice = function(_, _, offer)
                     chosenOfferID = offer.id
