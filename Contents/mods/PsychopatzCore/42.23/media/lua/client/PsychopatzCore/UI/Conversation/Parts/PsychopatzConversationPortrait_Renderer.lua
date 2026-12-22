@@ -1,7 +1,7 @@
 local Portrait = PsychopatzConversationPortrait
 local Internal = Portrait.Internal
 local Conversation = Internal.Conversation
-local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"
+local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionBannerRenderer"
 
 function Internal.renderScreenEffects(part, contentAlpha, screenVariant)
     if screenVariant == "none" or contentAlpha <= 0.001 then return end
@@ -140,9 +140,9 @@ function Internal.renderFactionBanner(part, contentAlpha, accent, spec, context)
         factionPresentation = part.factionPresentation
             or (spec and spec.factionPresentation)
             or (context and context.factionPresentation),
-        factionEmblem = part.factionEmblem
-            or (spec and spec.factionEmblem)
-            or (context and context.factionEmblem),
+        factionBanner = part.factionBanner
+            or (spec and spec.factionBanner)
+            or (context and context.factionBanner),
         factionColor = part.factionColor
             or (spec and spec.factionColor)
             or (context and context.factionColor),
@@ -156,13 +156,13 @@ function Internal.renderFactionBanner(part, contentAlpha, accent, spec, context)
     local dropP = math.max(0, math.min(1, (reveal - 0.18) / 0.72))
     local env = part.backdropState and part.backdropState.env or nil
     local wind = math.max(0.15, math.min(1.0, tonumber(env and env.windIntensity) or 0.22))
-    BannerRenderer.DrawBanner(part, info.emblem, 12, 8, flagW, flagH, {
+    BannerRenderer.DrawBanner(part, info.banner, 12, 8, flagW, flagH, {
         alpha = contentAlpha,
         dropProgress = dropP,
         wind = wind,
         accentColor = info.accentColor or accent,
         fallbackGlyph = info.glyph,
-        useEmblemBackground = true,
+        useBannerBackground = true,
     })
 end
 

@@ -1507,13 +1507,13 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
         equal(Geo.ResolvePlaceName({ x = 50000, y = 50000 }), nil,
             "geography returns nil far outside Knox Country")
 
-        local Emblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
-        local wolfEmblem = Emblems.Generate("looter", "motif-seed-1", "The Red Wolves")
-        equal(wolfEmblem.backgroundColorID, "red", "red wolves gets red banner")
-        equal(wolfEmblem.layers[1].symbolID, "Pawprint", "red wolves gets pawprint symbol")
-        local treeEmblem = Emblems.Generate("settler", "motif-seed-2", "Pine Hollow Watch")
-        equal(treeEmblem.backgroundColorID, "green", "pine hollow gets green banner")
-        equal(treeEmblem.layers[1].symbolID, "Tree", "pine hollow gets tree symbol")
+        local Banners = require "PsychopatzCore/Actors/PsychopatzFactionBanners"
+        local wolfBanner = Banners.Generate("looter", "motif-seed-1", "The Red Wolves")
+        equal(wolfBanner.backgroundColorID, "red", "red wolves gets red banner")
+        equal(wolfBanner.layers[1].symbolID, "Pawprint", "red wolves gets pawprint symbol")
+        local treeBanner = Banners.Generate("settler", "motif-seed-2", "Pine Hollow Watch")
+        equal(treeBanner.backgroundColorID, "green", "pine hollow gets green banner")
+        equal(treeBanner.layers[1].symbolID, "Tree", "pine hollow gets tree symbol")
 
         local FactionNames = require "PsychopatzCore/Actors/PsychopatzFactionNames"
         equal(FactionNames.BuildTag("Dixie Line Freight Co."), "DLF",
@@ -1574,8 +1574,8 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
             "legacy migration populates shortName")
         truthy(mockReg.snapshot.factions.fc_legacy.tag ~= nil,
             "legacy migration populates tag")
-        truthy(type(mockReg.snapshot.factions.fc_legacy.emblem) == "table",
-            "legacy migration syncs emblem")
+        truthy(type(mockReg.snapshot.factions.fc_legacy.banner) == "table",
+            "legacy migration syncs banner")
         equal(mockReg.snapshot.factions.fc_custom.name, "West Point Watch",
             "non-legacy faction untouched")
         truthy(not string.find(string.lower(mockReg.snapshot.communities.cm_legacy.name), "survivor group", 1, true),

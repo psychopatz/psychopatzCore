@@ -1,4 +1,4 @@
--- Shared name-to-emblem motif table for PsychopatzCore.
+-- Shared name-to-banner motif table for PsychopatzCore.
 -- Allows generated faction banners to echo the faction's actual name
 -- (e.g. "The Red Wolves" -> red + Pawprint, "Pine Hollow" -> green + Tree).
 -- Pure Kahlua2-safe Lua 5.1.

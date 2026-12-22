@@ -1084,7 +1084,7 @@ function Stage:new(x, y, width, height, options)
     o.factionKnown = options.factionKnown == true
     o.factionName = options.factionName
     o.factionPresentation = options.factionPresentation
-    o.factionEmblem = options.factionEmblem
+    o.factionBanner = options.factionBanner
     o.factionColor = options.factionColor
     o.onSelectMember = options.onSelectMember
     o.onTalkMember = options.onTalkMember

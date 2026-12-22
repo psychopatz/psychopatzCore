@@ -115,13 +115,13 @@ local function factionInfo(registry, factionID)
     if not faction then return nil, nil, nil, nil, nil end
     local presentation = type(faction.presentation) == "table"
         and faction.presentation or nil
-    local emblem = (type(faction.emblem) == "table" and faction.emblem)
-        or (presentation and type(presentation.emblem) == "table" and presentation.emblem)
+    local banner = (type(faction.banner) == "table" and faction.banner)
+        or (presentation and type(presentation.banner) == "table" and presentation.banner)
         or nil
     local color = (type(faction.color) == "table" and faction.color)
         or (presentation and type(presentation.color) == "table" and presentation.color)
         or nil
-    return faction.name, faction.archetypeID, emblem, presentation, color
+    return faction.name, faction.archetypeID, banner, presentation, color
 end
 
 local function communityEntity(registry, community)
@@ -132,7 +132,7 @@ local function communityEntity(registry, community)
     if tonumber(home.x) == nil or tonumber(home.y) == nil then
         return nil
     end
-    local factionName, archetypeID, factionEmblem, factionPresentation, factionColor =
+    local factionName, archetypeID, factionBanner, factionPresentation, factionColor =
         factionInfo(registry, community.factionID)
     return {
         entityID = community.id,
@@ -140,7 +140,7 @@ local function communityEntity(registry, community)
         name = community.name,
         factionID = community.factionID,
         factionName = factionName,
-        factionEmblem = factionEmblem,
+        factionBanner = factionBanner,
         factionPresentation = factionPresentation,
         factionColor = factionColor,
         archetypeID = archetypeID,
@@ -162,7 +162,7 @@ local function groupEntity(registry, group, now)
     position = entityPoint(position)
         or entityPoint(group.location)
     if not position then return nil end
-    local factionName, archetypeID, factionEmblem, factionPresentation, factionColor =
+    local factionName, archetypeID, factionBanner, factionPresentation, factionColor =
         factionInfo(registry, group.factionID)
     return {
         entityID = group.id,
@@ -172,7 +172,7 @@ local function groupEntity(registry, group, now)
             or "Mobile group",
         factionID = group.factionID,
         factionName = factionName,
-        factionEmblem = factionEmblem,
+        factionBanner = factionBanner,
         factionPresentation = factionPresentation,
         factionColor = factionColor,
         archetypeID = archetypeID,
@@ -244,8 +244,8 @@ local function normalizeExternalEntity(value, providerID)
         ),
         factionName = value.factionName
             and tostring(value.factionName) or nil,
-        factionEmblem = type(value.factionEmblem) == "table"
-            and value.factionEmblem or nil,
+        factionBanner = type(value.factionBanner) == "table"
+            and value.factionBanner or nil,
         factionPresentation = type(value.factionPresentation) == "table"
             and value.factionPresentation or nil,
         factionColor = type(value.factionColor) == "table"
@@ -827,9 +827,9 @@ function Discovery.BuildSnapshot(registry, key, now)
                 factionID = factionID,
                 factionKnown = factionKnown,
                 factionName = factionName,
-                factionEmblem = factionKnown
-                    and (type(entry.factionEmblem) == "table" and entry.factionEmblem
-                        or (live and type(live.factionEmblem) == "table" and live.factionEmblem)
+                factionBanner = factionKnown
+                    and (type(entry.factionBanner) == "table" and entry.factionBanner
+                        or (live and type(live.factionBanner) == "table" and live.factionBanner)
                         or nil)
                     or nil,
                 factionPresentation = factionKnown

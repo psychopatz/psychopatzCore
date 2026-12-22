@@ -305,7 +305,7 @@ local function resolveSurvivorWorldAffiliation(actorID)
                             factionID = faction.id,
                             factionName = faction.name,
                             factionArchetypeID = faction.archetypeID,
-                            factionEmblem = faction.emblem,
+                            factionBanner = faction.banner,
                             presentation = faction.presentation or faction.banner,
                         })
                         if okB and type(built) == "table" then presentation = built end
@@ -396,13 +396,13 @@ local function projectForPlayer(actor, playerKey)
     local factionGlyph = type(factionVal) == "table" and factionVal.glyph or nil
     local factionSymbolID = type(factionVal) == "table" and factionVal.symbolID or nil
     local factionArchetypeID = type(factionVal) == "table" and factionVal.archetypeID or nil
-    local factionEmblem = nil
+    local factionBanner = nil
     if factionID and factionID ~= "" then
         local swReg = survivorWorldRegistry()
         local factionRec = swReg and type(swReg.GetFaction) == "function"
             and swReg:GetFaction(tostring(factionID)) or nil
-        if type(factionRec) == "table" and type(factionRec.emblem) == "table" then
-            factionEmblem = factionRec.emblem
+        if type(factionRec) == "table" and type(factionRec.banner) == "table" then
+            factionBanner = factionRec.banner
         end
     end
     local factionPresentation = nil
@@ -413,7 +413,7 @@ local function projectForPlayer(actor, playerKey)
                 factionID = factionID,
                 factionName = factionName,
                 factionArchetypeID = factionArchetypeID,
-                factionEmblem = factionEmblem,
+                factionBanner = factionBanner,
                 presentation = {
                     glyph = factionGlyph,
                     symbolID = factionSymbolID,
@@ -928,7 +928,7 @@ function Server.HandleDiscloseTopic(player, args)
             shortName = factionRec and factionRec.shortName or nil,
             leaderSurname = factionRec and factionRec.leaderSurname or nil,
             archetypeID = fArch or (factionRec and factionRec.archetypeID) or nil,
-            emblem = (factionRec and factionRec.emblem) or (type(fPres) == "table" and fPres.emblem) or nil,
+            banner = (factionRec and factionRec.banner) or (type(fPres) == "table" and fPres.banner) or nil,
             homeCommunity = homeCommunity,
             location = args.location,
             roleID = roleID,

@@ -1,7 +1,7 @@
 local function _sortAsc(a, b) return a < b end
 local Types = require
     "PsychopatzCore/World/SurvivorWorld/Types/PsychopatzSurvivorWorldTypesCore"
-local Emblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
+local Banners = require "PsychopatzCore/Actors/PsychopatzFactionBanners"
 local I = Types.Internal
 
 local VALID_STATUS = {
@@ -101,7 +101,7 @@ function Types.NormalizeFaction(value, worldSeed, factionID)
         tag = I.BoundedText(value.tag, 8, nil),
         leaderSurname = I.BoundedText(value.leaderSurname, 48, nil),
         archetypeID = archetypeID,
-        emblem = Emblems.Normalize(value.emblem, archetypeID, seed, name),
+        banner = Banners.Normalize(value.banner, archetypeID, seed, name),
         status = status,
         leaderActorID = I.SafeID(
             value.leaderActorID

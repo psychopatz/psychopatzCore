@@ -3,7 +3,7 @@
 
 require "ISUI/ISPanel"
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel"
-local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"
+local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionBannerRenderer"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.SurvivorWorldMapHoverCard =
@@ -112,7 +112,7 @@ function Card:setContext(entry, marker, suppliedMetadata)
     end
     local presence = normalizePresence(presenceValue)
     local factionBadge = metadata.factionBadge or metadata.badge
-        or factionSource and (factionSource.badge or factionSource.emblem)
+        or factionSource and (factionSource.badge or factionSource.banner)
     local factionKnown = (metadata.factionKnown == true)
         or (entry and entry.factionKnown == true)
         or (faction ~= "")
@@ -121,7 +121,7 @@ function Card:setContext(entry, marker, suppliedMetadata)
             factionKnown = factionKnown,
             factionName = faction ~= "" and faction or nil,
             factionPresentation = factionSource,
-            factionEmblem = type(factionBadge) == "table" and factionBadge or nil,
+            factionBanner = type(factionBadge) == "table" and factionBadge or nil,
         }) or nil
     if self.contextName == name
         and self.contextFaction == faction
@@ -187,7 +187,7 @@ function Card:render()
     if self.contextBanner and BannerRenderer and BannerRenderer.DrawBanner then
         BannerRenderer.DrawBanner(
             self,
-            self.contextBanner.emblem,
+            self.contextBanner.banner,
             self.width - 28,
             6,
             22,
@@ -195,7 +195,7 @@ function Card:render()
             {
                 accentColor = self.contextBanner.accentColor,
                 fallbackGlyph = self.contextBanner.glyph,
-                useEmblemBackground = true,
+                useBannerBackground = true,
             }
         )
     end

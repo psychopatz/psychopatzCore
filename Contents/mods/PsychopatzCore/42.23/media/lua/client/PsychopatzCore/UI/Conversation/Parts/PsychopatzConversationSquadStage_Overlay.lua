@@ -8,8 +8,8 @@
 --     smart left/right screen-edge flipping, vector icons, and hover highlights.
 -- Zero per-frame allocations on settled frames, Kahlua2-safe Lua 5.1.
 
-local CoreEmblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
-local CoreEmblemRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"
+local CoreBanners = require "PsychopatzCore/Actors/PsychopatzFactionBanners"
+local CoreBannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionBannerRenderer"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
@@ -247,7 +247,7 @@ local function resolveFactionBannerInfo(stageSelf, slots)
             actorIDs[#actorIDs + 1] = s.actorID
         end
     end
-    return CoreEmblemRenderer.ResolveBanner({
+    return CoreBannerRenderer.ResolveBanner({
         factionKnown = (stageSelf.factionKnown == true)
             or (spec and spec.factionKnown == true)
             or (ctx and ctx.factionKnown == true),
@@ -257,9 +257,9 @@ local function resolveFactionBannerInfo(stageSelf, slots)
         factionPresentation = stageSelf.factionPresentation
             or (spec and spec.factionPresentation)
             or (ctx and ctx.factionPresentation),
-        factionEmblem = stageSelf.factionEmblem
-            or (spec and spec.factionEmblem)
-            or (ctx and ctx.factionEmblem),
+        factionBanner = stageSelf.factionBanner
+            or (spec and spec.factionBanner)
+            or (ctx and ctx.factionBanner),
         factionColor = stageSelf.factionColor
             or (spec and spec.factionColor)
             or (ctx and ctx.factionColor),
@@ -657,7 +657,7 @@ local function drawShoulderCallout(layer, stageSelf, slot, accent, baseAlpha, pr
 end
 
 -- Delegates hanging animated faction banner rendering to the single
--- canonical PsychopatzFactionEmblemRenderer pipeline (zero duplicate renderer).
+-- canonical PsychopatzFactionBannerRenderer pipeline (zero duplicate renderer).
 local function drawFactionBannerFlag(layer, stageSelf, slots, accent, alpha, now, enterElapsed)
     local info = resolveFactionBannerInfo(stageSelf, slots)
     if not info or layer.height < 140 then
@@ -673,14 +673,14 @@ local function drawFactionBannerFlag(layer, stageSelf, slots, accent, alpha, now
     local env = stageSelf.backdropState and stageSelf.backdropState.env or nil
     local wind = max(0.15, min(1.0, tonumber(env and env.windIntensity) or 0.22))
 
-    local drawn, bounds = CoreEmblemRenderer.DrawBanner(layer, info.emblem, 14, 4, flagW, fullH, {
+    local drawn, bounds = CoreBannerRenderer.DrawBanner(layer, info.banner, 14, 4, flagW, fullH, {
         alpha = alpha,
         dropProgress = dropP,
         wind = wind,
         nowMs = now,
         accentColor = info.accentColor,
         fallbackGlyph = info.glyph,
-        useEmblemBackground = true,
+        useBannerBackground = true,
     })
     if drawn and bounds then
         stageSelf._bannerBounds = bounds

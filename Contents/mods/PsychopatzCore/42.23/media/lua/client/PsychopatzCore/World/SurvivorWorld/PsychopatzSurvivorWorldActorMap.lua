@@ -249,7 +249,7 @@ local function decorate(entry, decorators)
         visible = true,
         showLabel = entry.showLabel == true,
         icon = entry.icon,
-        emblem = entry.emblem,
+        banner = entry.banner,
         badge = entry.badge,
         subtitle = entry.subtitle,
         hoverMetadata = entry.hoverMetadata,
@@ -332,7 +332,7 @@ function ActorMap.BuildMarkers()
                     label = style.label,
                     color = color,
                     icon = style.icon,
-                    emblem = style.emblem,
+                    banner = style.banner,
                     badge = style.badge,
                     subtitle = style.subtitle,
                     hoverMetadata = style.hoverMetadata,
@@ -534,7 +534,7 @@ local function drawDot(map, marker, sx, sy)
         )
     end
 
-    local icon = marker.icon or marker.emblem
+    local icon = marker.icon or marker.banner
     if type(icon) == "table" then
         local texture = icon.texture
         if texture and map.drawTextureScaledAspect then

@@ -1,22 +1,22 @@
 -- Unified client renderer for animated hanging swallowtail faction banners
--- (compositing persistent layered vanilla map-symbol emblems directly onto the
--- cloth). Legacy square badge/emblem Draw API is retired — DrawBanner is the
+-- (compositing persistent layered vanilla map-symbol banners directly onto the
+-- cloth). Legacy square badge/banner Draw API is retired — DrawBanner is the
 -- sole public rendering pipeline shared by PsychopatzCore, ProjectHoomans, and
 -- DynamicTrading.
 -- Kahlua2-safe Lua 5.1.
 
-local Emblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
+local Banners = require "PsychopatzCore/Actors/PsychopatzFactionBanners"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.FactionEmblemRenderer = PsychopatzCore.FactionEmblemRenderer or {}
+PsychopatzCore.FactionBannerRenderer = PsychopatzCore.FactionBannerRenderer or {}
 
-local Renderer = PsychopatzCore.FactionEmblemRenderer
+local Renderer = PsychopatzCore.FactionBannerRenderer
 Renderer.TextureCache = Renderer.TextureCache or {}
 
 local floor, max, min, sin = math.floor, math.max, math.min, math.sin
 
 function Renderer.ResolveTexture(symbolID)
-    local path = Emblems.GetTexturePath(symbolID)
+    local path = Banners.GetTexturePath(symbolID)
     if not path then return nil end
     if Renderer.TextureCache[symbolID] == nil then
         Renderer.TextureCache[symbolID] = (getTexture and getTexture(path)) or false
@@ -30,7 +30,7 @@ function Renderer.DrawLayerSymbol(target, symbolID, colorID, x, y, size, alpha)
     if not target or not symbolID or not target.drawTextureScaledAspect then return false end
     local texture = Renderer.ResolveTexture(symbolID)
     if not texture then return false end
-    local color = Emblems.GetColor(colorID)
+    local color = Banners.GetColor(colorID)
     target:drawTextureScaledAspect(
         texture, x, y, size, size, tonumber(alpha) or 0.96, color.r, color.g, color.b
     )
@@ -44,7 +44,7 @@ function Renderer.ResolveBanner(input)
     local factionKnown = (input.factionKnown == true)
     local fName = input.factionName
     local fPres = input.factionPresentation
-    local fEmblem = input.factionEmblem
+    local fBanner = input.factionBanner
     local fColor = input.factionColor
 
     local actorIDs = type(input.actorIDs) == "table" and input.actorIDs or nil
@@ -62,8 +62,8 @@ function Renderer.ResolveBanner(input)
                     if not fPres and type(snap.factionPresentation) == "table" then
                         fPres = snap.factionPresentation
                     end
-                    if not fEmblem and type(snap.factionEmblem) == "table" then
-                        fEmblem = snap.factionEmblem
+                    if not fBanner and type(snap.factionBanner) == "table" then
+                        fBanner = snap.factionBanner
                     end
                 end
             end
@@ -72,23 +72,23 @@ function Renderer.ResolveBanner(input)
 
     if not factionKnown then return nil end
     local nameStr = tostring(fName or (type(fPres) == "table" and fPres.displayName) or "")
-    if nameStr == "" and not fPres and not fEmblem then return nil end
+    if nameStr == "" and not fPres and not fBanner then return nil end
 
     local archetypeHint = (type(fPres) == "table" and (fPres.archetypeID or fPres.symbolID)) or nameStr
     local seedHint = (type(fPres) == "table" and fPres.factionID) or nameStr or "faction"
-    local rawEmblem = (type(fEmblem) == "table" and fEmblem)
-        or (type(fPres) == "table" and type(fPres.emblem) == "table" and fPres.emblem)
+    local rawBanner = (type(fBanner) == "table" and fBanner)
+        or (type(fPres) == "table" and type(fPres.banner) == "table" and fPres.banner)
         or nil
-    local emblem = Emblems.Normalize(rawEmblem, archetypeHint, seedHint)
+    local banner = Banners.Normalize(rawBanner, archetypeHint, seedHint)
     local primaryColor = (type(fPres) == "table" and type(fPres.color) == "table" and fPres.color)
         or (type(fColor) == "table" and fColor)
-        or Emblems.ResolvePrimaryColor(emblem)
+        or Banners.ResolvePrimaryColor(banner)
     local glyph = (type(fPres) == "table" and fPres.glyph and tostring(fPres.glyph) ~= "")
         and string.upper(string.sub(tostring(fPres.glyph), 1, 2))
         or string.upper(string.sub(nameStr ~= "" and nameStr or "F", 1, 1))
     return {
         name = nameStr,
-        emblem = emblem,
+        banner = banner,
         glyph = glyph,
         accentColor = primaryColor,
     }
@@ -96,15 +96,15 @@ end
 
 -- Internal helper: composites persistent layered map symbols inside (x, y, size, size)
 -- directly onto a banner cloth (no square box/border).
-local function drawLayers(target, emblem, x, y, size, options)
-    if not target or type(emblem) ~= "table" then return false, false end
+local function drawLayers(target, banner, x, y, size, options)
+    if not target or type(banner) ~= "table" then return false, false end
     options = type(options) == "table" and options or {}
     size = max(8, tonumber(size) or 24)
     local alpha = tonumber(options.alpha) or 0.96
 
-    local layers = emblem.layers or {}
+    local layers = banner.layers or {}
     local drawnAny = false
-    for index = 1, min(#layers, Emblems.MAX_LAYERS) do
+    for index = 1, min(#layers, Banners.MAX_LAYERS) do
         local layer = layers[index]
         local layerSize = size * max(0.2, min(1, tonumber(layer and layer.scale) or 0.75))
         local offsetX = size * max(-0.35, min(0.35, tonumber(layer and layer.offsetX) or 0))
@@ -125,11 +125,11 @@ local function drawLayers(target, emblem, x, y, size, options)
 end
 
 -- Renders a hanging animated swallowtail banner flag with brass crossbar rod,
--- woven fabric folds, wind-swayed pennant tails, and the unified layered emblem
+-- woven fabric folds, wind-swayed pennant tails, and the unified layered banner
 -- stitched transparently onto a contrast-guaranteed cloth field.
 -- Returns drawn:boolean, bounds:{x, y, w, h}.
-function Renderer.DrawBanner(target, emblem, x, y, width, height, options)
-    if not target or type(emblem) ~= "table" then return false, nil end
+function Renderer.DrawBanner(target, banner, x, y, width, height, options)
+    if not target or type(banner) ~= "table" then return false, nil end
     options = type(options) == "table" and options or {}
     local alpha = tonumber(options.alpha) or 1.0
     local dropP = max(0, min(1, tonumber(options.dropProgress) or 1.0))
@@ -146,22 +146,22 @@ function Renderer.DrawBanner(target, emblem, x, y, width, height, options)
     local nowMs = tonumber(options.nowMs) or ((getTimeInMillis and tonumber(getTimeInMillis())) or 0)
     local sway = sin(nowMs * (0.0022 + wind * 0.0018)) * (1.0 + wind * 1.6)
 
-    -- Pick banner accent from emblem's primary layer (or override) and derive a
-    -- guaranteed-readable cloth color so the banner NEVER clashes with the emblem.
+    -- Pick banner accent from banner's primary layer (or override) and derive a
+    -- guaranteed-readable cloth color so the banner NEVER clashes with the banner.
     local primaryColor = (type(options.accentColor) == "table" and options.accentColor)
-        or Emblems.ResolvePrimaryColor(emblem)
+        or Banners.ResolvePrimaryColor(banner)
     local sr = max(0, min(1, tonumber(primaryColor.r) or 0.90))
     local sg = max(0, min(1, tonumber(primaryColor.g) or 0.76))
     local sb = max(0, min(1, tonumber(primaryColor.b) or 0.30))
-    local bgColor = Emblems.GetColor(emblem.backgroundColorID)
+    local bgColor = Banners.GetColor(banner.backgroundColorID)
     local fr, fg, fb, dr, dg, db
-    if options.useEmblemBackground == true
-        and math.abs(Emblems.Luminance(bgColor) - Emblems.Luminance(primaryColor)) >= 0.32
+    if options.useBannerBackground == true
+        and math.abs(Banners.Luminance(bgColor) - Banners.Luminance(primaryColor)) >= 0.32
     then
         fr, fg, fb = bgColor.r, bgColor.g, bgColor.b
         dr, dg, db = fr * 0.72, fg * 0.72, fb * 0.72
     else
-        fr, fg, fb, dr, dg, db = Emblems.PickContrastCloth(primaryColor)
+        fr, fg, fb, dr, dg, db = Banners.PickContrastCloth(primaryColor)
     end
 
     -- Soft drop shadow beneath the hanging banner cloth.
@@ -198,21 +198,21 @@ function Renderer.DrawBanner(target, emblem, x, y, width, height, options)
     target:drawRect(x + flagW - 2, y + 2, 2, bodyH, a * 0.84, sr, sg, sb)
     target:drawRect(x + 4, y + 6, max(2, flagW - 8), 1, a * 0.36, sr, sg, sb)
 
-    -- Render unified layered map-symbol emblem directly onto the cloth (no square box!).
+    -- Render unified layered map-symbol banner directly onto the cloth (no square box!).
     if dropP >= 0.45 then
         local pad = flagW >= 28 and 10 or 4
-        local emblemSz = max(10, min(flagW - pad, bodyH - max(4, pad - 2)))
-        local emblemX = x + floor((flagW - emblemSz) * 0.5)
-        local emblemY = y + 2 + floor((bodyH - emblemSz) * 0.5) + (flagW >= 28 and 1 or 0)
-        local emblemAlpha = a * min(1, (dropP - 0.35) / 0.65)
-        local _, drawnTex = drawLayers(target, emblem, emblemX, emblemY, emblemSz, {
-            alpha = emblemAlpha,
+        local bannerSz = max(10, min(flagW - pad, bodyH - max(4, pad - 2)))
+        local bannerX = x + floor((flagW - bannerSz) * 0.5)
+        local bannerY = y + 2 + floor((bodyH - bannerSz) * 0.5) + (flagW >= 28 and 1 or 0)
+        local bannerAlpha = a * min(1, (dropP - 0.35) / 0.65)
+        local _, drawnTex = drawLayers(target, banner, bannerX, bannerY, bannerSz, {
+            alpha = bannerAlpha,
         })
         -- Only fall back to ASCII monogram if no vanilla map-symbol texture loaded (e.g. headless tests).
         if not drawnTex and options.fallbackGlyph and target.drawTextCentre then
             local fontM = (UIFont and (UIFont.Medium or UIFont.Small)) or nil
             target:drawTextCentre(tostring(options.fallbackGlyph), x + floor(flagW * 0.5),
-                y + 2 + floor(bodyH * 0.5) - 7, sr, sg, sb, emblemAlpha, fontM)
+                y + 2 + floor(bodyH * 0.5) - 7, sr, sg, sb, bannerAlpha, fontM)
         end
     end
 

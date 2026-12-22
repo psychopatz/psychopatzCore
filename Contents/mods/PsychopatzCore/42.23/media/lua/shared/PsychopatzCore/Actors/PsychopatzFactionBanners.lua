@@ -1,22 +1,22 @@
--- Canonical, provider-neutral faction-emblem schema, deterministic generator,
+-- Canonical, provider-neutral faction-banner schema, deterministic generator,
 -- and contrast helpers for PsychopatzCore, ProjectHoomans, and DynamicTrading.
 --
--- Persistent emblems contain only stable vanilla Build 42 map-symbol IDs,
+-- Persistent banners contain only stable vanilla Build 42 map-symbol IDs,
 -- color IDs, and bounded numeric transforms. Texture objects are resolved
--- strictly client-side by PsychopatzFactionEmblemRenderer.
+-- strictly client-side by PsychopatzFactionBannerRenderer.
 -- Kahlua2-safe Lua 5.1.
 
 local Motifs = require "PsychopatzCore/Actors/PsychopatzFactionMotifs"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.FactionEmblems = PsychopatzCore.FactionEmblems or {}
+PsychopatzCore.FactionBanners = PsychopatzCore.FactionBanners or {}
 
-local Emblems = PsychopatzCore.FactionEmblems
+local Banners = PsychopatzCore.FactionBanners
 
-Emblems.SCHEMA_VERSION = 1
-Emblems.MAX_LAYERS = 3
+Banners.SCHEMA_VERSION = 1
+Banners.MAX_LAYERS = 3
 
-Emblems.COLORS = {
+Banners.COLORS = {
     black = { r = 0.08, g = 0.08, b = 0.08 },
     gray = { r = 0.38, g = 0.38, b = 0.38 },
     white = { r = 0.92, g = 0.92, b = 0.88 },
@@ -28,14 +28,14 @@ Emblems.COLORS = {
     purple = { r = 0.42, g = 0.16, b = 0.56 },
 }
 
-Emblems.COLOR_IDS = {
+Banners.COLOR_IDS = {
     "black", "gray", "white", "red", "blue",
     "green", "gold", "orange", "purple",
 }
 
 -- Stable IDs from Build 42's MapSymbolDefinitions. Paths are kept as primitives
 -- so the client renderer works without Java definitions.
-Emblems.SYMBOLS = {
+Banners.SYMBOLS = {
     Asterisk = "media/ui/LootableMaps/map_asterisk.png",
     Checkmark = "media/ui/LootableMaps/map_checkmark.png",
     Club = "media/ui/LootableMaps/map_club.png",
@@ -64,7 +64,7 @@ Emblems.SYMBOLS = {
     Tree = "media/ui/LootableMaps/map_tree.png",
 }
 
-Emblems.SYMBOL_IDS = {
+Banners.SYMBOL_IDS = {
     "Asterisk", "Checkmark", "Club", "Diamond", "Heart",
     "Spade", "Cross", "Exclamation", "Fire", "Leaf",
     "Lightning", "Moon", "Circle", "Question", "Radiation",
@@ -143,7 +143,7 @@ local function generatedLayer(symbolID, colorID, scale, x, y)
     }
 end
 
-function Emblems.Luminance(color)
+function Banners.Luminance(color)
     if type(color) ~= "table" then return 0.5 end
     local r = tonumber(color.r) or 0.5
     local g = tonumber(color.g) or 0.5
@@ -153,78 +153,78 @@ end
 
 -- Computes a guaranteed-readable woven cloth RGB + fold shade RGB that never
 -- conflicts with the given banner accent color.
-function Emblems.PickContrastCloth(accentColor)
+function Banners.PickContrastCloth(accentColor)
     local r = type(accentColor) == "table" and (tonumber(accentColor.r) or 0.86) or 0.86
     local g = type(accentColor) == "table" and (tonumber(accentColor.g) or 0.60) or 0.60
     local b = type(accentColor) == "table" and (tonumber(accentColor.b) or 0.08) or 0.08
-    if Emblems.Luminance(accentColor) >= 0.42 then
-        -- Bright emblem -> rich deep woven slate/charcoal cloth.
+    if Banners.Luminance(accentColor) >= 0.42 then
+        -- Bright banner -> rich deep woven slate/charcoal cloth.
         local fr = math.min(0.22, r * 0.10 + 0.07)
         local fg = math.min(0.24, g * 0.10 + 0.08)
         local fb = math.min(0.28, b * 0.12 + 0.12)
         return fr, fg, fb, 0.03, 0.03, 0.04
     end
-    -- Dark emblem -> crisp warm parchment cloth.
+    -- Dark banner -> crisp warm parchment cloth.
     return 0.84, 0.80, 0.72, 0.66, 0.62, 0.54
 end
 
-function Emblems.GetColor(colorID)
-    return Emblems.COLORS[tostring(colorID or "")] or Emblems.COLORS.white
+function Banners.GetColor(colorID)
+    return Banners.COLORS[tostring(colorID or "")] or Banners.COLORS.white
 end
 
-function Emblems.GetTexturePath(symbolID)
-    return Emblems.SYMBOLS[tostring(symbolID or "")]
+function Banners.GetTexturePath(symbolID)
+    return Banners.SYMBOLS[tostring(symbolID or "")]
 end
 
-function Emblems.ResolvePrimaryColor(emblem)
-    if type(emblem) == "table" and type(emblem.layers) == "table" and emblem.layers[1] then
-        return Emblems.GetColor(emblem.layers[1].colorID)
+function Banners.ResolvePrimaryColor(banner)
+    if type(banner) == "table" and type(banner.layers) == "table" and banner.layers[1] then
+        return Banners.GetColor(banner.layers[1].colorID)
     end
-    return Emblems.COLORS.white
+    return Banners.COLORS.white
 end
 
-function Emblems.ContrastRatio(colorA, colorB)
+function Banners.ContrastRatio(colorA, colorB)
     local lumA, lumB
     if type(colorA) == "table" and colorB == nil and type(colorA.backgroundColorID) == "string" then
-        lumA = Emblems.Luminance(Emblems.GetColor(colorA.backgroundColorID))
-        lumB = Emblems.Luminance(Emblems.ResolvePrimaryColor(colorA))
+        lumA = Banners.Luminance(Banners.GetColor(colorA.backgroundColorID))
+        lumB = Banners.Luminance(Banners.ResolvePrimaryColor(colorA))
     else
-        lumA = Emblems.Luminance(colorA)
-        lumB = Emblems.Luminance(colorB)
+        lumA = Banners.Luminance(colorA)
+        lumB = Banners.Luminance(colorB)
     end
     local hi = math.max(lumA, lumB)
     local lo = math.min(lumA, lumB)
     return (hi + 0.05) / (lo + 0.05), math.abs(lumA - lumB)
 end
 
-function Emblems.HasReadableContrast(emblem, minDelta)
-    if type(emblem) ~= "table" then return false, 0 end
-    local bg = Emblems.GetColor(emblem.backgroundColorID)
-    local fg = Emblems.ResolvePrimaryColor(emblem)
-    local delta = math.abs(Emblems.Luminance(bg) - Emblems.Luminance(fg))
+function Banners.HasReadableContrast(banner, minDelta)
+    if type(banner) ~= "table" then return false, 0 end
+    local bg = Banners.GetColor(banner.backgroundColorID)
+    local fg = Banners.ResolvePrimaryColor(banner)
+    local delta = math.abs(Banners.Luminance(bg) - Banners.Luminance(fg))
     return delta >= (tonumber(minDelta) or 0.32), delta
 end
 
-function Emblems.EnsureReadableContrast(emblem, minDelta)
-    local normalized = Emblems.Normalize(emblem)
-    local ok = Emblems.HasReadableContrast(normalized, minDelta)
+function Banners.EnsureReadableContrast(banner, minDelta)
+    local normalized = Banners.Normalize(banner)
+    local ok = Banners.HasReadableContrast(normalized, minDelta)
     if ok then return normalized end
-    local fg = Emblems.ResolvePrimaryColor(normalized)
-    normalized.backgroundColorID = (Emblems.Luminance(fg) >= 0.42) and "black" or "white"
+    local fg = Banners.ResolvePrimaryColor(normalized)
+    normalized.backgroundColorID = (Banners.Luminance(fg) >= 0.42) and "black" or "white"
     return normalized
 end
 
-function Emblems.Generate(archetypeID, seed, factionName)
+function Banners.Generate(archetypeID, seed, factionName)
     local bucket = normalizeArchetypeBucket(archetypeID)
     local symbols = ARCHETYPE_SYMBOLS[bucket] or ARCHETYPE_SYMBOLS.settler
     local colors = ARCHETYPE_COLORS[bucket] or ARCHETYPE_COLORS.settler
     local motifColor, motifSymbol = Motifs.MatchFactionName(factionName)
-    local primary = (motifSymbol and Emblems.SYMBOLS[motifSymbol]) and motifSymbol
+    local primary = (motifSymbol and Banners.SYMBOLS[motifSymbol]) and motifSymbol
         or pick(symbols, seed, "primary")
     local accent = pick({ "Asterisk", "Circle", "Diamond", "Triangle", "Star" }, seed, "accent")
-    local background = (motifColor and Emblems.COLORS[motifColor]) and motifColor
+    local background = (motifColor and Banners.COLORS[motifColor]) and motifColor
         or pick(colors, seed, "background")
-    local bgLum = Emblems.Luminance(Emblems.GetColor(background))
+    local bgLum = Banners.Luminance(Banners.GetColor(background))
     local foreground
     if bgLum >= 0.42 then
         foreground = "black"
@@ -234,7 +234,7 @@ function Emblems.Generate(archetypeID, seed, factionName)
         foreground = pick({ "white", "gold" }, seed, "foreground")
     end
     return {
-        schemaVersion = Emblems.SCHEMA_VERSION,
+        schemaVersion = Banners.SCHEMA_VERSION,
         backgroundColorID = background,
         layers = {
             generatedLayer(primary, foreground, 0.76, 0, 0),
@@ -250,12 +250,12 @@ function Emblems.Generate(archetypeID, seed, factionName)
     }
 end
 
-function Emblems.NormalizeLayer(value)
+function Banners.NormalizeLayer(value)
     local source = type(value) == "table" and value or {}
-    if type(source.symbolID) ~= "string" or not Emblems.SYMBOLS[source.symbolID] then
+    if type(source.symbolID) ~= "string" or not Banners.SYMBOLS[source.symbolID] then
         return nil
     end
-    local colorID = Emblems.COLORS[source.colorID] and source.colorID or "white"
+    local colorID = Banners.COLORS[source.colorID] and source.colorID or "white"
     return {
         symbolID = source.symbolID,
         colorID = colorID,
@@ -265,24 +265,24 @@ function Emblems.NormalizeLayer(value)
     }
 end
 
-function Emblems.Normalize(value, archetypeID, seed, factionName)
+function Banners.Normalize(value, archetypeID, seed, factionName)
     local source = type(value) == "table" and value or nil
-    local fallback = Emblems.Generate(
+    local fallback = Banners.Generate(
         archetypeID,
         tostring(seed or archetypeID or "faction"),
         factionName
     )
     if not source then return fallback end
     local output = {
-        schemaVersion = Emblems.SCHEMA_VERSION,
-        backgroundColorID = Emblems.COLORS[source.backgroundColorID]
+        schemaVersion = Banners.SCHEMA_VERSION,
+        backgroundColorID = Banners.COLORS[source.backgroundColorID]
             and source.backgroundColorID or fallback.backgroundColorID,
         layers = {},
         revision = revision(source.revision),
     }
     local rawLayers = type(source.layers) == "table" and source.layers or {}
-    for index = 1, math.min(#rawLayers, Emblems.MAX_LAYERS) do
-        local layer = Emblems.NormalizeLayer(rawLayers[index])
+    for index = 1, math.min(#rawLayers, Banners.MAX_LAYERS) do
+        local layer = Banners.NormalizeLayer(rawLayers[index])
         if layer then
             output.layers[#output.layers + 1] = layer
         end
@@ -293,4 +293,4 @@ function Emblems.Normalize(value, archetypeID, seed, factionName)
     return output
 end
 
-return Emblems
+return Banners

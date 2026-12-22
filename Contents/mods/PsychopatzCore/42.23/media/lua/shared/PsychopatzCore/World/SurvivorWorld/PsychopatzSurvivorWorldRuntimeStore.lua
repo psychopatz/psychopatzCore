@@ -101,7 +101,7 @@ function Store.SanitizeLoadedRegistry(registry)
     local factions = type(registry.snapshot.factions) == "table" and registry.snapshot.factions or nil
     if factions then
         local FactionNames = require "PsychopatzCore/Actors/PsychopatzFactionNames"
-        local Emblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
+        local Banners = require "PsychopatzCore/Actors/PsychopatzFactionBanners"
         local legacyIDs = {}
         local usedNames = {}
         local usedCommunityNames = {}
@@ -145,7 +145,7 @@ function Store.SanitizeLoadedRegistry(registry)
                 faction.shortName = identity.shortName
                 faction.tag = identity.tag
                 faction.leaderSurname = identity.leaderSurname
-                faction.emblem = Emblems.Generate(arch, tostring(seed), identity.name)
+                faction.banner = Banners.Generate(arch, tostring(seed), identity.name)
                 usedNames[string.lower(identity.name)] = true
                 if communities then
                     for _, community in pairs(communities) do

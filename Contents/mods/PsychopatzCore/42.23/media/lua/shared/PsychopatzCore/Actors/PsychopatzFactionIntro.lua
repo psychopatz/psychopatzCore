@@ -7,7 +7,7 @@
 --   - Beat Shape selection & stance resolution
 --   - Honest knowledge gating (region withheld for guarded/hostile speakers)
 --   - Teammate referral metadata & spoken-fact flags
---   - Unknown-faction rumor labels from emblem/archetype
+--   - Unknown-faction rumor labels from banner/archetype
 --
 -- Kahlua2-safe Lua 5.1.
 
@@ -228,16 +228,16 @@ local function chooseBeatShape(ctx, stance, hasFaction, hasRole, hasRegion, hasT
     return "name_purpose"
 end
 
-function Intro.BuildRumorLabel(archetypeID, emblem, seed)
+function Intro.BuildRumorLabel(archetypeID, banner, seed)
     local bucket = bucketFor(archetypeID)
     local nouns = RUMOR_NOUNS[bucket] or RUMOR_NOUNS.settler
     local idx = (mixHash(FactionNames.Seed("rnoun:" .. tostring(seed or archetypeID))) % #nouns) + 1
     local noun = nouns[idx] or "group"
     local colorWord = nil
     local symbolWord = nil
-    if type(emblem) == "table" then
-        colorWord = COLOR_WORDS[tostring(emblem.backgroundColorID or "")]
-        local layer = type(emblem.layers) == "table" and emblem.layers[1] or nil
+    if type(banner) == "table" then
+        colorWord = COLOR_WORDS[tostring(banner.backgroundColorID or "")]
+        local layer = type(banner.layers) == "table" and banner.layers[1] or nil
         if type(layer) == "table" and layer.symbolID then
             symbolWord = SYMBOL_WORDS[tostring(layer.symbolID)]
         end
@@ -477,7 +477,7 @@ function Intro.Compose(ctx)
         regionName = regionDisclosed and regionName or nil,
         regionDisclosed = regionDisclosed,
         teammateRef = teammateRef,
-        rumorLabel = Intro.BuildRumorLabel(archetypeID, ctx.emblem, ctx.factionID or ctx.seed),
+        rumorLabel = Intro.BuildRumorLabel(archetypeID, ctx.banner, ctx.factionID or ctx.seed),
         usedClauseIDs = usedClauseIDs,
         followUps = buildFollowUps(stance, regionDisclosed, hasRegion),
     }

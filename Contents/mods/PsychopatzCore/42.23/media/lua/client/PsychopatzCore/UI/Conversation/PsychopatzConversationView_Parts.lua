@@ -57,7 +57,7 @@ function Internal.buildParts(view)
                 factionKnown = spec.factionKnown,
                 factionName = spec.factionName,
                 factionPresentation = spec.factionPresentation,
-                factionEmblem = spec.factionEmblem,
+                factionBanner = spec.factionBanner,
                 factionColor = spec.factionColor,
                 onSelectMember = spec.onSelectSquadMember,
                 onTalkMember = spec.onTalkSquadMember,
@@ -78,7 +78,7 @@ function Internal.buildParts(view)
                 factionKnown = spec.factionKnown,
                 factionName = spec.factionName,
                 factionPresentation = spec.factionPresentation,
-                factionEmblem = spec.factionEmblem,
+                factionBanner = spec.factionBanner,
                 factionColor = spec.factionColor,
                 editLabel = {
                     key = "UI_PsychopatzConversation_Portrait",

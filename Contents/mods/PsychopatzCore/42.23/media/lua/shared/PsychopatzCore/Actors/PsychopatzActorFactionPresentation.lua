@@ -2,7 +2,7 @@
 -- This deliberately contains no ProjectHoomans or adopter-specific art.
 
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
-local Emblems = require "PsychopatzCore/Actors/PsychopatzFactionEmblems"
+local Banners = require "PsychopatzCore/Actors/PsychopatzFactionBanners"
 
 local Presentation = {}
 Presentation.SCHEMA_VERSION = 1
@@ -80,8 +80,8 @@ function Presentation.Build(input)
         Presentation.MAX_GLYPH_LENGTH
     ) or DEFAULT_GLYPHS[string.lower(archetypeID)] or "F"
 
-    local emblemInput = nested.emblem or input.factionEmblem or input.emblem
-    local emblem = Emblems.Normalize(emblemInput, archetypeID, factionID)
+    local bannerInput = nested.banner or input.factionBanner or input.banner
+    local banner = Banners.Normalize(bannerInput, archetypeID, factionID)
 
     local output = {
         schemaVersion = Presentation.SCHEMA_VERSION,
@@ -92,7 +92,7 @@ function Presentation.Build(input)
         glyph = glyph,
         iconKey = symbolID,
         color = color(nested.color or input.factionColor),
-        emblem = emblem,
+        banner = banner,
     }
 
     local badge = nested.badge or input.factionBadge

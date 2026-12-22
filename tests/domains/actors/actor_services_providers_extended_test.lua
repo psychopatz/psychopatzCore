@@ -2103,8 +2103,8 @@ T.suite("actors.actor_services_providers_extended", function()
 
         -- Banner-only renderer contract: public Draw is retired, DrawBanner works
         -- at both hero (104x144) and compact map (18x26) sizes.
-        package.loaded["PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"] = nil
-        local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionEmblemRenderer"
+        package.loaded["PsychopatzCore/UI/Components/PsychopatzFactionBannerRenderer"] = nil
+        local BannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionBannerRenderer"
         assert(BannerRenderer.Draw == nil, "legacy public Draw API must be retired")
         local rects = 0
         local fakeUI = {
@@ -2112,9 +2112,9 @@ T.suite("actors.actor_services_providers_extended", function()
             drawTextCentre = function() end,
             drawTextureScaledAspect = function() end,
         }
-        local emblem = { backgroundColorID = "blue", layers = { { symbolID = "House", colorID = "white" } } }
-        assert(BannerRenderer.DrawBanner(fakeUI, emblem, 0, 0, 104, 144, { nowMs = 0 }))
-        assert(BannerRenderer.DrawBanner(fakeUI, emblem, 0, 0, 18, 26, { nowMs = 100 }))
+        local banner = { backgroundColorID = "blue", layers = { { symbolID = "House", colorID = "white" } } }
+        assert(BannerRenderer.DrawBanner(fakeUI, banner, 0, 0, 104, 144, { nowMs = 0 }))
+        assert(BannerRenderer.DrawBanner(fakeUI, banner, 0, 0, 18, 26, { nowMs = 100 }))
         assert(rects > 0, "DrawBanner drew nothing")
 
         -- 1) Unified appearance.policy.slots resolution directly via Archetypes:ResolvePlan
@@ -2198,7 +2198,7 @@ T.suite("actors.actor_services_providers_extended", function()
 
         -- 3) Discovery snapshot forwards faction banner fields only when factionKnown == true
         local Discovery = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldDiscovery"
-        local testEmblem = { backgroundColorID = "green", layers = { { symbolID = "Star", colorID = "white" } } }
+        local testBanner = { backgroundColorID = "green", layers = { { symbolID = "Star", colorID = "white" } } }
         local testColor = { r = 0.1, g = 0.8, b = 0.2 }
         local fakeWorldRegistry = {
             ListCommunities = function()
@@ -2212,7 +2212,7 @@ T.suite("actors.actor_services_providers_extended", function()
             ListGroups = function() return {} end,
             GetFaction = function(_, fid)
                 if fid == "fac:a" then
-                    return { id = "fac:a", name = "Green Wolves", emblem = testEmblem, color = testColor }
+                    return { id = "fac:a", name = "Green Wolves", banner = testBanner, color = testColor }
                 end
                 return nil
             end,
@@ -2239,12 +2239,12 @@ T.suite("actors.actor_services_providers_extended", function()
         for i = 1, #(snap.entities or {}) do
             byId[snap.entities[i].entityID] = snap.entities[i]
         end
-        assert(byId["comm:known"] and type(byId["comm:known"].factionEmblem) == "table"
-            and byId["comm:known"].factionEmblem.backgroundColorID == "green",
-            "Discovery snapshot dropped factionEmblem on contacted community")
+        assert(byId["comm:known"] and type(byId["comm:known"].factionBanner) == "table"
+            and byId["comm:known"].factionBanner.backgroundColorID == "green",
+            "Discovery snapshot dropped factionBanner on contacted community")
         assert(byId["comm:known"].factionColor and byId["comm:known"].factionColor.g == 0.8,
             "Discovery snapshot dropped factionColor on contacted community")
-        assert(byId["comm:rumor"] and byId["comm:rumor"].factionEmblem == nil
+        assert(byId["comm:rumor"] and byId["comm:rumor"].factionBanner == nil
             and byId["comm:rumor"].factionColor == nil,
             "Discovery snapshot leaked faction banner fields on rumored community")
     end)
