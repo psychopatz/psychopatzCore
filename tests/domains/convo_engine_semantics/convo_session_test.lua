@@ -1,7 +1,7 @@
 -- Unit tests for PsychopatzCore.ConvoEngine.ConvoSession, ConvoSessionMemory, and ConvoSessionNLP.
 local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
 
-local function registerSampleStory(FlowRegistry)
+local function registerSampleStory(DialogueStories)
     local pools = {}
     local Catalog = {
         Register = function(id, def) pools[id] = def; return true end,
@@ -32,7 +32,7 @@ local function registerSampleStory(FlowRegistry)
     Catalog.Register("test.chopper.group.dismiss.reply", {
         variants = { { id = "default", fallback = "Your funeral, {listener.name} - stay sharp then." } },
     })
-    local ok, err = FlowRegistry.UpsertStory({
+    local ok, err = DialogueStories.Define({
         id = "test.chopper.group",
         version = 1,
         initial = "start",
@@ -103,17 +103,17 @@ local function registerSampleStory(FlowRegistry)
             done_dismiss = { id = "done_dismiss", terminal = true, responsePool = "test.chopper.group.dismiss.reply" },
         },
     })
-    T.truthy(ok, "sample story registers in FlowRegistry: " .. tostring(err))
+    T.truthy(ok, "sample story registers in DialogueStories: " .. tostring(err))
 end
 
 T.suite("convo_session", function()
     T.test("multi_actor_circle_recency_and_episodic_memory", function()
         T.addPackagePaths()
-        local FlowRegistry = require("PsychopatzCore/ConvoEngine/FlowRegistry")
+        local DialogueStories = require("PsychopatzCore/ConvoEngine/DialogueStories")
         local ConvoSession = require("PsychopatzCore/ConvoEngine/ConvoSession")
         local SessionMemory = require("PsychopatzCore/ConvoEngine/ConvoSessionMemory")
         SessionMemory.ResetAll()
-        registerSampleStory(FlowRegistry)
+        registerSampleStory(DialogueStories)
 
         local session, err = ConvoSession.Open({
             storyID = "test.chopper.group",
@@ -153,9 +153,9 @@ T.suite("convo_session", function()
 
     T.test("player_chime_in_anaphora_casual_polarity_pivot_and_resume", function()
         T.addPackagePaths()
-        local FlowRegistry = require("PsychopatzCore/ConvoEngine/FlowRegistry")
+        local DialogueStories = require("PsychopatzCore/ConvoEngine/DialogueStories")
         local ConvoSession = require("PsychopatzCore/ConvoEngine/ConvoSession")
-        registerSampleStory(FlowRegistry)
+        registerSampleStory(DialogueStories)
 
         local pivotedKind = nil
         local session = ConvoSession.Open({
@@ -211,9 +211,9 @@ T.suite("convo_session", function()
 
     T.test("encounter_mode_offer_filter_and_domain_hook", function()
         T.addPackagePaths()
-        local FlowRegistry = require("PsychopatzCore/ConvoEngine/FlowRegistry")
+        local DialogueStories = require("PsychopatzCore/ConvoEngine/DialogueStories")
         local ConvoSession = require("PsychopatzCore/ConvoEngine/ConvoSession")
-        registerSampleStory(FlowRegistry)
+        registerSampleStory(DialogueStories)
 
         local chosenOfferID = nil
         local session = ConvoSession.Open({

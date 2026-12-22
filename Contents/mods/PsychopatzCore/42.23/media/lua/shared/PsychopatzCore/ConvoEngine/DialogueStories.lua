@@ -145,6 +145,10 @@ function Stories.Define(def)
         return false, "story_missing_id"
     end
     local storyID = def.id
+    if type(def.nodes) == "table" and def.initial and def.nodes[def.initial] then
+        Stories._stories[storyID] = def
+        return true, def
+    end
     local maxDepth = math.max(1, math.min(Stories.HARD_MAX_DEPTH, tonumber(def.maxDepth) or Stories.DEFAULT_MAX_DEPTH))
     if type(def.opening) ~= "table" or #def.opening == 0 then
         diag("error", "story " .. storyID .. ": missing opening")

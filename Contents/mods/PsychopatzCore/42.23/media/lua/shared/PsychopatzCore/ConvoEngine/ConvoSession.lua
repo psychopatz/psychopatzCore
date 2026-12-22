@@ -8,8 +8,8 @@
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
-local FlowRegistry = PsychopatzCore.ConvoEngine.FlowRegistry
-    or require "PsychopatzCore/ConvoEngine/FlowRegistry"
+local DialogueStories = PsychopatzCore.ConvoEngine.DialogueStories
+    or require "PsychopatzCore/ConvoEngine/DialogueStories"
 local OfferRealizer = PsychopatzCore.ConvoEngine.OfferRealizer
     or require "PsychopatzCore/ConvoEngine/OfferRealizer"
 local SessionMemory = PsychopatzCore.ConvoEngine.ConvoSessionMemory
@@ -131,50 +131,63 @@ end
 
 local function adaptDialogueStoryToFlow(story)
     if type(story) ~= "table" then return nil end
-    local nodes = {}
-    local choiceTargets = {}
-    local offers = {}
-    local accepts = {}
-    local rawChoices = type(story.choices) == "table" and story.choices or {}
-    for i = 1, #rawChoices do
-        local c = rawChoices[i]
-        if type(c) == "table" and type(c.id) == "string" and c.id ~= "" then
-            local cid = story.id .. "." .. c.id
-            local replyNodeID = "reply_" .. c.id
-            local labelText = tostring(c.label or c.id)
-            local sayText = (type(c.say) == "table" and c.say[1]) or c.say or labelText
-            offers[#offers + 1] = {
-                id = cid,
-                labelKey = cid .. ".label",
-                labelFallback = labelText,
-                utteranceKey = cid .. ".say",
-                utteranceFallback = tostring(sayText),
-                frame = { intent = c.intent or "AGREE", subject = c.subject or "SOCIAL" },
-                utility = c.utility,
-                aiBias = c.aiBias,
-                tone = c.tone,
-                when = c.when,
-            }
-            accepts[#accepts + 1] = { intent = c.intent or "AGREE", subject = c.subject or "SOCIAL" }
-            choiceTargets[cid] = replyNodeID
-            nodes[replyNodeID] = {
-                id = replyNodeID,
-                terminal = true,
-                responsePool = c._replyPoolID or (story.id .. ".reply." .. c.id),
-                accepts = {},
-                branchOffers = {},
-            }
-        end
+    if type(story.nodes) == "table" and story.initial and story.nodes[story.initial] then
+        return story
     end
-    nodes.start = {
-        id = "start",
-        terminal = #offers == 0,
-        responsePool = story._openingPoolID or (story.id .. ".opening"),
-        branchOffers = offers,
-        accepts = accepts,
-        choiceTargets = choiceTargets,
-        onMatch = (#offers > 0) and ("reply_" .. tostring(rawChoices[1].id)) or nil,
-    }
+    local nodes = {}
+    local function compileNode(nodeID, openingPoolID, rawChoices)
+        local choiceTargets = {}
+        local offers = {}
+        local accepts = {}
+        rawChoices = type(rawChoices) == "table" and rawChoices or {}
+        for i = 1, #rawChoices do
+            local c = rawChoices[i]
+            if type(c) == "table" and type(c.id) == "string" and c.id ~= "" then
+                local cid = story.id .. "." .. c.id
+                local replyNodeID = "reply_" .. c.id
+                local labelText = tostring(c.label or c.id)
+                local sayText = (type(c.say) == "table" and c.say[1]) or c.say or labelText
+                local frame = (type(c.frame) == "table" and c.frame)
+                    or { intent = c.intent or "AGREE", subject = c.subject or "SOCIAL" }
+                offers[#offers + 1] = {
+                    id = cid,
+                    labelKey = c.labelKey or (cid .. ".label"),
+                    labelFallback = labelText,
+                    utteranceKey = c.utteranceKey or (cid .. ".say"),
+                    utteranceFallback = tostring(sayText),
+                    frame = frame,
+                    utility = c.utility,
+                    aiBias = c.aiBias,
+                    tone = c.tone,
+                    when = c.when,
+                }
+                accepts[#accepts + 1] = frame
+                choiceTargets[cid] = replyNodeID
+                local replyPool = c._replyPoolID or c.replyPool or (story.id .. ".reply." .. c.id)
+                if type(c.choices) == "table" and #c.choices > 0 then
+                    compileNode(replyNodeID, replyPool, c.choices)
+                else
+                    nodes[replyNodeID] = {
+                        id = replyNodeID,
+                        terminal = true,
+                        responsePool = replyPool,
+                        accepts = {},
+                        branchOffers = {},
+                    }
+                end
+            end
+        end
+        nodes[nodeID] = {
+            id = nodeID,
+            terminal = #offers == 0,
+            responsePool = openingPoolID,
+            branchOffers = offers,
+            accepts = accepts,
+            choiceTargets = choiceTargets,
+            onMatch = (#offers > 0) and ("reply_" .. tostring(rawChoices[1].id)) or nil,
+        }
+    end
+    compileNode("start", story._openingPoolID or (story.id .. ".opening"), story.choices)
     return {
         id = story.id,
         version = 1,
@@ -190,13 +203,10 @@ function ConvoSession.Open(spec)
 
     local flow = nil
     local adaptedFlow = nil
-    local storiesMod = PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueStories or nil
+    local storiesMod = (PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueStories) or DialogueStories
     if storiesMod and type(storiesMod.Get) == "function" then
         adaptedFlow = adaptDialogueStoryToFlow(storiesMod.Get(storyID))
         flow = adaptedFlow
-    end
-    if type(flow) ~= "table" then
-        flow = FlowRegistry.Get(storyID)
     end
     if type(flow) ~= "table" then
         return nil, "story_not_found:" .. storyID
@@ -253,7 +263,7 @@ function ConvoSession.Open(spec)
         if self._adaptedFlow and type(self._adaptedFlow.nodes) == "table" then
             return self._adaptedFlow.nodes[self.nodeID]
         end
-        return FlowRegistry.GetNode(self.storyID, self.nodeID)
+        return nil
     end
 
     function Methods:GetOffersForActor(actorID)

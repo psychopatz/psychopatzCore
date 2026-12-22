@@ -256,9 +256,6 @@
       "tests/domains/inventory/inventory_framework_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
-    "FlowRegistry": [
-      "tests/domains/convo_engine_semantics/convo_session_test.lua"
-    ],
     "Foundation": [
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
