@@ -862,6 +862,26 @@ function Kernel.ok(message)
     end
 end
 
+function Kernel.AutoLoadDir(modName, layer, relDir)
+    relDir = cleanRelative(relDir or "")
+    local root = Kernel.LayerRoot(modName, layer)
+    local target = root .. relDir
+    if not dirExists(target) then return {} end
+    local cmd = string.format('find %q -type f -name "*.lua" | sort', target)
+    local handle = io.popen(cmd, "r")
+    if not handle then return {} end
+    local loaded = {}
+    local rootLen = #root
+    for full in handle:lines() do
+        local rel = full:sub(rootLen + 1)
+        local modID = rel:gsub("%.lua$", "")
+        require(modID)
+        loaded[#loaded + 1] = modID
+    end
+    handle:close()
+    return loaded
+end
+
 function Kernel.ForMod(defaultModName)
     local proxy = {}
     setmetatable(proxy, { __index = Kernel })
@@ -1015,6 +1035,14 @@ function Kernel.ForMod(defaultModName)
         end, opts)
     end
 
+    proxy.autoLoadDir = function(a, b, c)
+        if b == nil and c == nil then
+            return Kernel.AutoLoadDir(defaultModName, "common_shared", a)
+        elseif c == nil then
+            return Kernel.AutoLoadDir(defaultModName, a, b)
+        end
+        return Kernel.AutoLoadDir(a, b, c)
+    end
     proxy.stubClientUI = Kernel.StubClientUI
     proxy.javaObject = Kernel.JavaObject
     proxy.forTopologies = Kernel.forTopologies
@@ -1024,6 +1052,7 @@ end
 -- Short aliases matching ergonomic test authoring
 Kernel.path = Kernel.Path
 Kernel.load = Kernel.Load
+Kernel.autoLoadDir = Kernel.AutoLoadDir
 Kernel.read = Kernel.Read
 Kernel.runtime = Kernel.Runtime
 Kernel.repository = Kernel.Repo

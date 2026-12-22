@@ -2216,8 +2216,9 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
     T.test("unified_archetypes_and_compact_ids", function()
         T.addPackagePaths()
         local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
-        local Reg = require "PsychopatzCore/Definitions/Archetypes/LoadBuiltins"
-        T.equal(Reg, Actors.Archetypes, "LoadBuiltins registers into Actors.Archetypes singleton")
+        T.autoLoadDir("PsychopatzCore", "common_shared", "PsychopatzCore/Definitions/Archetypes")
+        local Reg = Actors.Archetypes
+        T.equal(Reg, Actors.Archetypes, "auto-loaded archetypes register into Actors.Archetypes singleton")
         T.truthy(Reg:Count() >= 13, "all 13 canonical base archetypes registered")
         for _, id in ipairs({
             "general", "medic", "mechanic", "provisioner", "builder", "scavenger",

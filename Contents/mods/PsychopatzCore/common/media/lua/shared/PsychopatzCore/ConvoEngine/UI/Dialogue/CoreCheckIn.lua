@@ -1,5 +1,5 @@
--- Generated; do not edit by hand.
-return {
+local _Registry = require "PsychopatzCore/ConvoEngine/FoundationRegistry"
+return _Registry.RegisterUI({
     {
         ["domain"] = "wellbeing",
         ["hubID"] = "whats_up",
@@ -132,4 +132,4 @@ return {
         ["utteranceFallback"] = "How is the weather?",
         ["utteranceKey"] = "UI_PNC_Conversation_Suggestion_Weather_Utterance",
     },
-}
+})

@@ -1,5 +1,5 @@
--- Generated; do not edit by hand.
-return {
+local _Registry = require "PsychopatzCore/ConvoEngine/FoundationRegistry"
+return _Registry.RegisterPatterns({
     {
         ["confidence"] = 0.99,
         ["domain"] = "question",
@@ -310,4 +310,4 @@ return {
         ["owner"] = "PsychopatzCore",
         ["priority"] = 120,
     },
-}
+})

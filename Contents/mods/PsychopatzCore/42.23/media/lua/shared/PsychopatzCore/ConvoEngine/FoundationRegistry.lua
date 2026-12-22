@@ -21,14 +21,22 @@ Registry.CONVO_PLANS = {}
 Registry.CONVO_RESPONSE_TEMPLATES = {}
 Registry.CONVO_REPLY_INDEX = {}
 Registry.UI = {}
-local function appendPatterns(loaded)
-    if type(loaded) ~= "table" then return end
+local _seenMod = {}
+function Registry.RegisterPatterns(loaded)
+    if type(loaded) ~= "table" then return loaded end
+    if _seenMod[loaded] then return loaded end
+    _seenMod[loaded] = true
     for _, value in ipairs(loaded) do Registry.PATTERNS[#Registry.PATTERNS + 1] = value end
+    return loaded
 end
+local _seenPlanID = {}
 local function appendConvoPlans(loaded)
-    if type(loaded) ~= "table" then return end
+    if type(loaded) ~= "table" then return loaded end
+    if _seenMod[loaded] then return loaded end
+    _seenMod[loaded] = true
     for _, value in ipairs(loaded) do
-        if type(value) == "table" and value.id then
+        if type(value) == "table" and value.id and not _seenPlanID[tostring(value.id)] then
+            _seenPlanID[tostring(value.id)] = true
             Registry.CONVO_PLANS[tostring(value.id)] = value
             local payload = value.payload
             local metadata = type(payload) == "table" and payload.metadata or nil
@@ -84,27 +92,16 @@ local function appendConvoPlans(loaded)
             end
         end
     end
+    return loaded
 end
-local function appendUI(loaded)
-    if type(loaded) ~= "table" then return end
+Registry.RegisterConvoPlans = appendConvoPlans
+function Registry.RegisterUI(loaded)
+    if type(loaded) ~= "table" then return loaded end
+    if _seenMod[loaded] then return loaded end
+    _seenMod[loaded] = true
     for _, value in ipairs(loaded) do Registry.UI[#Registry.UI + 1] = value end
+    return loaded
 end
-appendPatterns(require "PsychopatzCore/ConvoEngine/Patterns/Common/GreetingWhatsUp")
-appendPatterns(require "PsychopatzCore/ConvoEngine/Patterns/Common/Identity")
-appendPatterns(require "PsychopatzCore/ConvoEngine/Patterns/Common/IdentityFacets")
-appendPatterns(require "PsychopatzCore/ConvoEngine/Patterns/Common/WeatherNeeds")
-appendPatterns(require "PsychopatzCore/ConvoEngine/Patterns/Common/WellbeingActivity")
-appendPatterns(require "PsychopatzCore/ConvoEngine/Patterns/GroundedPersonal")
-appendConvoPlans(require "PsychopatzCore/ConvoEngine/Beat/Social/Conflict")
-appendConvoPlans(require "PsychopatzCore/ConvoEngine/Beat/Social/FirstContact")
-appendConvoPlans(require "PsychopatzCore/ConvoEngine/Beat/Social/Repair")
-appendConvoPlans(require "PsychopatzCore/ConvoEngine/Behavior/Social/Acknowledgement")
-appendConvoPlans(require "PsychopatzCore/ConvoEngine/Behavior/Social/Conflict")
-appendConvoPlans(require "PsychopatzCore/ConvoEngine/Behavior/Social/Context")
-appendConvoPlans(require "PsychopatzCore/ConvoEngine/Behavior/Social/Repair")
-appendConvoPlans(require "PsychopatzCore/ConvoEngine/Behavior/Social/WorldEvents")
-appendUI(require "PsychopatzCore/ConvoEngine/UI/Dialogue/CoreCheckIn")
-appendUI(require "PsychopatzCore/ConvoEngine/UI/Dialogue/CoreIdentity")
 Registry.DIRECTOR_INDEX = require "PsychopatzCore/ConvoEngine/Index/Director"
 function Registry.FamilyFor(templateID, style)
     local family = Registry.PHRASE_FAMILIES[tostring(templateID or "")]

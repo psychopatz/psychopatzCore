@@ -283,9 +283,6 @@
     "Load({ now = 48 }), ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
-    "LoadBuiltins": [
-      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
-    ],
     "LoadFromStorage(), ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
