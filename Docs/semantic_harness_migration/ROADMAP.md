@@ -24,8 +24,8 @@
 
 - register the Project Hoomans provider;
 - register DTCommon and DTAbstract;
-- register DTHoomans as the physical materialization adapter;
-- run the Core-only, Hoomans, DTAbstract, DTHoomans, and combined matrix.
+- register DTLive as the physical materialization adapter;
+- run the Core-only, Hoomans, DTAbstract, DTLive, and combined matrix.
 
 ## Phase 4 — Shared tooling and cleanup
 

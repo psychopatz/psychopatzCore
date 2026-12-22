@@ -187,9 +187,9 @@ def _collect_legacy_scenario_settings(
         raise ValueError("runtime.nativeTranslations must be a JSON object")
     updated_runtime["commandResponses"] = command_responses
     updated_runtime["nativeTranslations"] = translations
-    if "runtime.DTHoomans" in values:
-        updated_runtime.setdefault("availableMods", {})["DTHoomans"] = bool(
-            read_value("runtime.DTHoomans")
+    if "runtime.DTLive" in values:
+        updated_runtime.setdefault("availableMods", {})["DTLive"] = bool(
+            read_value("runtime.DTLive")
         )
     validate_scenario(updated)
     return updated

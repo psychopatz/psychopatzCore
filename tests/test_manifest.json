@@ -253,7 +253,7 @@
     "00_DTCommon_Init": [
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
     ],
-    "00_DTHoomans_Init": [
+    "00_DTLive_Init": [
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
     ],
     "00_PNC_Conversation_Init": [

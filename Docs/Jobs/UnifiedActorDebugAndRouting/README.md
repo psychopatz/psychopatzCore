@@ -1,7 +1,7 @@
 # Unified Actor Debug, Character Sheet & Trader Routing
 
 Goal: Eliminate the remaining split systems across `psychopatzCore`, `ProjectHoomans`, and `DynamicTrading`:
-1. **`R1` (`DynamicTrading`):** Promote factor-based commercial destination scoring into `DTCommon_CommercialRouting.lua`, track `policy.recentSettlements` ring, fix `journeyKind = "rendezvous"` arrival bug, wire `DTAbstract` (`scoreDestination` + corridor routing), and support `destinationPosition` in `DTHoomans`.
+1. **`R1` (`DynamicTrading`):** Promote factor-based commercial destination scoring into `DTCommon_CommercialRouting.lua`, track `policy.recentSettlements` ring, fix `journeyKind = "rendezvous"` arrival bug, wire `DTAbstract` (`scoreDestination` + corridor routing), and support `destinationPosition` in `DTLive`.
 2. **`C1` (`psychopatzCore`):** Add `PsychopatzActorDebugServer.lua` + `PsychopatzActorDebugClient.lua` over `PC_Transport` (compact actor roster, directed relationship snapshot, debug mutators, bounded social interaction diary).
 3. **`C2` (`psychopatzCore`):** Move `CharacterWindow` shell + `Info`, `Dossier`, `Interactions` tabs into Core with 4 disclaimer stubs (`Skills`, `Health`, `Protection`, `Temperature`) replaceable via `RegisterTab`.
 4. **`C3` (`psychopatzCore`):** Add Core `PsychopatzRelationshipDebugWindow` (with `SocialActRegistry` tester + pluggable sections/actions) & `PsychopatzActorMonitorWindow` registered in `PsychopatzCore.DebugHub`.

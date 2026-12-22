@@ -30,11 +30,11 @@ Dynamic Trading requires only a bounded subset of PsychopatzCore, confirming the
 | `PsychopatzCore/Inventory/PsychopatzInventory` | Public Facade | `Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/00_DTCommon_Init.lua:6`, `Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_SettlementExchangeCandidates.lua:9`, `Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_Storage.lua:6` |
 | `PsychopatzCore/Inventory/PsychopatzInventoryConstants` | Public Facade | `Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_SettlementExchangeCandidates.lua:10`, `Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_TraderService.lua:7` |
 
-### Submodule `DTHoomans` Direct Requires
+### Submodule `DTLive` Direct Requires
 
 | Required Core Module | Classification | Reference Locations |
 | --- | --- | --- |
-| `PsychopatzCore/UI/PsychopatzDebugHubWindow` | Internal Implementation | `Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:12` |
+| `PsychopatzCore/UI/PsychopatzDebugHubWindow` | Internal Implementation | `Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:12` |
 
 ### Submodule `DTAbstract` PsychopatzCore Global Access
 
@@ -53,16 +53,16 @@ Dynamic Trading requires only a bounded subset of PsychopatzCore, confirming the
 | `PsychopatzCore.RequirePack` | `Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/00_DTCommon_Init.lua:3`, `Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/00_DTCommon_Init.lua:4` |
 | `PsychopatzCore.RuntimeRole` | `Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_Storage.lua:18` |
 
-### Submodule `DTHoomans` PsychopatzCore Global Access
+### Submodule `DTLive` PsychopatzCore Global Access
 
 | PsychopatzCore Global Property | Reference Locations |
 | --- | --- |
-| `PsychopatzCore.Conversation` | `Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/DTHoomans_Client.lua:41`, `Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/DTHoomans_Client.lua:42` |
-| `PsychopatzCore.Debug` | `Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:17` |
-| `PsychopatzCore.DebugHub` | `Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:15` |
-| `PsychopatzCore.Require` | `Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:9`, `Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:10` |
-| `PsychopatzCore.RuntimeRole` | `Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CaravanLifecycle.lua:1`, `Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CaravanLifecycle.lua:2`, `Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CaravanService.lua:1` |
-| `PsychopatzCore.Teleport` | `Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_Server.lua:459`, `Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_Server.lua:460` |
+| `PsychopatzCore.Conversation` | `Contents/mods/DTLive/42.20/media/lua/client/DTLive/DTLive_Client.lua:41`, `Contents/mods/DTLive/42.20/media/lua/client/DTLive/DTLive_Client.lua:42` |
+| `PsychopatzCore.Debug` | `Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:17` |
+| `PsychopatzCore.DebugHub` | `Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:15` |
+| `PsychopatzCore.Require` | `Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:9`, `Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:10` |
+| `PsychopatzCore.RuntimeRole` | `Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CaravanLifecycle.lua:1`, `Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CaravanLifecycle.lua:2`, `Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CaravanService.lua:1` |
+| `PsychopatzCore.Teleport` | `Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_Server.lua:459`, `Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_Server.lua:460` |
 
 ## 3. Pre-Refactor Test Suite Baseline
 

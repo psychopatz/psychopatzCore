@@ -13,7 +13,7 @@
 | Hoomans conduct/factions/physical NPC rules | ProjectHoomans | adapt rich Hoomans semantics into Core social contracts |
 | merchant stock/budget/quotes/trade commit | DTCommon | remain economic authority |
 | abstract trader provider/radio access | DTAbstract | reuse same Core actor/social state without body/Hoomans |
-| physical trader representation | DTHoomans + Hoomans body provider | reuse same actorID/social state |
+| physical trader representation | DTLive + Hoomans body provider | reuse same actorID/social state |
 | intrinsic/market economic value | MarketSense | remain economic evidence/valuation authority |
 
 There must be one canonical shared directed relationship for a Core actor pair. Adopter-specific extensions are allowed only for genuinely domain-specific state and must not duplicate generic dimensions or memory history.

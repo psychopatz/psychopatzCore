@@ -468,7 +468,7 @@ class SaveBackedImporter:
                     "semanticLabSource": "SAVE",
                     "semanticLabSourceID": catalog_entry.source_id,
                     "availableMods": (
-                        {"DTHoomans": True}
+                        {"DTLive": True}
                         if actor_projection["isTrader"]
                         else {}
                     ),

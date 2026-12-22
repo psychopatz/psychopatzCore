@@ -7716,7 +7716,7 @@
       "external_compatibility": {
         "paths": [
           "DTAbstract_CoreConversation.lua",
-          "DTHoomans_Conversation.lua"
+          "DTLive_Conversation.lua"
         ],
         "status": "explicit compatibility boundary; not a second PSDL language"
       },
@@ -7728,7 +7728,7 @@
       "reference_tokens": [
         "BuildSpec",
         "DTAbstract_CoreConversation",
-        "DTHoomans_Conversation",
+        "DTLive_Conversation",
         "DTCommon_TraderConversation"
       ],
       "references": {
@@ -7746,8 +7746,8 @@
           "tests/dt_abstract_core_conversation_bridge_smoke.lua",
           "tests/dt_core_trader_conversation_smoke.lua",
           "tests/dt_guard_conversation_smoke.lua",
-          "tests/dt_hoomans_bridge_harness.lua",
-          "tests/dt_hoomans_conversation_parity_smoke.lua",
+          "tests/dt_live_bridge_harness.lua",
+          "tests/dt_live_conversation_parity_smoke.lua",
           "tests/dt_shared_trader_conversation_parity_smoke.lua",
           "tests/dt_trader_conversation_pending_smoke.lua",
           "tests/dt_trader_roster_conversation_smoke.lua",
@@ -7823,33 +7823,33 @@
         "Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_TraderSupport.lua",
         "Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_TraderWorld.lua",
         "Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_WorldKnowledge.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/DTHoomans_Client.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/DTHoomans_Context.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/DTHoomans_DebugAdapter.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/DTHoomans_RadioOS.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/DTHoomans_TradePresentation.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/00_DTHoomans_Server_Init.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CaravanService.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CommercialMobility.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CommonIntegration.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_ProviderRuntime.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_ResidentExcursion.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_Server.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_SettlementTrader.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_SettlementTraderStaffing.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_SettlementVisit.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_SurvivorWorldPresenceAdapter.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_TraderWorldProvider.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/shared/DTHoomans/00_DTHoomans_Init.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/shared/DTHoomans/DTHoomans_Conversation.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/shared/DTHoomans/DTHoomans_CoreProvider.lua",
-        "Contents/mods/DTHoomans/42.20/media/lua/shared/Translate/EN/Sandbox.json"
+        "Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua",
+        "Contents/mods/DTLive/42.20/media/lua/client/DTLive/DTLive_Client.lua",
+        "Contents/mods/DTLive/42.20/media/lua/client/DTLive/DTLive_Context.lua",
+        "Contents/mods/DTLive/42.20/media/lua/client/DTLive/DTLive_DebugAdapter.lua",
+        "Contents/mods/DTLive/42.20/media/lua/client/DTLive/DTLive_RadioOS.lua",
+        "Contents/mods/DTLive/42.20/media/lua/client/DTLive/DTLive_TradePresentation.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/00_DTLive_Server_Init.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CaravanService.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CommercialMobility.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CommonIntegration.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_ProviderRuntime.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_ResidentExcursion.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_Server.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_SettlementTrader.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_SettlementTraderStaffing.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_SettlementVisit.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_SurvivorWorldPresenceAdapter.lua",
+        "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_TraderWorldProvider.lua",
+        "Contents/mods/DTLive/42.20/media/lua/shared/DTLive/00_DTLive_Init.lua",
+        "Contents/mods/DTLive/42.20/media/lua/shared/DTLive/DTLive_Conversation.lua",
+        "Contents/mods/DTLive/42.20/media/lua/shared/DTLive/DTLive_CoreProvider.lua",
+        "Contents/mods/DTLive/42.20/media/lua/shared/Translate/EN/Sandbox.json"
       ],
       "source_roots": [
         "Contents/mods/DTCommon/42.20/media/lua",
         "Contents/mods/DTAbstract/42.20/media/lua",
-        "Contents/mods/DTHoomans/42.20/media/lua"
+        "Contents/mods/DTLive/42.20/media/lua"
       ],
       "source_summary": {
         "extensions": {

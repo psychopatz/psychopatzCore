@@ -24,7 +24,7 @@ Core owns reusable actor/social/compiler mechanisms.
 
 Hoomans owns product-specific social/gameplay policy and rich world authorities.
 
-DTCommon owns commercial truth. DTAbstract owns abstract/remote trader access/provider behavior. DTHoomans owns physical trader adapter behavior where present.
+DTCommon owns commercial truth. DTAbstract owns abstract/remote trader access/provider behavior. DTLive owns physical trader adapter behavior where present.
 
 MarketSense is an economic dependency, not a default edit participant.
 

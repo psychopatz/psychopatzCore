@@ -14,7 +14,7 @@
   - No `pcall`/`xpcall` for normal control flow; keep `safeBoundary` strictly at real external/mod boundaries with a brief reason comment.
   - Keep refactored modules cohesive (`<= 350 LOC` target).
 - **ConvoDSL Authoring:** Author medium-aware lines in runtime `.convo` packs (`common/media/translation/{EN,TL}/ConvoBlocks/`) using canonical tokens (`speaker.*`, `listener.*`, `target.*`, `{slot.*}`, `{scene.location}`). Do not touch retired CodeBuilder tools.
-- **Dual-Mode Isolation (`DynamicTrading`):** Verify both Standalone (`PNC == nil`) and Expanded (`DTHoomans`) profiles pass.
+- **Dual-Mode Isolation (`DynamicTrading`):** Verify both Standalone (`PNC == nil`) and Expanded (`DTLive`) profiles pass.
 
 ## 3. Canonical Test Commands
 Run from each respective repository root:
@@ -53,7 +53,7 @@ python3 tests/run_tests.py --suite all
 python3 tests/run_tests.py --rebuild-manifest
 
 # Focused during S3:
-python3 tests/run_tests.py --domain conversation_radio_ui --domain dt_abstract_standalone --domain dt_hoomans_bridge
+python3 tests/run_tests.py --domain conversation_radio_ui --domain dt_abstract_standalone --domain dt_live_bridge
 
 # Phase gate (covers DT_STANDALONE + DT_EXPANDED):
 python3 tests/run_tests.py --tier 0

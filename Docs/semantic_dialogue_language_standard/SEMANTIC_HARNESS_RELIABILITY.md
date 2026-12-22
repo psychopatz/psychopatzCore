@@ -138,7 +138,7 @@ restart again
 shutdown
 ```
 
-At minimum cover currently supported Core, PNC, DTAbstract, and DTHoomans selections when their manifests advertise them.
+At minimum cover currently supported Core, PNC, DTAbstract, and DTLive selections when their manifests advertise them.
 
 Repeated start/restart must not accumulate duplicate registration, mutate canonical source, or produce registry drift without a declared source change.
 

@@ -48,11 +48,11 @@ class ModManagerTests(unittest.TestCase):
                 (
                     spec(root, "ProjectHoomans", requires=(CORE_PROVIDER_ID,), routes={"semantic.conversation": 100}, modes=("physical",)),
                     spec(root, "DTCommon", requires=(CORE_PROVIDER_ID,)),
-                    spec(root, "DTHoomans", requires=(CORE_PROVIDER_ID, "DTCommon"), routes={"trading.interaction": 100}, modes=("physical",)),
+                    spec(root, "DTLive", requires=(CORE_PROVIDER_ID, "DTCommon"), routes={"trading.interaction": 100}, modes=("physical",)),
                 ),
                 presets={
                     "combined": {
-                        "providers": ["ProjectHoomans", "DTHoomans"],
+                        "providers": ["ProjectHoomans", "DTLive"],
                         "materializationMode": "physical",
                     }
                 },
@@ -62,10 +62,10 @@ class ModManagerTests(unittest.TestCase):
 
             self.assertEqual(
                 plan.provider_ids,
-                (CORE_PROVIDER_ID, "ProjectHoomans", "DTCommon", "DTHoomans"),
+                (CORE_PROVIDER_ID, "ProjectHoomans", "DTCommon", "DTLive"),
             )
             self.assertEqual(plan.routes["semantic.conversation"], "ProjectHoomans")
-            self.assertEqual(plan.routes["trading.interaction"], "DTHoomans")
+            self.assertEqual(plan.routes["trading.interaction"], "DTLive")
 
     def test_rejects_competing_route_owners(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -116,7 +116,7 @@ class ModManagerTests(unittest.TestCase):
             ),
         )
 
-        plan = manager.resolve(preset="pnc-with-dthoomans")
+        plan = manager.resolve(preset="pnc-with-dtlive")
 
         self.assertEqual(
             plan.environment["SEMANTIC_HARNESS_PNC_REPOSITORY"],
@@ -162,17 +162,17 @@ class ModManagerTests(unittest.TestCase):
             ),
         )
 
-        plan = manager.resolve(preset="pnc-with-dthoomans")
+        plan = manager.resolve(preset="pnc-with-dtlive")
 
         self.assertIn("ProjectHoomans", plan.provider_ids)
-        self.assertIn("DTHoomans", plan.provider_ids)
+        self.assertIn("DTLive", plan.provider_ids)
         self.assertIn("DTCommon", plan.provider_ids)
         self.assertEqual(
             [entry["providerID"] for entry in plan.runtime_bootstraps],
-            ["PsychopatzCore", "DTCommon", "DTHoomans"],
+            ["PsychopatzCore", "DTCommon", "DTLive"],
         )
         self.assertNotIn("provider/DTAbstract", plan.modules)
-        self.assertIn("provider/DTHoomans", plan.modules)
+        self.assertIn("provider/DTLive", plan.modules)
 
     def test_live_product_compositions_have_dependency_closed_bootstraps(self) -> None:
         manager = ModManager.discover(
@@ -192,9 +192,9 @@ class ModManagerTests(unittest.TestCase):
                 ("PsychopatzCore", "DTCommon", "DTAbstract"),
                 ("PsychopatzCore", "DTCommon", "DTAbstract"),
             ),
-            "pnc-with-dthoomans": (
-                ("PsychopatzCore", "ProjectHoomans", "DTCommon", "DTHoomans"),
-                ("PsychopatzCore", "DTCommon", "DTHoomans"),
+            "pnc-with-dtlive": (
+                ("PsychopatzCore", "ProjectHoomans", "DTCommon", "DTLive"),
+                ("PsychopatzCore", "DTCommon", "DTLive"),
             ),
         }
         for preset, (providers, bootstrap_providers) in expected.items():
@@ -221,7 +221,7 @@ class ModManagerTests(unittest.TestCase):
             {
                 "dtabstract",
                 "pnc",
-                "pnc-with-dthoomans",
+                "pnc-with-dtlive",
             },
         )
 
@@ -234,11 +234,11 @@ class ModManagerTests(unittest.TestCase):
             ),
         )
 
-        plan = manager.resolve(provider_ids=("DTHoomans",))
+        plan = manager.resolve(provider_ids=("DTLive",))
 
         self.assertEqual(
             plan.provider_ids,
-            ("PsychopatzCore", "ProjectHoomans", "DTCommon", "DTHoomans"),
+            ("PsychopatzCore", "ProjectHoomans", "DTCommon", "DTLive"),
         )
 
     def test_core_is_not_a_standalone_preset(self) -> None:

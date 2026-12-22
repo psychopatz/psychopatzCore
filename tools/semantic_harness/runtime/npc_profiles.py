@@ -98,6 +98,6 @@ def apply_npc_profile(scenario: dict[str, Any], selected: str) -> dict[str, Any]
             "eligible": False,
             "status": "not_companion",
         }
-        runtime["availableMods"] = {"DTHoomans": True}
+        runtime["availableMods"] = {"DTLive": True}
 
     return updated

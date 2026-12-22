@@ -236,7 +236,7 @@ T.suite("actors.actor_services_providers_extended", function()
         -- Core-only configuration: provider transitions must not import a trading or
         -- Hoomans package merely because the actor registry is loaded.
         DTCommon = nil
-        DTHoomans = nil
+        DTLive = nil
         PNC = nil
 
         local function equal(actual, expected, label)
@@ -797,8 +797,8 @@ T.suite("actors.actor_services_providers_extended", function()
         equal(abstract.providerLease.state, "abstract", "abstract lease")
 
         local competing, competingReason = registry:AcquireProvider(actor.actorId, {
-            provider = "DTHoomans",
-            owner = "dthoomans:body",
+            provider = "DTLive",
+            owner = "dtlive:body",
             now = 2,
         })
         equal(competing, nil, "second provider cannot claim lease")
@@ -835,12 +835,12 @@ T.suite("actors.actor_services_providers_extended", function()
         })
         truthy(otherActor, "second actor for body ownership")
         truthy(registry:AcquireProvider(otherActor.actorId, {
-            provider = "DTHoomans", owner = "dthoomans:other", now = 4,
+            provider = "DTLive", owner = "dtlive:other", now = 4,
         }))
         local claimed, claimedReason = registry:MaterializeProvider(
             otherActor.actorId,
             {
-                provider = "DTHoomans", owner = "dthoomans:other",
+                provider = "DTLive", owner = "dtlive:other",
                 bodyID = "body:p8:one", now = 4,
             }
         )
@@ -884,14 +884,14 @@ T.suite("actors.actor_services_providers_extended", function()
         equal(released.providerLease.state, "released", "provider released")
 
         local hoomans, hoomansReason = registry:AcquireProvider(actor.actorId, {
-            provider = "DTHoomans",
-            owner = "dthoomans:body",
+            provider = "DTLive",
+            owner = "dtlive:body",
             now = 8,
         })
         truthy(hoomans, hoomansReason)
         local body, bodyReason = registry:MaterializeProvider(actor.actorId, {
-            provider = "DTHoomans",
-            owner = "dthoomans:body",
+            provider = "DTLive",
+            owner = "dtlive:body",
             bodyID = "body:p8:two",
             now = 9,
         })
@@ -902,9 +902,9 @@ T.suite("actors.actor_services_providers_extended", function()
         local fresh = Actors.NewRegistry()
         truthy(fresh:Load(payload), "provider lease reload")
         local restored = fresh:Get(actor.actorId)
-        equal(restored.providerLease.provider, "DTHoomans", "provider survives reload")
+        equal(restored.providerLease.provider, "DTLive", "provider survives reload")
         equal(restored.providerLease.bodyID, "body:p8:two", "body survives reload")
-        local restoredProjection = Provider.Project(restored, "DTHoomans")
+        local restoredProjection = Provider.Project(restored, "DTLive")
         equal(firstInventoryItemID(restoredProjection.personalInventory),
             firstInventoryItemID(before.personalInventory), "inventory survives provider switch")
         equal(restoredProjection.social.relationships["player:user:alice"].respect,

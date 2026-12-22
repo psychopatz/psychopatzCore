@@ -30,7 +30,7 @@ Test SP/MP death, reconnect same living character, new character after death, si
 
 ## H. DynamicTrading
 
-With PNC disabled test trader retirement where supported, commercial role removal without fake death, rollback without tombstone, migration supersession without fake death, meaningful trader history, real debt/contract root only if present, and DTHoomans continuity.
+With PNC disabled test trader retirement where supported, commercial role removal without fake death, rollback without tombstone, migration supersession without fake death, meaningful trader history, real debt/contract root only if present, and DTLive continuity.
 
 ## I. Semantic/interaction performance
 

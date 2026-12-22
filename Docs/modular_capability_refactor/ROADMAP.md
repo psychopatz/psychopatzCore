@@ -8,7 +8,7 @@ Parent objective: demand-driven PsychopatzCore capability loading, lifecycle own
 | P0 Baseline and dependency inventory | PASSED | Reproducible module-load, callback/resource, dependency, role and adopter-capability baseline exists without changing production behavior |
 | P1 Minimal kernel | PASSED | Core can boot with only RuntimeRole/registry/resolver/lifecycle/diagnostic kernel and register feature descriptors without loading feature implementations |
 | P2 Composition inversion | PASSED | Shared/client/server roots declare/register capabilities instead of eagerly requiring broad feature domains; existing behavior remains available when explicitly requested |
-| P3 Dynamic Trading vertical slice | PASSED | DTCommon/DTAbstract/DTHoomans capability requirements are explicit; a DT-only configuration activates only its required Core dependency closure |
+| P3 Dynamic Trading vertical slice | PASSED | DTCommon/DTAbstract/DTLive capability requirements are explicit; a DT-only configuration activates only its required Core dependency closure |
 | P4 Event and lifecycle ownership | PASSED | Migrated features own activation/deactivation of callbacks/resources; unrequested features contribute zero recurring callbacks except documented engine-required early hooks |
 | P5 Dependency-cycle elimination | PASSED | Composition-driven cycles are removed or reduced to explicitly justified adapter boundaries; resolver rejects new cycles with diagnostics |
 | P6 Domain capsule refinement | PASSED | Oversized/cohesion-poor modules are split only where ownership/retrieval improves; stable facades prevent adopter dependence on internals |
@@ -37,7 +37,7 @@ At minimum verify:
 1. Core alone.
 2. Core + DTCommon.
 3. Core + DTCommon + DTAbstract.
-4. Core + DTCommon + Hoomans + DTHoomans when the adopter worktree is safe to modify/test.
+4. Core + DTCommon + Hoomans + DTLive when the adopter worktree is safe to modify/test.
 5. Core + Hoomans without Dynamic Trading.
 
 The DT-only cases must show unrelated Core feature capsules staying unrequested/unloaded or inactive.

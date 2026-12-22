@@ -13,9 +13,9 @@
       "materializationMode": "abstract",
       "executionProviderID": "DTAbstract"
     },
-    "pnc-with-dthoomans": {
+    "pnc-with-dtlive": {
       "displayName": "Project Hoomans with Dynamic Trading",
-      "providers": ["ProjectHoomans", "DTHoomans"],
+      "providers": ["ProjectHoomans", "DTLive"],
       "materializationMode": "physical",
       "routes": {
         "semantic.conversation": "ProjectHoomans",
@@ -24,9 +24,9 @@
         "semantic.suggestions": "ProjectHoomans",
         "world.discovery": "ProjectHoomans",
         "world.radio": "ProjectHoomans",
-        "trading.conversation": "DTHoomans",
-        "trading.interaction": "DTHoomans",
-        "trading.physical": "DTHoomans"
+        "trading.conversation": "DTLive",
+        "trading.interaction": "DTLive",
+        "trading.physical": "DTLive"
       }
     }
   }

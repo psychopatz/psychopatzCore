@@ -22,7 +22,7 @@ DTCommon owns only commercial state and policy:
 - visits, exchange, restock, cooldown and pricing context;
 - representation-switch policy.
 
-DTAbstract and DTHoomans own representation execution only.
+DTAbstract and DTLive own representation execution only.
 
 ## Removed redundant authority
 
@@ -66,7 +66,7 @@ No runtime legacy world subsystem or dual-write path remains.
 Provider `getPosition` remains part of representation switching, not persistent world ownership.
 
 - DTAbstract resolves the current canonical Core group/member position.
-- DTHoomans reads a live physical body when materialized.
+- DTLive reads a live physical body when materialized.
 - physical -> abstract handoff returns the final body position so the Core group journey can be rebased.
 - an intentionally separated actor may still retain its Core ActorWorld journey override, consistent with the S5 contract.
 
@@ -116,7 +116,7 @@ DynamicTrading: `86b712a5` — Remove redundant DynamicTrading world authority.
 The two unrelated user-owned edits remain unstaged:
 
 - `Contents/mods/DTAbstract/42.20/mod.info`;
-- `Contents/mods/DTHoomans/42.20/mod.info`.
+- `Contents/mods/DTLive/42.20/mod.info`.
 
 ## Native status
 

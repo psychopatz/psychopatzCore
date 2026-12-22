@@ -28,7 +28,7 @@ overwrite it.
 - PsychopatzCore/Inventory/PsychopatzInventory, ItemTransfer, Economy/PsychopatzCurrency and state serializer; PortraitPanel; EventMarkers; notifications; runtime role rules. Inventory/portrait support is implemented in Core and should be reused, not duplicated.
 ### Dynamic Trading
 - DTCommon_TraderRegistry, DTCommon_TraderService, DTCommon_TraderStock, DTCommon_Storage and inventory adapter. Audit traderID ↔ NPC id, stock vs carried goods, radio/local access validator and save/replay invariants.
-- DTHoomans_CaravanLifecycle, DTHoomans_SettlementTrader, DTHoomans_Server; DTAbstract_Client and both module manifests. Audit Hoomans-dependent lifecycle and mode availability.
+- DTLive_CaravanLifecycle, DTLive_SettlementTrader, DTLive_Server; DTAbstract_Client and both module manifests. Audit Hoomans-dependent lifecycle and mode availability.
 
 ## P0A output artifacts (inside this job)
 1. FIELD_OWNERSHIP_MATRIX.md: for each common field, producer, actual serialized key, owner/current writer, normalized type/bounds, exact authority, target Core field, old version, import rule, conflict precedence and a test anchor.

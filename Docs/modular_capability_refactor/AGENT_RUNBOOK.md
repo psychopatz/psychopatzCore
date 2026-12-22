@@ -22,7 +22,7 @@ Stop only for:
 - Existing `main` only; never create a branch.
 - Inspect status/upstream before writes and before cross-repository migration.
 - Preserve unrelated user changes; never reset, discard, force-push, blind-pull or auto-stash uncertain work.
-- The DynamicTrading worktree had an unrelated edit in `DTHoomans_Conversation.lua` during the 2026-11-01 audit. Re-audit before touching DT and preserve it.
+- The DynamicTrading worktree had an unrelated edit in `DTLive_Conversation.lua` during the 2026-11-01 audit. Re-audit before touching DT and preserve it.
 - Do not publish Steam Workshop content or launch native Project Zomboid unless the user explicitly authorizes it.
 
 ## Refactor discipline

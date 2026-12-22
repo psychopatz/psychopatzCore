@@ -266,7 +266,7 @@ Pass condition: one actor identity, at most one live body lease, no duplicate gr
 
 1. Find an abstract DT trader/caravan.
 2. Note trader ID/name, group/community, stock/budget and map marker.
-3. Approach to materialize through DTHoomans.
+3. Approach to materialize through DTLive.
 4. Verify the trader retains the same actor/trader identity, portrait, stock/budget and group route.
 5. Trade once physically.
 6. Leave range and allow return to abstract representation.

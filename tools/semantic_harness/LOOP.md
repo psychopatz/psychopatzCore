@@ -11,5 +11,5 @@ changing the production `io.lines()` path.
 
 Provider scripts remain responsible for bootstrapping modules, constructing
 their context, choosing handlers, and creating the hello/dispatch callbacks.
-Core does not import Project Hoomans, DTAbstract, DTHoomans, or merchant
+Core does not import Project Hoomans, DTAbstract, DTLive, or merchant
 policy.

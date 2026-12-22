@@ -13,7 +13,7 @@ Status: W0-W9 developer implementation/evidence complete; native PZ SP/MP remain
 - Hoomans follower/combat code already detects zombie hordes and PNC_SocialEventHooks can store a compact experienced zombie_horde_encounter memory with coarse count band.
 - Hoomans faction incident authority already recognizes member_killed/severe attack/rescue and faction state includes destroyed.
 - Hoomans semantics already routes GOSSIP and can render bounded context.npcGossip.statements; optional PBrainZ already consumes that projection.
-- DynamicTrading already shares one Core actor/Talk identity across DTAbstract and DTHoomans while DTCommon owns stock/budget/trade.
+- DynamicTrading already shares one Core actor/Talk identity across DTAbstract and DTLive while DTCommon owns stock/budget/trade.
 
 ## Audited gap
 
@@ -55,7 +55,7 @@ PZ API audit used the local decompiler baseline `42.21` (manifest generated 2026
 
 Core seams are the existing `PsychopatzCore.Actors` identity/provider/persistence services, personal `ActorKnowledge`, and `Conversation.ActorService`; WKG world references must remain separate from the player-scoped personal Knowledge payload. Hoomans currently builds `GOSSIP_RECEIVED` through `CognitionService` and bounded `npcGossip.statements` (maximum four), with optional PBrainZ consuming the same projection. The real production-Lua worker before-state was captured with `test_authoritative_gossip_memory_reaches_response_selection_in_en_and_tl`: authoritative scenario memory produced `semantic.gossip.memory` (`Mara has been looking out for people.`) and no supplied memory produced `semantic.gossip.unknown` (`I haven't heard any news lately.`), with zero LLM calls. This is pre-WKG evidence, not acceptance of grounded knowledge.
 
-DT authority is frozen at `DTCommon`: `traderID`/stock/budget/quotes/sessions/transactions remain commerce-owned; `DTCommon.CoreActorPolicy` resolves the shared Core `actorID`; `DTCommon.TalkService` owns bounded talk sessions and provider-revision checks; DTAbstract and DTHoomans only switch/project the same Core actor. Talk facts must never authorize trade or inventory mutation. DT has no WKG adoption/progress docs at this baseline; the missing adopter contract is a W0 documentation gap.
+DT authority is frozen at `DTCommon`: `traderID`/stock/budget/quotes/sessions/transactions remain commerce-owned; `DTCommon.CoreActorPolicy` resolves the shared Core `actorID`; `DTCommon.TalkService` owns bounded talk sessions and provider-revision checks; DTAbstract and DTLive only switch/project the same Core actor. Talk facts must never authorize trade or inventory mutation. DT has no WKG adoption/progress docs at this baseline; the missing adopter contract is a W0 documentation gap.
 
 Coverage evidence: codebase-memory generation `2026-10-07T23:10:40Z` reported no recorded issue for the indexed Hoomans authority paths, but marked the changed/missing semantic paths for direct-source fallback; Core and DT runtime media are deliberately excluded and were read directly. Java coverage generation `2026-10-05T23:31:01Z` reported no recorded issue for the candidate API classes. These are best-effort coverage signals, not completeness proofs.
 

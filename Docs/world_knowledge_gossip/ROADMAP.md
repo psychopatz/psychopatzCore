@@ -48,7 +48,7 @@ Gate: A witnesses -> tells B -> B can later report as told; no duplicate growth;
 
 ## W7 — DynamicTrading adoption
 
-Add DT-owned fact producers/consumers for appropriate trader/caravan/route/market observations through Core. DTAbstract and DTHoomans share the same actor fact knowledge across provider transitions. DTCommon commerce authority remains unchanged.
+Add DT-owned fact producers/consumers for appropriate trader/caravan/route/market observations through Core. DTAbstract and DTLive share the same actor fact knowledge across provider transitions. DTCommon commerce authority remains unchanged.
 
 Gate: Core+DT without Hoomans works; Hoomans+DT same actor preserves knowledge across abstract/materialized transitions; talk about a market fact never bypasses quote/stock/transaction authorization.
 

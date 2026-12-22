@@ -348,7 +348,7 @@ def run_quality_matrix(
                 ((overrides.get("runtime") or {}).get("commandResponses") or {})
                 if isinstance(overrides.get("runtime"), dict) else False
             )
-            case_dt = bool(((scenario.get("runtime") or {}).get("availableMods") or {}).get("DTHoomans"))
+            case_dt = bool(((scenario.get("runtime") or {}).get("availableMods") or {}).get("DTLive"))
             if active_worker is not None and case_dt != active_dt:
                 active_worker.__exit__(None, None, None)
                 active_worker = None

@@ -29,7 +29,7 @@ DEFAULT_REPOS = {
 DEFAULT_VANILLA = Path(
     "/home/psychopatz/.steam/debian-installation/steamapps/common/ProjectZomboid/projectzomboid/media/lua"
 )
-NAMESPACES = ("PsychopatzCore", "DTCommon", "DTAbstract", "DTHoomans", "PNC")
+NAMESPACES = ("PsychopatzCore", "DTCommon", "DTAbstract", "DTLive", "PNC")
 NS_ALT = "|".join(NAMESPACES)
 
 MOD_PATH_RE = re.compile(

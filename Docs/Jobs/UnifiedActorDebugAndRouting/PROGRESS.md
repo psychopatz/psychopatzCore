@@ -3,7 +3,7 @@
 - **Status:** `READY FOR USER LIVE TEST`
 - **Baseline HEADs:** `psychopatzCore@e6c2648b`, `ProjectHoomans@c4fa9024e`, `DynamicTrading@063c8d32`
 - **Implementation Commit Vector (local `main`, unpushed):**
-  - `DynamicTrading@707a3802` (`R1`: unified `DTCommon_CommercialRouting`, `recentSettlements` ring, `journeyKind = "rendezvous"` arrival fix, `DTAbstract` `scoreDestination` + corridor planner hook, `DTHoomans` rendezvous + thin adapter)
+  - `DynamicTrading@707a3802` (`R1`: unified `DTCommon_CommercialRouting`, `recentSettlements` ring, `journeyKind = "rendezvous"` arrival fix, `DTAbstract` `scoreDestination` + corridor planner hook, `DTLive` rendezvous + thin adapter)
   - `psychopatzCore@fbdc0bb1` (`C1`–`C3`: `ActorDebugServer`/`Client` over `PC_Transport`, bounded social diary ring, `CharacterWindow` + `Info`/`Dossier`/`Interactions` + 4 PH disclaimer stubs, `RelationshipDebugUI`, `ActorMonitorUI` registered in `DebugHub`)
   - `ProjectHoomans@5a500a4bf` (`C4`: `PNC_CoreActorUIBridge` overrides all 4 disclaimer tabs with real PH adapters, registers PH roster provider and actions on Core windows)
   - `DynamicTrading@2b7c6029` (`C5`: `DTCommon_CoreActorUIBridge` + `Info`/`Rel` buttons and `kind=` readout on `DTCommon_TraderManager`)

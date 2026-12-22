@@ -33,7 +33,7 @@ data-defined presets; new providers can be added without changing Core code.
 ```text
 pnc                   PsychopatzCore + ProjectHoomans
 dtabstract            PsychopatzCore + DTCommon + DTAbstract
-pnc-with-dthoomans    PsychopatzCore + ProjectHoomans + DTCommon + DTHoomans
+pnc-with-dtlive    PsychopatzCore + ProjectHoomans + DTCommon + DTLive
 ```
 
 Inspect the available providers and presets:
@@ -57,9 +57,9 @@ bash tools/semantic_harness/run_harness.sh --preset pnc --input "hello"
 # Dynamic Trading without Project Hoomans
 bash tools/semantic_harness/run_harness.sh --preset dtabstract --ping
 
-# Project Hoomans conversation plus DTHoomans trading
+# Project Hoomans conversation plus DTLive trading
 bash tools/semantic_harness/run_harness.sh \
-  --preset pnc-with-dthoomans --show-selection --jsonl
+  --preset pnc-with-dtlive --show-selection --jsonl
 
 # Arbitrary future-provider composition
 bash tools/semantic_harness/run_harness.sh \

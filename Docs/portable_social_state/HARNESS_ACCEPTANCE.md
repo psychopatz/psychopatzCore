@@ -38,7 +38,7 @@ Must prove with Project Hoomans disabled:
 
 ## Cross-mod
 
-Combined Core + Hoomans + DTCommon + DTAbstract/DTHoomans:
+Combined Core + Hoomans + DTCommon + DTAbstract/DTLive:
 
 - one actor identity;
 - one generic directed relationship state;

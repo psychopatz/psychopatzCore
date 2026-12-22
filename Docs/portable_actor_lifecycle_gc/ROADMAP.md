@@ -95,7 +95,7 @@ Prove reconnect same living character, death retirement, new-character identity,
 
 **Gate:** SP/MP fixtures cover death/reconnect/new character/save/reload/cross-account safety with no dangling refs.
 
-## L7 — DynamicTrading / DTAbstract / DTHoomans adoption
+## L7 — DynamicTrading / DTAbstract / DTLive adoption
 
 Classify/fix:
 
@@ -105,7 +105,7 @@ Classify/fix:
 - superseded migration actor;
 - real debt/contract roots if present.
 
-**Gate:** Core+DTAbstract works without PNC; role removal does not fabricate death; migration creates no fake tombstone; meaningful trader history and DTHoomans continuity survive correctly.
+**Gate:** Core+DTAbstract works without PNC; role removal does not fabricate death; migration creates no fake tombstone; meaningful trader history and DTLive continuity survive correctly.
 
 ## L8 — Semantic/interaction integration
 

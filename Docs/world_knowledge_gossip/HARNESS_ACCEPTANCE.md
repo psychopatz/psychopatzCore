@@ -22,7 +22,7 @@ At minimum cover:
 5. Helicopter in progress/recent, power off, water off and season: values come from audited PZ authority; truthful unknown when adapter cannot resolve.
 6. Propagation: Alice experienced fact -> tells Bob -> Bob later says "heard/told" semantics with lower/appropriate certainty; Charlie stays unaware.
 7. Save/reload: historical fact and bounded actor reference survive; ephemeral/runtime observations follow their retention contract.
-8. DTAbstract trader learns/discusses an allowed fact; same Core actor in DTHoomans retains it; trade transaction is still separately authorized.
+8. DTAbstract trader learns/discusses an allowed fact; same Core actor in DTLive retains it; trade transaction is still separately authorized.
 9. Offline/PBrainZ parity: both receive the same authorized fact set; PBrainZ cannot surface a ledger fact absent from actor projection.
 10. Two-player/channel privacy: player-specific private Knowledge is not leaked through world gossip or radio.
 

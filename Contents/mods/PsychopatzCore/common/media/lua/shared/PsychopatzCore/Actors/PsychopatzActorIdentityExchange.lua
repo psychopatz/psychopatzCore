@@ -1,5 +1,5 @@
 -- Provider-neutral identity-exchange primitives shared by ProjectHoomans and
--- DynamicTrading (DTAbstract & DTHoomans). Pure Lua / Kahlua2-safe.
+-- DynamicTrading (DTAbstract & DTLive). Pure Lua / Kahlua2-safe.
 
 PsychopatzCore = PsychopatzCore or {}
 

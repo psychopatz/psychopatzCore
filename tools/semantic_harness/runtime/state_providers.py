@@ -265,7 +265,7 @@ class DynamicTradingStateProvider:
         persisted = sorted(
             table
             for table in context.table_names
-            if table.startswith("DT_") or table.startswith("DTHoomans_")
+            if table.startswith("DT_") or table.startswith("DTLive_")
         )
         return {
             "available": bool(actors or persisted),

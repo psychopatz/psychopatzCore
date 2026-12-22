@@ -2,7 +2,7 @@
 
 **Parent status:** ACTIVE — post-P9 architecture cleanup required before user live acceptance.
 **Primary repository:** PsychopatzCore.
-**Participants:** ProjectHoomans, DynamicTrading (DTCommon, DTAbstract, optional DTHoomans).
+**Participants:** ProjectHoomans, DynamicTrading (DTCommon, DTAbstract, optional DTLive).
 **Completion boundary:** P0-P12 developer-side acceptance across all required repositories.
 **Historical checkpoint:** P0-P9 remain accepted implementation milestones, but the prior final-acceptance claim is superseded by the 2026-11-19 independent audit recorded in AUDIT.md.
 **Native SP/MP acceptance:** user-owned only after P12 developer-side completion.
@@ -175,7 +175,7 @@ Required work:
 - prove caller-zero before removing superseded generic persistence and writer paths;
 - measure combined Core plus Hoomans serialized footprint so the test catches duplicate storage rather than testing Core alone.
 
-**Gate:** one Core-backed Hoomans NPC serializes generic approval, respect, familiarity, baselines, memories and revisions exactly once in Core; save and reload plus DTAbstract and DTHoomans representation changes preserve that history; Hoomans-specific extensions survive independently; Hoomans social, semantic and conduct regressions remain green.
+**Gate:** one Core-backed Hoomans NPC serializes generic approval, respect, familiarity, baselines, memories and revisions exactly once in Core; save and reload plus DTAbstract and DTLive representation changes preserve that history; Hoomans-specific extensions survive independently; Hoomans social, semantic and conduct regressions remain green.
 
 ## P11 — Action-neutral social decision-feature boundary — ACCEPTED
 
@@ -201,7 +201,7 @@ Required work:
 
 - remove sandboxed os.* dependence from PsychopatzPlayerIdentity.lua;
 - use an existing or newly factored Project Zomboid-safe server-authoritative issuance mechanism for persistent character identity, with collision, reconnect, save-reload and cross-account tests;
-- rerun Core-only, Core plus Hoomans, Core plus DTCommon plus DTAbstract with PNC disabled, and combined DTAbstract to DTHoomans to DTAbstract matrices after P10 and P11;
+- rerun Core-only, Core plus Hoomans, Core plus DTCommon plus DTAbstract with PNC disabled, and combined DTAbstract to DTLive to DTAbstract matrices after P10 and P11;
 - add a combined persistence test that proves generic social state is not duplicated across Core and Hoomans save payloads;
 - rerun scale, consolidation, long-time lazy decay and RuntimeStore chunking;
 - rerun CodeBuilder Social Policy determinism and reconcile;

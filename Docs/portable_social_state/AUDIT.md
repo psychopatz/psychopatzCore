@@ -14,7 +14,7 @@ Current PsychopatzCore source already has the portable social nucleus in `Conten
 - recent event dedup with `MAX_RECENT_EVENTS = 128` FIFO eviction;
 - server-authorized `RecordAuthorizedEvent` contract (`event.authorized == true and event.authority == "server"`);
 - namespaced extension bags (`state.extensions`, `relationship.extensions`);
-- persistence/registry integration through Core Actors (`PsychopatzActorPersistence.lua` v2 compact encoding omitting default `actor.social`, `PsychopatzActorRuntimeStore.lua` 30,000-byte chunked `GlobalModData["PsychopatzCore.ActorRegistry"]`, `PsychopatzActorProjection.lua` excluding private `actor.social` from client broadcasts, `PsychopatzPlayerIdentity.lua` persistent MP/SP keys and `GetLegacyKeys`, `PsychopatzActorProvider.lua` leases across `PsychopatzCore`, `ProjectHoomans`, `DTAbstract`, `DTHoomans`).
+- persistence/registry integration through Core Actors (`PsychopatzActorPersistence.lua` v2 compact encoding omitting default `actor.social`, `PsychopatzActorRuntimeStore.lua` 30,000-byte chunked `GlobalModData["PsychopatzCore.ActorRegistry"]`, `PsychopatzActorProjection.lua` excluding private `actor.social` from client broadcasts, `PsychopatzPlayerIdentity.lua` persistent MP/SP keys and `GetLegacyKeys`, `PsychopatzActorProvider.lua` leases across `PsychopatzCore`, `ProjectHoomans`, `DTAbstract`, `DTLive`).
 
 Baseline Core test gap identified: `tools/semantic_harness/testing/acceptance.py:L46-51` (`CORE_LUA_PATTERNS`) only globs `*convo*.lua`, `*semantic*.lua`, `*runtime_role*.lua`, `*conversation*.lua`, omitting `*social*.lua`, `*actor*.lua`, `*player_identity*.lua`, `*hotplug*.lua`.
 
@@ -54,9 +54,9 @@ Current DynamicTrading source already demonstrates portability value:
 - merchant stock (`record.i`), budget (`record.b`), stock version (`record.v`), quotes, and trade commit remain `DTCommon`-owned.
 
 Continuity bugs identified for P5:
-- `DTHoomans_SettlementTrader.lua:L251-269` (`EnsureTraderForFaction`) and `DTCommon_TraderRegistry.lua:L144-164` (`BindFaction`) do not bind `record.ca.actorID`, leaving resident settlement traders with `ca.actorID == nil`.
+- `DTLive_SettlementTrader.lua:L251-269` (`EnsureTraderForFaction`) and `DTCommon_TraderRegistry.lua:L144-164` (`BindFaction`) do not bind `record.ca.actorID`, leaving resident settlement traders with `ca.actorID == nil`.
 - `DTAbstract_PreSurvivorWorldImport.lua:L136-167` updates `policy.actorID` without updating `record.l`, `record.g`, `record.m`.
-- `DTHoomans_ProviderRuntime.lua:L388-406` (`DematerializeTrader`) omits Core social sync/preservation when committing `providerLease` and `personalInventory`.
+- `DTLive_ProviderRuntime.lua:L388-406` (`DematerializeTrader`) omits Core social sync/preservation when committing `providerLease` and `personalInventory`.
 - `DTCommon_CoreActorPolicy.lua:L402-417` applies hardcoded flat `+1 approval, +0 respect, +1 familiarity` without CodeBuilder Social Policy compilation or consolidation.
 - `DTCommon_TraderConversation.lua:L537-725, L911-922` omits `relationship` in `contextFor` and uses static `responseFor` strings for free-text semantic turns.
 
@@ -76,7 +76,7 @@ Source-verified decision: Social Policy should be a **distinct typed CodeBuilder
 | `PNC_EntityRef.lua` strict key filter, `PNC_RelationshipMath.RecalculateRelationship` non-Core overwrite, `PNC_Persistence_CoreSocial.lua` extension-buried generic fields | **Duplicate-to-migrate** | Converge into Core `PsychopatzSocial` + thin Hoomans adapter |
 | `PNC_SocialEventDefinitions.lua` portable retention/salience/relationship metadata; `DTCommon_CoreActorPolicy.lua` hardcoded flat `+1/+0/+1` deltas | **Duplicate-to-migrate** | Migrate to adopter-owned canonical CodeBuilder Social Policy packages (`psychopatz.social-policy.v1`) |
 | `ConductService`, `NPCKnowledgeService`, `bond`, `morale`/`moraleBaseline`, `interactionJournal`, Faction diplomacy (`PNC_FactionTypes/Relations`), `ConversationMemory` (`raw.m`), physical NPC lifecycle/hooks | **Hoomans-specific authority** | `ProjectHoomans` (stored in `extensions.ProjectHoomans` or dedicated Hoomans stores) |
-| `DTCommon.Traders` (`i`, `b`, `v`, `s`, `a`, `c`, `r`, `ca.actorID`, `ca.priceBias`, `ca.restock`, visits), `SettlementMarkets`, `MarketEvents`, `ExecuteTradeBasket`, `rel.extensions.DynamicTrading`, `DTCommon/ConvoEngine/*`, `MarketSense` | **DynamicTrading-specific authority** | `DynamicTrading` (`DTCommon`, `DTAbstract`, `DTHoomans`) / `MarketSense` |
+| `DTCommon.Traders` (`i`, `b`, `v`, `s`, `a`, `c`, `r`, `ca.actorID`, `ca.priceBias`, `ca.restock`, visits), `SettlementMarkets`, `MarketEvents`, `ExecuteTradeBasket`, `rel.extensions.DynamicTrading`, `DTCommon/ConvoEngine/*`, `MarketSense` | **DynamicTrading-specific authority** | `DynamicTrading` (`DTCommon`, `DTAbstract`, `DTLive`) / `MarketSense` |
 | `PsychopatzActorProjection`, `PNC_RelationshipPresentation`, `Evidence` / `EvidenceAdapters` (`SESSION`/`TODAY`/`DURABLE`), `SocialDirector`, `DTCommon_CoreActorPolicy.PriceContext`, `record.ca.provider*`, `ViewCache`, `dtProviderProjection` | **Derived projection/cache** | Computed on read or bounded client snapshot; never authoritative truth |
 | `CORE_LUA_PATTERNS` exclusion of `*social*`/`*actor*`/`*player_identity*`/`*hotplug*` in `acceptance.py:L46-51`; `DTCommon` pre-SurvivorWorld import shims (`actor:dt:world:*`, `actor:abstract:*`) | **Legacy-to-fix / retire** | Update `acceptance.py` in P2; preserve/reconcile shims where needed |
 

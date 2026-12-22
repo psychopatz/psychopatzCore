@@ -3073,9 +3073,9 @@
             "Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_TraderService.lua:7"
           ]
         },
-        "DTHoomans": {
+        "DTLive": {
           "PsychopatzCore/UI/PsychopatzDebugHubWindow": [
-            "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:12"
+            "Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:12"
           ]
         }
       },
@@ -3110,38 +3110,38 @@
             "Contents/mods/DTCommon/42.20/media/lua/shared/DTCommon/DTCommon_Storage.lua:18"
           ]
         },
-        "DTHoomans": {
+        "DTLive": {
           "Conversation": [
-            "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/DTHoomans_Client.lua:41",
-            "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/DTHoomans_Client.lua:42"
+            "Contents/mods/DTLive/42.20/media/lua/client/DTLive/DTLive_Client.lua:41",
+            "Contents/mods/DTLive/42.20/media/lua/client/DTLive/DTLive_Client.lua:42"
           ],
           "Debug": [
-            "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:17"
+            "Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:17"
           ],
           "DebugHub": [
-            "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:15"
+            "Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:15"
           ],
           "Require": [
-            "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:9",
-            "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:10"
+            "Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:9",
+            "Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:10"
           ],
           "RuntimeRole": [
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CaravanLifecycle.lua:1",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CaravanLifecycle.lua:2",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CaravanService.lua:1",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CaravanService.lua:2",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CommercialMobility.lua:1",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_CommercialMobility.lua:2",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_ResidentExcursion.lua:1",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_ResidentExcursion.lua:2",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_SettlementTrader.lua:1",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_SettlementTrader.lua:2",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_SettlementVisit.lua:1",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_SettlementVisit.lua:2"
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CaravanLifecycle.lua:1",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CaravanLifecycle.lua:2",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CaravanService.lua:1",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CaravanService.lua:2",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CommercialMobility.lua:1",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_CommercialMobility.lua:2",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_ResidentExcursion.lua:1",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_ResidentExcursion.lua:2",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_SettlementTrader.lua:1",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_SettlementTrader.lua:2",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_SettlementVisit.lua:1",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_SettlementVisit.lua:2"
           ],
           "Teleport": [
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_Server.lua:459",
-            "Contents/mods/DTHoomans/42.20/media/lua/server/DTHoomans/DTHoomans_Server.lua:460"
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_Server.lua:459",
+            "Contents/mods/DTLive/42.20/media/lua/server/DTLive/DTLive_Server.lua:460"
           ]
         }
       },
@@ -3188,10 +3188,10 @@
             "kind": "public"
           }
         ],
-        "DTHoomans": [
+        "DTLive": [
           {
             "target": "PsychopatzCore/UI/PsychopatzDebugHubWindow",
-            "location": "Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua:12",
+            "location": "Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua:12",
             "kind": "internal"
           }
         ]

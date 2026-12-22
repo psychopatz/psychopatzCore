@@ -1,5 +1,5 @@
 -- Grounded, deterministic settlement raid & AI-settlement trader barter math.
--- Shared by PsychopatzCore, ProjectHoomans, and DynamicTrading (DTAbstract/DTHoomans).
+-- Shared by PsychopatzCore, ProjectHoomans, and DynamicTrading (DTAbstract/DTLive).
 --
 -- Design:
 --   * No fake hidden HP: uses real participant combat power + grounded indoor/fortification cover.

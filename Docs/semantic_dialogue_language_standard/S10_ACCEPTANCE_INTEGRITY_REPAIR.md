@@ -113,7 +113,7 @@ S10R closure must produce:
 
 - `pnc`
 - `dtabstract`
-- `pnc-with-dthoomans`
+- `pnc-with-dtlive`
 
 This covers the current known set but does not enforce the maintainability rule that a newly supported non-alias provider manifest automatically enters lifecycle acceptance.
 

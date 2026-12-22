@@ -3,7 +3,7 @@
 Date: 2026-11-02  
 Status: **READY FOR USER LIVE TEST**  
 Target Repository: `/home/psychopatz/Zomboid/Workshop/psychopatzCore` on branch `main`  
-Adopter Proofs: DynamicTrading (`DTCommon`, `DTAbstract`, `DTHoomans`), ProjectHoomans  
+Adopter Proofs: DynamicTrading (`DTCommon`, `DTAbstract`, `DTLive`), ProjectHoomans  
 
 ---
 
@@ -55,7 +55,7 @@ Installing PsychopatzCore now makes capabilities available without eagerly loadi
   2. `Core + DTCommon`: Only required closure loaded; unrelated features (Traits, ZombieKillDetector, Animation, WorldLoot) remain completely unloaded.
   3. `Core + DTCommon + DTAbstract`: RadioOS activated on demand; unrelated systems remain unloaded.
   4. `Core + Hoomans without Dynamic Trading`: DT modules unrequired and unloaded.
-  5. `Core + DTCommon + Hoomans + DTHoomans`: Combined integration resolves smoothly.
+  5. `Core + DTCommon + Hoomans + DTLive`: Combined integration resolves smoothly.
 
 ### P4 Event & Lifecycle Ownership
 - Migrated features encapsulate their callbacks in explicit `activate()` and `deactivate()` methods (`tests/psychopatz_lifecycle_smoke.lua`).
@@ -83,7 +83,7 @@ Installing PsychopatzCore now makes capabilities available without eagerly loadi
 ### P9 Adopter Migration
 - `DTCommon/00_DTCommon_Init.lua` explicitly declares `pack.trading_common`.
 - `DTAbstract/00_DTAbstract_Client_Init.lua` explicitly declares `core.radio_os`.
-- `DTHoomans/00_DTHoomans_Client_Init.lua` explicitly declares `core.debug_hub`.
+- `DTLive/00_DTLive_Client_Init.lua` explicitly declares `core.debug_hub`.
 - DynamicTrading test suite passes 41/41; ProjectHoomans passes 982/982.
 
 ---
@@ -92,7 +92,7 @@ Installing PsychopatzCore now makes capabilities available without eagerly loadi
 
 - Target repository: `/home/psychopatz/Zomboid/Workshop/psychopatzCore`
 - Branch: existing `main` only. Zero branches created.
-- Unrelated user edit in `DynamicTrading/Contents/mods/DTHoomans/42.20/media/lua/shared/DTHoomans/DTHoomans_Conversation.lua` preserved 100% intact.
+- Unrelated user edit in `DynamicTrading/Contents/mods/DTLive/42.20/media/lua/shared/DTLive/DTLive_Conversation.lua` preserved 100% intact.
 - Nothing published to Steam Workshop.
 - Native Project Zomboid was not launched.
 

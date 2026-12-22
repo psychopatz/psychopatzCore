@@ -48,7 +48,7 @@ local PROFILES = {
         isClient = false,
         isCoopHost = false,
         hasLocalPlayer = false,
-        activatedMods = { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTHoomans" },
+        activatedMods = { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTLive" },
     },
 }
 
@@ -61,7 +61,7 @@ local function shallowCopyTable(src)
 end
 
 local function buildPeerPackagePath(mods)
-    local list = mods or { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTAbstract", "DTHoomans" }
+    local list = mods or { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTAbstract", "DTLive" }
     local layers = { "common_shared", "common_client", "common_server", "shared", "client", "server" }
     local parts = {}
     local seen = {}

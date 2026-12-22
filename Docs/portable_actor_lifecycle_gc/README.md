@@ -2,7 +2,7 @@
 
 **Status:** PLANNED — multi-repository implementation not started.
 **Primary repository:** PsychopatzCore.
-**Participants:** ProjectHoomans and DynamicTrading (DTCommon, DTAbstract, DTHoomans).
+**Participants:** ProjectHoomans and DynamicTrading (DTCommon, DTAbstract, DTLive).
 
 ## Parent objective
 
@@ -55,7 +55,7 @@ Current source evidence already shows:
 
 The complete L0-L9 roadmap in ROADMAP.md is the developer-side completion boundary.
 
-A Core-only tombstone implementation is incomplete until Hoomans death/corpse flow, player-character death/reconnect, DTAbstract/DTHoomans/trader lifecycle, semantic queries, save/reload, and scale/GC acceptance are proven.
+A Core-only tombstone implementation is incomplete until Hoomans death/corpse flow, player-character death/reconnect, DTAbstract/DTLive/trader lifecycle, semantic queries, save/reload, and scale/GC acceptance are proven.
 
 ## Read order
 

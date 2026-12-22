@@ -2305,8 +2305,8 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- =========================================================================
         local DT_COMMON_SHARED = "../DynamicTrading/Contents/mods/DTCommon/" .. T.runtime() .. "/media/lua/shared/"
         local DT_COMMON_COMMON = "../DynamicTrading/Contents/mods/DTCommon/common/media/lua/shared/"
-        local DT_HOOMANS_SERVER = "../DynamicTrading/Contents/mods/DTHoomans/" .. T.runtime() .. "/media/lua/server/"
-        package.path = DT_COMMON_COMMON .. "?.lua;" .. DT_COMMON_SHARED .. "?.lua;" .. DT_HOOMANS_SERVER .. "?.lua;" .. package.path
+        local DT_LIVE_SERVER = "../DynamicTrading/Contents/mods/DTLive/" .. T.runtime() .. "/media/lua/server/"
+        package.path = DT_COMMON_COMMON .. "?.lua;" .. DT_COMMON_SHARED .. "?.lua;" .. DT_LIVE_SERVER .. "?.lua;" .. package.path
 
         local dtPolicyReg = require "DTCommon/SocialPolicy/Registry"
         SocialPolicy.RegisterRegistry(dtPolicyReg)
@@ -2447,10 +2447,10 @@ T.suite("social_conversation.social_memory_continuity", function()
         equal(#canonicalRel.memories, 1, "canonical memory preserved across reconnect")
 
         -- =========================================================================
-        -- MATRIX 4: Combined Core + ProjectHoomans + DTCommon + DTAbstract + DTHoomans
+        -- MATRIX 4: Combined Core + ProjectHoomans + DTCommon + DTAbstract + DTLive
         -- =========================================================================
         DTCommon = savedDT
-        dofile("../DynamicTrading/Contents/mods/DTHoomans/" .. T.runtime() .. "/media/lua/server/DTHoomans/DTHoomans_ProviderRuntime.lua")
+        dofile("../DynamicTrading/Contents/mods/DTLive/" .. T.runtime() .. "/media/lua/server/DTLive/DTLive_ProviderRuntime.lua")
 
         local hoomansRecords = {}
         PNC.Registry = {
@@ -2465,8 +2465,8 @@ T.suite("social_conversation.social_memory_continuity", function()
         PNC.Persistence.CoreProvider = {
             Dematerialize = function(actor, _, options)
                 local demat, dReason = Provider.Dematerialize(actor, {
-                    provider = options and options.provider or "DTHoomans",
-                    owner = options and options.owner or "dthoomans:runtime",
+                    provider = options and options.provider or "DTLive",
+                    owner = options and options.owner or "dtlive:runtime",
                     now = options and options.now or worldHours,
                 })
                 if not demat then return nil, dReason end
@@ -2474,19 +2474,19 @@ T.suite("social_conversation.social_memory_continuity", function()
             end,
         }
 
-        -- Transition trader: DTAbstract -> DTHoomans (materialized)
+        -- Transition trader: DTAbstract -> DTLive (materialized)
         worldHours = worldHours + 2
         local preMatActor = assert(reg:Get(sharedTraderActor.actorId))
         local revBeforeMat = preMatActor.social.revision
         local switchedToHoomans = assert(Provider.Switch(preMatActor, {
-            provider = "DTHoomans",
-            owner = "dthoomans:runtime",
+            provider = "DTLive",
+            owner = "dtlive:runtime",
             handoffFrom = "dtcommon:trader_world",
             now = worldHours,
         }))
         local materializedActor = assert(Provider.Materialize(switchedToHoomans, {
-            provider = "DTHoomans",
-            owner = "dthoomans:runtime",
+            provider = "DTLive",
+            owner = "dtlive:runtime",
             bodyID = "zombie:p7:trader",
             now = worldHours,
         }))
@@ -2520,9 +2520,9 @@ T.suite("social_conversation.social_memory_continuity", function()
         hoomansRecords[committedMat.actorId].social.recentEventIDs = hoomansRecords[committedMat.actorId].social.recentEventIDs or {}
         hoomansRecords[committedMat.actorId].social.recentEventIDs[#hoomansRecords[committedMat.actorId].social.recentEventIDs + 1] = "hoomans:p7:escort"
 
-        -- Dematerialize back to DTAbstract via DTHoomans.ProviderRuntime (triggers PNC.Persistence.CoreSocial.SyncToCore)
+        -- Dematerialize back to DTAbstract via DTLive.ProviderRuntime (triggers PNC.Persistence.CoreSocial.SyncToCore)
         worldHours = worldHours + 2
-        local dematResult, dematErr = DTHoomans.ProviderRuntime.DematerializeTrader(traderID, {
+        local dematResult, dematErr = DTLive.ProviderRuntime.DematerializeTrader(traderID, {
             returnProviderID = "DTAbstract",
             now = worldHours,
         })
@@ -2546,7 +2546,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         local finalRel = assert(Social.Get(afterPostDematSocial, canonicalPlayerKey))
         truthy(finalRel.extensions and finalRel.extensions.DynamicTrading
             and finalRel.extensions.DynamicTrading.totalTrades == 2,
-            "DynamicTrading totalTrades preserved accurately across DTAbstract -> DTHoomans -> DTAbstract")
+            "DynamicTrading totalTrades preserved accurately across DTAbstract -> DTLive -> DTAbstract")
 
         local foundDT, foundHoomans = false, false
         for _, mem in ipairs(finalRel.memories or {}) do
@@ -2572,7 +2572,7 @@ T.suite("social_conversation.social_memory_continuity", function()
 
         PNC = nil
         DTCommon = nil
-        DTHoomans = nil
+        DTLive = nil
 
         print("PASS psychopatz_social_mp_continuity_matrix_smoke")
     end)
@@ -3299,7 +3299,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         local PNC_SERVER = HOOMANS_REPO .. "/Contents/mods/ProjectHoomans/" .. T.runtime() .. "/media/lua/server/"
         local DT_SHARED = DT_REPO .. "/Contents/mods/DTCommon/" .. T.runtime() .. "/media/lua/shared/"
         local DT_COMMON = DT_REPO .. "/Contents/mods/DTCommon/common/media/lua/shared/"
-        local DT_HOOMANS_SERVER = DT_REPO .. "/Contents/mods/DTHoomans/" .. T.runtime() .. "/media/lua/server/"
+        local DT_LIVE_SERVER = DT_REPO .. "/Contents/mods/DTLive/" .. T.runtime() .. "/media/lua/server/"
 
         package.path = CORE_COMMON .. "?.lua;"
             .. CORE_42 .. "?.lua;"
@@ -3308,7 +3308,7 @@ T.suite("social_conversation.social_memory_continuity", function()
             .. PNC_SERVER .. "?.lua;"
             .. DT_COMMON .. "?.lua;"
             .. DT_SHARED .. "?.lua;"
-            .. DT_HOOMANS_SERVER .. "?.lua;"
+            .. DT_LIVE_SERVER .. "?.lua;"
             .. package.path
 
         local function equal(actual, expected, label)
@@ -3466,9 +3466,9 @@ T.suite("social_conversation.social_memory_continuity", function()
         dofile(DT_SHARED .. "DTCommon/DTCommon_CoreActorPolicy.lua")
         dofile(DT_SHARED .. "DTCommon/DTCommon_MarketPricing.lua")
         dofile(DT_SHARED .. "DTCommon/DTCommon_TraderRegistry.lua")
-        dofile(DT_HOOMANS_SERVER .. "DTHoomans/DTHoomans_ProviderRuntime.lua")
+        dofile(DT_LIVE_SERVER .. "DTLive/DTLive_ProviderRuntime.lua")
 
-        -- 1. Setup canonical Core registry, player identity, and DTAbstract trader -> DTHoomans materialization
+        -- 1. Setup canonical Core registry, player identity, and DTAbstract trader -> DTLive materialization
         local reg = Actors.NewRegistry()
         Actors.DefaultRegistry = reg
 
@@ -3517,17 +3517,17 @@ T.suite("social_conversation.social_memory_continuity", function()
             createdAt = worldHours,
         }))
 
-        -- Transition DTAbstract -> DTHoomans and instantiate Hoomans NPC record backed by Core actor
+        -- Transition DTAbstract -> DTLive and instantiate Hoomans NPC record backed by Core actor
         local beforeSwitch = assert(reg:Get(actorID))
         local switched = assert(Provider.Switch(beforeSwitch, {
-            provider = "DTHoomans",
-            owner = "dthoomans:runtime",
+            provider = "DTLive",
+            owner = "dtlive:runtime",
             handoffFrom = "dtcommon:trader_world",
             now = worldHours,
         }))
         local materialized = assert(Provider.Materialize(switched, {
-            provider = "DTHoomans",
-            owner = "dthoomans:runtime",
+            provider = "DTLive",
+            owner = "dtlive:runtime",
             bodyID = "zombie:p10:1",
             now = worldHours,
         }))
@@ -3668,15 +3668,15 @@ T.suite("social_conversation.social_memory_continuity", function()
         PNC.Persistence.CoreProvider = {
             Dematerialize = function(actor, _, options)
                 local demat, dReason = Provider.Dematerialize(actor, {
-                    provider = options and options.provider or "DTHoomans",
-                    owner = options and options.owner or "dthoomans:runtime",
+                    provider = options and options.provider or "DTLive",
+                    owner = options and options.owner or "dtlive:runtime",
                     now = options and options.now or worldHours,
                 })
                 if not demat then return nil, dReason end
                 return { actor = demat }
             end,
         }
-        local dematActor, dematErr = DTHoomans.ProviderRuntime.DematerializeTrader(traderID, {
+        local dematActor, dematErr = DTLive.ProviderRuntime.DematerializeTrader(traderID, {
             returnProviderID = "DTAbstract",
             now = worldHours + 1,
         })

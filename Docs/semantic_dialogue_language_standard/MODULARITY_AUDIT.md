@@ -462,7 +462,7 @@ Root causes resolved in **S8R2**:
   first-party runtime callers (`PNC_ConversationComposer_GiftPresentation.lua`,
   `PNC_ConversationComposer_SettlementAdmission.lua`,
   `PNC_ConversationDefinition_Lifecycle_Open.lua`), `DialogueBlocks.lua`, and
-  `DTHoomans_Conversation.lua` (`convo_referral_plan_unavailable`).
+  `DTLive_Conversation.lua` (`convo_referral_plan_unavailable`).
 - Zero-caller obsolete alias `tools/semantic_harness/studio/psdl_authoring_pane.py`
   was deleted.
 

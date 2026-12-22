@@ -77,7 +77,7 @@ Inspect, test and reuse rather than fork:
 
 - Preserve the shared Core app/provider SDK and the DTCommon trader UI handoff, MarketSense pricing, item/stock/basket and authoritative server settlement.
 - Abstract trader may trade without spawned NPC when legitimately radio-authorized. Physical Hoomans merchant needs actual nearby interactable merchant body/role, guard referral-only; no client UI privilege escalation.
-- Test Core-only, Core+Hoomans, Core+DTCommon+DTAbstract, Hoomans+DTHoomans, combined mods, six skins, offline/disabled radio and no-available-provider. No new trade window in the physical radio.
+- Test Core-only, Core+Hoomans, Core+DTCommon+DTAbstract, Hoomans+DTLive, combined mods, six skins, offline/disabled radio and no-available-provider. No new trade window in the physical radio.
 - Gate: prior regressions and new access tests pass; independently report any pre-existing unrelated failures.
 
 ## U7 — Normal game native acceptance and profiling

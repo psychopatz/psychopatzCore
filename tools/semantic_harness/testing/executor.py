@@ -49,7 +49,7 @@ def _case_needs_worker(case: SemanticCase) -> bool:
 def _case_worker_key(case: SemanticCase) -> tuple[bool]:
     runtime = case.scenario.get("runtime") if isinstance(case.scenario, dict) else None
     mods = runtime.get("availableMods") if isinstance(runtime, dict) else None
-    dt = bool(mods.get("DTHoomans")) if isinstance(mods, dict) else False
+    dt = bool(mods.get("DTLive")) if isinstance(mods, dict) else False
     return (dt,)
 
 

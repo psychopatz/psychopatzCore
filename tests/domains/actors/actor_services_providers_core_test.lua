@@ -345,7 +345,7 @@ T.suite("actors.actor_services_providers_core", function()
         local journey = assert(Journey.New("group:test", {
             origin = {x=0,y=0,z=0}, destination = {x=100,y=0,z=0}, speed=10,
         }, 0))
-        for _, provider in ipairs({"ProjectHoomans", "DTAbstract", "DTHoomans"}) do
+        for _, provider in ipairs({"ProjectHoomans", "DTAbstract", "DTLive"}) do
             local entry = assert(Projection.ValidateEntry({actorID="npc:"..provider,
                 provider=provider, providerState="abstract", sourceID="SurvivorWorld",
                 positionSource="group", groupID="group:test", position={x=3,y=2,z=0},

@@ -19,10 +19,10 @@ The planned profiles are:
 | `core` | `PsychopatzCore` | none |
 | `hoomans` | Core + `ProjectHoomans` | physical |
 | `dtabstract` | Core + `DTCommon` + `DTAbstract` | abstract |
-| `dthoomans` | Core + `DTCommon` + `ProjectHoomans` + `DTHoomans` | physical |
-| `combined` | Core + Hoomans + DTCommon + DTHoomans | physical |
+| `dtlive` | Core + `DTCommon` + `ProjectHoomans` + `DTLive` | physical |
+| `combined` | Core + Hoomans + DTCommon + DTLive | physical |
 
-`DTAbstract` and `DTHoomans` share Core actor identity, semantic IR,
+`DTAbstract` and `DTLive` share Core actor identity, semantic IR,
 conversation landing, and trading contracts. Their only intentional runtime
 difference is whether a nearby actor is represented abstractly or materialized
 as a physical NPC.
@@ -30,7 +30,7 @@ as a physical NPC.
 ## Provider rule
 
 The Core worker consumes provider descriptors and capabilities. It does not
-know PNC, DTHoomans, DTAbstract, MarketSense, or PBrainZ module paths. Provider
+know PNC, DTLive, DTAbstract, MarketSense, or PBrainZ module paths. Provider
 load failures are isolated at the provider boundary and must report a bounded
 diagnostic rather than corrupting Core state.
 

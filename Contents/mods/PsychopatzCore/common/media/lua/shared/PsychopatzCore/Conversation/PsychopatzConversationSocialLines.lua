@@ -3,7 +3,7 @@
 --
 -- Adopters with richer semantic catalogs (such as ProjectHoomans'
 -- ConversationSwitchAndFarewell) register a provider via RegisterProvider()
--- so ALL conversation surfaces (ProjectHoomans, DTHoomans, DTAbstract) share
+-- so ALL conversation surfaces (ProjectHoomans, DTLive, DTAbstract) share
 -- one single pipeline with zero split systems. Standalone callers fall back
 -- cleanly to the compact tone-aware pools below.
 

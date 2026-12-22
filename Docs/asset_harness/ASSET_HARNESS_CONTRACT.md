@@ -130,7 +130,7 @@ Do not pre-populate coordinates from a guess and label them verified. Computer-v
 - No background daemon/localhost/network needed for CLI. If an optional HTTP/UI frontend is added later it calls the same library, binds `127.0.0.1` and never bypasses validations.
 - Runtime/game bridge, if ever used, is explicitly opt-in, capability-listed, timeout-bounded, local-only, owner-authorized and **not** an arbitrary console. Game side provides observation only initially.
 - The existing **PZ Headless Harness is explicitly prohibited**, including setup, repair, investigations and evidence claims. Offline image tests and browser-free CLI tests may be automated; actual normal game SP/MP screenshots are a separate final verification gate.
-- Preserve Hoomans identity/contact APIs, DTCommon V2 trade settlement, DTAbstract remote authorization and DTHoomans physical merchant checks. Core's asset tool cannot grant gameplay authority.
+- Preserve Hoomans identity/contact APIs, DTCommon V2 trade settlement, DTAbstract remote authorization and DTLive physical merchant checks. Core's asset tool cannot grant gameplay authority.
 
 ## Definition of done
 

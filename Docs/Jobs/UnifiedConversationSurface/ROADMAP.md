@@ -93,7 +93,7 @@ Unify Full Conversation GUI, Headless `"/"` World InlineChat, and Radio Inline D
   3. Move radio vs. live/nearby trader openings, trade-unavailable-over-radio, occupation, and guard-watch lines into `trader_trading.convo` (EN + TL) using `[channel.medium=radio]` / `[channel.signal_quality=weak]` / `[channel.medium=in_person]` predicates; slim `DTCommon_TraderDialogueLines.lua` into a `.convo`-backed resolver.
 - **Acceptance Gate (`TEST_VERIFIED`):**
   - Radio conversation test reproduces the exact screenshot scenario (`Stranger` -> `What's your name?` -> `I'm Psycho patz` -> async server identity result while typing -> `Hattie` header + `"What's your name?"` replaced by `"Tell me about yourself."` + stays replaced after clicking another choice that returns to `"landing"`).
-  - Verifies radio vs. live/nearby channel-aware `.convo` replies in both **Standalone (`PNC == nil`)** and **Expanded (`DTHoomans`)** profiles, and confirms zero SquadStage construction on radio calls.
+  - Verifies radio vs. live/nearby channel-aware `.convo` replies in both **Standalone (`PNC == nil`)** and **Expanded (`DTLive`)** profiles, and confirms zero SquadStage construction on radio calls.
   - `python3 tests/run_tests.py --rebuild-manifest && python3 tests/run_tests.py --suite all` in `DynamicTrading` passes.
   - Local commit in `DynamicTrading` on `main`.
 

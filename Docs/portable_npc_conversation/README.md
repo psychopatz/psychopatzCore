@@ -1,10 +1,10 @@
 # Portable NPC Conversation and Cross-Mod Identity — C1–C6
 
-**AUTHORITATIVE NEW CROSS-REPOSITORY GOAL (2026-10-21). Status: IN PROGRESS / NO implementation from this planning commit.** Owner: **PsychopatzCore**. Adopters: ProjectHoomans and DynamicTrading (DTCommon, DTAbstract and optional DTHoomans). This is a user-approved new objective after the ProjectHoomans V1–V5 developer implementation, NOT a reopening or recoding of that accepted foundation.
+**AUTHORITATIVE NEW CROSS-REPOSITORY GOAL (2026-10-21). Status: IN PROGRESS / NO implementation from this planning commit.** Owner: **PsychopatzCore**. Adopters: ProjectHoomans and DynamicTrading (DTCommon, DTAbstract and optional DTLive). This is a user-approved new objective after the ProjectHoomans V1–V5 developer implementation, NOT a reopening or recoding of that accepted foundation.
 
 ## Product goal
 
-NPC actors with one stable identity, persona, personal-history facts, directional relationships, player-scoped Knowledge and bounded offline conversation can be spoken to in **Core-only, Hoomans, DTAbstract radio and optional DTHoomans physical contexts**. The same character must keep those facts and relevant pending dialogue across supported abstract/physical provider transitions and save/reload. Handle reciprocal/compound speech acts and context-bound follow-ups without an LLM; truthful uncertainty rather than fabricated causes. Optional PBrainZ must obey the same server-authoritative fact/disclosure boundaries.
+NPC actors with one stable identity, persona, personal-history facts, directional relationships, player-scoped Knowledge and bounded offline conversation can be spoken to in **Core-only, Hoomans, DTAbstract radio and optional DTLive physical contexts**. The same character must keep those facts and relevant pending dialogue across supported abstract/physical provider transitions and save/reload. Handle reciprocal/compound speech acts and context-bound follow-ups without an LLM; truthful uncertainty rather than fabricated causes. Optional PBrainZ must obey the same server-authoritative fact/disclosure boundaries.
 
 **Visible defects driving this goal:** real Semantic Lab screenshot: `where do you live` returned truthful unknown residence; `why is it so?` fell to `I'm not sure what you mean`; greeting replied `How have you been?`, but `im fine, how about you` fell to unrecognized/default. Hoomans greeting `await_thanks` currently accepts THANK only, while wellbeing flow has a separate bounded answer contract. C1 must reproduce with the REAL worker and identify routing / pending-speech-act / compound-turn causality rather than hardcode phrases.
 
@@ -12,7 +12,7 @@ NPC actors with one stable identity, persona, personal-history facts, directiona
 
 - `ARCHITECTURE.md`: field owners and boundaries, Core service design, seed/delta policy, channel and capability security
 - `MIGRATION_AND_HOTSWAP.md`: no-loss Hoomans Knowledge/backstory migration, provider lease and save/restart paths, authority
-- `HARNESS_ACCEPTANCE.md`: real Semantic Lab Core-only, Hoomans, DTAbstract, DTHoomans and combination test matrix
+- `HARNESS_ACCEPTANCE.md`: real Semantic Lab Core-only, Hoomans, DTAbstract, DTLive and combination test matrix
 - `ROADMAP.md`: ordered C1–C6 roadmap and acceptance gates
 - `AGENT_RUNBOOK.md`: execution instructions, single-chunk cadence, Git/no-publication policy
 - `PROGRESS.md`: **read LAST**; exactly one current execution chunk and verified baseline

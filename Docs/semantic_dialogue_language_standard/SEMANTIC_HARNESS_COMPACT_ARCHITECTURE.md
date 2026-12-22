@@ -107,7 +107,7 @@ They may format inputs and outputs differently, but they must not own separate:
 
 The existing `semantic.provider_manifest.v2` system is the extension boundary.
 
-ProjectHoomans, DTCommon, DTAbstract, DTHoomans and future providers already
+ProjectHoomans, DTCommon, DTAbstract, DTLive and future providers already
 declare capabilities, runtime bootstrap, module paths and repository identity.
 
 The harness should ask:

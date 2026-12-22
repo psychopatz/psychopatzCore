@@ -114,9 +114,9 @@ local MOD_CONFIG = {
         modDir = dynamicRepo .. "/Contents/mods/DTAbstract",
         envVar = "PZ_TEST_DYNAMIC_RUNTIME",
     },
-    DTHoomans = {
+    DTLive = {
         repo = dynamicRepo,
-        modDir = dynamicRepo .. "/Contents/mods/DTHoomans",
+        modDir = dynamicRepo .. "/Contents/mods/DTLive",
         envVar = "PZ_TEST_DYNAMIC_RUNTIME",
     },
 }
@@ -230,7 +230,7 @@ local function prependPathUnique(entry)
 end
 
 function Kernel.AddPackagePaths(mods)
-    mods = mods or { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTAbstract", "DTHoomans" }
+    mods = mods or { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTAbstract", "DTLive" }
     local layers = { "common_shared", "common_client", "common_server", "shared", "client", "server" }
     prependPathUnique(coreRepo .. "/?.lua")
     for i = 1, #mods do

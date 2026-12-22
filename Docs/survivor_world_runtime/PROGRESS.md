@@ -17,7 +17,7 @@ Preserve:
 - Hoomans physical body/AI/combat/needs/facilities and adopter-extension behavior;
 - Hoomans individual separated/live-provider travel as the bounded actor-specific exception;
 - DTCommon trader/economy/commercial lifecycle authority;
-- DTAbstract/DTHoomans representation adapters without parallel generic world authority.
+- DTAbstract/DTLive representation adapters without parallel generic world authority.
 
 ## S0 accepted evidence
 
@@ -169,7 +169,7 @@ ProjectHoomans integration:
 
 DynamicTrading integration:
 
-- normal DTHoomans dematerialization commits returned personalInventory with providerLease;
+- normal DTLive dematerialization commits returned personalInventory with providerLease;
 - missing-body recovery captures the surviving logical Hoomans inventory and commits it before returning abstract;
 - provider hot-swap and runtime tests use the public ActorInventory API rather than FULL-payload internals.
 
@@ -350,8 +350,8 @@ DTAbstract now adopts Core SurvivorWorld as its only survivor-world authority.
 - commercial trader records bind existing canonical trader-group leaders;
 - binding creates no extra actor or group;
 - abstract movement uses Core GroupJourney, not actor-owned duplicate travel;
-- DTHoomans handoff preserves the same actor/group and rebases group movement from the physical body's final position;
-- the former DTHoomans settlement-directory authority is removed;
+- DTLive handoff preserves the same actor/group and rebases group movement from the physical body's final position;
+- the former DTLive settlement-directory authority is removed;
 - recognized pre-S7 standalone abstract traders rebind once to canonical actors/groups while preserving merchant stock/budget;
 - static Kentucky settlements are no longer auto-registered;
 - untouched abstract actors require no body/AI/FULL inventory.
@@ -431,7 +431,7 @@ Accepted ownership:
 
 - Core SurvivorWorld owns actor/faction/community/group geography, group routes and generic presentation/discovery;
 - DTCommon owns commercial actor binding, stock/budget, destination intent, visits/exchange/restock/cooldown and compact commercial lifecycle metadata;
-- DTAbstract/DTHoomans own representation execution;
+- DTAbstract/DTLive own representation execution;
 - provider `getPosition` exists only for bounded representation switching/handoff;
 - retired pre-SurvivorWorld actor IDs are isolated in one-way `DTAbstract_PreSurvivorWorldImport.lua`;
 - old DT save aliases are decoded by `DTCommon_PreSurvivorWorldImport.lua` and immediately canonicalized before active policy logic.
@@ -480,7 +480,7 @@ Post-migration consolidation is complete.
 - `PNC_GroupGenerationPlan.lua` and `PNC_SettlementGenerationPlan.lua` are removed; automatic population generation consumes Core plans and passes planned faction/community/group/actor IDs into Hoomans materialization.
 - `PNC_PopulationIdentity.lua` is replaced by Hoomans-only `PNC_PopulationHoomansPolicy.lua`.
 - DynamicTrading old schema aliases live only in `DTCommon_PreSurvivorWorldImport.lua`; pre-SurvivorWorld standalone actor rebinding lives only in `DTAbstract_PreSurvivorWorldImport.lua`.
-- DTHoomans caravan naming now uses Core generation profiles while Hoomans-specific tags use `PNC.PopulationHoomansPolicy`.
+- DTLive caravan naming now uses Core generation profiles while Hoomans-specific tags use `PNC.PopulationHoomansPolicy`.
 - Core full sweep: **141/148**, same seven unrelated failures.
 - Hoomans full suite: **995/1000**, same five unrelated semantic/harness failures.
 - DynamicTrading full suite: **62/62**; bridge harness **78/78**.
@@ -515,14 +515,14 @@ Remediation now preserves one authority per concern:
   its manager, so server authorization is no longer misreported as successful
   UI opening;
 - DTCommon owns the single DynamicTrading debug-spawn client/server contract and
-  provider selection; the former DTHoomans-only spawn menu and DTAbstract-only
+  provider selection; the former DTLive-only spawn menu and DTAbstract-only
   spawn commands are removed;
 - DTAbstract debug spawn first repositions/binds an unused canonical Core
   trader-group actor; when no unused canonical trader group remains, DTCommon
   asks Core to generate one bounded canonical caravan group at the requested
   position, then binds only the commercial trader role; DTAbstract still
   creates no body and owns no actor/group identity;
-- DTHoomans consumes the same DTCommon debug command and materializes through
+- DTLive consumes the same DTCommon debug command and materializes through
   its physical provider;
 - the forced startup trader-world tick fills the bounded two-trader target on a
   fresh save immediately, publishes the Core actor projection, then returns to
@@ -534,7 +534,7 @@ Developer validation after remediation:
 - ProjectHoomans full suite: **996/1001**, with the same five unrelated
   semantic/harness failures;
 - DynamicTrading full suite: **68/68**;
-- DTHoomans bridge harness: **78/78**;
+- DTLive bridge harness: **78/78**;
 - focused Core actor-map, shared DTCommon debug spawn, DTAbstract map/debug/Talk
   binding and startup-population regressions pass;
 - changed production Lua: **18/18** installed-PZ Kahlua;

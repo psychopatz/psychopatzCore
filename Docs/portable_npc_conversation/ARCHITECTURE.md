@@ -15,7 +15,7 @@
 | Hoomans physical NPC, needs/health/zombie combat, colony/factions, companion actions, quest authority, special NPC Dossier | ProjectHoomans | Registered context/fact/capability providers, Hoomans view/presentation only |
 | Merchant stock, budget, MarketSense, quotes, trade access and commit | DTCommon | ActorID ↔ traderID mapping, registered merchant capability; no personal-inventory/stock conflation |
 | Abstract radio contact/authenticated channel | DTAbstract | Calls Core conversation API with RADIO channel and Core actor, never runs separate parser or authorizes physical trade |
-| Materialized merchant body and interaction | DTHoomans + Hoomans lifecycle | Same Core actorID and conversation state; body provider lease, not duplicate actor |
+| Materialized merchant body and interaction | DTLive + Hoomans lifecycle | Same Core actorID and conversation state; body provider lease, not duplicate actor |
 
 ## Shared Core API, proposed NOT YET IMPLEMENTED
 

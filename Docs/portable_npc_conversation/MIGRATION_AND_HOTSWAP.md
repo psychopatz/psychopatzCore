@@ -18,7 +18,7 @@ State transitions for the same actor:
 ```text
 Core actor A (one seed, identity, social, facts, player Knowledge)
     ├─ DTAbstract: abstract/provider lease + RADIO channel
-    └─ DTHoomans: materialized/provider lease + NEARBY channel
+    └─ DTLive: materialized/provider lease + NEARBY channel
 ```
 
 Before transition: server validation and transaction barrier, drain/cancel active operations correctly, snapshot bounded pending dialogue by actor+character, persist dirty Core+DT ledgers idempotently, check lease revision/expected body ID. Then release/dematerialize in owning lifecycle, hand off through Core Provider.Switch/Acquire, materialize/projection to new provider, resume only compatible pending topics. On failure retry/rollback without double body or effects. Session/channel authorization MUST be rechecked after switching (old RADIO proof cannot authorize NEARBY trade/commands).
@@ -27,4 +27,4 @@ Do not associate portable NPC existence with a loaded Java `IsoPlayer` or `IsoZo
 
 ## Save and integration acceptance
 
-Matrix: Core alone; Core + DTCommon + DTAbstract and Hoomans absent; Core + Hoomans; Core + DTCommon + Hoomans + DTHoomans; combined DTAbstract/DTHoomans providers; save/restart with Hoomans added/removed; repeated switch A→B→A; interrupted/failed body creation; MP two players+reconnect; stale and unauthorized request. Assert exact actorID, pinned backstory, personal inventory, relationships, player-specific evidence, pending conversational context/commitments and merchant stock/budget/quotes stay consistent. No duplicate body, double action, content reroll, trade authority bypass or uncaught unknown version. Native PZ SP/MP user-owned; reproduce all safe seams in the real Lua/harness first.
+Matrix: Core alone; Core + DTCommon + DTAbstract and Hoomans absent; Core + Hoomans; Core + DTCommon + Hoomans + DTLive; combined DTAbstract/DTLive providers; save/restart with Hoomans added/removed; repeated switch A→B→A; interrupted/failed body creation; MP two players+reconnect; stale and unauthorized request. Assert exact actorID, pinned backstory, personal inventory, relationships, player-specific evidence, pending conversational context/commitments and merchant stock/budget/quotes stay consistent. No duplicate body, double action, content reroll, trade authority bypass or uncaught unknown version. Native PZ SP/MP user-owned; reproduce all safe seams in the real Lua/harness first.

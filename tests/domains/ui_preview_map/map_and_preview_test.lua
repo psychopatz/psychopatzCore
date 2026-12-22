@@ -629,7 +629,7 @@ T.suite("ui_preview_map.map_and_preview", function()
                 return {
                     {
                         actorID = "actor:materialized",
-                        provider = "DTHoomans",
+                        provider = "DTLive",
                         providerState = "materialized",
                         bodyID = "body:1",
                         position = { x = 10, y = 20, z = 0 },

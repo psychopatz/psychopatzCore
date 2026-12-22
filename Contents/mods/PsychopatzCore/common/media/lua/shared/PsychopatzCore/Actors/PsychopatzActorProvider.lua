@@ -9,7 +9,7 @@ Provider.PROVIDERS = {
     PsychopatzCore = true,
     ProjectHoomans = true,
     DTAbstract = true,
-    DTHoomans = true,
+    DTLive = true,
 }
 Provider.STATES = {
     abstract = true,

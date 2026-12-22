@@ -500,7 +500,7 @@
           "production": [
             "DynamicTrading:Contents/mods/DTAbstract/42.20/media/lua/client/DTAbstract/DTAbstract_CoreConversation.lua",
             "DynamicTrading:Contents/mods/DTCommon/42.20/media/lua/client/DTCommon/00_DTCommon_Client_Init.lua",
-            "DynamicTrading:Contents/mods/DTHoomans/42.20/media/lua/client/DTHoomans/00_DTHoomans_Client_Init.lua"
+            "DynamicTrading:Contents/mods/DTLive/42.20/media/lua/client/DTLive/00_DTLive_Client_Init.lua"
           ]
         }
       },
@@ -674,7 +674,7 @@
           "tools": 0
         },
         "exports": [
-          "DTHoomans.Conversation"
+          "DTLive.Conversation"
         ],
         "headerSummary": "",
         "requires": [
@@ -682,14 +682,14 @@
         ],
         "sampleCallers": {
           "production": [
-            "DynamicTrading:Contents/mods/DTHoomans/42.20/media/lua/shared/DTHoomans/00_DTHoomans_Init.lua"
+            "DynamicTrading:Contents/mods/DTLive/42.20/media/lua/shared/DTLive/00_DTLive_Init.lua"
           ]
         }
       },
       "migrationDisposition": "retain_in_place_update_references",
-      "module": "DTHoomans/DTHoomans_Conversation",
-      "path": "Contents/mods/DTHoomans/42.20/media/lua/shared/DTHoomans/DTHoomans_Conversation.lua",
-      "proposedModule": "DTHoomans/DTHoomans_Conversation",
+      "module": "DTLive/DTLive_Conversation",
+      "path": "Contents/mods/DTLive/42.20/media/lua/shared/DTLive/DTLive_Conversation.lua",
+      "proposedModule": "DTLive/DTLive_Conversation",
       "reasons": [
         "DynamicTrading conversation transport/opening adapter; keeps existing mod namespace and updates ConvoEngine Foundation/Registry requires."
       ],

@@ -36,7 +36,7 @@ PHASE_NAME_RE = re.compile(
     re.IGNORECASE,
 )
 FIRST_PARTY_MOCK_RE = re.compile(
-    r"^\s*(?:_G\.)?(?:PsychopatzCore|PNC|DTCommon|DTAbstract|DTHoomans|DynamicTrading)\.[A-Za-z0-9_.]+\s*=\s*(?:\{|function)",
+    r"^\s*(?:_G\.)?(?:PsychopatzCore|PNC|DTCommon|DTAbstract|DTLive|DynamicTrading)\.[A-Za-z0-9_.]+\s*=\s*(?:\{|function)",
     re.MULTILINE,
 )
 EVENT_HOOK_RE = re.compile(r"\bEvents\.([A-Za-z0-9_]+)\.(?:Add|Remove)\b")

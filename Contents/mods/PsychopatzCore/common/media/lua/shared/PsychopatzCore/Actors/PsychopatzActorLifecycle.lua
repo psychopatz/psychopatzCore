@@ -204,12 +204,12 @@ local function inferKindFromActor(actor, explicitKind)
     end
     local lease = type(actor) == "table" and actor.providerLease or nil
     local provider = type(lease) == "table" and lease.provider or nil
-    if provider == "DTAbstract" or provider == "DTHoomans" then
+    if provider == "DTAbstract" or provider == "DTLive" then
         return "trader"
     end
     local ownerMod = type(actor) == "table" and actor.ownerMod or nil
     if ownerMod == "DynamicTrading" or ownerMod == "DTCommon"
-        or ownerMod == "DTAbstract" or ownerMod == "DTHoomans"
+        or ownerMod == "DTAbstract" or ownerMod == "DTLive"
     then
         return "trader"
     end

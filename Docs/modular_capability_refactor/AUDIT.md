@@ -43,11 +43,11 @@ The migration must therefore inventory **require-time side effects**, not just s
 
 ## Dynamic Trading pilot evidence
 
-`DTCommon` declares `PsychopatzCore` as a dependency and currently consumes Core surfaces including Inventory, InventoryConstants, Currency, Translation, Actors, WorldKnowledge, ActorConversationService, Profiler feature registration, Radio OS/RadioDeviceState in relevant frontends, and Teleport in DTHoomans integration.
+`DTCommon` declares `PsychopatzCore` as a dependency and currently consumes Core surfaces including Inventory, InventoryConstants, Currency, Translation, Actors, WorldKnowledge, ActorConversationService, Profiler feature registration, Radio OS/RadioDeviceState in relevant frontends, and Teleport in DTLive integration.
 
 This demonstrates that Dynamic Trading needs a meaningful subset of Core, not the whole Core feature set.
 
-At audit time the DynamicTrading worktree contained an unrelated local edit in `DTHoomans_Conversation.lua`. Preserve it. Do not edit or integrate that repository until its current state is re-audited and the intended files can be changed without overwriting user work.
+At audit time the DynamicTrading worktree contained an unrelated local edit in `DTLive_Conversation.lua`. Preserve it. Do not edit or integrate that repository until its current state is re-audited and the intended files can be changed without overwriting user work.
 
 ## Refactor conclusion
 

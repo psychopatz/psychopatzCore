@@ -247,7 +247,7 @@ The S10D handoff also records `psychopatz-core=<updating-on-S10D-commit>` instea
 
 ### A10 — lifecycle coverage is current-set hard-coded, not manifest-complete
 
-`test_s10d_provider_lifecycle.py` performs manifest discovery but executes a hard-coded tuple of `pnc`, `dtabstract`, and `pnc-with-dthoomans`.
+`test_s10d_provider_lifecycle.py` performs manifest discovery but executes a hard-coded tuple of `pnc`, `dtabstract`, and `pnc-with-dtlive`.
 
 That verifies the current known selections but does not enforce the stated maintainability invariant that a newly supported worker-bearing provider/preset automatically enters lifecycle acceptance.
 

@@ -78,7 +78,7 @@ Gate met: no duplicate PNC generic-world persistence authority, Hoomans gameplay
 
 **COMPLETE**
 
-DTAbstract now consumes Core SurvivorWorld with ProjectHoomans absent. It binds DTCommon commercial roles to existing canonical trader-group actors, uses Core communities for settlement identity, moves through Core GroupJourney, and preserves compact abstract actors. DTHoomans materialization/dematerialization keeps the same actor/group identity.
+DTAbstract now consumes Core SurvivorWorld with ProjectHoomans absent. It binds DTCommon commercial roles to existing canonical trader-group actors, uses Core communities for settlement identity, moves through Core GroupJourney, and preserves compact abstract actors. DTLive materialization/dematerialization keeps the same actor/group identity.
 
 Gate met: same seed/anchor/config matches Core canonical identities, untouched abstract actors require no bodies/FULL inventory, static Kentucky world authority is inactive, and DynamicTrading regression is green.
 
@@ -137,7 +137,7 @@ Completed:
 - PNC-only community/group generation-plan modules are removed and automatic generation consumes Core plans;
 - Core supports bounded existing-member group plans;
 - DT retired schema aliases and pre-SurvivorWorld actor IDs are isolated behind explicit one-way import modules;
-- DTHoomans uses Core generic faction naming and Hoomans-only population policy tags.
+- DTLive uses Core generic faction naming and Hoomans-only population policy tags.
 
 Gate met: Core **141/148** with the same seven unrelated failures, Hoomans **995/1000** with the same five unrelated failures, DynamicTrading **62/62**, bridge harness **78/78**, changed production Lua parses cleanly, and source/diff audits show no active duplicate generic-world authority.
 

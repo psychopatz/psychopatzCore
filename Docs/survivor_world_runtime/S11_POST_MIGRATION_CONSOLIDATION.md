@@ -67,7 +67,7 @@ DynamicTrading migration-era inputs are isolated behind explicit one-way import 
 
 DTCommon_CoreActorPolicy consumes canonical fields during normal runtime; old alias names are not part of its active schema logic.
 
-DTHoomans caravan integration no longer references the removed PNC.PopulationIdentity object:
+DTLive caravan integration no longer references the removed PNC.PopulationIdentity object:
 
 - generic caravan faction naming comes from Core SurvivorWorld generation profiles;
 - Hoomans-only mobile/population tags come from PNC.PopulationHoomansPolicy;

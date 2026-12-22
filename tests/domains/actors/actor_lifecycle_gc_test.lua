@@ -496,7 +496,7 @@ T.suite("actors.actor_lifecycle_gc", function()
                 },
             },
             providerLease = {
-                provider = "DTHoomans",
+                provider = "DTLive",
                 owner = "DynamicTrading",
                 state = "abstract",
             },
@@ -558,7 +558,7 @@ T.suite("actors.actor_lifecycle_gc", function()
 
         local attached = assert(registry:AttachIdentity(actor.actorId, {
             aliases = { "attached:legacy" },
-            providerID = "DTHoomans",
+            providerID = "DTLive",
             project = true,
             capabilities = { ["DT.trade"] = true },
         }))

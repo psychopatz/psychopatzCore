@@ -55,14 +55,14 @@ local PROFILES = {
         isClient = false,
         isCoopHost = false,
         hasLocalPlayer = true,
-        activatedMods = { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTHoomans" },
+        activatedMods = { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTLive" },
     },
     DT_EXPANDED_MP = {
         isServer = true,
         isClient = false,
         isCoopHost = false,
         hasLocalPlayer = false,
-        activatedMods = { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTHoomans" },
+        activatedMods = { "PsychopatzCore", "ProjectHoomans", "DTCommon", "DTLive" },
     },
 }
 

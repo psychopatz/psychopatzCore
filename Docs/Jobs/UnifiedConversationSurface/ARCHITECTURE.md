@@ -5,7 +5,7 @@
 2. **Core Owns Mechanisms, Adopters Own Policy:** `psychopatzCore` never hardcodes gameplay role strings (`"guard"`, `"merchant"`, `"trader"`), trade rules, or Hoomans target resolvers. Domain labels, choices, semantic submission, and targeting are supplied via typed adapter hooks.
 3. **Medium Is a First-Class Pipeline Concept (`channel.*`):** Communication medium (`in_person`, `radio`, extensible) and its derived capabilities flow from `Channel` -> `Session.context` -> `ConvoDSL` `[when]` predicates -> declarative choice filtering.
 4. **Event-Driven Dirty Refresh (Zero Idle Polling):** Knowledge snapshots and actor state changes mark the active host dirty via subscription (`ActorKnowledgeClient` / `Conversation.MarkActorDirty`). Idle frames perform zero spec rebuilds.
-5. **Dual-Mode Isolation & Kahlua2 Discipline:** `DTCommon` + `DTAbstract` must operate cleanly standalone (`PNC == nil`) and expanded (`DTHoomans`), with zero bare `table.sort`, zero hot-path allocations/closures, and cohesive modules (`<= 350 LOC` target).
+5. **Dual-Mode Isolation & Kahlua2 Discipline:** `DTCommon` + `DTAbstract` must operate cleanly standalone (`PNC == nil`) and expanded (`DTLive`), with zero bare `table.sort`, zero hot-path allocations/closures, and cohesive modules (`<= 350 LOC` target).
 
 ---
 

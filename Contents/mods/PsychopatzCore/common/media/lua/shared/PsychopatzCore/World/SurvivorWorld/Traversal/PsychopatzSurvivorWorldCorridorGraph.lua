@@ -764,7 +764,7 @@ function Graph.HasSettlementWithin(x, y, minDistance, excludeId)
 end
 
 -- Updates live economy/demand metadata on a registered Tier-1 settlement hub
--- so Trader Caravans (DTAbstract/DTHoomans) can route to supply shortages and
+-- so Trader Caravans (DTAbstract/DTLive) can route to supply shortages and
 -- Looters can evaluate raid targets without scanning full community tables.
 function Graph.UpdateSettlementState(id, patch)
     local node = Graph.State.anchors[tostring(id or "")]

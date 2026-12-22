@@ -2,7 +2,7 @@
 
 **Status:** PLANNED — multi-repository developer implementation not started.
 **Primary repository:** PsychopatzCore.
-**Participant repositories:** ProjectHoomans and DynamicTrading (DTCommon, DTAbstract, optional DTHoomans integration).
+**Participant repositories:** ProjectHoomans and DynamicTrading (DTCommon, DTAbstract, optional DTLive integration).
 **Optional dependency evidence:** MarketSense may be read/tested for economic integration but is not an edit target unless an actual defect requires it.
 
 ## Parent objective

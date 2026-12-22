@@ -350,9 +350,9 @@ T.suite("bridge_compat.bridge_and_adopters", function()
                     "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTAbstract/__RT__/media/lua/shared/?.lua",
                     "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTAbstract/common/media/lua/client/?.lua",
                     "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTAbstract/__RT__/media/lua/client/?.lua",
-                    "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTHoomans/__RT__/media/lua/shared/?.lua",
-                    "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTHoomans/__RT__/media/lua/client/?.lua",
-                    "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTHoomans/__RT__/media/lua/server/?.lua",
+                    "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTLive/__RT__/media/lua/shared/?.lua",
+                    "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTLive/__RT__/media/lua/client/?.lua",
+                    "/home/psychopatz/Zomboid/Workshop/DynamicTrading/Contents/mods/DTLive/__RT__/media/lua/server/?.lua",
                     "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/common/media/lua/shared/?.lua",
                     "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/__RT__/media/lua/shared/?.lua",
                     "/home/psychopatz/Zomboid/Workshop/ProjectHoomans/Contents/mods/ProjectHoomans/common/media/lua/client/?.lua",
@@ -480,15 +480,15 @@ T.suite("bridge_compat.bridge_and_adopters", function()
             assert(package.loaded["DTAbstract/00_DTAbstract_Init"] == nil, "DTAbstract should NOT be loaded in Hoomans without DT")
         ]])
 
-        -- Config 5: Core + DTCommon + Hoomans + DTHoomans
-        run_config_test("Config 5 (Core + DTCommon + Hoomans + DTHoomans)", [[
+        -- Config 5: Core + DTCommon + Hoomans + DTLive
+        run_config_test("Config 5 (Core + DTCommon + Hoomans + DTLive)", [[
             local Core = require "PsychopatzCore/00_PsychopatzCore_Init"
             local DTCommon = require "DTCommon/00_DTCommon_Init"
             local PNC_Conv = require "PNC/00_PNC_Conversation_Init"
             local Hoomans = require "PNC/00_PNC_Init"
-            local DTHoomans = require "DTHoomans/00_DTHoomans_Init"
+            local DTLive = require "DTLive/00_DTLive_Init"
         ]], [[
-            assert(DTHoomans ~= nil, "DTHoomans missing")
+            assert(DTLive ~= nil, "DTLive missing")
             assert(DTCommon ~= nil, "DTCommon missing")
         ]])
 

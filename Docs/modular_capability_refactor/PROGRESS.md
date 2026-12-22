@@ -16,7 +16,7 @@ Verified Core revision: `805ccc1` on `main`, ahead of `origin/main` by 10 commit
 - **P6 Domain Capsule Refinement**: Implemented `Core.Services.Get` lookup facade and `Core.Features` alias; exposed `Inventory.Constants` directly on facade (`tests/psychopatz_services_smoke.lua`).
 - **P7 Runtime-Role Split**: Graph strictly enforces role eligibility; dedicated server rejects client-only capabilities; client rejects server-only capabilities; packs automatically filter role-ineligible capabilities (`tests/psychopatz_runtime_role_split_smoke.lua`).
 - **P8 Diagnostics and Harness**: Implemented `PC_CapabilityDiagnostics` with `Report()`, `Explain()`, and assertion helpers (`tests/psychopatz_diagnostics_smoke.lua`).
-- **P9 Adopter Migration**: Migrated `DTCommon`, `DTAbstract`, and `DTHoomans` to explicit capability declarations (`pack.trading_common`, `core.radio_os`, `core.debug_hub`).
+- **P9 Adopter Migration**: Migrated `DTCommon`, `DTAbstract`, and `DTLive` to explicit capability declarations (`pack.trading_common`, `core.radio_os`, `core.debug_hub`).
 - **P10 Developer Acceptance & Live Handoff**: Full regression test suite passing across PsychopatzCore (121 passed, 6 pre-existing preserved, 0 regressions), DynamicTrading (41/41 passed), and ProjectHoomans (982/982 passed). Verified save/schema compatibility, client/server authority boundaries, and worktree safety. Documented in `Docs/modular_capability_refactor/P10_VERIFICATION.md`.
 
 ## User Live Test Handoff

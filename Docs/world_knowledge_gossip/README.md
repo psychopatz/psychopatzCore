@@ -35,7 +35,7 @@ Never persist localized gossip prose as canonical truth.
 Do not rebuild these:
 - Core portable actors, identity, relationships, player-scoped Knowledge, provider leases and shared contextual conversation are developer-accepted C1-C6 foundations.
 - Hoomans already has bounded WorldCensus/SpatialIndex/Perception threat counting, zombie horde awareness memories, faction incident authority, relationship memories, a deterministic GOSSIP semantic branch, npcGossip.statements projection and optional PBrainZ consumption.
-- DynamicTrading already binds one trader to one Core actor across DTAbstract/DTHoomans and exposes shared Core Talk while preserving DTCommon stock/budget/trade authority.
+- DynamicTrading already binds one trader to one Core actor across DTAbstract/DTLive and exposes shared Core Talk while preserving DTCommon stock/budget/trade authority.
 
 ## Documents
 

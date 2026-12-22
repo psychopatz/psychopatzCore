@@ -25,7 +25,7 @@ DTCommon continues to own commercial state:
 
 DTAbstract owns only the lightweight representation and notification/radio interaction path.
 
-DTHoomans remains a physical representation/execution provider and no longer registers a second settlement geography authority.
+DTLive remains a physical representation/execution provider and no longer registers a second settlement geography authority.
 
 ## Standalone bootstrap
 
@@ -56,7 +56,7 @@ Commercial arrival remains exactly-once through DTCommon.
 
 DTCommon representation switching passes the source provider's canonical projected position into physical materialization.
 
-DTHoomans returns the body's final physical position on dematerialization.
+DTLive returns the body's final physical position on dematerialization.
 
 The return abstract provider rebases the Core group journey from that final position, preserving the same actor/group identity across abstract/physical representation changes.
 
@@ -64,7 +64,7 @@ The return abstract provider rebases the Core group journey from that final posi
 
 DTCommon registers one Core community settlement-directory provider.
 
-The former DTHoomans settlement-directory provider was removed. DTHoomans travel policy accepts the canonical Core community ID and resolves Hoomans routing against that ID rather than introducing another settlement identity/provider.
+The former DTLive settlement-directory provider was removed. DTLive travel policy accepts the canonical Core community ID and resolves Hoomans routing against that ID rather than introducing another settlement identity/provider.
 
 Automatic static Kentucky settlement registration is disabled.
 

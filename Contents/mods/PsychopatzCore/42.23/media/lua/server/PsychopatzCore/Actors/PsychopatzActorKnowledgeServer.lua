@@ -1,5 +1,5 @@
 -- Server-authoritative per-player actor knowledge and identity exchange.
--- Shared by ProjectHoomans and DynamicTrading (DTAbstract & DTHoomans).
+-- Shared by ProjectHoomans and DynamicTrading (DTAbstract & DTLive).
 -- Kahlua2-safe Lua 5.1.
 
 require "PsychopatzCore/00_PsychopatzCore_Init"

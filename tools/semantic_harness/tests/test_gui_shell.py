@@ -84,11 +84,11 @@ class _SelectionListbox:
 class GuiShellTests(unittest.TestCase):
     def test_selected_mods_flattens_repeatable_comma_values(self) -> None:
         app = object.__new__(SemanticHarnessApp)
-        app.arguments = SimpleNamespace(mods=["ProjectHoomans,DTCommon", "DTHoomans"])
+        app.arguments = SimpleNamespace(mods=["ProjectHoomans,DTCommon", "DTLive"])
 
         self.assertEqual(
             app._selected_mods(),
-            ("ProjectHoomans", "DTCommon", "DTHoomans"),
+            ("ProjectHoomans", "DTCommon", "DTLive"),
         )
 
     def test_selected_mods_returns_none_for_empty_selection(self) -> None:

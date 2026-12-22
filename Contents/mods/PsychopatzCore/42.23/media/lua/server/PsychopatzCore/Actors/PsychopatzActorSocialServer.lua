@@ -1,5 +1,5 @@
 -- Server-authoritative portable social act & gift handler.
--- Shared by ProjectHoomans and DynamicTrading (DTAbstract & DTHoomans) over
+-- Shared by ProjectHoomans and DynamicTrading (DTAbstract & DTLive) over
 -- PsychopatzCore.Transport. Applies deltas via SocialActRegistry +
 -- ActorSocialAuthority, selects transit-aware .convo reactions, wraps signal
 -- flavor via Channel.WrapDelivery, and emits SocialActRegistry.EmitApplied.
