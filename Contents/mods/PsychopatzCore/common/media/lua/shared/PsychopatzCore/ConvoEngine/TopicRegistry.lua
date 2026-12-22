@@ -39,7 +39,7 @@ local ALLOWED_SPEC_KEYS = {
     topic = true, subject = true, factClass = true, priority = true, branch = true,
     lane = true, sceneLock = true, concept = true, conceptKind = true, patternID = true,
     utterances = true, keywords = true, suggest = true, choice = true, roles = true,
-    modes = true, capabilities = true, gates = true, onBlocked = true, handler = true,
+    modes = true, capabilities = true, patternCapabilities = true, gates = true, onBlocked = true, handler = true,
     pool = true, fallback = true, nodes = true, entryNode = true,
 }
 
@@ -51,28 +51,37 @@ local function cleanString(value)
 end
 
 local function validateSpec(spec)
-    if type(spec) ~= "table" then return false, "topic_spec_required" end
-    if not cleanString(spec.id) then return false, "topic_id_required" end
+    local id = type(spec) == "table" and tostring(spec.id or "<missing>") or "<non-table>"
+    local owner = type(spec) == "table" and tostring(spec.owner or "core") or "unknown"
+    local function fail(reason)
+        if print then
+            print("[PsychopatzCore][TopicRegistry][ERROR] register_failed owner=" .. owner
+                .. " id=" .. id .. " reason=" .. tostring(reason))
+        end
+        return false, reason
+    end
+    if type(spec) ~= "table" then return fail("topic_spec_required") end
+    if not cleanString(spec.id) then return fail("topic_id_required") end
     if spec.utterances ~= nil and type(spec.utterances) ~= "table" then
-        return false, "topic_utterances_must_be_table"
+        return fail("topic_utterances_must_be_table")
     end
     if spec.keywords ~= nil and type(spec.keywords) ~= "table" then
-        return false, "topic_keywords_must_be_table"
+        return fail("topic_keywords_must_be_table")
     end
     if spec.handler ~= nil and type(spec.handler) ~= "function" then
-        return false, "topic_handler_must_be_function"
+        return fail("topic_handler_must_be_function")
     end
     if spec.choice ~= nil and type(spec.choice) ~= "table" then
-        return false, "topic_choice_must_be_table"
+        return fail("topic_choice_must_be_table")
     end
     if spec.nodes ~= nil and type(spec.nodes) ~= "table" then
-        return false, "topic_nodes_must_be_table"
+        return fail("topic_nodes_must_be_table")
     end
     for key in pairs(spec) do
         if not ALLOWED_SPEC_KEYS[key] then
             if print then
-                print("[PsychopatzCore][TopicRegistry][WARN] unknown_spec_key id="
-                    .. tostring(spec.id) .. " key=" .. tostring(key))
+                print("[PsychopatzCore][TopicRegistry][WARN] unknown_spec_key owner=" .. owner
+                    .. " id=" .. id .. " key=" .. tostring(key))
             end
         end
     end
@@ -224,7 +233,8 @@ local function runHandler(record, ctx, ir, isFallback)
         local ok, result = pcall(record.handler, ctx, ir)
         if not ok then
             if print then
-                print("[PsychopatzCore][TopicRegistry][WARN] handler_failed id="
+                print("[PsychopatzCore][TopicRegistry][ERROR] handler_failed owner="
+                    .. tostring(record.owner or "core") .. " id="
                     .. tostring(record.id) .. " err=" .. tostring(result))
             end
             return { text = "Give me a second - let's talk about something else.", branch = "TOPIC_HANDLER_ERROR" }
@@ -318,6 +328,7 @@ function TopicRegistry.Register(spec)
             id = registeredPatternID,
             owner = owner,
             priority = priority,
+            capabilitiesRequired = type(spec.patternCapabilities) == "table" and spec.patternCapabilities or nil,
             match = { { concept = registeredConceptID } },
             emit = {
                 intent = intent,
@@ -821,7 +832,13 @@ function TopicRegistry.AuditConflicts(options)
 
     local errorCount = 0
     for i = 1, #issues do
-        if issues[i].severity == "error" then errorCount = errorCount + 1 end
+        local iss = issues[i]
+        if iss.severity == "error" then errorCount = errorCount + 1 end
+        if options.log == true and print then
+            local tag = iss.severity == "error" and "ERROR" or "WARN"
+            print("[PsychopatzCore][TopicRegistry][" .. tag .. "] audit "
+                .. iss.kind .. " id=" .. iss.id .. " " .. iss.detail)
+        end
     end
     return {
         ok = errorCount == 0,
@@ -829,6 +846,33 @@ function TopicRegistry.AuditConflicts(options)
         warningCount = #issues - errorCount,
         issues = issues,
     }
+end
+
+-- Emits a compact diagnostic summary for one owner (or all owners) to console.txt.
+function TopicRegistry.LogReport(owner)
+    local ownerKey = cleanString(owner)
+    local topicCount = 0
+    local pool = ownerKey and TopicRegistry.ByOwner[ownerKey] or TopicRegistry.Topics
+    if type(pool) == "table" then
+        for _ in pairs(pool) do topicCount = topicCount + 1 end
+    end
+    local audit = TopicRegistry.AuditConflicts({ log = false })
+    if print then
+        local tag = audit.errorCount > 0 and "ERROR" or "INFO"
+        print("[PsychopatzCore][TopicRegistry][" .. tag .. "] report owner="
+            .. tostring(ownerKey or "all") .. " topics=" .. tostring(topicCount)
+            .. " errors=" .. tostring(audit.errorCount)
+            .. " warnings=" .. tostring(audit.warningCount))
+        if audit.errorCount > 0 then
+            for _, iss in ipairs(audit.issues) do
+                if iss.severity == "error" then
+                    print("[PsychopatzCore][TopicRegistry][ERROR] " .. iss.kind
+                        .. " id=" .. iss.id .. " " .. iss.detail)
+                end
+            end
+        end
+    end
+    return audit
 end
 
 -- Returns clean, role/mode-filtered suggestion rows for autocomplete:
