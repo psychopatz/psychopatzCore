@@ -58,7 +58,53 @@ Stories.ALLOWED_ACTIONS = {
 Stories._stories = Stories._stories or {}
 Stories._fragments = Stories._fragments or {}
 Stories._actionHandlers = Stories._actionHandlers or {}
+Stories._actionSpecs = Stories._actionSpecs or {}
 Stories._diagnostics = Stories._diagnostics or { errors = {}, warnings = {} }
+
+local function diag(kind, msg)
+    local list = (kind == "error") and Stories._diagnostics.errors or Stories._diagnostics.warnings
+    if #list < 128 then list[#list + 1] = tostring(msg) end
+    if print and kind == "error" then
+        print("[PsychopatzCore][DialogueStories][ERROR] " .. tostring(msg))
+    end
+end
+
+---Registers (or updates) an allowed story closure action and optional handler.
+---Mods and addons call this to declare domain actions without modifying Core.
+function Stories.RegisterAction(actionID, spec)
+    local key = tostring(actionID or "")
+    if key == "" then return false, "action_id_required" end
+    spec = type(spec) == "table" and spec or {}
+    Stories.ALLOWED_ACTIONS[key] = true
+    Stories._actionSpecs[key] = {
+        id = key,
+        owner = tostring(spec.owner or "core"),
+        allowInAutonomous = spec.allowInAutonomous ~= false,
+    }
+    if type(spec.handler) == "function" then
+        Stories._actionHandlers[key] = spec.handler
+    end
+    return true, key
+end
+
+---Registers (or updates) a bounded story effect type.
+function Stories.RegisterEffect(effectID, spec)
+    local key = tostring(effectID or "")
+    if key == "" or type(spec) ~= "table" then return false, "invalid_effect_spec" end
+    local minVal = tonumber(spec.min)
+    local maxVal = tonumber(spec.max)
+    if minVal == nil or maxVal == nil or minVal > maxVal then
+        return false, "invalid_effect_bounds"
+    end
+    Stories.EFFECT_BOUNDS[key] = {
+        stat = spec.stat,
+        action = spec.action,
+        min = minVal,
+        max = maxVal,
+        applyFn = type(spec.applyFn) == "function" and spec.applyFn or nil,
+    }
+    return true, key
+end
 
 ---Registers a reusable closed-end sub-branch choice list that any story reply
 ---may attach via `choicesRef = "<fragmentID>"` (pre-compiled at Define time).
@@ -78,11 +124,13 @@ end
 
 function Stories.RegisterActionHandler(actionID, fn)
     local key = tostring(actionID or "")
-    if not Stories.ALLOWED_ACTIONS[key] then
-        return false, "unknown_story_action:" .. key
-    end
+    if key == "" then return false, "action_id_required" end
     if type(fn) ~= "function" then
         return false, "action_handler_must_be_function"
+    end
+    if not Stories.ALLOWED_ACTIONS[key] then
+        Stories.RegisterAction(key, { handler = fn })
+        return true, key
     end
     Stories._actionHandlers[key] = fn
     return true, key
@@ -103,14 +151,6 @@ function Stories.ExecuteAction(actionID, actorID, targetKey, ctx, opts)
         return false, tostring(res)
     end
     return res ~= false, detail or res
-end
-
-local function diag(kind, msg)
-    local list = (kind == "error") and Stories._diagnostics.errors or Stories._diagnostics.warnings
-    if #list < 128 then list[#list + 1] = tostring(msg) end
-    if print and kind == "error" then
-        print("[PsychopatzCore][DialogueStories][ERROR] " .. tostring(msg))
-    end
 end
 
 local function clampEffects(raw)
@@ -737,14 +777,156 @@ function Stories.RunAutonomous(storyID, initiatorActor, responderActor, ctx, opt
         if step.done then break end
         curChoices = step.choices
     end
+    local actionExecuted, actionDetail = nil, nil
+    if finalAction and opts.executeAction ~= false then
+        local aSpec = Stories._actionSpecs[finalAction]
+        if not aSpec or aSpec.allowInAutonomous ~= false then
+            actionExecuted, actionDetail = Stories.ExecuteAction(
+                finalAction, responderActor.id, initiatorActor.id, openCtx, {
+                    now = now, storyID = storyID, autonomous = true,
+                }
+            )
+        end
+    end
     Director.MarkSpoken(pairKey, storyID, now, story.cooldownMs)
     return {
         storyID = storyID,
         transcript = transcript,
         effects = finalEffects,
         action = finalAction,
+        actionExecuted = actionExecuted,
+        actionDetail = actionDetail,
         done = true,
     }
+end
+
+---Opens a closed-end DialogueStory directly inside a live PsychopatzCore
+---ConversationSession (shared by DynamicTrading and ProjectHoomans).
+---Renders opening + 3-choice buttons, runs rotating `say`, applies bounded
+---effects, executes registered closure actions, and returns to `returnNode`.
+function Stories.OpenInSession(session, storyID, rawCtx, opts)
+    if type(session) ~= "table" then return false, "session_required" end
+    opts = type(opts) == "table" and opts or {}
+    local ctx = type(rawCtx) == "table" and rawCtx or {}
+    local opened, openErr = Stories.Open(storyID, ctx)
+    if not opened then return false, openErr or "story_open_failed" end
+
+    local returnNode = tostring(opts.returnNode or "landing")
+    local actorID = tostring(opts.actorID or ctx.actorID or session.npcID or "")
+    local targetKey = tostring(opts.targetKey or ctx.targetKey or "player:local")
+    local stepCounter = 0
+
+    local function buildSessionChoices(storyChoices)
+        local uiChoices = {}
+        for i = 1, #(storyChoices or {}) do
+            local ch = storyChoices[i]
+            local ui = type(ch.ui) == "table" and ch.ui or {}
+            local sayPreview = resolveChoiceSay(ch.say, storyID, ch.id, ctx)
+            uiChoices[#uiChoices + 1] = {
+                id = "story:" .. tostring(storyID) .. ":" .. tostring(ch.id or i),
+                text = ch.label or sayPreview or ch.id,
+                utterance = sayPreview or ch.label,
+                spokenText = sayPreview or ch.label,
+                variant = ui.variant,
+                requirement = ui.requirement,
+                requirementContext = ui.requirementContext,
+                log = true,
+                suppressNextPrompt = true,
+                action = function()
+                    stepCounter = stepCounter + 1
+                    ctx.turnIndex = (tonumber(ctx.turnIndex) or 0) + 1
+                    local step = Stories.ResolveChoice(storyID, ch, ctx)
+                    if not step then
+                        if type(session.enterNode) == "function" then
+                            session:enterNode(returnNode, true)
+                        end
+                        return
+                    end
+                    if step.effects and opts.applyEffects ~= false then
+                        Stories.ApplyEffects(actorID, targetKey, step.effects, {
+                            storyID = storyID,
+                            now = opts.now or ctx.now,
+                            enforceCooldown = opts.enforceCooldown == true,
+                            effectSink = opts.effectSink,
+                            core = opts.core,
+                        })
+                    end
+                    if type(step.reply) == "string" and step.reply ~= "" then
+                        if type(session.queueMessage) == "function" then
+                            session:queueMessage("npc", { text = step.reply, fallback = step.reply })
+                        elseif type(session.append) == "function" then
+                            session:append("npc", { text = step.reply, fallback = step.reply })
+                        end
+                    end
+                    if step.done or type(step.choices) ~= "table" or #step.choices == 0 then
+                        local actionExecuted, actionDetail = nil, nil
+                        if step.action then
+                            if type(opts.onAction) == "function" then
+                                local handled = opts.onAction(step.action, step, ctx)
+                                if handled == true then actionExecuted = true end
+                            end
+                            if actionExecuted ~= true and opts.executeAction ~= false then
+                                actionExecuted, actionDetail = Stories.ExecuteAction(
+                                    step.action, actorID, targetKey, ctx, {
+                                        storyID = storyID,
+                                        choiceID = step.choiceID,
+                                        now = opts.now or ctx.now,
+                                        session = session,
+                                    }
+                                )
+                            end
+                        end
+                        if type(opts.onComplete) == "function" then
+                            pcall(opts.onComplete, step, actionExecuted, actionDetail)
+                        end
+                        if step.action == "walk_away" then
+                            session.pendingClose = true
+                            session.pendingCloseReason = "story_walk_away"
+                        else
+                            session.pendingNext = returnNode
+                            session.pendingSuppressPrompt = true
+                        end
+                        if #(session.queue or {}) == 0 and type(session.finishPending) == "function" then
+                            session:finishPending()
+                        end
+                    else
+                        local nextUI = buildSessionChoices(step.choices)
+                        if #(session.queue or {}) == 0 then
+                            session:setChoices(nextUI)
+                        else
+                            session.pendingChoices = nextUI
+                        end
+                    end
+                end,
+            }
+        end
+        if opts.allowBackout == true then
+            uiChoices[#uiChoices + 1] = {
+                id = "story_backout",
+                text = "Never mind - let's talk about something else.",
+                isBackout = true,
+                log = false,
+                next = returnNode,
+                suppressNextPrompt = true,
+            }
+        end
+        return uiChoices
+    end
+
+    if type(opened.opening) == "string" and opened.opening ~= "" then
+        if type(session.queueMessage) == "function" then
+            session:queueMessage("npc", { text = opened.opening, fallback = opened.opening })
+        elseif type(session.append) == "function" then
+            session:append("npc", { text = opened.opening, fallback = opened.opening })
+        end
+    end
+    local rootUI = buildSessionChoices(opened.choices)
+    if #(session.queue or {}) == 0 then
+        session:setChoices(rootUI)
+    else
+        session.pendingChoices = rootUI
+    end
+    return true, opened
 end
 
 return Stories

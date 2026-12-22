@@ -1,13 +1,13 @@
--- Unified directed social bond schema, reciprocal kinship resolver,
--- transition validator, bloodline/age-gap guardrails, and canonical
--- DialogueContext builder shared by PsychopatzCore, ProjectHoomans, and
--- DynamicTrading (both standalone and integrated).
+-- Unified self-registering directed social bond schema, reciprocal kinship
+-- resolver, transition validator, bloodline/age-gap guardrails, client summary
+-- contract, and extensible DialogueContext builder shared by PsychopatzCore,
+-- ProjectHoomans, and DynamicTrading (both standalone and integrated).
 --
 -- Direction invariant: a bond on directed edge A -> B ALWAYS describes
 -- "what B is to A" (e.g., on Son -> Dad, kind = "father"; on Dad -> Son,
 -- kind = "son").
 --
--- Kahlua2-safe Lua 5.1. Zero engine dependencies.
+-- Kahlua2-safe Lua 5.1 (zero `next()`, zero `goto`, zero bitops).
 
 PsychopatzCore = PsychopatzCore or {}
 
@@ -21,94 +21,26 @@ end
 PsychopatzCore.SocialBonds = SocialBonds
 
 SocialBonds.SCHEMA_VERSION = 2
+SocialBonds.MAX_META_KEYS = 4
 
-SocialBonds.VALID_CLASSES = {
-    none = true,
-    family = true,
-    lover = true,
-    friend = true,
-    enmity = true,
-}
-
-SocialBonds.VALID_FAMILY_KINDS = {
-    mother = true,
-    father = true,
-    son = true,
-    daughter = true,
-    brother = true,
-    sister = true,
-    grandmother = true,
-    grandfather = true,
-    grandson = true,
-    granddaughter = true,
-    aunt = true,
-    uncle = true,
-    niece = true,
-    nephew = true,
-    cousin = true,
-}
-
-SocialBonds.VALID_LOVER_KINDS = {
-    lover = true,
-    spouse = true,
-    ex_lover = true,
-}
-
-SocialBonds.VALID_FRIEND_KINDS = {
-    friend = true,
-    close_friend = true,
-}
-
-SocialBonds.VALID_ENMITY_KINDS = {
-    rival = true,
-    nemesis = true,
-}
-
-SocialBonds.CLASS_FOR_KIND = {
-    mother = "family",
-    father = "family",
-    son = "family",
-    daughter = "family",
-    brother = "family",
-    sister = "family",
-    grandmother = "family",
-    grandfather = "family",
-    grandson = "family",
-    granddaughter = "family",
-    aunt = "family",
-    uncle = "family",
-    niece = "family",
-    nephew = "family",
-    cousin = "family",
+SocialBonds._kinds = SocialBonds._kinds or {}
+SocialBonds._kindOrder = SocialBonds._kindOrder or {}
+SocialBonds._aliases = SocialBonds._aliases or {}
+SocialBonds._classDefaults = SocialBonds._classDefaults or {
     lover = "lover",
-    partner = "lover",
-    spouse = "lover",
-    wife = "lover",
-    husband = "lover",
-    ex_lover = "lover",
-    ex = "lover",
     friend = "friend",
-    close_friend = "friend",
-    best_friend = "friend",
-    rival = "enmity",
-    nemesis = "enmity",
-    enemy = "enmity",
+    enmity = "rival",
 }
+SocialBonds._contextContributors = SocialBonds._contextContributors or {}
+SocialBonds._contributorOrder = SocialBonds._contributorOrder or {}
 
-local KIND_ALIASES = {
-    mom = "mother",
-    dad = "father",
-    grandma = "grandmother",
-    grandpa = "grandfather",
-    sis = "sister",
-    bro = "brother",
-    partner = "lover",
-    wife = "spouse",
-    husband = "spouse",
-    ex = "ex_lover",
-    best_friend = "close_friend",
-    enemy = "nemesis",
-}
+-- Dynamically maintained compatibility sets (populated automatically by RegisterKind).
+SocialBonds.VALID_CLASSES = SocialBonds.VALID_CLASSES or { none = true }
+SocialBonds.VALID_FAMILY_KINDS = SocialBonds.VALID_FAMILY_KINDS or {}
+SocialBonds.VALID_LOVER_KINDS = SocialBonds.VALID_LOVER_KINDS or {}
+SocialBonds.VALID_FRIEND_KINDS = SocialBonds.VALID_FRIEND_KINDS or {}
+SocialBonds.VALID_ENMITY_KINDS = SocialBonds.VALID_ENMITY_KINDS or {}
+SocialBonds.CLASS_FOR_KIND = SocialBonds.CLASS_FOR_KIND or {}
 
 local CLASS_ALIASES = {
     romantic = "lover",
@@ -117,31 +49,6 @@ local CLASS_ALIASES = {
     relative = "family",
     enemy = "enmity",
     rival = "enmity",
-}
-
-local KINSHIP_TERMS = {
-    mother        = { vocative = "Mom",     noun = "my mom",           relBond = "parent",   kinTitle = "Mom" },
-    father        = { vocative = "Dad",     noun = "my dad",           relBond = "parent",   kinTitle = "Dad" },
-    son           = { vocative = "son",     noun = "my son",           relBond = "child" },
-    daughter      = { vocative = nil,       noun = "my daughter",      relBond = "child" },
-    sister        = { vocative = "sis",     noun = "my sister",        relBond = "sibling" },
-    brother       = { vocative = "bro",     noun = "my brother",       relBond = "sibling" },
-    grandmother   = { vocative = "Grandma", noun = "my grandma",       relBond = "family",   kinTitle = "Grandma" },
-    grandfather   = { vocative = "Grandpa", noun = "my grandpa",       relBond = "family",   kinTitle = "Grandpa" },
-    grandson      = { vocative = nil,       noun = "my grandson",      relBond = "family" },
-    granddaughter = { vocative = nil,       noun = "my granddaughter", relBond = "family" },
-    aunt          = { vocative = nil,       noun = "my aunt",          relBond = "family" },
-    uncle         = { vocative = nil,       noun = "my uncle",         relBond = "family" },
-    niece         = { vocative = nil,       noun = "my niece",         relBond = "family" },
-    nephew        = { vocative = nil,       noun = "my nephew",        relBond = "family" },
-    cousin        = { vocative = "cuz",     noun = "my cousin",        relBond = "family" },
-    lover         = { vocative = nil,       noun = "my partner",       relBond = "lover" },
-    spouse        = { vocative = nil,       noun = "my spouse",        relBond = "spouse" },
-    ex_lover      = { vocative = nil,       noun = "my ex",            relBond = "ex_lover" },
-    friend        = { vocative = nil,       noun = "my friend",        relBond = "friend" },
-    close_friend  = { vocative = nil,       noun = "my closest friend", relBond = "friend" },
-    rival         = { vocative = nil,       noun = "my rival",         relBond = "rival" },
-    nemesis       = { vocative = nil,       noun = "my enemy",         relBond = "nemesis" },
 }
 
 local function normStr(value)
@@ -167,67 +74,228 @@ local function nonNegative(value, fallback)
     return math.max(0, n)
 end
 
-local function validKindForClass(class, kind)
-    if class == "family" then
-        return SocialBonds.VALID_FAMILY_KINDS[kind] == true
-    elseif class == "lover" then
-        return SocialBonds.VALID_LOVER_KINDS[kind] == true
-    elseif class == "friend" then
-        return SocialBonds.VALID_FRIEND_KINDS[kind] == true
-    elseif class == "enmity" then
-        return SocialBonds.VALID_ENMITY_KINDS[kind] == true
+local function normalizeMeta(raw)
+    if type(raw) ~= "table" then return nil end
+    local keys = {}
+    for k in pairs(raw) do
+        if type(k) == "string" and k ~= "" and not string.find(k, "%c") then
+            keys[#keys + 1] = k
+        end
     end
-    return false
+    if #keys == 0 then return nil end
+    table.sort(keys, function(a, b) return a < b end)
+    local out = {}
+    local count = 0
+    for i = 1, #keys do
+        if count >= SocialBonds.MAX_META_KEYS then break end
+        local k = string.sub(keys[i], 1, 32)
+        local v = raw[keys[i]]
+        local vt = type(v)
+        if vt == "string" then
+            local clean = boundedString(v, 64)
+            if clean ~= nil then
+                out[k] = clean
+                count = count + 1
+            end
+        elseif vt == "number" or vt == "boolean" then
+            out[k] = v
+            count = count + 1
+        end
+    end
+    return count > 0 and out or nil
+end
+
+local function appendSortedUnique(list, item)
+    for i = 1, #list do
+        if list[i] == item then return end
+    end
+    list[#list + 1] = item
+    table.sort(list, function(a, b) return a < b end)
+end
+
+local function normalizeTransitionSet(list)
+    local set = {}
+    if type(list) ~= "table" then return set end
+    for i = 1, #list do
+        local k = normStr(list[i])
+        if k ~= "" then set[k] = true end
+    end
+    for k, v in pairs(list) do
+        if type(k) == "string" and v == true then
+            local nk = normStr(k)
+            if nk ~= "" then set[nk] = true end
+        end
+    end
+    return set
+end
+
+---Registers (or updates) a directed social bond kind in the unified schema.
+---Mods and addons call this once to gain normalization, reciprocals, age-gap
+---validation, transitions, dialogue tokens, ripple weights, and UI badges.
+function SocialBonds.RegisterKind(kindID, spec)
+    local id = normStr(kindID)
+    if id == "" or type(spec) ~= "table" then return false, "invalid_bond_kind_spec" end
+    local cls = normStr(spec.class)
+    cls = CLASS_ALIASES[cls] or cls
+    if cls == "" or cls == "none" then return false, "bond_class_required" end
+
+    local rec = spec.reciprocal
+    local recTable = nil
+    if type(rec) == "string" then
+        local rk = normStr(rec)
+        if rk ~= "" then recTable = { male = rk, female = rk } end
+    elseif type(rec) == "table" then
+        local rm = normStr(rec.male or rec.default or "")
+        local rf = normStr(rec.female or rec.default or "")
+        if rm ~= "" or rf ~= "" then
+            recTable = { male = rm ~= "" and rm or rf, female = rf ~= "" and rf or rm }
+        end
+    end
+
+    local ageGap = nil
+    if type(spec.ageGap) == "table" then
+        ageGap = {
+            min = tonumber(spec.ageGap.min),
+            max = tonumber(spec.ageGap.max),
+            maxAbs = tonumber(spec.ageGap.maxAbs),
+            reason = tostring(spec.ageGap.reason or (id .. "_age_gap_invalid")),
+        }
+    end
+
+    local standing = type(spec.defaultStanding) == "table" and {
+        approval = tonumber(spec.defaultStanding.approval) or 0,
+        respect = tonumber(spec.defaultStanding.respect) or 0,
+        familiarity = tonumber(spec.defaultStanding.familiarity) or 50,
+        state = tostring(spec.defaultStanding.state or "neutral"),
+    } or { approval = 0, respect = 0, familiarity = 50, state = "neutral" }
+
+    local def = {
+        id = id,
+        class = cls,
+        relBond = normStr(spec.relBond or id),
+        vocative = type(spec.vocative) == "string" and spec.vocative ~= "" and spec.vocative or nil,
+        noun = type(spec.noun) == "string" and spec.noun ~= "" and spec.noun or nil,
+        femaleNoun = type(spec.femaleNoun) == "string" and spec.femaleNoun ~= "" and spec.femaleNoun or nil,
+        maleNoun = type(spec.maleNoun) == "string" and spec.maleNoun ~= "" and spec.maleNoun or nil,
+        kinTitle = type(spec.kinTitle) == "string" and spec.kinTitle ~= "" and spec.kinTitle or nil,
+        badge = type(spec.badge) == "string" and spec.badge ~= "" and spec.badge or string.upper(string.gsub(id, "_", " ")),
+        reciprocal = recTable,
+        ageGap = ageGap,
+        symmetry = spec.symmetry == "directed" and "directed" or "reciprocal",
+        immutable = spec.immutable == true,
+        allowRomance = spec.allowRomance ~= false,
+        rippleScale = tonumber(spec.rippleScale) or 0,
+        estrangedThreshold = tonumber(spec.estrangedThreshold),
+        defaultStanding = standing,
+        transitionsTo = normalizeTransitionSet(spec.transitionsTo),
+    }
+
+    SocialBonds._kinds[id] = def
+    appendSortedUnique(SocialBonds._kindOrder, id)
+
+    -- Keep compatibility maps synchronized automatically.
+    SocialBonds.VALID_CLASSES[cls] = true
+    SocialBonds.CLASS_FOR_KIND[id] = cls
+    if cls == "family" then SocialBonds.VALID_FAMILY_KINDS[id] = true
+    elseif cls == "lover" then SocialBonds.VALID_LOVER_KINDS[id] = true
+    elseif cls == "friend" then SocialBonds.VALID_FRIEND_KINDS[id] = true
+    elseif cls == "enmity" then SocialBonds.VALID_ENMITY_KINDS[id] = true end
+    if spec.isClassDefault == true or not SocialBonds._classDefaults[cls] then
+        if cls ~= "family" then
+            SocialBonds._classDefaults[cls] = id
+        end
+    end
+
+    if type(spec.aliases) == "table" then
+        for i = 1, #spec.aliases do
+            local al = normStr(spec.aliases[i])
+            if al ~= "" then
+                SocialBonds._aliases[al] = id
+                SocialBonds.CLASS_FOR_KIND[al] = cls
+            end
+        end
+    end
+    return true, id
+end
+
+local function resolveKindKey(raw)
+    local k = normStr(raw)
+    if k == "" then return "" end
+    return SocialBonds._aliases[k] or k
+end
+
+function SocialBonds.GetKind(kindID)
+    local k = resolveKindKey(kindID)
+    return k ~= "" and SocialBonds._kinds[k] or nil
+end
+
+function SocialBonds.ListKinds(classFilter)
+    local cf = classFilter and normStr(classFilter) or nil
+    cf = cf and (CLASS_ALIASES[cf] or cf) or nil
+    local out = {}
+    for i = 1, #SocialBonds._kindOrder do
+        local id = SocialBonds._kindOrder[i]
+        local def = SocialBonds._kinds[id]
+        if def and (not cf or def.class == cf) then
+            out[#out + 1] = id
+        end
+    end
+    return out
+end
+
+---Registers an additive domain context contributor called at the end of
+---BuildDialogueContext(spec) so Core stays 100% domain-neutral.
+function SocialBonds.RegisterContextContributor(id, fn)
+    local key = boundedString(id, 96)
+    if not key or type(fn) ~= "function" then return false, "invalid_contributor" end
+    SocialBonds._contextContributors[key] = fn
+    appendSortedUnique(SocialBonds._contributorOrder, key)
+    return true, key
+end
+
+function SocialBonds.UnregisterContextContributor(id)
+    local key = tostring(id or "")
+    if not SocialBonds._contextContributors[key] then return false end
+    SocialBonds._contextContributors[key] = nil
+    for i = #SocialBonds._contributorOrder, 1, -1 do
+        if SocialBonds._contributorOrder[i] == key then
+            table.remove(SocialBonds._contributorOrder, i)
+        end
+    end
+    return true
 end
 
 ---Normalizes a bond spec into canonical schema v2.
----When opts.omitEmpty == true, returns nil for inactive ("none") bonds so
----storage never writes empty bond objects on stranger edges.
+---Active bonds ALWAYS populate a canonical non-nil `kind` (e.g. "friend", "lover",
+---"father"). When opts.omitEmpty == true, inactive ("none") bonds return nil.
 function SocialBonds.Normalize(value, opts)
     local omitEmpty = type(opts) == "table" and opts.omitEmpty == true
     local source = type(value) == "table" and value or {}
     local rawClass = normStr(source.class)
-    local rawKind = normStr(source.kind)
-    if rawKind ~= "" and KIND_ALIASES[rawKind] then
-        rawKind = KIND_ALIASES[rawKind]
-    end
-    if rawClass ~= "" and CLASS_ALIASES[rawClass] then
-        rawClass = CLASS_ALIASES[rawClass]
-    end
-    if (rawClass == "" or rawClass == "none") and rawKind ~= "" then
-        rawClass = SocialBonds.CLASS_FOR_KIND[rawKind] or "none"
+    rawClass = CLASS_ALIASES[rawClass] or rawClass
+    local rawKind = resolveKindKey(source.kind)
+    local kindDef = rawKind ~= "" and SocialBonds._kinds[rawKind] or nil
+
+    if (rawClass == "" or rawClass == "none") and kindDef then
+        rawClass = kindDef.class
     end
     if not SocialBonds.VALID_CLASSES[rawClass] then
         rawClass = "none"
     end
 
     local kind = nil
-    if rawClass == "family" then
-        if rawKind ~= "" and validKindForClass("family", rawKind) then
-            kind = rawKind
+    if rawClass ~= "none" then
+        if kindDef and kindDef.class == rawClass then
+            kind = kindDef.id
         else
-            rawClass = "none"
-            kind = nil
-        end
-    elseif rawClass == "lover" then
-        if rawKind ~= "" and validKindForClass("lover", rawKind) then
-            -- Preserve nil when plain "lover" was omitted for backwards shape parity,
-            -- while keeping explicit "spouse" / "ex_lover" / "lover".
-            kind = (rawKind == "lover" and source.kind == nil) and nil or rawKind
-        else
-            kind = nil
-        end
-    elseif rawClass == "friend" then
-        if rawKind ~= "" and validKindForClass("friend", rawKind) then
-            kind = (rawKind == "friend" and source.kind == nil) and nil or rawKind
-        else
-            kind = nil
-        end
-    elseif rawClass == "enmity" then
-        if rawKind ~= "" and validKindForClass("enmity", rawKind) then
-            kind = rawKind
-        else
-            kind = "rival"
+            local fallbackKind = SocialBonds._classDefaults[rawClass]
+            if fallbackKind and SocialBonds._kinds[fallbackKind] then
+                kind = fallbackKind
+            else
+                -- Class requires an explicit valid kind (e.g. family without kind)
+                rawClass = "none"
+                kind = nil
+            end
         end
     end
 
@@ -235,13 +303,16 @@ function SocialBonds.Normalize(value, opts)
         return nil
     end
 
-    return {
+    local out = {
         schemaVersion = SocialBonds.SCHEMA_VERSION,
         class = rawClass,
         kind = kind,
         establishedAt = nonNegative(source.establishedAt, 0),
         source = boundedString(source.source, 96),
     }
+    local meta = normalizeMeta(source.meta)
+    if meta then out.meta = meta end
+    return out
 end
 
 function SocialBonds.IsActive(bond)
@@ -253,149 +324,79 @@ end
 
 function SocialBonds.EffectiveKind(bond)
     if not SocialBonds.IsActive(bond) then return nil end
-    local cls = normStr(bond.class)
-    cls = CLASS_ALIASES[cls] or cls
-    local kind = normStr(bond.kind)
-    kind = KIND_ALIASES[kind] or kind
-    if kind ~= "" and validKindForClass(cls, kind) then
-        return kind
-    end
-    if cls == "lover" then return "lover" end
-    if cls == "friend" then return "friend" end
-    if cls == "enmity" then return "rival" end
-    return nil
+    local norm = SocialBonds.Normalize(bond, { omitEmpty = true })
+    return norm and norm.kind or nil
 end
 
 ---Resolves the reciprocal bond kind on edge B -> A given kindAtoB (what B is
 ---to A) and actorA's gender (true = female, false = male).
 function SocialBonds.ResolveReciprocal(kindAtoB, actorAIsFemale)
-    local k = normStr(kindAtoB)
-    k = KIND_ALIASES[k] or k
-    local female = actorAIsFemale == true
-    if k == "father" or k == "mother" then
-        return female and "daughter" or "son"
-    elseif k == "son" or k == "daughter" then
-        return female and "mother" or "father"
-    elseif k == "brother" or k == "sister" then
-        return female and "sister" or "brother"
-    elseif k == "grandfather" or k == "grandmother" then
-        return female and "granddaughter" or "grandson"
-    elseif k == "grandson" or k == "granddaughter" then
-        return female and "grandmother" or "grandfather"
-    elseif k == "uncle" or k == "aunt" then
-        return female and "niece" or "nephew"
-    elseif k == "nephew" or k == "niece" then
-        return female and "aunt" or "uncle"
-    elseif k == "cousin" then
-        return "cousin"
-    elseif k == "lover" or k == "spouse" or k == "ex_lover"
-        or k == "friend" or k == "close_friend"
-        or k == "rival" or k == "nemesis"
-    then
-        return k
-    end
-    return nil
+    local def = SocialBonds.GetKind(kindAtoB)
+    if not def or type(def.reciprocal) ~= "table" then return nil end
+    return actorAIsFemale == true and def.reciprocal.female or def.reciprocal.male
 end
 
-function SocialBonds.MakeBondSpec(kindOrSpec, establishedAt, source)
+function SocialBonds.MakeBondSpec(kindOrSpec, establishedAt, source, meta)
     if type(kindOrSpec) == "table" then
         local out = SocialBonds.Normalize(kindOrSpec)
         if establishedAt ~= nil then out.establishedAt = nonNegative(establishedAt, out.establishedAt) end
         if source ~= nil then out.source = boundedString(source, 96) or out.source end
+        if meta ~= nil then out.meta = normalizeMeta(meta) or out.meta end
         return out
     end
-    local k = normStr(kindOrSpec)
-    k = KIND_ALIASES[k] or k
-    local cls = SocialBonds.CLASS_FOR_KIND[k]
-    if not cls then return nil end
+    local def = SocialBonds.GetKind(kindOrSpec)
+    if not def then return nil end
     return SocialBonds.Normalize({
-        class = cls,
-        kind = k,
+        class = def.class,
+        kind = def.id,
         establishedAt = establishedAt,
         source = source,
+        meta = meta,
     })
 end
 
----Validates whether an existing bond may transition to a target bond.
----Family bonds are permanently immutable (standing may still become estranged).
+---Validates whether an existing bond may transition to a target bond using the
+---registered kind transition table. Immutable kinds (e.g. family) never change.
 function SocialBonds.CanTransition(fromBond, toBond)
     local fromNorm = SocialBonds.Normalize(fromBond)
     local toNorm = SocialBonds.Normalize(toBond)
-    if toNorm.class == "none" then
+    if toNorm.class == "none" or not toNorm.kind then
         return false, "invalid_target_bond"
     end
-    if fromNorm.class == "none" then
+    if fromNorm.class == "none" or not fromNorm.kind then
         return true, "initial_bond"
     end
-    if fromNorm.class == "family" then
-        return false, "family_bond_immutable"
+    local fromDef = SocialBonds._kinds[fromNorm.kind]
+    if fromDef and fromDef.immutable == true then
+        return false, fromNorm.class == "family" and "family_bond_immutable" or "bond_immutable"
     end
-    local fromKind = SocialBonds.EffectiveKind(fromNorm)
-    local toKind = SocialBonds.EffectiveKind(toNorm)
-    if fromNorm.class == toNorm.class and fromKind == toKind then
+    if fromNorm.class == toNorm.class and fromNorm.kind == toNorm.kind then
         return false, "bond_already_established"
     end
-    if fromNorm.class == "friend" then
-        if toKind == "close_friend" or toKind == "lover" or toKind == "spouse"
-            or toKind == "rival" or toKind == "nemesis"
-        then
-            return true, "friend_transition"
-        end
-        return false, "transition_not_allowed"
-    end
-    if fromNorm.class == "lover" then
-        if fromKind == "lover" then
-            if toKind == "spouse" or toKind == "ex_lover" or toKind == "nemesis" then
-                return true, "lover_transition"
-            end
-        elseif fromKind == "spouse" then
-            if toKind == "ex_lover" or toKind == "nemesis" then
-                return true, "spouse_transition"
-            end
-        elseif fromKind == "ex_lover" then
-            if toKind == "lover" or toKind == "friend" or toKind == "rival" or toKind == "nemesis" then
-                return true, "ex_lover_transition"
-            end
-        end
-        return false, "transition_not_allowed"
-    end
-    if fromNorm.class == "enmity" then
-        if fromKind == "rival" then
-            if toKind == "nemesis" or toKind == "friend" or toKind == "lover" then
-                return true, "rival_transition"
-            end
-        elseif fromKind == "nemesis" then
-            if toKind == "rival" then
-                return true, "nemesis_forgiveness"
-            end
-        end
-        return false, "transition_not_allowed"
+    if fromDef and fromDef.transitionsTo and fromDef.transitionsTo[toNorm.kind] == true then
+        return true, fromNorm.class .. "_transition"
     end
     return false, "transition_not_allowed"
 end
 
----Validates realistic age gaps for generated family relationships.
----kindAtoB describes what B is to A (e.g. "father" means B is A's father -> ageB >= ageA + 18).
+---Validates realistic age gaps for generated relationships via kind.ageGap.
+---kindAtoB describes what B is to A (diff = ageB - ageA).
 function SocialBonds.ValidateAgeGap(kindAtoB, ageA, ageB)
     local a = tonumber(ageA)
     local b = tonumber(ageB)
     if not a or not b then return true, "age_unconstrained" end
-    local k = normStr(kindAtoB)
-    k = KIND_ALIASES[k] or k
-    if k == "father" or k == "mother" then
-        local diff = b - a
-        if diff < 18 or diff > 45 then return false, "parent_age_gap_invalid" end
-    elseif k == "son" or k == "daughter" then
-        local diff = a - b
-        if diff < 18 or diff > 45 then return false, "child_age_gap_invalid" end
-    elseif k == "grandfather" or k == "grandmother" then
-        local diff = b - a
-        if diff < 38 or diff > 85 then return false, "grandparent_age_gap_invalid" end
-    elseif k == "grandson" or k == "granddaughter" then
-        local diff = a - b
-        if diff < 38 or diff > 85 then return false, "grandchild_age_gap_invalid" end
-    elseif k == "brother" or k == "sister" then
-        if math.abs(a - b) > 14 then return false, "sibling_age_gap_invalid" end
+    local def = SocialBonds.GetKind(kindAtoB)
+    local gap = def and def.ageGap or nil
+    if not gap then return true, "ok" end
+    local diff = b - a
+    if gap.maxAbs ~= nil and math.abs(diff) > gap.maxAbs then
+        return false, gap.reason
+    end
+    if gap.min ~= nil and diff < gap.min then
+        return false, gap.reason
+    end
+    if gap.max ~= nil and diff > gap.max then
+        return false, gap.reason
     end
     return true, "ok"
 end
@@ -411,12 +412,16 @@ local function extractFamilyId(actor)
     return nil
 end
 
----O(1) bloodline / family-exclusion guard used by romance eligibility.
+---O(1) bloodline / romance-exclusion guard.
 function SocialBonds.AreBloodRelated(actorA, actorB, bondAtoB, bondBtoA)
-    if SocialBonds.IsActive(bondAtoB) and normStr(bondAtoB.class) == "family" then
+    local kAB = SocialBonds.EffectiveKind(bondAtoB)
+    local dAB = kAB and SocialBonds._kinds[kAB] or nil
+    if dAB and dAB.allowRomance == false then
         return true, "family_bond"
     end
-    if SocialBonds.IsActive(bondBtoA) and normStr(bondBtoA.class) == "family" then
+    local kBA = SocialBonds.EffectiveKind(bondBtoA)
+    local dBA = kBA and SocialBonds._kinds[kBA] or nil
+    if dBA and dBA.allowRomance == false then
         return true, "family_bond"
     end
     local fidA = extractFamilyId(actorA)
@@ -425,6 +430,30 @@ function SocialBonds.AreBloodRelated(actorA, actorB, bondAtoB, bondBtoA)
         return true, "shared_family_id"
     end
     return false, nil
+end
+
+function SocialBonds.GetRippleScale(bond, approval)
+    local k = SocialBonds.EffectiveKind(bond)
+    local def = k and SocialBonds._kinds[k] or nil
+    if not def or (tonumber(def.rippleScale) or 0) <= 0 then return 0 end
+    if def.estrangedThreshold ~= nil and (tonumber(approval) or 0) <= def.estrangedThreshold then
+        return 0
+    end
+    return def.rippleScale
+end
+
+function SocialBonds.GetDefaultStanding(bondSpec)
+    local k = SocialBonds.EffectiveKind(bondSpec)
+    local def = k and SocialBonds._kinds[k] or nil
+    if def and type(def.defaultStanding) == "table" then
+        return {
+            approval = def.defaultStanding.approval,
+            respect = def.defaultStanding.respect,
+            familiarity = def.defaultStanding.familiarity,
+            state = def.defaultStanding.state,
+        }
+    end
+    return { approval = 12, respect = 10, familiarity = 25, state = "neutral" }
 end
 
 local function firstNameOf(targetInfo)
@@ -441,33 +470,39 @@ local function firstNameOf(targetInfo)
     return first
 end
 
----Projects a bond + standing + targetInfo into canonical dialogue facets.
+---Projects a bond + standing + targetInfo into canonical dialogue facets & UI badge.
 function SocialBonds.Describe(bond, targetInfo, standing)
     local norm = SocialBonds.Normalize(bond)
     local cls = norm.class
-    local kind = SocialBonds.EffectiveKind(norm)
+    local kind = norm.kind
+    local def = kind and SocialBonds._kinds[kind] or nil
     local approval = type(standing) == "table" and (tonumber(standing.approval) or 0) or 0
     local isFemale = type(targetInfo) == "table"
         and (targetInfo.isFemale == true or targetInfo.female == true
             or string.lower(tostring(targetInfo.gender or "")) == "female")
     local firstName = firstNameOf(targetInfo)
-    local isEstranged = cls == "family" and approval <= -25
+    local isEstranged = def ~= nil and def.estrangedThreshold ~= nil and approval <= def.estrangedThreshold
 
-    local term = kind and KINSHIP_TERMS[kind] or nil
-    local relBond = term and term.relBond or nil
-    local kinTitle = term and term.kinTitle or nil
+    local relBond = def and def.relBond or nil
+    local kinTitle = def and def.kinTitle or nil
     local vocative = firstName
-    local kinNoun = term and term.noun or firstName
+    local kinNoun = firstName
+    if def then
+        if def.vocative and not isEstranged then
+            vocative = def.vocative
+        end
+        if isFemale and def.femaleNoun then
+            kinNoun = def.femaleNoun
+        elseif (not isFemale) and def.maleNoun then
+            kinNoun = def.maleNoun
+        elseif def.noun then
+            kinNoun = def.noun
+        end
+    end
 
-    if term then
-        if term.vocative and not isEstranged then
-            vocative = term.vocative
-        end
-        if kind == "spouse" then
-            kinNoun = isFemale and "my wife" or "my husband"
-        elseif kind == "lover" then
-            kinNoun = "my partner"
-        end
+    local badge = nil
+    if def then
+        badge = isEstranged and ("ESTRANGED " .. def.badge) or def.badge
     end
 
     return {
@@ -478,6 +513,33 @@ function SocialBonds.Describe(bond, targetInfo, standing)
         vocative = vocative,
         kinNoun = kinNoun,
         kinTitle = (not isEstranged) and kinTitle or nil,
+        badge = badge,
+    }
+end
+
+function SocialBonds.FormatBadge(bond, standing)
+    local desc = SocialBonds.Describe(bond, nil, standing)
+    return desc.badge, desc
+end
+
+---Canonical client relationship summary projection shared by ActorSocialClient,
+---PNC_RelationshipPresentation, and PsychopatzConversationRelationshipPanel.
+function SocialBonds.NormalizeClientSummary(base, live)
+    base = type(base) == "table" and base or {}
+    live = type(live) == "table" and live or nil
+    local rawBond = (live and live.bond) or base.bond
+    local bond = SocialBonds.Normalize(rawBond, { omitEmpty = true })
+    return {
+        exists = base.exists == true or live ~= nil,
+        approval = tonumber(live and live.approval) or tonumber(base.approval) or 0,
+        respect = tonumber(live and live.respect) or tonumber(base.respect) or 0,
+        familiarity = tonumber(live and live.familiarity) or tonumber(base.familiarity) or 0,
+        state = tostring((live and live.state) or base.state or "unknown"),
+        bond = bond,
+        topAnchorType = (live and live.topAnchorType) or base.topAnchorType,
+        topAnchorTarget = (live and live.topAnchorTarget) or base.topAnchorTarget,
+        revision = tonumber(live and live.revision) or tonumber(base.revision) or 0,
+        departurePreview = base.departurePreview,
     }
 end
 
@@ -577,7 +639,8 @@ local function normalizeActivity(liveState)
 end
 
 ---Single canonical DialogueContext builder shared across PsychopatzCore,
----DynamicTrading, and ProjectHoomans (Player <-> NPC and NPC <-> NPC).
+---DynamicTrading, and ProjectHoomans. Runs registered ContextContributors at
+---the end so mods can inject domain predicates without editing Core.
 function SocialBonds.BuildDialogueContext(spec)
     spec = type(spec) == "table" and spec or {}
     local actor = type(spec.actor) == "table" and spec.actor or {}
@@ -610,7 +673,6 @@ function SocialBonds.BuildDialogueContext(spec)
         or actor.isPlayerCompanion == true or isColonist
     local sameFaction = spec.sameFaction == true or isColonist
 
-    -- Resolve canonical role via Core's VoiceProfileRegistry when loaded.
     local VPR = PsychopatzCore and PsychopatzCore.ConvoEngine
         and PsychopatzCore.ConvoEngine.VoiceProfileRegistry or nil
     local rawRole = spec.role or spec.roleID or spec.actorRole
@@ -636,7 +698,6 @@ function SocialBonds.BuildDialogueContext(spec)
         voiceRegister = VPR.ResolveVoiceRegister(role, socialStyle, effectiveBondForVoice)
     end
 
-    -- Determine canonical relBond without erasing kinship or conflating member/stranger.
     local relStateStr = normStr(spec.relationshipState or rel.state or "")
     local relBond = bondDesc.relBond
     local isFirstMeet = spec.isFirstMeet == true
@@ -721,6 +782,7 @@ function SocialBonds.BuildDialogueContext(spec)
         bondClass = bondDesc.bondClass,
         bondKind = bondDesc.bondKind,
         relBond = relBond,
+        bondBadge = bondDesc.badge,
         isEstranged = bondDesc.isEstranged,
         isFirstMeet = isFirstMeet,
         isColonist = isColonist,
@@ -794,7 +856,195 @@ function SocialBonds.BuildDialogueContext(spec)
     end
     ctx.tokens = tokens
 
+    -- Invoke additive domain context contributors (deterministic order).
+    for i = 1, #SocialBonds._contributorOrder do
+        local fn = SocialBonds._contextContributors[SocialBonds._contributorOrder[i]]
+        if type(fn) == "function" then
+            pcall(fn, ctx, tokens, spec)
+        end
+    end
+
     return ctx, tokens
 end
+
+-- ============================================================================
+-- BUILT-IN BOND KINDS (registered through the exact same public API)
+-- ============================================================================
+local function registerBuiltins()
+    if SocialBonds._builtinsLoaded == true then return end
+    SocialBonds._builtinsLoaded = true
+
+    local FAM_STANDING = { approval = 80, respect = 68, familiarity = 100, state = "friend" }
+    local LOVER_STANDING = { approval = 88, respect = 74, familiarity = 100, state = "friend" }
+
+    -- Family (immutable, estranged at approval <= -25, allowRomance = false)
+    SocialBonds.RegisterKind("mother", {
+        class = "family", relBond = "parent", aliases = { "mom" },
+        vocative = "Mom", noun = "my mom", kinTitle = "Mom",
+        reciprocal = { male = "son", female = "daughter" },
+        ageGap = { min = 18, max = 45, reason = "parent_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.60,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("father", {
+        class = "family", relBond = "parent", aliases = { "dad" },
+        vocative = "Dad", noun = "my dad", kinTitle = "Dad",
+        reciprocal = { male = "son", female = "daughter" },
+        ageGap = { min = 18, max = 45, reason = "parent_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.60,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("son", {
+        class = "family", relBond = "child",
+        vocative = "son", noun = "my son",
+        reciprocal = { male = "father", female = "mother" },
+        ageGap = { min = -45, max = -18, reason = "child_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.60,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("daughter", {
+        class = "family", relBond = "child",
+        noun = "my daughter",
+        reciprocal = { male = "father", female = "mother" },
+        ageGap = { min = -45, max = -18, reason = "child_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.60,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("brother", {
+        class = "family", relBond = "sibling", aliases = { "bro" },
+        vocative = "bro", noun = "my brother",
+        reciprocal = { male = "brother", female = "sister" },
+        ageGap = { maxAbs = 14, reason = "sibling_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.45,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("sister", {
+        class = "family", relBond = "sibling", aliases = { "sis" },
+        vocative = "sis", noun = "my sister",
+        reciprocal = { male = "brother", female = "sister" },
+        ageGap = { maxAbs = 14, reason = "sibling_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.45,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("grandmother", {
+        class = "family", relBond = "family", aliases = { "grandma" },
+        vocative = "Grandma", noun = "my grandma", kinTitle = "Grandma",
+        reciprocal = { male = "grandson", female = "granddaughter" },
+        ageGap = { min = 38, max = 85, reason = "grandparent_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.50,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("grandfather", {
+        class = "family", relBond = "family", aliases = { "grandpa" },
+        vocative = "Grandpa", noun = "my grandpa", kinTitle = "Grandpa",
+        reciprocal = { male = "grandson", female = "granddaughter" },
+        ageGap = { min = 38, max = 85, reason = "grandparent_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.50,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("grandson", {
+        class = "family", relBond = "family",
+        noun = "my grandson",
+        reciprocal = { male = "grandfather", female = "grandmother" },
+        ageGap = { min = -85, max = -38, reason = "grandchild_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.50,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("granddaughter", {
+        class = "family", relBond = "family",
+        noun = "my granddaughter",
+        reciprocal = { male = "grandfather", female = "grandmother" },
+        ageGap = { min = -85, max = -38, reason = "grandchild_age_gap_invalid" },
+        immutable = true, allowRomance = false, rippleScale = 0.50,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("aunt", {
+        class = "family", relBond = "family", noun = "my aunt",
+        reciprocal = { male = "nephew", female = "niece" },
+        immutable = true, allowRomance = false, rippleScale = 0.35,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("uncle", {
+        class = "family", relBond = "family", noun = "my uncle",
+        reciprocal = { male = "nephew", female = "niece" },
+        immutable = true, allowRomance = false, rippleScale = 0.35,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("niece", {
+        class = "family", relBond = "family", noun = "my niece",
+        reciprocal = { male = "uncle", female = "aunt" },
+        immutable = true, allowRomance = false, rippleScale = 0.35,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("nephew", {
+        class = "family", relBond = "family", noun = "my nephew",
+        reciprocal = { male = "uncle", female = "aunt" },
+        immutable = true, allowRomance = false, rippleScale = 0.35,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+    SocialBonds.RegisterKind("cousin", {
+        class = "family", relBond = "family", vocative = "cuz", noun = "my cousin",
+        reciprocal = "cousin",
+        immutable = true, allowRomance = false, rippleScale = 0.35,
+        estrangedThreshold = -25, defaultStanding = FAM_STANDING,
+    })
+
+    -- Romantic
+    SocialBonds.RegisterKind("lover", {
+        class = "lover", relBond = "lover", isClassDefault = true, aliases = { "partner" },
+        noun = "my partner", badge = "PARTNER",
+        reciprocal = "lover", rippleScale = 0.60,
+        defaultStanding = LOVER_STANDING,
+        transitionsTo = { "spouse", "ex_lover", "nemesis" },
+    })
+    SocialBonds.RegisterKind("spouse", {
+        class = "lover", relBond = "spouse", aliases = { "wife", "husband" },
+        noun = "my spouse", femaleNoun = "my wife", maleNoun = "my husband",
+        reciprocal = "spouse", rippleScale = 0.65,
+        defaultStanding = LOVER_STANDING,
+        transitionsTo = { "ex_lover", "nemesis" },
+    })
+    SocialBonds.RegisterKind("ex_lover", {
+        class = "lover", relBond = "ex_lover", aliases = { "ex" },
+        noun = "my ex", badge = "EX",
+        reciprocal = "ex_lover", rippleScale = 0,
+        defaultStanding = { approval = -22, respect = 8, familiarity = 82, state = "rival" },
+        transitionsTo = { "lover", "friend", "rival", "nemesis" },
+    })
+
+    -- Friendship
+    SocialBonds.RegisterKind("friend", {
+        class = "friend", relBond = "friend", isClassDefault = true,
+        noun = "my friend",
+        reciprocal = "friend", rippleScale = 0.25,
+        defaultStanding = { approval = 62, respect = 52, familiarity = 75, state = "friend" },
+        transitionsTo = { "close_friend", "lover", "spouse", "rival", "nemesis" },
+    })
+    SocialBonds.RegisterKind("close_friend", {
+        class = "friend", relBond = "friend", aliases = { "best_friend" },
+        noun = "my closest friend", badge = "CLOSE FRIEND",
+        reciprocal = "close_friend", rippleScale = 0.35,
+        defaultStanding = { approval = 78, respect = 66, familiarity = 90, state = "friend" },
+        transitionsTo = { "lover", "spouse", "rival", "nemesis" },
+    })
+
+    -- Enmity
+    SocialBonds.RegisterKind("rival", {
+        class = "enmity", relBond = "rival", isClassDefault = true,
+        noun = "my rival",
+        reciprocal = "rival", rippleScale = 0,
+        defaultStanding = { approval = -38, respect = 32, familiarity = 55, state = "rival" },
+        transitionsTo = { "nemesis", "friend", "lover" },
+    })
+    SocialBonds.RegisterKind("nemesis", {
+        class = "enmity", relBond = "nemesis", aliases = { "enemy" },
+        noun = "my enemy",
+        reciprocal = "nemesis", rippleScale = 0,
+        defaultStanding = { approval = -85, respect = -25, familiarity = 65, state = "enemy" },
+        transitionsTo = { "rival" },
+    })
+end
+
+registerBuiltins()
 
 return SocialBonds

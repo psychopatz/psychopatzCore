@@ -146,6 +146,7 @@ function Client.ApplyResult(args)
     if type(args) ~= "table" then return end
     local actorID = tostring(args.actorID or "")
     if actorID ~= "" then
+        local prev = Client.State[actorID]
         Client.State[actorID] = {
             lastActID = args.actID,
             lastOutcome = args.status or (args.accepted and "applied" or args.reason),
@@ -153,6 +154,10 @@ function Client.ApplyResult(args)
             respect = tonumber(args.respect),
             familiarity = tonumber(args.familiarity),
             state = args.state,
+            bond = args.bond ~= nil and args.bond or (prev and prev.bond or nil),
+            topAnchorType = args.topAnchorType or (prev and prev.topAnchorType or nil),
+            topAnchorTarget = args.topAnchorTarget or (prev and prev.topAnchorTarget or nil),
+            revision = tonumber(args.revision) or (prev and tonumber(prev.revision) or 0),
             hostilityCount = tonumber(args.hostilityCount) or 0,
             fedUp = args.fedUp == true,
             annoyed = args.annoyed == true,

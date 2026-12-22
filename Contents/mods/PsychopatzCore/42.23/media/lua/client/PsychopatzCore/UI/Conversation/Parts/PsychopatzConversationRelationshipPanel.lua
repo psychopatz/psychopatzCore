@@ -5,6 +5,7 @@
 
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationPart"
 local Graph = require "PsychopatzCore/Actors/PsychopatzRelationshipGraph"
+local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
 require "PsychopatzCore/UI/Components/PsychopatzRelationshipGraphPanel"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -155,13 +156,7 @@ function Panel:resolveLiveRelationship()
     local base = (type(self.relationship) == "table" and self.relationship)
         or (ctx and type(ctx.relationship) == "table" and ctx.relationship)
         or {}
-    return {
-        exists = base.exists == true or live ~= nil,
-        approval = tonumber(live and live.approval) or tonumber(base.approval) or 0,
-        respect = tonumber(live and live.respect) or tonumber(base.respect) or 0,
-        familiarity = tonumber(live and live.familiarity) or tonumber(base.familiarity) or 0,
-        departurePreview = base.departurePreview,
-    }
+    return SocialBonds.NormalizeClientSummary(base, live)
 end
 
 function Panel:evaluateCurrent(summary, requirement, context)
@@ -211,17 +206,34 @@ function Panel:prerender()
     end
     local evaluation = self.graph and self.graph.getEvaluation
         and self.graph:getEvaluation() or nil
+    local liveRel = self:resolveLiveRelationship()
+    local bondBadge, bondDesc = SocialBonds.FormatBadge(liveRel.bond, liveRel)
     local text = previewText(evaluation)
-    if not text then return end
     local accent = self:getAccentColor()
     local color = accent
-    if evaluation.requirement.id == "departure" then
-        color = { r = 0.98, g = 0.10, b = 0.10 }
-    elseif evaluation.requirement.enabled == true then
-        color = evaluation.insideSuccessRegion
-            and { r = 0.35, g = 0.92, b = 0.48 }
-            or { r = 0.96, g = 0.58, b = 0.35 }
+    local showReq = evaluation and evaluation.requirement
+        and (evaluation.requirement.id == "departure" or evaluation.requirement.enabled == true)
+    if showReq and text then
+        if evaluation.requirement.id == "departure" then
+            color = { r = 0.98, g = 0.10, b = 0.10 }
+        else
+            color = evaluation.insideSuccessRegion
+                and { r = 0.35, g = 0.92, b = 0.48 }
+                or { r = 0.96, g = 0.58, b = 0.35 }
+        end
+    elseif bondBadge and bondBadge ~= "" then
+        text = bondBadge
+        if bondDesc.isEstranged or bondDesc.bondClass == "enmity" then
+            color = { r = 0.96, g = 0.36, b = 0.36 }
+        elseif bondDesc.bondClass == "lover" then
+            color = { r = 0.98, g = 0.56, b = 0.78 }
+        elseif bondDesc.bondClass == "family" then
+            color = { r = 0.42, g = 0.88, b = 0.96 }
+        elseif bondDesc.bondClass == "friend" then
+            color = { r = 0.40, g = 0.92, b = 0.54 }
+        end
     end
+    if not text then return end
     local x = math.max(112, self.width - 18 - #text * 7)
     self:drawText(text, x, 5, color.r, color.g, color.b, self:getContentOpacity(), UIFont.Small)
 end

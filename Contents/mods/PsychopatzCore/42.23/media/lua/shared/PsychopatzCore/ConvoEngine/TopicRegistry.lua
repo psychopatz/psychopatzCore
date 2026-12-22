@@ -668,6 +668,18 @@ local function dispatchActiveStory(ctx, ir)
         if matched then
             local step = Stories.ResolveChoice(ctx.activeStoryID, ch, ctx)
             if not step then return nil end
+            local actionExecuted, actionDetail = nil, nil
+            if step.action and ctx.executeStoryActions ~= false
+                and type(Stories.ExecuteAction) == "function"
+            then
+                local actorID = ctx.actorID or ctx.npcID
+                local targetKey = ctx.targetKey or ctx.playerEntityKey or "player:local"
+                actionExecuted, actionDetail = Stories.ExecuteAction(step.action, actorID, targetKey, ctx, {
+                    storyID = step.storyID,
+                    choiceID = step.choiceID,
+                    now = ctx.now or ctx.worldAgeHours,
+                })
+            end
             if step.done or type(step.choices) ~= "table" or #step.choices == 0 then
                 ctx.activeStoryID = nil
                 ctx.activeStoryChoices = nil
@@ -681,6 +693,8 @@ local function dispatchActiveStory(ctx, ir)
                 playerSay = step.playerSay,
                 effects = step.effects,
                 action = step.action,
+                actionExecuted = actionExecuted,
+                actionDetail = actionDetail,
                 choices = step.choices,
                 done = step.done == true,
                 branch = tostring(step.storyID) .. ":" .. tostring(step.choiceID),

@@ -97,25 +97,8 @@ local function applyIdentityUpdates(actor, updates, preserveNames)
 end
 
 local function defaultStanding(bondSpec)
-    local cls = bondSpec and bondSpec.class or "none"
-    local kind = bondSpec and bondSpec.kind or nil
-    if cls == "family" then
-        return { approval = 80, respect = 68, familiarity = 100, state = "friend" }
-    elseif cls == "lover" then
-        if kind == "ex_lover" then
-            return { approval = -22, respect = 8, familiarity = 82, state = "rival" }
-        end
-        return { approval = 88, respect = 74, familiarity = 100, state = "friend" }
-    elseif cls == "friend" then
-        if kind == "close_friend" then
-            return { approval = 78, respect = 66, familiarity = 90, state = "friend" }
-        end
-        return { approval = 62, respect = 52, familiarity = 75, state = "friend" }
-    elseif cls == "enmity" then
-        if kind == "nemesis" then
-            return { approval = -85, respect = -25, familiarity = 65, state = "enemy" }
-        end
-        return { approval = -38, respect = 32, familiarity = 55, state = "rival" }
+    if SocialBonds and type(SocialBonds.GetDefaultStanding) == "function" then
+        return SocialBonds.GetDefaultStanding(bondSpec)
     end
     return { approval = 12, respect = 10, familiarity = 25, state = "neutral" }
 end
@@ -152,22 +135,61 @@ local function appendUniqueOrder(id)
     table.sort(Generator._templateOrder, function(a, b) return a < b end)
 end
 
----Registers a declarative group social template.
----spec = {
----  minMembers = 2,
----  weights = { default = 20, refugee = 35, looter = 10, ... },
----  plan = function(actors, seed, ctx) -> { links = { { a=idx, b=idx, kindAB=... }, ... }, identities = { [idx] = { familyId=..., age=..., surname=... } } }
----}
+local function buildDeclarativePlan(spec)
+    return function(actors, seed, ctx)
+        local links = {}
+        local identities = {}
+        local count = #actors
+        local h = hashInt(tostring(seed) .. ":decl_tpl")
+        local famId = "fam:" .. tostring(ctx.groupID or ctx.seed or seed)
+        local familySurname = surnameOf(actors[1]) or "Hayes"
+        for idx, roleDef in ipairs(spec.roles or {}) do
+            if idx <= count and type(roleDef) == "table" then
+                local minA = tonumber(roleDef.minAge) or 22
+                local maxA = tonumber(roleDef.maxAge) or math.max(minA, 45)
+                local span = math.max(1, maxA - minA + 1)
+                identities[idx] = {
+                    familyId = roleDef.sharedFamily == true and famId or nil,
+                    surname = roleDef.sharedSurname == true and familySurname or nil,
+                    age = minA + ((h + idx * 13) % span),
+                }
+            end
+        end
+        for _, l in ipairs(spec.links or {}) do
+            local a, b = tonumber(l.a), tonumber(l.b)
+            if a and b and a <= count and b <= count and a ~= b then
+                local kindAB = l.kindAB
+                if kindAB == "parent" then
+                    kindAB = isFemaleActor(actors[b]) and "mother" or "father"
+                elseif kindAB == "sibling" then
+                    kindAB = isFemaleActor(actors[b]) and "sister" or "brother"
+                end
+                links[#links + 1] = {
+                    a = a, b = b, kindAB = kindAB, kindBA = l.kindBA,
+                    standingAB = l.standingAB, standingBA = l.standingBA,
+                }
+            end
+        end
+        return { links = links, identities = identities }
+    end
+end
+
+---Registers a declarative or procedural group social template.
+---Supports either `spec.plan = fn(actors, seed, ctx)` OR pure data
+---`spec.roles = { { minAge, maxAge, sharedFamily, sharedSurname }, ... },
+--- spec.links = { { a, b, kindAB }, ... }`.
 function Generator.RegisterTemplate(id, spec)
     id = tostring(id or "")
-    if id == "" or type(spec) ~= "table" or type(spec.plan) ~= "function" then
+    local hasPlan = type(spec) == "table" and type(spec.plan) == "function"
+    local hasDeclarative = type(spec) == "table" and type(spec.links) == "table" and #spec.links > 0
+    if id == "" or (not hasPlan and not hasDeclarative) then
         return false, "invalid_template_spec"
     end
     Generator._templates[id] = {
         id = id,
         minMembers = math.max(2, math.floor(tonumber(spec.minMembers) or 2)),
         weights = type(spec.weights) == "table" and spec.weights or { default = 10 },
-        plan = spec.plan,
+        plan = hasPlan and spec.plan or buildDeclarativePlan(spec),
     }
     appendUniqueOrder(id)
     return true, id

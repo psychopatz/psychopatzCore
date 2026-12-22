@@ -308,6 +308,130 @@ T.suite("social_conversation.social_bonds_and_immersive_convo", function()
         end
         T.truthy(totalRelEdges >= 6 and totalRelEdges <= 28, "8-member settlement seeded sparse household edges: " .. tostring(totalRelEdges))
     end)
+
+    T.test("extensible_schema_registry_contributors_declarative_templates_and_session_runner", function()
+        T.addPackagePaths()
+        local Actors = require("PsychopatzCore/Actors/PsychopatzActors")
+        local Social = require("PsychopatzCore/Actors/PsychopatzSocial")
+        local SocialBonds = require("PsychopatzCore/Actors/PsychopatzSocialBonds")
+        local GroupGen = require("PsychopatzCore/Actors/PsychopatzGroupBondGenerator")
+        local Stories = require("PsychopatzCore/ConvoEngine/DialogueStories")
+        require("PsychopatzCore/Dialogue/Stories/social_core_stories")
+
+        -- 1) Canonical non-nil kind + bounded meta on active bonds
+        local plainFriend = SocialBonds.Normalize({ class = "friend", meta = { cause = "saved_life", extra = 1 } })
+        T.equal(plainFriend.kind, "friend", "active friend bond always populates canonical kind")
+        T.equal(plainFriend.meta.cause, "saved_life", "bounded meta preserved")
+
+        -- 2) Custom RegisterKind (mentor <-> protege) works across normalize, reciprocal, ageGap, badge, transitions
+        local okM = SocialBonds.RegisterKind("mentor", {
+            class = "friend", relBond = "friend", vocative = "Boss", noun = "my mentor",
+            badge = "MENTOR", reciprocal = "protege",
+            ageGap = { min = 10, max = 50, reason = "mentor_age_gap_invalid" },
+            rippleScale = 0.40,
+            transitionsTo = { "close_friend", "rival" },
+        })
+        local okP = SocialBonds.RegisterKind("protege", {
+            class = "friend", relBond = "friend", noun = "my protege",
+            badge = "PROTEGE", reciprocal = "mentor",
+            rippleScale = 0.40,
+            transitionsTo = { "close_friend", "rival" },
+        })
+        T.equal(okM, true)
+        T.equal(okP, true)
+        T.equal(SocialBonds.ResolveReciprocal("mentor", false), "protege")
+        T.equal(SocialBonds.ValidateAgeGap("mentor", 22, 40), true)
+        T.equal(SocialBonds.ValidateAgeGap("mentor", 22, 24), false)
+        local badge, desc = SocialBonds.FormatBadge({ class = "friend", kind = "mentor" }, { approval = 60 })
+        T.equal(badge, "MENTOR")
+        T.equal(desc.vocative, "Boss")
+        local estBadge = SocialBonds.FormatBadge({ class = "family", kind = "father" }, { approval = -40 })
+        T.equal(estBadge, "ESTRANGED FATHER")
+        T.equal(SocialBonds.GetRippleScale({ class = "friend", kind = "mentor" }, 60), 0.40)
+
+        -- 3) Context contributors extend BuildDialogueContext without modifying Core
+        SocialBonds.RegisterContextContributor("test.commerce", function(ctx, tokens, spec)
+            if spec.customTier then
+                ctx.commerceTier = spec.customTier
+                tokens["commerce.tier"] = spec.customTier
+            end
+        end)
+        local cCtx, cTok = SocialBonds.BuildDialogueContext({ actorID = "t1", customTier = "vip" })
+        T.equal(cCtx.commerceTier, "vip")
+        T.equal(cTok["commerce.tier"], "vip")
+        SocialBonds.UnregisterContextContributor("test.commerce")
+
+        -- 4) Declarative GroupBondGenerator template (pure data, zero plan function)
+        local okTpl = GroupGen.RegisterTemplate("test_mentor_pair", {
+            minMembers = 2,
+            weights = { test_arch = 100, default = 0 },
+            roles = {
+                { minAge = 40, maxAge = 50 },
+                { minAge = 20, maxAge = 26 },
+            },
+            links = {
+                { a = 2, b = 1, kindAB = "mentor" },
+            },
+        })
+        T.equal(okTpl, true)
+        local reg = Actors.NewRegistry()
+        assert(reg:Create({ actorId = "m_a", identitySeed = 101 }))
+        assert(reg:Create({ actorId = "m_b", identitySeed = 102 }))
+        local seeded = GroupGen.SeedGroup(reg, { "m_a", "m_b" }, {
+            groupID = "g_mentor", seed = 777, archetypeID = "test_arch", templateID = "test_mentor_pair",
+        })
+        T.equal(seeded.ok, true)
+        T.equal(seeded.seededEdges, 2)
+        local bActor = assert(reg:Get("m_b"))
+        local aActor = assert(reg:Get("m_a"))
+        T.equal(Social.GetBond(bActor.social, "npc:m_a").kind, "mentor")
+        T.equal(Social.GetBond(aActor.social, "npc:m_b").kind, "protege")
+
+        -- 5) Stories.RegisterAction + Stories.OpenInSession end-to-end UI flow
+        local firedAction = nil
+        local firedEffect = nil
+        Stories.RegisterAction("test_custom_action", {
+            owner = "TestMod",
+            handler = function(a, t) firedAction = tostring(a) .. ":" .. tostring(t); return true end,
+        })
+        local okEff = Stories.RegisterEffect("customRep", { min = -5, max = 5 })
+        T.equal(okEff, true)
+
+        local queuedMsgs = {}
+        local presentedChoices = nil
+        local finishedNode = nil
+        local fakeSession = {
+            npcID = "npc_1",
+            queue = {},
+            queueMessage = function(self, speaker, payload)
+                queuedMsgs[#queuedMsgs + 1] = { speaker = speaker, text = payload.text or payload.fallback }
+            end,
+            setChoices = function(self, choices)
+                presentedChoices = choices
+            end,
+            finishPending = function(self)
+                finishedNode = self.pendingNext
+            end,
+        }
+        local okOpen = Stories.OpenInSession(fakeSession, "core.social.road_news_exchange", {
+            actorID = "npc_1", stance = "positive",
+        }, {
+            actorID = "npc_1",
+            targetKey = "player:1",
+            returnNode = "landing",
+            effectSink = function(_, _, eff) firedEffect = eff; return true end,
+            onAction = function(actID) firedAction = actID; return true end,
+        })
+        T.equal(okOpen, true)
+        T.truthy(#queuedMsgs == 1 and queuedMsgs[1].speaker == "npc", "opening line queued")
+        T.truthy(presentedChoices and #presentedChoices == 3, "3 root story choices presented")
+        -- Click first choice (rn_swap_intel -> intel_shared ending -> share_gossip action)
+        presentedChoices[1].action()
+        T.truthy(#queuedMsgs == 2, "reply line queued")
+        T.equal(firedAction, "share_gossip", "closure action executed")
+        T.truthy(firedEffect ~= nil, "story effects applied")
+        T.equal(finishedNode, "landing", "session returns cleanly to landing node")
+    end)
 end)
 
 T.finish("social_conversation.social_bonds_and_immersive_convo")
