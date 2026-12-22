@@ -16,6 +16,7 @@
     "convo_engine_semantics": [
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
+      "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],

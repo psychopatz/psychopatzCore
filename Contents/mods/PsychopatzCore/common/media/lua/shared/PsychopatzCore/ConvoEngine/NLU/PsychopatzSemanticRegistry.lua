@@ -22,6 +22,37 @@ Registry._patternIndex = nil
 Registry._patternIndexRev = -1
 Registry.Revision = tonumber(Registry.Revision) or 0
 Registry.MaxPhraseTokens = tonumber(Registry.MaxPhraseTokens) or 1
+Registry.Conflicts = Registry.Conflicts or {}
+
+local function normalizeAlias(raw)
+    if type(raw) ~= "string" then return "" end
+    if type(Normalizer.Normalize) == "function" then
+        local ok, norm = pcall(Normalizer.Normalize, raw)
+        if ok and type(norm) == "table" and type(norm.normalizedText) == "string" and norm.normalizedText ~= "" then
+            return norm.normalizedText
+        end
+    end
+    return Normalizer.NormalizePhrase(raw)
+end
+
+Registry.NormalizeAlias = normalizeAlias
+
+local function recordConflict(kind, id, existingOwner, newOwner)
+    local entry = {
+        kind = tostring(kind or "concept"),
+        id = tostring(id or ""),
+        existingOwner = tostring(existingOwner or "unknown"),
+        newOwner = tostring(newOwner or "unknown"),
+    }
+    if #Registry.Conflicts < 128 then
+        Registry.Conflicts[#Registry.Conflicts + 1] = entry
+    end
+    if print then
+        print("[PsychopatzCore][SemanticRegistry][WARN] owner_conflict kind="
+            .. entry.kind .. " id=" .. entry.id
+            .. " existing=" .. entry.existingOwner .. " new=" .. entry.newOwner)
+    end
+end
 
 local function copyValue(value, depth)
     if type(value) ~= "table" then return value end
@@ -40,38 +71,53 @@ local function bumpRevision()
     Registry.Revision = Registry.Revision + 1
 end
 
-local function removeAlias(alias, conceptID)
-    local entries = Registry.Aliases[alias]
+local function removeAliasKey(key, conceptID)
+    local entries = Registry.Aliases[key]
     if type(entries) ~= "table" then return end
 
     local retained = {}
-    local index
-    local entry
     for index = 1, #entries do
-        entry = entries[index]
+        local entry = entries[index]
         if entry.id ~= conceptID then retained[#retained + 1] = entry end
     end
 
     if #retained == 0 then
-        Registry.Aliases[alias] = nil
+        Registry.Aliases[key] = nil
     else
-        Registry.Aliases[alias] = retained
+        Registry.Aliases[key] = retained
+    end
+end
+
+local function removeAlias(alias, conceptID)
+    removeAliasKey(alias, conceptID)
+    local expanded = normalizeAlias(alias)
+    if expanded ~= "" and expanded ~= alias then
+        removeAliasKey(expanded, conceptID)
     end
 end
 
 local function aliasesFrom(definition)
     local source = definition.aliases or definition.phrases
-    if type(source) == "string" then return { source } end
+    if type(source) == "string" then
+        local raw = Normalizer.NormalizePhrase(source)
+        return raw ~= "" and { raw } or {}
+    end
     if type(source) ~= "table" then return {} end
 
+    -- Keep NormalizePhrase form in concept.aliases so SurfaceRecovery compact
+    -- keys ("youreuseless" -> "you're useless") stay exact, while deduplicating
+    -- by contraction-expanded form so "How's the market?" and "how is the market"
+    -- collapse to a single entry.
     local output = {}
     local seen = {}
     local index
     local phrase
+    local canon
     for index = 1, #source do
         phrase = Normalizer.NormalizePhrase(source[index])
-        if phrase ~= "" and not seen[phrase] then
-            seen[phrase] = true
+        canon = normalizeAlias(phrase)
+        if phrase ~= "" and not seen[canon] then
+            seen[canon] = true
             output[#output + 1] = phrase
         end
     end
@@ -81,8 +127,9 @@ local function aliasesFrom(definition)
     -- by a human-readable label instead of an array.
     for _, phraseValue in pairs(source) do
         phrase = Normalizer.NormalizePhrase(phraseValue)
-        if phrase ~= "" and not seen[phrase] then
-            seen[phrase] = true
+        canon = normalizeAlias(phrase)
+        if phrase ~= "" and not seen[canon] then
+            seen[canon] = true
             output[#output + 1] = phrase
         end
     end
@@ -90,18 +137,26 @@ local function aliasesFrom(definition)
     return output
 end
 
-local function addAlias(alias, definition)
-    local entries = Registry.Aliases[alias] or {}
+local function insertAliasKey(key, definition)
+    local entries = Registry.Aliases[key] or {}
     entries[#entries + 1] = {
         id = definition.id,
         priority = definition.priority,
         owner = definition.owner,
     }
-    Registry.Aliases[alias] = entries
+    Registry.Aliases[key] = entries
     local tokenCount = 0
-    for _ in string.gmatch(alias, "%S+") do tokenCount = tokenCount + 1 end
+    for _ in string.gmatch(key, "%S+") do tokenCount = tokenCount + 1 end
     if tokenCount > Registry.MaxPhraseTokens then
         Registry.MaxPhraseTokens = tokenCount
+    end
+end
+
+local function addAlias(alias, definition)
+    insertAliasKey(alias, definition)
+    local expanded = normalizeAlias(alias)
+    if expanded ~= "" and expanded ~= alias then
+        insertAliasKey(expanded, definition)
     end
 end
 
@@ -117,16 +172,33 @@ function Registry.RegisterConcept(definition)
     if #aliases == 0 then return false, "concept_requires_aliases" end
 
     local existing = Registry.Concepts[definition.id]
-    local oldAlias
     if existing then
+        if definition.extend == true then
+            return Registry.ExtendConcept(definition.id, aliases, definition.owner, {
+                priority = definition.priority,
+                kind = definition.kind,
+                metadata = definition.metadata,
+            })
+        end
+        local exOwner = existing.owner
+        local newOwner = definition.owner
+        if exOwner and newOwner and tostring(exOwner) ~= tostring(newOwner) then
+            recordConflict("concept", definition.id, exOwner, newOwner)
+        end
         for _, oldAlias in ipairs(existing.aliases) do
             removeAlias(oldAlias, definition.id)
         end
     end
 
+    local aliasOwners = {}
+    for _, alias in ipairs(aliases) do
+        aliasOwners[alias] = definition.owner
+    end
+
     local normalized = {
         id = definition.id,
         aliases = aliases,
+        aliasOwners = aliasOwners,
         priority = tonumber(definition.priority) or 0,
         kind = definition.kind or "concept",
         owner = definition.owner,
@@ -137,6 +209,51 @@ function Registry.RegisterConcept(definition)
     for _, alias in ipairs(aliases) do addAlias(alias, normalized) end
     bumpRevision()
     return true, normalized
+end
+
+-- Additively extends an existing concept with new normalized aliases without
+-- wiping aliases registered by Core or other mods.
+function Registry.ExtendConcept(id, rawAliases, owner, options)
+    if type(id) ~= "string" or id == "" then return false, "invalid_concept" end
+    options = type(options) == "table" and options or {}
+    local incoming = aliasesFrom({ aliases = rawAliases })
+    if #incoming == 0 then return false, "concept_requires_aliases" end
+
+    local existing = Registry.Concepts[id]
+    if not existing then
+        if options.createIfMissing == false then return false, "concept_not_found" end
+        return Registry.RegisterConcept({
+            id = id,
+            aliases = incoming,
+            priority = options.priority or 0,
+            kind = options.kind or "concept",
+            owner = owner,
+            metadata = options.metadata,
+        })
+    end
+
+    existing.aliasOwners = existing.aliasOwners or {}
+    local seen = {}
+    for _, a in ipairs(existing.aliases or {}) do
+        seen[normalizeAlias(a)] = true
+    end
+    local added = 0
+    for _, phrase in ipairs(incoming) do
+        local canon = normalizeAlias(phrase)
+        if not seen[canon] then
+            seen[canon] = true
+            existing.aliases[#existing.aliases + 1] = phrase
+            existing.aliasOwners[phrase] = owner or existing.owner
+            addAlias(phrase, {
+                id = id,
+                priority = existing.priority,
+                owner = owner or existing.owner,
+            })
+            added = added + 1
+        end
+    end
+    if added > 0 then bumpRevision() end
+    return true, existing, added
 end
 
 function Registry.GetConcept(id)
@@ -358,34 +475,86 @@ function Registry.UnregisterVerbForm(surface)
     return true
 end
 
-function Registry.UnregisterByOwner(ownerID)
-    if not ownerID or ownerID == "" then return false end
-    local count = 0
-    for id, concept in pairs(Registry.Concepts) do
-        if concept.owner == ownerID then
-            Registry.UnregisterConcept(id)
-            count = count + 1
+-- Removes all concepts, contributed aliases, verb forms, speech acts, and
+-- patterns registered by a specific mod owner (for clean reload/teardown).
+function Registry.UnregisterByOwner(owner)
+    owner = tostring(owner or "")
+    if owner == "" then return false, "owner_required" end
+    local removed = 0
+
+    local conceptIDs = {}
+    for cid in pairs(Registry.Concepts) do conceptIDs[#conceptIDs + 1] = cid end
+    for _, cid in ipairs(conceptIDs) do
+        local c = Registry.Concepts[cid]
+        if c and tostring(c.owner or "") == owner then
+            Registry.UnregisterConcept(cid)
+            removed = removed + 1
+        elseif c and type(c.aliasOwners) == "table" then
+            local kept = {}
+            local dropped = 0
+            for _, a in ipairs(c.aliases or {}) do
+                if tostring(c.aliasOwners[a] or "") == owner then
+                    local function dropOwnedKey(key)
+                        local entries = Registry.Aliases[key]
+                        if type(entries) == "table" then
+                            local retained = {}
+                            for _, entry in ipairs(entries) do
+                                if not (entry.id == cid and tostring(entry.owner or "") == owner) then
+                                    retained[#retained + 1] = entry
+                                end
+                            end
+                            Registry.Aliases[key] = #retained > 0 and retained or nil
+                        end
+                    end
+                    dropOwnedKey(a)
+                    local expanded = normalizeAlias(a)
+                    if expanded ~= "" and expanded ~= a then
+                        dropOwnedKey(expanded)
+                    end
+                    c.aliasOwners[a] = nil
+                    dropped = dropped + 1
+                else
+                    kept[#kept + 1] = a
+                end
+            end
+            if dropped > 0 then
+                c.aliases = kept
+                removed = removed + dropped
+                bumpRevision()
+            end
         end
     end
-    for id, act in pairs(Registry.SpeechActs) do
-        if act.owner == ownerID then
-            Registry.UnregisterSpeechAct(id)
-            count = count + 1
+
+    local patternIDs = {}
+    for pid, p in pairs(Registry.Patterns) do
+        if type(p) == "table" and tostring(p.owner or "") == owner then
+            patternIDs[#patternIDs + 1] = pid
         end
     end
-    for id, pat in pairs(Registry.Patterns) do
-        if pat.owner == ownerID then
-            Registry.UnregisterPattern(id)
-            count = count + 1
+    for _, pid in ipairs(patternIDs) do
+        Registry.UnregisterPattern(pid)
+        removed = removed + 1
+    end
+
+    local actIDs = {}
+    for aid, a in pairs(Registry.SpeechActs) do
+        if type(a) == "table" and tostring(a.owner or "") == owner then
+            actIDs[#actIDs + 1] = aid
         end
     end
+    for _, aid in ipairs(actIDs) do
+        Registry.UnregisterSpeechAct(aid)
+        removed = removed + 1
+    end
+
     for surface, vf in pairs(Registry.VerbForms) do
-        if vf.owner == ownerID then
-            Registry.UnregisterVerbForm(surface)
-            count = count + 1
+        if type(vf) == "table" and tostring(vf.owner or "") == owner then
+            Registry.VerbForms[surface] = nil
+            removed = removed + 1
         end
     end
-    return true, count
+
+    return true, removed
 end
 
 local function extractPatternAnchor(pattern)

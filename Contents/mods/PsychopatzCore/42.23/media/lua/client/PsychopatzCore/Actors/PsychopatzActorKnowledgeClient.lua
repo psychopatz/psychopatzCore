@@ -287,6 +287,7 @@ function Client.RequestDisclosure(actorID, topicID, options)
         provider = options.provider,
         topicID = topicID,
         origin = options.origin or "trader_conversation",
+        suppressReply = options.suppressReply == true,
     }
     return dispatchToServer(Client.COMMAND_DISCLOSE, args, "HandleDiscloseTopic")
 end
@@ -322,6 +323,7 @@ local function deliverResponse(args)
             knowledge = args.knowledge,
         })
     end
+    if args.suppressReply == true then return end
     local text = args.responseText
     if type(text) ~= "string" or text == "" then return end
     local host = activeHostFor(args.actorID, args.sourceActorID)

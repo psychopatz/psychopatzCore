@@ -174,6 +174,7 @@ local function formatAutocompleteChipTitle(item, rawInput)
     if item.kind == "inventory" then return "[" .. label .. "]" end
     if item.kind == "autocorrect" then return "~" .. label end
     if item.kind == "participant" then return "@" .. label end
+    if item.kind == "node" then return "» " .. label end
     -- For phrase completions that repeat what the player already typed
     -- (e.g. "what is your" -> "what is your name"), show just the concise
     -- suffix ("+ name") so chips stay short and readable in narrow inline boxes.
@@ -233,10 +234,15 @@ function MsgInput:refreshAutocomplete()
     local raw = (self.entry.getInternalText and self.entry:getInternalText())
         or (self.entry.getText and self.entry:getText())
         or ""
+    local owner = self.owner
+    local specCtx = owner and owner.spec and owner.spec.context or nil
     local items = ac.Suggest(raw, {
         limit = 4,
         groupParticipants = autocompleteParticipantsFor(self),
         activeSuggestions = autocompleteSuggestionsFor(self),
+        context = specCtx,
+        capabilities = specCtx and specCtx.capabilities or nil,
+        player = specCtx and specCtx.player or nil,
     })
     self._autocompleteItems = items
     self.autocompleteButtons = self.autocompleteButtons or {}
@@ -550,6 +556,12 @@ function MsgInput:onKeyPress(key)
     if Keyboard and key == Keyboard.KEY_ESCAPE and type(self.onClose) == "function" then
         self:onClosePressed()
         return true
+    end
+    -- Tab accepts the top autocomplete / autocorrect suggestion chip.
+    if Keyboard and key == Keyboard.KEY_TAB
+        and type(self._autocompleteItems) == "table" and self._autocompleteItems[1]
+    then
+        return self:applyAutocompleteSuggestion(self._autocompleteItems[1])
     end
     return false
 end

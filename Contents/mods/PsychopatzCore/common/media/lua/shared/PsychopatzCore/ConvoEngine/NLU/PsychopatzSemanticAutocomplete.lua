@@ -56,8 +56,11 @@ local indexState = {
     datasetCount = -1,
     phrasesByP2 = {},
     wordsByP1 = {},
+    wordsByLen = {},
     knownWords = {},
 }
+
+local MAX_AUTOCORRECT_SCAN = 384
 
 local inventoryCache = {
     at = -99999,
@@ -79,12 +82,12 @@ local function addPhrase(phrasesByP2, seenPhrases, raw)
         bucket = {}
         phrasesByP2[p2] = bucket
     end
-    if #bucket < 96 then
+    if #bucket < 192 then
         bucket[#bucket + 1] = norm
     end
 end
 
-local function addWord(wordsByP1, knownWords, raw)
+local function addWord(wordsByP1, wordsByLen, knownWords, raw)
     if type(raw) ~= "string" then return end
     local w = string.lower(trim(raw))
     if #w < 2 or #w > 24 or knownWords[w] then return end
@@ -96,8 +99,19 @@ local function addWord(wordsByP1, knownWords, raw)
         bucket = {}
         wordsByP1[p1] = bucket
     end
-    if #bucket < 256 then
+    if #bucket < 512 then
         bucket[#bucket + 1] = w
+    end
+    if wordsByLen then
+        local wLen = #w
+        local lenBucket = wordsByLen[wLen]
+        if not lenBucket then
+            lenBucket = {}
+            wordsByLen[wLen] = lenBucket
+        end
+        if #lenBucket < 512 then
+            lenBucket[#lenBucket + 1] = w
+        end
     end
 end
 
@@ -111,6 +125,7 @@ local function ensureIndex()
 
     local phrasesByP2 = {}
     local wordsByP1 = {}
+    local wordsByLen = {}
     local knownWords = {}
     local seenPhrases = {}
 
@@ -127,7 +142,7 @@ local function ensureIndex()
                 else
                     allLit = false
                     if r and r.kind == "literal" and r.value then
-                        addWord(wordsByP1, knownWords, r.value)
+                        addWord(wordsByP1, wordsByLen, knownWords, r.value)
                     end
                 end
             end
@@ -135,7 +150,7 @@ local function ensureIndex()
                 local phrase = table.concat(parts, " ")
                 addPhrase(phrasesByP2, seenPhrases, phrase)
                 for j = 1, #parts do
-                    addWord(wordsByP1, knownWords, parts[j])
+                    addWord(wordsByP1, wordsByLen, knownWords, parts[j])
                 end
             end
         end
@@ -147,7 +162,7 @@ local function ensureIndex()
                 for phrase, _ in pairs(ds.exact) do
                     addPhrase(phrasesByP2, seenPhrases, phrase)
                     for w in string.gmatch(phrase, "%S+") do
-                        addWord(wordsByP1, knownWords, w)
+                        addWord(wordsByP1, wordsByLen, knownWords, w)
                     end
                 end
             end
@@ -162,8 +177,11 @@ local function ensureIndex()
                 if type(alias) == "string" then
                     if string.find(alias, " ", 1, true) then
                         addPhrase(phrasesByP2, seenPhrases, alias)
+                        for w in string.gmatch(alias, "%S+") do
+                            addWord(wordsByP1, wordsByLen, knownWords, w)
+                        end
                     else
-                        addWord(wordsByP1, knownWords, alias)
+                        addWord(wordsByP1, wordsByLen, knownWords, alias)
                     end
                 end
             end
@@ -182,11 +200,15 @@ local function ensureIndex()
             return a < b
         end)
     end
+    for _, bucket in pairs(wordsByLen) do
+        table.sort(bucket, _sortAsc)
+    end
 
     indexState.rev = rev
     indexState.datasetCount = dsCount
     indexState.phrasesByP2 = phrasesByP2
     indexState.wordsByP1 = wordsByP1
+    indexState.wordsByLen = wordsByLen
     indexState.knownWords = knownWords
     return indexState
 end
@@ -401,54 +423,97 @@ function Autocomplete.Suggest(rawText, options)
         local candPats = Registry.GetCandidatePatterns
             and Registry.GetCandidatePatterns(preSyms, preNorm)
             or Registry.GetPatterns()
-        for i = 1, #candPats do
-            local pat = candPats[i]
-            local nextRule = nextExpectedRule(pat, preSyms)
-            if nextRule then
-                if ruleExpectsItem(nextRule, pat) then
-                    expectsItemSlot = true
-                elseif ruleExpectsActor(nextRule) then
-                    expectsActorSlot = true
-                elseif nextRule.kind == "literal" and nextRule.value then
-                    local lit = nextRule.value
-                    if lastWord == "" or (string.sub(lit, 1, #lastWord) == lastWord and lit ~= lastWord) then
-                        propose(lit, headBeforeWord .. lit .. " ", "schema", 0.08)
-                    end
-                elseif nextRule.kind == "concept" and nextRule.id then
-                    local cDef = Registry.GetConcept and Registry.GetConcept(nextRule.id) or nil
-                    if type(cDef) == "table" and type(cDef.aliases) == "table" then
-                        for j = 1, math.min(4, #cDef.aliases) do
-                            local al = string.lower(tostring(cDef.aliases[j] or ""))
-                            if al ~= "" and (lastWord == "" or (string.sub(al, 1, #lastWord) == lastWord and al ~= lastWord)) then
-                                propose(al, headBeforeWord .. al, "schema", 0.06)
+        local function collectNextRules(syms, pats)
+            local matched = 0
+            for i = 1, #pats do
+                local pat = pats[i]
+                local nextRule = nextExpectedRule(pat, syms)
+                if nextRule then
+                    matched = matched + 1
+                    if ruleExpectsItem(nextRule, pat) then
+                        expectsItemSlot = true
+                    elseif ruleExpectsActor(nextRule) then
+                        expectsActorSlot = true
+                    elseif nextRule.kind == "literal" and nextRule.value then
+                        local lit = nextRule.value
+                        if lastWord == "" or (string.sub(lit, 1, #lastWord) == lastWord and lit ~= lastWord) then
+                            propose(lit, headBeforeWord .. lit .. " ", "schema", 0.08)
+                        end
+                    elseif nextRule.kind == "concept" and nextRule.id then
+                        local cDef = Registry.GetConcept and Registry.GetConcept(nextRule.id) or nil
+                        if type(cDef) == "table" and type(cDef.aliases) == "table" then
+                            for j = 1, math.min(4, #cDef.aliases) do
+                                local al = string.lower(tostring(cDef.aliases[j] or ""))
+                                if al ~= "" and (lastWord == "" or (string.sub(al, 1, #lastWord) == lastWord and al ~= lastWord)) then
+                                    propose(al, headBeforeWord .. al, "schema", 0.06)
+                                end
                             end
                         end
                     end
                 end
             end
+            return matched
+        end
+        if collectNextRules(preSyms, candPats) == 0 and options.enableFuzzy ~= false then
+            local fuzzySyms = ConceptMatcher.Build(preNorm, { enableFuzzy = true })
+            local fuzzyPats = Registry.GetCandidatePatterns
+                and Registry.GetCandidatePatterns(fuzzySyms, preNorm)
+                or Registry.GetPatterns()
+            collectNextRules(fuzzySyms, fuzzyPats)
         end
     end
 
-    -- 0) Active semantic beat/choice spoken utterances (actual spoken content
-    -- like "I'm Patrick", never button labels like "Say your real name").
-    if type(options.activeSuggestions) == "table" and #options.activeSuggestions > 0 then
+    -- 0) Active semantic beat/choice spoken utterances + TopicRegistry canonical
+    --    suggestions & keywords (actual spoken content, never raw button labels).
+    local combinedSuggestions = {}
+    if type(options.activeSuggestions) == "table" then
+        for i = 1, #options.activeSuggestions do
+            combinedSuggestions[#combinedSuggestions + 1] = options.activeSuggestions[i]
+        end
+    end
+    local tr = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TopicRegistry or nil
+    if tr and type(tr.BuildSuggestions) == "function" and type(options.context) == "table" then
+        local okTR, trRows = pcall(tr.BuildSuggestions, options.context, { owner = options.owner })
+        if okTR and type(trRows) == "table" then
+            for i = 1, #trRows do
+                combinedSuggestions[#combinedSuggestions + 1] = trRows[i]
+            end
+        end
+    end
+
+    if #combinedSuggestions > 0 then
         local editDist = Fuzzy and Fuzzy.EditDistance
         local probeClean = string.gsub(lowerTrimmed, "'", "")
         local lastClean = string.gsub(lastWord, "'", "")
-        for i = 1, #options.activeSuggestions do
-            local entry = options.activeSuggestions[i]
+        for i = 1, #combinedSuggestions do
+            local entry = combinedSuggestions[i]
             local utterance = type(entry) == "table"
                 and tostring(entry.utterance or entry.spokenText or "")
                 or tostring(entry or "")
+            local kind = (type(entry) == "table" and entry.kind == "node") and "node" or "suggestion"
+            local baseBoost = (type(entry) == "table" and tonumber(entry.boost)) or 0.35
+            local kws = type(entry) == "table" and entry.keywords or nil
             utterance = trim(utterance)
             if utterance ~= "" then
                 local ul = string.lower(utterance)
                 local ulClean = string.gsub(ul, "'", "")
                 if ul ~= lowerTrimmed and ulClean ~= probeClean then
+                    local kwMatched = false
+                    if type(kws) == "table" and #lastClean >= 2 then
+                        for k = 1, #kws do
+                            local kw = string.lower(tostring(kws[k] or ""))
+                            if kw ~= "" and string.sub(kw, 1, #lastClean) == lastClean then
+                                kwMatched = true
+                                break
+                            end
+                        end
+                    end
                     if string.sub(ul, 1, #lowerTrimmed) == lowerTrimmed
                         or (#probeClean >= 2 and string.sub(ulClean, 1, #probeClean) == probeClean)
                     then
-                        propose(utterance, utterance, "suggestion", 0.35)
+                        propose(utterance, utterance, kind, baseBoost)
+                    elseif kwMatched then
+                        propose(utterance, utterance, kind, baseBoost - 0.02)
                     elseif #lastClean >= 2 then
                         local matched = false
                         for w in string.gmatch(ulClean, "[%a%-]+") do
@@ -467,7 +532,7 @@ function Autocomplete.Suggest(rawText, options)
                             end
                         end
                         if matched then
-                            propose(utterance, utterance, "suggestion", 0.28)
+                            propose(utterance, utterance, kind, baseBoost - 0.07)
                         end
                     end
                 end
@@ -536,28 +601,60 @@ function Autocomplete.Suggest(rawText, options)
         end
     end
 
-    -- 5) Damerau-Levenshtein typo autocorrect on unknown trailing word
+    -- 5) Damerau-Levenshtein typo autocorrect on unknown trailing word.
+    --    Checks same-first-letter bucket first, then bounded length-bucketed
+    --    fallback so first-letter typos ("kuy" -> "buy", "qhere" -> "where")
+    --    and longer-word distance-2 typos ("destinatn" -> "destination") work.
     if lastWord ~= "" and #lastWord >= 3 and not idx.knownWords[lastWord]
         and Fuzzy and type(Fuzzy.EditDistance) == "function"
     then
+        local maxDist = (#lastWord >= 7) and 2 or 1
+        local bestDist = maxDist + 1
+        local bestWords = {}
+        local seenBest = {}
+        local scanned = 0
+        local function considerWord(cand)
+            if not cand or seenBest[cand] then return end
+            local diff = math.abs(#cand - #lastWord)
+            if diff > maxDist then return end
+            scanned = scanned + 1
+            local d = Fuzzy.EditDistance(lastWord, cand, maxDist)
+            if not d then return end
+            if d < bestDist then
+                bestDist = d
+                bestWords = { cand }
+                seenBest = { [cand] = true }
+            elseif d == bestDist and #bestWords < 3 then
+                bestWords[#bestWords + 1] = cand
+                seenBest[cand] = true
+            end
+        end
         local p1 = string.sub(lastWord, 1, 1)
-        local bucket = idx.wordsByP1[p1]
-        if type(bucket) == "table" then
-            local bestWord, bestDist = nil, 2
-            for i = 1, #bucket do
-                local cand = bucket[i]
-                if math.abs(#cand - #lastWord) <= 1 then
-                    local d = Fuzzy.EditDistance(lastWord, cand, 1)
-                    if d and d < bestDist then
-                        bestDist = d
-                        bestWord = cand
-                        if d == 1 then break end
+        local p1Bucket = idx.wordsByP1[p1]
+        if type(p1Bucket) == "table" then
+            for i = 1, #p1Bucket do
+                if scanned >= MAX_AUTOCORRECT_SCAN then break end
+                considerWord(p1Bucket[i])
+            end
+        end
+        if bestDist > 1 and type(idx.wordsByLen) == "table" then
+            local minLen = math.max(3, #lastWord - maxDist)
+            local maxLen = #lastWord + maxDist
+            for targetLen = minLen, maxLen do
+                local lenBucket = idx.wordsByLen[targetLen]
+                if type(lenBucket) == "table" then
+                    for i = 1, #lenBucket do
+                        if scanned >= MAX_AUTOCORRECT_SCAN then break end
+                        considerWord(lenBucket[i])
                     end
                 end
+                if scanned >= MAX_AUTOCORRECT_SCAN then break end
             end
-            if bestWord then
-                propose(bestWord, headBeforeWord .. bestWord .. " ", "autocorrect", 0.09)
-            end
+        end
+        for i = 1, #bestWords do
+            local w = bestWords[i]
+            local boost = bestDist == 1 and 0.09 or 0.07
+            propose(w, headBeforeWord .. w .. " ", "autocorrect", boost)
         end
     end
 
