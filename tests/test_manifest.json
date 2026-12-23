@@ -54,7 +54,8 @@
     ],
     "ui_preview_map": [
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
-      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+      "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua"
     ],
     "world_survivors": [
       "tests/domains/world_survivors/survivor_world_core_test.lua",
@@ -354,6 +355,7 @@
     ],
     "PC_EventBus": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PC_GridRegion": [
@@ -387,7 +389,8 @@
     ],
     "PC_TickBus": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
-      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
+      "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
     ],
     "PC_Transport": [
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
@@ -597,6 +600,9 @@
     ],
     "PsychopatzConvoInspector": [
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
+    ],
+    "PsychopatzCore": [
+      "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua"
     ],
     "PsychopatzCoreTranslation": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
@@ -857,7 +863,8 @@
     "PsychopatzSocialFlavorClient": [
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
-      "tests/domains/social_conversation/social_memory_continuity_test.lua"
+      "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
     ],
     "PsychopatzSocialNLU": [
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
@@ -1240,6 +1247,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
       "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+      "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -1249,6 +1257,9 @@
     ],
     "layerRoot(": [
       "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
+    ],
+    "lua": [
+      "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua"
     ],
     "materialization == ": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
@@ -1341,6 +1352,20 @@
     ]
   },
   "case_index": {
+    "D0 PC_WorldOutline enforces priority leases, restores lower owners on clear, and cleans up per-owner without leaks": [
+      {
+        "file": "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
+        "start": 5,
+        "end": 50
+      }
+    ],
+    "D4 PC_PreviewOverlay invokes provider onObjectsSynced and onSessionCleared lifecycle hooks": [
+      {
+        "file": "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
+        "start": 52,
+        "end": 91
+      }
+    ],
     "actor_archetype_registry": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
@@ -1806,8 +1831,8 @@
     "core_social_projections_snapshot_and_character_window_tabs_sp_and_mp": [
       {
         "file": "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
-        "start": 96,
-        "end": 223
+        "start": 133,
+        "end": 291
       }
     ],
     "core_stories_pools_hygiene_and_8_persona_distinctness": [
@@ -2289,8 +2314,8 @@
     "multi_actor_host_mirroring_inline_attribution_and_input_multimode": [
       {
         "file": "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
-        "start": 225,
-        "end": 347
+        "start": 293,
+        "end": 417
       }
     ],
     "normalized_aliases_and_additive_extend_concept": [
@@ -2795,6 +2820,13 @@
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
         "start": 1426,
         "end": 1703
+      }
+    ],
+    "social_flavor_tickbus_ignores_pz_integer_tick_counter": [
+      {
+        "file": "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
+        "start": 419,
+        "end": 499
       }
     ],
     "social_lifecycle_semantic_projection": [

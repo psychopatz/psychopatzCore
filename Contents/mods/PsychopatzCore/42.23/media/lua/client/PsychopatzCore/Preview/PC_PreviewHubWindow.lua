@@ -442,7 +442,14 @@ function ISPsychopatzPreviewHubWindow:onAction(button)
         self:refreshSnapshot()
     elseif id == "overlay" then
         local provider = self:provider()
-        if provider then Preview.Toggle(provider.id) end
+        if provider then
+            if not Preview.IsEnabled(provider.id)
+                and (not self.snapshot or self.snapshot.status ~= "READY")
+            then
+                self:refreshSnapshot()
+            end
+            Preview.Toggle(provider.id)
+        end
         self:syncControls()
     elseif id == "close" then
         self:close()
@@ -455,6 +462,20 @@ function ISPsychopatzPreviewHubWindow:prerender()
     if selectedID ~= self.selectedObjectID then
         self.selectedObjectID = selectedID
         self:refreshDetails()
+    end
+    local provider = self:provider()
+    if provider and type(provider.refreshSnapshot) == "function" then
+        local settings = safeCall(provider.getSettings)
+        if type(settings) == "table" and settings.autoRefreshLive == true then
+            local now = (type(getTimestampMs) == "function" and tonumber(getTimestampMs()))
+                or (type(getTimeInMillis) == "function" and tonumber(getTimeInMillis()))
+                or 0
+            local lastAt = tonumber(self._lastAutoRefreshAt) or 0
+            if now <= 0 or (now - lastAt) >= 1000 then
+                self._lastAutoRefreshAt = now
+                self:refreshSnapshot()
+            end
+        end
     end
     PsychopatzWindow.prerender(self)
 end

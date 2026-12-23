@@ -97,6 +97,8 @@ local function normalizeProvider(definition)
         zoneLabel = definition.zoneLabel,
         tooltipLines = definition.tooltipLines,
         onSnapshot = definition.onSnapshot,
+        onObjectsSynced = definition.onObjectsSynced,
+        onSessionCleared = definition.onSessionCleared,
     }
 
     if provider.maxRenderObjects then

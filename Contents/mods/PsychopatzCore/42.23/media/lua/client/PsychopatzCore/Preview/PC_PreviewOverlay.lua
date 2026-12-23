@@ -235,6 +235,7 @@ function Overlay.SetEnabled(providerID, enabled)
         state.snapshot = nil
         state.visibleObjects = {}
         invalidate(state)
+        call(state.provider and state.provider.onSessionCleared, state.id)
     end
     Overlay.SyncRenderHook()
     return state.enabled
@@ -251,6 +252,7 @@ function Overlay.Clear(providerID)
     state.snapshot = nil
     state.visibleObjects = {}
     invalidate(state)
+    call(state.provider and state.provider.onSessionCleared, state.id)
     return true
 end
 
@@ -355,6 +357,7 @@ local function renderPlanFor(state, snapshot, settings, key)
     state.tooltipKey = nil
     state.tooltipLines = nil
     state.tooltipWidth = nil
+    call(state.provider and state.provider.onObjectsSynced, state.renderPlan.objects, settings, state.enabled == true)
     return state.renderPlan
 end
 
@@ -515,6 +518,7 @@ function Overlay.Reset()
             state.snapshot = nil
             state.visibleObjects = {}
             invalidate(state)
+            call(state.provider and state.provider.onSessionCleared, state.id)
         end
     end
     Overlay.Uninstall()
