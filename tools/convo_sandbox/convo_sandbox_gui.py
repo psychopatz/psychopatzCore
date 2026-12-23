@@ -6,6 +6,7 @@ all Project Zomboid save files and ModStorage shards; edits live only in RAM.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import queue
@@ -13,7 +14,7 @@ import shlex
 import sys
 import threading
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 from typing import Any, Optional
 
 HERE = Path(__file__).resolve().parent
@@ -199,6 +200,7 @@ class ConvoSandboxGUI:
         ttk.Checkbutton(
             bar, text="Auto-Reload", variable=self.auto_reload_var, command=self._on_auto_reload_toggle
         ).pack(side="right", padx=4)
+        ttk.Button(bar, text="Save Scenario", command=self._save_scenario).pack(side="right", padx=2, pady=6)
         ttk.Button(bar, text="Copy Repro", command=self._copy_repro).pack(side="right", padx=2, pady=6)
         ttk.Checkbutton(
             bar, text="Explain", variable=self.show_explain_var, command=self._render_transcript
@@ -1231,6 +1233,45 @@ class ConvoSandboxGUI:
         parts.extend(["--explain", "--json"])
         return " ".join(shlex.quote(p) for p in parts)
 
+    def build_scenario_dict(self) -> dict[str, Any]:
+        if not self.snapshot or not self.active_npc_id:
+            return {}
+        sc: dict[str, Any] = {
+            "save": str(self.snapshot["meta"].get("saveName") or ""),
+            "npc": self.active_npc_id,
+            "sets": dict(sorted((self.edit_log.get(self.active_npc_id) or {}).items())),
+        }
+        last_ev = self.last_event.get(self.active_npc_id)
+        last_say = self.last_utterance.get(self.active_npc_id)
+        if last_ev and last_ev.get("emote"):
+            sc["emote"] = str(last_ev["emote"])
+        elif last_ev and last_ev.get("pool"):
+            sc["pool"] = str(last_ev["pool"])
+            if last_ev.get("role"):
+                sc["role"] = str(last_ev["role"])
+        elif last_say:
+            sc["say"] = last_say
+        return sc
+
+    def _save_scenario(self) -> None:
+        sc = self.build_scenario_dict()
+        if not sc:
+            self.ram_note_var.set("Select a save & NPC before saving a scenario.")
+            return
+        scen_dir = HERE / "scenarios"
+        scen_dir.mkdir(parents=True, exist_ok=True)
+        path = filedialog.asksaveasfilename(
+            title="Save Convo Sandbox Scenario",
+            initialdir=str(scen_dir),
+            defaultextension=".json",
+            filetypes=[("JSON scenario", "*.json")],
+        )
+        if not path:
+            return
+        sc["name"] = Path(path).stem
+        Path(path).write_text(json.dumps(sc, indent=2) + "\n", encoding="utf-8")
+        self.ram_note_var.set(f"Saved scenario: {Path(path).name}")
+
     def _copy_repro(self) -> None:
         cmd = self.build_repro_command()
         if not cmd:
@@ -1361,10 +1402,15 @@ class ConvoSandboxGUI:
 
     def _record_reply(self, prompt_label: str, r: dict[str, Any]) -> None:
         tr = r.get("trace") or {}
+        pinfo = tr.get("parse")
+        ptag = ""
+        if isinstance(pinfo, dict):
+            pct = int(round(float(pinfo.get("confidence") or 0) * 100))
+            ptag = f"  parse={pinfo.get('action') or pinfo.get('intent') or '?'}({pct}%)"
         trace_line = (
             f"pool={tr.get('chosenPool')}  var={tr.get('variant')}  "
             f"intent={tr.get('intent')}  stance={tr.get('stance')}  "
-            f"mood={tr.get('mood')}  approval={tr.get('approval')}  src={tr.get('source')}"
+            f"mood={tr.get('mood')}  approval={tr.get('approval')}  src={tr.get('source')}{ptag}"
         )
         explain_lines = []
         ex = r.get("explain")

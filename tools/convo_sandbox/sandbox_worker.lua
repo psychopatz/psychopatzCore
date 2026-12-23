@@ -716,10 +716,10 @@ local function classifyUtterance(text)
         return "semantic.question.backstory", "backstory"
     end
     if low:find("thank") or low:find("appreciate") or low:find("cheers") then
-        return "semantic.social.thanks", "thanks"
+        return "semantic.thanks", "thanks"
     end
     if low:find("sorry") or low:find("apolog") or low:find("my bad") then
-        return "semantic.social.apology", "apology"
+        return "semantic.apology", "apology"
     end
     if low:find("hurt") or low:find("injur") or low:find("bleed") or low:find("wound") or low:find("how are you") or low:find("okay") then
         return "semantic.social.checkin", "wellbeing"
@@ -742,11 +742,88 @@ local function classifyUtterance(text)
     return "semantic.social.stranger.encounter", "encounter"
 end
 
+local SEMANTIC_INTENT_POOLS = {
+    FAREWELL = { "semantic.social.farewell.depart", "farewell" },
+    GREET = { "semantic.social.street", "greet" },
+    THANK = { "semantic.thanks", "thanks" },
+    APOLOGIZE = { "semantic.apology", "apology" },
+    COMPLIMENT = { "semantic.social.street", "compliment" },
+    INSULT = { "semantic.social.street", "insult" },
+    THREATEN = { "semantic.conversation.safety", "threaten" },
+    ASK_WELLBEING = { "semantic.social.checkin", "wellbeing" },
+    TRADE = { "semantic.social.world_loot", "trade" },
+    GOSSIP = { "semantic.social.npc_exchange.gossip", "gossip" },
+    FOLLOW = { "command.follow.redundant", "command_follow" },
+    GIVE = { "semantic.social.world_loot", "gift" },
+}
+
+local function parseWithLiveNLU(text, npc, ctx)
+    if not SemanticParser or type(SemanticParser.ParseCandidates) ~= "function" then return nil end
+    if not tostring(text or ""):match("%S") then return nil end
+    local participants = {}
+    if npc then
+        local nm = tostring(npc.name or npc.id or "")
+        local first = nm:match("^(%S+)") or nm
+        if nm ~= "" then
+            participants[#participants + 1] = { id = npc.id, name = nm, fullName = nm, firstName = first }
+        end
+    end
+    local okP, bundle = pcall(SemanticParser.ParseCandidates, tostring(text), {
+        groupParticipants = participants,
+        capabilities = { "hoomans.social" },
+        context = ctx,
+        maxCandidates = 2,
+        enableSurfaceRecovery = false,
+    })
+    if not okP or type(bundle) ~= "table" or type(bundle.selected) ~= "table" then return nil end
+    local sel = bundle.selected
+    local ir = type(sel.ir) == "table" and sel.ir or {}
+    return {
+        confidence = tonumber(sel.confidence) or 0,
+        intent = ir.intent,
+        speechAct = ir.speechAct,
+        action = ir.action,
+        topic = ir.topic,
+        patternID = sel.patternID,
+    }
+end
+
+local function routeParsedUtterance(parsed, text)
+    if type(parsed) == "table" then
+        local pat = tostring(parsed.patternID or ""):lower()
+        local act = tostring(parsed.action or ""):upper()
+        local intent = tostring(parsed.intent or ""):upper()
+        local sa = tostring(parsed.speechAct or ""):upper()
+        if pat:find("backstory") or pat:find("hometown") or pat:find("origin") then
+            return "semantic.question.backstory", "backstory"
+        end
+        if pat:find("identity") or pat:find("name") or pat:find("surname") or pat:find("nickname") or pat:find("faction") then
+            return "semantic.question.identity", "identity"
+        end
+        if pat:find("wellbeing") or pat:find("injury") or pat:find("hurt") then
+            return "semantic.social.checkin", "wellbeing"
+        end
+        if pat:find("farewell") or sa == "FAREWELL" or intent == "FAREWELL" then
+            return "semantic.social.farewell.depart", "farewell"
+        end
+        if SEMANTIC_INTENT_POOLS[act] then
+            return SEMANTIC_INTENT_POOLS[act][1], SEMANTIC_INTENT_POOLS[act][2]
+        end
+        if SEMANTIC_INTENT_POOLS[sa] then
+            return SEMANTIC_INTENT_POOLS[sa][1], SEMANTIC_INTENT_POOLS[sa][2]
+        end
+        if SEMANTIC_INTENT_POOLS[intent] then
+            return SEMANTIC_INTENT_POOLS[intent][1], SEMANTIC_INTENT_POOLS[intent][2]
+        end
+    end
+    return classifyUtterance(text)
+end
+
 local function selectReply(npc, text, wantExplain, opts)
     opts = type(opts) == "table" and opts or {}
     local overrides = type(opts.overrides) == "table" and opts.overrides or nil
     local ctx, tokens, bond, stance = buildContext(npc, overrides)
-    local poolID, intent
+    local poolID, intent, parsed
     if opts.poolID and opts.poolID ~= "" then
         poolID, intent = tostring(opts.poolID), tostring(opts.eventType or "direct_pool")
     elseif opts.eventType and opts.eventType ~= "" then
@@ -758,7 +835,8 @@ local function selectReply(npc, text, wantExplain, opts)
         poolID = resolved or tostring(opts.eventType)
         intent = tostring(opts.eventType)
     else
-        poolID, intent = classifyUtterance(text)
+        parsed = parseWithLiveNLU(text, npc, ctx)
+        poolID, intent = routeParsedUtterance(parsed, text)
     end
     local turn = (turnByNPC[npc.id] or 0) + 1
     turnByNPC[npc.id] = turn
@@ -842,7 +920,9 @@ local function selectReply(npc, text, wantExplain, opts)
             mood = ctx.mood,
             approval = tonumber(bond.approval) or 0,
             turn = turn,
+            parse = parsed,
         },
+        parse = parsed,
         explain = explain,
     }
 end
@@ -1173,12 +1253,41 @@ local function sweepPool(poolID, npc)
     }
 end
 
+local OPTIONAL_NO_FALLBACK_POOLS = {
+    ["actor.context.hook"] = true,
+    ["actor.intro.volunteer.nickname"] = true,
+    ["actor.intro.volunteer.role"] = true,
+    ["chronology.milestone.react"] = true,
+    ["faction.intro.role_clause"] = true,
+    ["semantic.affordance.strategy"] = true,
+    ["semantic.combat.horde.ack"] = true,
+    ["semantic.emote.player"] = true,
+}
+
+local function checkProseLint(s, variantID, findings)
+    if s:find(",%.") or s:find("%.,") or s:find(",,") then
+        findings[#findings + 1] = { kind = "double_punct", variant = variantID, sample = s:sub(1, 60) }
+    end
+    local noEllipsis = s:gsub("%.%.%.", "")
+    if noEllipsis:find("%.%.") then
+        findings[#findings + 1] = { kind = "double_dot", variant = variantID, sample = s:sub(1, 60) }
+    end
+    if s:find("  +") then
+        findings[#findings + 1] = { kind = "double_space", variant = variantID, sample = s:sub(1, 60) }
+    end
+    local _, oCurly = s:gsub("{", "")
+    local _, cCurly = s:gsub("}", "")
+    if oCurly ~= cCurly then
+        findings[#findings + 1] = { kind = "unbalanced_brace", variant = variantID, sample = s:sub(1, 60) }
+    end
+end
+
 local function auditPool(poolID)
     local pool = Dialogue and Dialogue._pools and Dialogue._pools[poolID] or nil
     if not pool then return { poolID = poolID, error = "pool_not_found" } end
     if pool.dirty and Dialogue.Explain then pcall(Dialogue.Explain, poolID, {}, {}) end
     local variants = (pool.sortedAll and #pool.sortedAll > 0) and pool.sortedAll or (pool.variants or {})
-    local findings = {}
+    local findings, info = {}, {}
     local hasFallback = false
     local seenLines = {}
     local knownWhen = {}
@@ -1204,6 +1313,7 @@ local function auditPool(poolID)
             if s == "" then
                 findings[#findings + 1] = { kind = "empty_line", variant = v.id, index = li }
             else
+                checkProseLint(s, v.id, findings)
                 local key = s:lower()
                 if seenLines[key] then
                     findings[#findings + 1] = { kind = "duplicate_line", variant = v.id, dupOf = seenLines[key] }
@@ -1221,13 +1331,19 @@ local function auditPool(poolID)
         end
     end
     if not hasFallback then
-        findings[#findings + 1] = { kind = "no_fallback_variant" }
+        if OPTIONAL_NO_FALLBACK_POOLS[poolID] then
+            info[#info + 1] = { kind = "optional_no_fallback" }
+        else
+            findings[#findings + 1] = { kind = "no_fallback_variant" }
+        end
     end
     return {
         poolID = poolID,
         variantCount = #variants,
         findingCount = #findings,
+        infoCount = #info,
         findings = findings,
+        info = info,
     }
 end
 
@@ -1236,9 +1352,10 @@ local function auditAllPools()
     for pid in pairs((Dialogue and Dialogue._pools) or {}) do ids[#ids + 1] = pid end
     table.sort(ids, function(a, b) return tostring(a) < tostring(b) end)
     local byKind, flagged = {}, {}
-    local totalFindings = 0
+    local totalFindings, totalInfo = 0, 0
     for _, pid in ipairs(ids) do
         local r = auditPool(pid)
+        totalInfo = totalInfo + (r.infoCount or 0)
         if r.findingCount and r.findingCount > 0 then
             totalFindings = totalFindings + r.findingCount
             flagged[#flagged + 1] = { poolID = pid, findingCount = r.findingCount, findings = r.findings }
@@ -1251,6 +1368,7 @@ local function auditAllPools()
         poolCount = #ids,
         flaggedPools = #flagged,
         totalFindings = totalFindings,
+        totalInfo = totalInfo,
         byKind = byKind,
         topFlagged = (function()
             table.sort(flagged, function(a, b)

@@ -101,10 +101,15 @@ def _format_reply(result: dict[str, Any], show_trace: bool, show_explain: bool =
     lines = [head]
     if show_trace:
         tr = result.get("trace") or {}
+        pinfo = tr.get("parse")
+        ptag = ""
+        if isinstance(pinfo, dict):
+            pct = int(round(float(pinfo.get("confidence") or 0) * 100))
+            ptag = f" parse={pinfo.get('action') or pinfo.get('intent') or '?'}({pct}%)"
         lines.append(
             f"  [trace] pool={tr.get('chosenPool')} var={tr.get('variant')} "
             f"intent={tr.get('intent')} stance={tr.get('stance')} mood={tr.get('mood')} "
-            f"approval={tr.get('approval')} src={tr.get('source')}"
+            f"approval={tr.get('approval')} src={tr.get('source')}{ptag}"
         )
     if show_explain and isinstance(result.get("explain"), dict):
         ex = result["explain"]
@@ -206,6 +211,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--list-fields", action="store_true", help="list all auto-discovered dynamic when.* schema fields & tokens")
     parser.add_argument("--audit-pool", help="audit one Dialogue pool for empty/duplicate lines, unknown when.* keys, missing fallback")
     parser.add_argument("--audit-all", action="store_true", help="audit all auto-discovered Dialogue pools")
+    parser.add_argument("--strict", action="store_true", help="exit non-zero when --audit-all/--audit-pool finds issues")
+    parser.add_argument("--run-scenarios", help="run saved scenario JSON file or directory")
     parser.add_argument("--sweep", help="synthesize when.* contexts to check hit vs shadowed variants in a pool")
     parser.add_argument("--list-stories", action="store_true", help="list auto-discovered DialogueStories")
     parser.add_argument("--story", help="open a DialogueStory by ID (optionally pass --choose <id|index> repeatable)")
@@ -249,6 +256,93 @@ def main(argv: Optional[list[str]] = None) -> int:
             for s in saves:
                 print(f"{s.save_name:24s}  {s.world_uuid}  shards={s.shard_count:3d}  dir={s.save_dir or '-'}")
         return 0
+
+    if args.run_scenarios:
+        target = Path(args.run_scenarios)
+        files = [target] if target.is_file() else sorted(target.glob("*.json")) if target.is_dir() else []
+        if not files:
+            print(f"No scenario files found at: {target}", file=sys.stderr)
+            return 1
+        snap_cache: dict[str, dict[str, Any]] = {}
+        client_cache: dict[str, SandboxClient] = {}
+        passed, failed = 0, 0
+        try:
+            for fp in files:
+                data = json.loads(fp.read_text(encoding="utf-8"))
+                cases = data if isinstance(data, list) else [data]
+                for idx, sc in enumerate(cases):
+                    cname = str(sc.get("name") or f"{fp.stem}[{idx}]")
+                    sv = str(sc.get("save") or args.save or "")
+                    if sv not in snap_cache:
+                        snap_cache[sv] = load_save_snapshot(sv or None)
+                        client_cache[sv] = SandboxClient(snap_cache[sv])
+                    sc_snap = snap_cache[sv]
+                    sc_cli = client_cache[sv]
+                    sc_cli.send({"cmd": "RESET"})
+                    npc = _find_npc(sc_snap, sc.get("npc") or args.npc)
+                    for path, val in (sc.get("sets") or {}).items():
+                        val_str = "true" if val is True else "false" if val is False else str(val)
+                        sc_cli.send({"cmd": "SET", "npcId": npc["id"], "path": path, "value": val_str})
+                    for path in (sc.get("unsets") or []):
+                        sc_cli.send({"cmd": "UNSET", "npcId": npc["id"], "path": path})
+                    errs: list[str] = []
+                    reply_text = ""
+                    got_pool = None
+                    got_var = None
+                    got_intent = None
+                    if sc.get("story"):
+                        op = sc_cli.send({"cmd": "STORY_OPEN", "npcId": npc["id"], "storyID": sc["story"]}).get("story") or {}
+                        reply_text = str(op.get("opening") or "")
+                        got_var = op.get("variantID")
+                        for ch in (sc.get("choose") or []):
+                            st = sc_cli.send({"cmd": "STORY_CHOOSE", "npcId": npc["id"], "choiceID": str(ch)}).get("story") or {}
+                            reply_text = str(st.get("reply") or "")
+                            got_var = st.get("variantID")
+                            got_pool = st.get("endingID") or got_pool
+                    elif sc.get("emote"):
+                        sc_cli.send({"cmd": "SET", "npcId": npc["id"], "path": "player.lastEmote", "value": sc["emote"]})
+                        ov = {"action": sc["emote"]}
+                        if sc.get("role"):
+                            ov["combatReactionRole"] = sc["role"]
+                        rr = sc_cli.send({"cmd": "EVENT", "npcId": npc["id"], "poolID": sc.get("pool") or "semantic.emote.reply", "eventType": "emote", "overrides": ov}).get("result") or {}
+                        tr = rr.get("trace") or {}
+                        reply_text, got_pool, got_var, got_intent = str(rr.get("reply") or ""), tr.get("chosenPool"), tr.get("variant"), tr.get("intent")
+                    elif sc.get("pool") or sc.get("event"):
+                        ov = {"combatReactionRole": sc["role"]} if sc.get("role") else {}
+                        rr = sc_cli.send({"cmd": "EVENT", "npcId": npc["id"], "poolID": sc.get("pool"), "eventType": sc.get("event") or "direct_pool", "overrides": ov, "strictPool": bool(sc.get("strictPool"))}).get("result") or {}
+                        tr = rr.get("trace") or {}
+                        reply_text, got_pool, got_var, got_intent = str(rr.get("reply") or ""), tr.get("chosenPool"), tr.get("variant"), tr.get("intent")
+                    else:
+                        rr = sc_cli.send({"cmd": "SAY", "npcId": npc["id"], "text": str(sc.get("say") or "")}).get("result") or {}
+                        tr = rr.get("trace") or {}
+                        reply_text, got_pool, got_var, got_intent = str(rr.get("reply") or ""), tr.get("chosenPool"), tr.get("variant"), (tr.get("parse") or {}).get("intent") or tr.get("intent")
+                    if sc.get("expectPool") and got_pool != sc["expectPool"]:
+                        errs.append(f"pool={got_pool!r} != {sc['expectPool']!r}")
+                    if sc.get("expectVariant") and got_var != sc["expectVariant"]:
+                        errs.append(f"variant={got_var!r} != {sc['expectVariant']!r}")
+                    if sc.get("expectIntent") and got_intent != sc["expectIntent"]:
+                        errs.append(f"intent={got_intent!r} != {sc['expectIntent']!r}")
+                    for needle in (sc.get("expectContains") or []):
+                        if str(needle) not in reply_text:
+                            errs.append(f"missing {needle!r} in {reply_text!r}")
+                    for needle in (sc.get("expectNotContains") or []):
+                        if str(needle) in reply_text:
+                            errs.append(f"unexpected {needle!r} in {reply_text!r}")
+                    if errs:
+                        failed += 1
+                    else:
+                        passed += 1
+                    if args.json:
+                        print(json.dumps({"name": cname, "ok": not errs, "pool": got_pool, "variant": got_var, "intent": got_intent, "reply": reply_text, "errors": errs}))
+                    else:
+                        tag = "PASS" if not errs else "FAIL"
+                        print(f"[{tag}] {cname:32s} pool={got_pool} var={got_var}" + (f" | {'; '.join(errs)}" if errs else ""))
+        finally:
+            for c in client_cache.values():
+                c.close()
+        if not args.json:
+            print(f"Scenarios: {passed} passed, {failed} failed")
+        return 0 if failed == 0 else 1
 
     snapshot = load_save_snapshot(args.save)
     if args.list_npcs:
@@ -361,12 +455,12 @@ def main(argv: Optional[list[str]] = None) -> int:
                 for f in audit.get("findings") or []:
                     print(f"  - {f.get('kind')} var={f.get('variant', '-')} { {k: v for k, v in f.items() if k not in ('kind', 'variant')} or '' }")
             else:
-                print(f"Audit ALL ({audit.get('poolCount', 0)} pools): flagged={audit.get('flaggedPools', 0)}, findings={audit.get('totalFindings', 0)}")
+                print(f"Audit ALL ({audit.get('poolCount', 0)} pools): flagged={audit.get('flaggedPools', 0)}, findings={audit.get('totalFindings', 0)}, info={audit.get('totalInfo', 0)}")
                 for k, cnt in sorted((audit.get("byKind") or {}).items()):
                     print(f"  {k:24s} {cnt}")
                 for item in (audit.get("topFlagged") or [])[:10]:
                     print(f"  top: {item['poolID']} ({item['findingCount']})")
-            return 0
+            return 1 if (args.strict and (audit.get("findingCount", 0) or audit.get("totalFindings", 0)) > 0) else 0
         if args.sweep:
             res = client.send({"cmd": "SWEEP_POOL", "npcId": active_npc["id"], "poolID": args.sweep})
             sw = res.get("sweep") or {}
