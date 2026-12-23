@@ -203,6 +203,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--save", help="save name, worldUuid, or save directory (default: newest)")
     parser.add_argument("--list-npcs", action="store_true", help="list NPCs in the selected save")
     parser.add_argument("--list-events", action="store_true", help="list auto-discovered event presets and real enum fields")
+    parser.add_argument("--list-fields", action="store_true", help="list all auto-discovered dynamic when.* schema fields & tokens")
     parser.add_argument("--list-pools", nargs="?", const="", default=None, help="list auto-discovered Dialogue pool IDs (optional prefix filter)")
     parser.add_argument("--npc", help="NPC name or actor ID to talk to")
     parser.add_argument("--say", action="append", default=[], help="non-interactive utterance (repeatable)")
@@ -214,7 +215,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--horde", help="set world.hordePhase (none, started, escalated, deescalated)")
     parser.add_argument("--hour", type=float, help="set world.timeOfDay (0..24; auto-sets day/night)")
     parser.add_argument("--group", type=int, help="set world.groupSize (1..8)")
-    parser.add_argument("--set", action="append", default=[], dest="sets", help="RAM-only edit scope.field=value")
+    parser.add_argument("--set", action="append", default=[], dest="sets", help="RAM-only edit scope.field=value (npc, bond, world, player, ctx, tok)")
+    parser.add_argument("--unset", action="append", default=[], dest="unsets", help="clear an override back to save default")
     parser.add_argument("--no-trace", action="store_true", help="hide selection trace line")
     parser.add_argument("--explain", action="store_true", help="include matched/rejected variant reasons")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSONL for agent/script use")
@@ -262,6 +264,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             if "=" in expr:
                 path, val = expr.split("=", 1)
                 client.send({"cmd": "SET", "npcId": active_npc["id"], "path": path.strip(), "value": val.strip()})
+        for path in args.unsets:
+            client.send({"cmd": "UNSET", "npcId": active_npc["id"], "path": path.strip()})
         if args.zombies is not None:
             client.send({"cmd": "SET", "npcId": active_npc["id"], "path": "world.nearbyZombies", "value": str(args.zombies)})
         if args.horde is not None:
@@ -271,8 +275,23 @@ def main(argv: Optional[list[str]] = None) -> int:
             client.send({"cmd": "SET", "npcId": active_npc["id"], "path": "world.isNight", "value": "true" if (args.hour >= 20 or args.hour < 6) else "false"})
         if args.group is not None:
             client.send({"cmd": "SET", "npcId": active_npc["id"], "path": "world.groupSize", "value": str(args.group)})
-        if args.list_events or args.list_pools is not None:
+        if args.list_events or args.list_fields or args.list_pools is not None:
             cat = client.send({"cmd": "CATALOG"})["catalog"]
+            if args.list_fields:
+                schema = cat.get("schema") or []
+                tokens = cat.get("allTokens") or []
+                if args.pool:
+                    allowed = set((cat.get("fieldsByPool") or {}).get(args.pool) or [])
+                    schema = [f for f in schema if f["key"] in allowed]
+                    tokens = (cat.get("tokensByPool") or {}).get(args.pool) or []
+                if args.json:
+                    print(json.dumps({"pool": args.pool, "fieldCount": len(schema), "fields": schema, "tokens": tokens}))
+                else:
+                    print(f"Dynamic Schema Fields ({len(schema)}):")
+                    for f in schema:
+                        opts = f", opts={','.join(f['options'][:6])}" if f.get("options") else ""
+                        print(f"  [{f['group']:17s}] {f['key']:26s} {f['kind']:6s} pools={f['poolCount']:3d}{opts}")
+                    print(f"Tokens ({len(tokens)}): {', '.join(tokens[:20])}")
             if args.list_events:
                 if args.json:
                     print(json.dumps({"eventPresets": cat.get("eventPresets"), "enums": cat.get("enums")}))

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import queue
 import shlex
 import sys
 import threading
@@ -120,11 +121,24 @@ class ConvoSandboxGUI:
         self.pool_var = tk.StringVar(value="")
         self.role_var = tk.StringVar(value="")
         self.strict_pool_var = tk.BooleanVar(value=False)
+        self.field_search_var = tk.StringVar(value="")
+        self.field_active_pool_var = tk.BooleanVar(value=False)
+        self.field_modified_var = tk.BooleanVar(value=False)
+        self.tok_search_var = tk.StringVar(value="")
+        self.tok_active_pool_var = tk.BooleanVar(value=False)
+        self.ctx_overrides: dict[str, Any] = {}
+        self.tok_overrides: dict[str, str] = {}
+        self.effective_ctx: dict[str, Any] = {}
+        self.effective_tok: dict[str, str] = {}
+        self.active_pool_id: Optional[str] = None
+        self._fields_dirty = True
+        self._tokens_dirty = True
         self.p_thirst_var = tk.DoubleVar(value=0.0)
 
         self._setup_styles()
         self._build_layout()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self._load_queue: queue.Queue[tuple[str, Any]] = queue.Queue()
 
         self._refresh_saves(initial_save)
 
@@ -267,7 +281,7 @@ class ConvoSandboxGUI:
         ttk.Button(inp, text="Send", style="Accent.TButton", command=self._send_from_entry).pack(side="right")
         body.add(center, minsize=420, width=620)
 
-        # Right Pane: 3-Tab Inspector / Trigger Harness (RAM only)
+        # Right Pane: 4-Tab Inspector / Trigger Harness (RAM only)
         right = tk.Frame(body, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         style_nb = ttk.Style()
         style_nb.configure("TNotebook", background=PANEL, borderwidth=0)
@@ -276,6 +290,7 @@ class ConvoSandboxGUI:
 
         nb = ttk.Notebook(right)
         nb.pack(fill="both", expand=True, padx=4, pady=(4, 2))
+        self.nb = nb
 
         def make_scrollable_tab(title: str) -> tk.Frame:
             wrap = tk.Frame(nb, bg=PANEL)
@@ -290,18 +305,22 @@ class ConvoSandboxGUI:
             nb.add(wrap, text=title)
             return inner
 
-        tab_npc = make_scrollable_tab("NPC")
-        tab_world = make_scrollable_tab("World")
+        tab_quick = make_scrollable_tab("Quick")
+        tab_fields_wrap = tk.Frame(nb, bg=PANEL)
+        nb.add(tab_fields_wrap, text="Fields")
+        self._fields_tab = tab_fields_wrap
+        tab_tokens_wrap = tk.Frame(nb, bg=PANEL)
+        nb.add(tab_tokens_wrap, text="Tokens")
+        self._tokens_tab = tab_tokens_wrap
         tab_events = make_scrollable_tab("Events")
+        nb.bind("<<NotebookTabChanged>>", lambda _e: self._on_tab_changed())
 
-        # --- Tab 1: Active NPC ---
-        nf = ttk.LabelFrame(tab_npc, text="State & Personality", padding=8)
+        # --- Tab 1: Quick (curated everyday controls) ---
+        nf = ttk.LabelFrame(tab_quick, text="Active NPC", padding=8)
         nf.pack(fill="x", padx=6, pady=4)
         self._combo_row(nf, "Mood", self.mood_var, MOODS, "npc.mood")
         self._combo_row(nf, "Stance", self.stance_var, STANCES, "npc.stance")
         self._combo_row(nf, "Style", self.style_var, STYLES, "npc.socialStyle")
-        self.cb_activity = self._combo_row(nf, "Activity", self.activity_var, ("", "idle", "combat", "fishing", "resting", "traveling", "working"), "npc.activity")
-        self.cb_bond_kind = self._combo_row(nf, "Bond Kind", self.bond_kind_var, ("", "family", "friend", "lover", "parent", "child", "sibling", "spouse", "rival", "nemesis"), "npc.relBond")
         ttk.Checkbutton(
             nf, text="Injured", variable=self.injured_var,
             command=lambda: self._apply_set("npc.injured", self.injured_var.get())
@@ -310,67 +329,87 @@ class ConvoSandboxGUI:
         self._scale_row(nf, "Respect", self.respect_var, -100, 100, "bond.respect")
         self._scale_row(nf, "Familiarity", self.familiarity_var, 0, 100, "bond.familiarity")
 
-        cf = ttk.LabelFrame(tab_npc, text="Combat & Medical Context", padding=8)
-        cf.pack(fill="x", padx=6, pady=4)
-        self.cb_combat_style = self._combo_row(cf, "Combat", self.combat_style_var, ("",), "npc.combatStyle")
-        self.cb_weapon = self._combo_row(cf, "Weapon", self.weapon_var, ("",), "npc.combatWeaponFamily")
-        self.cb_wound = self._combo_row(cf, "Wound", self.wound_var, ("",), "npc.combatWoundType")
-
-        tf = ttk.LabelFrame(tab_npc, text="Traits (comma-separated)", padding=8)
-        tf.pack(fill="x", padx=6, pady=4)
-        trow = tk.Frame(tf, bg=PANEL)
-        trow.pack(fill="x")
+        trow = tk.Frame(nf, bg=PANEL)
+        trow.pack(fill="x", pady=(6, 0))
+        tk.Label(trow, text="Traits", bg=PANEL, fg=MUTED, font=("Sans", 8), width=7, anchor="w").pack(side="left")
         ttk.Entry(trow, textvariable=self.traits_var).pack(side="left", fill="x", expand=True, padx=(0, 4))
         ttk.Button(trow, text="Set", command=self._apply_traits).pack(side="right")
 
-        # --- Tab 2: World, Day/Night, Zombies, Group, Player ---
-        df = ttk.LabelFrame(tab_world, text="Day / Night & Time", padding=8)
-        df.pack(fill="x", padx=6, pady=4)
-        self._tod_scale_row(df)
-        self._scale_row(df, "World Day", self.day_var, 0, 365, "world.day")
-        ttk.Checkbutton(df, text="Night / Dusk", variable=self.night_var, command=lambda: self._apply_set("world.isNight", self.night_var.get())).pack(anchor="w", pady=(2, 0))
-
-        zf = ttk.LabelFrame(tab_world, text="Zombies & Group", padding=8)
+        zf = ttk.LabelFrame(tab_quick, text="Day/Night, Zombies & Group", padding=8)
         zf.pack(fill="x", padx=6, pady=4)
+        self._tod_scale_row(zf)
+        self._scale_row(zf, "World Day", self.day_var, 0, 365, "world.day")
         self._scale_row(zf, "Nearby Zombies", self.zombies_var, 0, 50, "world.nearbyZombies")
         self._combo_row(zf, "Horde Phase", self.horde_var, ("none", "started", "escalated", "deescalated"), "world.hordePhase")
         self._scale_row(zf, "Group Size", self.group_size_var, 1, 8, "world.groupSize")
-        ttk.Checkbutton(zf, text="Bonded Kin in Group", variable=self.bonded_kin_var, command=lambda: self._apply_set("world.hasBondedGroupKin", self.bonded_kin_var.get())).pack(anchor="w", pady=(2, 0))
-        ttk.Checkbutton(zf, text="In Settlement", variable=self.in_settlement_var, command=lambda: self._apply_set("world.placeInSettlement", self.in_settlement_var.get())).pack(anchor="w")
-
-        wf = ttk.LabelFrame(tab_world, text="Utilities & Weather", padding=8)
-        wf.pack(fill="x", padx=6, pady=4)
-        self._combo_row(wf, "Weather", self.weather_var, WEATHERS, "world.weather")
-        wgrid = tk.Frame(wf, bg=PANEL)
-        wgrid.pack(fill="x", pady=(4, 0))
+        qgrid = tk.Frame(zf, bg=PANEL)
+        qgrid.pack(fill="x", pady=(4, 0))
         for idx, (lbl, var, path) in enumerate([
+            ("Night", self.night_var, "world.isNight"),
+            ("Kin in Group", self.bonded_kin_var, "world.hasBondedGroupKin"),
             ("Power", self.power_var, "world.power"),
             ("Water", self.water_var, "world.water"),
             ("Rain", self.rain_var, "world.raining"),
-            ("Fog", self.fog_var, "world.foggy"),
-            ("Snow", self.snow_var, "world.snowing"),
-            ("Wind", self.wind_var, "world.wind"),
-            ("Hot", self.hot_var, "world.hot"),
-            ("Cold", self.cold_var, "world.cold"),
+            ("Settlement", self.in_settlement_var, "world.placeInSettlement"),
         ]):
             ttk.Checkbutton(
-                wgrid, text=lbl, variable=var,
+                qgrid, text=lbl, variable=var,
                 command=lambda p=path, v=var: self._apply_set(p, v.get()),
             ).grid(row=idx // 2, column=idx % 2, sticky="w", padx=2, pady=1)
 
-        pf = ttk.LabelFrame(tab_world, text="Player (from players.db)", padding=8)
+        pf = ttk.LabelFrame(tab_quick, text="Player (from players.db)", padding=8)
         pf.pack(fill="x", padx=6, pady=4)
         tk.Label(pf, textvariable=self.player_summary_var, bg=PANEL, fg=TEXT, font=("Sans", 8), justify="left", wraplength=255).pack(anchor="w", pady=(0, 4))
         self._float_scale_row(pf, "Hunger", self.p_hunger_var, "player.needs.hunger")
         self._float_scale_row(pf, "Thirst", self.p_thirst_var, "player.needs.thirst")
-        self._float_scale_row(pf, "Fatigue", self.p_fatigue_var, "player.needs.fatigue")
 
-        # --- Tab 3: Triggers, Emotes & All Auto-Discovered Pools ---
+        # --- Tab 2: All Fields (100% schema-driven, tri-state booleans) ---
+        ff_top = tk.Frame(tab_fields_wrap, bg=PANEL)
+        ff_top.pack(fill="x", padx=6, pady=(6, 2))
+        ttk.Entry(ff_top, textvariable=self.field_search_var).pack(fill="x", pady=(0, 3))
+        ff_chk = tk.Frame(ff_top, bg=PANEL)
+        ff_chk.pack(fill="x")
+        ttk.Checkbutton(ff_chk, text="Active pool only", variable=self.field_active_pool_var, command=self._render_dynamic_fields).pack(side="left")
+        ttk.Checkbutton(ff_chk, text="Modified", variable=self.field_modified_var, command=self._render_dynamic_fields).pack(side="left", padx=6)
+        self.field_count_lbl = tk.Label(ff_chk, text="0", bg=PANEL, fg=MUTED, font=("Monospace", 8))
+        self.field_count_lbl.pack(side="right")
+        self.field_search_var.trace_add("write", lambda *_: self._render_dynamic_fields())
+
+        fcv = tk.Canvas(tab_fields_wrap, bg=PANEL, highlightthickness=0, bd=0)
+        fsb = ttk.Scrollbar(tab_fields_wrap, orient="vertical", command=fcv.yview)
+        self.fields_inner = tk.Frame(fcv, bg=PANEL)
+        self.fields_inner.bind("<Configure>", lambda _e: fcv.configure(scrollregion=fcv.bbox("all")))
+        fcv.create_window((0, 0), window=self.fields_inner, anchor="nw", width=298)
+        fcv.configure(yscrollcommand=fsb.set)
+        fcv.pack(side="left", fill="both", expand=True)
+        fsb.pack(side="right", fill="y")
+
+        # --- Tab 3: Tokens (100% auto-discovered) ---
+        tk_top = tk.Frame(tab_tokens_wrap, bg=PANEL)
+        tk_top.pack(fill="x", padx=6, pady=(6, 2))
+        ttk.Entry(tk_top, textvariable=self.tok_search_var).pack(fill="x", pady=(0, 3))
+        tk_chk = tk.Frame(tk_top, bg=PANEL)
+        tk_chk.pack(fill="x")
+        ttk.Checkbutton(tk_chk, text="Active pool only", variable=self.tok_active_pool_var, command=self._render_dynamic_tokens).pack(side="left")
+        self.tok_count_lbl = tk.Label(tk_chk, text="0", bg=PANEL, fg=MUTED, font=("Monospace", 8))
+        self.tok_count_lbl.pack(side="right")
+        self.tok_search_var.trace_add("write", lambda *_: self._render_dynamic_tokens())
+
+        tcv = tk.Canvas(tab_tokens_wrap, bg=PANEL, highlightthickness=0, bd=0)
+        tsb = ttk.Scrollbar(tab_tokens_wrap, orient="vertical", command=tcv.yview)
+        self.tokens_inner = tk.Frame(tcv, bg=PANEL)
+        self.tokens_inner.bind("<Configure>", lambda _e: tcv.configure(scrollregion=tcv.bbox("all")))
+        tcv.create_window((0, 0), window=self.tokens_inner, anchor="nw", width=298)
+        tcv.configure(yscrollcommand=tsb.set)
+        tcv.pack(side="left", fill="both", expand=True)
+        tsb.pack(side="right", fill="y")
+
+        # --- Tab 4: Triggers, Emotes & All Auto-Discovered Pools ---
         ef = ttk.LabelFrame(tab_events, text="Player Emote Trigger", padding=8)
         ef.pack(fill="x", padx=6, pady=4)
         erow = tk.Frame(ef, bg=PANEL)
         erow.pack(fill="x")
-        self.cb_emote = ttk.Combobox(erow, textvariable=self.emote_var, values=("clap", "wave", "salute"), state="readonly")
+        self.cb_emote = ttk.Combobox(erow, textvariable=self.emote_var, values=("clap", "wavehi", "salute"), state="readonly")
         self.cb_emote.pack(side="left", fill="x", expand=True, padx=(0, 4))
         ttk.Button(erow, text="Do Emote", style="Accent.TButton", command=self._fire_emote).pack(side="right")
 
@@ -386,7 +425,7 @@ class ConvoSandboxGUI:
         self.pool_filter_var.trace_add("write", lambda *_: self._refresh_pool_combo())
         self.cb_pool = ttk.Combobox(pf_direct, textvariable=self.pool_var, state="readonly")
         self.cb_pool.pack(fill="x", pady=(0, 4))
-        self.cb_pool.bind("<<ComboboxSelected>>", lambda _e: self._refresh_role_combo())
+        self.cb_pool.bind("<<ComboboxSelected>>", lambda _e: self._on_pool_changed())
         tk.Label(pf_direct, text="combatReactionRole (optional):", bg=PANEL, fg=MUTED, font=("Sans", 8)).pack(anchor="w")
         self.cb_role = ttk.Combobox(pf_direct, textvariable=self.role_var)
         self.cb_role.pack(fill="x", pady=(0, 4))
@@ -433,6 +472,7 @@ class ConvoSandboxGUI:
         sc = ttk.Scale(parent, from_=0.0, to=24.0, orient="horizontal", variable=self.tod_var, command=on_move)
         sc.pack(fill="x")
         sc.bind("<ButtonRelease-1>", on_release)
+        self.tod_var.trace_add("write", lambda *_: val_lbl.configure(text=fmt(float(self.tod_var.get() or 0.0))))
 
     def _scale_row(self, parent: tk.Widget, label: str, var: tk.IntVar, lo: int, hi: int, path: str) -> None:
         hdr = tk.Frame(parent, bg=PANEL)
@@ -499,11 +539,24 @@ class ConvoSandboxGUI:
             try:
                 snap = load_save_snapshot(save.world_uuid)
                 client = SandboxClient(snap)
-                self.root.after(0, lambda: self._on_save_loaded(snap, client))
+                self._load_queue.put(("ok", (snap, client)))
             except Exception as exc:
-                self.root.after(0, lambda e=exc: self._on_load_error(e))
+                self._load_queue.put(("err", exc))
 
         threading.Thread(target=worker, daemon=True).start()
+        self.root.after(40, self._poll_load_queue)
+
+    def _poll_load_queue(self) -> None:
+        try:
+            kind, payload = self._load_queue.get_nowait()
+        except queue.Empty:
+            self.root.after(40, self._poll_load_queue)
+            return
+        if kind == "ok":
+            snap, client = payload
+            self._on_save_loaded(snap, client)
+        else:
+            self._on_load_error(payload)
 
     def _on_load_error(self, exc: Exception) -> None:
         self.status_var.set(f"Load failed: {exc}")
@@ -550,16 +603,6 @@ class ConvoSandboxGUI:
             self.cb_emote["values"] = tuple(enums["action"])
             if self.emote_var.get() not in enums["action"]:
                 self.emote_var.set(enums["action"][0])
-        if enums.get("combatStyle"):
-            self.cb_combat_style["values"] = ("",) + tuple(enums["combatStyle"])
-        if enums.get("combatWeaponFamily"):
-            self.cb_weapon["values"] = ("",) + tuple(enums["combatWeaponFamily"])
-        if enums.get("combatWoundType"):
-            self.cb_wound["values"] = ("",) + tuple(enums["combatWoundType"])
-        if enums.get("activity"):
-            self.cb_activity["values"] = ("", "idle") + tuple(enums["activity"])
-        if enums.get("relBond"):
-            self.cb_bond_kind["values"] = ("",) + tuple(enums["relBond"])
         self._refresh_pool_combo()
         for child in self.event_buttons_frame.winfo_children():
             child.destroy()
@@ -572,6 +615,179 @@ class ConvoSandboxGUI:
             ).grid(row=idx // 2, column=idx % 2, sticky="ew", padx=2, pady=2)
         self.event_buttons_frame.columnconfigure(0, weight=1)
         self.event_buttons_frame.columnconfigure(1, weight=1)
+        self._refresh_dynamic_tabs()
+
+    def _on_tab_changed(self) -> None:
+        if not hasattr(self, "nb"):
+            return
+        cur = self.nb.select()
+        if cur == str(self._fields_tab) and self._fields_dirty:
+            self._render_dynamic_fields()
+        elif cur == str(self._tokens_tab) and self._tokens_dirty:
+            self._render_dynamic_tokens()
+
+    def _refresh_dynamic_tabs(self) -> None:
+        self._fields_dirty = True
+        self._tokens_dirty = True
+        if not hasattr(self, "nb"):
+            self._render_dynamic_fields()
+            self._render_dynamic_tokens()
+            return
+        cur = self.nb.select()
+        if cur == str(self._fields_tab):
+            self._render_dynamic_fields()
+        elif cur == str(self._tokens_tab):
+            self._render_dynamic_tokens()
+
+    def _on_pool_changed(self) -> None:
+        self.active_pool_id = self.pool_var.get().strip() or None
+        self._refresh_role_combo()
+        if self.field_active_pool_var.get():
+            self._fields_dirty = True
+            if hasattr(self, "nb") and self.nb.select() == str(self._fields_tab):
+                self._render_dynamic_fields()
+        if self.tok_active_pool_var.get():
+            self._tokens_dirty = True
+            if hasattr(self, "nb") and self.nb.select() == str(self._tokens_tab):
+                self._render_dynamic_tokens()
+
+    def _apply_unset(self, path: str) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        try:
+            self.client.send({"cmd": "UNSET", "npcId": self.active_npc_id, "path": path})
+            (self.edit_log.get(self.active_npc_id) or {}).pop(path, None)
+            self.ram_note_var.set(f"Unset {path} (reverted to save default)")
+            self._sync_inspector()
+        except RuntimeError as exc:
+            self.ram_note_var.set(f"error: {exc}")
+
+    def _render_dynamic_fields(self) -> None:
+        if not hasattr(self, "fields_inner"):
+            return
+        self._fields_dirty = False
+        for child in self.fields_inner.winfo_children():
+            child.destroy()
+        schema = self.catalog.get("schema") or []
+        needle = self.field_search_var.get().strip().lower()
+        only_pool = self.field_active_pool_var.get()
+        only_mod = self.field_modified_var.get()
+        allowed = None
+        if only_pool and self.active_pool_id:
+            allowed = set((self.catalog.get("fieldsByPool") or {}).get(self.active_pool_id) or [])
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        shown = 0
+        for f in schema:
+            key = f["key"]
+            if allowed is not None and key not in allowed:
+                continue
+            if only_mod and key not in self.ctx_overrides:
+                continue
+            if needle and needle not in key.lower() and needle not in f.get("group", "").lower():
+                if not any(needle in str(o).lower() for o in (f.get("options") or [])):
+                    continue
+            grouped.setdefault(f.get("group") or "Discovered", []).append(f)
+            shown += 1
+        self.field_count_lbl.configure(text=f"{shown}/{len(schema)}")
+        if not grouped:
+            tk.Label(self.fields_inner, text="No matching fields.", bg=PANEL, fg=MUTED, font=("Sans", 8, "italic")).pack(anchor="w", padx=8, pady=8)
+            return
+        for grp in sorted(grouped.keys()):
+            lf = ttk.LabelFrame(self.fields_inner, text=grp, padding=4)
+            lf.pack(fill="x", padx=4, pady=3)
+            for f in grouped[grp]:
+                self._build_dynamic_field_row(lf, f)
+
+    def _build_dynamic_field_row(self, parent: tk.Widget, f: dict[str, Any]) -> None:
+        key = f["key"]
+        kind = f["kind"]
+        is_mod = key in self.ctx_overrides
+        cur_val = self.ctx_overrides[key] if is_mod else self.effective_ctx.get(key)
+        row = tk.Frame(parent, bg=PANEL)
+        row.pack(fill="x", pady=1)
+        lbl_fg = AMBER if is_mod else TEXT
+        tk.Label(row, text=key, bg=PANEL, fg=lbl_fg, font=("Monospace", 7), width=20, anchor="w").pack(side="left")
+        ttk.Button(row, text="×", width=2, style="Chip.TButton", command=lambda k=key: self._apply_unset(f"ctx.{k}")).pack(side="right", padx=(2, 0))
+        if kind == "bool":
+            var = tk.StringVar(value=("unset" if key not in self.ctx_overrides else ("true" if cur_val else "false")))
+            cb = ttk.Combobox(row, textvariable=var, values=("unset", "true", "false"), state="readonly", width=7)
+            cb.pack(side="right")
+            def on_bool(_e: Any, k: str = key, v: tk.StringVar = var) -> None:
+                s = v.get()
+                if s == "unset":
+                    self._apply_unset(f"ctx.{k}")
+                else:
+                    self._apply_set(f"ctx.{k}", s == "true")
+            cb.bind("<<ComboboxSelected>>", on_bool)
+        elif kind == "enum":
+            disp = "" if cur_val is None else str(cur_val)
+            var = tk.StringVar(value=disp)
+            cb = ttk.Combobox(row, textvariable=var, values=("",) + tuple(f.get("options") or []), width=12)
+            cb.pack(side="right", fill="x", expand=True)
+            def on_enum(_e: Any, k: str = key, v: tk.StringVar = var) -> None:
+                s = v.get().strip()
+                if not s:
+                    self._apply_unset(f"ctx.{k}")
+                else:
+                    self._apply_set(f"ctx.{k}", s)
+            cb.bind("<<ComboboxSelected>>", on_enum)
+            cb.bind("<Return>", on_enum)
+        else:
+            disp = ", ".join(str(x) for x in cur_val) if isinstance(cur_val, list) else ("" if cur_val is None else str(cur_val))
+            var = tk.StringVar(value=disp)
+            ent = ttk.Entry(row, textvariable=var, width=12)
+            ent.pack(side="right", fill="x", expand=True)
+            def on_ent(_e: Any, k: str = key, v: tk.StringVar = var, orig: str = disp) -> None:
+                s = v.get().strip()
+                if s == orig:
+                    return
+                if not s:
+                    self._apply_unset(f"ctx.{k}")
+                else:
+                    self._apply_set(f"ctx.{k}", s)
+            ent.bind("<Return>", on_ent)
+            ent.bind("<FocusOut>", on_ent)
+
+    def _render_dynamic_tokens(self) -> None:
+        if not hasattr(self, "tokens_inner"):
+            return
+        self._tokens_dirty = False
+        for child in self.tokens_inner.winfo_children():
+            child.destroy()
+        all_tokens = self.catalog.get("allTokens") or []
+        needle = self.tok_search_var.get().strip().lower()
+        only_pool = self.tok_active_pool_var.get()
+        allowed = None
+        if only_pool and self.active_pool_id:
+            allowed = set((self.catalog.get("tokensByPool") or {}).get(self.active_pool_id) or [])
+        shown = 0
+        for tok in all_tokens:
+            if allowed is not None and tok not in allowed:
+                continue
+            if needle and needle not in tok.lower():
+                continue
+            shown += 1
+            is_mod = tok in self.tok_overrides
+            cur = self.tok_overrides[tok] if is_mod else self.effective_tok.get(tok, "")
+            row = tk.Frame(self.tokens_inner, bg=PANEL)
+            row.pack(fill="x", padx=6, pady=1)
+            tk.Label(row, text=tok, bg=PANEL, fg=(AMBER if is_mod else MUTED), font=("Monospace", 7), width=20, anchor="w").pack(side="left")
+            ttk.Button(row, text="×", width=2, style="Chip.TButton", command=lambda t=tok: self._apply_unset(f"tok.{t}")).pack(side="right", padx=(2, 0))
+            cur_str = str(cur or "")
+            var = tk.StringVar(value=cur_str)
+            ent = ttk.Entry(row, textvariable=var, width=12)
+            ent.pack(side="right", fill="x", expand=True)
+            def on_tok(_e: Any, t: str = tok, v: tk.StringVar = var, orig: str = cur_str) -> None:
+                s = v.get()
+                if s == orig:
+                    return
+                if not s:
+                    self._apply_unset(f"tok.{t}")
+                else:
+                    self._apply_set(f"tok.{t}", s)
+            ent.bind("<Return>", on_tok)
+            ent.bind("<FocusOut>", on_tok)
+        self.tok_count_lbl.configure(text=f"{shown}/{len(all_tokens)}")
 
     def _refresh_pool_combo(self) -> None:
         pools = self.catalog.get("pools") or []
@@ -740,8 +956,13 @@ class ConvoSandboxGUI:
         self.wind_var.set(bool(world.get("wind")))
         self.hot_var.set(bool(world.get("hot")))
         self.cold_var.set(bool(world.get("cold")))
+        self.ctx_overrides = st.get("ctxOverrides") if isinstance(st.get("ctxOverrides"), dict) else {}
+        self.tok_overrides = st.get("tokOverrides") if isinstance(st.get("tokOverrides"), dict) else {}
+        self.effective_ctx = st.get("effectiveContext") if isinstance(st.get("effectiveContext"), dict) else {}
+        self.effective_tok = st.get("effectiveTokens") if isinstance(st.get("effectiveTokens"), dict) else {}
         self.in_settlement_var.set(bool(world.get("placeInSettlement")))
         self.bonded_kin_var.set(bool(world.get("hasBondedGroupKin")))
+        self._refresh_dynamic_tabs()
 
     def _apply_set(self, path: str, value: Any) -> None:
         if not self.client or not self.active_npc_id:
@@ -880,8 +1101,17 @@ class ConvoSandboxGUI:
             for rej in ex.get("rejected") or []:
                 explain_lines.append(f"rej {rej.get('id')} ({rej.get('reason')})")
         explain_text = "\n".join(explain_lines) if explain_lines else None
+        self.active_pool_id = tr.get("chosenPool") or self.active_pool_id
         self._append_transcript("player", prompt_label, None)
         self._append_transcript("npc", r["reply"], trace_line, npc_name=r["npcName"], explain=explain_text)
+        if self.field_active_pool_var.get():
+            self._fields_dirty = True
+            if hasattr(self, "nb") and self.nb.select() == str(self._fields_tab):
+                self._render_dynamic_fields()
+        if self.tok_active_pool_var.get():
+            self._tokens_dirty = True
+            if hasattr(self, "nb") and self.nb.select() == str(self._tokens_tab):
+                self._render_dynamic_tokens()
 
     def _append_transcript(
         self,

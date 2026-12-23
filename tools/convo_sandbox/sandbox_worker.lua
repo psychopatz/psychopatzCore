@@ -239,6 +239,8 @@ end
 
 local originalSnapshot = nil
 local state = { meta = {}, world = {}, player = {}, npcs = {} }
+local ctxOverridesByNPC = {}
+local tokOverridesByNPC = {}
 local historyByNPC = {}
 local turnByNPC = {}
 
@@ -284,6 +286,80 @@ local function sortedSetKeys(set)
     return out
 end
 
+local FIELD_GROUPS = {
+    -- Relationship
+    relTier = "Relationship", relationshipTier = "Relationship", relBond = "Relationship",
+    bondClass = "Relationship", bondKind = "Relationship", isEstranged = "Relationship",
+    relationQuadrant = "Relationship", isFirstMeet = "Relationship",
+    isColonist = "Relationship", isCompanion = "Relationship", sameFaction = "Relationship",
+    topAnchorType = "Relationship", identityTrust = "Relationship", isCrossGroup = "Relationship",
+    familiarity = "Relationship", effectiveFamiliarity = "Relationship", trust = "Relationship",
+    approval = "Relationship", hasMate = "Relationship", hasBondedGroupKin = "Relationship",
+    hasPendingRequest = "Relationship", hasPlayerName = "Relationship", revealName = "Relationship",
+    -- Mood & Needs
+    mood = "Mood & Needs", annoyance = "Mood & Needs", annoyed = "Mood & Needs",
+    fed_up = "Mood & Needs", tired = "Mood & Needs", hungry = "Mood & Needs",
+    needType = "Mood & Needs", needUrgency = "Mood & Needs",
+    emotionType = "Mood & Needs", emotionUrgency = "Mood & Needs",
+    activity = "Mood & Needs", stateSitting = "Mood & Needs", stateSleeping = "Mood & Needs",
+    stateWorking = "Mood & Needs", busy = "Mood & Needs",
+    stance = "Mood & Needs", socialStyle = "Mood & Needs", voiceRegister = "Mood & Needs",
+    traits = "Mood & Needs", notTraits = "Mood & Needs", playerTraits = "Mood & Needs",
+    -- Personality
+    personalitySociability = "Personality", personalityLoyalty = "Personality",
+    personalityAggression = "Personality", personalityCompassion = "Personality",
+    personalityBravery = "Personality", personalityMaterialism = "Personality",
+    personalityForgiveness = "Personality",
+    -- Combat & Medical
+    injured = "Combat & Medical", speakerInjured = "Combat & Medical", healthState = "Combat & Medical",
+    combatStyle = "Combat & Medical", combatWeaponFamily = "Combat & Medical",
+    combatWeaponNamed = "Combat & Medical", combatWoundType = "Combat & Medical",
+    combatHitZone = "Combat & Medical", combatSkillBand = "Combat & Medical",
+    combatTagTeamStomp = "Combat & Medical", combatReactionRole = "Combat & Medical",
+    bandageStatus = "Combat & Medical", downedAudience = "Combat & Medical",
+    downedNeed = "Combat & Medical", downedVitalityPhase = "Combat & Medical",
+    hordePhase = "Combat & Medical",
+    -- World & Time
+    timeOfDay = "World & Time", isNightOrDusk = "World & Time", milestoneStage = "World & Time",
+    raining = "World & Time", foggy = "World & Time", snowing = "World & Time",
+    wind = "World & Time", hot = "World & Time", cold = "World & Time",
+    placeInSettlement = "World & Time", baseEstablished = "World & Time",
+    envTopic = "World & Time", env = "World & Time",
+    -- Channel & Routing
+    channel = "Channel & Routing", channelMedium = "Channel & Routing",
+    signalQuality = "Channel & Routing", channelSignalQuality = "Channel & Routing",
+    signal = "Channel & Routing", role = "Channel & Routing", kind = "Channel & Routing",
+    action = "Channel & Routing", topic = "Channel & Routing", previousTopic = "Channel & Routing",
+    eventType = "Channel & Routing", commandID = "Channel & Routing", commandOutcome = "Channel & Routing",
+    interjectionKind = "Channel & Routing", subject = "Channel & Routing", route = "Channel & Routing",
+    reasonClass = "Channel & Routing", rejectReason = "Channel & Routing",
+    giftDisposition = "Channel & Routing", giftVariant = "Channel & Routing",
+    epistemicProvenance = "Channel & Routing", firsthand = "Channel & Routing",
+    alreadyDisclosed = "Channel & Routing", repeated = "Channel & Routing",
+    askCount = "Channel & Routing", didTrade = "Channel & Routing",
+    refused = "Channel & Routing", truthful = "Channel & Routing",
+    knows = "Channel & Routing", missing = "Channel & Routing",
+}
+
+local SET_FIELDS = {
+    traits = true, notTraits = true, playerTraits = true,
+    knows = true, missing = true, env = true,
+}
+
+local NUMBER_FIELDS = {
+    askCount = true, familiarity = true, effectiveFamiliarity = true,
+    trust = true, approval = true,
+}
+
+local function timeOfDayFromHour(hr)
+    hr = tonumber(hr) or 12
+    if hr >= 5 and hr < 8 then return "dawn" end
+    if hr >= 8 and hr < 12 then return "morning" end
+    if hr >= 12 and hr < 18 then return "afternoon" end
+    if hr >= 18 and hr < 21 then return "dusk" end
+    return "night"
+end
+
 local function buildDynamicCatalog()
     local poolIDs = {}
     local enumSets = {
@@ -293,10 +369,15 @@ local function buildDynamicCatalog()
         needUrgency = {}, eventType = {}, voiceRegister = {}, healthState = {},
     }
     local rolesByPool = {}
+    local fieldMeta = {}
+    local fieldsByPool = {}
+    local tokensByPool = {}
+    local allTokensSet = {}
+
     if Dialogue and type(Dialogue._pools) == "table" then
         for pid, pool in pairs(Dialogue._pools) do
             poolIDs[#poolIDs + 1] = pid
-            local rset = {}
+            local rset, fset, tset = {}, {}, {}
             for _, v in ipairs(pool.variants or pool.sortedAll or {}) do
                 local w = v.when
                 if type(w) == "table" then
@@ -307,6 +388,42 @@ local function buildDynamicCatalog()
                         elseif type(val) == "table" then
                             for _, item in ipairs(val) do
                                 if type(item) == "string" then set[item] = true end
+                            end
+                        end
+                    end
+                    for k, val in pairs(w) do
+                        if k == "requiresTokens" and type(val) == "table" then
+                            for _, tok in ipairs(val) do
+                                if type(tok) == "string" and tok ~= "" then
+                                    tset[tok] = true
+                                    allTokensSet[tok] = true
+                                end
+                            end
+                        else
+                            fset[k] = true
+                            local m = fieldMeta[k]
+                            if not m then
+                                m = { types = {}, vals = {}, pools = {}, minVal = nil, maxVal = nil }
+                                fieldMeta[k] = m
+                            end
+                            m.types[type(val)] = true
+                            m.pools[pid] = true
+                            if type(val) == "string" then
+                                m.vals[val] = true
+                            elseif type(val) == "number" then
+                                if m.minVal == nil or val < m.minVal then m.minVal = val end
+                                if m.maxVal == nil or val > m.maxVal then m.maxVal = val end
+                            elseif type(val) == "table" then
+                                for tk, tv in pairs(val) do
+                                    if type(tk) == "number" and type(tv) == "string" then
+                                        m.vals[tv] = true
+                                    elseif type(tk) == "string" and (tk == "min" or tk == "max") and type(tv) == "number" then
+                                        if m.minVal == nil or tv < m.minVal then m.minVal = tv end
+                                        if m.maxVal == nil or tv > m.maxVal then m.maxVal = tv end
+                                    elseif type(tk) == "string" then
+                                        m.vals[tk] = true
+                                    end
+                                end
                             end
                         end
                     end
@@ -322,16 +439,54 @@ local function buildDynamicCatalog()
             end
             local rlist = sortedSetKeys(rset)
             if #rlist > 0 then rolesByPool[pid] = rlist end
+            local flist = sortedSetKeys(fset)
+            if #flist > 0 then fieldsByPool[pid] = flist end
+            local tlist = sortedSetKeys(tset)
+            if #tlist > 0 then tokensByPool[pid] = tlist end
         end
     end
     table.sort(poolIDs, function(a, b) return a < b end)
     local enums = {}
     for k, set in pairs(enumSets) do enums[k] = sortedSetKeys(set) end
+
+    local schemaKeys = sortedSetKeys(fieldMeta)
+    local schema = {}
+    for i = 1, #schemaKeys do
+        local key = schemaKeys[i]
+        local m = fieldMeta[key]
+        local opts = sortedSetKeys(m.vals)
+        local pcount = 0
+        for _ in pairs(m.pools) do pcount = pcount + 1 end
+        local kind = "string"
+        if SET_FIELDS[key] then
+            kind = "set"
+        elseif NUMBER_FIELDS[key] or (m.types["number"] and not m.types["string"]) then
+            kind = "number"
+        elseif m.types["boolean"] and not m.types["string"] and not m.types["table"] then
+            kind = "bool"
+        elseif #opts > 0 and #opts <= 60 then
+            kind = "enum"
+        end
+        schema[#schema + 1] = {
+            key = key,
+            group = FIELD_GROUPS[key] or "Discovered",
+            kind = kind,
+            options = (#opts <= 250) and opts or {},
+            optionCount = #opts,
+            poolCount = pcount,
+            min = m.minVal,
+            max = m.maxVal,
+        }
+    end
     return {
         poolCount = #poolIDs,
         pools = poolIDs,
         enums = enums,
         rolesByPool = rolesByPool,
+        schema = schema,
+        fieldsByPool = fieldsByPool,
+        tokensByPool = tokensByPool,
+        allTokens = sortedSetKeys(allTokensSet),
         eventPresets = {
             { id = "zombie_kill_witnessed", label = "Player Killed Zombie", pool = "semantic.combat.kill.witness.practical", role = "witness" },
             { id = "zombie_kill_self", label = "NPC Killed Zombie", pool = "semantic.combat.kill.killer.practical", role = "killer" },
@@ -373,7 +528,8 @@ local function buildContext(npc, overrides)
     local nNeeds = type(npc.needs) == "table" and npc.needs or {}
     local playerName = p.displayName or "Survivor"
     local tod = tonumber(w.timeOfDay)
-    local isNight = w.isNight == true or (tod ~= nil and (tod >= 20 or tod < 6))
+    local todEnum = type(w.timeOfDay) == "string" and w.timeOfDay or timeOfDayFromHour(tod or (w.isNight and 22.0 or 12.0))
+    local isNight = w.isNight == true or (tod ~= nil and (tod >= 20 or tod < 6)) or todEnum == "night"
     local weather = tostring(w.weather or "clear")
     local nearbyZ = tonumber(w.nearbyZombies) or 0
     local groupSz = tonumber(w.groupSize) or 1
@@ -407,7 +563,8 @@ local function buildContext(npc, overrides)
         familiarity = tonumber(bond.familiarity) or 0,
         respect = tonumber(bond.respect) or 0,
         isNightOrDusk = isNight,
-        timeOfDay = tod or (isNight and 22.0 or 12.0),
+        timeOfDay = todEnum,
+        hour = tod or (isNight and 22.0 or 12.0),
         day = tonumber(w.day) or math.floor((tonumber(w.worldAgeHours) or 48) / 24),
         powerOn = w.power ~= false,
         waterOn = w.water ~= false,
@@ -437,6 +594,13 @@ local function buildContext(npc, overrides)
         playerFatigue = tonumber(pNeeds.fatigue) or 0,
         action = p.lastEmote,
     }
+    -- Apply dynamic per-NPC ctx.* overrides (tri-state: unset vs true/false/value).
+    local npcCtx = ctxOverridesByNPC[npc.id]
+    if type(npcCtx) == "table" then
+        for k, v in pairs(npcCtx) do
+            ctx[k] = v
+        end
+    end
     if type(overrides) == "table" then
         for k, v in pairs(overrides) do
             if v ~= nil and v ~= "" then ctx[k] = v end
@@ -451,6 +615,12 @@ local function buildContext(npc, overrides)
         ["floor.speaker_name"] = npc.name or npc.id,
         ["count"] = tostring(nearbyZ > 0 and nearbyZ or 1),
     }
+    local npcTok = tokOverridesByNPC[npc.id]
+    if type(npcTok) == "table" then
+        for k, v in pairs(npcTok) do
+            tokens[k] = v
+        end
+    end
     ctx.tokens = tokens
     return ctx, tokens, bond, stance, hometown
 end
@@ -611,7 +781,28 @@ local function applySet(npcId, path, rawVal)
     local scope, field = tostring(path or ""):match("^([%w_]+)%.(.+)$")
     if not scope or not field then return false, "use scope.field (npc.*, player.*, world.*, bond.*)" end
     local val = parseScalar(rawVal)
-    if scope == "world" then
+    if scope == "ctx" then
+        ctxOverridesByNPC[npcId] = ctxOverridesByNPC[npcId] or {}
+        if SET_FIELDS[field] and type(rawVal) == "string" then
+            local list = {}
+            for item in rawVal:gmatch("[^,]+") do
+                local t = item:match("^%s*(.-)%s*$")
+                if t ~= "" then list[#list + 1] = t end
+            end
+            ctxOverridesByNPC[npcId][field] = (#list > 0) and list or nil
+            return true, { path = path, value = ctxOverridesByNPC[npcId][field] }
+        end
+        ctxOverridesByNPC[npcId][field] = val
+        return true, { path = path, value = val }
+    elseif scope == "tok" then
+        tokOverridesByNPC[npcId] = tokOverridesByNPC[npcId] or {}
+        if rawVal == nil or rawVal == "" or rawVal == "nil" or rawVal == "null" then
+            tokOverridesByNPC[npcId][field] = nil
+            return true, { path = path, value = nil }
+        end
+        tokOverridesByNPC[npcId][field] = tostring(rawVal)
+        return true, { path = path, value = tostring(rawVal) }
+    elseif scope == "world" then
         state.world[field] = val
         return true, { path = path, value = val }
     elseif scope == "player" then
@@ -653,6 +844,28 @@ local function applySet(npcId, path, rawVal)
     return false, "unknown scope: " .. tostring(scope)
 end
 
+local function applyUnset(npcId, path)
+    local scope, field = tostring(path or ""):match("^([%w_]+)%.(.+)$")
+    if not scope or not field then return false, "use scope.field" end
+    if scope == "ctx" then
+        if ctxOverridesByNPC[npcId] then ctxOverridesByNPC[npcId][field] = nil end
+        return true, { path = path }
+    elseif scope == "tok" then
+        if tokOverridesByNPC[npcId] then tokOverridesByNPC[npcId][field] = nil end
+        return true, { path = path }
+    elseif scope == "npc" then
+        local npc = state.npcs[npcId]
+        local orig = originalSnapshot and originalSnapshot.npcs and originalSnapshot.npcs[npcId]
+        if npc then npc[field] = orig and deepCopy(orig[field]) or nil end
+        return true, { path = path }
+    elseif scope == "world" then
+        local orig = originalSnapshot and originalSnapshot.world
+        state.world[field] = orig and deepCopy(orig[field]) or nil
+        return true, { path = path }
+    end
+    return false, "cannot unset scope: " .. tostring(scope)
+end
+
 local function compactNPCState(npc)
     local bond = primaryBond(npc)
     return {
@@ -689,23 +902,36 @@ for line in io.stdin:lines() do
         if cmd == "INIT" then
             originalSnapshot = deepCopy(req.snapshot or {})
             state = deepCopy(originalSnapshot)
+            ctxOverridesByNPC = {}
+            tokOverridesByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
             respond({ ok = true, loaded = loadedSummary, meta = state.meta })
         elseif cmd == "RESET" then
             state = deepCopy(originalSnapshot or {})
+            ctxOverridesByNPC = {}
+            tokOverridesByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
             respond({ ok = true, reset = true })
         elseif cmd == "STATE" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
+            local effCtx, effTok = nil, nil
+            if npc then effCtx, effTok = buildContext(npc) end
             respond({
                 ok = true,
                 meta = state.meta,
                 world = state.world,
                 player = state.player,
                 npc = npc and compactNPCState(npc) or nil,
+                ctxOverrides = (req.npcId and ctxOverridesByNPC[req.npcId]) or {},
+                tokOverrides = (req.npcId and tokOverridesByNPC[req.npcId]) or {},
+                effectiveContext = effCtx,
+                effectiveTokens = effTok,
             })
+        elseif cmd == "UNSET" then
+            local okU, result = applyUnset(req.npcId, req.path)
+            if okU then respond({ ok = true, unset = result }) else respond({ ok = false, error = result }) end
         elseif cmd == "SET" then
             local okSet, result = applySet(req.npcId, req.path, req.value)
             if okSet then
