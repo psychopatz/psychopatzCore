@@ -96,17 +96,26 @@ def _print_npcs(snapshot: dict[str, Any], limit: int = 30) -> None:
         print(f"  {npc['id']:22s}  {npc.get('name', '?'):22s}  {npc.get('archetypeID', 'general'):12s}  {npc.get('role', '')}")
 
 
-def _format_reply(result: dict[str, Any], show_trace: bool) -> str:
+def _format_reply(result: dict[str, Any], show_trace: bool, show_explain: bool = False) -> str:
     head = f"{result['npcName']}: {result['reply']}"
-    if not show_trace:
-        return head
-    tr = result.get("trace") or {}
-    return (
-        f"{head}\n"
-        f"  [trace] pool={tr.get('chosenPool')} var={tr.get('variant')} "
-        f"intent={tr.get('intent')} stance={tr.get('stance')} mood={tr.get('mood')} "
-        f"approval={tr.get('approval')} src={tr.get('source')}"
-    )
+    lines = [head]
+    if show_trace:
+        tr = result.get("trace") or {}
+        lines.append(
+            f"  [trace] pool={tr.get('chosenPool')} var={tr.get('variant')} "
+            f"intent={tr.get('intent')} stance={tr.get('stance')} mood={tr.get('mood')} "
+            f"approval={tr.get('approval')} src={tr.get('source')}"
+        )
+    if show_explain and isinstance(result.get("explain"), dict):
+        ex = result["explain"]
+        for sp in ex.get("skippedPools") or []:
+            lines.append(f"  [skip]  pool={sp.get('pool')} ({sp.get('reason')})")
+        matched = [f"{m.get('id')}(s={m.get('autoScore')})" for m in (ex.get("matched") or [])]
+        if matched:
+            lines.append(f"  [match] {', '.join(matched)}")
+        for rej in ex.get("rejected") or []:
+            lines.append(f"  [rej]   {rej.get('id')} ({rej.get('reason')})")
+    return "\n".join(lines)
 
 
 def _repl(client: SandboxClient, snapshot: dict[str, Any], active_npc: dict[str, Any]) -> int:
@@ -190,23 +199,50 @@ def _repl(client: SandboxClient, snapshot: dict[str, Any], active_npc: dict[str,
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Save-as-Fixture NPC Conversation Sandbox (read-only)")
     parser.add_argument("--list-saves", action="store_true", help="list available ModStorage saves")
+    parser.add_argument("--gui", action="store_true", help="launch the dark-mode Tkinter GUI")
     parser.add_argument("--save", help="save name, worldUuid, or save directory (default: newest)")
     parser.add_argument("--list-npcs", action="store_true", help="list NPCs in the selected save")
     parser.add_argument("--npc", help="NPC name or actor ID to talk to")
     parser.add_argument("--say", action="append", default=[], help="non-interactive utterance (repeatable)")
     parser.add_argument("--set", action="append", default=[], dest="sets", help="RAM-only edit scope.field=value")
     parser.add_argument("--no-trace", action="store_true", help="hide selection trace line")
+    parser.add_argument("--explain", action="store_true", help="include matched/rejected variant reasons")
+    parser.add_argument("--json", action="store_true", help="emit machine-readable JSONL for agent/script use")
     parser.add_argument("--state", action="store_true", help="print compact state JSON and exit")
     args = parser.parse_args(argv)
 
+    if args.gui:
+        from convo_sandbox_gui import main as gui_main
+        return gui_main(args.save)
+
     if args.list_saves:
-        for s in list_saves():
-            print(f"{s.save_name:24s}  {s.world_uuid}  shards={s.shard_count:3d}  dir={s.save_dir or '-'}")
+        saves = list_saves()
+        if args.json:
+            for s in saves:
+                print(json.dumps({
+                    "saveName": s.save_name,
+                    "worldUuid": s.world_uuid,
+                    "shardCount": s.shard_count,
+                    "saveDir": s.save_dir,
+                }))
+        else:
+            for s in saves:
+                print(f"{s.save_name:24s}  {s.world_uuid}  shards={s.shard_count:3d}  dir={s.save_dir or '-'}")
         return 0
 
     snapshot = load_save_snapshot(args.save)
     if args.list_npcs:
-        _print_npcs(snapshot, limit=100)
+        if args.json:
+            for npc in sorted((snapshot.get("npcs") or {}).values(), key=lambda r: (str(r.get("name") or ""), str(r.get("id") or ""))):
+                print(json.dumps({
+                    "id": npc["id"],
+                    "name": npc.get("name"),
+                    "archetypeID": npc.get("archetypeID"),
+                    "role": npc.get("role"),
+                    "factionID": npc.get("factionID"),
+                }))
+        else:
+            _print_npcs(snapshot, limit=100)
         return 0
 
     active_npc = _find_npc(snapshot, args.npc)
@@ -222,8 +258,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 0
         if args.say:
             for utterance in args.say:
-                res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": utterance})
-                print(_format_reply(res["result"], not args.no_trace))
+                res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": utterance, "explain": args.explain})
+                if args.json:
+                    print(json.dumps(res["result"]))
+                else:
+                    print(_format_reply(res["result"], not args.no_trace, args.explain))
             return 0
         return _repl(client, snapshot, active_npc)
     finally:

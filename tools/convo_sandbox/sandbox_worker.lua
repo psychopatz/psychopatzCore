@@ -104,77 +104,123 @@ addRootPaths(dtRoots)
 addRootPaths(phRoots)
 addRootPaths(coreRoots)
 
-local loadedSummary = {
-    coreRuntime = coreRT,
-    phRuntime = phRT,
-    dtRuntime = dtRT,
-    packs = 0,
-    pools = 0,
-    stories = 0,
-    loadErrors = {},
-}
+local loadedSummary = {}
+local Dialogue, Stories, Catalog, Lexicon, BackstoryGen
+local loadedModules = {}
 
-local function safeRequire(mod)
-    local ok, err = pcall(require, mod)
-    if not ok then
-        loadedSummary.loadErrors[#loadedSummary.loadErrors + 1] = mod .. ": " .. tostring(err):sub(1, 140)
+local function clearLoadedModules()
+    for i = 1, #loadedModules do
+        package.loaded[loadedModules[i]] = nil
     end
-    return ok
+    loadedModules = {}
+    for _, key in ipairs({
+        "PsychopatzCore/ConvoEngine/Dialogue",
+        "PsychopatzCore/ConvoEngine/DialogueStories",
+        "PNC/ConvoEngine/Registry",
+        "PNC/ConvoEngine/Dialogue/ResponseCatalog",
+        "PNC/ConvoEngine/Lexicon",
+        "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator",
+    }) do
+        package.loaded[key] = nil
+    end
+    if PsychopatzCore and PsychopatzCore.ConvoEngine then
+        PsychopatzCore.ConvoEngine.Dialogue = nil
+        PsychopatzCore.ConvoEngine.DialogueStories = nil
+    end
+    if PNC and PNC.ConvoEngine then
+        PNC.ConvoEngine.ResponseCatalog = nil
+    end
 end
 
--- Auto-load Core foundations and self-registering Dialogue packs.
-for _, dir in ipairs({
-    "PsychopatzCore/ConvoEngine/Patterns",
-    "PsychopatzCore/ConvoEngine/Beat",
-    "PsychopatzCore/ConvoEngine/Behavior",
-    "PsychopatzCore/ConvoEngine/UI",
-}) do
-    for _, m in ipairs(listSharedLua(coreRoots, dir, false)) do safeRequire(m) end
-end
-for _, dir in ipairs({
-    "PNC/ConvoEngine/Behavior",
-    "PNC/ConvoEngine/Packs",
-    "PNC/ConvoEngine/UI/Dialogue",
-}) do
-    for _, m in ipairs(listSharedLua(phRoots, dir, false)) do safeRequire(m) end
+local function loadAllPacks(isReload)
+    if isReload then
+        clearLoadedModules()
+    end
+    local summary = {
+        coreRuntime = coreRT,
+        phRuntime = phRT,
+        dtRuntime = dtRT,
+        packs = 0,
+        pools = 0,
+        stories = 0,
+        loadErrors = {},
+        diagnostics = { errors = {}, warnings = {}, storyErrors = {}, storyWarnings = {} },
+    }
+    local function safeRequire(mod)
+        loadedModules[#loadedModules + 1] = mod
+        local ok, err = pcall(require, mod)
+        if not ok then
+            summary.loadErrors[#summary.loadErrors + 1] = mod .. ": " .. tostring(err):sub(1, 140)
+        end
+        return ok
+    end
+
+    -- Auto-load Core foundations and self-registering Dialogue packs.
+    for _, dir in ipairs({
+        "PsychopatzCore/ConvoEngine/Patterns",
+        "PsychopatzCore/ConvoEngine/Beat",
+        "PsychopatzCore/ConvoEngine/Behavior",
+        "PsychopatzCore/ConvoEngine/UI",
+    }) do
+        for _, m in ipairs(listSharedLua(coreRoots, dir, false)) do safeRequire(m) end
+    end
+    for _, dir in ipairs({
+        "PNC/ConvoEngine/Behavior",
+        "PNC/ConvoEngine/Packs",
+        "PNC/ConvoEngine/UI/Dialogue",
+    }) do
+        for _, m in ipairs(listSharedLua(phRoots, dir, false)) do safeRequire(m) end
+    end
+
+    local okDlg, d = pcall(require, "PsychopatzCore/ConvoEngine/Dialogue")
+    Dialogue = okDlg and d or nil
+    local okSt, s = pcall(require, "PsychopatzCore/ConvoEngine/DialogueStories")
+    Stories = okSt and s or nil
+    local okReg, phReg = pcall(require, "PNC/ConvoEngine/Registry")
+    if okReg and type(phReg) == "table" and type(phReg.SyncCoreFoundation) == "function" then
+        pcall(phReg.SyncCoreFoundation)
+    end
+
+    for _, m in ipairs(listSharedLua(coreRoots, "PsychopatzCore/Dialogue", true)) do
+        if safeRequire(m) then summary.packs = summary.packs + 1 end
+    end
+    for _, m in ipairs(listSharedLua(phRoots, "PNC/Dialogue", true)) do
+        if safeRequire(m) then summary.packs = summary.packs + 1 end
+    end
+    for _, m in ipairs(listSharedLua(dtRoots, "DTCommon/Dialogue", true)) do
+        if safeRequire(m) then summary.packs = summary.packs + 1 end
+    end
+
+    local okCat, c = pcall(require, "PNC/ConvoEngine/Dialogue/ResponseCatalog")
+    Catalog = okCat and c or nil
+    local okLex, l = pcall(require, "PNC/ConvoEngine/Lexicon")
+    Lexicon = okLex and l or nil
+    local okGen, g = pcall(require, "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator")
+    BackstoryGen = okGen and g or nil
+
+    if Dialogue and type(Dialogue._pools) == "table" then
+        local n = 0
+        for _ in pairs(Dialogue._pools) do n = n + 1 end
+        summary.pools = n
+    end
+    if Stories and type(Stories._stories) == "table" then
+        local n = 0
+        for _ in pairs(Stories._stories) do n = n + 1 end
+        summary.stories = n
+    end
+    if Dialogue and type(Dialogue._diagnostics) == "table" then
+        summary.diagnostics.errors = Dialogue._diagnostics.errors or {}
+        summary.diagnostics.warnings = Dialogue._diagnostics.warnings or {}
+    end
+    if Stories and type(Stories._diagnostics) == "table" then
+        summary.diagnostics.storyErrors = Stories._diagnostics.errors or {}
+        summary.diagnostics.storyWarnings = Stories._diagnostics.warnings or {}
+    end
+    loadedSummary = summary
+    return summary
 end
 
-local okDlg, Dialogue = pcall(require, "PsychopatzCore/ConvoEngine/Dialogue")
-if not okDlg then Dialogue = nil end
-local okSt, Stories = pcall(require, "PsychopatzCore/ConvoEngine/DialogueStories")
-if not okSt then Stories = nil end
-local okReg, phReg = pcall(require, "PNC/ConvoEngine/Registry")
-if okReg and type(phReg) == "table" and type(phReg.SyncCoreFoundation) == "function" then
-    pcall(phReg.SyncCoreFoundation)
-end
-
-for _, m in ipairs(listSharedLua(coreRoots, "PsychopatzCore/Dialogue", true)) do
-    if safeRequire(m) then loadedSummary.packs = loadedSummary.packs + 1 end
-end
-for _, m in ipairs(listSharedLua(phRoots, "PNC/Dialogue", true)) do
-    if safeRequire(m) then loadedSummary.packs = loadedSummary.packs + 1 end
-end
-for _, m in ipairs(listSharedLua(dtRoots, "DTCommon/Dialogue", true)) do
-    if safeRequire(m) then loadedSummary.packs = loadedSummary.packs + 1 end
-end
-
-local okCat, Catalog = pcall(require, "PNC/ConvoEngine/Dialogue/ResponseCatalog")
-if not okCat then Catalog = nil end
-local okLex, Lexicon = pcall(require, "PNC/ConvoEngine/Lexicon")
-if not okLex then Lexicon = nil end
-local okGen, BackstoryGen = pcall(require, "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator")
-if not okGen then BackstoryGen = nil end
-
-if Dialogue and type(Dialogue._pools) == "table" then
-    local n = 0
-    for _ in pairs(Dialogue._pools) do n = n + 1 end
-    loadedSummary.pools = n
-end
-if Stories and type(Stories._stories) == "table" then
-    local n = 0
-    for _ in pairs(Stories._stories) do n = n + 1 end
-    loadedSummary.stories = n
-end
+loadAllPacks(false)
 
 -- In-memory sandbox state (strictly detached from disk).
 local function deepCopy(v, seen)
@@ -308,7 +354,7 @@ local function classifyUtterance(text)
     return "semantic.social.stranger.encounter", "encounter"
 end
 
-local function selectReply(npc, text)
+local function selectReply(npc, text, wantExplain)
     local ctx, tokens, bond, stance = buildContext(npc)
     local poolID, intent = classifyUtterance(text)
     local turn = (turnByNPC[npc.id] or 0) + 1
@@ -322,14 +368,20 @@ local function selectReply(npc, text)
         "semantic.social.npc_exchange.chat",
     }
     local replyText, variantID, chosenPool, source = nil, nil, nil, "none"
+    local skippedPools = {}
     for i = 1, #candidates do
         local pid = candidates[i]
-        if Dialogue and type(Dialogue.HasPool) == "function" and Dialogue.HasPool(pid) then
+        local hasPool = Dialogue and type(Dialogue.HasPool) == "function" and Dialogue.HasPool(pid)
+        if hasPool then
             local t, vid = Dialogue.Select(pid, ctx, tokens, salt)
             if type(t) == "string" and t ~= "" then
                 replyText, variantID, chosenPool, source = t, vid, pid, "Dialogue.Select"
                 break
+            else
+                skippedPools[#skippedPools + 1] = { pool = pid, reason = "no_matching_variant" }
             end
+        elseif i == 1 then
+            skippedPools[#skippedPools + 1] = { pool = pid, reason = "pool_not_found" }
         end
         if not replyText and Catalog and type(Catalog.Select) == "function" then
             local sel = Catalog.Select(pid, ctx, salt)
@@ -340,6 +392,20 @@ local function selectReply(npc, text)
                 source = "ResponseCatalog.Select"
                 break
             end
+        end
+    end
+
+    local explain = nil
+    if wantExplain and Dialogue and type(Dialogue.Explain) == "function" and chosenPool then
+        local okEx, ex = pcall(Dialogue.Explain, chosenPool, ctx, tokens)
+        if okEx and type(ex) == "table" then
+            explain = {
+                poolID = ex.poolID or chosenPool,
+                stance = ex.stance or stance,
+                skippedPools = skippedPools,
+                matched = ex.matched or {},
+                rejected = ex.rejected or {},
+            }
         end
     end
 
@@ -374,6 +440,7 @@ local function selectReply(npc, text)
             approval = tonumber(bond.approval) or 0,
             turn = turn,
         },
+        explain = explain,
     }
 end
 
@@ -492,12 +559,15 @@ for line in io.stdin:lines() do
             else
                 respond({ ok = false, error = result })
             end
+        elseif cmd == "RELOAD" then
+            local summary = loadAllPacks(true)
+            respond({ ok = true, loaded = summary })
         elseif cmd == "SAY" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             if not npc then
                 respond({ ok = false, error = "npc_not_found" })
             else
-                respond({ ok = true, result = selectReply(npc, req.text or "") })
+                respond({ ok = true, result = selectReply(npc, req.text or "", req.explain == true) })
             end
         elseif cmd == "QUIT" then
             respond({ ok = true, bye = true })
