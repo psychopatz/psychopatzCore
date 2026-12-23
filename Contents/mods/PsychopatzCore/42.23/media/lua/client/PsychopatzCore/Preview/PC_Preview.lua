@@ -73,7 +73,7 @@ function Preview.Refresh(providerID, options)
         return nil, "provider_refresh_unavailable"
     end
     local ok, snapshot = pcall(callback, options or {})
-    if not ok then return nil, snapshot end
+    if not ok then return nil, tostring(snapshot or "provider_refresh_error") end
     if snapshot == nil then return nil, "provider_refresh_empty" end
     return Preview.SetSnapshot(providerID, snapshot)
 end
