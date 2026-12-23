@@ -105,7 +105,7 @@ addRootPaths(phRoots)
 addRootPaths(coreRoots)
 
 local loadedSummary = {}
-local Dialogue, Stories, Catalog, Lexicon, BackstoryGen
+local Dialogue, Stories, Catalog, Lexicon, BackstoryGen, ReactionPools
 local loadedModules = {}
 
 local function clearLoadedModules()
@@ -120,6 +120,7 @@ local function clearLoadedModules()
         "PNC/ConvoEngine/Dialogue/ResponseCatalog",
         "PNC/ConvoEngine/Lexicon",
         "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator",
+        "PNC/ConvoEngine/Social/Reaction_Pools",
     }) do
         package.loaded[key] = nil
     end
@@ -129,6 +130,7 @@ local function clearLoadedModules()
     end
     if PNC and PNC.ConvoEngine then
         PNC.ConvoEngine.ResponseCatalog = nil
+        PNC.ConvoEngine.SocialReactions = nil
     end
 end
 
@@ -197,6 +199,8 @@ local function loadAllPacks(isReload)
     Lexicon = okLex and l or nil
     local okGen, g = pcall(require, "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator")
     BackstoryGen = okGen and g or nil
+    local okRP, rp = pcall(require, "PNC/ConvoEngine/Social/Reaction_Pools")
+    ReactionPools = okRP and rp or nil
 
     if Dialogue and type(Dialogue._pools) == "table" then
         local n = 0
@@ -273,7 +277,89 @@ local function resolveHometown(npc)
     return "Kentucky"
 end
 
-local function buildContext(npc)
+local function sortedSetKeys(set)
+    local out = {}
+    for k in pairs(set) do out[#out + 1] = tostring(k) end
+    table.sort(out, function(a, b) return a < b end)
+    return out
+end
+
+local function buildDynamicCatalog()
+    local poolIDs = {}
+    local enumSets = {
+        action = {}, combatStyle = {}, combatWeaponFamily = {}, combatWoundType = {},
+        hordePhase = {}, activity = {}, mood = {}, interjectionKind = {}, relBond = {},
+        milestoneStage = {}, downedNeed = {}, downedVitalityPhase = {}, needType = {},
+        needUrgency = {}, eventType = {}, voiceRegister = {}, healthState = {},
+    }
+    local rolesByPool = {}
+    if Dialogue and type(Dialogue._pools) == "table" then
+        for pid, pool in pairs(Dialogue._pools) do
+            poolIDs[#poolIDs + 1] = pid
+            local rset = {}
+            for _, v in ipairs(pool.variants or pool.sortedAll or {}) do
+                local w = v.when
+                if type(w) == "table" then
+                    for field, set in pairs(enumSets) do
+                        local val = w[field]
+                        if type(val) == "string" then
+                            set[val] = true
+                        elseif type(val) == "table" then
+                            for _, item in ipairs(val) do
+                                if type(item) == "string" then set[item] = true end
+                            end
+                        end
+                    end
+                    local cr = w.combatReactionRole
+                    if type(cr) == "string" then
+                        rset[cr] = true
+                    elseif type(cr) == "table" then
+                        for _, item in ipairs(cr) do
+                            if type(item) == "string" then rset[item] = true end
+                        end
+                    end
+                end
+            end
+            local rlist = sortedSetKeys(rset)
+            if #rlist > 0 then rolesByPool[pid] = rlist end
+        end
+    end
+    table.sort(poolIDs, function(a, b) return a < b end)
+    local enums = {}
+    for k, set in pairs(enumSets) do enums[k] = sortedSetKeys(set) end
+    return {
+        poolCount = #poolIDs,
+        pools = poolIDs,
+        enums = enums,
+        rolesByPool = rolesByPool,
+        eventPresets = {
+            { id = "zombie_kill_witnessed", label = "Player Killed Zombie", pool = "semantic.combat.kill.witness.practical", role = "witness" },
+            { id = "zombie_kill_self", label = "NPC Killed Zombie", pool = "semantic.combat.kill.killer.practical", role = "killer" },
+            { id = "zombie_horde_detected", label = "Horde Started", pool = "semantic.combat.horde", eventType = "zombie_horde_detected", hordePhase = "started" },
+            { id = "combat_awareness", label = "Zombies Nearby", pool = "semantic.combat.ally_warn.callout.zombie", eventType = "combat_awareness" },
+            { id = "witnessed_teammate_hurt", label = "Teammate Hurt", pool = "semantic.medical.distress.teammate" },
+            { id = "incapacitated_call", label = "NPC Downed Call", pool = "semantic.medical.distress.call" },
+            { id = "player_assaulted_npc", label = "Friendly Fire Push", pool = "semantic.combat.assault.friendly_fire", assaultKind = "friendly_push" },
+            { id = "world_looter_toll", label = "Looter Toll Demand", pool = "semantic.world.toll.demand" },
+            { id = "combat_flee", label = "Combat Flee", pool = "semantic.combat.flee" },
+            { id = "combat_surrender", label = "Combat Surrender", pool = "semantic.combat.surrender" },
+            { id = "house_alarm", label = "House Alarm", pool = "semantic.world.alarm.react", role = "house_alarm_open" },
+            { id = "power_shutoff", label = "Power Shutoff", pool = "semantic.world.utility.outage", role = "power_shutoff_open" },
+            { id = "water_shutoff", label = "Water Shutoff", pool = "semantic.world.utility.outage", role = "water_shutoff_open" },
+            { id = "world_weather_beat", label = "Weather / Rain", pool = "semantic.world.weather.rain" },
+            { id = "chopper_shelter", label = "Chopper Overhead", pool = "semantic.ambient.chopper_shelter.enter" },
+            { id = "ambient_stranger_encounter", label = "Stranger Encounter", pool = "semantic.social.stranger.encounter" },
+            { id = "group_interjection", label = "Group Interjection", pool = "group.interjection", interjectionKind = "chime_in" },
+            { id = "ambient_group_banter", label = "Group Banter", pool = "semantic.banter.group" },
+            { id = "chronology_milestone_beat", label = "Time Milestone", pool = "semantic.world.chronology.milestone" },
+            { id = "emote_clap", label = "Player Emote: Clap", pool = "semantic.emote.reply", action = "clap" },
+            { id = "emote_wave", label = "Player Emote: Wave", pool = "semantic.emote.reply", action = "wavehi" },
+            { id = "emote_salute", label = "Player Emote: Salute", pool = "semantic.emote.reply", action = "salute" },
+        },
+    }
+end
+
+local function buildContext(npc, overrides)
     local bond = primaryBond(npc)
     local approval = tonumber(bond.approval) or 0
     local stance = computeStance(npc, bond)
@@ -281,7 +367,19 @@ local function buildContext(npc)
     local role = tostring(npc.role or npc.archetypeID or "survivor")
     local socialRole = (stance == "positive") and "friendly" or ((stance == "negative") and "guarded" or "neutral")
     local hometown = resolveHometown(npc)
-    local playerName = (state.player and state.player.displayName) or "Survivor"
+    local w = state.world or {}
+    local p = state.player or {}
+    local pNeeds = type(p.needs) == "table" and p.needs or {}
+    local nNeeds = type(npc.needs) == "table" and npc.needs or {}
+    local playerName = p.displayName or "Survivor"
+    local tod = tonumber(w.timeOfDay)
+    local isNight = w.isNight == true or (tod ~= nil and (tod >= 20 or tod < 6))
+    local weather = tostring(w.weather or "clear")
+    local nearbyZ = tonumber(w.nearbyZombies) or 0
+    local groupSz = tonumber(w.groupSize) or 1
+    local mood = npc.mood or "calm"
+    local relBond = npc.relBond or (type(bond.bond) == "table" and bond.bond.kind or nil)
+    local bondClass = npc.bondClass or (type(bond.bond) == "table" and bond.bond.class or nil)
     local ctx = {
         npcID = npc.id,
         role = role,
@@ -289,21 +387,61 @@ local function buildContext(npc)
         socialRole = socialRole,
         socialStyle = npc.socialStyle or "neutral",
         stance = stance,
-        mood = npc.mood or "calm",
+        mood = mood,
         traits = traits,
         injured = npc.injured == true,
+        healthState = npc.healthState or (npc.injured and "injured" or nil),
+        activity = npc.activity,
+        stateSitting = npc.stateSitting == true,
+        stateSleeping = npc.stateSleeping == true,
+        stateWorking = npc.stateWorking == true or npc.activity == "working",
+        busy = npc.busy == true,
+        combatStyle = npc.combatStyle,
+        combatWeaponFamily = npc.combatWeaponFamily,
+        combatWoundType = npc.combatWoundType,
+        voiceRegister = npc.voiceRegister,
+        relBond = relBond,
+        bondClass = bondClass,
+        isEstranged = npc.isEstranged == true,
         approval = approval,
         familiarity = tonumber(bond.familiarity) or 0,
         respect = tonumber(bond.respect) or 0,
-        isNightOrDusk = state.world and state.world.isNight == true or false,
-        powerOn = state.world and state.world.power ~= false,
-        waterOn = state.world and state.world.water ~= false,
-        weather = state.world and state.world.weather or "clear",
-        worldAgeHours = state.world and tonumber(state.world.worldAgeHours) or 48,
-        moodCheerful = (npc.mood == "cheerful"),
-        npcAnnoyed = (npc.mood == "annoyed" or npc.mood == "fed_up"),
-        npcFedUp = (npc.mood == "fed_up"),
+        isNightOrDusk = isNight,
+        timeOfDay = tod or (isNight and 22.0 or 12.0),
+        day = tonumber(w.day) or math.floor((tonumber(w.worldAgeHours) or 48) / 24),
+        powerOn = w.power ~= false,
+        waterOn = w.water ~= false,
+        weather = weather,
+        raining = w.raining == true or weather == "rain" or weather == "storm",
+        foggy = w.foggy == true or weather == "fog",
+        snowing = w.snowing == true or weather == "snow",
+        wind = w.wind == true or weather == "storm",
+        hot = w.hot == true,
+        cold = w.cold == true,
+        placeInSettlement = w.placeInSettlement == true,
+        worldAgeHours = tonumber(w.worldAgeHours) or 48,
+        nearbyZombies = nearbyZ,
+        hordePhase = (w.hordePhase and w.hordePhase ~= "" and w.hordePhase ~= "none") and w.hordePhase or nil,
+        groupSize = groupSz,
+        hasBondedGroupKin = w.hasBondedGroupKin == true,
+        interjectionKind = npc.interjectionKind,
+        moodCheerful = (mood == "cheerful"),
+        annoyed = (mood == "annoyed" or mood == "fed_up"),
+        npcAnnoyed = (mood == "annoyed" or mood == "fed_up"),
+        fed_up = (mood == "fed_up"),
+        npcFedUp = (mood == "fed_up"),
+        tired = (mood == "tired" or (tonumber(nNeeds.fatigue) or 0) >= 0.7),
+        milestoneStage = w.milestoneStage,
+        playerHunger = tonumber(pNeeds.hunger) or 0,
+        playerThirst = tonumber(pNeeds.thirst) or 0,
+        playerFatigue = tonumber(pNeeds.fatigue) or 0,
+        action = p.lastEmote,
     }
+    if type(overrides) == "table" then
+        for k, v in pairs(overrides) do
+            if v ~= nil and v ~= "" then ctx[k] = v end
+        end
+    end
     local tokens = {
         ["speaker.name"] = npc.name or npc.id,
         ["npc.name"] = npc.name or npc.id,
@@ -311,6 +449,7 @@ local function buildContext(npc)
         ["player.name"] = playerName,
         ["npc.hometown"] = hometown,
         ["floor.speaker_name"] = npc.name or npc.id,
+        ["count"] = tostring(nearbyZ > 0 and nearbyZ or 1),
     }
     ctx.tokens = tokens
     return ctx, tokens, bond, stance, hometown
@@ -354,19 +493,34 @@ local function classifyUtterance(text)
     return "semantic.social.stranger.encounter", "encounter"
 end
 
-local function selectReply(npc, text, wantExplain)
-    local ctx, tokens, bond, stance = buildContext(npc)
-    local poolID, intent = classifyUtterance(text)
+local function selectReply(npc, text, wantExplain, opts)
+    opts = type(opts) == "table" and opts or {}
+    local overrides = type(opts.overrides) == "table" and opts.overrides or nil
+    local ctx, tokens, bond, stance = buildContext(npc, overrides)
+    local poolID, intent
+    if opts.poolID and opts.poolID ~= "" then
+        poolID, intent = tostring(opts.poolID), tostring(opts.eventType or "direct_pool")
+    elseif opts.eventType and opts.eventType ~= "" then
+        local resolved = nil
+        if ReactionPools and type(ReactionPools.PoolFor) == "function" then
+            local okR, rp = pcall(ReactionPools.PoolFor, { eventType = opts.eventType, context = ctx })
+            if okR and type(rp) == "string" and rp ~= "" then resolved = rp end
+        end
+        poolID = resolved or tostring(opts.eventType)
+        intent = tostring(opts.eventType)
+    else
+        poolID, intent = classifyUtterance(text)
+    end
     local turn = (turnByNPC[npc.id] or 0) + 1
     turnByNPC[npc.id] = turn
-    local salt = tostring(npc.id) .. ":" .. tostring(turn) .. ":" .. tostring(text or "")
+    local salt = tostring(npc.id) .. ":" .. tostring(turn) .. ":" .. tostring(text or intent)
 
-    local candidates = {
-        poolID,
-        "semantic.social.street",
-        "semantic.social.stranger.encounter",
-        "semantic.social.npc_exchange.chat",
-    }
+    local candidates = { poolID }
+    if not opts.strictPool then
+        candidates[#candidates + 1] = "semantic.social.street"
+        candidates[#candidates + 1] = "semantic.social.stranger.encounter"
+        candidates[#candidates + 1] = "semantic.social.npc_exchange.chat"
+    end
     local replyText, variantID, chosenPool, source = nil, nil, nil, "none"
     local skippedPools = {}
     for i = 1, #candidates do
@@ -562,12 +716,32 @@ for line in io.stdin:lines() do
         elseif cmd == "RELOAD" then
             local summary = loadAllPacks(true)
             respond({ ok = true, loaded = summary })
+        elseif cmd == "CATALOG" then
+            respond({ ok = true, catalog = buildDynamicCatalog() })
+        elseif cmd == "EVENT" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local opts = {
+                    poolID = req.poolID,
+                    eventType = req.eventType,
+                    overrides = req.overrides,
+                    strictPool = req.strictPool == true,
+                }
+                local label = req.label or req.eventType or req.poolID or "event"
+                respond({ ok = true, result = selectReply(npc, "[" .. tostring(label) .. "]", req.explain == true, opts) })
+            end
         elseif cmd == "SAY" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             if not npc then
                 respond({ ok = false, error = "npc_not_found" })
             else
-                respond({ ok = true, result = selectReply(npc, req.text or "", req.explain == true) })
+                local opts = {
+                    poolID = req.poolID,
+                    overrides = req.overrides,
+                }
+                respond({ ok = true, result = selectReply(npc, req.text or "", req.explain == true, opts) })
             end
         elseif cmd == "QUIT" then
             respond({ ok = true, bye = true })

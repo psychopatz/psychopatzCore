@@ -69,6 +69,8 @@ class ConvoSandboxGUI:
         self.transcripts: dict[str, list[tuple[str, str, Optional[str], Optional[str]]]] = {}
         self.edit_log: dict[str, dict[str, str]] = {}
         self.last_utterance: dict[str, str] = {}
+        self.last_event: dict[str, dict[str, Any]] = {}
+        self.catalog: dict[str, Any] = {}
         self.show_trace_var = tk.BooleanVar(value=True)
         self.show_explain_var = tk.BooleanVar(value=False)
         self.save_var = tk.StringVar()
@@ -88,11 +90,36 @@ class ConvoSandboxGUI:
         self.respect_var = tk.IntVar(value=0)
         self.familiarity_var = tk.IntVar(value=0)
         self.traits_var = tk.StringVar(value="")
+        self.activity_var = tk.StringVar(value="")
+        self.combat_style_var = tk.StringVar(value="")
+        self.weapon_var = tk.StringVar(value="")
+        self.wound_var = tk.StringVar(value="")
+        self.bond_kind_var = tk.StringVar(value="")
         self.power_var = tk.BooleanVar(value=True)
         self.water_var = tk.BooleanVar(value=True)
         self.night_var = tk.BooleanVar(value=False)
+        self.rain_var = tk.BooleanVar(value=False)
+        self.fog_var = tk.BooleanVar(value=False)
+        self.snow_var = tk.BooleanVar(value=False)
+        self.wind_var = tk.BooleanVar(value=False)
+        self.hot_var = tk.BooleanVar(value=False)
+        self.cold_var = tk.BooleanVar(value=False)
+        self.in_settlement_var = tk.BooleanVar(value=False)
+        self.bonded_kin_var = tk.BooleanVar(value=False)
         self.weather_var = tk.StringVar(value="clear")
+        self.horde_var = tk.StringVar(value="none")
+        self.tod_var = tk.DoubleVar(value=12.0)
+        self.day_var = tk.IntVar(value=2)
+        self.zombies_var = tk.IntVar(value=0)
+        self.group_size_var = tk.IntVar(value=1)
         self.p_hunger_var = tk.DoubleVar(value=0.0)
+        self.p_thirst_var = tk.DoubleVar(value=0.0)
+        self.p_fatigue_var = tk.DoubleVar(value=0.0)
+        self.emote_var = tk.StringVar(value="clap")
+        self.pool_filter_var = tk.StringVar(value="")
+        self.pool_var = tk.StringVar(value="")
+        self.role_var = tk.StringVar(value="")
+        self.strict_pool_var = tk.BooleanVar(value=False)
         self.p_thirst_var = tk.DoubleVar(value=0.0)
 
         self._setup_styles()
@@ -240,25 +267,41 @@ class ConvoSandboxGUI:
         ttk.Button(inp, text="Send", style="Accent.TButton", command=self._send_from_entry).pack(side="right")
         body.add(center, minsize=420, width=620)
 
-        # Right Pane: State Inspector / Editor (RAM only)
+        # Right Pane: 3-Tab Inspector / Trigger Harness (RAM only)
         right = tk.Frame(body, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
-        rcanvas = tk.Canvas(right, bg=PANEL, highlightthickness=0, bd=0)
-        rsb = ttk.Scrollbar(right, orient="vertical", command=rcanvas.yview)
-        rinner = tk.Frame(rcanvas, bg=PANEL)
-        rinner.bind("<Configure>", lambda _e: rcanvas.configure(scrollregion=rcanvas.bbox("all")))
-        rcanvas.create_window((0, 0), window=rinner, anchor="nw", width=295)
-        rcanvas.configure(yscrollcommand=rsb.set)
-        rcanvas.pack(side="left", fill="both", expand=True, padx=4, pady=4)
-        rsb.pack(side="right", fill="y")
+        style_nb = ttk.Style()
+        style_nb.configure("TNotebook", background=PANEL, borderwidth=0)
+        style_nb.configure("TNotebook.Tab", background=PANEL_ALT, foreground=MUTED, padding=(10, 5), font=("Sans", 8, "bold"))
+        style_nb.map("TNotebook.Tab", background=[("selected", BORDER)], foreground=[("selected", TEXT)])
 
-        tk.Label(rinner, text="SANDBOX STATE (RAM ONLY)", bg=PANEL, fg=MUTED, font=("Sans", 8, "bold")).pack(anchor="w", padx=6, pady=(6, 4))
+        nb = ttk.Notebook(right)
+        nb.pack(fill="both", expand=True, padx=4, pady=(4, 2))
 
-        # NPC frame
-        nf = ttk.LabelFrame(rinner, text="Active NPC", padding=8)
+        def make_scrollable_tab(title: str) -> tk.Frame:
+            wrap = tk.Frame(nb, bg=PANEL)
+            cv = tk.Canvas(wrap, bg=PANEL, highlightthickness=0, bd=0)
+            sb = ttk.Scrollbar(wrap, orient="vertical", command=cv.yview)
+            inner = tk.Frame(cv, bg=PANEL)
+            inner.bind("<Configure>", lambda _e, c=cv: c.configure(scrollregion=c.bbox("all")))
+            cv.create_window((0, 0), window=inner, anchor="nw", width=298)
+            cv.configure(yscrollcommand=sb.set)
+            cv.pack(side="left", fill="both", expand=True)
+            sb.pack(side="right", fill="y")
+            nb.add(wrap, text=title)
+            return inner
+
+        tab_npc = make_scrollable_tab("NPC")
+        tab_world = make_scrollable_tab("World")
+        tab_events = make_scrollable_tab("Events")
+
+        # --- Tab 1: Active NPC ---
+        nf = ttk.LabelFrame(tab_npc, text="State & Personality", padding=8)
         nf.pack(fill="x", padx=6, pady=4)
         self._combo_row(nf, "Mood", self.mood_var, MOODS, "npc.mood")
         self._combo_row(nf, "Stance", self.stance_var, STANCES, "npc.stance")
         self._combo_row(nf, "Style", self.style_var, STYLES, "npc.socialStyle")
+        self.cb_activity = self._combo_row(nf, "Activity", self.activity_var, ("", "idle", "combat", "fishing", "resting", "traveling", "working"), "npc.activity")
+        self.cb_bond_kind = self._combo_row(nf, "Bond Kind", self.bond_kind_var, ("", "family", "friend", "lover", "parent", "child", "sibling", "spouse", "rival", "nemesis"), "npc.relBond")
         ttk.Checkbutton(
             nf, text="Injured", variable=self.injured_var,
             command=lambda: self._apply_set("npc.injured", self.injured_var.get())
@@ -267,37 +310,129 @@ class ConvoSandboxGUI:
         self._scale_row(nf, "Respect", self.respect_var, -100, 100, "bond.respect")
         self._scale_row(nf, "Familiarity", self.familiarity_var, 0, 100, "bond.familiarity")
 
-        tk.Label(nf, text="Traits (comma-separated):", bg=PANEL, fg=MUTED, font=("Sans", 8)).pack(anchor="w", pady=(6, 2))
-        trow = tk.Frame(nf, bg=PANEL)
+        cf = ttk.LabelFrame(tab_npc, text="Combat & Medical Context", padding=8)
+        cf.pack(fill="x", padx=6, pady=4)
+        self.cb_combat_style = self._combo_row(cf, "Combat", self.combat_style_var, ("",), "npc.combatStyle")
+        self.cb_weapon = self._combo_row(cf, "Weapon", self.weapon_var, ("",), "npc.combatWeaponFamily")
+        self.cb_wound = self._combo_row(cf, "Wound", self.wound_var, ("",), "npc.combatWoundType")
+
+        tf = ttk.LabelFrame(tab_npc, text="Traits (comma-separated)", padding=8)
+        tf.pack(fill="x", padx=6, pady=4)
+        trow = tk.Frame(tf, bg=PANEL)
         trow.pack(fill="x")
         ttk.Entry(trow, textvariable=self.traits_var).pack(side="left", fill="x", expand=True, padx=(0, 4))
         ttk.Button(trow, text="Set", command=self._apply_traits).pack(side="right")
 
-        # World frame
-        wf = ttk.LabelFrame(rinner, text="World", padding=8)
-        wf.pack(fill="x", padx=6, pady=4)
-        ttk.Checkbutton(wf, text="Hydro Power On", variable=self.power_var, command=lambda: self._apply_set("world.power", self.power_var.get())).pack(anchor="w")
-        ttk.Checkbutton(wf, text="Water On", variable=self.water_var, command=lambda: self._apply_set("world.water", self.water_var.get())).pack(anchor="w")
-        ttk.Checkbutton(wf, text="Night / Dusk", variable=self.night_var, command=lambda: self._apply_set("world.isNight", self.night_var.get())).pack(anchor="w")
-        self._combo_row(wf, "Weather", self.weather_var, WEATHERS, "world.weather")
+        # --- Tab 2: World, Day/Night, Zombies, Group, Player ---
+        df = ttk.LabelFrame(tab_world, text="Day / Night & Time", padding=8)
+        df.pack(fill="x", padx=6, pady=4)
+        self._tod_scale_row(df)
+        self._scale_row(df, "World Day", self.day_var, 0, 365, "world.day")
+        ttk.Checkbutton(df, text="Night / Dusk", variable=self.night_var, command=lambda: self._apply_set("world.isNight", self.night_var.get())).pack(anchor="w", pady=(2, 0))
 
-        # Player frame
-        pf = ttk.LabelFrame(rinner, text="Player (from players.db)", padding=8)
+        zf = ttk.LabelFrame(tab_world, text="Zombies & Group", padding=8)
+        zf.pack(fill="x", padx=6, pady=4)
+        self._scale_row(zf, "Nearby Zombies", self.zombies_var, 0, 50, "world.nearbyZombies")
+        self._combo_row(zf, "Horde Phase", self.horde_var, ("none", "started", "escalated", "deescalated"), "world.hordePhase")
+        self._scale_row(zf, "Group Size", self.group_size_var, 1, 8, "world.groupSize")
+        ttk.Checkbutton(zf, text="Bonded Kin in Group", variable=self.bonded_kin_var, command=lambda: self._apply_set("world.hasBondedGroupKin", self.bonded_kin_var.get())).pack(anchor="w", pady=(2, 0))
+        ttk.Checkbutton(zf, text="In Settlement", variable=self.in_settlement_var, command=lambda: self._apply_set("world.placeInSettlement", self.in_settlement_var.get())).pack(anchor="w")
+
+        wf = ttk.LabelFrame(tab_world, text="Utilities & Weather", padding=8)
+        wf.pack(fill="x", padx=6, pady=4)
+        self._combo_row(wf, "Weather", self.weather_var, WEATHERS, "world.weather")
+        wgrid = tk.Frame(wf, bg=PANEL)
+        wgrid.pack(fill="x", pady=(4, 0))
+        for idx, (lbl, var, path) in enumerate([
+            ("Power", self.power_var, "world.power"),
+            ("Water", self.water_var, "world.water"),
+            ("Rain", self.rain_var, "world.raining"),
+            ("Fog", self.fog_var, "world.foggy"),
+            ("Snow", self.snow_var, "world.snowing"),
+            ("Wind", self.wind_var, "world.wind"),
+            ("Hot", self.hot_var, "world.hot"),
+            ("Cold", self.cold_var, "world.cold"),
+        ]):
+            ttk.Checkbutton(
+                wgrid, text=lbl, variable=var,
+                command=lambda p=path, v=var: self._apply_set(p, v.get()),
+            ).grid(row=idx // 2, column=idx % 2, sticky="w", padx=2, pady=1)
+
+        pf = ttk.LabelFrame(tab_world, text="Player (from players.db)", padding=8)
         pf.pack(fill="x", padx=6, pady=4)
         tk.Label(pf, textvariable=self.player_summary_var, bg=PANEL, fg=TEXT, font=("Sans", 8), justify="left", wraplength=255).pack(anchor="w", pady=(0, 4))
         self._float_scale_row(pf, "Hunger", self.p_hunger_var, "player.needs.hunger")
         self._float_scale_row(pf, "Thirst", self.p_thirst_var, "player.needs.thirst")
+        self._float_scale_row(pf, "Fatigue", self.p_fatigue_var, "player.needs.fatigue")
 
-        tk.Label(rinner, textvariable=self.ram_note_var, bg=PANEL, fg=GREEN, font=("Sans", 8), wraplength=265, justify="left").pack(anchor="w", padx=8, pady=(8, 4))
-        body.add(right, minsize=290, width=320)
+        # --- Tab 3: Triggers, Emotes & All Auto-Discovered Pools ---
+        ef = ttk.LabelFrame(tab_events, text="Player Emote Trigger", padding=8)
+        ef.pack(fill="x", padx=6, pady=4)
+        erow = tk.Frame(ef, bg=PANEL)
+        erow.pack(fill="x")
+        self.cb_emote = ttk.Combobox(erow, textvariable=self.emote_var, values=("clap", "wave", "salute"), state="readonly")
+        self.cb_emote.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        ttk.Button(erow, text="Do Emote", style="Accent.TButton", command=self._fire_emote).pack(side="right")
 
-    def _combo_row(self, parent: tk.Widget, label: str, var: tk.StringVar, values: tuple[str, ...], path: str) -> None:
+        evf = ttk.LabelFrame(tab_events, text="Semantic Event Triggers", padding=6)
+        evf.pack(fill="x", padx=6, pady=4)
+        self.event_buttons_frame = tk.Frame(evf, bg=PANEL)
+        self.event_buttons_frame.pack(fill="x")
+
+        pf_direct = ttk.LabelFrame(tab_events, text="Direct Pool & Role Runner", padding=8)
+        pf_direct.pack(fill="x", padx=6, pady=4)
+        tk.Label(pf_direct, text="Filter pools:", bg=PANEL, fg=MUTED, font=("Sans", 8)).pack(anchor="w")
+        ttk.Entry(pf_direct, textvariable=self.pool_filter_var).pack(fill="x", pady=(0, 4))
+        self.pool_filter_var.trace_add("write", lambda *_: self._refresh_pool_combo())
+        self.cb_pool = ttk.Combobox(pf_direct, textvariable=self.pool_var, state="readonly")
+        self.cb_pool.pack(fill="x", pady=(0, 4))
+        self.cb_pool.bind("<<ComboboxSelected>>", lambda _e: self._refresh_role_combo())
+        tk.Label(pf_direct, text="combatReactionRole (optional):", bg=PANEL, fg=MUTED, font=("Sans", 8)).pack(anchor="w")
+        self.cb_role = ttk.Combobox(pf_direct, textvariable=self.role_var)
+        self.cb_role.pack(fill="x", pady=(0, 4))
+        drow = tk.Frame(pf_direct, bg=PANEL)
+        drow.pack(fill="x")
+        ttk.Checkbutton(drow, text="Strict pool", variable=self.strict_pool_var).pack(side="left")
+        ttk.Button(drow, text="Fire Pool", style="Accent.TButton", command=self._fire_direct_pool).pack(side="right")
+
+        tk.Label(right, textvariable=self.ram_note_var, bg=PANEL, fg=GREEN, font=("Sans", 8), wraplength=290, justify="left").pack(anchor="w", padx=8, pady=(2, 6))
+        body.add(right, minsize=310, width=340)
+
+    def _combo_row(self, parent: tk.Widget, label: str, var: tk.StringVar, values: tuple[str, ...], path: str) -> ttk.Combobox:
         row = tk.Frame(parent, bg=PANEL)
         row.pack(fill="x", pady=2)
-        tk.Label(row, text=label, bg=PANEL, fg=MUTED, font=("Sans", 8), width=10, anchor="w").pack(side="left")
+        tk.Label(row, text=label, bg=PANEL, fg=MUTED, font=("Sans", 8), width=11, anchor="w").pack(side="left")
         cb = ttk.Combobox(row, textvariable=var, values=values, state="readonly", width=15)
         cb.pack(side="right", fill="x", expand=True)
         cb.bind("<<ComboboxSelected>>", lambda _e: self._apply_set(path, var.get()))
+        return cb
+
+    def _tod_scale_row(self, parent: tk.Widget) -> None:
+        hdr = tk.Frame(parent, bg=PANEL)
+        hdr.pack(fill="x", pady=(2, 0))
+        tk.Label(hdr, text="Time of Day", bg=PANEL, fg=MUTED, font=("Sans", 8)).pack(side="left")
+        val_lbl = tk.Label(hdr, text=f"{self.tod_var.get():04.1f}h (Day)", bg=PANEL, fg=TEXT, font=("Monospace", 8))
+        val_lbl.pack(side="right")
+
+        def fmt(hr: float) -> str:
+            phase = "Night" if (hr >= 20 or hr < 6) else ("Dusk" if hr >= 18 else ("Dawn" if hr < 8 else "Day"))
+            return f"{hr:04.1f}h ({phase})"
+
+        def on_move(v: str) -> None:
+            hr = round(float(v), 1)
+            self.tod_var.set(hr)
+            val_lbl.configure(text=fmt(hr))
+
+        def on_release(_e: Any) -> None:
+            hr = round(self.tod_var.get(), 1)
+            is_night = (hr >= 20 or hr < 6)
+            self.night_var.set(is_night)
+            self._apply_set("world.timeOfDay", hr)
+            self._apply_set("world.isNight", is_night)
+
+        sc = ttk.Scale(parent, from_=0.0, to=24.0, orient="horizontal", variable=self.tod_var, command=on_move)
+        sc.pack(fill="x")
+        sc.bind("<ButtonRelease-1>", on_release)
 
     def _scale_row(self, parent: tk.Widget, label: str, var: tk.IntVar, lo: int, hi: int, path: str) -> None:
         hdr = tk.Frame(parent, bg=PANEL)
@@ -382,6 +517,7 @@ class ConvoSandboxGUI:
         self.transcripts = {}
         self.edit_log = {}
         self.last_utterance = {}
+        self.last_event = {}
         self.active_npc_id = None
         ld = client.loaded
         self.status_var.set(
@@ -395,10 +531,137 @@ class ConvoSandboxGUI:
             f"Source: {p.get('source', 'default')} | Items: {p.get('inventoryCount', 0)}"
         )
         self._apply_npc_filter()
+        self._load_catalog()
         if self.filtered_npcs:
             self.npc_list.selection_set(0)
             self._select_npc(self.filtered_npcs[0]["id"])
         self.ram_note_var.set(f"Loaded {snap['meta']['saveName']} (read-only)")
+
+    def _load_catalog(self) -> None:
+        if not self.client:
+            return
+        try:
+            self.catalog = self.client.send({"cmd": "CATALOG"}).get("catalog") or {}
+        except RuntimeError:
+            self.catalog = {}
+            return
+        enums = self.catalog.get("enums") or {}
+        if enums.get("action"):
+            self.cb_emote["values"] = tuple(enums["action"])
+            if self.emote_var.get() not in enums["action"]:
+                self.emote_var.set(enums["action"][0])
+        if enums.get("combatStyle"):
+            self.cb_combat_style["values"] = ("",) + tuple(enums["combatStyle"])
+        if enums.get("combatWeaponFamily"):
+            self.cb_weapon["values"] = ("",) + tuple(enums["combatWeaponFamily"])
+        if enums.get("combatWoundType"):
+            self.cb_wound["values"] = ("",) + tuple(enums["combatWoundType"])
+        if enums.get("activity"):
+            self.cb_activity["values"] = ("", "idle") + tuple(enums["activity"])
+        if enums.get("relBond"):
+            self.cb_bond_kind["values"] = ("",) + tuple(enums["relBond"])
+        self._refresh_pool_combo()
+        for child in self.event_buttons_frame.winfo_children():
+            child.destroy()
+        for idx, ep in enumerate(self.catalog.get("eventPresets") or []):
+            ttk.Button(
+                self.event_buttons_frame,
+                text=str(ep.get("label") or ep.get("id")),
+                style="Chip.TButton",
+                command=lambda p=ep: self._fire_event_preset(p),
+            ).grid(row=idx // 2, column=idx % 2, sticky="ew", padx=2, pady=2)
+        self.event_buttons_frame.columnconfigure(0, weight=1)
+        self.event_buttons_frame.columnconfigure(1, weight=1)
+
+    def _refresh_pool_combo(self) -> None:
+        pools = self.catalog.get("pools") or []
+        needle = self.pool_filter_var.get().strip().lower()
+        filtered = [p for p in pools if not needle or needle in p.lower()]
+        self.cb_pool["values"] = tuple(filtered[:200])
+        if filtered and self.pool_var.get() not in filtered:
+            self.pool_var.set(filtered[0])
+            self._refresh_role_combo()
+
+    def _refresh_role_combo(self) -> None:
+        pid = self.pool_var.get()
+        roles = (self.catalog.get("rolesByPool") or {}).get(pid) or []
+        self.cb_role["values"] = ("",) + tuple(roles)
+        if self.role_var.get() not in roles:
+            self.role_var.set("")
+
+    def _fire_emote(self) -> None:
+        act = self.emote_var.get().strip()
+        if not act:
+            return
+        self._apply_set("player.lastEmote", act)
+        self._dispatch_event(
+            label=f"emote:{act}",
+            pool_id="semantic.emote.reply",
+            event_type="emote",
+            overrides={"action": act},
+            strict=False,
+        )
+
+    def _fire_event_preset(self, ep: dict[str, Any]) -> None:
+        overrides: dict[str, Any] = {}
+        for k in ("role", "hordePhase", "action", "assaultKind", "interjectionKind"):
+            if k in ep:
+                overrides["combatReactionRole" if k == "role" else k] = ep[k]
+        self._dispatch_event(
+            label=str(ep.get("id") or ep.get("label")),
+            pool_id=ep.get("pool"),
+            event_type=str(ep.get("eventType") or ep.get("id") or "event"),
+            overrides=overrides,
+            strict=False,
+        )
+
+    def _fire_direct_pool(self) -> None:
+        pid = self.pool_var.get().strip()
+        if not pid:
+            return
+        overrides: dict[str, Any] = {}
+        role = self.role_var.get().strip()
+        if role:
+            overrides["combatReactionRole"] = role
+        self._dispatch_event(
+            label=f"pool:{pid}" + (f" [{role}]" if role else ""),
+            pool_id=pid,
+            event_type="direct_pool",
+            overrides=overrides,
+            strict=self.strict_pool_var.get(),
+        )
+
+    def _dispatch_event(
+        self,
+        label: str,
+        pool_id: Optional[str],
+        event_type: str,
+        overrides: dict[str, Any],
+        strict: bool,
+    ) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        self.last_event[self.active_npc_id] = {
+            "event": event_type,
+            "pool": pool_id,
+            "role": overrides.get("combatReactionRole"),
+            "emote": overrides.get("action") if event_type == "emote" else None,
+        }
+        try:
+            res = self.client.send({
+                "cmd": "EVENT",
+                "npcId": self.active_npc_id,
+                "poolID": pool_id,
+                "eventType": event_type,
+                "label": label,
+                "overrides": overrides,
+                "strictPool": strict,
+                "explain": True,
+            })
+        except RuntimeError as exc:
+            self._append_transcript("sys", f"error: {exc}", None)
+            return
+        self._record_reply(f"[{label}]", res["result"])
 
     def _apply_npc_filter(self) -> None:
         self.npc_list.delete(0, "end")
@@ -466,6 +729,19 @@ class ConvoSandboxGUI:
         self.water_var.set(bool(world.get("water", True)))
         self.night_var.set(bool(world.get("isNight", False)))
         self.weather_var.set(str(world.get("weather") or "clear"))
+        self.horde_var.set(str(world.get("hordePhase") or "none"))
+        self.tod_var.set(float(world.get("timeOfDay") if world.get("timeOfDay") is not None else 12.0))
+        self.day_var.set(int(world.get("day") if world.get("day") is not None else 2))
+        self.zombies_var.set(int(world.get("nearbyZombies") or 0))
+        self.group_size_var.set(int(world.get("groupSize") or 1))
+        self.rain_var.set(bool(world.get("raining")))
+        self.fog_var.set(bool(world.get("foggy")))
+        self.snow_var.set(bool(world.get("snowing")))
+        self.wind_var.set(bool(world.get("wind")))
+        self.hot_var.set(bool(world.get("hot")))
+        self.cold_var.set(bool(world.get("cold")))
+        self.in_settlement_var.set(bool(world.get("placeInSettlement")))
+        self.bonded_kin_var.set(bool(world.get("hasBondedGroupKin")))
 
     def _apply_set(self, path: str, value: Any) -> None:
         if not self.client or not self.active_npc_id:
@@ -504,6 +780,7 @@ class ConvoSandboxGUI:
         self.transcripts = {}
         self.edit_log = {}
         self.last_utterance = {}
+        self.last_event = {}
         self._sync_inspector()
         self._render_transcript()
         self.ram_note_var.set("Sandbox reverted to original save snapshot.")
@@ -526,6 +803,7 @@ class ConvoSandboxGUI:
                 f"Hot-reloaded {ld.get('packs', 0)} packs / {ld.get('pools', 0)} pools / {ld.get('stories', 0)} stories ({err_count} errs).",
                 None,
             )
+            self._load_catalog()
             self.ram_note_var.set("Lua packs reloaded (save & RAM edits preserved)")
         except RuntimeError as exc:
             self.ram_note_var.set(f"reload error: {exc}")
@@ -540,8 +818,15 @@ class ConvoSandboxGUI:
         ]
         for path, val in sorted((self.edit_log.get(self.active_npc_id) or {}).items()):
             parts.extend(["--set", f"{path}={val}"])
+        last_ev = self.last_event.get(self.active_npc_id)
         last_say = self.last_utterance.get(self.active_npc_id)
-        if last_say:
+        if last_ev and last_ev.get("emote"):
+            parts.extend(["--emote", str(last_ev["emote"])])
+        elif last_ev and last_ev.get("pool"):
+            parts.extend(["--pool", str(last_ev["pool"])])
+            if last_ev.get("role"):
+                parts.extend(["--role", str(last_ev["role"])])
+        elif last_say:
             parts.extend(["--say", last_say])
         parts.extend(["--explain", "--json"])
         return " ".join(shlex.quote(p) for p in parts)
@@ -569,12 +854,15 @@ class ConvoSandboxGUI:
         if not self.client or not self.active_npc_id:
             return
         self.last_utterance[self.active_npc_id] = text
+        self.last_event.pop(self.active_npc_id, None)
         try:
             res = self.client.send({"cmd": "SAY", "npcId": self.active_npc_id, "text": text, "explain": True})
         except RuntimeError as exc:
             self._append_transcript("sys", f"error: {exc}", None)
             return
-        r = res["result"]
+        self._record_reply(text, res["result"])
+
+    def _record_reply(self, prompt_label: str, r: dict[str, Any]) -> None:
         tr = r.get("trace") or {}
         trace_line = (
             f"pool={tr.get('chosenPool')}  var={tr.get('variant')}  "
@@ -592,7 +880,7 @@ class ConvoSandboxGUI:
             for rej in ex.get("rejected") or []:
                 explain_lines.append(f"rej {rej.get('id')} ({rej.get('reason')})")
         explain_text = "\n".join(explain_lines) if explain_lines else None
-        self._append_transcript("player", text, None)
+        self._append_transcript("player", prompt_label, None)
         self._append_transcript("npc", r["reply"], trace_line, npc_name=r["npcName"], explain=explain_text)
 
     def _append_transcript(

@@ -202,8 +202,18 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--gui", action="store_true", help="launch the dark-mode Tkinter GUI")
     parser.add_argument("--save", help="save name, worldUuid, or save directory (default: newest)")
     parser.add_argument("--list-npcs", action="store_true", help="list NPCs in the selected save")
+    parser.add_argument("--list-events", action="store_true", help="list auto-discovered event presets and real enum fields")
+    parser.add_argument("--list-pools", nargs="?", const="", default=None, help="list auto-discovered Dialogue pool IDs (optional prefix filter)")
     parser.add_argument("--npc", help="NPC name or actor ID to talk to")
     parser.add_argument("--say", action="append", default=[], help="non-interactive utterance (repeatable)")
+    parser.add_argument("--event", help="fire a semantic event (e.g. zombie_kill_witnessed, house_alarm, zombie_horde_detected)")
+    parser.add_argument("--pool", help="directly target a Dialogue pool ID")
+    parser.add_argument("--emote", help="simulate a player emote action (e.g. clap, wave, salute)")
+    parser.add_argument("--role", help="set combatReactionRole override for the turn/event")
+    parser.add_argument("--zombies", type=int, help="set world.nearbyZombies")
+    parser.add_argument("--horde", help="set world.hordePhase (none, started, escalated, deescalated)")
+    parser.add_argument("--hour", type=float, help="set world.timeOfDay (0..24; auto-sets day/night)")
+    parser.add_argument("--group", type=int, help="set world.groupSize (1..8)")
     parser.add_argument("--set", action="append", default=[], dest="sets", help="RAM-only edit scope.field=value")
     parser.add_argument("--no-trace", action="store_true", help="hide selection trace line")
     parser.add_argument("--explain", action="store_true", help="include matched/rejected variant reasons")
@@ -252,13 +262,91 @@ def main(argv: Optional[list[str]] = None) -> int:
             if "=" in expr:
                 path, val = expr.split("=", 1)
                 client.send({"cmd": "SET", "npcId": active_npc["id"], "path": path.strip(), "value": val.strip()})
+        if args.zombies is not None:
+            client.send({"cmd": "SET", "npcId": active_npc["id"], "path": "world.nearbyZombies", "value": str(args.zombies)})
+        if args.horde is not None:
+            client.send({"cmd": "SET", "npcId": active_npc["id"], "path": "world.hordePhase", "value": args.horde})
+        if args.hour is not None:
+            client.send({"cmd": "SET", "npcId": active_npc["id"], "path": "world.timeOfDay", "value": str(args.hour)})
+            client.send({"cmd": "SET", "npcId": active_npc["id"], "path": "world.isNight", "value": "true" if (args.hour >= 20 or args.hour < 6) else "false"})
+        if args.group is not None:
+            client.send({"cmd": "SET", "npcId": active_npc["id"], "path": "world.groupSize", "value": str(args.group)})
+        if args.list_events or args.list_pools is not None:
+            cat = client.send({"cmd": "CATALOG"})["catalog"]
+            if args.list_events:
+                if args.json:
+                    print(json.dumps({"eventPresets": cat.get("eventPresets"), "enums": cat.get("enums")}))
+                else:
+                    print("Event presets:")
+                    for ep in cat.get("eventPresets") or []:
+                        print(f"  {ep['id']:28s}  {ep['label']:24s}  pool={ep.get('pool')}")
+                    print("Auto-discovered enum counts:")
+                    for k, vs in sorted((cat.get("enums") or {}).items()):
+                        print(f"  {k:22s} ({len(vs)}): {', '.join(vs[:10])}")
+            if args.list_pools is not None:
+                pfx = args.list_pools.strip().lower()
+                pools = [p for p in (cat.get("pools") or []) if not pfx or pfx in p.lower()]
+                if args.json:
+                    print(json.dumps({"count": len(pools), "pools": pools}))
+                else:
+                    print(f"Pools ({len(pools)}):")
+                    for p in pools[:120]:
+                        print(f"  {p}")
+            return 0
+        overrides: dict[str, Any] = {}
+        if args.role:
+            overrides["combatReactionRole"] = args.role
+        if args.emote:
+            client.send({"cmd": "SET", "npcId": active_npc["id"], "path": "player.lastEmote", "value": args.emote})
+            overrides["action"] = args.emote
+            res = client.send({
+                "cmd": "EVENT",
+                "npcId": active_npc["id"],
+                "poolID": args.pool or "semantic.emote.reply",
+                "eventType": "emote",
+                "label": f"emote:{args.emote}",
+                "overrides": overrides,
+                "explain": args.explain,
+            })
+            if args.json:
+                print(json.dumps(res["result"]))
+            else:
+                print(_format_reply(res["result"], not args.no_trace, args.explain))
+            return 0
+        if args.event or args.pool:
+            cat = client.send({"cmd": "CATALOG"})["catalog"]
+            pool_id = args.pool
+            event_type = args.event
+            for ep in cat.get("eventPresets") or []:
+                if ep["id"] == args.event:
+                    pool_id = pool_id or ep.get("pool")
+                    event_type = ep.get("eventType") or ep["id"]
+                    for k in ("role", "hordePhase", "action", "assaultKind", "interjectionKind"):
+                        if k in ep:
+                            target_k = "combatReactionRole" if k == "role" else k
+                            overrides.setdefault(target_k, ep[k])
+                    break
+            res = client.send({
+                "cmd": "EVENT",
+                "npcId": active_npc["id"],
+                "poolID": pool_id,
+                "eventType": event_type,
+                "label": args.event or args.pool,
+                "overrides": overrides,
+                "explain": args.explain,
+            })
+            if args.json:
+                print(json.dumps(res["result"]))
+            else:
+                print(_format_reply(res["result"], not args.no_trace, args.explain))
+            return 0
         if args.state:
             st = client.send({"cmd": "STATE", "npcId": active_npc["id"]})
             print(json.dumps({"meta": st["meta"], "loaded": client.loaded, "world": st["world"], "player": st["player"], "npc": st["npc"]}, indent=2))
             return 0
         if args.say:
             for utterance in args.say:
-                res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": utterance, "explain": args.explain})
+                res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": utterance, "explain": args.explain, "overrides": overrides or None})
                 if args.json:
                     print(json.dumps(res["result"]))
                 else:
