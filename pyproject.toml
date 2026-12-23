@@ -9,9 +9,6 @@ description = "Core-owned semantic harness and shared semantic authoring tools"
 requires-python = ">=3.10"
 dependencies = []
 
-[project.scripts]
-semantic-lab = "tools.semantic_harness.app:main"
-
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["tools.semantic_harness", "tools.semantic_harness.*"]
