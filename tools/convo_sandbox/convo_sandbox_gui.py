@@ -237,34 +237,39 @@ class ConvoSandboxGUI:
         style.map("Vertical.TScrollbar", background=[("active", HOVER)])
 
     def _build_layout(self) -> None:
-        # Top Toolbar
-        bar = tk.Frame(self.root, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
-        bar.pack(fill="x", side="top", padx=8, pady=(8, 4))
+        # Top Toolbar (2 clean rows so controls never clip on narrower viewports)
+        bar_wrap = tk.Frame(self.root, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
+        bar_wrap.pack(fill="x", side="top", padx=8, pady=(8, 4))
 
-        tk.Label(bar, text="SAVE:", bg=PANEL, fg=MUTED, font=("Sans", 8, "bold")).pack(side="left", padx=(10, 4), pady=8)
-        self.save_combo = ttk.Combobox(bar, textvariable=self.save_var, state="readonly", width=28)
-        self.save_combo.pack(side="left", padx=(0, 6), pady=6)
+        bar = tk.Frame(bar_wrap, bg=PANEL)
+        bar.pack(fill="x", side="top", padx=4, pady=(4, 2))
+
+        tk.Label(bar, text="SAVE:", bg=PANEL, fg=MUTED, font=("Sans", 8, "bold")).pack(side="left", padx=(6, 4), pady=2)
+        self.save_combo = ttk.Combobox(bar, textvariable=self.save_var, state="readonly", width=30)
+        self.save_combo.pack(side="left", padx=(0, 6), pady=2)
         self.save_combo.bind("<<ComboboxSelected>>", lambda _e: self._load_selected_save())
 
-        ttk.Button(bar, text="Load", command=self._load_selected_save).pack(side="left", padx=2, pady=6)
-        ttk.Button(bar, text="Refresh", command=lambda: self._refresh_saves()).pack(side="left", padx=2, pady=6)
-
+        ttk.Button(bar, text="Load", command=self._load_selected_save).pack(side="left", padx=2, pady=2)
+        ttk.Button(bar, text="Refresh", command=lambda: self._refresh_saves()).pack(side="left", padx=2, pady=2)
         ttk.Label(bar, text="READ-ONLY", style="Badge.TLabel").pack(side="left", padx=(10, 6))
         ttk.Label(bar, textvariable=self.status_var, style="Muted.TLabel").pack(side="left", padx=4)
 
-        ttk.Button(bar, text="Reset Sandbox", command=self._reset_sandbox).pack(side="right", padx=(4, 10), pady=6)
-        ttk.Button(bar, text="Reload Lua", command=self._reload_lua).pack(side="right", padx=2, pady=6)
+        bar2 = tk.Frame(bar_wrap, bg=PANEL_ALT)
+        bar2.pack(fill="x", side="top", padx=0, pady=(2, 0))
         ttk.Checkbutton(
-            bar, text="Auto-Reload", variable=self.auto_reload_var, command=self._on_auto_reload_toggle
-        ).pack(side="right", padx=4)
-        ttk.Button(bar, text="Save Scenario", command=self._save_scenario).pack(side="right", padx=2, pady=6)
-        ttk.Button(bar, text="Copy Repro", command=self._copy_repro).pack(side="right", padx=2, pady=6)
+            bar2, text="Trace", variable=self.show_trace_var, command=self._render_transcript
+        ).pack(side="left", padx=(10, 6), pady=4)
         ttk.Checkbutton(
-            bar, text="Explain", variable=self.show_explain_var, command=self._render_transcript
-        ).pack(side="right", padx=4)
+            bar2, text="Explain", variable=self.show_explain_var, command=self._render_transcript
+        ).pack(side="left", padx=6, pady=4)
         ttk.Checkbutton(
-            bar, text="Trace", variable=self.show_trace_var, command=self._render_transcript
-        ).pack(side="right", padx=4)
+            bar2, text="Auto-Reload", variable=self.auto_reload_var, command=self._on_auto_reload_toggle
+        ).pack(side="left", padx=6, pady=4)
+
+        ttk.Button(bar2, text="Reset Sandbox", command=self._reset_sandbox).pack(side="right", padx=(4, 10), pady=3)
+        ttk.Button(bar2, text="Reload Lua", command=self._reload_lua).pack(side="right", padx=2, pady=3)
+        ttk.Button(bar2, text="Save Scenario", command=self._save_scenario).pack(side="right", padx=2, pady=3)
+        ttk.Button(bar2, text="Copy Repro", command=self._copy_repro).pack(side="right", padx=2, pady=3)
 
         # Main 3-Pane Body
         body = tk.PanedWindow(
@@ -794,6 +799,7 @@ class ConvoSandboxGUI:
             ("psychopatzCore/Contents/mods/PsychopatzCore", "media/lua/shared/PsychopatzCore/ConvoEngine/NLU"),
             ("ProjectHoomans/Contents/mods/ProjectHoomans", "media/lua/shared/PNC/Dialogue"),
             ("ProjectHoomans/Contents/mods/ProjectHoomans", "media/lua/shared/PNC/ConvoEngine/SemanticCatalog"),
+            ("ProjectHoomans/Contents/mods/ProjectHoomans", "media/lua/shared/PNC/ConvoEngine/Topics"),
             ("DynamicTrading/Contents/mods/DTCommon", "media/lua/shared/DTCommon/Dialogue"),
             ("DynamicTrading/Contents/mods/DTCommon", "media/lua/shared/DTCommon/Conversation/Topics"),
         )

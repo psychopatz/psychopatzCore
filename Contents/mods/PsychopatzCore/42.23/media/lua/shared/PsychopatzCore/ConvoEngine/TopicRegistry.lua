@@ -40,8 +40,9 @@ local ALLOWED_SPEC_KEYS = {
     topic = true, subject = true, factClass = true, priority = true, branch = true,
     lane = true, sceneLock = true, concept = true, conceptKind = true, patternID = true,
     utterances = true, keywords = true, suggest = true, choice = true, roles = true,
-    modes = true, capabilities = true, patternCapabilities = true, gates = true, onBlocked = true, handler = true,
-    pool = true, storyID = true, fallback = true, nodes = true, entryNode = true,
+    modes = true, capabilities = true, patternCapabilities = true, gates = true, when = true,
+    onBlocked = true, handler = true, pool = true, storyID = true, fallback = true,
+    nodes = true, entryNode = true,
 }
 
 local function cleanString(value)
@@ -71,6 +72,9 @@ local function validateSpec(spec)
     end
     if spec.handler ~= nil and type(spec.handler) ~= "function" then
         return fail("topic_handler_must_be_function")
+    end
+    if spec.when ~= nil and type(spec.when) ~= "function" then
+        return fail("topic_when_must_be_function")
     end
     if spec.choice ~= nil and type(spec.choice) ~= "table" then
         return fail("topic_choice_must_be_table")
@@ -201,7 +205,7 @@ local function resolveConvoPool(poolID, ctx)
     return nil
 end
 
-local function evaluateTopicAccess(record, ctx)
+local function evaluateTopicAccess(record, ctx, options)
     ctx = type(ctx) == "table" and ctx or {}
     if record.roles then
         local role = string.lower(tostring(ctx.traderRole or ctx.role or ""))
@@ -227,6 +231,12 @@ local function evaluateTopicAccess(record, ctx)
         local ok, reason = DialogueFlow.EvaluateGates(record.gates, ctx)
         if not ok then
             return false, reason or "gate_blocked"
+        end
+    end
+    if type(record.when) == "function" then
+        local ok, passed, reason = pcall(record.when, ctx, options)
+        if not ok or not passed then
+            return false, (ok and reason) or "when_blocked"
         end
     end
     return true
@@ -420,6 +430,7 @@ function TopicRegistry.Register(spec)
         modes = normalizeSet(spec.modes),
         capabilities = normalizeSet(spec.capabilities),
         gates = type(spec.gates) == "table" and spec.gates or nil,
+        when = type(spec.when) == "function" and spec.when or nil,
         onBlocked = spec.onBlocked,
         handler = type(spec.handler) == "function" and spec.handler or nil,
         pool = cleanString(spec.pool),
@@ -751,23 +762,40 @@ function TopicRegistry.BuildChoices(owner, ctx, options)
     for _, record in pairs(map) do
         local c = record.choice
         if type(c) == "table" then
-            local allowed = evaluateTopicAccess(record, ctx)
+            local allowed = evaluateTopicAccess(record, ctx, options)
+            if allowed and type(c.when) == "function" then
+                local okW, passed = pcall(c.when, ctx, options)
+                allowed = (okW and passed == true)
+            end
             if allowed or options.includeBlocked == true then
                 local row = {
                     id = c.id,
                     text = c.text,
+                    label = c.label or c.text,
                     utterance = c.utterance,
                     order = c.order,
                     next = c.next,
                     suppressNextPrompt = c.suppressNextPrompt,
                     close = c.close,
+                    closeReason = c.closeReason,
                     log = c.log,
                     tooltip = c.tooltip,
                     enabled = c.enabled,
+                    variant = c.variant,
+                    semantic = c.semantic,
+                    semanticRole = c.semanticRole,
+                    isFarewell = c.isFarewell,
+                    kind = c.kind,
+                    storyID = record.storyID,
                     topicID = record.id,
-                    response = function(input)
+                    owner = owner,
+                }
+                if type(c.action) == "function" then row.action = c.action end
+                if type(c.onHighlightChanged) == "function" then row.onHighlightChanged = c.onHighlightChanged end
+                if c.noDefaultResponse ~= true then
+                    row.response = function(input)
                         local fakeIR = {
-                            rawText = tostring(input or c.utterance or c.text or ""),
+                            rawText = tostring(input or row.utterance or row.text or ""),
                             intent = record.intent,
                             speechAct = record.speechAct,
                             topic = record.topic,
@@ -778,10 +806,22 @@ function TopicRegistry.BuildChoices(owner, ctx, options)
                         local res = TopicRegistry.Dispatch(fakeIR, ctx, { owner = owner })
                         if type(res) == "table" then return res.text end
                         return res
-                    end,
-                }
-                if type(c.action) == "function" then row.action = c.action end
-                out[#out + 1] = row
+                    end
+                end
+                local includeRow = true
+                if type(c.resolve) == "function" then
+                    local okR, dyn = pcall(c.resolve, ctx, options, record)
+                    if not okR or dyn == false then
+                        includeRow = false
+                    elseif type(dyn) == "table" then
+                        for dk, dv in pairs(dyn) do
+                            row[dk] = dv
+                        end
+                    end
+                end
+                if includeRow then
+                    out[#out + 1] = row
+                end
             end
         end
     end

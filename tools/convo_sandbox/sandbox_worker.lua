@@ -143,6 +143,7 @@ local function clearLoadedModules()
         "PNC/ConvoEngine/Registry",
         "PNC/ConvoEngine/PNC_SemanticCatalog",
         "PNC/ConvoEngine/PNC_CoreSemanticPack",
+        "PNC/ConvoEngine/Topics/RootChoices",
         "PNC/ConvoEngine/Dialogue/ResponseCatalog",
         "PNC/ConvoEngine/Dialogue/LocalResponse",
         "PNC/ConvoEngine/Dialogue/Policy",
@@ -161,6 +162,7 @@ local function clearLoadedModules()
             or modName:find("^PsychopatzCore/ConvoEngine/Social/")
             or modName:find("^PNC/ConvoEngine/SemanticCatalog/")
             or modName:find("^PNC/ConvoEngine/Dialogue/")
+            or modName:find("^PNC/ConvoEngine/Topics/")
             or modName:find("^PNC/ConvoEngine/Intents/")
             or modName:find("^PNC/ConvoEngine/Social/")
             or modName:find("^DTCommon/Conversation/Topics/")
@@ -185,6 +187,7 @@ local function clearLoadedModules()
     if PNC and PNC.ConvoEngine then
         PNC.ConvoEngine.Catalog = nil
         PNC.ConvoEngine.CoreSemanticPack = nil
+        PNC.ConvoEngine.RootChoices = nil
         PNC.ConvoEngine.ResponseCatalog = nil
         PNC.ConvoEngine.LocalResponse = nil
         PNC.ConvoEngine.DialoguePolicy = nil
@@ -308,7 +311,13 @@ local function loadAllPacks(isReload)
     SwitchAndFarewell = okSw and sw or nil
     local okSED, sed = pcall(require, "PNC/Core/Relationships/PNC_SocialEventDefinitions")
     SocialEventDefs = okSED and sed or nil
-    -- Invoke real DTCommon ConversationPack & SemanticPack installers so DT topics, utterances & keywords register into TopicRegistry.
+    -- Invoke real ProjectHoomans RootChoices & DTCommon ConversationPack installers
+    -- so EVERY mod's landing buttons, utterances & keywords register into TopicRegistry.
+    local okPHR, phRoot = pcall(require, "PNC/ConvoEngine/Topics/RootChoices")
+    if okPHR and type(phRoot) == "table" and type(phRoot.Register) == "function" then
+        local okReg = pcall(phRoot.Register, { force = isReload == true })
+        if okReg then summary.packs = summary.packs + 1 end
+    end
     local okDTP, dtPack = pcall(require, "DTCommon/Conversation/Pack")
     if okDTP and type(dtPack) == "table" and type(dtPack.Register) == "function" then
         local okReg = pcall(dtPack.Register, { quiet = true, force = isReload == true })
@@ -1042,38 +1051,8 @@ local function buildLiveChoices(npc, sess)
         return choices
     end
 
-    -- 3. Hostile route (matches PNC_ConversationComposer_Menu_Root_Choices.lua:95-121).
-    if profile.isHostile then
-        push({
-            id = "ceasefire",
-            kind = "ceasefire",
-            label = "Hold fire - let's talk (Ceasefire)",
-            utterance = "Hold fire, let's talk.",
-            source = "PNC.Composer.Hostile",
-            variant = "warn",
-        })
-        push({
-            id = "deescalate",
-            kind = "utterance",
-            label = "Easy - I'm sorry, back off",
-            utterance = "sorry, easy there",
-            source = "PNC.Composer.Hostile",
-            variant = "default",
-        })
-        local fwPlayer, _, _ = resolveDynamicFarewell(npc, ctx, tokens, "fw:" .. tostring(npc.id))
-        push({
-            id = "farewell",
-            kind = "farewell",
-            label = fwPlayer,
-            utterance = fwPlayer,
-            source = "ConversationSwitchAndFarewell",
-            variant = "danger",
-        })
-        return choices
-    end
-
-    -- 4. Trader route: pull live DTCommon TopicRegistry choices directly!
-    if profile.isTrader and TopicRegistry and type(TopicRegistry.BuildChoices) == "function" then
+    -- 3. Trader topics from TopicRegistry (owner = "DynamicTrading").
+    if not profile.isHostile and profile.isTrader and TopicRegistry and type(TopicRegistry.BuildChoices) == "function" then
         local okTC, tChoices = pcall(TopicRegistry.BuildChoices, "DynamicTrading", ctx)
         if okTC and type(tChoices) == "table" then
             for i = 1, math.min(6, #tChoices) do
@@ -1093,8 +1072,8 @@ local function buildLiveChoices(npc, sess)
         end
     end
 
-    -- 5. Live PNC DialogueSuggestions (landing shortcuts, active offers, follow-up frontier).
-    if DialogueSuggestions and type(DialogueSuggestions.Build) == "function" then
+    -- 4. Live PNC DialogueSuggestions (landing shortcuts, active offers, follow-up frontier).
+    if not profile.isHostile and DialogueSuggestions and type(DialogueSuggestions.Build) == "function" then
         local okS, proj = pcall(DialogueSuggestions.Build, sess.lastResult or {}, ctx, sess.lastMessages or {})
         if okS and type(proj) == "table" then
             local list = (type(proj.visible) == "table" and #proj.visible > 0) and proj.visible or (proj.candidates or {})
@@ -1120,79 +1099,36 @@ local function buildLiveChoices(npc, sess)
         end
     end
 
-    -- 6. Real authored root choices (mirrors PNC_ConversationComposer_Menu_Root_Choices.lua).
-    if not profile.isTrader then
-        if not sess.identityKnown then
-            push({
-                id = "ask_name",
-                kind = "utterance",
-                label = "Who are you?",
-                utterance = "who are you?",
-                source = "PNC.Composer.Root",
-                variant = "default",
-            })
-        else
-            push({
-                id = "ask_backstory",
-                kind = "utterance",
-                label = "Where are you from?",
-                utterance = "where are you from?",
-                source = "PNC.Composer.Root",
-                variant = "default",
-            })
-        end
-        if Stories and Stories._stories then
-            if Stories._stories["core.social.bond_checkin"] then
+    -- 5. Single-source-of-truth ProjectHoomans root choices from TopicRegistry (owner = "ProjectHoomans"):
+    --    hostile ceasefire/de-escalation, identity/backstory, DialogueStories, companion orders, and dynamic farewell.
+    if TopicRegistry and type(TopicRegistry.BuildChoices) == "function" then
+        ctx.phraseSalt = "fw:" .. tostring(npc.id) .. ":" .. tostring(sess.turnCount or 0)
+        local okPH, phChoices = pcall(TopicRegistry.BuildChoices, "ProjectHoomans", ctx)
+        if okPH and type(phChoices) == "table" then
+            for i = 1, #phChoices do
+                local rc = phChoices[i]
+                local lbl = tostring(
+                    rc.label
+                    or (type(rc.text) == "table" and (rc.text.text or rc.text.fallback))
+                    or rc.text
+                    or rc.utterance
+                    or rc.id
+                    or ""
+                )
+                local utt = tostring(rc.utterance or lbl)
                 push({
-                    id = "story_bond_checkin",
-                    kind = "story_open",
-                    storyID = "core.social.bond_checkin",
-                    label = "How are you holding up, really?",
-                    source = "DialogueStories:core.social.bond_checkin",
-                    variant = "story",
+                    id = tostring(rc.id or rc.topicID or ("ph_" .. i)),
+                    kind = tostring(rc.kind or (rc.isFarewell and "farewell") or (rc.storyID and "story_open") or "utterance"),
+                    topicID = rc.topicID,
+                    storyID = rc.storyID,
+                    label = lbl,
+                    utterance = utt,
+                    source = "TopicRegistry:ProjectHoomans",
+                    variant = tostring(rc.variant or (rc.isFarewell and "danger") or (rc.storyID and "story") or "default"),
                 })
             end
-            if Stories._stories["core.social.road_news_exchange"] then
-                push({
-                    id = "story_road_news",
-                    kind = "story_open",
-                    storyID = "core.social.road_news_exchange",
-                    label = "Heard any word from the roads lately?",
-                    source = "DialogueStories:core.social.road_news_exchange",
-                    variant = "story",
-                })
-            end
-        end
-        if profile.isCompanion or profile.isColonist then
-            push({
-                id = "cmd_follow",
-                kind = "utterance",
-                label = "Follow me",
-                utterance = "follow me",
-                source = "PNC.Composer.Companion",
-                variant = "default",
-            })
-            push({
-                id = "cmd_stay",
-                kind = "utterance",
-                label = "Wait here",
-                utterance = "stay here",
-                source = "PNC.Composer.Companion",
-                variant = "default",
-            })
         end
     end
-
-    -- 7. Dynamic Farewell choice from ConversationSwitchAndFarewell.ResolveFarewell.
-    local fwPlayer, _, _ = resolveDynamicFarewell(npc, ctx, tokens, "fw:" .. tostring(npc.id) .. ":" .. tostring(sess.turnCount or 0))
-    push({
-        id = "farewell",
-        kind = "farewell",
-        label = fwPlayer,
-        utterance = fwPlayer,
-        source = "ConversationSwitchAndFarewell",
-        variant = "danger",
-    })
     return choices
 end
 
