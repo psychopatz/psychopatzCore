@@ -403,17 +403,31 @@ local function extractParticipantNames(participants)
     return out
 end
 
--- Check if a pattern's leading rules match `prefixSymbols` and return the next
--- expected rule (skipping optional rules as needed). Completely schema-agnostic.
-local function nextExpectedRule(pattern, prefixSymbols)
+-- Check if a pattern's leading rules match `prefixSymbols` and return ALL
+-- currently valid next expected rules (leading optional rules plus the next
+-- required rule, and any active multi-token `any_phrase` capture). Completely
+-- schema-agnostic.
+local function nextExpectedRules(pattern, prefixSymbols)
     local rawRules = type(pattern) == "table" and pattern.match or nil
     if type(rawRules) ~= "table" or #rawRules == 0 then return nil end
     local rIdx = 1
     local sIdx = 1
+    local activePhraseRule = nil
     while sIdx <= #prefixSymbols and rIdx <= #rawRules do
         local rule = Rules.normalizeRule(rawRules[rIdx])
         if not rule then return nil end
-        if Rules.matchesRule(rule, prefixSymbols[sIdx]) then
+        if rule.kind == "any_phrase" then
+            local maxT = tonumber(rule.maxTokens) or 4
+            local remaining = #prefixSymbols - sIdx + 1
+            if remaining < maxT then
+                activePhraseRule = rule
+                sIdx = #prefixSymbols + 1
+                break
+            else
+                sIdx = sIdx + maxT
+                rIdx = rIdx + 1
+            end
+        elseif Rules.matchesRule(rule, prefixSymbols[sIdx]) then
             rIdx = rIdx + 1
             sIdx = sIdx + 1
         elseif rule.optional == true then
@@ -423,14 +437,20 @@ local function nextExpectedRule(pattern, prefixSymbols)
         end
     end
     if sIdx <= #prefixSymbols then return nil end
-    -- Skip leading optional rules to surface the next meaningful expectation,
-    -- returning both the first optional (if literal/concept) or the required rule.
+    local out = {}
+    if activePhraseRule then
+        out[#out + 1] = activePhraseRule
+        return out
+    end
     while rIdx <= #rawRules do
         local rule = Rules.normalizeRule(rawRules[rIdx])
-        if rule then return rule end
+        if rule then
+            out[#out + 1] = rule
+            if rule.optional ~= true then break end
+        end
         rIdx = rIdx + 1
     end
-    return nil
+    return #out > 0 and out or nil
 end
 
 local function ruleExpectsItem(rule, pattern)
@@ -561,25 +581,28 @@ function Autocomplete.Suggest(rawText, options)
             local matched = 0
             for i = 1, #pats do
                 local pat = pats[i]
-                local nextRule = nextExpectedRule(pat, syms)
-                if nextRule then
+                local nextRules = nextExpectedRules(pat, syms)
+                if nextRules then
                     matched = matched + 1
-                    if ruleExpectsItem(nextRule, pat) then
-                        expectsItemSlot = true
-                    elseif ruleExpectsActor(nextRule) then
-                        expectsActorSlot = true
-                    elseif nextRule.kind == "literal" and nextRule.value then
-                        local lit = nextRule.value
-                        if lastWord == "" or (string.sub(lit, 1, #lastWord) == lastWord and lit ~= lastWord) then
-                            propose(lit, headBeforeWord .. lit .. " ", "schema", 0.08)
-                        end
-                    elseif nextRule.kind == "concept" and nextRule.id then
-                        local cDef = Registry.GetConcept and Registry.GetConcept(nextRule.id) or nil
-                        if type(cDef) == "table" and type(cDef.aliases) == "table" then
-                            for j = 1, math.min(4, #cDef.aliases) do
-                                local al = string.lower(tostring(cDef.aliases[j] or ""))
-                                if al ~= "" and (lastWord == "" or (string.sub(al, 1, #lastWord) == lastWord and al ~= lastWord)) then
-                                    propose(al, headBeforeWord .. al, "schema", 0.06)
+                    for r = 1, #nextRules do
+                        local nextRule = nextRules[r]
+                        if ruleExpectsItem(nextRule, pat) then
+                            expectsItemSlot = true
+                        elseif ruleExpectsActor(nextRule) then
+                            expectsActorSlot = true
+                        elseif nextRule.kind == "literal" and nextRule.value then
+                            local lit = nextRule.value
+                            if lastWord == "" or (string.sub(lit, 1, #lastWord) == lastWord and lit ~= lastWord) then
+                                propose(lit, headBeforeWord .. lit .. " ", "schema", 0.08)
+                            end
+                        elseif nextRule.kind == "concept" and nextRule.id then
+                            local cDef = Registry.GetConcept and Registry.GetConcept(nextRule.id) or nil
+                            if type(cDef) == "table" and type(cDef.aliases) == "table" then
+                                for j = 1, math.min(4, #cDef.aliases) do
+                                    local al = string.lower(tostring(cDef.aliases[j] or ""))
+                                    if al ~= "" and (lastWord == "" or (string.sub(al, 1, #lastWord) == lastWord and al ~= lastWord)) then
+                                        propose(al, headBeforeWord .. al, "schema", 0.06)
+                                    end
                                 end
                             end
                         end
