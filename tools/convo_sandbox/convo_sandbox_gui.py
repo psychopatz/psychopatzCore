@@ -136,6 +136,11 @@ class ConvoSandboxGUI:
         self._ac_items: list[dict[str, Any]] = []
         self._ac_after_id: Optional[str] = None
         self.ac_status_var = tk.StringVar(value="")
+        self.auto_reload_var = tk.BooleanVar(value=False)
+        self._watch_mtimes: dict[str, float] = {}
+        self.story_var = tk.StringVar(value="")
+        self.stories_list: list[dict[str, Any]] = []
+        self.story_state_var = tk.StringVar(value="Pick a story and click Open.")
         self.p_thirst_var = tk.DoubleVar(value=0.0)
 
         self._setup_styles()
@@ -191,6 +196,9 @@ class ConvoSandboxGUI:
 
         ttk.Button(bar, text="Reset Sandbox", command=self._reset_sandbox).pack(side="right", padx=(4, 10), pady=6)
         ttk.Button(bar, text="Reload Lua", command=self._reload_lua).pack(side="right", padx=2, pady=6)
+        ttk.Checkbutton(
+            bar, text="Auto-Reload", variable=self.auto_reload_var, command=self._on_auto_reload_toggle
+        ).pack(side="right", padx=4)
         ttk.Button(bar, text="Copy Repro", command=self._copy_repro).pack(side="right", padx=2, pady=6)
         ttk.Checkbutton(
             bar, text="Explain", variable=self.show_explain_var, command=self._render_transcript
@@ -325,6 +333,7 @@ class ConvoSandboxGUI:
         nb.add(tab_tokens_wrap, text="Tokens")
         self._tokens_tab = tab_tokens_wrap
         tab_events = make_scrollable_tab("Events")
+        tab_stories = make_scrollable_tab("Stories")
         nb.bind("<<NotebookTabChanged>>", lambda _e: self._on_tab_changed())
 
         # --- Tab 1: Quick (curated everyday controls) ---
@@ -445,6 +454,16 @@ class ConvoSandboxGUI:
         drow.pack(fill="x")
         ttk.Checkbutton(drow, text="Strict pool", variable=self.strict_pool_var).pack(side="left")
         ttk.Button(drow, text="Fire Pool", style="Accent.TButton", command=self._fire_direct_pool).pack(side="right")
+
+        # --- Tab 5: Branching DialogueStories Stepper ---
+        stf = ttk.LabelFrame(tab_stories, text="DialogueStories Stepper", padding=8)
+        stf.pack(fill="x", padx=6, pady=4)
+        self.cb_story = ttk.Combobox(stf, textvariable=self.story_var, state="readonly")
+        self.cb_story.pack(fill="x", pady=(0, 4))
+        ttk.Button(stf, text="Open Story", style="Accent.TButton", command=self._open_story).pack(fill="x", pady=(0, 6))
+        tk.Label(stf, textvariable=self.story_state_var, bg=PANEL, fg=TEXT, font=("Sans", 8), wraplength=260, justify="left").pack(anchor="w", pady=(0, 4))
+        self.story_choices_frame = tk.Frame(stf, bg=PANEL)
+        self.story_choices_frame.pack(fill="x")
 
         tk.Label(right, textvariable=self.ram_note_var, bg=PANEL, fg=GREEN, font=("Sans", 8), wraplength=290, justify="left").pack(anchor="w", padx=8, pady=(2, 6))
         body.add(right, minsize=310, width=340)
@@ -630,6 +649,150 @@ class ConvoSandboxGUI:
         self.event_buttons_frame.columnconfigure(0, weight=1)
         self.event_buttons_frame.columnconfigure(1, weight=1)
         self._refresh_dynamic_tabs()
+        self._refresh_stories()
+
+    def _refresh_stories(self) -> None:
+        if not self.client or not hasattr(self, "cb_story"):
+            return
+        try:
+            self.stories_list = self.client.send({"cmd": "LIST_STORIES"}).get("stories") or []
+        except RuntimeError:
+            self.stories_list = []
+            return
+        ids = [str(s.get("id")) for s in self.stories_list if s.get("id")]
+        self.cb_story["values"] = tuple(ids)
+        if ids and self.story_var.get() not in ids:
+            self.story_var.set(ids[0])
+
+    def _render_story_choices(self, choices: list[dict[str, Any]]) -> None:
+        for child in self.story_choices_frame.winfo_children():
+            child.destroy()
+        for ch in choices:
+            cid = str(ch.get("id") or ch.get("index"))
+            label = f"{ch.get('index', '')}. {ch.get('label') or cid}"
+            ttk.Button(
+                self.story_choices_frame,
+                text=label,
+                style="Chip.TButton",
+                command=lambda choice_id=cid: self._choose_story(choice_id),
+            ).pack(fill="x", pady=2)
+
+    def _open_story(self) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        sid = self.story_var.get().strip()
+        if not sid:
+            return
+        try:
+            res = self.client.send({"cmd": "STORY_OPEN", "npcId": self.active_npc_id, "storyID": sid})
+        except RuntimeError as exc:
+            self.story_state_var.set(f"Error: {exc}")
+            return
+        st = res.get("story") or {}
+        self.story_state_var.set(f"[{st.get('storyID')}] {st.get('opening') or ''}")
+        self._render_story_choices(st.get("choices") or [])
+        npc_name = (self.snapshot or {}).get("npcs", {}).get(self.active_npc_id, {}).get("name") or self.active_npc_id
+        self._append_transcript("sys", f"Opened story: {st.get('storyID')}", None)
+        self._append_transcript("npc", st.get("opening") or "", f"story={st.get('storyID')}  var={st.get('variantID')}", npc_name=npc_name)
+
+    def _choose_story(self, choice_id: str) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        try:
+            res = self.client.send({"cmd": "STORY_CHOOSE", "npcId": self.active_npc_id, "choiceID": choice_id})
+        except RuntimeError as exc:
+            self.story_state_var.set(f"Error: {exc}")
+            return
+        step = res.get("story") or {}
+        npc_name = (self.snapshot or {}).get("npcs", {}).get(self.active_npc_id, {}).get("name") or self.active_npc_id
+        trace = f"story={step.get('storyID')}  choice={step.get('choiceID')}  var={step.get('variantID')}"
+        if step.get("endingID"):
+            trace += f"  ending={step.get('endingID')}"
+        if step.get("action"):
+            trace += f"  action={step.get('action')}"
+        self._append_transcript("player", step.get("playerSay") or choice_id, None)
+        self._append_transcript("npc", step.get("reply") or "", trace, npc_name=npc_name)
+        if step.get("done"):
+            self.story_state_var.set(f"Done (ending={step.get('endingID') or 'end'})")
+            self._render_story_choices([])
+        else:
+            self.story_state_var.set(step.get("reply") or "")
+            self._render_story_choices(step.get("choices") or [])
+
+    def _watch_roots(self) -> list[Path]:
+        workshop = HERE.parent.parent.parent
+        specs = (
+            ("psychopatzCore/Contents/mods/PsychopatzCore", "media/lua/shared/PsychopatzCore/Dialogue"),
+            ("psychopatzCore/Contents/mods/PsychopatzCore", "media/lua/shared/PsychopatzCore/ConvoEngine/NLU"),
+            ("ProjectHoomans/Contents/mods/ProjectHoomans", "media/lua/shared/PNC/Dialogue"),
+            ("ProjectHoomans/Contents/mods/ProjectHoomans", "media/lua/shared/PNC/ConvoEngine/SemanticCatalog"),
+            ("DynamicTrading/Contents/mods/DTCommon", "media/lua/shared/DTCommon/Dialogue"),
+            ("DynamicTrading/Contents/mods/DTCommon", "media/lua/shared/DTCommon/Conversation/Topics"),
+        )
+        out: list[Path] = []
+        for mod_rel, sub_rel in specs:
+            mod_dir = workshop / mod_rel
+            if not mod_dir.is_dir():
+                continue
+            rt_dirs = sorted(
+                (p for p in mod_dir.iterdir() if p.is_dir() and p.name.startswith("42.")),
+                key=lambda p: p.name,
+            )
+            if rt_dirs:
+                cand = rt_dirs[-1] / sub_rel
+                if cand.is_dir():
+                    out.append(cand)
+            common_cand = mod_dir / "common" / sub_rel
+            if common_cand.is_dir():
+                out.append(common_cand)
+        return out
+
+    def _scan_watch_mtimes(self) -> dict[str, float]:
+        snap: dict[str, float] = {}
+        for root in self._watch_roots():
+            for fp in root.rglob("*.lua"):
+                try:
+                    snap[str(fp)] = fp.stat().st_mtime
+                except OSError:
+                    pass
+        return snap
+
+    def _on_auto_reload_toggle(self) -> None:
+        if self.auto_reload_var.get():
+            self._watch_mtimes = self._scan_watch_mtimes()
+            self.ram_note_var.set(f"Auto-Reload ON (watching {len(self._watch_mtimes)} Lua files)")
+            self.root.after(800, self._poll_watch)
+        else:
+            self.ram_note_var.set("Auto-Reload OFF")
+
+    def _poll_watch(self) -> None:
+        if not self.auto_reload_var.get():
+            return
+        cur = self._scan_watch_mtimes()
+        changed = [p for p, mt in cur.items() if self._watch_mtimes.get(p) != mt]
+        removed = [p for p in self._watch_mtimes if p not in cur]
+        if changed or removed:
+            self._watch_mtimes = cur
+            sample = Path(changed[0]).name if changed else Path(removed[0]).name
+            self._reload_lua()
+            self._append_transcript("sys", f"Auto-reloaded on change: {sample}", None)
+            self._replay_last()
+        self.root.after(800, self._poll_watch)
+
+    def _replay_last(self) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        last_ev = self.last_event.get(self.active_npc_id)
+        last_say = self.last_utterance.get(self.active_npc_id)
+        if last_ev and last_ev.get("pool"):
+            ov: dict[str, Any] = {}
+            if last_ev.get("role"):
+                ov["combatReactionRole"] = last_ev["role"]
+            if last_ev.get("emote"):
+                ov["action"] = last_ev["emote"]
+            self._dispatch_event(f"replay:{last_ev.get('event')}", last_ev["pool"], str(last_ev.get("event") or "replay"), ov, False)
+        elif last_say:
+            self._send_message(last_say)
 
     def _on_tab_changed(self) -> None:
         if not hasattr(self, "nb"):

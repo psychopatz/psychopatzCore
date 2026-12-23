@@ -319,6 +319,7 @@ local originalSnapshot = nil
 local state = { meta = {}, world = {}, player = {}, npcs = {} }
 local ctxOverridesByNPC = {}
 local tokOverridesByNPC = {}
+local activeStoriesByNPC = {}
 local historyByNPC = {}
 local turnByNPC = {}
 
@@ -1263,6 +1264,106 @@ local function auditAllPools()
     }
 end
 
+local function serializeStoryChoices(choices)
+    local out = {}
+    if type(choices) ~= "table" then return out end
+    for i = 1, #choices do
+        local ch = choices[i]
+        if type(ch) == "table" then
+            out[#out + 1] = {
+                index = i,
+                id = ch.id,
+                label = ch.label or ch.text or ch.id,
+                say = (type(ch.say) == "table") and ch.say[1] or ch.say,
+            }
+        end
+    end
+    return out
+end
+
+local function listStories()
+    local ids = {}
+    if Stories and type(Stories._stories) == "table" then
+        for id in pairs(Stories._stories) do ids[#ids + 1] = tostring(id) end
+    end
+    table.sort(ids, function(a, b) return a < b end)
+    local out = {}
+    for _, id in ipairs(ids) do
+        local s = Stories._stories[id]
+        out[#out + 1] = {
+            id = id,
+            title = s and s.title or id,
+            openingPoolID = s and s.openingPoolID or nil,
+            choiceCount = (s and type(s.choices) == "table") and #s.choices or 0,
+        }
+    end
+    return out
+end
+
+local function expandLine(text, ctx, tokens, salt)
+    if type(text) == "string" and text ~= "" and Lexicon and type(Lexicon.Expand) == "function" then
+        local ok, exp = pcall(Lexicon.Expand, text, ctx, tokens, { salt = salt or 1 })
+        if ok and type(exp) == "string" and exp ~= "" then return exp end
+    end
+    return tostring(text or "")
+end
+
+local function openStory(npc, storyID)
+    if not Stories or type(Stories.Open) ~= "function" then
+        return nil, "stories_unavailable"
+    end
+    local ctx, tokens = buildContext(npc)
+    local opened, err = Stories.Open(storyID, ctx)
+    if not opened then return nil, err or "open_failed" end
+    activeStoriesByNPC[npc.id] = {
+        storyID = storyID,
+        choices = opened.choices or {},
+        depth = 0,
+    }
+    return {
+        storyID = opened.storyID or storyID,
+        opening = expandLine(opened.opening, ctx, tokens, 1),
+        variantID = opened.variantID,
+        choices = serializeStoryChoices(opened.choices),
+        depth = 0,
+        done = (type(opened.choices) ~= "table" or #opened.choices == 0),
+    }
+end
+
+local function chooseStoryOption(npc, choiceIDOrIndex)
+    local active = activeStoriesByNPC[npc.id]
+    if not active then return nil, "no_active_story" end
+    local node = nil
+    local asNum = tonumber(choiceIDOrIndex)
+    if asNum and active.choices[asNum] then
+        node = active.choices[asNum]
+    else
+        for _, ch in ipairs(active.choices or {}) do
+            if ch.id == choiceIDOrIndex then node = ch break end
+        end
+    end
+    if not node then return nil, "choice_not_found" end
+    local ctx, tokens = buildContext(npc)
+    local res, err = Stories.ResolveChoice(active.storyID, node, ctx)
+    if not res then return nil, err or "resolve_failed" end
+    active.depth = (active.depth or 0) + 1
+    active.choices = (not res.done and type(res.choices) == "table") and res.choices or {}
+    if res.done then activeStoriesByNPC[npc.id] = nil end
+    return {
+        storyID = res.storyID,
+        choiceID = res.choiceID,
+        playerSay = expandLine(res.playerSay, ctx, tokens, active.depth),
+        reply = expandLine(res.reply, ctx, tokens, active.depth),
+        variantID = res.variantID,
+        endingID = res.endingID,
+        effects = res.effects,
+        action = res.action,
+        choices = serializeStoryChoices(res.choices),
+        depth = active.depth,
+        done = res.done == true,
+    }
+end
+
 local function compactNPCState(npc)
     local bond = primaryBond(npc)
     return {
@@ -1301,6 +1402,7 @@ for line in io.stdin:lines() do
             state = deepCopy(originalSnapshot)
             ctxOverridesByNPC = {}
             tokOverridesByNPC = {}
+            activeStoriesByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
             if Autocomplete and type(Autocomplete.ResetCache) == "function" then
@@ -1311,6 +1413,7 @@ for line in io.stdin:lines() do
             state = deepCopy(originalSnapshot or {})
             ctxOverridesByNPC = {}
             tokOverridesByNPC = {}
+            activeStoriesByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
             if Autocomplete and type(Autocomplete.ResetCache) == "function" then
@@ -1369,6 +1472,24 @@ for line in io.stdin:lines() do
                 respond({ ok = true, audit = auditPool(tostring(req.poolID)) })
             else
                 respond({ ok = true, audit = auditAllPools() })
+            end
+        elseif cmd == "LIST_STORIES" then
+            respond({ ok = true, stories = listStories() })
+        elseif cmd == "STORY_OPEN" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local opened, err = openStory(npc, tostring(req.storyID or ""))
+                if opened then respond({ ok = true, story = opened }) else respond({ ok = false, error = err }) end
+            end
+        elseif cmd == "STORY_CHOOSE" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local step, err = chooseStoryOption(npc, req.choiceID or req.index)
+                if step then respond({ ok = true, story = step }) else respond({ ok = false, error = err }) end
             end
         elseif cmd == "SWEEP_POOL" then
             local npc = req.npcId and state.npcs[req.npcId] or nil

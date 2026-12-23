@@ -207,6 +207,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--audit-pool", help="audit one Dialogue pool for empty/duplicate lines, unknown when.* keys, missing fallback")
     parser.add_argument("--audit-all", action="store_true", help="audit all auto-discovered Dialogue pools")
     parser.add_argument("--sweep", help="synthesize when.* contexts to check hit vs shadowed variants in a pool")
+    parser.add_argument("--list-stories", action="store_true", help="list auto-discovered DialogueStories")
+    parser.add_argument("--story", help="open a DialogueStory by ID (optionally pass --choose <id|index> repeatable)")
+    parser.add_argument("--choose", action="append", default=[], help="step a choice ID or 1-based index inside --story (repeatable)")
     parser.add_argument("--list-pools", nargs="?", const="", default=None, help="list auto-discovered Dialogue pool IDs (optional prefix filter)")
     parser.add_argument("--npc", help="NPC name or actor ID to talk to")
     parser.add_argument("--say", action="append", default=[], help="non-interactive utterance (repeatable)")
@@ -316,6 +319,37 @@ def main(argv: Optional[list[str]] = None) -> int:
                     print(f"Pools ({len(pools)}):")
                     for p in pools[:120]:
                         print(f"  {p}")
+            return 0
+        if args.list_stories:
+            stories = client.send({"cmd": "LIST_STORIES"}).get("stories") or []
+            if args.json:
+                print(json.dumps({"count": len(stories), "stories": stories}))
+            else:
+                print(f"DialogueStories ({len(stories)}):")
+                for s in stories:
+                    print(f"  {s['id']:36s} choices={s.get('choiceCount', 0):2d}  open={s.get('openingPoolID') or '-'}")
+            return 0
+        if args.story:
+            res = client.send({"cmd": "STORY_OPEN", "npcId": active_npc["id"], "storyID": args.story})
+            st = res.get("story") or {}
+            if args.json:
+                print(json.dumps({"step": "open", "story": st}))
+            else:
+                print(f"[{st.get('storyID')}] ({st.get('variantID') or '-'}): {st.get('opening')}")
+                for ch in st.get("choices") or []:
+                    print(f"  {ch['index']}. {ch['id']} — {ch['label']}")
+            for choice in args.choose:
+                sr = client.send({"cmd": "STORY_CHOOSE", "npcId": active_npc["id"], "choiceID": choice})
+                step = sr.get("story") or {}
+                if args.json:
+                    print(json.dumps({"step": "choose", "story": step}))
+                else:
+                    print(f"> You ({step.get('choiceID')}): {step.get('playerSay') or ''}")
+                    print(f"< NPC ({step.get('variantID') or '-'}): {step.get('reply')}")
+                    if step.get("endingID"):
+                        print(f"  [ending={step.get('endingID')} effects={step.get('effects')} action={step.get('action')}]")
+                    for ch in step.get("choices") or []:
+                        print(f"  {ch['index']}. {ch['id']} — {ch['label']}")
             return 0
         if args.audit_all or args.audit_pool:
             res = client.send({"cmd": "AUDIT_POOL", "poolID": args.audit_pool or ""})
