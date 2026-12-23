@@ -26,6 +26,7 @@ ConvoEngine.TopicRegistry = TopicRegistry
 TopicRegistry.VERSION = 1
 TopicRegistry.SCHEMA_VERSION = 1
 TopicRegistry.MAX_SUGGESTION_CHARS = 48
+TopicRegistry.Revision = tonumber(TopicRegistry.Revision) or 0
 TopicRegistry.PRIORITY = {
     AMBIENT = 50,
     TOPIC = 90,
@@ -376,6 +377,7 @@ function TopicRegistry.Register(spec)
             or cleanString(choiceSpec.label)
             or cleanString(choiceSpec.text)
         choiceSpec.text = cleanString(choiceSpec.text) or cleanString(choiceSpec.label) or choiceSpec.utterance
+        choiceSpec.label = cleanString(choiceSpec.label) or choiceSpec.text
         choiceSpec.order = tonumber(choiceSpec.order) or 50
     end
 
@@ -435,6 +437,7 @@ function TopicRegistry.Register(spec)
     if subject then indexAdd("subject", subject, owner, id) end
     if registeredPatternID then indexAdd("pattern", registeredPatternID, owner, id) end
     if factClass then indexAdd("topic", factClass, owner, id) end
+    TopicRegistry.Revision = (tonumber(TopicRegistry.Revision) or 0) + 1
 
     return true, record
 end

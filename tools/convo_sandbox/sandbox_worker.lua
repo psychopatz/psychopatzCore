@@ -117,7 +117,7 @@ addRootPaths(coreRoots)
 
 local loadedSummary = {}
 local Dialogue, Stories, Catalog, Lexicon, BackstoryGen, ReactionPools
-local Semantics, Autocomplete, TopicRegistry, SemanticParser
+local Semantics, Autocomplete, TopicRegistry, SemanticParser, QualityAudit
 local loadedModules = {}
 
 local function clearLoadedModules()
@@ -128,9 +128,11 @@ local function clearLoadedModules()
     for _, key in ipairs({
         "PsychopatzCore/ConvoEngine/Dialogue",
         "PsychopatzCore/ConvoEngine/DialogueStories",
+        "PsychopatzCore/ConvoEngine/DialogueQualityAudit",
         "PsychopatzCore/ConvoEngine/TopicRegistry",
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic",
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete",
+        "DTCommon/Conversation/Pack",
         "PNC/ConvoEngine/Registry",
         "PNC/ConvoEngine/PNC_SemanticCatalog",
         "PNC/ConvoEngine/PNC_CoreSemanticPack",
@@ -148,6 +150,7 @@ local function clearLoadedModules()
             or modName:find("^PNC/ConvoEngine/SemanticCatalog/")
             or modName:find("^PNC/ConvoEngine/Intents/")
             or modName:find("^PNC/ConvoEngine/Social/Catalog")
+            or modName:find("^DTCommon/Conversation/Topics/")
             or modName == "PsychopatzCore/ConvoEngine/Foundation"
         ) then
             package.loaded[modName] = nil
@@ -156,8 +159,12 @@ local function clearLoadedModules()
     if PsychopatzCore and PsychopatzCore.ConvoEngine then
         PsychopatzCore.ConvoEngine.Dialogue = nil
         PsychopatzCore.ConvoEngine.DialogueStories = nil
+        PsychopatzCore.ConvoEngine.DialogueQualityAudit = nil
         PsychopatzCore.ConvoEngine.TopicRegistry = nil
         PsychopatzCore.ConvoEngine.NLU = nil
+    end
+    if DTCommon then
+        DTCommon.ConversationPack = nil
     end
     if PNC and PNC.ConvoEngine then
         PNC.ConvoEngine.Catalog = nil
@@ -233,9 +240,6 @@ local function loadAllPacks(isReload)
     for _, m in ipairs(listSharedLua(dtRoots, "DTCommon/Dialogue", true)) do
         if safeRequire(m) then summary.packs = summary.packs + 1 end
     end
-    for _, m in ipairs(listSharedLua(dtRoots, "DTCommon/Conversation/Topics", true)) do
-        if safeRequire(m) then summary.packs = summary.packs + 1 end
-    end
 
     local okCat, c = pcall(require, "PNC/ConvoEngine/Dialogue/ResponseCatalog")
     Catalog = okCat and c or nil
@@ -245,9 +249,11 @@ local function loadAllPacks(isReload)
     BackstoryGen = okGen and g or nil
     local okRP, rp = pcall(require, "PNC/ConvoEngine/Social/Reaction_Pools")
     ReactionPools = okRP and rp or nil
+    local okQA, qa = pcall(require, "PsychopatzCore/ConvoEngine/DialogueQualityAudit")
+    QualityAudit = okQA and qa or nil
 
     -- Real live NLU + Autocomplete + SemanticCatalog + CoreSemanticPack (1:1 parity).
-    -- Match PZ mod load order: PsychopatzCore (NLU + TopicRegistry) before ProjectHoomans catalogs.
+    -- Match PZ mod load order: PsychopatzCore (NLU + TopicRegistry) before ProjectHoomans/DT catalogs.
     Semantics, Autocomplete, TopicRegistry, SemanticParser = nil, nil, nil, nil
     if safeRequire("PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic") then
         Semantics = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU or nil
@@ -262,6 +268,12 @@ local function loadAllPacks(isReload)
     end
     safeRequire("PNC/ConvoEngine/PNC_SemanticCatalog")
     safeRequire("PNC/ConvoEngine/PNC_CoreSemanticPack")
+    -- Invoke real DTCommon ConversationPack installer so DT topics, utterances & keywords register into TopicRegistry.
+    local okDTP, dtPack = pcall(require, "DTCommon/Conversation/Pack")
+    if okDTP and type(dtPack) == "table" and type(dtPack.Register) == "function" then
+        local okReg = pcall(dtPack.Register, { quiet = true, force = isReload == true })
+        if okReg then summary.packs = summary.packs + 1 end
+    end
     if Autocomplete and type(Autocomplete.ResetCache) == "function" then
         pcall(Autocomplete.ResetCache)
     end
@@ -341,6 +353,15 @@ end
 local function computeStance(npc, bond)
     if npc.stance and npc.stance ~= "neutral" then return npc.stance end
     local approval = tonumber(bond and bond.approval) or 0
+    if Dialogue and type(Dialogue.ResolveStance) == "function" then
+        return Dialogue.ResolveStance({
+            approval = approval,
+            archetype = npc.archetypeID,
+            relBond = npc.relBond or (type(bond and bond.bond) == "table" and bond.bond.kind or nil),
+            bondClass = npc.bondClass or (type(bond and bond.bond) == "table" and bond.bond.class or nil),
+            isEstranged = npc.isEstranged == true,
+        })
+    end
     if npc.archetypeID == "looter" and approval < 20 then return "negative" end
     if approval >= 25 then return "positive" end
     if approval <= -20 then return "negative" end
@@ -673,6 +694,10 @@ local function buildContext(npc, overrides)
         playerFatigue = tonumber(pNeeds.fatigue) or 0,
         action = p.lastEmote,
     }
+    -- Reuse real Dialogue.ProjectPersonalityContext so personality* bands match live play 1:1.
+    if Dialogue and type(Dialogue.ProjectPersonalityContext) == "function" and type(npc.personality) == "table" then
+        Dialogue.ProjectPersonalityContext(npc.personality, ctx)
+    end
     -- Apply dynamic per-NPC ctx.* overrides (tri-state: unset vs true/false/value).
     local npcCtx = ctxOverridesByNPC[npc.id]
     if type(npcCtx) == "table" then
@@ -1098,6 +1123,14 @@ local function runAutocomplete(npc, text, limit, extraOpts)
     if not ok then
         return { available = false, error = tostring(items), items = {} }
     end
+    if type(items) == "table" and type(Autocomplete.FormatChipTitle) == "function" then
+        for i = 1, #items do
+            local it = items[i]
+            if type(it) == "table" then
+                it.chipTitle = Autocomplete.FormatChipTitle(it, text)
+            end
+        end
+    end
     local parse = nil
     if SemanticParser and type(SemanticParser.ParseCandidates) == "function" and tostring(text or ""):match("%S") then
         local okP, bundle = pcall(SemanticParser.ParseCandidates, tostring(text or ""), {
@@ -1337,6 +1370,13 @@ local function auditPool(poolID)
             findings[#findings + 1] = { kind = "no_fallback_variant" }
         end
     end
+    local qualityScore = nil
+    if QualityAudit and type(QualityAudit.ScorePool) == "function" then
+        local okQ, q = pcall(QualityAudit.ScorePool, poolID)
+        if okQ and type(q) == "table" then
+            qualityScore = { score = q.score, distinct = q.distinct, issues = q.issues }
+        end
+    end
     return {
         poolID = poolID,
         variantCount = #variants,
@@ -1344,6 +1384,7 @@ local function auditPool(poolID)
         infoCount = #info,
         findings = findings,
         info = info,
+        quality = qualityScore,
     }
 end
 

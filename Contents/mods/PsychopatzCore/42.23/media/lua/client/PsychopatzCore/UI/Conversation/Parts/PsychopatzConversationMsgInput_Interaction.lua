@@ -169,6 +169,11 @@ local function autocompleteSuggestionsFor(component)
 end
 
 local function formatAutocompleteChipTitle(item, rawInput)
+    local ac = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU
+        and PsychopatzCore.ConvoEngine.NLU.Autocomplete or nil
+    if ac and type(ac.FormatChipTitle) == "function" then
+        return ac.FormatChipTitle(item, rawInput)
+    end
     if type(item) ~= "table" then return "" end
     local label = tostring(item.label or "")
     if item.kind == "inventory" then return "[" .. label .. "]" end

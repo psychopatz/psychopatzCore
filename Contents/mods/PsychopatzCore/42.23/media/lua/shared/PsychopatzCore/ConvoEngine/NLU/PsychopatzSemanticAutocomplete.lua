@@ -54,10 +54,13 @@ local ACTOR_SLOT_NAMES = {
 local indexState = {
     rev = -1,
     datasetCount = -1,
+    topicRev = -1,
     phrasesByP2 = {},
     wordsByP1 = {},
     wordsByLen = {},
     knownWords = {},
+    wordRoles = {},
+    phraseRoles = {},
 }
 
 local MAX_AUTOCORRECT_SCAN = 384
@@ -119,7 +122,9 @@ local function ensureIndex()
     local rev = Registry.GetRevision and Registry.GetRevision() or 0
     local dsCount = IntentClassifier and IntentClassifier.DatasetOrder
         and #IntentClassifier.DatasetOrder or 0
-    if indexState.rev == rev and indexState.datasetCount == dsCount then
+    local tr = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TopicRegistry or nil
+    local topicRev = tr and (tonumber(tr.Revision) or 0) or 0
+    if indexState.rev == rev and indexState.datasetCount == dsCount and indexState.topicRev == topicRev then
         return indexState
     end
 
@@ -127,6 +132,8 @@ local function ensureIndex()
     local wordsByP1 = {}
     local wordsByLen = {}
     local knownWords = {}
+    local wordRoles = {}
+    local phraseRoles = {}
     local seenPhrases = {}
 
     local patterns = Registry.GetPatterns and Registry.GetPatterns() or {}
@@ -188,6 +195,60 @@ local function ensureIndex()
         end
     end
 
+    -- Derive suggestions and autocorrect vocabulary directly from registered topics
+    -- so keywords (e.g. "buy") and utterances share one source of truth.
+    if tr and type(tr.Topics) == "table" then
+        local function tagRoles(map, key, roles)
+            if type(roles) ~= "table" or not key or key == "" then return end
+            local hasAny = false
+            for _ in pairs(roles) do hasAny = true break end
+            if not hasAny then return end
+            local bucket = map[key]
+            if not bucket then
+                bucket = {}
+                map[key] = bucket
+            end
+            for r, on in pairs(roles) do
+                if on then bucket[tostring(r)] = true end
+            end
+        end
+        for _, rec in pairs(tr.Topics) do
+            if type(rec) == "table" and rec.suggest ~= false then
+                local roles = rec.roles
+                for _, utt in ipairs(rec.utterances or {}) do
+                    if type(utt) == "string" then
+                        local norm = Normalizer.NormalizePhrase(utt)
+                        addPhrase(phrasesByP2, seenPhrases, utt)
+                        if norm ~= "" then tagRoles(phraseRoles, norm, roles) end
+                        for w in string.gmatch(utt, "%S+") do
+                            addWord(wordsByP1, wordsByLen, knownWords, w)
+                            local wl = string.lower(trim(w))
+                            if wl ~= "" then tagRoles(wordRoles, wl, roles) end
+                        end
+                    end
+                end
+                for _, kw in ipairs(rec.keywords or {}) do
+                    if type(kw) == "string" then
+                        if string.find(kw, " ", 1, true) then
+                            local norm = Normalizer.NormalizePhrase(kw)
+                            addPhrase(phrasesByP2, seenPhrases, kw)
+                            if norm ~= "" then tagRoles(phraseRoles, norm, roles) end
+                            for w in string.gmatch(kw, "%S+") do
+                                addWord(wordsByP1, wordsByLen, knownWords, w)
+                                local wl = string.lower(trim(w))
+                                if wl ~= "" then tagRoles(wordRoles, wl, roles) end
+                            end
+                        else
+                            addWord(wordsByP1, wordsByLen, knownWords, kw)
+                            local kl = string.lower(trim(kw))
+                            if kl ~= "" then tagRoles(wordRoles, kl, roles) end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
     for _, bucket in pairs(phrasesByP2) do
         table.sort(bucket, function(a, b)
             if #a ~= #b then return #a < #b end
@@ -206,10 +267,13 @@ local function ensureIndex()
 
     indexState.rev = rev
     indexState.datasetCount = dsCount
+    indexState.topicRev = topicRev
     indexState.phrasesByP2 = phrasesByP2
     indexState.wordsByP1 = wordsByP1
     indexState.wordsByLen = wordsByLen
     indexState.knownWords = knownWords
+    indexState.wordRoles = wordRoles
+    indexState.phraseRoles = phraseRoles
     return indexState
 end
 
@@ -342,9 +406,29 @@ end
 function Autocomplete.ResetCache()
     indexState.rev = -1
     indexState.datasetCount = -1
+    indexState.topicRev = -1
     inventoryCache.at = -99999
     inventoryCache.items = {}
     return true
+end
+
+function Autocomplete.FormatChipTitle(item, rawInput)
+    if type(item) ~= "table" then return "" end
+    local label = tostring(item.label or "")
+    if item.kind == "inventory" then return "[" .. label .. "]" end
+    if item.kind == "autocorrect" then return "~" .. label end
+    if item.kind == "participant" then return "@" .. label end
+    if item.kind == "node" then return "» " .. label end
+    local typed = tostring(rawInput or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local typedLower = string.lower(typed)
+    local labelLower = string.lower(label)
+    if #typedLower >= 3 and string.sub(labelLower, 1, #typedLower) == typedLower then
+        local rest = string.sub(label, #typedLower + 1):gsub("^%s+", "")
+        if rest ~= "" then
+            return "+ " .. rest
+        end
+    end
+    return label
 end
 
 -- Score a candidate completion using the real Parser.ParseCandidates + Confidence
@@ -585,6 +669,14 @@ function Autocomplete.Suggest(rawText, options)
         end
     end
 
+    local activeRole = type(options.context) == "table" and tostring(options.context.role or "") or ""
+    local function roleBonus(map, key)
+        if activeRole == "" or type(map) ~= "table" then return 0 end
+        local allowed = map[string.lower(tostring(key or ""))]
+        if type(allowed) ~= "table" then return 0 end
+        return allowed[activeRole] and 0.03 or -0.01
+    end
+
     -- 4) Whole-phrase prefix completion from registered patterns & datasets
     if #lowerTrimmed >= 2 then
         local p2 = string.sub(lowerTrimmed, 1, 2)
@@ -594,7 +686,7 @@ function Autocomplete.Suggest(rawText, options)
             for i = 1, #bucket do
                 local phrase = bucket[i]
                 if string.sub(phrase, 1, #probe) == probe and phrase ~= lowerTrimmed then
-                    propose(phrase, phrase, "phrase", 0.05)
+                    propose(phrase, phrase, "phrase", 0.05 + roleBonus(idx.phraseRoles, phrase))
                     if #proposals >= Autocomplete.MAX_PROPOSALS then break end
                 end
             end
@@ -653,7 +745,7 @@ function Autocomplete.Suggest(rawText, options)
         end
         for i = 1, #bestWords do
             local w = bestWords[i]
-            local boost = bestDist == 1 and 0.09 or 0.07
+            local boost = (bestDist == 1 and 0.09 or 0.07) + roleBonus(idx.wordRoles, w)
             propose(w, headBeforeWord .. w .. " ", "autocorrect", boost)
         end
     end

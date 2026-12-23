@@ -1286,7 +1286,9 @@ class ConvoSandboxGUI:
 
     @staticmethod
     def _format_ac_chip(item: dict[str, Any], raw_input: str) -> str:
-        # Mirror MsgInput's formatAutocompleteChipTitle 1:1.
+        # Prefer authoritative chipTitle emitted by Lua Autocomplete.FormatChipTitle.
+        if item.get("chipTitle"):
+            return str(item["chipTitle"])
         label = str(item.get("label") or "")
         kind = item.get("kind")
         if kind == "inventory":
