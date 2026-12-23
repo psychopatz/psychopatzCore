@@ -233,6 +233,9 @@ local function loadAllPacks(isReload)
     for _, m in ipairs(listSharedLua(dtRoots, "DTCommon/Dialogue", true)) do
         if safeRequire(m) then summary.packs = summary.packs + 1 end
     end
+    for _, m in ipairs(listSharedLua(dtRoots, "DTCommon/Conversation/Topics", true)) do
+        if safeRequire(m) then summary.packs = summary.packs + 1 end
+    end
 
     local okCat, c = pcall(require, "PNC/ConvoEngine/Dialogue/ResponseCatalog")
     Catalog = okCat and c or nil
@@ -1045,6 +1048,221 @@ local function runAutocomplete(npc, text, limit, extraOpts)
     }
 end
 
+local function synthesizeVariantContext(when)
+    local ctx, tokens = {}, {}
+    if type(when) ~= "table" then return ctx, tokens end
+    for k, val in pairs(when) do
+        if k == "requiresTokens" and type(val) == "table" then
+            for _, tname in ipairs(val) do
+                if type(tname) == "string" and tname ~= "" then
+                    tokens[tname] = "SAMPLE_" .. tname
+                end
+            end
+        elseif k == "traits" or k == "playerTraits" or k == "knows" or k == "env" then
+            ctx[k] = (type(val) == "table") and deepCopy(val) or { val }
+        elseif k == "notTraits" or k == "missing" then
+            -- Leave unset so negative constraints pass cleanly.
+        elseif k == "minFamiliarity" then
+            ctx.familiarity = tonumber(val) or 0
+            ctx.effectiveFamiliarity = tonumber(val) or 0
+        elseif k == "maxFamiliarity" then
+            ctx.familiarity = math.max(0, (tonumber(val) or 0))
+            ctx.effectiveFamiliarity = math.max(0, (tonumber(val) or 0))
+        elseif k == "minTrust" then
+            ctx.trust = tonumber(val) or 0
+        elseif k == "maxTrust" then
+            ctx.trust = tonumber(val) or 0
+        elseif k == "minApproval" then
+            ctx.approval = tonumber(val) or 0
+        elseif k == "maxApproval" then
+            ctx.approval = tonumber(val) or 0
+        elseif k == "minAskCount" then
+            ctx.askCount = tonumber(val) or 0
+        elseif k == "maxAskCount" then
+            ctx.askCount = tonumber(val) or 0
+        elseif type(val) == "boolean" or type(val) == "number" or type(val) == "string" then
+            ctx[k] = val
+        elseif type(val) == "table" and val[1] ~= nil then
+            ctx[k] = val[1]
+        end
+    end
+    ctx.tokens = tokens
+    return ctx, tokens
+end
+
+local function extractLeftoverTokens(line)
+    local out = {}
+    if type(line) ~= "string" then return out end
+    for tok in line:gmatch("{([%w_%.%-]+)}") do
+        out[#out + 1] = tok
+    end
+    return out
+end
+
+local function sweepPool(poolID, npc)
+    local pool = Dialogue and Dialogue._pools and Dialogue._pools[poolID] or nil
+    if not pool then return { poolID = poolID, error = "pool_not_found" } end
+    if pool.dirty and Dialogue.Explain then pcall(Dialogue.Explain, poolID, {}, {}) end
+    local variants = (pool.sortedAll and #pool.sortedAll > 0) and pool.sortedAll or (pool.variants or {})
+    local hit, shadowed, issues = {}, {}, {}
+    local baseCtx = npc and buildContext(npc) or {}
+    for _, v in ipairs(variants) do
+        local synCtx, synTok = synthesizeVariantContext(v.when)
+        -- Merge non-conflicting baseline fields so stance/etc. are sane.
+        for bk, bv in pairs(baseCtx) do
+            if synCtx[bk] == nil and bk ~= "tokens" then synCtx[bk] = bv end
+        end
+        -- Respect explicit negative conditions from v.when.
+        if type(v.when) == "table" then
+            if type(v.when.notTraits) == "table" then synCtx.traits = {} end
+            if type(v.when.missing) == "table" then synCtx.knows = {} end
+        end
+        synCtx.tokens = synTok
+        local ex = Dialogue.Explain(poolID, synCtx, synTok)
+        local line, chosenID = Dialogue.Select(poolID, synCtx, synTok, 1)
+        if type(line) == "string" and Lexicon and type(Lexicon.Expand) == "function" then
+            local okE, exp = pcall(Lexicon.Expand, line, synCtx, synTok, { salt = 1 })
+            if okE and type(exp) == "string" and exp ~= "" then line = exp end
+        end
+        local topMatched = (ex.matched and ex.matched[1]) and ex.matched[1].id or nil
+        local selfMatched = false
+        for _, m in ipairs(ex.matched or {}) do
+            if m.id == v.id then selfMatched = true break end
+        end
+        local selfReason = nil
+        if not selfMatched then
+            for _, r in ipairs(ex.rejected or {}) do
+                if r.id == v.id then selfReason = r.reason break end
+            end
+        end
+        local leftover = extractLeftoverTokens(line)
+        if #leftover > 0 then
+            issues[#issues + 1] = { variant = v.id, kind = "unresolved_token", tokens = leftover }
+        end
+        local entry = {
+            id = v.id,
+            tier = v.tier,
+            autoScore = v.autoScore,
+            lineCount = type(v.lines) == "table" and #v.lines or 0,
+            chosenID = chosenID,
+            topMatched = topMatched,
+            sample = line and tostring(line):sub(1, 90) or nil,
+        }
+        if not selfMatched then
+            entry.reason = selfReason or "unmatched_self_ctx"
+            shadowed[#shadowed + 1] = entry
+        elseif topMatched and topMatched ~= v.id then
+            entry.reason = "shadowed_by:" .. tostring(topMatched)
+            shadowed[#shadowed + 1] = entry
+        else
+            hit[#hit + 1] = entry
+        end
+    end
+    local fbLine, fbID = Dialogue.Select(poolID, {}, {}, 1)
+    return {
+        poolID = poolID,
+        variantCount = #variants,
+        hitCount = #hit,
+        shadowedCount = #shadowed,
+        hit = hit,
+        shadowed = shadowed,
+        issues = issues,
+        fallbackID = fbID,
+        fallbackSample = fbLine and tostring(fbLine):sub(1, 90) or nil,
+    }
+end
+
+local function auditPool(poolID)
+    local pool = Dialogue and Dialogue._pools and Dialogue._pools[poolID] or nil
+    if not pool then return { poolID = poolID, error = "pool_not_found" } end
+    if pool.dirty and Dialogue.Explain then pcall(Dialogue.Explain, poolID, {}, {}) end
+    local variants = (pool.sortedAll and #pool.sortedAll > 0) and pool.sortedAll or (pool.variants or {})
+    local findings = {}
+    local hasFallback = false
+    local seenLines = {}
+    local knownWhen = {}
+    for k in pairs(FIELD_GROUPS) do knownWhen[k] = true end
+    for _, extra in ipairs({
+        "requiresTokens", "minFamiliarity", "maxFamiliarity",
+        "minTrust", "maxTrust", "minApproval", "maxApproval",
+        "minAskCount", "maxAskCount", "minAnnoyance", "maxAnnoyance",
+        "minPatience", "maxPatience", "minStamina", "maxStamina",
+        "notStance", "notMood", "notActivity", "notRole",
+    }) do knownWhen[extra] = true end
+
+    for _, v in ipairs(variants) do
+        local isEmptyWhen = (type(v.when) ~= "table") or (next(v.when) == nil)
+        if v.tier == "fallback" or isEmptyWhen then hasFallback = true end
+        local lines = type(v.lines) == "table" and v.lines or {}
+        if #lines == 0 then
+            findings[#findings + 1] = { kind = "empty_variant", variant = v.id }
+        end
+        for li, raw in ipairs(lines) do
+            local txt = (type(raw) == "table") and (raw.text or raw.line) or raw
+            local s = tostring(txt or ""):match("^%s*(.-)%s*$")
+            if s == "" then
+                findings[#findings + 1] = { kind = "empty_line", variant = v.id, index = li }
+            else
+                local key = s:lower()
+                if seenLines[key] then
+                    findings[#findings + 1] = { kind = "duplicate_line", variant = v.id, dupOf = seenLines[key] }
+                else
+                    seenLines[key] = v.id
+                end
+            end
+        end
+        if type(v.when) == "table" then
+            for wk in pairs(v.when) do
+                if not knownWhen[wk] then
+                    findings[#findings + 1] = { kind = "unknown_when_key", variant = v.id, key = tostring(wk) }
+                end
+            end
+        end
+    end
+    if not hasFallback then
+        findings[#findings + 1] = { kind = "no_fallback_variant" }
+    end
+    return {
+        poolID = poolID,
+        variantCount = #variants,
+        findingCount = #findings,
+        findings = findings,
+    }
+end
+
+local function auditAllPools()
+    local ids = {}
+    for pid in pairs((Dialogue and Dialogue._pools) or {}) do ids[#ids + 1] = pid end
+    table.sort(ids, function(a, b) return tostring(a) < tostring(b) end)
+    local byKind, flagged = {}, {}
+    local totalFindings = 0
+    for _, pid in ipairs(ids) do
+        local r = auditPool(pid)
+        if r.findingCount and r.findingCount > 0 then
+            totalFindings = totalFindings + r.findingCount
+            flagged[#flagged + 1] = { poolID = pid, findingCount = r.findingCount, findings = r.findings }
+            for _, f in ipairs(r.findings) do
+                byKind[f.kind] = (byKind[f.kind] or 0) + 1
+            end
+        end
+    end
+    return {
+        poolCount = #ids,
+        flaggedPools = #flagged,
+        totalFindings = totalFindings,
+        byKind = byKind,
+        topFlagged = (function()
+            table.sort(flagged, function(a, b)
+                if a.findingCount ~= b.findingCount then return a.findingCount > b.findingCount end
+                return a.poolID < b.poolID
+            end)
+            local out = {}
+            for i = 1, math.min(25, #flagged) do out[i] = flagged[i] end
+            return out
+        end)(),
+    }
+end
+
 local function compactNPCState(npc)
     local bond = primaryBond(npc)
     return {
@@ -1146,6 +1364,15 @@ for line in io.stdin:lines() do
         elseif cmd == "AUTOCOMPLETE" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             respond({ ok = true, autocomplete = runAutocomplete(npc, req.text or "", req.limit, req) })
+        elseif cmd == "AUDIT_POOL" then
+            if req.poolID and req.poolID ~= "" then
+                respond({ ok = true, audit = auditPool(tostring(req.poolID)) })
+            else
+                respond({ ok = true, audit = auditAllPools() })
+            end
+        elseif cmd == "SWEEP_POOL" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            respond({ ok = true, sweep = sweepPool(tostring(req.poolID or ""), npc) })
         elseif cmd == "SAY" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             if not npc then

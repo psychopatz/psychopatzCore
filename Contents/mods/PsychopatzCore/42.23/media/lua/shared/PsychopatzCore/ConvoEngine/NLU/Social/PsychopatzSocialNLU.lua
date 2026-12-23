@@ -17,6 +17,12 @@ SocialNLU.VERSION = 1
 SocialNLU.OWNER = "PsychopatzCore"
 
 local function registerConcept(id, aliases, priority)
+    if type(Registry.ExtendConcept) == "function" and Registry.GetConcept(id) then
+        return Registry.ExtendConcept(id, aliases, SocialNLU.OWNER, {
+            priority = priority or 0,
+            metadata = { domain = "social" },
+        })
+    end
     return Registry.RegisterConcept({
         id = id,
         aliases = aliases,

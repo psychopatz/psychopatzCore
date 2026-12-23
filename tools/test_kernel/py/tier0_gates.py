@@ -58,6 +58,9 @@ SORT_INLINE_COMP_RE = re.compile(
     r"""\b(?:table\.sort|Util\.sort|PC_Util\.sort|Core\.Sort|PNC\.Core\.Sort)\s*\([^,]+,\s*function\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)"""
 )
 ALLOW_FAULT_INJECTION_TOKEN = "@allow-fault-injection"
+HARNESS_LEAK_RE = re.compile(
+    r"""\b(?:convo_sandbox|sandbox_worker|semantic_harness|test_kernel|offline_harness)\b|["']tools/"""
+)
 
 
 @dataclass(frozen=True)
@@ -535,6 +538,37 @@ def check_split_system_traps(repo_root: Path, target_files: list[Path] | None = 
     )
 
 
+def check_mod_isolation(repo_root: Path, target_files: list[Path] | None = None) -> GateResult:
+    """Ensure production code under Contents/mods/ never references test/harness tooling."""
+    mods_dir = repo_root / "Contents/mods"
+    if not mods_dir.is_dir():
+        return GateResult("mod_isolation", True, "no Contents/mods directory")
+    if target_files is not None:
+        _, candidates = _changed_mod_lua_files(repo_root, target_files)
+    else:
+        candidates = sorted(mods_dir.rglob("*.lua"))
+    violations: list[str] = []
+    for fp in candidates:
+        rel = str(fp.relative_to(repo_root))
+        try:
+            text = fp.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for idx, line in enumerate(text.splitlines(), 1):
+            code = strip_line_comment(line)
+            if not code:
+                continue
+            m = HARNESS_LEAK_RE.search(code)
+            if m:
+                violations.append(f"{rel}:{idx}: {m.group(0)}")
+    return GateResult(
+        "mod_isolation",
+        len(violations) == 0,
+        f"PASS {len(candidates)} mod Lua file(s)" if not violations else f"FAIL {len(violations)} harness reference(s) in Contents/mods/",
+        tuple(violations[:20]),
+    )
+
+
 def check_dialogue_quality(
     repo_root: Path,
     core_repo: Path,
@@ -596,6 +630,7 @@ def run_tier0_gates(
     results.append(check_strict_sort_comparators(repo_root, target_files=changed_files))
     results.append(check_ascii_ui_glyphs(repo_root, target_files=changed_files))
     results.append(check_split_system_traps(repo_root, target_files=changed_files))
+    results.append(check_mod_isolation(repo_root, target_files=changed_files))
     results.append(check_pz_verify(repo_root, target_files=changed_files))
     results.append(check_contract_matrix(repo_root, core_repo, env, lua_bin=lua_bin))
     results.append(check_dialogue_quality(repo_root, core_repo, env, lua_bin=lua_bin))

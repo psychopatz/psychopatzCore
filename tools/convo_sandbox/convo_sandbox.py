@@ -204,6 +204,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--list-npcs", action="store_true", help="list NPCs in the selected save")
     parser.add_argument("--list-events", action="store_true", help="list auto-discovered event presets and real enum fields")
     parser.add_argument("--list-fields", action="store_true", help="list all auto-discovered dynamic when.* schema fields & tokens")
+    parser.add_argument("--audit-pool", help="audit one Dialogue pool for empty/duplicate lines, unknown when.* keys, missing fallback")
+    parser.add_argument("--audit-all", action="store_true", help="audit all auto-discovered Dialogue pools")
+    parser.add_argument("--sweep", help="synthesize when.* contexts to check hit vs shadowed variants in a pool")
     parser.add_argument("--list-pools", nargs="?", const="", default=None, help="list auto-discovered Dialogue pool IDs (optional prefix filter)")
     parser.add_argument("--npc", help="NPC name or actor ID to talk to")
     parser.add_argument("--say", action="append", default=[], help="non-interactive utterance (repeatable)")
@@ -313,6 +316,35 @@ def main(argv: Optional[list[str]] = None) -> int:
                     print(f"Pools ({len(pools)}):")
                     for p in pools[:120]:
                         print(f"  {p}")
+            return 0
+        if args.audit_all or args.audit_pool:
+            res = client.send({"cmd": "AUDIT_POOL", "poolID": args.audit_pool or ""})
+            audit = res.get("audit") or {}
+            if args.json:
+                print(json.dumps(audit))
+            elif args.audit_pool:
+                print(f"Audit {audit.get('poolID')}: variants={audit.get('variantCount', 0)}, findings={audit.get('findingCount', 0)}")
+                for f in audit.get("findings") or []:
+                    print(f"  - {f.get('kind')} var={f.get('variant', '-')} { {k: v for k, v in f.items() if k not in ('kind', 'variant')} or '' }")
+            else:
+                print(f"Audit ALL ({audit.get('poolCount', 0)} pools): flagged={audit.get('flaggedPools', 0)}, findings={audit.get('totalFindings', 0)}")
+                for k, cnt in sorted((audit.get("byKind") or {}).items()):
+                    print(f"  {k:24s} {cnt}")
+                for item in (audit.get("topFlagged") or [])[:10]:
+                    print(f"  top: {item['poolID']} ({item['findingCount']})")
+            return 0
+        if args.sweep:
+            res = client.send({"cmd": "SWEEP_POOL", "npcId": active_npc["id"], "poolID": args.sweep})
+            sw = res.get("sweep") or {}
+            if args.json:
+                print(json.dumps(sw))
+            else:
+                print(f"Sweep {sw.get('poolID')}: variants={sw.get('variantCount', 0)}, hit={sw.get('hitCount', 0)}, shadowed={sw.get('shadowedCount', 0)}, issues={len(sw.get('issues') or [])}")
+                print(f"  fallback: {sw.get('fallbackID')} -> {sw.get('fallbackSample')!r}")
+                for sh in (sw.get("shadowed") or [])[:12]:
+                    print(f"  SHADOWED {sh.get('id')} ({sh.get('reason')})")
+                for iss in (sw.get("issues") or [])[:12]:
+                    print(f"  ISSUE {iss.get('variant')} {iss.get('kind')} {iss.get('tokens')}")
             return 0
         if args.suggest:
             for probe in args.suggest:
