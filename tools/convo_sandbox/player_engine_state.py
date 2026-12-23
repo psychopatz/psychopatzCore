@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import Any
 
 
-PLAYER_WORLD_VERSION = 249
+MIN_PLAYER_WORLD_VERSION = 249
+MAX_PLAYER_WORLD_VERSION = 253
+PLAYER_WORLD_VERSION = MAX_PLAYER_WORLD_VERSION
 MAX_BLOB_BYTES = 2 * 1024 * 1024
 MAX_TABLE_ENTRIES = 10_000
 MAX_TABLE_DEPTH = 16
@@ -293,7 +295,7 @@ def _read_native_blob(
     world_version: int,
     registry: dict[int, str],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    if world_version != PLAYER_WORLD_VERSION:
+    if not (MIN_PLAYER_WORLD_VERSION <= world_version <= MAX_PLAYER_WORLD_VERSION):
         raise PlayerEngineStateError(
             f"unsupported native Player world version {world_version}"
         )

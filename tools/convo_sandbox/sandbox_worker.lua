@@ -289,6 +289,7 @@ local function loadAllPacks(isReload)
             datasets = (ic and type(ic.DatasetOrder) == "table") and #ic.DatasetOrder or 0,
             revision = type(reg.GetRevision) == "function" and reg.GetRevision() or 0,
             conflicts = type(reg.Conflicts) == "table" and #reg.Conflicts or 0,
+            sources = (Autocomplete and type(Autocomplete.ListSources) == "function") and Autocomplete.ListSources() or {},
         }
     end
 

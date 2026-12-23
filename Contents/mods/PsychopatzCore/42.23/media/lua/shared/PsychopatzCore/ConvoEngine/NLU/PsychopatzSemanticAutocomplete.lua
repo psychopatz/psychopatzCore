@@ -36,6 +36,56 @@ Autocomplete.MAX_LIMIT = 6
 Autocomplete.MAX_PROPOSALS = 10
 Autocomplete.MAX_INVENTORY_ITEMS = 32
 Autocomplete.INVENTORY_CACHE_MS = 2000
+Autocomplete.Sources = Autocomplete.Sources or {}
+Autocomplete.SourceOrder = Autocomplete.SourceOrder or {}
+
+-- Register a dynamic runtime suggestion source (inventory, participants, trader stock,
+-- active story choices, etc.). Static vocabulary stays in Registry / TopicRegistry.
+-- fn(ctx) receives { raw, headBeforeWord, lastWord, expectsItemSlot, expectsActorSlot,
+--                    options, propose, editDist } and calls propose(label, replacement, kind, priorBoost).
+function Autocomplete.RegisterSource(id, fn, priority)
+    if type(id) ~= "string" or id == "" or type(fn) ~= "function" then
+        return false, "invalid_source"
+    end
+    local rec = {
+        id = id,
+        fn = fn,
+        priority = tonumber(priority) or 50,
+    }
+    local existed = Autocomplete.Sources[id] ~= nil
+    Autocomplete.Sources[id] = rec
+    if not existed then
+        Autocomplete.SourceOrder[#Autocomplete.SourceOrder + 1] = id
+    end
+    table.sort(Autocomplete.SourceOrder, function(a, b)
+        local ra = Autocomplete.Sources[a]
+        local rb = Autocomplete.Sources[b]
+        local pa = ra and ra.priority or 50
+        local pb = rb and rb.priority or 50
+        if pa ~= pb then return pa > pb end
+        return tostring(a) < tostring(b)
+    end)
+    return true, id
+end
+
+function Autocomplete.UnregisterSource(id)
+    if type(id) ~= "string" or not Autocomplete.Sources[id] then return false end
+    Autocomplete.Sources[id] = nil
+    for i = #Autocomplete.SourceOrder, 1, -1 do
+        if Autocomplete.SourceOrder[i] == id then
+            table.remove(Autocomplete.SourceOrder, i)
+        end
+    end
+    return true
+end
+
+function Autocomplete.ListSources()
+    local out = {}
+    for i = 1, #Autocomplete.SourceOrder do
+        out[#out + 1] = Autocomplete.SourceOrder[i]
+    end
+    return out
+end
 
 -- Slot / capture names that denote item-like or actor-like dynamic fillers.
 local ITEM_SLOT_NAMES = {
@@ -624,48 +674,24 @@ function Autocomplete.Suggest(rawText, options)
         end
     end
 
-    -- 2) If any matching schema expects an item/object slot, populate live inventory items!
-    if expectsItemSlot then
-        local items = type(options.inventoryItems) == "table"
-            and options.inventoryItems
-            or collectLiveInventoryItems(options.player)
-        local editDist = Fuzzy and Fuzzy.EditDistance
-        for i = 1, #items do
-            local itemName = tostring(items[i] or "")
-            local itemLower = string.lower(itemName)
-            if lastWord == "" then
-                propose(itemName, headBeforeWord .. itemLower, "inventory", 0.15)
-            elseif string.sub(itemLower, 1, #lastWord) == lastWord then
-                propose(itemName, headBeforeWord .. itemLower, "inventory", 0.18)
-            elseif string.find(itemLower, lastWord, 1, true) then
-                propose(itemName, headBeforeWord .. itemLower, "inventory", 0.14)
-            elseif #lastWord >= 3 and type(editDist) == "function" then
-                local firstW = string.match(itemLower, "^(%S+)") or itemLower
-                local d = editDist(lastWord, firstW, 1)
-                if d and d <= 1 then
-                    propose(itemName, headBeforeWord .. itemLower, "inventory", 0.12)
-                end
-            end
-        end
-    end
-
-    -- 3) Known conversation participant completion (when schema expects actor or trailing vocative)
-    if (expectsActorSlot or #lastWord >= 2) and type(options.groupParticipants) == "table" then
-        local names = extractParticipantNames(options.groupParticipants)
-        local editDist = Fuzzy and Fuzzy.EditDistance
-        for i = 1, #names do
-            local name = names[i]
-            local nl = string.lower(name)
-            if lastWord == "" and expectsActorSlot then
-                propose(name, headBeforeWord .. name .. " ", "participant", 0.12)
-            elseif lastWord ~= "" and string.sub(nl, 1, #lastWord) == lastWord and nl ~= lastWord then
-                propose(name, headBeforeWord .. name, "participant", 0.12)
-            elseif #lastWord >= 3 and type(editDist) == "function" then
-                local d = editDist(lastWord, nl, 1)
-                if d and d == 1 then
-                    propose(name, headBeforeWord .. name, "participant", 0.10)
-                end
-            end
+    -- 2) Run registered dynamic runtime sources (inventory, participants, mod plug-ins).
+    local sourceCtx = {
+        raw = raw,
+        trimmed = trimmed,
+        lowerTrimmed = lowerTrimmed,
+        headBeforeWord = headBeforeWord,
+        lastWord = lastWord,
+        expectsItemSlot = expectsItemSlot,
+        expectsActorSlot = expectsActorSlot,
+        options = options,
+        propose = propose,
+        editDist = Fuzzy and Fuzzy.EditDistance or nil,
+    }
+    for i = 1, #Autocomplete.SourceOrder do
+        local sid = Autocomplete.SourceOrder[i]
+        local rec = Autocomplete.Sources[sid]
+        if rec and type(rec.fn) == "function" then
+            pcall(rec.fn, sourceCtx)
         end
     end
 
@@ -800,5 +826,56 @@ function Autocomplete.Suggest(rawText, options)
     end
     return output
 end
+
+-- Built-in dynamic runtime sources (registered through the same public hook mods use).
+Autocomplete.RegisterSource("core.inventory", function(sc)
+    if not sc.expectsItemSlot then return end
+    local items = type(sc.options.inventoryItems) == "table"
+        and sc.options.inventoryItems
+        or collectLiveInventoryItems(sc.options.player)
+    local lastWord = sc.lastWord
+    local headBeforeWord = sc.headBeforeWord
+    local editDist = sc.editDist
+    for i = 1, #items do
+        local itemName = tostring(items[i] or "")
+        local itemLower = string.lower(itemName)
+        if lastWord == "" then
+            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", 0.15)
+        elseif string.sub(itemLower, 1, #lastWord) == lastWord then
+            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", 0.18)
+        elseif string.find(itemLower, lastWord, 1, true) then
+            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", 0.14)
+        elseif #lastWord >= 3 and type(editDist) == "function" then
+            local firstW = string.match(itemLower, "^(%S+)") or itemLower
+            local d = editDist(lastWord, firstW, 1)
+            if d and d <= 1 then
+                sc.propose(itemName, headBeforeWord .. itemLower, "inventory", 0.12)
+            end
+        end
+    end
+end, 80)
+
+Autocomplete.RegisterSource("core.participants", function(sc)
+    local lastWord = sc.lastWord
+    if not (sc.expectsActorSlot or #lastWord >= 2) then return end
+    if type(sc.options.groupParticipants) ~= "table" then return end
+    local names = extractParticipantNames(sc.options.groupParticipants)
+    local headBeforeWord = sc.headBeforeWord
+    local editDist = sc.editDist
+    for i = 1, #names do
+        local name = names[i]
+        local nl = string.lower(name)
+        if lastWord == "" and sc.expectsActorSlot then
+            sc.propose(name, headBeforeWord .. name .. " ", "participant", 0.12)
+        elseif lastWord ~= "" and string.sub(nl, 1, #lastWord) == lastWord and nl ~= lastWord then
+            sc.propose(name, headBeforeWord .. name, "participant", 0.12)
+        elseif #lastWord >= 3 and type(editDist) == "function" then
+            local d = editDist(lastWord, nl, 1)
+            if d and d == 1 then
+                sc.propose(name, headBeforeWord .. name, "participant", 0.10)
+            end
+        end
+    end
+end, 70)
 
 return Autocomplete
