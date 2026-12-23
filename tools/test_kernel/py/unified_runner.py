@@ -189,8 +189,6 @@ def discover_python_suites(repo_root: Path, tier: str) -> list[tuple[str, Path, 
         ("steam_uploader_gui", tools_dir / "steam_uploader_gui", tools_dir / "steam_uploader_gui/tests", False),
         ("unique_npc_manager", repo_root, tools_dir / "unique_npc_manager/tests", False),
         ("asset_harness", repo_root, tools_dir / "asset_harness/tests", True),
-        ("semantic_harness", repo_root, tools_dir / "semantic_harness/tests", True),
-        ("providers_pnc", repo_root, tools_dir / "providers/pnc/tests", True),
     ]
     for label, cwd, tdir, is_heavy in candidates:
         if not tdir.is_dir():

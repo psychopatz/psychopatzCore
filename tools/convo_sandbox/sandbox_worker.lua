@@ -1,0 +1,509 @@
+-- Isolated Lua 5.1 sandbox worker for convo_sandbox.
+-- Auto-discovers 42.xx + common self-registering Dialogue / ConvoEngine packs
+-- across PsychopatzCore, ProjectHoomans, and DynamicTrading with zero manifests.
+-- Runs strictly in memory under kahlua51_guard.lua; never writes to save files.
+
+local SCRIPT_DIR = debug.getinfo(1, "S").source:match("^@(.*/)") or "./"
+local CORE_REPO = os.getenv("CONVO_SANDBOX_CORE_REPO") or (SCRIPT_DIR .. "../..")
+local WORKSHOP = os.getenv("CONVO_SANDBOX_WORKSHOP") or (CORE_REPO .. "/..")
+
+package.path = SCRIPT_DIR .. "?.lua;" .. CORE_REPO .. "/?.lua;" .. package.path
+local json = require "json_codec"
+
+-- Kahlua2 safety guard (catches bare table.sort, etc.)
+pcall(require, "tools.test_kernel.lua.kahlua51_guard")
+
+local function newestRuntime(modDir)
+    local h = io.popen(string.format('ls -1 %q 2>/dev/null', modDir), "r")
+    if not h then return "42.23" end
+    local best, bestMajor, bestMinor = nil, -1, -1
+    for line in h:lines() do
+        local maj, min = line:match("^(%d+)%.(%d+)$")
+        if maj then
+            maj, min = tonumber(maj), tonumber(min)
+            if maj > bestMajor or (maj == bestMajor and min > bestMinor) then
+                best, bestMajor, bestMinor = line, maj, min
+            end
+        end
+    end
+    h:close()
+    return best or "42.23"
+end
+
+local function listSharedLua(baseRoots, relDir, skipCompat)
+    local seen, out = {}, {}
+    for i = 1, #baseRoots do
+        local target = baseRoots[i] .. relDir
+        local h = io.popen(string.format('find %q -type f -name "*.lua" 2>/dev/null | sort', target), "r")
+        if h then
+            local prefixLen = #baseRoots[i]
+            for full in h:lines() do
+                local rel = full:sub(prefixLen + 1)
+                if not (skipCompat and rel:find("/Compat/", 1, true)) then
+                    local mod = rel:gsub("%.lua$", "")
+                    if not seen[mod] then
+                        seen[mod] = true
+                        out[#out + 1] = mod
+                    end
+                end
+            end
+            h:close()
+        end
+    end
+    table.sort(out, function(a, b) return tostring(a) < tostring(b) end)
+    return out
+end
+
+-- Minimal PZ globals required by shared Lua packs.
+getText = getText or function(k) return tostring(k or "") end
+getTextOrNull = getTextOrNull or function() return nil end
+isClient = isClient or function() return true end
+isServer = isServer or function() return true end
+isDebugEnabled = isDebugEnabled or function() return false end
+ZombRand = ZombRand or function(a, b)
+    if b then return a end
+    return 0
+end
+Events = Events or setmetatable({}, {
+    __index = function(t, k)
+        local e = { Add = function() end, Remove = function() end }
+        t[k] = e
+        return e
+    end,
+})
+
+local coreMod = CORE_REPO .. "/Contents/mods/PsychopatzCore"
+local phMod = WORKSHOP .. "/ProjectHoomans/Contents/mods/ProjectHoomans"
+local dtMod = WORKSHOP .. "/DynamicTrading/Contents/mods/DTCommon"
+local coreRT = newestRuntime(coreMod)
+local phRT = newestRuntime(phMod)
+local dtRT = newestRuntime(dtMod)
+
+local coreRoots = {
+    coreMod .. "/" .. coreRT .. "/media/lua/shared/",
+    coreMod .. "/common/media/lua/shared/",
+}
+local phRoots = {
+    phMod .. "/" .. phRT .. "/media/lua/shared/",
+    phMod .. "/common/media/lua/shared/",
+}
+local dtRoots = {
+    dtMod .. "/" .. dtRT .. "/media/lua/shared/",
+    dtMod .. "/common/media/lua/shared/",
+}
+
+local function addRootPaths(roots)
+    for i = #roots, 1, -1 do
+        local pat = roots[i] .. "?.lua"
+        if not package.path:find(pat, 1, true) then
+            package.path = pat .. ";" .. package.path
+        end
+    end
+end
+addRootPaths(dtRoots)
+addRootPaths(phRoots)
+addRootPaths(coreRoots)
+
+local loadedSummary = {
+    coreRuntime = coreRT,
+    phRuntime = phRT,
+    dtRuntime = dtRT,
+    packs = 0,
+    pools = 0,
+    stories = 0,
+    loadErrors = {},
+}
+
+local function safeRequire(mod)
+    local ok, err = pcall(require, mod)
+    if not ok then
+        loadedSummary.loadErrors[#loadedSummary.loadErrors + 1] = mod .. ": " .. tostring(err):sub(1, 140)
+    end
+    return ok
+end
+
+-- Auto-load Core foundations and self-registering Dialogue packs.
+for _, dir in ipairs({
+    "PsychopatzCore/ConvoEngine/Patterns",
+    "PsychopatzCore/ConvoEngine/Beat",
+    "PsychopatzCore/ConvoEngine/Behavior",
+    "PsychopatzCore/ConvoEngine/UI",
+}) do
+    for _, m in ipairs(listSharedLua(coreRoots, dir, false)) do safeRequire(m) end
+end
+for _, dir in ipairs({
+    "PNC/ConvoEngine/Behavior",
+    "PNC/ConvoEngine/Packs",
+    "PNC/ConvoEngine/UI/Dialogue",
+}) do
+    for _, m in ipairs(listSharedLua(phRoots, dir, false)) do safeRequire(m) end
+end
+
+local okDlg, Dialogue = pcall(require, "PsychopatzCore/ConvoEngine/Dialogue")
+if not okDlg then Dialogue = nil end
+local okSt, Stories = pcall(require, "PsychopatzCore/ConvoEngine/DialogueStories")
+if not okSt then Stories = nil end
+local okReg, phReg = pcall(require, "PNC/ConvoEngine/Registry")
+if okReg and type(phReg) == "table" and type(phReg.SyncCoreFoundation) == "function" then
+    pcall(phReg.SyncCoreFoundation)
+end
+
+for _, m in ipairs(listSharedLua(coreRoots, "PsychopatzCore/Dialogue", true)) do
+    if safeRequire(m) then loadedSummary.packs = loadedSummary.packs + 1 end
+end
+for _, m in ipairs(listSharedLua(phRoots, "PNC/Dialogue", true)) do
+    if safeRequire(m) then loadedSummary.packs = loadedSummary.packs + 1 end
+end
+for _, m in ipairs(listSharedLua(dtRoots, "DTCommon/Dialogue", true)) do
+    if safeRequire(m) then loadedSummary.packs = loadedSummary.packs + 1 end
+end
+
+local okCat, Catalog = pcall(require, "PNC/ConvoEngine/Dialogue/ResponseCatalog")
+if not okCat then Catalog = nil end
+local okLex, Lexicon = pcall(require, "PNC/ConvoEngine/Lexicon")
+if not okLex then Lexicon = nil end
+local okGen, BackstoryGen = pcall(require, "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator")
+if not okGen then BackstoryGen = nil end
+
+if Dialogue and type(Dialogue._pools) == "table" then
+    local n = 0
+    for _ in pairs(Dialogue._pools) do n = n + 1 end
+    loadedSummary.pools = n
+end
+if Stories and type(Stories._stories) == "table" then
+    local n = 0
+    for _ in pairs(Stories._stories) do n = n + 1 end
+    loadedSummary.stories = n
+end
+
+-- In-memory sandbox state (strictly detached from disk).
+local function deepCopy(v, seen)
+    if type(v) ~= "table" then return v end
+    seen = seen or {}
+    if seen[v] then return seen[v] end
+    local out = {}
+    seen[v] = out
+    for k, item in pairs(v) do out[deepCopy(k, seen)] = deepCopy(item, seen) end
+    return out
+end
+
+local originalSnapshot = nil
+local state = { meta = {}, world = {}, player = {}, npcs = {} }
+local historyByNPC = {}
+local turnByNPC = {}
+
+local function primaryBond(npc)
+    local rels = type(npc.relationships) == "table" and npc.relationships or {}
+    local p = state.player or {}
+    local keys = {}
+    if p.uuid then keys[#keys + 1] = "player:char:" .. tostring(p.uuid) end
+    if p.username then keys[#keys + 1] = "player:user:" .. tostring(p.username) end
+    for i = 1, #keys do
+        if type(rels[keys[i]]) == "table" then return rels[keys[i]], keys[i] end
+    end
+    for k, v in pairs(rels) do
+        if type(v) == "table" then return v, k end
+    end
+    return { approval = 0, respect = 0, familiarity = 0 }, "player:sandbox"
+end
+
+local function computeStance(npc, bond)
+    if npc.stance and npc.stance ~= "neutral" then return npc.stance end
+    local approval = tonumber(bond and bond.approval) or 0
+    if npc.archetypeID == "looter" and approval < 20 then return "negative" end
+    if approval >= 25 then return "positive" end
+    if approval <= -20 then return "negative" end
+    return "neutral"
+end
+
+local function resolveHometown(npc)
+    if npc.hometown and npc.hometown ~= "" then return npc.hometown end
+    if BackstoryGen and type(BackstoryGen.Generate) == "function" then
+        local ok, prof = pcall(BackstoryGen.Generate, npc)
+        if ok and type(prof) == "table" and prof.hometown then
+            return prof.hometown
+        end
+    end
+    return "Kentucky"
+end
+
+local function buildContext(npc)
+    local bond = primaryBond(npc)
+    local approval = tonumber(bond.approval) or 0
+    local stance = computeStance(npc, bond)
+    local traits = type(npc.traits) == "table" and deepCopy(npc.traits) or {}
+    local role = tostring(npc.role or npc.archetypeID or "survivor")
+    local socialRole = (stance == "positive") and "friendly" or ((stance == "negative") and "guarded" or "neutral")
+    local hometown = resolveHometown(npc)
+    local playerName = (state.player and state.player.displayName) or "Survivor"
+    local ctx = {
+        npcID = npc.id,
+        role = role,
+        archetype = npc.archetypeID,
+        socialRole = socialRole,
+        socialStyle = npc.socialStyle or "neutral",
+        stance = stance,
+        mood = npc.mood or "calm",
+        traits = traits,
+        injured = npc.injured == true,
+        approval = approval,
+        familiarity = tonumber(bond.familiarity) or 0,
+        respect = tonumber(bond.respect) or 0,
+        isNightOrDusk = state.world and state.world.isNight == true or false,
+        powerOn = state.world and state.world.power ~= false,
+        waterOn = state.world and state.world.water ~= false,
+        weather = state.world and state.world.weather or "clear",
+        worldAgeHours = state.world and tonumber(state.world.worldAgeHours) or 48,
+        moodCheerful = (npc.mood == "cheerful"),
+        npcAnnoyed = (npc.mood == "annoyed" or npc.mood == "fed_up"),
+        npcFedUp = (npc.mood == "fed_up"),
+    }
+    local tokens = {
+        ["speaker.name"] = npc.name or npc.id,
+        ["npc.name"] = npc.name or npc.id,
+        ["listener.name"] = playerName,
+        ["player.name"] = playerName,
+        ["npc.hometown"] = hometown,
+        ["floor.speaker_name"] = npc.name or npc.id,
+    }
+    ctx.tokens = tokens
+    return ctx, tokens, bond, stance, hometown
+end
+
+local function classifyUtterance(text)
+    local low = tostring(text or ""):lower()
+    if low:find("bye") or low:find("later") or low:find("see ya") or low:find("gotta go") or low:find("leave") then
+        return "semantic.social.farewell.depart", "farewell"
+    end
+    if low:find("name") or low:find("who are you") then
+        return "semantic.question.identity", "identity"
+    end
+    if low:find("where.*from") or low:find("hometown") or low:find("live before") then
+        return "semantic.question.backstory", "backstory"
+    end
+    if low:find("thank") or low:find("appreciate") or low:find("cheers") then
+        return "semantic.social.thanks", "thanks"
+    end
+    if low:find("sorry") or low:find("apolog") or low:find("my bad") then
+        return "semantic.social.apology", "apology"
+    end
+    if low:find("hurt") or low:find("injur") or low:find("bleed") or low:find("wound") or low:find("how are you") or low:find("okay") then
+        return "semantic.social.checkin", "wellbeing"
+    end
+    if low:find("follow") or low:find("come with") or low:find("stay close") then
+        return "command.follow.redundant", "command_follow"
+    end
+    if low:find("danger") or low:find("zombie") or low:find("walker") or low:find("horde") or low:find("run") then
+        return "semantic.conversation.safety", "safety"
+    end
+    if low:find("rumor") or low:find("news") or low:find("hear anything") or low:find("gossip") then
+        return "semantic.social.npc_exchange.gossip", "gossip"
+    end
+    if low:find("trade") or low:find("sell") or low:find("buy") or low:find("supplies") then
+        return "semantic.social.world_loot", "trade"
+    end
+    if low:find("hello") or low:find("hi") or low:find("hey") or low:find("morning") or low:find("sup") then
+        return "semantic.social.street", "greeting"
+    end
+    return "semantic.social.stranger.encounter", "encounter"
+end
+
+local function selectReply(npc, text)
+    local ctx, tokens, bond, stance = buildContext(npc)
+    local poolID, intent = classifyUtterance(text)
+    local turn = (turnByNPC[npc.id] or 0) + 1
+    turnByNPC[npc.id] = turn
+    local salt = tostring(npc.id) .. ":" .. tostring(turn) .. ":" .. tostring(text or "")
+
+    local candidates = {
+        poolID,
+        "semantic.social.street",
+        "semantic.social.stranger.encounter",
+        "semantic.social.npc_exchange.chat",
+    }
+    local replyText, variantID, chosenPool, source = nil, nil, nil, "none"
+    for i = 1, #candidates do
+        local pid = candidates[i]
+        if Dialogue and type(Dialogue.HasPool) == "function" and Dialogue.HasPool(pid) then
+            local t, vid = Dialogue.Select(pid, ctx, tokens, salt)
+            if type(t) == "string" and t ~= "" then
+                replyText, variantID, chosenPool, source = t, vid, pid, "Dialogue.Select"
+                break
+            end
+        end
+        if not replyText and Catalog and type(Catalog.Select) == "function" then
+            local sel = Catalog.Select(pid, ctx, salt)
+            if type(sel) == "table" and (sel.text or sel.fallback) then
+                replyText = sel.text or sel.fallback
+                variantID = sel.id
+                chosenPool = pid
+                source = "ResponseCatalog.Select"
+                break
+            end
+        end
+    end
+
+    if replyText and Lexicon and type(Lexicon.Expand) == "function" then
+        local ok, expanded = pcall(Lexicon.Expand, replyText, ctx, tokens, { salt = salt })
+        if ok and type(expanded) == "string" and expanded ~= "" then
+            replyText = expanded
+        end
+    end
+    if not replyText then
+        replyText = "..."
+        source = "fallback"
+    end
+
+    historyByNPC[npc.id] = historyByNPC[npc.id] or {}
+    local hist = historyByNPC[npc.id]
+    hist[#hist + 1] = { player = text, npc = replyText, pool = chosenPool, variant = variantID }
+    if #hist > 30 then table.remove(hist, 1) end
+
+    return {
+        npcId = npc.id,
+        npcName = npc.name or npc.id,
+        reply = replyText,
+        trace = {
+            intent = intent,
+            requestedPool = poolID,
+            chosenPool = chosenPool,
+            variant = variantID,
+            source = source,
+            stance = stance,
+            mood = ctx.mood,
+            approval = tonumber(bond.approval) or 0,
+            turn = turn,
+        },
+    }
+end
+
+local function parseScalar(raw)
+    if raw == "true" then return true end
+    if raw == "false" then return false end
+    if raw == "nil" or raw == "null" then return nil end
+    local n = tonumber(raw)
+    if n ~= nil then return n end
+    return raw
+end
+
+local function applySet(npcId, path, rawVal)
+    local scope, field = tostring(path or ""):match("^([%w_]+)%.(.+)$")
+    if not scope or not field then return false, "use scope.field (npc.*, player.*, world.*, bond.*)" end
+    local val = parseScalar(rawVal)
+    if scope == "world" then
+        state.world[field] = val
+        return true, { path = path, value = val }
+    elseif scope == "player" then
+        if field:sub(1, 6) == "needs." then
+            state.player.needs = state.player.needs or {}
+            state.player.needs[field:sub(7)] = val
+        else
+            state.player[field] = val
+        end
+        return true, { path = path, value = val }
+    elseif scope == "npc" then
+        local npc = state.npcs[npcId]
+        if not npc then return false, "unknown npc" end
+        if field == "traits+" then
+            npc.traits = npc.traits or {}
+            npc.traits[#npc.traits + 1] = tostring(rawVal)
+        elseif field == "traits-" then
+            if type(npc.traits) == "table" then
+                for i = #npc.traits, 1, -1 do
+                    if npc.traits[i] == tostring(rawVal) then table.remove(npc.traits, i) end
+                end
+            end
+        elseif field:sub(1, 6) == "needs." then
+            npc.needs = npc.needs or {}
+            npc.needs[field:sub(7)] = val
+        else
+            npc[field] = val
+        end
+        return true, { path = path, value = val }
+    elseif scope == "bond" then
+        local npc = state.npcs[npcId]
+        if not npc then return false, "unknown npc" end
+        local bond, bkey = primaryBond(npc)
+        npc.relationships = npc.relationships or {}
+        npc.relationships[bkey] = bond
+        bond[field] = val
+        return true, { path = path, value = val }
+    end
+    return false, "unknown scope: " .. tostring(scope)
+end
+
+local function compactNPCState(npc)
+    local bond = primaryBond(npc)
+    return {
+        id = npc.id,
+        name = npc.name,
+        archetypeID = npc.archetypeID,
+        role = npc.role,
+        gender = npc.gender,
+        age = npc.age,
+        hometown = resolveHometown(npc),
+        factionID = npc.factionID,
+        socialStyle = npc.socialStyle,
+        stance = computeStance(npc, bond),
+        mood = npc.mood,
+        injured = npc.injured == true,
+        traits = npc.traits or {},
+        bond = bond,
+        needs = npc.needs or {},
+        turns = turnByNPC[npc.id] or 0,
+    }
+end
+
+local function respond(tbl)
+    io.stdout:write(json.encode(tbl) .. "\n")
+    io.stdout:flush()
+end
+
+for line in io.stdin:lines() do
+    local okReq, req = pcall(json.decode, line)
+    if not okReq or type(req) ~= "table" then
+        respond({ ok = false, error = "invalid_json" })
+    else
+        local cmd = tostring(req.cmd or "")
+        if cmd == "INIT" then
+            originalSnapshot = deepCopy(req.snapshot or {})
+            state = deepCopy(originalSnapshot)
+            historyByNPC = {}
+            turnByNPC = {}
+            respond({ ok = true, loaded = loadedSummary, meta = state.meta })
+        elseif cmd == "RESET" then
+            state = deepCopy(originalSnapshot or {})
+            historyByNPC = {}
+            turnByNPC = {}
+            respond({ ok = true, reset = true })
+        elseif cmd == "STATE" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            respond({
+                ok = true,
+                meta = state.meta,
+                world = state.world,
+                player = state.player,
+                npc = npc and compactNPCState(npc) or nil,
+            })
+        elseif cmd == "SET" then
+            local okSet, result = applySet(req.npcId, req.path, req.value)
+            if okSet then
+                respond({ ok = true, updated = result })
+            else
+                respond({ ok = false, error = result })
+            end
+        elseif cmd == "SAY" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                respond({ ok = true, result = selectReply(npc, req.text or "") })
+            end
+        elseif cmd == "QUIT" then
+            respond({ ok = true, bye = true })
+            break
+        else
+            respond({ ok = false, error = "unknown_cmd:" .. cmd })
+        end
+    end
+end

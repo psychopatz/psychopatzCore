@@ -79,21 +79,6 @@
     "tools/profiler/tests/test_profiler_core.py",
     "tools/profiler/tests/test_profiler_tk_hierarchy.py",
     "tools/profiler/tests/test_profiler_ui.py",
-    "tools/semantic_harness/tests/test_activity.py",
-    "tools/semantic_harness/tests/test_convo_engine_domain_adapters.py",
-    "tools/semantic_harness/tests/test_convo_engine_lifecycle.py",
-    "tools/semantic_harness/tests/test_core_worker.py",
-    "tools/semantic_harness/tests/test_doctor.py",
-    "tools/semantic_harness/tests/test_engine_projections.py",
-    "tools/semantic_harness/tests/test_mod_manager.py",
-    "tools/semantic_harness/tests/test_process.py",
-    "tools/semantic_harness/tests/test_protocol.py",
-    "tools/semantic_harness/tests/test_provider_lifecycle_and_reconfigure.py",
-    "tools/semantic_harness/tests/test_runtime_discovery.py",
-    "tools/semantic_harness/tests/test_scenario.py",
-    "tools/semantic_harness/tests/test_state.py",
-    "tools/semantic_harness/tests/test_worker.py",
-    "tools/semantic_harness/tests/test_worker_session.py",
     "tools/steam_uploader_gui/tests/test_backend.py",
     "tools/steam_uploader_gui/tests/test_bbcode.py",
     "tools/steam_uploader_gui/tests/test_cli.py",
@@ -2673,62 +2658,6 @@
         "file": "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
         "start": 5,
         "end": 59
-      }
-    ],
-    "semantic_harness_execution": [
-      {
-        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1427,
-        "end": 1491
-      }
-    ],
-    "semantic_harness_kernel": [
-      {
-        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1493,
-        "end": 1531
-      }
-    ],
-    "semantic_harness_protocol": [
-      {
-        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1533,
-        "end": 1582
-      }
-    ],
-    "semantic_harness_router": [
-      {
-        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1584,
-        "end": 1641
-      }
-    ],
-    "semantic_harness_session_envelope": [
-      {
-        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1643,
-        "end": 1691
-      }
-    ],
-    "semantic_harness_transport": [
-      {
-        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1693,
-        "end": 1727
-      }
-    ],
-    "semantic_harness_worker_loop": [
-      {
-        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1729,
-        "end": 1796
-      }
-    ],
-    "semantic_harness_working_world": [
-      {
-        "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1798,
-        "end": 1853
       }
     ],
     "semantic_pack": [
