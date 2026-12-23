@@ -14,16 +14,32 @@ local function path(root, relative)
     return root .. "/" .. relative
 end
 
-local packagePaths = {
-    path(coreRepository, "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua"),
-}
+local packagePaths = {}
 if coreRuntime and coreRuntime ~= "" then
     packagePaths[#packagePaths + 1] = path(
         coreRepository,
         "Contents/mods/PsychopatzCore/" .. coreRuntime
             .. "/media/lua/shared/?.lua"
     )
+else
+    -- Fallback to newest runtime directory if caller did not export PZ_TEST_CORE_RUNTIME.
+    local findCmd = string.format(
+        'ls -1 %q 2>/dev/null | grep -E "^[0-9]+\\.[0-9]+$" | sort -V | tail -n 1',
+        path(coreRepository, "Contents/mods/PsychopatzCore")
+    )
+    local h = io.popen(findCmd, "r")
+    if h then
+        local detected = (h:read("*l") or ""):gsub("%s+", "")
+        h:close()
+        if detected ~= "" then
+            packagePaths[#packagePaths + 1] = path(
+                coreRepository,
+                "Contents/mods/PsychopatzCore/" .. detected .. "/media/lua/shared/?.lua"
+            )
+        end
+    end
 end
+packagePaths[#packagePaths + 1] = path(coreRepository, "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua")
 packagePaths[#packagePaths + 1] = path(coreRepository, "tools/semantic_harness/lua/?.lua")
 package.path = table.concat(packagePaths, ";") .. ";" .. package.path
 

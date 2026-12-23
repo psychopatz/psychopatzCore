@@ -26,8 +26,8 @@
           "id": "PsychopatzCore.shared",
           "entrypoint": "${repository}/Contents/mods/PsychopatzCore/${runtime:PsychopatzCore}/media/lua/shared/PsychopatzCore/00_PsychopatzCore_Init.lua",
           "modulePaths": [
-            "${repository}/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua",
-            "${repository}/Contents/mods/PsychopatzCore/${runtime:PsychopatzCore}/media/lua/shared/?.lua"
+            "${repository}/Contents/mods/PsychopatzCore/${runtime:PsychopatzCore}/media/lua/shared/?.lua",
+            "${repository}/Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua"
           ],
           "required": true
         }

@@ -102,7 +102,7 @@ T.suite("test_kernel_lua", function()
             ContractMatrix.CheckEntry(T, {
                 id = "negative_missing_provider",
                 mod = "PsychopatzCore",
-                layer = "common_shared",
+                layer = "shared",
                 entryFile = "PsychopatzCore/Collections/PC_Util.lua",
                 providers = { "NonExistent/FakeProvider" },
                 load = false,

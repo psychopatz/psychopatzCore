@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -202,23 +203,122 @@ def discover_python_suites(repo_root: Path, tier: str) -> list[tuple[str, Path, 
     return suites
 
 
-def run_python_suites(repo_root: Path, tier: str, timeout: float) -> list[LuaResult]:
-    results: list[LuaResult] = []
+def _python_env(base_env: dict[str, str], cwd: Path, core_repo: Path) -> dict[str, str]:
+    env = base_env.copy()
+    parts = [str(cwd)]
+    if str(core_repo) not in parts:
+        parts.append(str(core_repo))
+    existing = env.get("PYTHONPATH", "")
+    if existing:
+        parts.append(existing)
+    env["PYTHONPATH"] = os.pathsep.join(parts)
+    return env
+
+
+def run_python_suites(
+    repo_root: Path,
+    tier: str,
+    timeout: float,
+    core_repo: Path | None = None,
+    env: dict[str, str] | None = None,
+    jobs: int = 4,
+    only_failed: set[str] | None = None,
+) -> list[LuaResult]:
+    core_dir = core_repo or resolve_core_repo(repo_root)
+    base_env = env if env is not None else os.environ.copy()
+    tasks: list[tuple[str, Path, Path]] = []
     for label, cwd, tdir in discover_python_suites(repo_root, tier):
+        for test_file in sorted(tdir.rglob("test_*.py")):
+            rel = str(test_file.relative_to(repo_root))
+            if only_failed is not None and rel not in only_failed:
+                continue
+            tasks.append((label, cwd, test_file))
+
+    if not tasks:
+        return []
+
+    def _run_one(item: tuple[str, Path, Path]) -> LuaResult:
+        label, cwd, test_file = item
         t0 = time.monotonic()
+        py_env = _python_env(base_env, cwd, core_dir)
+        # Convert path to dotted module relative to cwd for unittest reliability.
+        rel_to_cwd = test_file.relative_to(cwd).with_suffix("")
+        mod_target = ".".join(rel_to_cwd.parts)
         try:
             proc = subprocess.run(
-                [sys.executable, "-m", "unittest", "discover", "-s", str(tdir), "-p", "test_*.py"],
+                [sys.executable, "-m", "unittest", mod_target],
                 cwd=str(cwd),
+                env=py_env,
                 capture_output=True,
                 text=True,
-                timeout=max(timeout, 60.0),
+                timeout=max(timeout, 30.0),
             )
             out = (proc.stdout + "\n" + proc.stderr).strip()
-            results.append(LuaResult(path=tdir, returncode=proc.returncode, output=out, elapsed=time.monotonic() - t0))
+            return LuaResult(path=test_file, returncode=proc.returncode, output=out, elapsed=time.monotonic() - t0)
         except subprocess.TimeoutExpired:
-            results.append(LuaResult(path=tdir, returncode=124, output=f"TIMEOUT python suite {label}", elapsed=time.monotonic() - t0))
+            return LuaResult(
+                path=test_file,
+                returncode=124,
+                output=f"TIMEOUT python test {label}:{test_file.name} after {max(timeout, 30.0):.0f}s",
+                elapsed=time.monotonic() - t0,
+            )
+
+    results: list[LuaResult] = []
+    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        for res in pool.map(_run_one, tasks):
+            results.append(res)
+    results.sort(key=lambda r: str(r.path))
     return results
+
+
+def _failure_signature(output: str, repo_root: Path) -> str:
+    root_str = str(repo_root)
+    ws_str = str(repo_root.parent)
+    for raw in output.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("FAIL [", "--- captured", "stack traceback", "[")):
+            continue
+        if any(tok in line for tok in ("module '", "not found", "cannot open", "attempt to ", "expected", "ASSERT", "Error:", "TIMEOUT", "AssertionError:", "ModuleNotFoundError:")):
+            norm = line.replace(root_str, "<REPO>").replace(ws_str, "<WS>")
+            norm = re.sub(r"\.lua:\d+:", ".lua:<N>:", norm)
+            norm = re.sub(r"^\.{0,3}[^\s:]+:\d+:\s*", "", norm)
+            return norm[:140]
+    lines = [l.strip() for l in output.splitlines() if l.strip()]
+    return (lines[0][:140] if lines else "<no output>")
+
+
+def _last_failed_path(repo_root: Path) -> Path:
+    return repo_root / ".cache" / "test_kernel" / "last_failed.json"
+
+
+def _load_last_failed(repo_root: Path) -> set[str]:
+    p = _last_failed_path(repo_root)
+    if not p.is_file():
+        return set()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return set(data.get("lua", [])) | set(data.get("python", []))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def _save_last_failed(repo_root: Path, lua_failed: list[LuaResult], py_failed: list[LuaResult]) -> None:
+    p = _last_failed_path(repo_root)
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            json.dumps(
+                {
+                    "lua": [str(r.path.relative_to(repo_root)) for r in lua_failed],
+                    "python": [str(r.path.relative_to(repo_root)) for r in py_failed],
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
 
 
 def run_one_lua(path: Path, repo_root: Path, lua_bin: str, env: dict[str, str], timeout: float, max_bytes: int) -> LuaResult:
@@ -287,6 +387,8 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
     parser.add_argument("--case", default=None, help="Run only matching T.test(...) cases (substring match)")
     parser.add_argument("--locate", default=None, help="Locate matching T.test(...) cases (file:start-end) and exit")
     parser.add_argument("--affected", action="store_true", help="Run only tests affected by current git diff")
+    parser.add_argument("--failed", action="store_true", help="Rerun only tests that failed in the previous run")
+    parser.add_argument("--cluster", action="store_true", help="Group failures by normalized root-cause signature")
     parser.add_argument(
         "--profile",
         choices=("all", "sp", "mp", "dt_standalone", "dt_expanded"),
@@ -348,14 +450,23 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
         env["PZ_TEST_CASE"] = args.case
     t_start = time.monotonic()
 
+    only_failed: set[str] | None = None
+    if args.failed:
+        only_failed = _load_last_failed(repo_root)
+        if not only_failed:
+            print(f"PASS 0/0 lua | no recorded failures in {repo_root.name}")
+            return 0
+
     tier0_results: list[GateResult] = []
-    if args.tier in ("0", "default", "all") and not args.skip_tier0 and not args.list:
+    if args.tier in ("0", "default", "all") and not args.skip_tier0 and not args.list and not args.failed:
         changed = git_changed_files(repo_root)
         tier0_results = run_tier0_gates(repo_root, core_repo, env, lua_bin=lua_bin, changed_files=changed)
 
     lua_tests: list[Path] = []
     if args.tier != "0" and args.suite in ("lua", "all"):
         lua_tests = discover_lua_tests(repo_root, args.tier, args.domain, args.filters, args.affected)
+        if only_failed is not None:
+            lua_tests = [p for p in lua_tests if str(p.relative_to(repo_root)) in only_failed]
         if args.case and not args.filters:
             manifest = _load_manifest_with_cases(repo_root)
             case_index = manifest.get("case_index", {})
@@ -404,7 +515,15 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
 
     py_results: list[LuaResult] = []
     if args.tier != "0" and args.suite in ("python", "all"):
-        py_results = run_python_suites(repo_root, args.tier, args.timeout)
+        py_results = run_python_suites(
+            repo_root,
+            args.tier,
+            args.timeout,
+            core_repo=core_repo,
+            env=env,
+            jobs=args.jobs,
+            only_failed=only_failed,
+        )
 
     elapsed = time.monotonic() - t_start
     tier0_failed = [g for g in tier0_results if not g.passed]
@@ -413,6 +532,10 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
     py_failed = [r for r in py_results if r.returncode != 0]
     py_passed = len(py_results) - len(py_failed)
     all_ok = len(tier0_failed) == 0 and len(lua_failed) == 0 and len(py_failed) == 0
+    if not args.filters and not args.case and not args.domain:
+        _save_last_failed(repo_root, lua_failed, py_failed)
+    elif args.failed:
+        _save_last_failed(repo_root, lua_failed, py_failed)
 
     bench_saved_paths: list[Path] = []
     bench_compare_messages: list[str] = []
@@ -494,15 +617,26 @@ def run_repo_tests(repo_root: Path, argv: list[str] | None = None) -> int:
         for detail in g.details:
             print(f"  {detail}")
 
-    for r in lua_failed:
-        print(f"\n--- FAIL {r.path.relative_to(repo_root)} (rc={r.returncode}, {r.elapsed:.2f}s) ---")
-        if r.output:
-            print(r.output)
+    if args.cluster and (lua_failed or py_failed):
+        clusters: dict[str, list[str]] = {}
+        for r in lua_failed + py_failed:
+            sig = _failure_signature(r.output, repo_root)
+            clusters.setdefault(sig, []).append(str(r.path.relative_to(repo_root)))
+        print("\n--- FAILURE CLUSTERS ---")
+        for sig, items in sorted(clusters.items(), key=lambda kv: -len(kv[1])):
+            sample = ", ".join(items[:3])
+            more = f" (+{len(items) - 3} more)" if len(items) > 3 else ""
+            print(f"  [{len(items):2d}] {sig}\n       -> {sample}{more}")
+    else:
+        for r in lua_failed:
+            print(f"\n--- FAIL {r.path.relative_to(repo_root)} (rc={r.returncode}, {r.elapsed:.2f}s) ---")
+            if r.output:
+                print(r.output)
 
-    for r in py_failed:
-        print(f"\n--- FAIL python:{r.path.relative_to(repo_root)} (rc={r.returncode}, {r.elapsed:.2f}s) ---")
-        if r.output:
-            print(r.output)
+        for r in py_failed:
+            print(f"\n--- FAIL python:{r.path.relative_to(repo_root)} (rc={r.returncode}, {r.elapsed:.2f}s) ---")
+            if r.output:
+                print(r.output)
 
     for sp in bench_saved_paths:
         print(f"[BENCH BASELINE SAVED] {sp.relative_to(repo_root)}")

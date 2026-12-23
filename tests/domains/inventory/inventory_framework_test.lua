@@ -32,7 +32,7 @@ T.suite("inventory.inventory_framework", function()
         local seedWire = assert(Json.Encode(seedPayload))
         local seeded = assert(ActorInventory.Decode(assert(Json.Decode(seedWire))))
         equal(seeded:Get(seedPayload.ownerActorId .. ":starter:1").wornSlot,
-            "Torso_Upper", "seed-only outfit still reconstructs")
+            "Tshirt", "seed-only outfit still reconstructs")
         equal(assert(Json.Encode(assert(seeded:ToPayload("SEED_ONLY")))), seedWire,
             "untouched outfit retains the same seed-only bytes")
 

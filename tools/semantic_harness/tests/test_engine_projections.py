@@ -74,7 +74,7 @@ class CoreEngineProjectionTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            config.write_text("config_version=2\nmode=DETAILED\n", encoding="utf-8")
+            config.write_text(json.dumps({"config_version": 2, "mode": "DETAILED"}), encoding="utf-8")
             before = snapshot.read_bytes()
             projection = LiveProfilerProvider(
                 core_repository=CORE_REPOSITORY,

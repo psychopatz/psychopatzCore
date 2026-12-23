@@ -300,12 +300,14 @@ def _draw_screen_lua_parity(
 
         rows = view.get("rows") or []
         count = len(rows)
-        if count > 0:
+        if count > 0 and inner_w >= 4 and tab_h >= 1:
             gap = 3
-            tab_w = max(20, (inner_w - gap * (count - 1)) // count)
+            tab_w = max(1, (inner_w - gap * (count - 1)) // count)
             for idx, entry in enumerate(rows):
                 tx = pad_x + idx * (tab_w + gap)
                 tw = (pad_x + inner_w - tx) if idx == count - 1 else tab_w
+                if tw < 1:
+                    continue
                 is_selected = bool(entry.get("selected"))
                 if is_selected:
                     draw.rectangle(
@@ -318,7 +320,7 @@ def _draw_screen_lua_parity(
                     draw.rectangle((tx, tab_y, tx + tw - 1, tab_y + tab_h - 1), outline=(166, 255, 166, int(255 * 0.25)), width=1)
                 raw_label = str(entry.get("label") or "").upper()
                 tab_label = "OPT" if raw_label == "SETTINGS" else raw_label[:8]
-                lw = min(tw - 4, text_width(tab_label))
+                lw = min(max(0, tw - 4), text_width(tab_label))
                 draw.text((tx + (tw - lw) // 2, tab_y + (tab_h - font_height) // 2), tab_label, font=font, fill=color if is_selected else muted)
 
         canvas.alpha_composite(screen_layer, (sx, sy))

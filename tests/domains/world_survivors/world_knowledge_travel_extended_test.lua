@@ -76,10 +76,10 @@ T.suite("world_survivors.world_knowledge_travel_extended", function()
         assert(card.contextName == "Trader Ada", "hover card lost actor name")
         assert(card.contextPresence == "ABSTRACT",
             "hover card did not normalize abstract presence")
-        assert(card.contextFactionGlyph == "N",
+        assert(card.contextBanner and card.contextBanner.glyph == "N",
             "hover card lost faction badge glyph")
-        assert(card.contextRoleGlyph == "T",
-            "hover card lost trader icon glyph")
+        assert(card.contextRole == "trader",
+            "hover card lost actor role")
         assert(card:setTarget(nil, { actorID = "actor:hover:one" }) == true,
             "hover card did not delegate the canonical portrait target")
 
@@ -441,9 +441,9 @@ T.suite("world_survivors.world_knowledge_travel_extended", function()
                 "portrait appearance contract missing")
             assert(entry.portrait.equipment
                 and entry.portrait.equipment.worn
-                and entry.portrait.equipment.worn.Torso_Upper
+                and entry.portrait.equipment.worn.Tshirt
                     == "Base.Tshirt_DefaultTEXTURE_TINT"
-                and entry.portrait.equipment.worn.Legs == "Base.Trousers_Denim"
+                and entry.portrait.equipment.worn.Pants == "Base.Trousers_Denim"
                 and entry.portrait.equipment.worn.Shoes == "Base.Shoes_Random",
                 "portrait must project canonical Core worn clothing")
         end

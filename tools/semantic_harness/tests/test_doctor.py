@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -42,7 +43,7 @@ class DoctorTests(unittest.TestCase):
             patch.object(
                 doctor,
                 "discover_lua",
-                return_value=Path("/usr/bin/lua5.3"),
+                return_value=Path(shutil.which("lua5.1") or shutil.which("lua") or "/usr/bin/lua"),
             ),
             patch.object(doctor, "probe_lua", return_value=(True, "test Lua")),
             patch.object(doctor.HarnessConfig, "discover", return_value=config),

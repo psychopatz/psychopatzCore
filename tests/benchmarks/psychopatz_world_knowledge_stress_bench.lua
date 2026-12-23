@@ -1,8 +1,7 @@
 -- Tier 3 benchmark/stress suite (run via `python3 tests/run_tests.py --tier 3`)
 local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
 
-local ROOT = "Contents/mods/PsychopatzCore/common/media/lua/shared/"
-package.path = ROOT .. "?.lua;" .. package.path
+T.addPackagePaths({ "PsychopatzCore" })
 
 PsychopatzCore = {}
 local WKG = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldKnowledge"

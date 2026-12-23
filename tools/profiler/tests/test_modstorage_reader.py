@@ -14,9 +14,12 @@ CORE_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _run_lua_shard_writer(body: str, out_path: Path) -> None:
+    from tools.test_kernel.py.manifest_builder import discover_newest_runtime
+    rt = discover_newest_runtime(CORE_ROOT)
+    lua_rt = CORE_ROOT / f"Contents/mods/PsychopatzCore/{rt}/media/lua/shared/?.lua"
     lua_common = CORE_ROOT / "Contents/mods/PsychopatzCore/common/media/lua/shared/?.lua"
     lua_script = f"""
-package.path = "{lua_common};" .. package.path
+package.path = "{lua_rt};{lua_common};" .. package.path
 local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 local Mem = require "PsychopatzCore/Storage/PsychopatzStorageMemoryBackend"
 local BinaryCodec = require "PsychopatzCore/Storage/PsychopatzBinaryCodec"

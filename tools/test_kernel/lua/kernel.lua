@@ -204,11 +204,11 @@ function Kernel.Path(modName, layer, relative)
     relative = cleanRelative(relative)
     if relative ~= "" and modName == "PsychopatzCore" and (layer == "shared" or layer == "client") then
         if layer == "shared" then
-            local commonPath = Kernel.LayerRoot(modName, "common_shared") .. relative
-            if fileExists(commonPath) then return commonPath end
             local runtimePath = Kernel.LayerRoot(modName, "runtime_shared") .. relative
             if fileExists(runtimePath) then return runtimePath end
-            return commonPath
+            local commonPath = Kernel.LayerRoot(modName, "common_shared") .. relative
+            if fileExists(commonPath) then return commonPath end
+            return runtimePath
         elseif layer == "client" then
             local runtimePath = Kernel.LayerRoot(modName, "runtime_client") .. relative
             if fileExists(runtimePath) then return runtimePath end
@@ -238,12 +238,16 @@ function Kernel.AddPackagePaths(mods)
         if type(entry) == "table" then
             local modName, layer = entry[1], entry[2]
             if modName and Kernel.ModExists(modName) then
-                if modName == "PsychopatzCore" and layer == "shared" then
+                if modName == "PsychopatzCore" and (layer == "shared" or layer == "common" or layer == "common_shared" or layer == "common_lua" or layer == nil) then
+                    -- Prepend common first, then runtime so versioned 42.xx overrides common (matches PZ Build 42).
                     prependPathUnique(Kernel.LayerRoot(modName, "common_shared") .. "?.lua")
                     prependPathUnique(Kernel.LayerRoot(modName, "runtime_shared") .. "?.lua")
-                elseif modName == "PsychopatzCore" and layer == "client" then
-                    prependPathUnique(Kernel.LayerRoot(modName, "runtime_client") .. "?.lua")
+                elseif modName == "PsychopatzCore" and (layer == "client" or layer == "common_client") then
                     prependPathUnique(Kernel.LayerRoot(modName, "common_client") .. "?.lua")
+                    prependPathUnique(Kernel.LayerRoot(modName, "runtime_client") .. "?.lua")
+                elseif modName == "PsychopatzCore" and (layer == "server" or layer == "common_server") then
+                    prependPathUnique(Kernel.LayerRoot(modName, "common_server") .. "?.lua")
+                    prependPathUnique(Kernel.LayerRoot(modName, "runtime_server") .. "?.lua")
                 else
                     prependPathUnique(Kernel.LayerRoot(modName, layer or "shared") .. "?.lua")
                 end
@@ -553,10 +557,10 @@ function Kernel.finish(suiteName)
         for i = 1, #state.failures do
             local f = state.failures[i]
             io.stderr:write("FAIL [" .. f.name .. "]\n")
+            io.stderr:write(f.err .. "\n")
             if f.logs and f.logs ~= "" then
                 io.stderr:write("--- captured logs (" .. f.name .. ") ---\n" .. f.logs .. "\n")
             end
-            io.stderr:write(f.err .. "\n")
         end
         error(
             string.format(

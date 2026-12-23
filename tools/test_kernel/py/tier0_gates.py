@@ -22,12 +22,21 @@ from .cross_mod_contract_audit import (
     strip_string_literals,
 )
 
-DEFAULT_PZ_VERIFY = Path(
-    os.environ.get(
-        "PZ_VERIFY_SCRIPT",
-        "/home/psychopatz/Desktop/Projects/Zomboid-devSkills/skills/pz-verify/scripts/pz_verify.py",
+def _discover_pz_verify() -> Path:
+    env = os.environ.get("PZ_VERIFY_SCRIPT")
+    if env:
+        return Path(env).expanduser()
+    candidates = (
+        Path.home() / "Desktop/Projects/Zomboid-devSkills/.agents/skills/pz-verify/scripts/pz_verify.py",
+        Path.home() / "Desktop/Projects/Zomboid-devSkills/skills/pz-verify/scripts/pz_verify.py",
     )
-)
+    for cand in candidates:
+        if cand.is_file():
+            return cand
+    return candidates[0]
+
+
+DEFAULT_PZ_VERIFY = _discover_pz_verify()
 
 BARE_SORT_RE = re.compile(r"\btable\.sort\s*\(\s*[^,)\n]+\s*\)")
 HARDCODED_VER_RE = re.compile(r"""["'/]42\.(?:[0-9]{1,2})["'/]""")
