@@ -118,6 +118,8 @@ addRootPaths(coreRoots)
 local loadedSummary = {}
 local Dialogue, Stories, Catalog, Lexicon, BackstoryGen, ReactionPools
 local Semantics, Autocomplete, TopicRegistry, SemanticParser, QualityAudit
+local DialogueRouter, DialogueState, DialoguePolicy, LocalResponse
+local DialogueSuggestions, SwitchAndFarewell, SocialEventDefs, SocialBonds, SocialLines
 local loadedModules = {}
 
 local function clearLoadedModules()
@@ -129,17 +131,27 @@ local function clearLoadedModules()
         "PsychopatzCore/ConvoEngine/Dialogue",
         "PsychopatzCore/ConvoEngine/DialogueStories",
         "PsychopatzCore/ConvoEngine/DialogueQualityAudit",
+        "PsychopatzCore/ConvoEngine/DialogueRouter",
+        "PsychopatzCore/ConvoEngine/DialogueState",
         "PsychopatzCore/ConvoEngine/TopicRegistry",
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic",
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete",
+        "PsychopatzCore/Actors/PsychopatzSocialBonds",
+        "PsychopatzCore/Conversation/PsychopatzConversationSocialLines",
         "DTCommon/Conversation/Pack",
+        "DTCommon/DTCommon_SemanticPack",
         "PNC/ConvoEngine/Registry",
         "PNC/ConvoEngine/PNC_SemanticCatalog",
         "PNC/ConvoEngine/PNC_CoreSemanticPack",
         "PNC/ConvoEngine/Dialogue/ResponseCatalog",
+        "PNC/ConvoEngine/Dialogue/LocalResponse",
+        "PNC/ConvoEngine/Dialogue/Policy",
+        "PNC/ConvoEngine/Dialogue/Suggestions",
+        "PNC/ConvoEngine/Dialogue/ConversationSwitchAndFarewell",
         "PNC/ConvoEngine/Lexicon",
         "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator",
         "PNC/ConvoEngine/Social/Reaction_Pools",
+        "PNC/Core/Relationships/PNC_SocialEventDefinitions",
     }) do
         package.loaded[key] = nil
     end
@@ -148,8 +160,9 @@ local function clearLoadedModules()
             modName:find("^PsychopatzCore/ConvoEngine/NLU/")
             or modName:find("^PsychopatzCore/ConvoEngine/Social/")
             or modName:find("^PNC/ConvoEngine/SemanticCatalog/")
+            or modName:find("^PNC/ConvoEngine/Dialogue/")
             or modName:find("^PNC/ConvoEngine/Intents/")
-            or modName:find("^PNC/ConvoEngine/Social/Catalog")
+            or modName:find("^PNC/ConvoEngine/Social/")
             or modName:find("^DTCommon/Conversation/Topics/")
             or modName == "PsychopatzCore/ConvoEngine/Foundation"
         ) then
@@ -160,16 +173,23 @@ local function clearLoadedModules()
         PsychopatzCore.ConvoEngine.Dialogue = nil
         PsychopatzCore.ConvoEngine.DialogueStories = nil
         PsychopatzCore.ConvoEngine.DialogueQualityAudit = nil
+        PsychopatzCore.ConvoEngine.DialogueRouter = nil
+        PsychopatzCore.ConvoEngine.DialogueState = nil
         PsychopatzCore.ConvoEngine.TopicRegistry = nil
         PsychopatzCore.ConvoEngine.NLU = nil
     end
     if DTCommon then
         DTCommon.ConversationPack = nil
+        DTCommon.SemanticPack = nil
     end
     if PNC and PNC.ConvoEngine then
         PNC.ConvoEngine.Catalog = nil
         PNC.ConvoEngine.CoreSemanticPack = nil
         PNC.ConvoEngine.ResponseCatalog = nil
+        PNC.ConvoEngine.LocalResponse = nil
+        PNC.ConvoEngine.DialoguePolicy = nil
+        PNC.ConvoEngine.DialogueSuggestions = nil
+        PNC.ConvoEngine.ConversationSwitchAndFarewell = nil
         PNC.ConvoEngine.SocialReactions = nil
     end
 end
@@ -252,9 +272,11 @@ local function loadAllPacks(isReload)
     local okQA, qa = pcall(require, "PsychopatzCore/ConvoEngine/DialogueQualityAudit")
     QualityAudit = okQA and qa or nil
 
-    -- Real live NLU + Autocomplete + SemanticCatalog + CoreSemanticPack (1:1 parity).
+    -- Real live NLU + Autocomplete + SemanticCatalog + CoreSemanticPack + Router + Policy + Suggestions (1:1 parity).
     -- Match PZ mod load order: PsychopatzCore (NLU + TopicRegistry) before ProjectHoomans/DT catalogs.
     Semantics, Autocomplete, TopicRegistry, SemanticParser = nil, nil, nil, nil
+    DialogueRouter, DialogueState, DialoguePolicy, LocalResponse = nil, nil, nil, nil
+    DialogueSuggestions, SwitchAndFarewell, SocialEventDefs, SocialBonds, SocialLines = nil, nil, nil, nil, nil
     if safeRequire("PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic") then
         Semantics = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU or nil
         if Semantics then
@@ -266,13 +288,35 @@ local function loadAllPacks(isReload)
     if safeRequire("PsychopatzCore/ConvoEngine/TopicRegistry") then
         TopicRegistry = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TopicRegistry or nil
     end
+    local okDR, dr = pcall(require, "PsychopatzCore/ConvoEngine/DialogueRouter")
+    DialogueRouter = okDR and dr or nil
+    local okDS, ds = pcall(require, "PsychopatzCore/ConvoEngine/DialogueState")
+    DialogueState = okDS and ds or nil
+    local okSB, sb = pcall(require, "PsychopatzCore/Actors/PsychopatzSocialBonds")
+    SocialBonds = okSB and sb or nil
+    local okSL, sl = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationSocialLines")
+    SocialLines = okSL and sl or nil
     safeRequire("PNC/ConvoEngine/PNC_SemanticCatalog")
     safeRequire("PNC/ConvoEngine/PNC_CoreSemanticPack")
-    -- Invoke real DTCommon ConversationPack installer so DT topics, utterances & keywords register into TopicRegistry.
+    local okLR, lr = pcall(require, "PNC/ConvoEngine/Dialogue/LocalResponse")
+    LocalResponse = okLR and lr or nil
+    local okPol, pol = pcall(require, "PNC/ConvoEngine/Dialogue/Policy")
+    DialoguePolicy = okPol and pol or nil
+    local okSug, sug = pcall(require, "PNC/ConvoEngine/Dialogue/Suggestions")
+    DialogueSuggestions = okSug and sug or nil
+    local okSw, sw = pcall(require, "PNC/ConvoEngine/Dialogue/ConversationSwitchAndFarewell")
+    SwitchAndFarewell = okSw and sw or nil
+    local okSED, sed = pcall(require, "PNC/Core/Relationships/PNC_SocialEventDefinitions")
+    SocialEventDefs = okSED and sed or nil
+    -- Invoke real DTCommon ConversationPack & SemanticPack installers so DT topics, utterances & keywords register into TopicRegistry.
     local okDTP, dtPack = pcall(require, "DTCommon/Conversation/Pack")
     if okDTP and type(dtPack) == "table" and type(dtPack.Register) == "function" then
         local okReg = pcall(dtPack.Register, { quiet = true, force = isReload == true })
         if okReg then summary.packs = summary.packs + 1 end
+    end
+    local okDTS, dtSem = pcall(require, "DTCommon/DTCommon_SemanticPack")
+    if okDTS and type(dtSem) == "table" and type(dtSem.Init) == "function" then
+        pcall(dtSem.Init)
     end
     if Autocomplete and type(Autocomplete.ResetCache) == "function" then
         pcall(Autocomplete.ResetCache)
@@ -333,6 +377,7 @@ local state = { meta = {}, world = {}, player = {}, npcs = {} }
 local ctxOverridesByNPC = {}
 local tokOverridesByNPC = {}
 local activeStoriesByNPC = {}
+local sessionsByNPC = {}
 local historyByNPC = {}
 local turnByNPC = {}
 
@@ -397,9 +442,11 @@ local FIELD_GROUPS = {
     familiarity = "Relationship", effectiveFamiliarity = "Relationship", trust = "Relationship",
     approval = "Relationship", hasMate = "Relationship", hasBondedGroupKin = "Relationship",
     hasPendingRequest = "Relationship", hasPlayerName = "Relationship", revealName = "Relationship",
+    hostile = "Relationship",
     -- Mood & Needs
     mood = "Mood & Needs", annoyance = "Mood & Needs", annoyed = "Mood & Needs",
     fed_up = "Mood & Needs", tired = "Mood & Needs", hungry = "Mood & Needs",
+    hostilityCount = "Mood & Needs", insultCount = "Mood & Needs",
     needType = "Mood & Needs", needUrgency = "Mood & Needs",
     emotionType = "Mood & Needs", emotionUrgency = "Mood & Needs",
     activity = "Mood & Needs", stateSitting = "Mood & Needs", stateSleeping = "Mood & Needs",
@@ -449,7 +496,7 @@ local SET_FIELDS = {
 
 local NUMBER_FIELDS = {
     askCount = true, familiarity = true, effectiveFamiliarity = true,
-    trust = true, approval = true,
+    trust = true, approval = true, hostilityCount = true, insultCount = true,
 }
 
 local function timeOfDayFromHour(hr)
@@ -730,227 +777,1005 @@ local function buildContext(npc, overrides)
     return ctx, tokens, bond, stance, hometown
 end
 
-local function classifyUtterance(text)
-    local low = tostring(text or ""):lower()
-    if low:find("bye") or low:find("later") or low:find("see ya") or low:find("gotta go") or low:find("leave") then
-        return "semantic.social.farewell.depart", "farewell"
-    end
-    if low:find("name") or low:find("who are you") then
-        return "semantic.question.identity", "identity"
-    end
-    if low:find("where.*from") or low:find("hometown") or low:find("live before") then
-        return "semantic.question.backstory", "backstory"
-    end
-    if low:find("thank") or low:find("appreciate") or low:find("cheers") then
-        return "semantic.thanks", "thanks"
-    end
-    if low:find("sorry") or low:find("apolog") or low:find("my bad") then
-        return "semantic.apology", "apology"
-    end
-    if low:find("hurt") or low:find("injur") or low:find("bleed") or low:find("wound") or low:find("how are you") or low:find("okay") then
-        return "semantic.social.checkin", "wellbeing"
-    end
-    if low:find("follow") or low:find("come with") or low:find("stay close") then
-        return "command.follow.redundant", "command_follow"
-    end
-    if low:find("danger") or low:find("zombie") or low:find("walker") or low:find("horde") or low:find("run") then
-        return "semantic.conversation.safety", "safety"
-    end
-    if low:find("rumor") or low:find("news") or low:find("hear anything") or low:find("gossip") then
-        return "semantic.social.npc_exchange.gossip", "gossip"
-    end
-    if low:find("trade") or low:find("sell") or low:find("buy") or low:find("supplies") then
-        return "semantic.social.world_loot", "trade"
-    end
-    if low:find("hello") or low:find("hi") or low:find("hey") or low:find("morning") or low:find("sup") then
-        return "semantic.social.street", "greeting"
-    end
-    return "semantic.social.stranger.encounter", "encounter"
-end
+local openStory, chooseStoryOption, compactNPCState
 
-local SEMANTIC_INTENT_POOLS = {
-    FAREWELL = { "semantic.social.farewell.depart", "farewell" },
-    GREET = { "semantic.social.street", "greet" },
-    THANK = { "semantic.thanks", "thanks" },
-    APOLOGIZE = { "semantic.apology", "apology" },
-    COMPLIMENT = { "semantic.social.street", "compliment" },
-    INSULT = { "semantic.social.street", "insult" },
-    THREATEN = { "semantic.conversation.safety", "threaten" },
-    ASK_WELLBEING = { "semantic.social.checkin", "wellbeing" },
-    TRADE = { "semantic.social.world_loot", "trade" },
-    GOSSIP = { "semantic.social.npc_exchange.gossip", "gossip" },
-    FOLLOW = { "command.follow.redundant", "command_follow" },
-    GIVE = { "semantic.social.world_loot", "gift" },
-}
-
-local function parseWithLiveNLU(text, npc, ctx)
-    if not SemanticParser or type(SemanticParser.ParseCandidates) ~= "function" then return nil end
-    if not tostring(text or ""):match("%S") then return nil end
-    local participants = {}
-    if npc then
-        local nm = tostring(npc.name or npc.id or "")
-        local first = nm:match("^(%S+)") or nm
-        if nm ~= "" then
-            participants[#participants + 1] = { id = npc.id, name = nm, fullName = nm, firstName = first }
-        end
+local function classifyRoleProfile(npc, ctx, bond, sess)
+    local rawRole = tostring(ctx.role or npc.role or npc.archetypeID or "survivor"):lower()
+    local arch = tostring(npc.archetypeID or ""):lower()
+    local approval = tonumber(bond and bond.approval) or 0
+    local stance = tostring(ctx.stance or computeStance(npc, bond))
+    local isTrader = (rawRole == "trader" or arch == "trader" or npc.isTrader == true or ctx.isTrader == true)
+    local isBandit = (rawRole == "bandit" or rawRole == "raider" or arch == "bandit" or arch == "raider")
+    local isLooter = (rawRole == "looter" or arch == "looter")
+    local isCompanion = (npc.isCompanion == true or npc.isPlayerCompanion == true or rawRole == "companion")
+    local isColonist = (npc.colonist == true or rawRole == "colonist")
+    local isGuard = (rawRole == "guard" or rawRole == "soldier" or arch == "guard")
+    local truce = (sess and sess.ceasefireActive == true)
+    local isHostile = (not truce) and (
+        (npc.hostile == true or ctx.hostile == true)
+        or (isBandit and approval < 20)
+        or (isLooter and (approval < 10 or stance == "negative"))
+        or (approval <= -35)
+    )
+    local effectiveRole = rawRole
+    if isTrader then effectiveRole = "trader"
+    elseif isBandit then effectiveRole = "bandit"
+    elseif isLooter then effectiveRole = "looter"
+    elseif isGuard then effectiveRole = "guard"
+    elseif isCompanion then effectiveRole = "companion"
+    elseif isColonist then effectiveRole = "colonist"
+    elseif effectiveRole == "" or effectiveRole == "resident" or effectiveRole == "general" then
+        effectiveRole = (arch ~= "" and arch ~= "general") and arch or "settler"
     end
-    local okP, bundle = pcall(SemanticParser.ParseCandidates, tostring(text), {
-        groupParticipants = participants,
-        capabilities = { "hoomans.social" },
-        context = ctx,
-        maxCandidates = 2,
-        enableSurfaceRecovery = false,
-    })
-    if not okP or type(bundle) ~= "table" or type(bundle.selected) ~= "table" then return nil end
-    local sel = bundle.selected
-    local ir = type(sel.ir) == "table" and sel.ir or {}
+    local route = "full_conversation"
+    if isHostile then
+        route = "hostile_inline"
+    elseif isTrader then
+        route = "trader_conversation"
+    end
+    local caps = { "hoomans.social" }
+    if isTrader then
+        caps[#caps + 1] = "dt.trade"
+        caps[#caps + 1] = "trade"
+        caps[#caps + 1] = "physicalTrade"
+    end
+    if isCompanion or isColonist then
+        caps[#caps + 1] = "companion.orders"
+    end
+    if isHostile then
+        caps[#caps + 1] = "hostile"
+    end
     return {
-        confidence = tonumber(sel.confidence) or 0,
-        intent = ir.intent,
-        speechAct = ir.speechAct,
-        action = ir.action,
-        topic = ir.topic,
-        patternID = sel.patternID,
+        role = effectiveRole,
+        archetype = arch ~= "" and arch or effectiveRole,
+        isTrader = isTrader,
+        isHostile = isHostile,
+        isBandit = isBandit,
+        isLooter = isLooter,
+        isGuard = isGuard,
+        isCompanion = isCompanion,
+        isColonist = isColonist,
+        route = route,
+        capabilities = caps,
     }
 end
 
-local function routeParsedUtterance(parsed, text)
-    if type(parsed) == "table" then
-        local pat = tostring(parsed.patternID or ""):lower()
-        local act = tostring(parsed.action or ""):upper()
-        local intent = tostring(parsed.intent or ""):upper()
-        local sa = tostring(parsed.speechAct or ""):upper()
-        if pat:find("backstory") or pat:find("hometown") or pat:find("origin") then
-            return "semantic.question.backstory", "backstory"
-        end
-        if pat:find("identity") or pat:find("name") or pat:find("surname") or pat:find("nickname") or pat:find("faction") then
-            return "semantic.question.identity", "identity"
-        end
-        if pat:find("wellbeing") or pat:find("injury") or pat:find("hurt") then
-            return "semantic.social.checkin", "wellbeing"
-        end
-        if pat:find("farewell") or sa == "FAREWELL" or intent == "FAREWELL" then
-            return "semantic.social.farewell.depart", "farewell"
-        end
-        if SEMANTIC_INTENT_POOLS[act] then
-            return SEMANTIC_INTENT_POOLS[act][1], SEMANTIC_INTENT_POOLS[act][2]
-        end
-        if SEMANTIC_INTENT_POOLS[sa] then
-            return SEMANTIC_INTENT_POOLS[sa][1], SEMANTIC_INTENT_POOLS[sa][2]
-        end
-        if SEMANTIC_INTENT_POOLS[intent] then
-            return SEMANTIC_INTENT_POOLS[intent][1], SEMANTIC_INTENT_POOLS[intent][2]
+local function getOrCreateSession(npc, reset)
+    if not npc or not npc.id then return nil end
+    local existing = sessionsByNPC[npc.id]
+    if existing and not reset then
+        return existing
+    end
+    local router = nil
+    if DialogueRouter and type(DialogueRouter.New) == "function" then
+        router = DialogueRouter.New({
+            policy = DialoguePolicy,
+            candidateParser = SemanticParser and SemanticParser.ParseCandidates or nil,
+            candidateSelector = DialoguePolicy and DialoguePolicy.SelectCandidate or nil,
+        })
+    end
+    local bond = primaryBond(npc)
+    local fam = tonumber(bond and bond.familiarity) or 0
+    local sess = {
+        npcId = npc.id,
+        router = router,
+        state = router and router.state or (DialogueState and DialogueState.New and DialogueState.New() or {}),
+        open = true,
+        closedReason = nil,
+        hostilityCount = 0,
+        insultCount = 0,
+        identityKnown = (fam >= 20 or npc.isCompanion == true or npc.colonist == true),
+        lastResult = nil,
+        lastMessages = {},
+        lastReply = nil,
+        turnCount = 0,
+    }
+    sessionsByNPC[npc.id] = sess
+    if reset then
+        activeStoriesByNPC[npc.id] = nil
+    end
+    return sess
+end
+
+local function buildRuntimeContext(npc, overrides, sess)
+    local ctx, tokens, bond, stance, hometown = buildContext(npc, overrides)
+    local profile = classifyRoleProfile(npc, ctx, bond, sess)
+    local p = state.player or {}
+    local playerName = p.displayName or "Survivor"
+    local playerFirst = tostring(playerName):match("^(%S+)") or playerName
+
+    ctx.role = profile.role
+    ctx.actorRole = profile.role
+    ctx.npcType = profile.role
+    ctx.npcName = npc.name or npc.id
+    ctx.npcFullName = npc.name or npc.id
+    ctx.npcHometown = hometown
+    ctx.npcRecord = npc
+    ctx.playerName = playerName
+    ctx.playerFirstName = playerFirst
+    ctx.playerAddressName = playerFirst
+    ctx.channel = ctx.channel or "in_person"
+    ctx.conversationMode = (ctx.channel == "radio") and "radio" or "physical"
+    ctx.mode = ctx.conversationMode
+    ctx.hostile = profile.isHostile
+    ctx.isTrader = profile.isTrader
+    ctx.isCompanion = profile.isCompanion
+    ctx.isColonist = profile.isColonist
+    ctx.traderID = profile.isTrader and tostring(npc.traderID or npc.id) or nil
+    ctx.actorID = npc.id
+    ctx.capabilities = profile.capabilities
+    ctx.relationship = bond
+    ctx.relationshipState = profile.isHostile and "hostile"
+        or ((stance == "positive") and "friendly" or ((stance == "negative") and "unfriendly" or "neutral"))
+    ctx.identityState = (sess and sess.identityKnown == true) and "known" or "unknown"
+    ctx.identityNameKnown = (sess and sess.identityKnown == true)
+    ctx.isFirstMeet = not (sess and sess.identityKnown == true) and (tonumber(bond.familiarity) or 0) < 5
+    ctx.hostilityCount = (sess and sess.hostilityCount) or 0
+    ctx.insultCount = (sess and sess.insultCount) or 0
+    ctx.npcFedUp = (ctx.fed_up == true or ctx.npcFedUp == true or (sess and sess.hostilityCount >= 3))
+    ctx.fed_up = ctx.npcFedUp
+    ctx.npcAnnoyed = (ctx.annoyed == true or ctx.npcAnnoyed == true or (sess and sess.hostilityCount >= 1))
+    ctx.annoyed = ctx.npcAnnoyed
+    ctx.currentTopic = (sess and sess.state and sess.state.currentTopic) or ctx.currentTopic
+    ctx.previousTopic = (sess and sess.state and sess.state.previousTopic) or ctx.previousTopic
+    ctx.worldContext = {
+        timeBand = ctx.timeOfDay,
+        time = { band = ctx.timeOfDay, hour = ctx.hour },
+        weather = { raining = ctx.raining, foggy = ctx.foggy, snowing = ctx.snowing },
+        environment = { indoors = ctx.indoors == true },
+    }
+    ctx.dialogueSituation = {
+        npc = {
+            healthState = ctx.healthState or (ctx.injured and "injured" or "healthy"),
+            activity = { id = ctx.activity, busy = ctx.busy == true },
+            needs = npc.needs or {},
+            emotion = { highest = ctx.mood },
+            hostility = { mode = profile.isHostile and "hostile" or "neutral", attackPlayers = profile.isHostile },
+        },
+        roles = { hostile = profile.isHostile, trader = profile.isTrader, companion = profile.isCompanion, colonist = profile.isColonist },
+        social = { attitude = stance, style = ctx.socialStyle, role = profile.role },
+        activeBehavior = profile.isHostile and "hostile" or "idle",
+    }
+    ctx.socialContext = {
+        tacticalHostility = { mode = profile.isHostile and "hostile" or "neutral" },
+        conversationAudience = { audience = profile.isHostile and "hostile" or (profile.isTrader and "trader" or "neutral") },
+    }
+    -- Re-apply explicit ctx overrides last so Fields-tab pins always win.
+    local npcCtx = ctxOverridesByNPC[npc.id]
+    if type(npcCtx) == "table" then
+        for k, v in pairs(npcCtx) do ctx[k] = v end
+    end
+    if type(overrides) == "table" then
+        for k, v in pairs(overrides) do
+            if v ~= nil and v ~= "" then ctx[k] = v end
         end
     end
-    return classifyUtterance(text)
+    ctx.tokens = tokens
+    return ctx, tokens, bond, stance, profile
+end
+
+local function resolveDynamicFarewell(npc, ctx, tokens, salt)
+    local actor = {
+        id = npc.id,
+        name = npc.name or npc.id,
+        npcType = ctx.role,
+        isTrader = ctx.isTrader == true,
+        isHostile = ctx.hostile == true,
+        isCompanion = ctx.isCompanion == true,
+        colonist = ctx.isColonist == true,
+        age = npc.age,
+        traits = npc.traits,
+    }
+    local partner = {
+        id = (state.player and state.player.uuid) or "player:sandbox",
+        name = ctx.playerFirstName or ctx.playerName or "Survivor",
+        firstName = ctx.playerFirstName or "Survivor",
+    }
+    if SwitchAndFarewell and type(SwitchAndFarewell.ResolveFarewell) == "function" then
+        local okF, fw = pcall(SwitchAndFarewell.ResolveFarewell, actor, partner, ctx, salt)
+        if okF and type(fw) == "table" and fw.playerLine ~= "" and fw.npcReply ~= "" then
+            return fw.playerLine, fw.npcReply, "actor.farewell"
+        end
+    end
+    if SocialLines and type(SocialLines.ResolveFarewell) == "function" then
+        local okS, fw = pcall(SocialLines.ResolveFarewell, ctx, salt)
+        if okS and type(fw) == "table" and fw.npcReply ~= "" then
+            return fw.playerLine or "Stay safe.", fw.npcReply, "actor.farewell"
+        end
+    end
+    local pLine = (Dialogue and Dialogue.Select("actor.farewell.player", ctx, tokens, tostring(salt) .. ":p")) or "Gotta go."
+    local nLine = (Dialogue and Dialogue.Select("actor.farewell.npc", ctx, tokens, tostring(salt) .. ":r")) or "Stay safe out there."
+    return pLine, nLine, "actor.farewell"
+end
+
+local function buildLiveChoices(npc, sess)
+    if not npc then return {} end
+    sess = sess or getOrCreateSession(npc, false)
+    local ctx, tokens, bond, stance, profile = buildRuntimeContext(npc, nil, sess)
+    local choices = {}
+    local seenLabels = {}
+    local function push(ch)
+        if type(ch) ~= "table" then return end
+        local lbl = tostring(ch.label or ch.utterance or ch.id or "")
+        if lbl == "" then return end
+        local key = lbl:lower()
+        if seenLabels[key] then return end
+        seenLabels[key] = true
+        choices[#choices + 1] = ch
+    end
+
+    -- 1. Active DialogueStories branch choices take exclusive focus (matching live UI).
+    local activeStory = activeStoriesByNPC[npc.id]
+    if activeStory and type(activeStory.choices) == "table" and #activeStory.choices > 0 then
+        for i, sc in ipairs(activeStory.choices) do
+            push({
+                id = "story_choice:" .. tostring(sc.id or i),
+                kind = "story_choice",
+                storyID = activeStory.storyID,
+                choiceID = sc.id or i,
+                index = i,
+                label = tostring(sc.label or sc.text or sc.id or ("Option " .. i)),
+                utterance = (type(sc.say) == "table") and sc.say[1] or sc.say,
+                source = "DialogueStories:" .. tostring(activeStory.storyID),
+                variant = "story",
+            })
+        end
+        push({
+            id = "story_cancel",
+            kind = "story_cancel",
+            label = "Back to topics",
+            source = "DialogueStories",
+            variant = "muted",
+        })
+        return choices
+    end
+
+    -- 2. Closed conversation offers a clean Re-Open action.
+    if sess.open == false then
+        push({
+            id = "reopen",
+            kind = "reopen",
+            label = "Start Conversation Again",
+            source = "SessionLifecycle",
+            variant = "accent",
+        })
+        return choices
+    end
+
+    -- 3. Hostile route (matches PNC_ConversationComposer_Menu_Root_Choices.lua:95-121).
+    if profile.isHostile then
+        push({
+            id = "ceasefire",
+            kind = "ceasefire",
+            label = "Hold fire - let's talk (Ceasefire)",
+            utterance = "Hold fire, let's talk.",
+            source = "PNC.Composer.Hostile",
+            variant = "warn",
+        })
+        push({
+            id = "deescalate",
+            kind = "utterance",
+            label = "Easy - I'm sorry, back off",
+            utterance = "sorry, easy there",
+            source = "PNC.Composer.Hostile",
+            variant = "default",
+        })
+        local fwPlayer, _, _ = resolveDynamicFarewell(npc, ctx, tokens, "fw:" .. tostring(npc.id))
+        push({
+            id = "farewell",
+            kind = "farewell",
+            label = fwPlayer,
+            utterance = fwPlayer,
+            source = "ConversationSwitchAndFarewell",
+            variant = "danger",
+        })
+        return choices
+    end
+
+    -- 4. Trader route: pull live DTCommon TopicRegistry choices directly!
+    if profile.isTrader and TopicRegistry and type(TopicRegistry.BuildChoices) == "function" then
+        local okTC, tChoices = pcall(TopicRegistry.BuildChoices, "DynamicTrading", ctx)
+        if okTC and type(tChoices) == "table" then
+            for i = 1, math.min(6, #tChoices) do
+                local tc = tChoices[i]
+                local lbl = tostring(tc.label or tc.text or tc.utterance or tc.id or "")
+                local utt = tostring(tc.utterance or lbl)
+                push({
+                    id = "topic:" .. tostring(tc.topicID or tc.id or i),
+                    kind = "topic",
+                    topicID = tc.topicID or tc.id,
+                    label = lbl,
+                    utterance = utt,
+                    source = "TopicRegistry:DynamicTrading",
+                    variant = "trader",
+                })
+            end
+        end
+    end
+
+    -- 5. Live PNC DialogueSuggestions (landing shortcuts, active offers, follow-up frontier).
+    if DialogueSuggestions and type(DialogueSuggestions.Build) == "function" then
+        local okS, proj = pcall(DialogueSuggestions.Build, sess.lastResult or {}, ctx, sess.lastMessages or {})
+        if okS and type(proj) == "table" then
+            local list = (type(proj.visible) == "table" and #proj.visible > 0) and proj.visible or (proj.candidates or {})
+            for i = 1, math.min(4, #list) do
+                local c = list[i]
+                if type(c) == "table" and c.enabled ~= false then
+                    local disp = type(c.display) == "table" and c.display or {}
+                    local lbl = tostring(disp.label or disp.labelFallback or disp.utterance or c.id or "")
+                    local utt = tostring(disp.utterance or disp.utteranceFallback or lbl)
+                    if lbl ~= "" then
+                        push({
+                            id = tostring(c.id or ("sug_" .. i)),
+                            kind = "suggestion",
+                            label = lbl,
+                            utterance = utt,
+                            frame = c.frame,
+                            source = "PNC.DialogueSuggestions",
+                            variant = "default",
+                        })
+                    end
+                end
+            end
+        end
+    end
+
+    -- 6. Real authored root choices (mirrors PNC_ConversationComposer_Menu_Root_Choices.lua).
+    if not profile.isTrader then
+        if not sess.identityKnown then
+            push({
+                id = "ask_name",
+                kind = "utterance",
+                label = "Who are you?",
+                utterance = "who are you?",
+                source = "PNC.Composer.Root",
+                variant = "default",
+            })
+        else
+            push({
+                id = "ask_backstory",
+                kind = "utterance",
+                label = "Where are you from?",
+                utterance = "where are you from?",
+                source = "PNC.Composer.Root",
+                variant = "default",
+            })
+        end
+        if Stories and Stories._stories then
+            if Stories._stories["core.social.bond_checkin"] then
+                push({
+                    id = "story_bond_checkin",
+                    kind = "story_open",
+                    storyID = "core.social.bond_checkin",
+                    label = "How are you holding up, really?",
+                    source = "DialogueStories:core.social.bond_checkin",
+                    variant = "story",
+                })
+            end
+            if Stories._stories["core.social.road_news_exchange"] then
+                push({
+                    id = "story_road_news",
+                    kind = "story_open",
+                    storyID = "core.social.road_news_exchange",
+                    label = "Heard any word from the roads lately?",
+                    source = "DialogueStories:core.social.road_news_exchange",
+                    variant = "story",
+                })
+            end
+        end
+        if profile.isCompanion or profile.isColonist then
+            push({
+                id = "cmd_follow",
+                kind = "utterance",
+                label = "Follow me",
+                utterance = "follow me",
+                source = "PNC.Composer.Companion",
+                variant = "default",
+            })
+            push({
+                id = "cmd_stay",
+                kind = "utterance",
+                label = "Wait here",
+                utterance = "stay here",
+                source = "PNC.Composer.Companion",
+                variant = "default",
+            })
+        end
+    end
+
+    -- 7. Dynamic Farewell choice from ConversationSwitchAndFarewell.ResolveFarewell.
+    local fwPlayer, _, _ = resolveDynamicFarewell(npc, ctx, tokens, "fw:" .. tostring(npc.id) .. ":" .. tostring(sess.turnCount or 0))
+    push({
+        id = "farewell",
+        kind = "farewell",
+        label = fwPlayer,
+        utterance = fwPlayer,
+        source = "ConversationSwitchAndFarewell",
+        variant = "danger",
+    })
+    return choices
+end
+
+local function applySocialConsequences(npc, sess, bond, branch, ir)
+    local deltas = nil
+    local speechAct = string.upper(tostring((ir and (ir.speechAct or ir.intent)) or ""))
+    local function addDelta(app, resp, fam)
+        bond.approval = math.max(-100, math.min(100, (tonumber(bond.approval) or 0) + (app or 0)))
+        bond.respect = math.max(-100, math.min(100, (tonumber(bond.respect) or 0) + (resp or 0)))
+        bond.familiarity = math.max(0, math.min(100, (tonumber(bond.familiarity) or 0) + (fam or 0)))
+        -- Keep stance dynamic unless user explicitly pinned a stance override in ctx.
+        npc.stance = nil
+        deltas = { approval = app or 0, respect = resp or 0, familiarity = fam or 0 }
+    end
+
+    if branch == "HOSTILE_REMARK_RECEIVED" then
+        local defKey = (speechAct == "INSULT") and "player_dialogue_insult" or "player_dialogue_hostile_remark"
+        local def = SocialEventDefs and SocialEventDefs[defKey]
+        local tm = def and def.targetMemory or nil
+        addDelta(
+            (tm and tonumber(tm.approvalEffect)) or (speechAct == "INSULT" and -4 or -2),
+            (tm and tonumber(tm.respectEffect)) or (speechAct == "INSULT" and -3 or -2),
+            (tm and tonumber(tm.familiarityGain)) or 1
+        )
+        sess.hostilityCount = (sess.hostilityCount or 0) + 1
+        if speechAct == "INSULT" then sess.insultCount = (sess.insultCount or 0) + 1 end
+        if sess.hostilityCount >= 3 or (tonumber(bond.approval) or 0) <= -35 then
+            npc.mood = "fed_up"
+        elseif sess.hostilityCount >= 1 then
+            npc.mood = "annoyed"
+        end
+    elseif branch == "THREAT_RECEIVED" then
+        local def = SocialEventDefs and SocialEventDefs.player_dialogue_threat
+        local tm = def and def.targetMemory or nil
+        addDelta(
+            (tm and tonumber(tm.approvalEffect)) or -8,
+            (tm and tonumber(tm.respectEffect)) or -8,
+            (tm and tonumber(tm.familiarityGain)) or 1
+        )
+        sess.hostilityCount = (sess.hostilityCount or 0) + 2
+        if sess.hostilityCount >= 2 or (tonumber(bond.approval) or 0) <= -20 then
+            npc.hostile = true
+            npc.mood = "fed_up"
+        else
+            npc.mood = "annoyed"
+        end
+    elseif branch == "COMPLIMENT_RECEIVED" then
+        addDelta(3, 1, 1)
+    elseif branch == "SOCIAL_ACKNOWLEDGED" then
+        if speechAct == "APOLOGIZE" then
+            addDelta(4, 2, 1)
+            sess.hostilityCount = math.max(0, (sess.hostilityCount or 0) - 1)
+            if npc.mood == "fed_up" then npc.mood = "annoyed"
+            elseif npc.mood == "annoyed" and sess.hostilityCount == 0 then npc.mood = "calm" end
+        elseif speechAct == "THANK" then
+            addDelta(2, 1, 1)
+        end
+    elseif branch == "QUESTION_RECEIVED" and ir and ir.subject == "IDENTITY" then
+        if computeStance(npc, bond) ~= "negative" then
+            sess.identityKnown = true
+            addDelta(0, 0, 2)
+        end
+    elseif branch == "IDENTITY_CLAIM_RECEIVED" then
+        sess.identityKnown = true
+        addDelta(1, 0, 3)
+    end
+    return deltas
+end
+
+local function openSession(npc, opts)
+    local sess = getOrCreateSession(npc, true)
+    local ctx, tokens, bond, stance, profile = buildRuntimeContext(npc, opts and opts.overrides or nil, sess)
+    local actor = {
+        id = npc.id,
+        name = npc.name or npc.id,
+        npcType = profile.role,
+        isTrader = profile.isTrader,
+        isHostile = profile.isHostile,
+        isCompanion = profile.isCompanion,
+        colonist = profile.isColonist,
+        age = npc.age,
+        traits = npc.traits,
+    }
+    local partner = {
+        id = (state.player and state.player.uuid) or "player:sandbox",
+        name = ctx.playerFirstName or ctx.playerName or "Survivor",
+        firstName = ctx.playerFirstName or "Survivor",
+    }
+    local salt = "open:" .. tostring(npc.id) .. ":" .. tostring(ctx.timeOfDay or "day")
+    local replyText, poolID, variantID = nil, "actor.opening.lead", nil
+    local source = "ConversationSwitchAndFarewell.ResolveOpeningLine"
+
+    if SwitchAndFarewell and type(SwitchAndFarewell.ResolveOpeningLine) == "function" then
+        local okO, txt, pid, var = pcall(SwitchAndFarewell.ResolveOpeningLine, sess, actor, partner, ctx, salt)
+        if okO and type(txt) == "string" and txt ~= "" then
+            replyText = txt
+            poolID = pid or "actor.opening.lead"
+            variantID = type(var) == "table" and var.id or nil
+        end
+    end
+    if not replyText and Dialogue and type(Dialogue.Select) == "function" then
+        local t, vid = Dialogue.Select("actor.opening.lead", ctx, tokens, salt)
+        if type(t) == "string" and t ~= "" then
+            replyText, variantID, source = t, vid, "Dialogue.Select"
+        end
+    end
+    replyText = replyText or "Hey. What do you need?"
+    if Lexicon and type(Lexicon.Expand) == "function" then
+        local okE, exp = pcall(Lexicon.Expand, replyText, ctx, tokens, { salt = salt })
+        if okE and type(exp) == "string" and exp ~= "" then replyText = exp end
+    end
+
+    sess.lastMessages = { { speaker = "npc", text = replyText, poolID = poolID } }
+    sess.lastReply = replyText
+    local choices = buildLiveChoices(npc, sess)
+    return {
+        npcId = npc.id,
+        npcName = npc.name or npc.id,
+        reply = replyText,
+        route = profile.route,
+        roleProfile = profile,
+        open = true,
+        choices = choices,
+        npc = compactNPCState(npc),
+        trace = {
+            intent = "OPEN_CONVERSATION",
+            branch = "CONVERSATION_OPENED",
+            route = profile.route,
+            requestedPool = poolID,
+            chosenPool = poolID,
+            variant = variantID,
+            source = source,
+            stance = stance,
+            mood = ctx.mood,
+            approval = tonumber(bond.approval) or 0,
+            respect = tonumber(bond.respect) or 0,
+            turn = 0,
+        },
+    }
 end
 
 local function selectReply(npc, text, wantExplain, opts)
     opts = type(opts) == "table" and opts or {}
+    local sess = getOrCreateSession(npc, false)
     local overrides = type(opts.overrides) == "table" and opts.overrides or nil
-    local ctx, tokens, bond, stance = buildContext(npc, overrides)
-    local poolID, intent, parsed
-    if opts.poolID and opts.poolID ~= "" then
-        poolID, intent = tostring(opts.poolID), tostring(opts.eventType or "direct_pool")
-    elseif opts.eventType and opts.eventType ~= "" then
-        local resolved = nil
-        if ReactionPools and type(ReactionPools.PoolFor) == "function" then
-            local okR, rp = pcall(ReactionPools.PoolFor, { eventType = opts.eventType, context = ctx })
-            if okR and type(rp) == "string" and rp ~= "" then resolved = rp end
-        end
-        poolID = resolved or tostring(opts.eventType)
-        intent = tostring(opts.eventType)
-    else
-        parsed = parseWithLiveNLU(text, npc, ctx)
-        poolID, intent = routeParsedUtterance(parsed, text)
-    end
+    local ctx, tokens, bond, stance, profile = buildRuntimeContext(npc, overrides, sess)
     local turn = (turnByNPC[npc.id] or 0) + 1
     turnByNPC[npc.id] = turn
-    local salt = tostring(npc.id) .. ":" .. tostring(turn) .. ":" .. tostring(text or intent)
+    sess.turnCount = turn
+    local salt = tostring(npc.id) .. ":" .. tostring(turn) .. ":" .. tostring(text or opts.eventType or opts.poolID or "turn")
 
-    local candidates = { poolID }
-    if not opts.strictPool then
-        candidates[#candidates + 1] = "semantic.social.street"
-        candidates[#candidates + 1] = "semantic.social.stranger.encounter"
-        candidates[#candidates + 1] = "semantic.social.npc_exchange.chat"
+    -- Path A: Direct pool or semantic event trigger (Events tab / CLI --event / --pool).
+    if (opts.poolID and opts.poolID ~= "") or (opts.eventType and opts.eventType ~= "") then
+        local poolID, intent
+        if opts.poolID and opts.poolID ~= "" then
+            poolID, intent = tostring(opts.poolID), tostring(opts.eventType or "direct_pool")
+        else
+            local resolved = nil
+            if ReactionPools and type(ReactionPools.PoolFor) == "function" then
+                local okR, rp = pcall(ReactionPools.PoolFor, { eventType = opts.eventType, context = ctx })
+                if okR and type(rp) == "string" and rp ~= "" then resolved = rp end
+            end
+            poolID = resolved or tostring(opts.eventType)
+            intent = tostring(opts.eventType)
+        end
+        local candidates = { poolID }
+        if not opts.strictPool then
+            candidates[#candidates + 1] = "semantic.social.street"
+            candidates[#candidates + 1] = "semantic.social.npc_exchange.chat"
+        end
+        local replyText, variantID, chosenPool, source = nil, nil, nil, "none"
+        local skippedPools = {}
+        for i = 1, #candidates do
+            local pid = candidates[i]
+            local hasPool = Dialogue and type(Dialogue.HasPool) == "function" and Dialogue.HasPool(pid)
+            if hasPool then
+                local t, vid = Dialogue.Select(pid, ctx, tokens, salt)
+                if type(t) == "string" and t ~= "" then
+                    replyText, variantID, chosenPool, source = t, vid, pid, "Dialogue.Select"
+                    break
+                else
+                    skippedPools[#skippedPools + 1] = { pool = pid, reason = "no_matching_variant" }
+                end
+            elseif i == 1 then
+                skippedPools[#skippedPools + 1] = { pool = pid, reason = "pool_not_found" }
+            end
+            if not replyText and Catalog and type(Catalog.Select) == "function" then
+                local sel = Catalog.Select(pid, ctx, salt)
+                if type(sel) == "table" and (sel.text or sel.fallback) then
+                    replyText, variantID, chosenPool, source = sel.text or sel.fallback, sel.id, pid, "ResponseCatalog.Select"
+                    break
+                end
+            end
+        end
+        local explain = nil
+        if wantExplain and Dialogue and type(Dialogue.Explain) == "function" and chosenPool then
+            local okEx, ex = pcall(Dialogue.Explain, chosenPool, ctx, tokens)
+            if okEx and type(ex) == "table" then
+                explain = {
+                    poolID = ex.poolID or chosenPool,
+                    stance = ex.stance or stance,
+                    skippedPools = skippedPools,
+                    matched = ex.matched or {},
+                    rejected = ex.rejected or {},
+                }
+            end
+        end
+        if replyText and Lexicon and type(Lexicon.Expand) == "function" then
+            local ok, expanded = pcall(Lexicon.Expand, replyText, ctx, tokens, { salt = salt })
+            if ok and type(expanded) == "string" and expanded ~= "" then replyText = expanded end
+        end
+        replyText = replyText or "..."
+        return {
+            npcId = npc.id,
+            npcName = npc.name or npc.id,
+            reply = replyText,
+            choices = buildLiveChoices(npc, sess),
+            npc = compactNPCState(npc),
+            trace = {
+                intent = intent,
+                branch = "EVENT_TRIGGER",
+                requestedPool = poolID,
+                chosenPool = chosenPool,
+                variant = variantID,
+                source = source,
+                stance = stance,
+                mood = ctx.mood,
+                approval = tonumber(bond.approval) or 0,
+                respect = tonumber(bond.respect) or 0,
+                turn = turn,
+            },
+            explain = explain,
+        }
     end
-    local replyText, variantID, chosenPool, source = nil, nil, nil, "none"
-    local skippedPools = {}
-    for i = 1, #candidates do
-        local pid = candidates[i]
-        local hasPool = Dialogue and type(Dialogue.HasPool) == "function" and Dialogue.HasPool(pid)
-        if hasPool then
-            local t, vid = Dialogue.Select(pid, ctx, tokens, salt)
-            if type(t) == "string" and t ~= "" then
-                replyText, variantID, chosenPool, source = t, vid, pid, "Dialogue.Select"
-                break
-            else
-                skippedPools[#skippedPools + 1] = { pool = pid, reason = "no_matching_variant" }
+
+    -- Path B: Real live conversation pipeline (DialogueRouter -> DialoguePolicy -> LocalResponse / TopicRegistry).
+    local reopened = false
+    if sess.open == false then
+        sess.open = true
+        sess.closedReason = nil
+        reopened = true
+    end
+    local participants = {}
+    local nm = tostring(npc.name or npc.id or "")
+    local first = nm:match("^(%S+)") or nm
+    if nm ~= "" then
+        participants[#participants + 1] = { id = npc.id, name = nm, fullName = nm, firstName = first }
+    end
+    local routerOpts = {
+        capabilities = profile.capabilities,
+        groupParticipants = participants,
+        context = ctx,
+        maxCandidates = 3,
+        enableSurfaceRecovery = false,
+    }
+
+    local routerRes = nil
+    if sess.router and type(sess.router.Process) == "function" then
+        local okR, res = pcall(sess.router.Process, sess.router, tostring(text or ""), ctx, routerOpts)
+        if okR and type(res) == "table" then routerRes = res end
+    end
+    local ir = routerRes and routerRes.ir or nil
+    local decision = routerRes and routerRes.decision or {}
+    local resp = type(decision.response) == "table" and decision.response or {}
+    local branch = tostring(decision.branch or "UNKNOWN")
+    local reason = tostring(decision.diagnostics and decision.diagnostics.reason or "")
+    local parsed = nil
+    if type(ir) == "table" then
+        parsed = {
+            confidence = tonumber(ir.confidence) or 0,
+            intent = ir.intent,
+            speechAct = ir.speechAct,
+            action = ir.action,
+            topic = ir.topic,
+            subject = ir.subject,
+            patternID = ir.provenance and ir.provenance.pattern or nil,
+        }
+    end
+
+    local replyText = resp.text or resp.fallback
+    local chosenPool = resp.sourcePoolID or resp.responsePool or resp.poolID or resp.templateID
+    local variantID = resp.id or resp.templateID
+    local source = "DialoguePolicy+LocalResponse"
+    local closed = decision.closeConversation == true
+    local closedReason = closed and "farewell" or nil
+    local openedStoryID = nil
+
+    -- Check real TopicRegistry dispatch (DTCommon trader topics, domain topics, story openers).
+    if TopicRegistry and type(TopicRegistry.Dispatch) == "function" and type(ir) == "table" then
+        local isTopicPattern = type(parsed and parsed.patternID) == "string" and parsed.patternID:find("^pattern%.topic%.") ~= nil
+        local shouldTryTopic = profile.isTrader or isTopicPattern or (opts.topicID ~= nil)
+        if shouldTryTopic then
+            local topicIR = deepCopy(ir)
+            if opts.topicID and not topicIR.topic then topicIR.topic = opts.topicID end
+            local okTD, tRes = pcall(TopicRegistry.Dispatch, topicIR, ctx, {})
+            if okTD and type(tRes) == "table" and type(tRes.text) == "string" and tRes.text ~= "" then
+                replyText = tRes.text
+                branch = tostring(tRes.branch or branch)
+                chosenPool = tostring(tRes.poolID or ("topic:" .. tostring(opts.topicID or topicIR.topic or "dispatch")))
+                variantID = tRes.storyID or tRes.branch
+                source = "TopicRegistry.Dispatch"
+                if tRes.storyID and type(tRes.storySession) == "table" then
+                    openedStoryID = tRes.storyID
+                    activeStoriesByNPC[npc.id] = {
+                        storyID = tRes.storyID,
+                        choices = tRes.storySession.choices or tRes.choices or {},
+                        depth = 0,
+                    }
+                end
             end
-        elseif i == 1 then
-            skippedPools[#skippedPools + 1] = { pool = pid, reason = "pool_not_found" }
         end
-        if not replyText and Catalog and type(Catalog.Select) == "function" then
-            local sel = Catalog.Select(pid, ctx, salt)
-            if type(sel) == "table" and (sel.text or sel.fallback) then
-                replyText = sel.text or sel.fallback
-                variantID = sel.id
-                chosenPool = pid
-                source = "ResponseCatalog.Select"
-                break
-            end
+    end
+
+    -- Apply real social consequences (PNC_SocialEventDefinitions) & re-check escalation cutoff.
+    local deltas = applySocialConsequences(npc, sess, bond, branch, ir)
+    if (branch == "HOSTILE_REMARK_RECEIVED" or branch == "THREAT_RECEIVED")
+        and (sess.hostilityCount >= 3 or (tonumber(bond.approval) or 0) <= -40)
+    then
+        closed = true
+        closedReason = "hostile_cutoff"
+        -- Re-select fed_up cutoff line if the previous selection wasn't already fed_up.
+        local fedCtx, fedTok = buildRuntimeContext(npc, overrides, sess)
+        local fedLine, fedVid = Dialogue and Dialogue.Select(
+            branch == "THREAT_RECEIVED" and "semantic.threat" or "semantic.hostile_remark",
+            fedCtx, fedTok, salt .. ":fed"
+        )
+        if type(fedLine) == "string" and fedLine ~= "" then
+            replyText, variantID = fedLine, fedVid
         end
+    end
+
+    if closed and closedReason == "farewell" and (not replyText or replyText == "") then
+        local _, fwNpc, fwPool = resolveDynamicFarewell(npc, ctx, tokens, salt)
+        replyText, chosenPool, source = fwNpc, fwPool, "ConversationSwitchAndFarewell"
+    end
+
+    if closed then
+        sess.open = false
+        sess.closedReason = closedReason or "closed"
+    end
+
+    if replyText and Lexicon and type(Lexicon.Expand) == "function" then
+        local okE, expanded = pcall(Lexicon.Expand, replyText, ctx, tokens, { salt = salt })
+        if okE and type(expanded) == "string" and expanded ~= "" then
+            replyText = expanded
+        end
+    end
+    if not replyText or replyText == "" then
+        replyText = "..."
+        source = "fallback"
     end
 
     local explain = nil
-    if wantExplain and Dialogue and type(Dialogue.Explain) == "function" and chosenPool then
+    if wantExplain and Dialogue and type(Dialogue.Explain) == "function" and chosenPool and Dialogue.HasPool(chosenPool) then
         local okEx, ex = pcall(Dialogue.Explain, chosenPool, ctx, tokens)
         if okEx and type(ex) == "table" then
             explain = {
                 poolID = ex.poolID or chosenPool,
                 stance = ex.stance or stance,
-                skippedPools = skippedPools,
                 matched = ex.matched or {},
                 rejected = ex.rejected or {},
             }
         end
     end
 
-    if replyText and Lexicon and type(Lexicon.Expand) == "function" then
-        local ok, expanded = pcall(Lexicon.Expand, replyText, ctx, tokens, { salt = salt })
-        if ok and type(expanded) == "string" and expanded ~= "" then
-            replyText = expanded
-        end
-    end
-    if not replyText then
-        replyText = "..."
-        source = "fallback"
-    end
+    sess.lastResult = routerRes
+    sess.lastReply = replyText
+    sess.lastMessages[#sess.lastMessages + 1] = { speaker = "player", text = tostring(text or "") }
+    sess.lastMessages[#sess.lastMessages + 1] = { speaker = "npc", text = replyText, poolID = chosenPool }
+    while #sess.lastMessages > 20 do table.remove(sess.lastMessages, 1) end
 
     historyByNPC[npc.id] = historyByNPC[npc.id] or {}
     local hist = historyByNPC[npc.id]
-    hist[#hist + 1] = { player = text, npc = replyText, pool = chosenPool, variant = variantID }
+    hist[#hist + 1] = { player = text, npc = replyText, pool = chosenPool, variant = variantID, branch = branch }
     if #hist > 30 then table.remove(hist, 1) end
+
+    local newStance = computeStance(npc, bond)
+    local choices = buildLiveChoices(npc, sess)
 
     return {
         npcId = npc.id,
         npcName = npc.name or npc.id,
         reply = replyText,
+        closed = closed,
+        closedReason = closedReason,
+        reopened = reopened,
+        deltas = deltas,
+        openedStoryID = openedStoryID,
+        choices = choices,
+        npc = compactNPCState(npc),
         trace = {
-            intent = intent,
-            requestedPool = poolID,
+            intent = parsed and (parsed.speechAct or parsed.intent) or branch,
+            branch = branch,
+            reason = reason,
+            route = profile.route,
+            requestedPool = chosenPool,
             chosenPool = chosenPool,
             variant = variantID,
             source = source,
-            stance = stance,
-            mood = ctx.mood,
+            stance = newStance,
+            mood = npc.mood or ctx.mood,
             approval = tonumber(bond.approval) or 0,
+            respect = tonumber(bond.respect) or 0,
+            hostilityCount = sess.hostilityCount or 0,
+            deltas = deltas,
+            closed = closed,
+            closedReason = closedReason,
             turn = turn,
             parse = parsed,
         },
         parse = parsed,
         explain = explain,
     }
+end
+
+local function endSession(npc, opts)
+    local sess = getOrCreateSession(npc, false)
+    local ctx, tokens, bond, stance, profile = buildRuntimeContext(npc, opts and opts.overrides or nil, sess)
+    local salt = "end:" .. tostring(npc.id) .. ":" .. tostring((sess.turnCount or 0) + 1)
+    local playerLine, npcReply, poolID = resolveDynamicFarewell(npc, ctx, tokens, salt)
+    if Lexicon and type(Lexicon.Expand) == "function" then
+        local ok1, p1 = pcall(Lexicon.Expand, playerLine, ctx, tokens, { salt = salt .. ":p" })
+        if ok1 and type(p1) == "string" and p1 ~= "" then playerLine = p1 end
+        local ok2, n1 = pcall(Lexicon.Expand, npcReply, ctx, tokens, { salt = salt .. ":r" })
+        if ok2 and type(n1) == "string" and n1 ~= "" then npcReply = n1 end
+    end
+    sess.open = false
+    sess.closedReason = "farewell"
+    activeStoriesByNPC[npc.id] = nil
+    local choices = buildLiveChoices(npc, sess)
+    return {
+        npcId = npc.id,
+        npcName = npc.name or npc.id,
+        playerSay = playerLine,
+        reply = npcReply,
+        closed = true,
+        closedReason = "farewell",
+        choices = choices,
+        npc = compactNPCState(npc),
+        trace = {
+            intent = "FAREWELL",
+            branch = "FAREWELL_ACKNOWLEDGED",
+            route = profile.route,
+            chosenPool = poolID,
+            source = "ConversationSwitchAndFarewell.ResolveFarewell",
+            stance = stance,
+            mood = ctx.mood,
+            approval = tonumber(bond.approval) or 0,
+            respect = tonumber(bond.respect) or 0,
+            closed = true,
+            closedReason = "farewell",
+        },
+    }
+end
+
+local function clickChoice(npc, choice, wantExplain)
+    choice = type(choice) == "table" and choice or {}
+    local kind = tostring(choice.kind or "utterance")
+    local sess = getOrCreateSession(npc, false)
+
+    if kind == "reopen" then
+        return openSession(npc)
+    end
+    if kind == "farewell" then
+        return endSession(npc)
+    end
+    if kind == "story_cancel" then
+        activeStoriesByNPC[npc.id] = nil
+        return {
+            npcId = npc.id,
+            npcName = npc.name or npc.id,
+            systemNote = "Returned to conversation topics.",
+            choices = buildLiveChoices(npc, sess),
+            npc = compactNPCState(npc),
+        }
+    end
+    if kind == "story_open" and choice.storyID then
+        local opened, err = openStory(npc, tostring(choice.storyID))
+        if not opened then return nil, err end
+        return {
+            npcId = npc.id,
+            npcName = npc.name or npc.id,
+            playerSay = choice.label,
+            reply = opened.opening,
+            story = opened,
+            choices = buildLiveChoices(npc, sess),
+            npc = compactNPCState(npc),
+            trace = {
+                intent = "STORY_OPEN",
+                branch = "DIALOGUE_STORY",
+                chosenPool = opened.storyID,
+                variant = opened.variantID,
+                source = "DialogueStories.Open",
+                stance = computeStance(npc, primaryBond(npc)),
+                mood = npc.mood or "calm",
+                approval = tonumber(primaryBond(npc).approval) or 0,
+            },
+        }
+    end
+    if kind == "story_choice" then
+        local step, err = chooseStoryOption(npc, choice.choiceID or choice.index)
+        if not step then return nil, err end
+        local bond = primaryBond(npc)
+        if type(step.effects) == "table" then
+            if tonumber(step.effects.approval) then
+                bond.approval = math.max(-100, math.min(100, (tonumber(bond.approval) or 0) + tonumber(step.effects.approval)))
+                npc.stance = nil
+            end
+            if tonumber(step.effects.respect) then
+                bond.respect = math.max(-100, math.min(100, (tonumber(bond.respect) or 0) + tonumber(step.effects.respect)))
+            end
+            if tonumber(step.effects.familiarity) then
+                bond.familiarity = math.max(0, math.min(100, (tonumber(bond.familiarity) or 0) + tonumber(step.effects.familiarity)))
+            end
+        end
+        return {
+            npcId = npc.id,
+            npcName = npc.name or npc.id,
+            playerSay = step.playerSay or choice.label,
+            reply = step.reply,
+            story = step,
+            deltas = step.effects,
+            choices = buildLiveChoices(npc, sess),
+            npc = compactNPCState(npc),
+            trace = {
+                intent = "STORY_CHOICE",
+                branch = step.done and "DIALOGUE_STORY_DONE" or "DIALOGUE_STORY_STEP",
+                chosenPool = step.storyID,
+                variant = step.variantID or step.endingID,
+                source = "DialogueStories.ResolveChoice",
+                stance = computeStance(npc, bond),
+                mood = npc.mood or "calm",
+                approval = tonumber(bond.approval) or 0,
+                respect = tonumber(bond.respect) or 0,
+            },
+        }
+    end
+    if kind == "ceasefire" then
+        local ctx, tokens, bond, stance, profile = buildRuntimeContext(npc, nil, sess)
+        local accepted = (tonumber(bond.approval) or 0) >= -30 or (tonumber(bond.respect) or 0) >= 10
+        local poolID = accepted and "social.ceasefire.accepted" or "social.ceasefire.rejected"
+        local fallback = accepted
+            and "Alright - weapons down. Don't make me regret holding fire."
+            or "Too late for talking. Back off!"
+        local line, vid = nil, nil
+        if Dialogue and type(Dialogue.Select) == "function" and Dialogue.HasPool(poolID) then
+            line, vid = Dialogue.Select(poolID, ctx, tokens, "ceasefire:" .. tostring(npc.id))
+        end
+        if accepted then
+            npc.hostile = false
+            npc.mood = "calm"
+            sess.ceasefireActive = true
+            sess.hostilityCount = 0
+            if (tonumber(bond.approval) or 0) < -10 then bond.approval = -10 end
+            npc.stance = nil
+        end
+        return {
+            npcId = npc.id,
+            npcName = npc.name or npc.id,
+            playerSay = choice.utterance or choice.label or "Hold fire, let's talk.",
+            reply = line or fallback,
+            choices = buildLiveChoices(npc, sess),
+            npc = compactNPCState(npc),
+            trace = {
+                intent = "CEASEFIRE",
+                branch = accepted and "CEASEFIRE_ACCEPTED" or "CEASEFIRE_REJECTED",
+                route = profile.route,
+                chosenPool = poolID,
+                variant = vid,
+                source = "PNC.Conversation.HandleCeasefireResult",
+                stance = computeStance(npc, bond),
+                mood = npc.mood or "calm",
+                approval = tonumber(bond.approval) or 0,
+                respect = tonumber(bond.respect) or 0,
+            },
+        }
+    end
+
+    -- Default: topic / suggestion / utterance -> submit directly through live SAY pipeline!
+    local utterance = tostring(choice.utterance or choice.label or "")
+    local res = selectReply(npc, utterance, wantExplain, { topicID = choice.topicID })
+    res.playerSay = utterance
+    return res
 end
 
 local function parseScalar(raw)
@@ -1082,7 +1907,11 @@ local function runAutocomplete(npc, text, limit, extraOpts)
     if not Autocomplete or type(Autocomplete.Suggest) ~= "function" then
         return { available = false, error = "autocomplete_unavailable", items = {} }
     end
-    local ctx = npc and buildContext(npc) or {}
+    local sess = npc and getOrCreateSession(npc, false) or nil
+    local ctx, _, _, _, profile = {}, nil, nil, nil, nil
+    if npc then
+        ctx, _, _, _, profile = buildRuntimeContext(npc, nil, sess)
+    end
     local participants = {}
     if npc then
         local nm = tostring(npc.name or npc.id or "")
@@ -1111,7 +1940,9 @@ local function runAutocomplete(npc, text, limit, extraOpts)
         end
     end
     local caps = (type(extraOpts) == "table" and type(extraOpts.capabilities) == "table")
-        and extraOpts.capabilities or { "hoomans.social" }
+        and extraOpts.capabilities
+        or (profile and profile.capabilities)
+        or { "hoomans.social" }
     local opts = {
         limit = tonumber(limit) or Autocomplete.DEFAULT_LIMIT or 4,
         groupParticipants = participants,
@@ -1468,7 +2299,7 @@ local function expandLine(text, ctx, tokens, salt)
     return tostring(text or "")
 end
 
-local function openStory(npc, storyID)
+openStory = function(npc, storyID)
     if not Stories or type(Stories.Open) ~= "function" then
         return nil, "stories_unavailable"
     end
@@ -1490,7 +2321,7 @@ local function openStory(npc, storyID)
     }
 end
 
-local function chooseStoryOption(npc, choiceIDOrIndex)
+chooseStoryOption = function(npc, choiceIDOrIndex)
     local active = activeStoriesByNPC[npc.id]
     if not active then return nil, "no_active_story" end
     local node = nil
@@ -1524,25 +2355,35 @@ local function chooseStoryOption(npc, choiceIDOrIndex)
     }
 end
 
-local function compactNPCState(npc)
+compactNPCState = function(npc)
     local bond = primaryBond(npc)
+    local ctx = buildContext(npc)
+    local sess = sessionsByNPC[npc.id]
+    local profile = classifyRoleProfile(npc, ctx, bond, sess)
     return {
         id = npc.id,
         name = npc.name,
         archetypeID = npc.archetypeID,
-        role = npc.role,
+        role = profile.role,
+        route = profile.route,
+        isTrader = profile.isTrader,
+        isHostile = profile.isHostile,
+        isCompanion = profile.isCompanion,
+        isColonist = profile.isColonist,
         gender = npc.gender,
         age = npc.age,
         hometown = resolveHometown(npc),
         factionID = npc.factionID,
         socialStyle = npc.socialStyle,
         stance = computeStance(npc, bond),
-        mood = npc.mood,
+        mood = npc.mood or "calm",
         injured = npc.injured == true,
         traits = npc.traits or {},
         bond = bond,
         needs = npc.needs or {},
         turns = turnByNPC[npc.id] or 0,
+        sessionOpen = sess and sess.open ~= false or false,
+        hostilityCount = sess and sess.hostilityCount or 0,
     }
 end
 
@@ -1563,6 +2404,7 @@ for line in io.stdin:lines() do
             ctxOverridesByNPC = {}
             tokOverridesByNPC = {}
             activeStoriesByNPC = {}
+            sessionsByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
             if Autocomplete and type(Autocomplete.ResetCache) == "function" then
@@ -1574,6 +2416,7 @@ for line in io.stdin:lines() do
             ctxOverridesByNPC = {}
             tokOverridesByNPC = {}
             activeStoriesByNPC = {}
+            sessionsByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
             if Autocomplete and type(Autocomplete.ResetCache) == "function" then
@@ -1607,7 +2450,39 @@ for line in io.stdin:lines() do
             end
         elseif cmd == "RELOAD" then
             local summary = loadAllPacks(true)
+            sessionsByNPC = {}
+            activeStoriesByNPC = {}
             respond({ ok = true, loaded = summary })
+        elseif cmd == "OPEN_SESSION" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                respond({ ok = true, result = openSession(npc, { overrides = req.overrides }) })
+            end
+        elseif cmd == "GET_CHOICES" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local sess = getOrCreateSession(npc, false)
+                respond({ ok = true, choices = buildLiveChoices(npc, sess), npc = compactNPCState(npc) })
+            end
+        elseif cmd == "CLICK_CHOICE" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local res, err = clickChoice(npc, req.choice or req, req.explain == true)
+                if res then respond({ ok = true, result = res }) else respond({ ok = false, error = err or "click_failed" }) end
+            end
+        elseif cmd == "END_SESSION" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                respond({ ok = true, result = endSession(npc, { overrides = req.overrides }) })
+            end
         elseif cmd == "CATALOG" then
             respond({ ok = true, catalog = buildDynamicCatalog() })
         elseif cmd == "EVENT" then

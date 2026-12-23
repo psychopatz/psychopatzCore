@@ -51,6 +51,7 @@ local ROLE_ALIASES = {
 local KNOWN_ROLES = {
     trader = true, guard = true, colonist = true, companion = true,
     survivor = true, looter = true, bandit = true, raider = true,
+    settler = true, refugee = true,
     medic = true, leader = true, farmer = true, neutral = true,
     scavenger = true, builder = true, mechanic = true, cook = true,
     enforcer = true, lieutenant = true, caregiver = true, laborer = true,

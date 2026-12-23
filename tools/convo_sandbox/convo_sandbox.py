@@ -97,8 +97,13 @@ def _print_npcs(snapshot: dict[str, Any], limit: int = 30) -> None:
 
 
 def _format_reply(result: dict[str, Any], show_trace: bool, show_explain: bool = False) -> str:
-    head = f"{result['npcName']}: {result['reply']}"
-    lines = [head]
+    lines = []
+    if result.get("playerSay"):
+        lines.append(f"You: {result['playerSay']}")
+    if result.get("reply"):
+        lines.append(f"{result['npcName']}: {result['reply']}")
+    elif result.get("systemNote"):
+        lines.append(f"[sys] {result['systemNote']}")
     if show_trace:
         tr = result.get("trace") or {}
         pinfo = tr.get("parse")
@@ -106,10 +111,17 @@ def _format_reply(result: dict[str, Any], show_trace: bool, show_explain: bool =
         if isinstance(pinfo, dict):
             pct = int(round(float(pinfo.get("confidence") or 0) * 100))
             ptag = f" parse={pinfo.get('action') or pinfo.get('intent') or '?'}({pct}%)"
+        dtag = ""
+        deltas = tr.get("deltas") or result.get("deltas")
+        if isinstance(deltas, dict) and any(deltas.get(k) for k in ("approval", "respect", "familiarity")):
+            parts = [f"{k[:3]}={deltas[k]:+d}" for k in ("approval", "respect", "familiarity") if deltas.get(k)]
+            if parts:
+                dtag = " delta(" + ",".join(parts) + ")"
+        ctag = f" CLOSED({tr.get('closedReason') or 'end'})" if tr.get("closed") else ""
         lines.append(
-            f"  [trace] pool={tr.get('chosenPool')} var={tr.get('variant')} "
-            f"intent={tr.get('intent')} stance={tr.get('stance')} mood={tr.get('mood')} "
-            f"approval={tr.get('approval')} src={tr.get('source')}{ptag}"
+            f"  [trace] branch={tr.get('branch') or '-'} pool={tr.get('chosenPool')} var={tr.get('variant')} "
+            f"stance={tr.get('stance')} mood={tr.get('mood')} "
+            f"approval={tr.get('approval')} src={tr.get('source')}{ptag}{dtag}{ctag}"
         )
     if show_explain and isinstance(result.get("explain"), dict):
         ex = result["explain"]
@@ -219,6 +231,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--choose", action="append", default=[], help="step a choice ID or 1-based index inside --story (repeatable)")
     parser.add_argument("--list-pools", nargs="?", const="", default=None, help="list auto-discovered Dialogue pool IDs (optional prefix filter)")
     parser.add_argument("--npc", help="NPC name or actor ID to talk to")
+    parser.add_argument("--open", action="store_true", help="open a live conversation session (shows role-based opening greeting + landing choices)")
+    parser.add_argument("--click", action="append", default=[], help="click a live landing/story choice by ID or 1-based index (repeatable)")
+    parser.add_argument("--end", action="store_true", help="end the conversation with role/stance-aware farewell exchange")
     parser.add_argument("--say", action="append", default=[], help="non-interactive utterance (repeatable)")
     parser.add_argument("--suggest", action="append", default=[], help="run live NLU Autocomplete.Suggest on prefix (repeatable)")
     parser.add_argument("--limit", type=int, default=4, help="max autocomplete suggestions (1..6, default 4)")
@@ -551,13 +566,62 @@ def main(argv: Optional[list[str]] = None) -> int:
             st = client.send({"cmd": "STATE", "npcId": active_npc["id"]})
             print(json.dumps({"meta": st["meta"], "loaded": client.loaded, "world": st["world"], "player": st["player"], "npc": st["npc"]}, indent=2))
             return 0
-        if args.say:
+        if args.open or args.click or args.end or args.say:
+            last_choices: list[dict[str, Any]] = []
+            if args.open:
+                res = client.send({"cmd": "OPEN_SESSION", "npcId": active_npc["id"], "overrides": overrides or None})
+                r = res["result"]
+                last_choices = r.get("choices") or []
+                if args.json:
+                    print(json.dumps(r))
+                else:
+                    print(f"[OPEN route={r.get('route')}]")
+                    print(_format_reply(r, not args.no_trace, args.explain))
+                    if last_choices:
+                        print("  [choices]")
+                        for idx, ch in enumerate(last_choices, 1):
+                            print(f"    {idx}. [{ch.get('kind')}] {ch.get('id')} — {ch.get('label')} ({ch.get('source')})")
             for utterance in args.say:
                 res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": utterance, "explain": args.explain, "overrides": overrides or None})
+                r = res["result"]
+                last_choices = r.get("choices") or []
                 if args.json:
-                    print(json.dumps(res["result"]))
+                    print(json.dumps(r))
                 else:
-                    print(_format_reply(res["result"], not args.no_trace, args.explain))
+                    print(_format_reply(r, not args.no_trace, args.explain))
+            for pick in args.click:
+                if not last_choices:
+                    last_choices = client.send({"cmd": "GET_CHOICES", "npcId": active_npc["id"]}).get("choices") or []
+                chosen = None
+                if str(pick).isdigit():
+                    i = int(pick) - 1
+                    if 0 <= i < len(last_choices):
+                        chosen = last_choices[i]
+                if chosen is None:
+                    for ch in last_choices:
+                        if str(ch.get("id") or "") == str(pick) or str(pick).lower() in str(ch.get("label") or "").lower():
+                            chosen = ch
+                            break
+                if chosen is None:
+                    raise RuntimeError(f"choice not found: {pick}")
+                res = client.send({"cmd": "CLICK_CHOICE", "npcId": active_npc["id"], "choice": chosen, "explain": args.explain})
+                r = res["result"]
+                last_choices = r.get("choices") or []
+                if args.json:
+                    print(json.dumps(r))
+                else:
+                    print(_format_reply(r, not args.no_trace, args.explain))
+                    if last_choices:
+                        print("  [choices]")
+                        for idx, ch in enumerate(last_choices, 1):
+                            print(f"    {idx}. [{ch.get('kind')}] {ch.get('id')} — {ch.get('label')}")
+            if args.end:
+                res = client.send({"cmd": "END_SESSION", "npcId": active_npc["id"], "overrides": overrides or None})
+                r = res["result"]
+                if args.json:
+                    print(json.dumps(r))
+                else:
+                    print(_format_reply(r, not args.no_trace, args.explain))
             return 0
         return _repl(client, snapshot, active_npc)
     finally:

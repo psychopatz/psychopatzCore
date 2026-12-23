@@ -24,35 +24,30 @@ if str(HERE) not in sys.path:
 from convo_sandbox import SandboxClient  # noqa: E402
 from save_loader import SaveInfo, list_saves, load_save_snapshot  # noqa: E402
 
-# Palette (modern muted dark slate)
-BG = "#15181e"
-PANEL = "#1d222b"
-PANEL_ALT = "#242a35"
-BORDER = "#303846"
-TEXT = "#e6ebf2"
-MUTED = "#94a0b2"
-ACCENT = "#4f9cf9"
-ACCENT_HOVER = "#68adff"
+# Palette (high-contrast dark slate — WCAG AA+ readable across all clam widgets)
+BG = "#12161d"
+PANEL = "#1a1f29"
+PANEL_ALT = "#242b38"
+INPUT_BG = "#202734"
+HOVER = "#313b4d"
+BORDER = "#364154"
+TEXT = "#eef2f8"
+MUTED = "#a3b1c6"
+ACCENT = "#58a6ff"
+ACCENT_HOVER = "#79b8ff"
 GREEN = "#4ade80"
 AMBER = "#fbbf24"
 RED = "#f87171"
-PLAYER_BG = "#22344d"
-NPC_BG = "#232a36"
+PURPLE = "#c084fc"
+TEAL = "#2dd4bf"
+PLAYER_BG = "#1f3452"
+NPC_BG = "#222938"
 
+ROLES = ("settler", "trader", "looter", "bandit", "guard", "companion", "colonist", "refugee", "survivor")
 MOODS = ("calm", "cheerful", "annoyed", "fed_up", "panicked", "tired", "stressed", "in_pain")
 STANCES = ("neutral", "positive", "negative")
 STYLES = ("neutral", "friendly", "withdrawn")
 WEATHERS = ("clear", "rain", "storm", "fog")
-QUICK_PROMPTS = (
-    ("Hey", "hey there"),
-    ("Name?", "who are you?"),
-    ("Hometown?", "where are you from?"),
-    ("Gossip?", "heard any rumors?"),
-    ("Zombies!", "watch out, zombies!"),
-    ("Trade", "want to trade supplies?"),
-    ("Thanks", "thanks for the help"),
-    ("Bye", "gotta go, bye"),
-)
 
 
 class ConvoSandboxGUI:
@@ -80,10 +75,14 @@ class ConvoSandboxGUI:
         self.status_var = tk.StringVar(value="Discovering saves...")
         self.header_var = tk.StringVar(value="No NPC selected")
         self.subheader_var = tk.StringVar(value="Select a save to begin")
+        self.route_badge_var = tk.StringVar(value="READY")
+        self.live_choices: list[dict[str, Any]] = []
+        self.opened_npcs: set[str] = set()
         self.player_summary_var = tk.StringVar(value="Player: -")
         self.ram_note_var = tk.StringVar(value="RAM only — save file untouched")
 
         # Editable state vars
+        self.npc_role_var = tk.StringVar(value="settler")
         self.mood_var = tk.StringVar(value="calm")
         self.stance_var = tk.StringVar(value="neutral")
         self.style_var = tk.StringVar(value="neutral")
@@ -157,27 +156,85 @@ class ConvoSandboxGUI:
             style.theme_use("clam")
         except tk.TclError:
             pass
-        style.configure(".", background=PANEL, foreground=TEXT, fieldbackground=PANEL_ALT, bordercolor=BORDER)
+        # Fix Combobox popdown listbox dark theme (Tk option database).
+        self.root.option_add("*TCombobox*Listbox.background", PANEL_ALT)
+        self.root.option_add("*TCombobox*Listbox.foreground", TEXT)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
+        self.root.option_add("*TCombobox*Listbox.selectForeground", "#0b1220")
+        self.root.option_add("*TCombobox*Listbox.font", ("Sans", 9))
+
+        style.configure(
+            ".",
+            background=PANEL,
+            foreground=TEXT,
+            fieldbackground=INPUT_BG,
+            bordercolor=BORDER,
+            darkcolor=BG,
+            lightcolor=BORDER,
+            troughcolor=BG,
+        )
         style.configure("TFrame", background=PANEL)
         style.configure("Root.TFrame", background=BG)
         style.configure("TLabel", background=PANEL, foreground=TEXT, font=("Sans", 9))
         style.configure("Muted.TLabel", background=PANEL, foreground=MUTED, font=("Sans", 9))
         style.configure("Header.TLabel", background=PANEL, foreground=TEXT, font=("Sans", 11, "bold"))
         style.configure("Badge.TLabel", background="#163524", foreground=GREEN, font=("Sans", 8, "bold"), padding=(6, 2))
-        style.configure("TButton", background=PANEL_ALT, foreground=TEXT, borderwidth=1, padding=(8, 4), font=("Sans", 9))
-        style.map("TButton", background=[("active", BORDER)])
+        style.configure("Route.TLabel", background="#1e3148", foreground=ACCENT, font=("Sans", 8, "bold"), padding=(6, 2))
+        style.configure("RouteTrader.TLabel", background="#143634", foreground=TEAL, font=("Sans", 8, "bold"), padding=(6, 2))
+        style.configure("RouteHostile.TLabel", background="#3d1c22", foreground=RED, font=("Sans", 8, "bold"), padding=(6, 2))
+        style.configure("RouteClosed.TLabel", background="#332b18", foreground=AMBER, font=("Sans", 8, "bold"), padding=(6, 2))
+
+        style.configure("TButton", background=PANEL_ALT, foreground=TEXT, bordercolor=BORDER, borderwidth=1, padding=(8, 4), font=("Sans", 9))
+        style.map("TButton", background=[("active", HOVER), ("pressed", BORDER)], foreground=[("disabled", MUTED)])
         style.configure("Accent.TButton", background=ACCENT, foreground="#0b1220", borderwidth=0, padding=(10, 5), font=("Sans", 9, "bold"))
-        style.map("Accent.TButton", background=[("active", ACCENT_HOVER)])
-        style.configure("Chip.TButton", background=PANEL_ALT, foreground=MUTED, borderwidth=1, padding=(6, 2), font=("Sans", 8))
-        style.map("Chip.TButton", foreground=[("active", TEXT)], background=[("active", BORDER)])
-        style.configure("TCheckbutton", background=PANEL, foreground=TEXT, font=("Sans", 9))
-        style.map("TCheckbutton", background=[("active", PANEL)])
-        style.configure("TCombobox", fieldbackground=PANEL_ALT, background=PANEL_ALT, foreground=TEXT, arrowcolor=TEXT)
-        style.configure("TEntry", fieldbackground=PANEL_ALT, foreground=TEXT, insertcolor=TEXT)
+        style.map("Accent.TButton", background=[("active", ACCENT_HOVER), ("pressed", ACCENT)])
+
+        style.configure("Chip.TButton", background=PANEL_ALT, foreground=TEXT, bordercolor=BORDER, borderwidth=1, padding=(7, 3), font=("Sans", 8))
+        style.map("Chip.TButton", foreground=[("active", "#ffffff")], background=[("active", HOVER)])
+        style.configure("Story.TButton", background="#2a2140", foreground="#e9d5ff", bordercolor="#5b3e96", borderwidth=1, padding=(7, 3), font=("Sans", 8))
+        style.map("Story.TButton", background=[("active", "#3b2c5c")], foreground=[("active", "#ffffff")])
+        style.configure("Trader.TButton", background="#163332", foreground="#99f6e4", bordercolor="#25635e", borderwidth=1, padding=(7, 3), font=("Sans", 8))
+        style.map("Trader.TButton", background=[("active", "#1e4745")], foreground=[("active", "#ffffff")])
+        style.configure("Warn.TButton", background="#3a2c14", foreground="#fde68a", bordercolor="#7c5b1e", borderwidth=1, padding=(7, 3), font=("Sans", 8, "bold"))
+        style.map("Warn.TButton", background=[("active", "#4f3b1a")], foreground=[("active", "#ffffff")])
+        style.configure("Danger.TButton", background="#3a1c22", foreground="#fecaca", bordercolor="#7f2d38", borderwidth=1, padding=(7, 3), font=("Sans", 8))
+        style.map("Danger.TButton", background=[("active", "#52242d")], foreground=[("active", "#ffffff")])
+
+        style.configure("TCheckbutton", background=PANEL, foreground=TEXT, indicatorcolor=INPUT_BG, indicatorrelief="flat", font=("Sans", 9))
+        style.map(
+            "TCheckbutton",
+            background=[("active", PANEL)],
+            foreground=[("active", "#ffffff")],
+            indicatorcolor=[("selected", ACCENT), ("active", HOVER), ("!selected", INPUT_BG)],
+        )
+        style.configure(
+            "TCombobox",
+            fieldbackground=INPUT_BG,
+            background=PANEL_ALT,
+            foreground=TEXT,
+            arrowcolor=TEXT,
+            bordercolor=BORDER,
+            selectbackground=INPUT_BG,
+            selectforeground=TEXT,
+            insertcolor=TEXT,
+            padding=(4, 3),
+        )
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", INPUT_BG), ("disabled", BG), ("active", PANEL_ALT)],
+            background=[("readonly", PANEL_ALT), ("active", HOVER), ("disabled", BG)],
+            foreground=[("readonly", TEXT), ("disabled", MUTED), ("active", "#ffffff")],
+            selectbackground=[("readonly", INPUT_BG), ("focus", INPUT_BG)],
+            selectforeground=[("readonly", TEXT), ("focus", TEXT)],
+            arrowcolor=[("readonly", TEXT), ("active", ACCENT), ("disabled", MUTED)],
+        )
+        style.configure("TEntry", fieldbackground=INPUT_BG, foreground=TEXT, insertcolor=TEXT, bordercolor=BORDER, padding=(4, 3))
+        style.map("TEntry", fieldbackground=[("disabled", BG)], foreground=[("disabled", MUTED)])
         style.configure("TLabelframe", background=PANEL, foreground=MUTED, bordercolor=BORDER)
-        style.configure("TLabelframe.Label", background=PANEL, foreground=MUTED, font=("Sans", 8, "bold"))
-        style.configure("Horizontal.TScale", background=PANEL, troughcolor=PANEL_ALT)
-        style.configure("Vertical.TScrollbar", background=PANEL_ALT, troughcolor=BG, bordercolor=BG)
+        style.configure("TLabelframe.Label", background=PANEL, foreground=ACCENT, font=("Sans", 8, "bold"))
+        style.configure("Horizontal.TScale", background=PANEL, troughcolor=BG, bordercolor=BORDER)
+        style.configure("Vertical.TScrollbar", background=PANEL_ALT, troughcolor=BG, bordercolor=BG, arrowcolor=MUTED)
+        style.map("Vertical.TScrollbar", background=[("active", HOVER)])
 
     def _build_layout(self) -> None:
         # Top Toolbar
@@ -246,8 +303,14 @@ class ConvoSandboxGUI:
         center = tk.Frame(body, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         hdr = tk.Frame(center, bg=PANEL_ALT, highlightbackground=BORDER, highlightthickness=1)
         hdr.pack(fill="x", side="top")
-        tk.Label(hdr, textvariable=self.header_var, bg=PANEL_ALT, fg=TEXT, font=("Sans", 11, "bold")).pack(anchor="w", padx=12, pady=(8, 0))
-        tk.Label(hdr, textvariable=self.subheader_var, bg=PANEL_ALT, fg=MUTED, font=("Sans", 8)).pack(anchor="w", padx=12, pady=(0, 8))
+        hdr_top = tk.Frame(hdr, bg=PANEL_ALT)
+        hdr_top.pack(fill="x", padx=10, pady=(7, 0))
+        tk.Label(hdr_top, textvariable=self.header_var, bg=PANEL_ALT, fg=TEXT, font=("Sans", 11, "bold")).pack(side="left")
+        self.route_badge_lbl = ttk.Label(hdr_top, textvariable=self.route_badge_var, style="Route.TLabel")
+        self.route_badge_lbl.pack(side="left", padx=(8, 4))
+        ttk.Button(hdr_top, text="End (Farewell)", style="Danger.TButton", command=self._end_session).pack(side="right", padx=(4, 0))
+        ttk.Button(hdr_top, text="Re-Open", style="Chip.TButton", command=self._reopen_session).pack(side="right", padx=2)
+        tk.Label(hdr, textvariable=self.subheader_var, bg=PANEL_ALT, fg=MUTED, font=("Sans", 8)).pack(anchor="w", padx=10, pady=(2, 7))
 
         chat_wrap = tk.Frame(center, bg=BG)
         chat_wrap.pack(fill="both", expand=True, padx=8, pady=8)
@@ -276,14 +339,14 @@ class ConvoSandboxGUI:
         self.chat_text.tag_configure("explain", foreground="#7dd3fc", font=("Monospace", 8), lmargin1=16, lmargin2=16, spacing3=4)
         self.chat_text.tag_configure("sys", foreground=AMBER, font=("Sans", 9, "italic"), spacing1=6, spacing3=4)
 
-        # Quick-prompt chips
-        chips = tk.Frame(center, bg=PANEL)
-        chips.pack(fill="x", padx=8, pady=(0, 4))
-        for label, prompt in QUICK_PROMPTS:
-            ttk.Button(
-                chips, text=label, style="Chip.TButton",
-                command=lambda p=prompt: self._send_message(p)
-            ).pack(side="left", padx=2)
+        # Live Landing / Conversation Choices (1:1 from ConvoEngine + TopicRegistry + DialogueStories)
+        choices_hdr = tk.Frame(center, bg=PANEL)
+        choices_hdr.pack(fill="x", padx=8, pady=(0, 2))
+        tk.Label(choices_hdr, text="LIVE LANDING & CHOICES", bg=PANEL, fg=MUTED, font=("Sans", 7, "bold")).pack(side="left")
+        self.choices_src_var = tk.StringVar(value="")
+        tk.Label(choices_hdr, textvariable=self.choices_src_var, bg=PANEL, fg=MUTED, font=("Monospace", 7)).pack(side="right")
+        self.live_choices_frame = tk.Frame(center, bg=PANEL)
+        self.live_choices_frame.pack(fill="x", padx=8, pady=(0, 4))
 
         # Live NLU Autocomplete / Autofill strip (1:1 PsychopatzSemanticAutocomplete)
         self.ac_bar = tk.Frame(center, bg=PANEL)
@@ -341,6 +404,7 @@ class ConvoSandboxGUI:
         # --- Tab 1: Quick (curated everyday controls) ---
         nf = ttk.LabelFrame(tab_quick, text="Active NPC", padding=8)
         nf.pack(fill="x", padx=6, pady=4)
+        self._combo_row(nf, "Role / Type", self.npc_role_var, ROLES, "npc.role")
         self._combo_row(nf, "Mood", self.mood_var, MOODS, "npc.mood")
         self._combo_row(nf, "Stance", self.stance_var, STANCES, "npc.stance")
         self._combo_row(nf, "Style", self.style_var, STYLES, "npc.socialStyle")
@@ -601,6 +665,8 @@ class ConvoSandboxGUI:
         self.snapshot = snap
         self.client = client
         self.transcripts = {}
+        self.opened_npcs = set()
+        self.live_choices = []
         self.edit_log = {}
         self.last_utterance = {}
         self.last_event = {}
@@ -1092,7 +1158,143 @@ class ConvoSandboxGUI:
     def _select_npc(self, npc_id: str) -> None:
         self.active_npc_id = npc_id
         self._sync_inspector()
-        self._render_transcript()
+        if npc_id not in self.opened_npcs:
+            self._open_session_for(npc_id, clear_log=False)
+        else:
+            self._refresh_live_choices()
+            self._render_transcript()
+
+    def _update_route_badge(self, route: Optional[str], is_open: bool = True) -> None:
+        if not hasattr(self, "route_badge_lbl"):
+            return
+        if not is_open:
+            self.route_badge_var.set("CLOSED")
+            self.route_badge_lbl.configure(style="RouteClosed.TLabel")
+            return
+        r = str(route or "full_conversation")
+        if r == "trader_conversation":
+            self.route_badge_var.set("TRADER CONVO")
+            self.route_badge_lbl.configure(style="RouteTrader.TLabel")
+        elif r == "hostile_inline":
+            self.route_badge_var.set("HOSTILE INLINE")
+            self.route_badge_lbl.configure(style="RouteHostile.TLabel")
+        else:
+            self.route_badge_var.set("FULL CONVO")
+            self.route_badge_lbl.configure(style="Route.TLabel")
+
+    def _render_live_choices(self, choices: list[dict[str, Any]]) -> None:
+        self.live_choices = list(choices or [])
+        if not hasattr(self, "live_choices_frame"):
+            return
+        for child in self.live_choices_frame.winfo_children():
+            child.destroy()
+        sources = sorted({str(c.get("source") or "") for c in self.live_choices if c.get("source")})
+        self.choices_src_var.set(" · ".join(sources[:3]))
+        if not self.live_choices:
+            tk.Label(self.live_choices_frame, text="(no active choices)", bg=PANEL, fg=MUTED, font=("Sans", 8, "italic")).pack(anchor="w")
+            return
+        row_frame = None
+        row_chars = 0
+        for ch in self.live_choices:
+            lbl = str(ch.get("label") or ch.get("utterance") or ch.get("id") or "?")
+            if row_frame is None or (row_chars > 0 and row_chars + len(lbl) > 74):
+                row_frame = tk.Frame(self.live_choices_frame, bg=PANEL)
+                row_frame.pack(fill="x", pady=1)
+                row_chars = 0
+            variant = str(ch.get("variant") or "default")
+            st = {
+                "story": "Story.TButton",
+                "trader": "Trader.TButton",
+                "warn": "Warn.TButton",
+                "danger": "Danger.TButton",
+                "accent": "Accent.TButton",
+            }.get(variant, "Chip.TButton")
+            btn = ttk.Button(
+                row_frame,
+                text=lbl,
+                style=st,
+                command=lambda c=ch: self._click_live_choice(c),
+            )
+            btn.pack(side="left", padx=2, pady=1)
+            row_chars += len(lbl) + 4
+
+    def _refresh_live_choices(self) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        try:
+            res = self.client.send({"cmd": "GET_CHOICES", "npcId": self.active_npc_id})
+        except RuntimeError:
+            return
+        npc = res.get("npc") or {}
+        self._update_route_badge(npc.get("route"), bool(npc.get("sessionOpen", True)))
+        self._render_live_choices(res.get("choices") or [])
+
+    def _open_session_for(self, npc_id: str, clear_log: bool = False) -> None:
+        if not self.client or not npc_id:
+            return
+        if clear_log:
+            self.transcripts[npc_id] = []
+        try:
+            res = self.client.send({"cmd": "OPEN_SESSION", "npcId": npc_id})
+        except RuntimeError as exc:
+            self._append_transcript("sys", f"open error: {exc}", None)
+            return
+        self.opened_npcs.add(npc_id)
+        r = res.get("result") or {}
+        tr = r.get("trace") or {}
+        route = r.get("route") or tr.get("route") or "full_conversation"
+        self._update_route_badge(route, True)
+        role_lbl = (r.get("roleProfile") or {}).get("role") or "?"
+        self._append_transcript(
+            "sys",
+            f"Conversation opened ({route}) — role={role_lbl} stance={tr.get('stance')} approval={tr.get('approval')}",
+            None,
+        )
+        trace_line = (
+            f"branch={tr.get('branch')}  pool={tr.get('chosenPool')}  var={tr.get('variant')}  "
+            f"stance={tr.get('stance')}  mood={tr.get('mood')}  approval={tr.get('approval')}  src={tr.get('source')}"
+        )
+        self._append_transcript("npc", r.get("reply") or "", trace_line, npc_name=r.get("npcName") or npc_id)
+        self._render_live_choices(r.get("choices") or [])
+        self._sync_inspector()
+
+    def _reopen_session(self) -> None:
+        if self.active_npc_id:
+            self._open_session_for(self.active_npc_id, clear_log=True)
+
+    def _end_session(self) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        try:
+            res = self.client.send({"cmd": "END_SESSION", "npcId": self.active_npc_id})
+        except RuntimeError as exc:
+            self._append_transcript("sys", f"end error: {exc}", None)
+            return
+        r = res.get("result") or {}
+        self._record_reply(r.get("playerSay") or "Goodbye.", r)
+
+    def _click_live_choice(self, choice: dict[str, Any]) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        if choice.get("kind") == "reopen":
+            self._open_session_for(self.active_npc_id, clear_log=False)
+            return
+        try:
+            res = self.client.send({
+                "cmd": "CLICK_CHOICE",
+                "npcId": self.active_npc_id,
+                "choice": choice,
+                "explain": True,
+            })
+        except RuntimeError as exc:
+            self._append_transcript("sys", f"choice error: {exc}", None)
+            return
+        r = res.get("result") or {}
+        if r.get("systemNote"):
+            self._append_transcript("sys", str(r["systemNote"]), None)
+            self._render_live_choices(r.get("choices") or [])
+            return
+        self._record_reply(str(r.get("playerSay") or choice.get("utterance") or choice.get("label") or ""), r)
 
     def _sync_inspector(self) -> None:
         if not self.client or not self.active_npc_id:
@@ -1111,7 +1313,9 @@ class ConvoSandboxGUI:
             f"hometown: {npc.get('hometown', '?')} · faction: {npc.get('factionID') or 'none'} · "
             f"stance: {npc.get('stance', 'neutral')}"
         )
+        self.npc_role_var.set(str(npc.get("role") or "settler"))
         self.mood_var.set(str(npc.get("mood") or "calm"))
+        self._update_route_badge(npc.get("route"), bool(npc.get("sessionOpen", True)))
         self.stance_var.set(str(npc.get("stance") or "neutral"))
         self.style_var.set(str(npc.get("socialStyle") or "neutral"))
         self.injured_var.set(bool(npc.get("injured")))
@@ -1153,6 +1357,8 @@ class ConvoSandboxGUI:
                 self.edit_log.setdefault(self.active_npc_id, {})[path] = val_str
             self.ram_note_var.set(f"RAM edit: {path} = {val_str} (save untouched)")
             self._sync_inspector()
+            if path in ("npc.role", "npc.stance", "npc.mood", "bond.approval", "ctx.role", "ctx.hostile", "ctx.isTrader"):
+                self._refresh_live_choices()
         except RuntimeError as exc:
             self.ram_note_var.set(f"error: {exc}")
 
@@ -1178,11 +1384,15 @@ class ConvoSandboxGUI:
             return
         self.client.send({"cmd": "RESET"})
         self.transcripts = {}
+        self.opened_npcs = set()
         self.edit_log = {}
         self.last_utterance = {}
         self.last_event = {}
         self._sync_inspector()
-        self._render_transcript()
+        if self.active_npc_id:
+            self._open_session_for(self.active_npc_id, clear_log=True)
+        else:
+            self._render_transcript()
         self.ram_note_var.set("Sandbox reverted to original save snapshot.")
 
     def _reload_lua(self) -> None:
@@ -1206,6 +1416,7 @@ class ConvoSandboxGUI:
                 None,
             )
             self._load_catalog()
+            self._refresh_live_choices()
             self.ram_note_var.set("Lua packs reloaded (save & RAM edits preserved)")
         except RuntimeError as exc:
             self.ram_note_var.set(f"reload error: {exc}")
@@ -1409,10 +1620,16 @@ class ConvoSandboxGUI:
         if isinstance(pinfo, dict):
             pct = int(round(float(pinfo.get("confidence") or 0) * 100))
             ptag = f"  parse={pinfo.get('action') or pinfo.get('intent') or '?'}({pct}%)"
+        dtag = ""
+        deltas = tr.get("deltas") or r.get("deltas")
+        if isinstance(deltas, dict):
+            dparts = [f"{k[:3]}={int(deltas[k]):+d}" for k in ("approval", "respect", "familiarity") if deltas.get(k)]
+            if dparts:
+                dtag = "  Δ(" + ",".join(dparts) + ")"
         trace_line = (
-            f"pool={tr.get('chosenPool')}  var={tr.get('variant')}  "
-            f"intent={tr.get('intent')}  stance={tr.get('stance')}  "
-            f"mood={tr.get('mood')}  approval={tr.get('approval')}  src={tr.get('source')}{ptag}"
+            f"branch={tr.get('branch') or '-'}  pool={tr.get('chosenPool')}  var={tr.get('variant')}  "
+            f"stance={tr.get('stance')}  mood={tr.get('mood')}  approval={tr.get('approval')}  "
+            f"src={tr.get('source')}{ptag}{dtag}"
         )
         explain_lines = []
         ex = r.get("explain")
@@ -1426,8 +1643,18 @@ class ConvoSandboxGUI:
                 explain_lines.append(f"rej {rej.get('id')} ({rej.get('reason')})")
         explain_text = "\n".join(explain_lines) if explain_lines else None
         self.active_pool_id = tr.get("chosenPool") or self.active_pool_id
-        self._append_transcript("player", prompt_label, None)
+        if prompt_label:
+            self._append_transcript("player", prompt_label, None)
         self._append_transcript("npc", r["reply"], trace_line, npc_name=r["npcName"], explain=explain_text)
+        if r.get("closed"):
+            reason = r.get("closedReason") or "closed"
+            self._append_transcript("sys", f"— Conversation ended ({reason}) —", None)
+        if isinstance(r.get("choices"), list):
+            self._render_live_choices(r["choices"])
+        npc_state = r.get("npc")
+        if isinstance(npc_state, dict):
+            self._update_route_badge(npc_state.get("route"), bool(npc_state.get("sessionOpen", not r.get("closed"))))
+            self._sync_inspector()
         if self.field_active_pool_var.get():
             self._fields_dirty = True
             if hasattr(self, "nb") and self.nb.select() == str(self._fields_tab):
