@@ -207,6 +207,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--list-pools", nargs="?", const="", default=None, help="list auto-discovered Dialogue pool IDs (optional prefix filter)")
     parser.add_argument("--npc", help="NPC name or actor ID to talk to")
     parser.add_argument("--say", action="append", default=[], help="non-interactive utterance (repeatable)")
+    parser.add_argument("--suggest", action="append", default=[], help="run live NLU Autocomplete.Suggest on prefix (repeatable)")
+    parser.add_argument("--limit", type=int, default=4, help="max autocomplete suggestions (1..6, default 4)")
     parser.add_argument("--event", help="fire a semantic event (e.g. zombie_kill_witnessed, house_alarm, zombie_horde_detected)")
     parser.add_argument("--pool", help="directly target a Dialogue pool ID")
     parser.add_argument("--emote", help="simulate a player emote action (e.g. clap, wave, salute)")
@@ -311,6 +313,32 @@ def main(argv: Optional[list[str]] = None) -> int:
                     print(f"Pools ({len(pools)}):")
                     for p in pools[:120]:
                         print(f"  {p}")
+            return 0
+        if args.suggest:
+            for probe in args.suggest:
+                res = client.send({
+                    "cmd": "AUTOCOMPLETE",
+                    "npcId": active_npc["id"],
+                    "text": probe,
+                    "limit": max(1, min(6, int(args.limit))),
+                })
+                ac = res.get("autocomplete") or {}
+                if args.json:
+                    print(json.dumps({"query": probe, "autocomplete": ac, "nlu": client.loaded.get("nlu")}))
+                else:
+                    pinfo = ac.get("parse")
+                    ptxt = (
+                        f"  parse: {pinfo.get('intent') or pinfo.get('action')} "
+                        f"({int(round(float(pinfo.get('confidence') or 0) * 100))}%, {pinfo.get('patternID')})"
+                        if isinstance(pinfo, dict) else "  parse: (none)"
+                    )
+                    print(f"Suggest {probe!r} (v{ac.get('version', '?')}, inv={ac.get('inventoryCount', 0)}, sug={ac.get('activeSuggestionCount', 0)}):{ptxt}")
+                    for it in ac.get("items") or []:
+                        pct = int(round(float(it.get("confidence") or 0) * 100))
+                        tag = it.get("action") or it.get("intent") or it.get("kind") or ""
+                        print(f"  [{it.get('kind', '?'):11s}] {it.get('label', ''):28s} -> {it.get('replacement', '')!r}  ({pct}% {tag})")
+                    if not (ac.get("items") or []):
+                        print("  (no suggestions)")
             return 0
         overrides: dict[str, Any] = {}
         if args.role:

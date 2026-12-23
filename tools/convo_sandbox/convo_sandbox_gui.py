@@ -133,6 +133,9 @@ class ConvoSandboxGUI:
         self.active_pool_id: Optional[str] = None
         self._fields_dirty = True
         self._tokens_dirty = True
+        self._ac_items: list[dict[str, Any]] = []
+        self._ac_after_id: Optional[str] = None
+        self.ac_status_var = tk.StringVar(value="")
         self.p_thirst_var = tk.DoubleVar(value=0.0)
 
         self._setup_styles()
@@ -272,12 +275,21 @@ class ConvoSandboxGUI:
                 command=lambda p=prompt: self._send_message(p)
             ).pack(side="left", padx=2)
 
+        # Live NLU Autocomplete / Autofill strip (1:1 PsychopatzSemanticAutocomplete)
+        self.ac_bar = tk.Frame(center, bg=PANEL)
+        self.ac_bar.pack(fill="x", padx=8, pady=(0, 2))
+        self.ac_chips_frame = tk.Frame(self.ac_bar, bg=PANEL)
+        self.ac_chips_frame.pack(side="left", fill="x", expand=True)
+        tk.Label(self.ac_bar, textvariable=self.ac_status_var, bg=PANEL, fg=MUTED, font=("Monospace", 7)).pack(side="right", padx=(4, 0))
+
         # Input row
         inp = tk.Frame(center, bg=PANEL)
         inp.pack(fill="x", padx=8, pady=(2, 8))
         self.msg_entry = ttk.Entry(inp, font=("Sans", 10))
         self.msg_entry.pack(side="left", fill="x", expand=True, padx=(0, 6), ipady=4)
         self.msg_entry.bind("<Return>", lambda _e: self._send_from_entry())
+        self.msg_entry.bind("<KeyRelease>", self._on_msg_key_release)
+        self.msg_entry.bind("<Tab>", self._on_msg_tab)
         ttk.Button(inp, text="Send", style="Accent.TButton", command=self._send_from_entry).pack(side="right")
         body.add(center, minsize=420, width=620)
 
@@ -573,9 +585,11 @@ class ConvoSandboxGUI:
         self.last_event = {}
         self.active_npc_id = None
         ld = client.loaded
+        nlu = ld.get("nlu") or {}
         self.status_var.set(
             f"{snap['meta']['npcCount']} NPCs | {ld.get('packs', 0)} packs | "
             f"{ld.get('pools', 0)} pools | {ld.get('stories', 0)} stories | "
+            f"NLU {nlu.get('concepts', 0)}c/{nlu.get('patterns', 0)}p | "
             f"{len(ld.get('loadErrors') or [])} errs"
         )
         p = snap.get("player") or {}
@@ -1014,14 +1028,16 @@ class ConvoSandboxGUI:
             ld = res.get("loaded") or {}
             self.client.loaded = ld
             err_count = len(ld.get("loadErrors") or [])
+            nlu = ld.get("nlu") or {}
             if self.snapshot:
                 self.status_var.set(
                     f"{self.snapshot['meta']['npcCount']} NPCs | {ld.get('packs', 0)} packs | "
-                    f"{ld.get('pools', 0)} pools | {ld.get('stories', 0)} stories | {err_count} errs"
+                    f"{ld.get('pools', 0)} pools | {ld.get('stories', 0)} stories | "
+                    f"NLU {nlu.get('concepts', 0)}c/{nlu.get('patterns', 0)}p | {err_count} errs"
                 )
             self._append_transcript(
                 "sys",
-                f"Hot-reloaded {ld.get('packs', 0)} packs / {ld.get('pools', 0)} pools / {ld.get('stories', 0)} stories ({err_count} errs).",
+                f"Hot-reloaded {ld.get('packs', 0)} packs / {ld.get('pools', 0)} pools / {ld.get('stories', 0)} stories / NLU {nlu.get('concepts', 0)}c/{nlu.get('patterns', 0)}p ({err_count} errs).",
                 None,
             )
             self._load_catalog()
@@ -1064,11 +1080,108 @@ class ConvoSandboxGUI:
         except tk.TclError:
             self.ram_note_var.set(cmd)
 
+    @staticmethod
+    def _format_ac_chip(item: dict[str, Any], raw_input: str) -> str:
+        # Mirror MsgInput's formatAutocompleteChipTitle 1:1.
+        label = str(item.get("label") or "")
+        kind = item.get("kind")
+        if kind == "inventory":
+            return f"[{label}]"
+        if kind == "autocorrect":
+            return f"~{label}"
+        if kind == "participant":
+            return f"@{label}"
+        if kind == "node":
+            return f"» {label}"
+        typed = raw_input.strip().lower()
+        if len(typed) >= 3 and label.lower().startswith(typed):
+            rest = label[len(typed):].lstrip()
+            if rest:
+                return f"+ {rest}"
+        return label
+
+    def _on_msg_key_release(self, event: Any) -> None:
+        if getattr(event, "keysym", "") in ("Return", "Tab", "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R"):
+            return
+        if self._ac_after_id:
+            try:
+                self.root.after_cancel(self._ac_after_id)
+            except tk.TclError:
+                pass
+        self._ac_after_id = self.root.after(60, self._refresh_autocomplete)
+
+    def _on_msg_tab(self, _event: Any) -> str:
+        if self._ac_items:
+            self._apply_autocomplete(self._ac_items[0])
+            return "break"
+        return ""
+
+    def _clear_autocomplete(self) -> None:
+        self._ac_items = []
+        if hasattr(self, "ac_chips_frame"):
+            for child in self.ac_chips_frame.winfo_children():
+                child.destroy()
+        self.ac_status_var.set("")
+
+    def _refresh_autocomplete(self) -> None:
+        self._ac_after_id = None
+        if not self.client or not self.active_npc_id:
+            self._clear_autocomplete()
+            return
+        raw = self.msg_entry.get()
+        if not raw.strip():
+            self._clear_autocomplete()
+            return
+        try:
+            res = self.client.send({"cmd": "AUTOCOMPLETE", "npcId": self.active_npc_id, "text": raw, "limit": 4})
+        except RuntimeError as exc:
+            self.ac_status_var.set(f"ac err: {exc}")
+            return
+        ac = res.get("autocomplete") or {}
+        items = ac.get("items") or []
+        self._ac_items = items
+        for child in self.ac_chips_frame.winfo_children():
+            child.destroy()
+        for it in items:
+            title = self._format_ac_chip(it, raw)
+            pct = int(round(float(it.get("confidence") or 0) * 100))
+            tag = it.get("action") or it.get("intent") or it.get("kind") or ""
+            label_txt = f"{title} ({pct}%)" if pct > 0 else title
+            btn = ttk.Button(
+                self.ac_chips_frame,
+                text=label_txt,
+                style="Chip.TButton",
+                command=lambda item=it: self._apply_autocomplete(item),
+            )
+            btn.pack(side="left", padx=2)
+            btn.bind("<Enter>", lambda _e, item=it, p=pct, tg=tag: self.ac_status_var.set(
+                f"{item.get('replacement', '')} [{p}% {tg}]" if p > 0 else f"{item.get('replacement', '')} [{item.get('kind', '')}]"
+            ))
+        pinfo = ac.get("parse")
+        if isinstance(pinfo, dict):
+            pct = int(round(float(pinfo.get("confidence") or 0) * 100))
+            self.ac_status_var.set(f"parse: {pinfo.get('action') or pinfo.get('intent') or '?'} {pct}%")
+        elif items:
+            self.ac_status_var.set("Tab: accept")
+        else:
+            self.ac_status_var.set("")
+
+    def _apply_autocomplete(self, item: dict[str, Any]) -> None:
+        rep = str(item.get("replacement") or "")
+        if not rep:
+            return
+        self.msg_entry.delete(0, "end")
+        self.msg_entry.insert(0, rep)
+        self.msg_entry.icursor("end")
+        self.msg_entry.focus_set()
+        self._refresh_autocomplete()
+
     def _send_from_entry(self) -> None:
         text = self.msg_entry.get().strip()
         if not text:
             return
         self.msg_entry.delete(0, "end")
+        self._clear_autocomplete()
         self._send_message(text)
 
     def _send_message(self, text: str) -> None:

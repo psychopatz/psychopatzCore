@@ -10,6 +10,17 @@ local WORKSHOP = os.getenv("CONVO_SANDBOX_WORKSHOP") or (CORE_REPO .. "/..")
 package.path = SCRIPT_DIR .. "?.lua;" .. CORE_REPO .. "/?.lua;" .. package.path
 local json = require "json_codec"
 
+-- Keep stdout strictly reserved for JSONL RPC; redirect mod print() to stderr.
+print = function(...)
+    local args = { ... }
+    local parts = {}
+    for i = 1, select("#", ...) do
+        parts[i] = tostring(args[i])
+    end
+    io.stderr:write(table.concat(parts, "\t") .. "\n")
+    io.stderr:flush()
+end
+
 -- Kahlua2 safety guard (catches bare table.sort, etc.)
 pcall(require, "tools.test_kernel.lua.kahlua51_guard")
 
@@ -106,6 +117,7 @@ addRootPaths(coreRoots)
 
 local loadedSummary = {}
 local Dialogue, Stories, Catalog, Lexicon, BackstoryGen, ReactionPools
+local Semantics, Autocomplete, TopicRegistry, SemanticParser
 local loadedModules = {}
 
 local function clearLoadedModules()
@@ -116,7 +128,12 @@ local function clearLoadedModules()
     for _, key in ipairs({
         "PsychopatzCore/ConvoEngine/Dialogue",
         "PsychopatzCore/ConvoEngine/DialogueStories",
+        "PsychopatzCore/ConvoEngine/TopicRegistry",
+        "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic",
+        "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete",
         "PNC/ConvoEngine/Registry",
+        "PNC/ConvoEngine/PNC_SemanticCatalog",
+        "PNC/ConvoEngine/PNC_CoreSemanticPack",
         "PNC/ConvoEngine/Dialogue/ResponseCatalog",
         "PNC/ConvoEngine/Lexicon",
         "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator",
@@ -124,14 +141,37 @@ local function clearLoadedModules()
     }) do
         package.loaded[key] = nil
     end
+    for modName in pairs(package.loaded) do
+        if type(modName) == "string" and (
+            modName:find("^PsychopatzCore/ConvoEngine/NLU/")
+            or modName:find("^PsychopatzCore/ConvoEngine/Social/")
+            or modName:find("^PNC/ConvoEngine/SemanticCatalog/")
+            or modName:find("^PNC/ConvoEngine/Intents/")
+            or modName:find("^PNC/ConvoEngine/Social/Catalog")
+            or modName == "PsychopatzCore/ConvoEngine/Foundation"
+        ) then
+            package.loaded[modName] = nil
+        end
+    end
     if PsychopatzCore and PsychopatzCore.ConvoEngine then
         PsychopatzCore.ConvoEngine.Dialogue = nil
         PsychopatzCore.ConvoEngine.DialogueStories = nil
+        PsychopatzCore.ConvoEngine.TopicRegistry = nil
+        PsychopatzCore.ConvoEngine.NLU = nil
     end
     if PNC and PNC.ConvoEngine then
+        PNC.ConvoEngine.Catalog = nil
+        PNC.ConvoEngine.CoreSemanticPack = nil
         PNC.ConvoEngine.ResponseCatalog = nil
         PNC.ConvoEngine.SocialReactions = nil
     end
+end
+
+local function countMapKeys(tbl)
+    if type(tbl) ~= "table" then return 0 end
+    local n = 0
+    for _ in pairs(tbl) do n = n + 1 end
+    return n
 end
 
 local function loadAllPacks(isReload)
@@ -145,6 +185,7 @@ local function loadAllPacks(isReload)
         packs = 0,
         pools = 0,
         stories = 0,
+        nlu = { loaded = false, concepts = 0, patterns = 0, speechActs = 0, datasets = 0, version = 0 },
         loadErrors = {},
         diagnostics = { errors = {}, warnings = {}, storyErrors = {}, storyWarnings = {} },
     }
@@ -201,6 +242,40 @@ local function loadAllPacks(isReload)
     BackstoryGen = okGen and g or nil
     local okRP, rp = pcall(require, "PNC/ConvoEngine/Social/Reaction_Pools")
     ReactionPools = okRP and rp or nil
+
+    -- Real live NLU + Autocomplete + SemanticCatalog + CoreSemanticPack (1:1 parity).
+    -- Match PZ mod load order: PsychopatzCore (NLU + TopicRegistry) before ProjectHoomans catalogs.
+    Semantics, Autocomplete, TopicRegistry, SemanticParser = nil, nil, nil, nil
+    if safeRequire("PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic") then
+        Semantics = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU or nil
+        if Semantics then
+            Autocomplete = Semantics.Autocomplete
+            SemanticParser = Semantics.Parser
+        end
+    end
+    safeRequire("PsychopatzCore/ConvoEngine/Foundation")
+    if safeRequire("PsychopatzCore/ConvoEngine/TopicRegistry") then
+        TopicRegistry = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TopicRegistry or nil
+    end
+    safeRequire("PNC/ConvoEngine/PNC_SemanticCatalog")
+    safeRequire("PNC/ConvoEngine/PNC_CoreSemanticPack")
+    if Autocomplete and type(Autocomplete.ResetCache) == "function" then
+        pcall(Autocomplete.ResetCache)
+    end
+    if Semantics and Semantics.Registry then
+        local reg = Semantics.Registry
+        local ic = Semantics.IntentClassifier
+        summary.nlu = {
+            loaded = (Autocomplete ~= nil and type(Autocomplete.Suggest) == "function"),
+            version = Autocomplete and Autocomplete.VERSION or 0,
+            concepts = countMapKeys(reg.Concepts or reg.concepts),
+            patterns = countMapKeys(reg.Patterns or reg.patterns),
+            speechActs = countMapKeys(reg.SpeechActs or reg.speechActs),
+            datasets = (ic and type(ic.DatasetOrder) == "table") and #ic.DatasetOrder or 0,
+            revision = type(reg.GetRevision) == "function" and reg.GetRevision() or 0,
+            conflicts = type(reg.Conflicts) == "table" and #reg.Conflicts or 0,
+        }
+    end
 
     if Dialogue and type(Dialogue._pools) == "table" then
         local n = 0
@@ -866,6 +941,110 @@ local function applyUnset(npcId, path)
     return false, "cannot unset scope: " .. tostring(scope)
 end
 
+local function buildPlayerAdapter(p)
+    local raw = (type(p) == "table" and type(p.inventoryItems) == "table") and p.inventoryItems or {}
+    if #raw == 0 and type(p) == "table" and type(p.inventorySample) == "table" then
+        raw = p.inventorySample
+    end
+    local items = {}
+    for i = 1, #raw do
+        local label = tostring(raw[i] or "")
+        if label ~= "" then
+            items[#items + 1] = {
+                getDisplayName = function() return label end,
+                getName = function() return label end,
+            }
+        end
+    end
+    local list = {
+        size = function() return #items end,
+        get = function(_self, idx) return items[(tonumber(idx) or 0) + 1] end,
+    }
+    local inv = {
+        getItems = function() return list end,
+    }
+    return {
+        getInventory = function() return inv end,
+    }
+end
+
+local function runAutocomplete(npc, text, limit, extraOpts)
+    if not Autocomplete or type(Autocomplete.Suggest) ~= "function" then
+        return { available = false, error = "autocomplete_unavailable", items = {} }
+    end
+    local ctx = npc and buildContext(npc) or {}
+    local participants = {}
+    if npc then
+        local nm = tostring(npc.name or npc.id or "")
+        local first = nm:match("^(%S+)") or nm
+        if nm ~= "" then
+            participants[#participants + 1] = {
+                id = npc.id,
+                name = nm,
+                fullName = nm,
+                firstName = first,
+            }
+        end
+    end
+    local activeSuggestions = nil
+    if TopicRegistry and type(TopicRegistry.BuildSuggestions) == "function" then
+        local okSug, rows = pcall(TopicRegistry.BuildSuggestions, ctx)
+        if okSug and type(rows) == "table" and #rows > 0 then
+            activeSuggestions = {}
+            for i = 1, #rows do
+                local r = rows[i]
+                if type(r) == "table" and type(r.utterance) == "string" and r.utterance ~= "" then
+                    activeSuggestions[#activeSuggestions + 1] = r.utterance
+                end
+            end
+            if #activeSuggestions == 0 then activeSuggestions = nil end
+        end
+    end
+    local caps = (type(extraOpts) == "table" and type(extraOpts.capabilities) == "table")
+        and extraOpts.capabilities or { "hoomans.social" }
+    local opts = {
+        limit = tonumber(limit) or Autocomplete.DEFAULT_LIMIT or 4,
+        groupParticipants = participants,
+        activeSuggestions = activeSuggestions,
+        context = ctx,
+        capabilities = caps,
+        player = buildPlayerAdapter(state and state.player or nil),
+    }
+    local ok, items = pcall(Autocomplete.Suggest, tostring(text or ""), opts)
+    if not ok then
+        return { available = false, error = tostring(items), items = {} }
+    end
+    local parse = nil
+    if SemanticParser and type(SemanticParser.ParseCandidates) == "function" and tostring(text or ""):match("%S") then
+        local okP, bundle = pcall(SemanticParser.ParseCandidates, tostring(text or ""), {
+            groupParticipants = participants,
+            capabilities = caps,
+            context = ctx,
+            maxCandidates = 2,
+            enableSurfaceRecovery = false,
+        })
+        if okP and type(bundle) == "table" and type(bundle.selected) == "table" then
+            local sel = bundle.selected
+            local ir = type(sel.ir) == "table" and sel.ir or {}
+            parse = {
+                confidence = tonumber(sel.confidence) or 0,
+                intent = ir.intent,
+                speechAct = ir.speechAct,
+                action = ir.action,
+                patternID = sel.patternID,
+            }
+        end
+    end
+    return {
+        available = true,
+        version = Autocomplete.VERSION,
+        items = items or {},
+        parse = parse,
+        inventoryCount = (state and state.player and type(state.player.inventoryItems) == "table") and #state.player.inventoryItems or 0,
+        activeSuggestionCount = activeSuggestions and #activeSuggestions or 0,
+    }
+end
+
 local function compactNPCState(npc)
     local bond = primaryBond(npc)
     return {
@@ -906,6 +1085,9 @@ for line in io.stdin:lines() do
             tokOverridesByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
+            if Autocomplete and type(Autocomplete.ResetCache) == "function" then
+                pcall(Autocomplete.ResetCache)
+            end
             respond({ ok = true, loaded = loadedSummary, meta = state.meta })
         elseif cmd == "RESET" then
             state = deepCopy(originalSnapshot or {})
@@ -913,6 +1095,9 @@ for line in io.stdin:lines() do
             tokOverridesByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
+            if Autocomplete and type(Autocomplete.ResetCache) == "function" then
+                pcall(Autocomplete.ResetCache)
+            end
             respond({ ok = true, reset = true })
         elseif cmd == "STATE" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
@@ -958,6 +1143,9 @@ for line in io.stdin:lines() do
                 local label = req.label or req.eventType or req.poolID or "event"
                 respond({ ok = true, result = selectReply(npc, "[" .. tostring(label) .. "]", req.explain == true, opts) })
             end
+        elseif cmd == "AUTOCOMPLETE" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            respond({ ok = true, autocomplete = runAutocomplete(npc, req.text or "", req.limit, req) })
         elseif cmd == "SAY" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             if not npc then

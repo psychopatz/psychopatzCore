@@ -274,6 +274,23 @@ def _load_player(save_dir: Optional[str], world_uuid: str, modstorage_root: Opti
                                 str(it.get("fullType") or it.get("type") or "")
                                 for it in items[:12] if isinstance(it, dict)
                             ]
+                            inv_names: list[str] = []
+                            seen_names: set[str] = set()
+                            for it in items:
+                                if not isinstance(it, dict):
+                                    continue
+                                label = str(
+                                    it.get("displayName")
+                                    or it.get("name")
+                                    or str(it.get("fullType") or it.get("type") or "").rsplit(".", 1)[-1]
+                                ).strip()
+                                key = label.lower()
+                                if label and key not in seen_names:
+                                    seen_names.add(key)
+                                    inv_names.append(label)
+                                    if len(inv_names) >= 32:
+                                        break
+                            player["inventoryItems"] = inv_names
                     elif isinstance(state.get("items"), list):
                         player["inventoryCount"] = len(state["items"])
                     if isinstance(state.get("needs"), dict):
