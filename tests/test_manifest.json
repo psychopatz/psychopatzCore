@@ -25,7 +25,8 @@
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
-      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+      "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua"
     ],
     "inventory": [
       "tests/domains/inventory/inventory_framework_test.lua"
@@ -338,6 +339,7 @@
     ],
     "PC_EngineSignals": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua"
     ],
     "PC_EventBus": [
@@ -651,6 +653,10 @@
     "PsychopatzFactionNames": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
+    "PsychopatzGossip": [
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
+      "tests/domains/world_survivors/population_director_and_trade_registry_test.lua"
+    ],
     "PsychopatzGroupBondGenerator": [
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua"
     ],
@@ -716,6 +722,7 @@
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
     ],
     "PsychopatzMapHost": [
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
     ],
     "PsychopatzMapMarkerDiagnostics": [
@@ -853,7 +860,8 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
-      "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
+      "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
+      "tests/domains/world_survivors/population_director_and_trade_registry_test.lua"
     ],
     "PsychopatzSocialNLU": [
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
@@ -1005,6 +1013,12 @@
     ],
     "PsychopatzWorldCatalog": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzWorldEventDebugMapContext": [
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua"
+    ],
+    "PsychopatzWorldEventDebugTriggers": [
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua"
     ],
     "PsychopatzWorldEventLocation": [
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -1198,6 +1212,7 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/inventory/inventory_framework_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/radio_os/radio_os_core_test.lua",
@@ -1617,6 +1632,13 @@
         "file": "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
         "start": 8,
         "end": 127
+      }
+    ],
+    "builtin_triggers_emit_real_engine_signals_and_gossip_at_coords": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
+        "start": 8,
+        "end": 88
       }
     ],
     "builtin_validation_and_decoupling_guard": [
@@ -2214,6 +2236,13 @@
         "end": 2465
       }
     ],
+    "map_context_provider_mounts_submenu_only_when_debug_authorized": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
+        "start": 90,
+        "end": 150
+      }
+    ],
     "map_debug_menu": [
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
@@ -2646,6 +2675,13 @@
         "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
         "start": 406,
         "end": 762
+      }
+    ],
+    "self_registering_core_gossip_fresh_rumor_and_social_flavor_passthrough": [
+      {
+        "file": "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
+        "start": 208,
+        "end": 292
       }
     ],
     "semantic_autocomplete": [

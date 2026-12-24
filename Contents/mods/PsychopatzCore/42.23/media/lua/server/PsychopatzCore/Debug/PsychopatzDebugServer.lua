@@ -6,6 +6,7 @@ local SurvivorWorldPresence = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldPresence"
 local Storage = require "PsychopatzCore/Storage/PsychopatzStorage"
 local Transport = require "PsychopatzCore/Runtime/PC_Transport"
+local WorldEventTriggers = require "PsychopatzCore/Debug/PsychopatzWorldEventDebugTriggers"
 
 if PsychopatzCore._specialCommandHandlerInstalled then
     return PsychopatzCore
@@ -77,6 +78,26 @@ local function onPsychopatzCommand(module, command, player, args)
     if command == PsychopatzCore.DebugSettings.APPLY_COMMAND then
         if not PsychopatzCore.Debug.CanUse(player) then return end
         PsychopatzCore.DebugSettings.ApplyConfigured()
+        return
+    end
+
+    if command == WorldEventTriggers.COMMAND then
+        if not PsychopatzCore.Debug.CanUse(player) then return end
+        local ok, reason = WorldEventTriggers.Execute(args.eventID, {
+            player = player,
+            x = args.x,
+            y = args.y,
+            z = args.z,
+        })
+        if PsychopatzCore.LogInfo then
+            PsychopatzCore.LogInfo(
+                "[WorldEventDebug] id=" .. tostring(args.eventID or "")
+                    .. " ok=" .. tostring(ok == true)
+                    .. " reason=" .. tostring(reason or "")
+                    .. " x=" .. tostring(args.x or "player")
+                    .. " y=" .. tostring(args.y or "player")
+            )
+        end
         return
     end
 
