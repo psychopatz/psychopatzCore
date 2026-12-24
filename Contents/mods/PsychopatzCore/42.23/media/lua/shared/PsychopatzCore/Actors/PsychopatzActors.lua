@@ -17,6 +17,8 @@ local LoadoutPools = require "PsychopatzCore/Actors/PsychopatzLoadoutPools"
 local LoadoutMarketSenseBridge = require "PsychopatzCore/Actors/PsychopatzLoadoutMarketSenseBridge"
 local LoadoutResolver = require "PsychopatzCore/Actors/PsychopatzLoadoutResolver"
 local WeatherDressing = require "PsychopatzCore/Actors/PsychopatzWeatherDressing"
+local TradeRegistry = require "PsychopatzCore/Actors/PsychopatzActorTradeRegistry"
+local BarterEval = require "PsychopatzCore/Actors/PsychopatzBarterEval"
 local LoadoutBuiltins = require "PsychopatzCore/Actors/PsychopatzLoadoutBuiltins"
 local Location = require "PsychopatzCore/Actors/PsychopatzActorLocation"
 local Journey = require "PsychopatzCore/Actors/PsychopatzActorJourney"
@@ -57,6 +59,8 @@ Actors.LoadoutPools = LoadoutPools
 Actors.LoadoutMarketSenseBridge = LoadoutMarketSenseBridge
 Actors.LoadoutResolver = LoadoutResolver
 Actors.WeatherDressing = WeatherDressing
+Actors.TradeRegistry = TradeRegistry
+Actors.BarterEval = BarterEval
 Actors.LoadoutBuiltins = LoadoutBuiltins
 Actors.PlayerIdentity = PlayerIdentity
 Actors.Names = Names
@@ -181,6 +185,8 @@ PsychopatzCore.LoadoutPools = LoadoutPools
 PsychopatzCore.LoadoutResolver = LoadoutResolver
 PsychopatzCore.LoadoutConfig = LoadoutConfig
 PsychopatzCore.WeatherDressing = WeatherDressing
+PsychopatzCore.TradeRegistry = TradeRegistry
+PsychopatzCore.BarterEval = BarterEval
 
 -- Idempotently ensure built-in self-registering pools, faction profiles, and
 -- canonical actor archetypes are available even before PZ's folder walk (or in

@@ -21,6 +21,13 @@ local FACTION_PROFILE_FILES = {
     "PsychopatzCore/Definitions/FactionProfiles/Refugee",
 }
 
+local POPULATION_ENTRY_FILES = {
+    "PsychopatzCore/Definitions/PopulationEntries/SettlerCommunity",
+    "PsychopatzCore/Definitions/PopulationEntries/LooterBand",
+    "PsychopatzCore/Definitions/PopulationEntries/ScavengerCrew",
+    "PsychopatzCore/Definitions/PopulationEntries/RefugeeGroup",
+}
+
 local ARCHETYPE_FILES = {
     "PsychopatzCore/Definitions/Archetypes/General",
     "PsychopatzCore/Definitions/Archetypes/Builder",
@@ -53,6 +60,11 @@ function Builtins.EnsureFactionProfiles()
     return true
 end
 
+function Builtins.EnsurePopulationEntries()
+    loadList(POPULATION_ENTRY_FILES)
+    return true
+end
+
 function Builtins.EnsureArchetypes()
     loadList(ARCHETYPE_FILES)
     return true
@@ -61,6 +73,7 @@ end
 function Builtins.EnsureAll()
     Builtins.EnsurePools()
     Builtins.EnsureFactionProfiles()
+    Builtins.EnsurePopulationEntries()
     Builtins.EnsureArchetypes()
     return true
 end

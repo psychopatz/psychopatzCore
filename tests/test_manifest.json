@@ -59,6 +59,7 @@
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua"
     ],
     "world_survivors": [
+      "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -508,6 +509,9 @@
       "tests/domains/social_conversation/unified_social_pipeline_test.lua",
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
     ],
+    "PsychopatzActorTraits": [
+      "tests/domains/actors/unified_loadout_factions_weather_test.lua"
+    ],
     "PsychopatzActorWorld": [
       "tests/domains/world_survivors/survivor_world_core_test.lua"
     ],
@@ -526,6 +530,7 @@
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
+      "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -890,6 +895,7 @@
     "PsychopatzSurvivorWorld": [
       "tests/domains/actors/unified_loadout_factions_weather_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
+      "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -1210,6 +1216,7 @@
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
       "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
+      "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -1535,6 +1542,13 @@
         "end": 489
       }
     ],
+    "barter_eval_protects_essentials_scores_upgrades_and_selects_squad_recipient": [
+      {
+        "file": "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
+        "start": 129,
+        "end": 206
+      }
+    ],
     "baseline": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -1596,6 +1610,13 @@
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
         "start": 2278,
         "end": 2376
+      }
+    ],
+    "builtin_population_entries_validate_and_future_mod_plugs_in_cleanly": [
+      {
+        "file": "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
+        "start": 8,
+        "end": 127
       }
     ],
     "builtin_validation_and_decoupling_guard": [

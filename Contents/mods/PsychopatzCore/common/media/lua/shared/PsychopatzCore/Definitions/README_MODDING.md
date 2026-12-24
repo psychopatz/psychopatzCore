@@ -129,7 +129,50 @@ LoadoutPools.BlacklistMod("JokeWeaponPack")
 
 ---
 
-## 7. Domain Extensions & Compact Entity IDs
+## 7. Plug-and-Play World Population, Destination Scorers & Trade Providers
+Any future mod can drop a single self-registering file under `common/media/lua/shared/` to add new roaming groups, settlements, custom destination goals, or specialized traders/barterers — zero edits to `ProjectHoomans` or `DynamicTrading`:
+
+```lua
+-- 1. Plug a new NPC group/settlement type into Core's single World Population Registry
+local SurvivorWorld = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
+SurvivorWorld.PopulationRegistry.Register("mymod.military_patrol", {
+    label = "National Guard Patrol",
+    kind = "group",
+    factionType = "mymod.military",
+    groupType = "MILITARY_PATROL",
+    requiresMod = "MyMilitaryMod",
+    weight = 12,
+    memberCount = { min = 3, max = 5 },
+    minWorldAgeDays = 3,
+    minPlayerDistance = 250,
+    startPresence = "abstract",
+    allowPassiveScavenge = false,
+    mobilityProfile = { settlementPreference = 20, speedTilesPerHour = 50 },
+})
+
+-- 2. Add a custom destination scoring factor (scoped to your groupType or factionType)
+SurvivorWorld.DestinationDirector.RegisterScorer("mymod.patrol_checkpoints", {
+    priority = 55,
+    scope = { groupType = "MILITARY_PATROL" },
+    score = function(ctx)
+        return (ctx.location.tags and ctx.location.tags.MILITARY) and 90 or 0
+    end,
+})
+
+-- 3. Register a priority Trade/Barter provider (renders in Core PsychopatzTradeWindow)
+local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+Actors.TradeRegistry.Register("mymod.quartermaster_supply", {
+    kind = "barter",
+    priority = 75, -- > 50 (generic survivor barter), < 100 (DT dedicated merchant)
+    ownerMod = "MyMilitaryMod",
+    matches = function(ctx) return ctx and ctx.factionType == "mymod.military" end,
+    open = function(ctx, opts) return true end,
+})
+```
+
+---
+
+## 8. Domain Extensions & Compact Entity IDs
 - **Domain extensions:** `Actors.Archetypes:Extend(id, { extensions = { ["yourmod.domain"] = { ... } } })` and `SurvivorWorld.FactionProfiles.Extend(id, { extensions = { ... } })`.
 - **Built-in extensions:** `pnc.role` (`ProjectHoomans` AI/jobs), `dt.trade` (`DynamicTrading` stock/buy/budgets).
 - **Compact entity IDs (`Generation.EntityID`):** `fc_` (faction), `cm_` (community), `gr_` (group), `lc_` (location), `n_` (actor), `tr_` (trader).

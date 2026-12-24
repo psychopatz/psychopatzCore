@@ -16,6 +16,10 @@ local CorridorGraph =
     require "PsychopatzCore/World/SurvivorWorld/Traversal/PsychopatzSurvivorWorldCorridorGraph"
 local RoutePlanner =
     require "PsychopatzCore/World/SurvivorWorld/Traversal/PsychopatzSurvivorWorldRoutePlanner"
+local DestinationDirector =
+    require "PsychopatzCore/World/SurvivorWorld/Traversal/PsychopatzDestinationDirector"
+local PopulationRegistry =
+    require "PsychopatzCore/World/SurvivorWorld/Generation/PsychopatzPopulationRegistry"
 local ScavengeLedger =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldScavengeLedger"
 local Diplomacy =
@@ -53,6 +57,8 @@ local SurvivorWorld = {
     Traversal = Traversal,
     CorridorGraph = CorridorGraph,
     RoutePlanner = RoutePlanner,
+    DestinationDirector = DestinationDirector,
+    PopulationRegistry = PopulationRegistry,
     ScavengeLedger = ScavengeLedger,
     Diplomacy = Diplomacy,
     SettlementOps = SettlementOps,
@@ -88,8 +94,13 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.SurvivorWorld = SurvivorWorld
 
 local okBuiltins, LoadoutBuiltins = pcall(require, "PsychopatzCore/Actors/PsychopatzLoadoutBuiltins")
-if okBuiltins and type(LoadoutBuiltins) == "table" and type(LoadoutBuiltins.EnsureFactionProfiles) == "function" then
-    LoadoutBuiltins.EnsureFactionProfiles()
+if okBuiltins and type(LoadoutBuiltins) == "table" then
+    if type(LoadoutBuiltins.EnsureFactionProfiles) == "function" then
+        LoadoutBuiltins.EnsureFactionProfiles()
+    end
+    if type(LoadoutBuiltins.EnsurePopulationEntries) == "function" then
+        LoadoutBuiltins.EnsurePopulationEntries()
+    end
 end
 
 return SurvivorWorld
