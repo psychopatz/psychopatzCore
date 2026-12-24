@@ -98,6 +98,35 @@ local function onPsychopatzCommand(module, command, player, args)
                     .. " y=" .. tostring(args.y or "player")
             )
         end
+        sendToPlayer(player, WorldEventTriggers.RESULT_EVENT, {
+            eventID = tostring(args.eventID or ""),
+            ok = ok == true,
+            reason = tostring(reason or ""),
+            x = tonumber(args.x),
+            y = tonumber(args.y),
+            snapshot = WorldEventTriggers.liveCaptureEnabled
+                and WorldEventTriggers.BuildDiscoverySnapshot() or nil,
+        })
+        return
+    end
+
+    if command == WorldEventTriggers.SNAPSHOT_COMMAND then
+        if not PsychopatzCore.Debug.CanUse(player) then return end
+        sendToPlayer(player, WorldEventTriggers.SNAPSHOT_EVENT,
+            WorldEventTriggers.BuildDiscoverySnapshot())
+        return
+    end
+
+    if command == WorldEventTriggers.CAPTURE_COMMAND then
+        if not PsychopatzCore.Debug.CanUse(player) then return end
+        if args.clear == true then
+            WorldEventTriggers.ClearLiveFeed()
+        end
+        WorldEventTriggers.SetLiveCapture(args.enabled == true)
+        if args.enabled == true or args.clear == true then
+            sendToPlayer(player, WorldEventTriggers.SNAPSHOT_EVENT,
+                WorldEventTriggers.BuildDiscoverySnapshot())
+        end
         return
     end
 

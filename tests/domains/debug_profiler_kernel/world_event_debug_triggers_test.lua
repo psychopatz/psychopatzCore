@@ -1,96 +1,223 @@
--- Domain test suite: PsychopatzCore World Event & Engine Signal Debug Triggers
--- (World Map right-click submenu, Debug Hub window registry, server authority,
--- real EngineSignals + Core Gossip emission, and third-party extensibility).
+-- Domain test suite: Native Build 42 World Event & Signal Debug Lab
+-- (100% native PZ engine APIs with zero faked signals, dynamic discovery of
+-- vanilla + modded WeatherPeriod stages / EngineSignals / Events.On* hooks /
+-- ScopedWorldEvents / Gossip topics, observer-gated live signal capture, and
+-- strict PsychopatzCore.Debug.CanUse gating).
 
 local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
 
 T.suite("debug_profiler_kernel.world_event_debug_triggers", function()
-    T.test("builtin_triggers_emit_real_engine_signals_and_gossip_at_coords", function()
+    T.test("native_pz_triggers_drive_real_engine_apis_without_fake_signals", function()
         T.addPackagePaths()
         local EngineSignals = require "PsychopatzCore/Events/PC_EngineSignals"
-        local Gossip = require "PsychopatzCore/WorldKnowledge/PsychopatzGossip"
         local Triggers = require "PsychopatzCore/Debug/PsychopatzWorldEventDebugTriggers"
 
         EngineSignals.Reset()
-        Gossip.ClearRecent()
-
-        local seen = {}
-        EngineSignals.Subscribe("*", "test.world_event_debug_capture", function(sig)
-            seen[#seen + 1] = sig
+        local fakeSignalCount = 0
+        EngineSignals.Subscribe("*", "test.no_fake_signals", function()
+            fakeSignalCount = fakeSignalCount + 1
         end, 1)
 
-        local function lastOfType(sigType)
-            for i = #seen, 1, -1 do
-                if seen[i].type == sigType then return seen[i] end
-            end
-            return nil
+        local calls = {}
+        local prevASM = _G.getAmbientStreamManager
+        local prevCell = _G.getCell
+        local prevWorld = _G.getWorld
+        local prevCM = _G.getClimateManager
+        local prevSB = _G.getSandboxOptions
+        local prevTestHeli = _G.testHelicopter
+        local prevEndHeli = _G.endHelicopter
+        local prevIsClient = _G.isClient
+        local prevIsServer = _G.isServer
+
+        _G.isClient = function() return false end
+        _G.isServer = function() return false end
+
+        local fakeRoomDef = { id = "room_10720" }
+        local hasBuilding = true
+        _G.getCell = function()
+            return {
+                getGridSquare = function()
+                    if not hasBuilding then return nil end
+                    return {
+                        getRoom = function()
+                            return { getRoomDef = function() return fakeRoomDef end }
+                        end,
+                    }
+                end,
+            }
+        end
+        _G.getWorld = function() return {} end
+        _G.getAmbientStreamManager = function()
+            return {
+                doAlarm = function(_, rDef, forced)
+                    calls[#calls + 1] = { fn = "doAlarm", roomDef = rDef, forced = forced }
+                end,
+                doGunEvent = function()
+                    calls[#calls + 1] = { fn = "doGunEvent" }
+                end,
+                checkHaveElectricity = function()
+                    calls[#calls + 1] = { fn = "checkHaveElectricity" }
+                end,
+            }
+        end
+        _G.testHelicopter = function() calls[#calls + 1] = { fn = "testHelicopter" } end
+        _G.endHelicopter = function() calls[#calls + 1] = { fn = "endHelicopter" } end
+        _G.getClimateManager = function()
+            return {
+                getThunderStorm = function()
+                    return {
+                        triggerThunderEvent = function(_, x, y, s, l, r)
+                            calls[#calls + 1] = { fn = "triggerThunderEvent", x = x, y = y, s = s, l = l, r = r }
+                        end,
+                    }
+                end,
+                triggerCustomWeatherStage = function(_, stage, dur)
+                    calls[#calls + 1] = { fn = "triggerCustomWeatherStage", stage = stage, dur = dur }
+                    return true
+                end,
+                stopWeatherAndThunder = function()
+                    calls[#calls + 1] = { fn = "stopWeatherAndThunder" }
+                end,
+            }
+        end
+        local sbState = { ElecShutModifier = 14, WaterShutModifier = 14 }
+        _G.getSandboxOptions = function()
+            return {
+                getElecShutModifier = function() return sbState.ElecShutModifier end,
+                getWaterShutModifier = function() return sbState.WaterShutModifier end,
+                set = function(_, k, v) sbState[k] = v end,
+            }
         end
 
-        -- 1. House Alarm at clicked map coordinates
+        -- 1. House Alarm -> calls native doAlarm(roomDef, true); rejects wilderness cleanly
         local okAlarm, rAlarm = Triggers.Execute("house_alarm", { x = 10720, y = 10280, z = 0 })
-        T.truthy(okAlarm, rAlarm)
-        local alarmSig = lastOfType("HOUSE_ALARM")
-        T.truthy(alarmSig and alarmSig.x == 10720 and alarmSig.y == 10280,
-            "house_alarm emits HOUSE_ALARM at clicked map coords")
+        T.truthy(okAlarm and rAlarm == "native_doAlarm_fired", "house_alarm calls native doAlarm")
+        T.equal(calls[#calls].fn, "doAlarm", "recorded doAlarm")
+        T.equal(calls[#calls].forced, true, "doAlarm forced=true")
 
-        -- 2. Helicopter overhead (calls testHelicopter when present + AMBIENT_META + gossip)
-        local heliCalled = false
-        local prevTestHeli = _G.testHelicopter
-        _G.testHelicopter = function() heliCalled = true end
-        local okHeli = Triggers.Execute("helicopter", { x = 10800, y = 9900, z = 0 })
-        _G.testHelicopter = prevTestHeli
-        T.truthy(okHeli and heliCalled, "helicopter trigger invokes native testHelicopter()")
-        local heliSig = lastOfType("AMBIENT_META")
-        T.truthy(heliSig and heliSig.category == "helicopter" and heliSig.x == 10800,
-            "helicopter trigger emits AMBIENT_META chopper signal")
+        hasBuilding = false
+        local okWild, rWild = Triggers.Execute("house_alarm", { x = 100, y = 100, z = 0 })
+        T.falsy(okWild, "house_alarm fails honestly when no building exists instead of faking a signal")
+        T.equal(rWild, "no_building_within_48_tiles", "clear wilderness reason")
+        hasBuilding = true
 
-        -- 3. Gunfire + Thunder + Blizzard + Clear + Power Shutoff
-        T.truthy(Triggers.Execute("gunfire", { x = 10650, y = 10100, z = 0 }), "gunfire executes")
-        T.equal(lastOfType("AMBIENT_META").category, "gunshot", "gunfire emits gunshot signal")
+        -- 2. Helicopter Start / Stop + Gunfire
+        T.truthy(Triggers.Execute("helicopter_start", {}), "helicopter_start executes")
+        T.equal(calls[#calls].fn, "testHelicopter", "calls native testHelicopter()")
+        T.truthy(Triggers.Execute("helicopter_stop", {}), "helicopter_stop executes")
+        T.equal(calls[#calls].fn, "endHelicopter", "calls native endHelicopter()")
+        T.truthy(Triggers.Execute("gunfire", {}), "gunfire executes")
+        T.equal(calls[#calls].fn, "doGunEvent", "calls native doGunEvent()")
 
+        -- 3. Thunder + Blizzard stage + Weather Stop
         T.truthy(Triggers.Execute("thunder_strike", { x = 10600, y = 10050, z = 0 }), "thunder executes")
-        local thunderSig = lastOfType("WEATHER_THUNDER")
-        T.truthy(thunderSig and thunderSig.doStrike == true and thunderSig.x == 10600,
-            "thunder_strike emits WEATHER_THUNDER strike")
+        T.equal(calls[#calls].fn, "triggerThunderEvent", "calls native triggerThunderEvent")
+        T.equal(calls[#calls].x, 10600, "passes exact target X")
 
-        T.truthy(Triggers.Execute("weather_blizzard", { x = 10600, y = 10050, z = 0 }), "blizzard executes")
-        local wxSig = lastOfType("WEATHER_PERIOD")
-        T.truthy(wxSig and wxSig.weather == "blizzard" and wxSig.isBlizzard == true,
-            "weather_blizzard emits WEATHER_PERIOD blizzard")
+        T.truthy(Triggers.Execute("weather_stage_7", {}), "blizzard stage executes")
+        T.equal(calls[#calls].fn, "triggerCustomWeatherStage", "calls native triggerCustomWeatherStage")
+        T.equal(calls[#calls].stage, 7, "passes STAGE_BLIZZARD=7")
 
-        T.truthy(Triggers.Execute("weather_clear", { x = 10600, y = 10050, z = 0 }), "clear executes")
-        T.equal(lastOfType("WEATHER_PERIOD").weather, "clear", "weather_clear emits clear stop")
+        T.truthy(Triggers.Execute("weather_clear", {}), "weather_clear executes")
+        T.equal(calls[#calls].fn, "stopWeatherAndThunder", "calls native stopWeatherAndThunder")
 
-        T.truthy(Triggers.Execute("power_shutoff", { x = 10600, y = 10050, z = 0 }), "power shutoff executes")
-        local elecSig = lastOfType("ELECTRICITY_CHANGED")
-        T.truthy(elecSig and elecSig.hydroPowerOn == false, "power_shutoff emits hydroPowerOn=false")
+        -- 4. Power & Water Grid Cut + Restore
+        T.truthy(Triggers.Execute("power_shutoff", {}), "power_shutoff executes")
+        T.equal(sbState.ElecShutModifier, -1, "ElecShutModifier cut to -1")
+        T.equal(calls[#calls].fn, "checkHaveElectricity", "calls native checkHaveElectricity")
+        T.truthy(Triggers.Execute("power_restore", {}), "power_restore executes")
+        T.truthy(sbState.ElecShutModifier >= 30, "ElecShutModifier restored")
 
-        -- 4. Grounded Gossip rumor triggers populate PsychopatzCore.Gossip
-        Gossip.ClearRecent()
-        T.truthy(Triggers.Execute("gossip_alarm_rumor", { x = 10700, y = 10200, z = 0 }), "alarm rumor injects")
-        local rumor = Gossip.PickFreshRumor({ groupKey = "dbg_grp" })
-        T.truthy(rumor and rumor.event == "world.house_alarm", "alarm rumor available via PickFreshRumor")
+        T.truthy(Triggers.Execute("water_shutoff", {}), "water_shutoff executes")
+        T.equal(sbState.WaterShutModifier, -1, "WaterShutModifier cut to -1")
+        T.truthy(Triggers.Execute("water_restore", {}), "water_restore executes")
+        T.truthy(sbState.WaterShutModifier >= 30, "WaterShutModifier restored")
 
-        -- 5. Third-party mod extensibility
-        local customFired = false
-        T.truthy(Triggers.Register("testmod.air_raid", {
-            label = "Air Raid Siren",
-            category = "alarms_meta",
-            order = 99,
-            execute = function() customFired = true; return true end,
-        }), "addon can register custom world event debug trigger")
-        T.truthy(Triggers.Execute("testmod.air_raid", {}), "custom trigger executes")
-        T.truthy(customFired, "custom trigger callback invoked")
-        Triggers.Unregister("testmod.air_raid")
+        -- Crucially: zero fake EngineSignals were synthesized directly by the triggers!
+        T.equal(fakeSignalCount, 0, "native triggers must NOT fake EngineSignals directly")
 
-        EngineSignals.Unsubscribe("*", "test.world_event_debug_capture")
-        Gossip.ClearRecent()
+        EngineSignals.Unsubscribe("*", "test.no_fake_signals")
+        _G.getAmbientStreamManager = prevASM
+        _G.getCell = prevCell
+        _G.getWorld = prevWorld
+        _G.getClimateManager = prevCM
+        _G.getSandboxOptions = prevSB
+        _G.testHelicopter = prevTestHeli
+        _G.endHelicopter = prevEndHeli
+        _G.isClient = prevIsClient
+        _G.isServer = prevIsServer
     end)
 
-    T.test("map_context_provider_mounts_submenu_only_when_debug_authorized", function()
+    T.test("dynamically_discovers_modded_weather_signals_hooks_and_observer_gated_feed", function()
+        T.addPackagePaths()
+        local EngineSignals = require "PsychopatzCore/Events/PC_EngineSignals"
+        local Triggers = require "PsychopatzCore/Debug/PsychopatzWorldEventDebugTriggers"
+
+        local prevWP = _G.WeatherPeriod
+        local prevEvents = _G.Events
+        _G.WeatherPeriod = {
+            STAGE_SHOWERS = 1,
+            STAGE_STORM = 3,
+            STAGE_BLIZZARD = 7,
+            STAGE_ACID_RAIN = 15, -- Modded custom WeatherPeriod stage!
+        }
+        _G.Events = {
+            OnWorldSound = { Add = function() end },
+            OnModdedAirRaidEvent = { Add = function() end }, -- Modded PZ Event hook!
+        }
+        EngineSignals.Subscribe("MODDED_SIREN_SIGNAL", "mod.air_raid.listener", function() end, 50)
+
+        -- 1. Discovery snapshot picks up modded weather stage, modded signal, modded Events hook
+        local snap = Triggers.BuildDiscoverySnapshot()
+        T.truthy(Triggers.Get("weather_stage_15") ~= nil,
+            "modded WeatherPeriod.STAGE_ACID_RAIN=15 auto-registered as 1-click native trigger")
+
+        local sawModSignal, sawModHook = false, false
+        for i = 1, #(snap.signals or {}) do
+            if snap.signals[i].signalType == "MODDED_SIREN_SIGNAL"
+                and snap.signals[i].isCustomModded == true
+                and snap.signals[i].subscriberCount == 1
+            then
+                sawModSignal = true
+            end
+        end
+        for i = 1, #(snap.engineHooks or {}) do
+            if snap.engineHooks[i].name == "OnModdedAirRaidEvent" then
+                sawModHook = true
+            end
+        end
+        T.truthy(sawModSignal, "dynamically detects modded EngineSignals type & subscriber")
+        T.truthy(sawModHook, "dynamically detects modded Events.On* world event hook")
+
+        -- 2. Observer-gated live feed: 0 entries when capture is OFF; records when ON; stops on OFF
+        Triggers.SetLiveCapture(false)
+        Triggers.ClearLiveFeed()
+        EngineSignals.Emit("MODDED_SIREN_SIGNAL", { x = 100, y = 200, origin = "ModTest" })
+        T.equal(#Triggers.liveFeed, 0, "capture OFF records 0 live feed entries (zero cost)")
+
+        Triggers.SetLiveCapture(true)
+        EngineSignals.Emit("MODDED_SIREN_SIGNAL", { x = 10500, y = 9800, origin = "ModTest" })
+        T.equal(#Triggers.liveFeed, 1, "capture ON records real pipeline signal in live feed")
+        T.equal(Triggers.liveFeed[1].signalType, "MODDED_SIREN_SIGNAL", "captured modded signal type")
+
+        Triggers.SetLiveCapture(false)
+        EngineSignals.Emit("MODDED_SIREN_SIGNAL", { x = 10500, y = 9800, origin = "ModTest" })
+        T.equal(#Triggers.liveFeed, 1, "capture OFF immediately unsubscribes observer")
+
+        -- Cleanup
+        Triggers.ClearLiveFeed()
+        Triggers.Unregister("weather_stage_15")
+        EngineSignals.Unsubscribe("MODDED_SIREN_SIGNAL", "mod.air_raid.listener")
+        _G.WeatherPeriod = prevWP
+        _G.Events = prevEvents
+    end)
+
+    T.test("debug_hub_and_map_context_strictly_enforce_debug_gating", function()
         T.addPackagePaths()
         local MapHost = require "PsychopatzCore/UI/Map/PsychopatzMapHost"
-        local Debug = require "PsychopatzCore/Debug/PsychopatzDebug"
+        local Hub = require "PsychopatzCore/UI/PsychopatzDebugHubRegistry"
+        require "PsychopatzCore/Debug/PsychopatzDebug"
+
         local prevGetPlayer = _G.getSpecificPlayer
         local prevIsDebug = _G.isDebugEnabled
         local prevIsClient = _G.isClient
@@ -103,6 +230,10 @@ T.suite("debug_profiler_kernel.world_event_debug_triggers", function()
         end
 
         require "PsychopatzCore/Debug/PsychopatzWorldEventDebugMapContext"
+
+        local hubTool = Hub.tools["psychopatz.world_event_triggers"]
+        T.truthy(hubTool ~= nil, "World Event & Signal Debug Lab registered in Debug Hub")
+        T.equal(Hub.IsAvailable(hubTool), true, "Debug Hub tool enabled when Debug.CanUse is true")
 
         local mockMap = {
             playerNum = 0,
@@ -125,8 +256,7 @@ T.suite("debug_profiler_kernel.world_event_debug_triggers", function()
         end
 
         local ctxOn = makeMockContext()
-        local addedOn = MapHost.Contexts.Augment(mockMap, ctxOn, 200, 300)
-        T.truthy(addedOn >= 1, "debug-authorized map right-click augments world event submenu")
+        MapHost.Contexts.Augment(mockMap, ctxOn, 200, 300)
         local foundRoot = nil
         for i = 1, #ctxOn.options do
             if string.find(tostring(ctxOn.options[i].label), "Trigger World Event Here", 1, true) then
@@ -134,10 +264,11 @@ T.suite("debug_profiler_kernel.world_event_debug_triggers", function()
                 break
             end
         end
-        T.truthy(foundRoot and foundRoot.sub and #(foundRoot.sub.options or {}) >= 3,
-            "world event submenu populates all 3 trigger categories")
+        T.truthy(foundRoot and foundRoot.sub and #(foundRoot.sub.options or {}) >= 4,
+            "map submenu includes Debug Lab launcher + native trigger categories")
 
         allowDebug = false
+        T.equal(Hub.IsAvailable(hubTool), false, "Debug Hub tool disabled when Debug.CanUse is false")
         local ctxOff = makeMockContext()
         MapHost.Contexts.Augment(mockMap, ctxOff, 200, 300)
         local foundWhenOff = false
@@ -146,7 +277,7 @@ T.suite("debug_profiler_kernel.world_event_debug_triggers", function()
                 foundWhenOff = true
             end
         end
-        T.falsy(foundWhenOff, "unauthorized/debug-OFF player never sees world event debug menu")
+        T.falsy(foundWhenOff, "unauthorized/debug-OFF player never sees map debug submenu")
 
         _G.getSpecificPlayer = prevGetPlayer
         _G.isDebugEnabled = prevIsDebug

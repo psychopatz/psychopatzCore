@@ -60,6 +60,15 @@ local function buildSubmenu(context, state)
     context:addSubMenu(rootOpt, rootSub)
 
     local wx, wy, wz = state.worldX, state.worldY, state.z
+    Triggers.SyncDynamicWeatherTriggers()
+
+    rootSub:addOption("Open World Event Debug Lab (Target: " .. tostring(wx) .. ", " .. tostring(wy) .. ")", nil, function()
+        local ui = require "PsychopatzCore/UI/PsychopatzWorldEventDebugWindow"
+        if ui and type(ui.Open) == "function" then
+            ui.Open({ x = wx, y = wy, z = wz })
+        end
+    end)
+
     local categories = Triggers.CATEGORIES or {}
     for cIdx = 1, #categories do
         local cat = categories[cIdx]
@@ -96,8 +105,8 @@ Hub.RegisterTool({
     source = "Psychopatz Core",
     surface = "global",
     order = 45,
-    title = "World Event & Signal Triggers",
-    description = "1-click debug triggers for House Alarms, Helicopter, Gunfire, Thunder, Weather, Power Shutoff, and Gossip (also available via right-click on the World Map).",
+    title = "World Event & Signal Debug Lab",
+    description = "Trigger real native Build 42 world events (alarms, chopper, gunfire, thunder, weather, power/water), inspect dynamically detected vanilla & modded pipelines, and watch live EngineSignals flow.",
     available = function()
         local player = (type(getSpecificPlayer) == "function" and getSpecificPlayer(0))
             or (type(getPlayer) == "function" and getPlayer()) or nil
