@@ -525,10 +525,20 @@ local function onServerCommand(module, command, args)
     end
 end
 
-if Events and Events.OnServerCommand and type(Events.OnServerCommand.Add) == "function"
-    and not DebugUI._serverHookInstalled
-then
-    Events.OnServerCommand.Add(onServerCommand)
+if not DebugUI._serverHookInstalled then
+    if Events and Events.OnServerCommand and type(Events.OnServerCommand.Add) == "function" then
+        Events.OnServerCommand.Add(onServerCommand)
+    end
+    local transport = PsychopatzCore and PsychopatzCore.Transport or nil
+    if transport and type(transport.RegisterClientHandler) == "function" then
+        local modID = (PsychopatzCore and PsychopatzCore.COMMAND_MODULE) or "PsychopatzCore"
+        transport.RegisterClientHandler(modID, Triggers.SNAPSHOT_EVENT, function(args)
+            onServerCommand(modID, Triggers.SNAPSHOT_EVENT, args)
+        end)
+        transport.RegisterClientHandler(modID, Triggers.RESULT_EVENT, function(args)
+            onServerCommand(modID, Triggers.RESULT_EVENT, args)
+        end)
+    end
     DebugUI._serverHookInstalled = true
 end
 

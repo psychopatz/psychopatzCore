@@ -27,6 +27,7 @@ Transport._clientHead = Transport._clientHead or 1
 Transport._clientTail = Transport._clientTail or 0
 Transport._flushing = false
 Transport._inFallbackTrigger = false
+Transport._inFallbackServerTrigger = false
 Transport._hooksInstalled = Transport._hooksInstalled == true
 Transport._tickSubscribed = Transport._tickSubscribed == true
 
@@ -121,22 +122,42 @@ local function validatePayload(payload, opts)
     return true, nil
 end
 
-local function dispatchServerHandler(moduleId, command, player, payload, origin)
+local function dispatchServerHandler(moduleId, command, player, payload, origin, fallbackTriggerEvent)
     local handler = getHandler(Transport._serverHandlers, moduleId, command)
-    if not handler then
-        return false, "no_server_handler"
+    if handler then
+        local boundaryId = "Transport.Server:" .. moduleId .. ":" .. command
+        local ok, err = Util.safeBoundary(boundaryId, handler, player, payload, {
+            moduleId = moduleId,
+            command = command,
+            origin = origin,
+        })
+        if not ok then
+            Transport._stats.handlerErrors = Transport._stats.handlerErrors + 1
+            return false, err
+        end
+        return true, nil
     end
-    local boundaryId = "Transport.Server:" .. moduleId .. ":" .. command
-    local ok, err = Util.safeBoundary(boundaryId, handler, player, payload, {
-        moduleId = moduleId,
-        command = command,
-        origin = origin,
-    })
-    if not ok then
-        Transport._stats.handlerErrors = Transport._stats.handlerErrors + 1
-        return false, err
+    if fallbackTriggerEvent ~= false and type(triggerEvent) == "function" then
+        Transport._stats.fallbackEventDispatches = Transport._stats.fallbackEventDispatches + 1
+        local prev = Transport._inFallbackServerTrigger
+        Transport._inFallbackServerTrigger = true
+        local ok, err = Util.safeBoundary(
+            "Transport.FallbackServerEvent:" .. moduleId .. ":" .. command,
+            triggerEvent,
+            "OnClientCommand",
+            moduleId,
+            command,
+            player,
+            payload
+        )
+        Transport._inFallbackServerTrigger = prev
+        if not ok then
+            Transport._stats.handlerErrors = Transport._stats.handlerErrors + 1
+            return false, err
+        end
+        return true, nil
     end
-    return true, nil
+    return false, "no_server_handler"
 end
 
 local function dispatchClientHandler(moduleId, command, payload, origin, fallbackTriggerEvent)
@@ -177,10 +198,11 @@ local function dispatchClientHandler(moduleId, command, payload, origin, fallbac
 end
 
 local function onEngineClientCommand(moduleId, command, player, payload)
+    if Transport._inFallbackServerTrigger then return end
     if not RuntimeRole.HasServerAuthority() then return end
     if getHandler(Transport._serverHandlers, moduleId, command) then
         Transport._stats.socketReceivedByAuthority = Transport._stats.socketReceivedByAuthority + 1
-        dispatchServerHandler(moduleId, command, player, payload, "socket")
+        dispatchServerHandler(moduleId, command, player, payload, "socket", false)
     end
 end
 
@@ -269,6 +291,7 @@ function Transport.SendToAuthority(moduleId, command, payload, player, opts)
             command = command,
             payload = payload or {},
             player = resolvedPlayer,
+            fallbackTriggerEvent = not (opts and opts.fallbackTriggerEvent == false),
         })
         if not ok then return false, reason end
         if opts and opts.immediate == true then
@@ -401,7 +424,8 @@ function Transport.FlushLoopback(budget)
                 item.command,
                 item.player,
                 item.payload,
-                "loopback"
+                "loopback",
+                item.fallbackTriggerEvent
             )
             processed = processed + 1
         end
@@ -458,6 +482,7 @@ function Transport.ResetForTests(opts)
     Transport._clientTail = 0
     Transport._flushing = false
     Transport._inFallbackTrigger = false
+    Transport._inFallbackServerTrigger = false
     Transport._stats = defaultStats()
     if opts and opts.clearHandlers == true then
         Util.clearTable(Transport._serverHandlers)

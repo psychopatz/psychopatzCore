@@ -283,6 +283,72 @@ T.suite("debug_profiler_kernel.world_event_debug_triggers", function()
         _G.isDebugEnabled = prevIsDebug
         _G.isClient = prevIsClient
     end)
+
+    T.test("sp_loopback_transport_delivers_world_event_debug_commands_to_debug_server", function()
+        T.addPackagePaths()
+        local prevIsClient = _G.isClient
+        local prevIsServer = _G.isServer
+        local prevIsDebug = _G.isDebugEnabled
+        local prevTestHeli = _G.testHelicopter
+        local prevGetPlayer = _G.getSpecificPlayer
+
+        _G.isClient = function() return false end
+        _G.isServer = function() return false end
+        _G.isDebugEnabled = function() return true end
+        local heliFired = false
+        _G.testHelicopter = function() heliFired = true end
+        local fakePlayer = {
+            getX = function() return 10638 end,
+            getY = function() return 10255 end,
+            getZ = function() return 0 end,
+            isLocalPlayer = function() return true end,
+            getUsername = function() return "Psycho" end,
+        }
+        _G.getSpecificPlayer = function() return fakePlayer end
+
+        require "PsychopatzCore/00_PsychopatzCore_Init"
+        require "PsychopatzCore/Inventory/PsychopatzItemTypeRegistry"
+        package.loaded["PsychopatzCore/Debug/PsychopatzDebugServer"] = nil
+        if type(PsychopatzCore) == "table" then
+            PsychopatzCore._specialCommandHandlerInstalled = nil
+        end
+        local Transport = require "PsychopatzCore/Runtime/PC_Transport"
+        local Triggers = require "PsychopatzCore/Debug/PsychopatzWorldEventDebugTriggers"
+        require "PsychopatzCore/Debug/PsychopatzDebugServer"
+
+        local receivedResult, receivedSnap = nil, nil
+        local modID = PsychopatzCore.COMMAND_MODULE
+        Transport.RegisterClientHandler(modID, Triggers.RESULT_EVENT, function(args)
+            receivedResult = args
+        end)
+        Transport.RegisterClientHandler(modID, Triggers.SNAPSHOT_EVENT, function(args)
+            receivedSnap = args
+        end)
+
+        -- 1. Client clicks "Helicopter: Start" -> SP loopback -> PsychopatzDebugServer -> testHelicopter() -> RESULT_EVENT
+        local okReq = Triggers.RequestFromClient("helicopter_start", 10638, 10255, 0)
+        T.truthy(okReq, "RequestFromClient queued command on SP loopback")
+        Transport.FlushLoopback()
+        Transport.FlushLoopback()
+        T.truthy(heliFired, "SP loopback delivered DebugTriggerWorldEvent to PsychopatzDebugServer and called testHelicopter()")
+        T.truthy(receivedResult and receivedResult.ok == true and receivedResult.reason == "native_helicopter_started",
+            "server returned RESULT_EVENT to Debug Lab client UI")
+
+        -- 2. Client clicks "REFRESH" -> SP loopback -> SNAPSHOT_EVENT returned
+        Triggers.RequestSnapshot()
+        Transport.FlushLoopback()
+        Transport.FlushLoopback()
+        T.truthy(receivedSnap and type(receivedSnap.triggers) == "table" and #receivedSnap.triggers >= 10,
+            "SP loopback returned dynamic discovery SNAPSHOT_EVENT to Debug Lab UI")
+
+        Transport.UnregisterClientHandler(modID, Triggers.RESULT_EVENT)
+        Transport.UnregisterClientHandler(modID, Triggers.SNAPSHOT_EVENT)
+        _G.isClient = prevIsClient
+        _G.isServer = prevIsServer
+        _G.isDebugEnabled = prevIsDebug
+        _G.testHelicopter = prevTestHeli
+        _G.getSpecificPlayer = prevGetPlayer
+    end)
 end)
 
 return T.finish("debug_profiler_kernel.world_event_debug_triggers")

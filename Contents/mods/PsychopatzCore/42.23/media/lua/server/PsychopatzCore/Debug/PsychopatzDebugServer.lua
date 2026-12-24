@@ -210,8 +210,23 @@ local function allowsServerCode()
     return true
 end
 
-if allowsServerCode() and Events and Events.OnClientCommand and Events.OnClientCommand.Add then
-    Events.OnClientCommand.Add(onPsychopatzCommand)
+if allowsServerCode() then
+    if Events and Events.OnClientCommand and Events.OnClientCommand.Add then
+        Events.OnClientCommand.Add(onPsychopatzCommand)
+    end
+    local transport = (PsychopatzCore and PsychopatzCore.Transport) or Transport
+    if transport and type(transport.RegisterServerHandler) == "function" then
+        local modID = PsychopatzCore.COMMAND_MODULE
+        transport.RegisterServerHandler(modID, WorldEventTriggers.COMMAND, function(player, args)
+            onPsychopatzCommand(modID, WorldEventTriggers.COMMAND, player, args)
+        end)
+        transport.RegisterServerHandler(modID, WorldEventTriggers.SNAPSHOT_COMMAND, function(player, args)
+            onPsychopatzCommand(modID, WorldEventTriggers.SNAPSHOT_COMMAND, player, args)
+        end)
+        transport.RegisterServerHandler(modID, WorldEventTriggers.CAPTURE_COMMAND, function(player, args)
+            onPsychopatzCommand(modID, WorldEventTriggers.CAPTURE_COMMAND, player, args)
+        end)
+    end
 end
 
 return PsychopatzCore
