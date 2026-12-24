@@ -1,12 +1,135 @@
-# PsychopatzCore — Canonical Actor Archetype Guide
+# PsychopatzCore — Modding Guide: Archetypes, Loadout Pools, Factions & Weather Gear
 
-`PsychopatzCore.Actors.Archetypes` is the **single primitive registry** across all Psychopatz mods (`ProjectHoomans`, `DynamicTrading`, and future mods).
+`PsychopatzCore` is the **single self-registering authority** shared by `ProjectHoomans`, `DynamicTrading`, and any third-party mod. Drop a `.lua` file under your mod's `common/media/lua/shared/` folder and Project Zomboid loads and registers it automatically — zero core edits required.
 
-- **1 file = 1 canonical archetype** under `PsychopatzCore/common/media/lua/shared/PsychopatzCore/Definitions/Archetypes/*.lua`.
-- **Domain mods extend, never duplicate:** attach your mod's data under a namespaced key using `Actors.Archetypes:Extend(id, { extensions = { ["yourmod.domain"] = { ... } } })`.
-- **Query your domain view:** `Actors.Archetypes:ListByExtension("yourmod.domain")`.
-- **Built-in extensions:**
-  - `pnc.role` — `ProjectHoomans` AI/jobs/faction defaults
-  - `dt.trade` — `DynamicTrading` guaranteedStock, stockPolicy, buyPolicy, budgets, fluidReserves
-- **Compact entity IDs (`Generation.EntityID`):** `<prefix>_<factionSlug>_<rand5>` (base36):
-  `fc_` (faction), `cm_` (community), `gr_` (group), `lc_` (location), `n_` (actor), `tr_` (trader).
+---
+
+## 1. Three-Way Decoupling
+- **Faction Profile (`SurvivorWorld.FactionProfiles`):** Organization type (`settler`, `looter`, `refugee`, `DT.trader`). Owns diplomacy defaults, positional `roster`, `roleArchetypes`, and `kitModifiers`.
+- **Faction Role:** Organizational seat (`leader`, `guard`, `medic`, `builder`, `farmer`, `trader`, `raider`, `civilian`).
+- **Actor Archetype (`Actors.Archetypes`):** Individual preset (`general`, `medic`, `builder`, `guard.shotgun`, etc.). Owns appearance, skills, `extends`, `loadout.kit`, and mod extensions (`pnc.role`, `dt.trade`).
+
+---
+
+## 2. Author a New Archetype Preset (`extends` + Named `kit` Slots)
+Create 1 file under `<YourMod>/common/media/lua/shared/<YourMod>/Archetypes/Ranger.lua`:
+
+```lua
+local Actors = (PsychopatzCore and PsychopatzCore.Actors)
+    or require "PsychopatzCore/Actors/PsychopatzActors"
+
+Actors.Archetypes:Register({
+    id = "mymod.ranger",
+    extends = "general", -- inherits outfits, base skills, radio, water, medical, food
+    label = "Park Ranger",
+    sourceMod = "MyMod",
+    tags = { "civilian", "ranger", "combat" },
+    skills = {
+        Aiming = { min = 3, max = 6 },
+        Foraging = { min = 3, max = 5 },
+    },
+    loadout = {
+        kit = {
+            bag          = { pool = "bag.tactical" },
+            meleeWeapon  = { pool = "melee.tool", chance = { base = "sandbox", add = 20, min = 80 } },
+            rangedWeapon = { pool = "ranged.rifle", chance = { base = "sandbox", mult = 2.0, add = 25, min = 55 } },
+            food         = { pool = "food.canned", stack = 2, preferredContainer = "bag" },
+            -- Set any inherited slot to `false` to remove it cleanly:
+            -- radio = false,
+        },
+    },
+})
+```
+
+### Chance Curve Syntax
+- `chance = 85` — fixed 85%
+- `chance = "sandbox"` — uses `SandboxVars.PsychopatzCore.NPCMeleeWeaponSpawnChance` / `NPCRangedWeaponSpawnChance`
+- `chance = { base = "sandbox", mult = 1.5, add = 20, min = 75, max = 100 }` — scales above sandbox baseline and automatically respects `0%` unless `guaranteed = true`
+
+---
+
+## 3. Extend Built-In Weapon, Medical, Food, Bag & Weather Pools
+Built-in pool IDs:
+- **Melee:** `melee.improvised`, `melee.civilian`, `melee.tool`, `melee.combat`
+- **Ranged:** `ranged.sidearm`, `ranged.shotgun`, `ranged.rifle`
+- **Supplies:** `medical.basic`, `medical.makeshift`, `medical.field`, `food.snack`, `food.canned`, `food.fresh`, `water.bottle`
+- **Gear & Pockets:** `bag.civilian`, `bag.work`, `bag.medical`, `bag.tactical`, `gear.radio`, `pocket.civilian`, `pocket.combat`, `pocket.medical`, `pocket.mechanic`, `pocket.fire`
+- **Dynamic Weather Overlays:** `weather.rain`, `weather.rain.tactical`, `weather.cold`, `weather.cold.tactical`
+
+```lua
+local LoadoutPools = require "PsychopatzCore/Actors/PsychopatzLoadoutPools"
+
+-- Add a modded firearm + matching ammo into the sidearm pool
+LoadoutPools.ExtendPool("ranged.sidearm", {
+    {
+        type = "MyWeapons.Glock19",
+        weight = 4,
+        grants = {
+            { key = "ammo_9mm", type = "Base.Bullets9mm", stack = 24, preferredContainer = "bag" },
+            { key = "holster", type = "Base.HolsterSimple", wornSlot = "BeltExtra", onlyIfSlotEmpty = true },
+        },
+    },
+})
+
+-- Add modded bandages or rations
+LoadoutPools.ExtendPool("medical.basic", {
+    { type = "MyMedMod.GauzeRoll", weight = 4, stack = 2, preferredContainer = "bag" },
+})
+```
+
+---
+
+## 4. Override Bandages, Food, Weapons, or Weather Gear by Scope
+```lua
+local LoadoutPools = require "PsychopatzCore/Actors/PsychopatzLoadoutPools"
+
+LoadoutPools.RegisterOverride("mymod.hardcore_refugees", {
+    priority = 50,
+    scope = { factionType = "refugee" }, -- {} for global, or factionRole / archetypeID / tag / trait / worldAgeBucket / season
+    kit = {
+        medical = { item = "Base.RippedSheets", stack = 2, preferredContainer = "bag" },
+        food    = { pool = "food.snack", chance = 45, preferredContainer = "bag" },
+        radio   = false,
+    },
+    weather = {
+        coldPool = "weather.cold",
+        rainPool = "weather.rain",
+    },
+})
+```
+
+---
+
+## 5. Trait-Linked Loadout Grants (`effects.loadout`)
+Attach directly on any custom trait registered in `PsychopatzCore.ActorTraits.Register(...)`:
+```lua
+effects = {
+    loadout = {
+        grants = {
+            { slot = "trait_notebook", item = "Base.Notebook", preferredContainer = "bag", chance = 80 },
+        },
+        slotBias = {
+            rangedWeapon = { add = 10 },
+        },
+    },
+}
+```
+
+---
+
+## 6. MarketSense Modded Item Mixing & Exclusions
+When `SandboxVars.PsychopatzCore.UseModdedNPCLoadouts` is enabled (default `true`) and `MarketSense` is active, pools automatically mix validated modded weapons (with verified ammo/magazine grants), bags, medical gear, food, and weather coats.
+- Players can disable modded mixing anytime in Sandbox (`PsychopatzCore -> Include Modded Weapons & Gear in NPC Loadouts`).
+- Exclude specific overpowered/broken items or mods from NPC loadouts without removing them from shops:
+```lua
+local LoadoutPools = require "PsychopatzCore/Actors/PsychopatzLoadoutPools"
+LoadoutPools.BlacklistItem("OPMod.Minigun")
+LoadoutPools.BlacklistMod("JokeWeaponPack")
+```
+
+---
+
+## 7. Domain Extensions & Compact Entity IDs
+- **Domain extensions:** `Actors.Archetypes:Extend(id, { extensions = { ["yourmod.domain"] = { ... } } })` and `SurvivorWorld.FactionProfiles.Extend(id, { extensions = { ... } })`.
+- **Built-in extensions:** `pnc.role` (`ProjectHoomans` AI/jobs), `dt.trade` (`DynamicTrading` stock/buy/budgets).
+- **Compact entity IDs (`Generation.EntityID`):** `fc_` (faction), `cm_` (community), `gr_` (group), `lc_` (location), `n_` (actor), `tr_` (trader).

@@ -132,16 +132,44 @@ local function normalizeSkillBias(value)
     return output
 end
 
+local function normalizeKit(source)
+    local output = {}
+    if type(source) ~= "table" then return output end
+    for slotKey, slotSpec in pairs(source) do
+        local key = text(slotKey, nil)
+        if not key then
+            return nil, "kit_slot_key_invalid"
+        end
+        if slotSpec == false then
+            output[key] = false
+        elseif type(slotSpec) == "string" then
+            local ft = text(slotSpec, nil)
+            if not ft then return nil, "kit_slot_invalid:" .. key end
+            output[key] = { item = ft }
+        elseif type(slotSpec) == "table" then
+            if not Util.isSerializable(slotSpec) then
+                return nil, "kit_slot_not_serializable:" .. key
+            end
+            output[key] = Util.clone(slotSpec)
+        else
+            return nil, "kit_slot_invalid:" .. key
+        end
+    end
+    return output
+end
+
 function Archetype.Normalize(source)
     local input
     local inventorySource
     local itemSource
     local normalizedItems
+    local normalizedKit
     local skillBias
     local extensions
     local aliases
     local normalizedAliases
     local id
+    local parentID
     local aliasIndex
     local alias
     local reason
@@ -150,6 +178,13 @@ function Archetype.Normalize(source)
     input = source
     id = text(input.id or input.archetypeID, nil)
     if not validID(id) then return nil, "archetype_id_invalid" end
+
+    parentID = text(input.extends, nil)
+    if parentID ~= nil then
+        if not validID(parentID) or parentID == id then
+            return nil, "archetype_extends_invalid"
+        end
+    end
 
     inventorySource = type(input.inventory) == "table"
         and input.inventory or input.loadout
@@ -162,6 +197,9 @@ function Archetype.Normalize(source)
         or {}
     normalizedItems, reason = normalizeItems(itemSource)
     if not normalizedItems then return nil, reason end
+
+    normalizedKit, reason = normalizeKit(inventorySource.kit or input.kit)
+    if not normalizedKit then return nil, reason end
 
     skillBias, reason = normalizeSkillBias(
         input.skillBias or input.skills
@@ -183,6 +221,7 @@ function Archetype.Normalize(source)
     local output = {
         schemaVersion = Archetype.SCHEMA_VERSION,
         id = id,
+        extends = parentID,
         label = text(input.label or input.name, id),
         sourceMod = text(input.sourceMod or input.ownerMod, "unknown"),
         tags = normalizeList(input.tags, Archetype.MAX_TAGS),
@@ -195,6 +234,7 @@ function Archetype.Normalize(source)
             bagChoices = normalizeList(inventorySource.bagChoices, 16),
             attached = Util.clone(inventorySource.attached or {}),
             items = normalizedItems,
+            kit = normalizedKit,
             equipment = Util.clone(inventorySource.equipment or {}),
         },
         aliases = aliases,

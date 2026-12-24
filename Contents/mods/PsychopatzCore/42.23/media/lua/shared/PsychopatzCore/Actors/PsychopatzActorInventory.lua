@@ -65,13 +65,50 @@ local function defaultStarters()
     return clone(DEFAULT_STARTERS)
 end
 
+local function hasTableEntries(tbl)
+    if type(tbl) ~= "table" then return false end
+    for _ in pairs(tbl) do return true end
+    return false
+end
+
 local function makeVirtualRecord(spec)
-    local fullType = text(spec.fullType, nil)
+    local fullType = text(spec.fullType, text(spec.type, nil))
     if not fullType then return nil, "full_type_required" end
     local typeId = Types.getId(fullType, true)
     if not typeId then return nil, "item_type_unavailable" end
-    return ItemRecord.new(typeId, spec.quantity or 1, spec.flags or 0,
-        spec.codecId or C.CODEC_GENERIC, spec.state or {},
+    local flags = tonumber(spec.flags)
+    local state = type(spec.state) == "table" and clone(spec.state) or nil
+    local codecId = tonumber(spec.codecId) or C.CODEC_GENERIC
+    if flags == nil and state == nil then
+        flags = 0
+        state = {}
+        if tonumber(spec.cond) ~= nil then
+            flags = flags + C.FLAG_CONDITION
+            state[#state + 1] = tonumber(spec.cond)
+        end
+        if tonumber(spec.uses) ~= nil then
+            flags = flags + C.FLAG_USED_DELTA
+            state[#state + 1] = tonumber(spec.uses)
+        end
+        if spec.fav == true then
+            flags = flags + C.FLAG_FAVORITE
+        end
+        if text(spec.customName, nil) ~= nil then
+            flags = flags + C.FLAG_CUSTOM_NAME
+            state[#state + 1] = tostring(spec.customName)
+        end
+        if hasTableEntries(spec.itemState) then
+            flags = flags + C.FLAG_MOD_DATA
+            state[#state + 1] = clone(spec.itemState)
+        end
+        if tonumber(spec.ammoCount) ~= nil then
+            flags = flags + C.FLAG_AMMO
+            state[#state + 1] = { math.max(0, math.floor(tonumber(spec.ammoCount))), nil, nil }
+            if codecId == C.CODEC_GENERIC then codecId = C.CODEC_WEAPON end
+        end
+    end
+    return ItemRecord.new(typeId, spec.quantity or spec.stack or 1, flags or 0,
+        codecId, state or {},
         spec.unitWeight or 0, spec.stackDiscriminator)
 end
 
@@ -93,7 +130,7 @@ local function normalizeRecord(spec)
 end
 
 local function entryDefinition(entry)
-    return {
+    local def = {
         itemId = entry.itemId,
         fullType = entry.fullType,
         quantity = entry.record[C.QUANTITY],
@@ -103,6 +140,16 @@ local function entryDefinition(entry)
         equippedSlot = entry.equippedSlot,
         attachedSlot = entry.attachedSlot,
     }
+    local flags = tonumber(entry.record[C.FLAGS]) or 0
+    if flags ~= 0 then
+        def.flags = flags
+        def.codecId = entry.record[C.CODEC_ID]
+        def.state = clone(entry.record[C.STATE] or {})
+    end
+    if hasTableEntries(entry.metadata) then
+        def.metadata = clone(entry.metadata)
+    end
+    return def
 end
 
 local function containsID(items, itemId)
@@ -135,15 +182,29 @@ function Ledger:_add(spec, trackDelta)
     self.nextItemOrdinal = self.nextItemOrdinal + 1
     local fullType = text(spec.fullType, Types.getFullType(record[C.TYPE_ID]))
     if not fullType then return nil, "full_type_required" end
+    local metadata = clone(spec.metadata or {})
+    local pncMeta = type(metadata.pnc) == "table" and metadata.pnc or nil
+    local templateKey = text(spec.key, text(spec.templateKey, nil))
+    local prefContainer = text(spec.preferredContainer, nil)
+    if templateKey or prefContainer then
+        pncMeta = pncMeta or {}
+        if templateKey and pncMeta.templateKey == nil then
+            pncMeta.templateKey = templateKey
+        end
+        if prefContainer and pncMeta.preferredContainer == nil then
+            pncMeta.preferredContainer = prefContainer
+        end
+        metadata.pnc = pncMeta
+    end
     local entry = {
         itemId = itemId,
         fullType = fullType,
         record = record,
         containerId = text(spec.containerId, nil),
         wornSlot = text(spec.wornSlot, nil),
-        equippedSlot = text(spec.equippedSlot, nil),
+        equippedSlot = text(spec.equippedSlot, text(spec.equipSlot, nil)),
         attachedSlot = text(spec.attachedSlot, nil),
-        metadata = clone(spec.metadata or {}),
+        metadata = metadata,
     }
     self.items[#self.items + 1] = entry
     if trackDelta then self:_appendDelta({ op = "upsert", item = entry }) end
@@ -448,11 +509,13 @@ function Ledger:_seedCompatible()
     ) then
         return false
     end
-    for index = 1, #(self.baselineItems or {}) do
-        local entry = self.baselineItems[index]
-        if tonumber(entry.record[C.FLAGS]) ~= 0
-            or #(entry.record[C.STATE] or {}) > 0
-        then return false end
+    if self.baselineKind == "default" then
+        for index = 1, #(self.baselineItems or {}) do
+            local entry = self.baselineItems[index]
+            if tonumber(entry.record[C.FLAGS]) ~= 0
+                or #(entry.record[C.STATE] or {}) > 0
+            then return false end
+        end
     end
     return true
 end

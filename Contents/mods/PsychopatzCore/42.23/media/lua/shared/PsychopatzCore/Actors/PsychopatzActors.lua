@@ -12,6 +12,12 @@ local SocialAuthority = require "PsychopatzCore/Actors/PsychopatzActorSocialAuth
 local SocialPolicy = require "PsychopatzCore/Actors/PsychopatzSocialPolicy"
 local Archetype = require "PsychopatzCore/Actors/PsychopatzActorArchetype"
 local ArchetypeRegistry = require "PsychopatzCore/Actors/PsychopatzActorArchetypeRegistry"
+local LoadoutConfig = require "PsychopatzCore/Actors/PsychopatzLoadoutConfig"
+local LoadoutPools = require "PsychopatzCore/Actors/PsychopatzLoadoutPools"
+local LoadoutMarketSenseBridge = require "PsychopatzCore/Actors/PsychopatzLoadoutMarketSenseBridge"
+local LoadoutResolver = require "PsychopatzCore/Actors/PsychopatzLoadoutResolver"
+local WeatherDressing = require "PsychopatzCore/Actors/PsychopatzWeatherDressing"
+local LoadoutBuiltins = require "PsychopatzCore/Actors/PsychopatzLoadoutBuiltins"
 local Location = require "PsychopatzCore/Actors/PsychopatzActorLocation"
 local Journey = require "PsychopatzCore/Actors/PsychopatzActorJourney"
 local Task = require "PsychopatzCore/Actors/PsychopatzActorTask"
@@ -46,6 +52,12 @@ Actors.SocialAuthority = SocialAuthority
 Actors.SocialPolicy = SocialPolicy
 Actors.Archetype = Archetype
 Actors.Archetypes = Actors.Archetypes or ArchetypeRegistry.new()
+Actors.LoadoutConfig = LoadoutConfig
+Actors.LoadoutPools = LoadoutPools
+Actors.LoadoutMarketSenseBridge = LoadoutMarketSenseBridge
+Actors.LoadoutResolver = LoadoutResolver
+Actors.WeatherDressing = WeatherDressing
+Actors.LoadoutBuiltins = LoadoutBuiltins
 Actors.PlayerIdentity = PlayerIdentity
 Actors.Names = Names
 Actors.Location = Location
@@ -165,5 +177,14 @@ end
 PsychopatzCore.Actors = Actors
 PsychopatzCore.ActorFactory = Factory
 PsychopatzCore.ActorPersistence = Persistence
+PsychopatzCore.LoadoutPools = LoadoutPools
+PsychopatzCore.LoadoutResolver = LoadoutResolver
+PsychopatzCore.LoadoutConfig = LoadoutConfig
+PsychopatzCore.WeatherDressing = WeatherDressing
+
+-- Idempotently ensure built-in self-registering pools, faction profiles, and
+-- canonical actor archetypes are available even before PZ's folder walk (or in
+-- headless Lua 5.1 tests).
+LoadoutBuiltins.EnsureAll()
 
 return Actors

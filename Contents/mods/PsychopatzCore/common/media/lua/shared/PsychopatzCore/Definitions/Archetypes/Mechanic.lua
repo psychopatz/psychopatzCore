@@ -1,4 +1,4 @@
-local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+local Actors = (PsychopatzCore and PsychopatzCore.Actors) or require "PsychopatzCore/Actors/PsychopatzActors"
 
 Actors.Archetypes:Register({
     id = "mechanic",
@@ -31,12 +31,16 @@ Actors.Archetypes:Register({
         ShortBlunt = { min = 2, max = 4 },
     },
     loadout = {
-        bagChoices = { "Base.Toolbox_Mechanic", "Base.Bag_DuffelBag" },
-        supplies = {
-            { key = "mechanic_radio", type = "Base.WalkieTalkie2", stack = 1, attachedSlot = "Walkie Belt Right" },
-            { key = "mechanic_bandage", type = "Base.Bandage", stack = 1, preferredContainer = "bag" },
-            { key = "mechanic_screwdriver", type = "Base.Screwdriver", stack = 1, preferredContainer = "bag" },
-            { key = "mechanic_engine_parts", type = "Base.EngineParts", stack = 1, preferredContainer = "bag" },
+        kit = {
+            bag          = { pool = "bag.work" },
+            meleeWeapon  = { pool = "melee.tool", chance = { base = "sandbox", add = 10, min = 75, max = 100 } },
+            rangedWeapon = { pool = "ranged.sidearm", chance = "sandbox" },
+            radio        = { pool = "gear.radio", chance = 100 },
+            medical      = { pool = "medical.basic", preferredContainer = "bag", chance = 85 },
+            water        = { pool = "water.bottle", preferredContainer = "bag", chance = 85 },
+            food         = { pool = "food.snack", preferredContainer = "bag", chance = 75 },
+            role_parts   = { item = "Base.EngineParts", stack = 1, preferredContainer = "bag", chance = 100 },
+            pocket       = { pool = "pocket.mechanic", chance = 85 },
         },
     },
     extensions = {},

@@ -8,7 +8,8 @@
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
-      "tests/domains/actors/actor_services_providers_extended_test.lua"
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/actors/unified_loadout_factions_weather_test.lua"
     ],
     "bridge_compat": [
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
@@ -402,9 +403,6 @@
     "Project(restored, ": [
       "tests/domains/actors/actor_services_providers_extended_test.lua"
     ],
-    "Protocol": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
-    ],
     "PsychopatzActorConversationInput": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
@@ -520,6 +518,7 @@
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/actors/unified_loadout_factions_weather_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -889,6 +888,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzSurvivorWorld": [
+      "tests/domains/actors/unified_loadout_factions_weather_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
@@ -1043,24 +1043,12 @@
     "Require(": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
     ],
-    "Router": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
-    ],
-    "RuntimeState": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
-    ],
     "SEED_ONLY": [
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
     "SceneLock": [
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua"
-    ],
-    "SemanticExecution": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
-    ],
-    "SessionEnvelope": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "SocialActRegistry": [
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
@@ -1074,26 +1062,14 @@
     "TopicRegistry": [
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua"
     ],
-    "TransportEvidence": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
-    ],
     "UnregisterApp(appID), ": [
       "tests/domains/radio_os/radio_os_core_test.lua"
     ],
     "UnregisterApp(callbackAppID), ": [
       "tests/domains/radio_os/radio_os_core_test.lua"
     ],
-    "Values": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
-    ],
     "VoiceProfileRegistry": [
       "tests/domains/social_conversation/voice_profile_registry_test.lua"
-    ],
-    "WorkerLoop": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
-    ],
-    "WorkingWorld": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "Wrap(": [
       "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
@@ -1205,6 +1181,7 @@
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/actors/unified_loadout_factions_weather_test.lua",
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -1245,9 +1222,6 @@
     ],
     "lua": [
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua"
-    ],
-    "materialization == ": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "mode, ": [
       "tests/domains/inventory/inventory_framework_test.lua"
@@ -1554,6 +1528,13 @@
         "end": 79
       }
     ],
+    "balance_distribution_audit_200_spawns": [
+      {
+        "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
+        "start": 431,
+        "end": 489
+      }
+    ],
     "baseline": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -1615,6 +1596,13 @@
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
         "start": 2278,
         "end": 2376
+      }
+    ],
+    "builtin_validation_and_decoupling_guard": [
+      {
+        "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
+        "start": 41,
+        "end": 61
       }
     ],
     "capability_contract": [
@@ -1825,6 +1813,13 @@
         "file": "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
         "start": 4,
         "end": 81
+      }
+    ],
+    "core_weather_dressing_thermal_protection_and_portrait_overlays": [
+      {
+        "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
+        "start": 365,
+        "end": 429
       }
     ],
     "corpse_items": [
@@ -2254,6 +2249,13 @@
         "end": 37
       }
     ],
+    "marketsense_modded_safety_gates_opt_out_and_blacklist": [
+      {
+        "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
+        "start": 262,
+        "end": 363
+      }
+    ],
     "material_transaction": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -2413,6 +2415,13 @@
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
         "start": 1006,
         "end": 1520
+      }
+    ],
+    "preset_extends_slot_overrides_false_removal_and_trait_grants": [
+      {
+        "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
+        "start": 132,
+        "end": 215
       }
     ],
     "profiler": [
@@ -2677,15 +2686,15 @@
     "semantic_pattern_matcher": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1855,
-        "end": 2000
+        "start": 1427,
+        "end": 1572
       }
     ],
     "semantic_surface_recovery": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 2002,
-        "end": 2134
+        "start": 1574,
+        "end": 1706
       }
     ],
     "server_composition_sp": [
@@ -2700,6 +2709,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
         "start": 963,
         "end": 1017
+      }
+    ],
+    "settlement_and_group_spawns_are_armed_diverse_and_nested_in_bag": [
+      {
+        "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
+        "start": 63,
+        "end": 130
       }
     ],
     "shocking_event_bus": [
@@ -2761,8 +2777,8 @@
     "social_lifecycle_semantic_projection": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 2136,
-        "end": 2503
+        "start": 1708,
+        "end": 2075
       }
     ],
     "social_memory_bank_migration": [
@@ -3056,14 +3072,14 @@
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
         "start": 360,
-        "end": 539
+        "end": 541
       }
     ],
     "survivor_world_registry": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 541,
-        "end": 772
+        "start": 543,
+        "end": 774
       }
     ],
     "survivor_world_runtime_store": [
@@ -3076,15 +3092,15 @@
     "survivor_world_schema": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 774,
-        "end": 1024
+        "start": 776,
+        "end": 1026
       }
     ],
     "survivor_world_transport": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 1026,
-        "end": 1235
+        "start": 1028,
+        "end": 1237
       }
     ],
     "toggle_button": [
@@ -3146,8 +3162,8 @@
     "travel_contract": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 1237,
-        "end": 1385
+        "start": 1239,
+        "end": 1387
       }
     ],
     "ui_components": [
@@ -3209,15 +3225,15 @@
     "vanilla_event_observer": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 1387,
-        "end": 1629
+        "start": 1389,
+        "end": 1631
       }
     ],
     "vanilla_live_meta_events": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 1631,
-        "end": 1812
+        "start": 1633,
+        "end": 1814
       }
     ],
     "vanilla_utilities": [
@@ -3241,11 +3257,18 @@
         "end": 1086
       }
     ],
+    "wild_only_world_age_buckets_and_player_owned_immunity": [
+      {
+        "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
+        "start": 217,
+        "end": 260
+      }
+    ],
     "world_event_scale_soak": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 1814,
-        "end": 1999
+        "start": 1816,
+        "end": 2001
       }
     ],
     "world_events_persistence": [
@@ -3265,22 +3288,22 @@
     "world_knowledge": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 2001,
-        "end": 2132
+        "start": 2003,
+        "end": 2134
       }
     ],
     "world_knowledge_topics": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 2134,
-        "end": 2227
+        "start": 2136,
+        "end": 2229
       }
     ],
     "world_loot": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
-        "start": 2229,
-        "end": 2550
+        "start": 2231,
+        "end": 2552
       }
     ],
     "world_metadata_extractor": [

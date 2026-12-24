@@ -1,4 +1,4 @@
-local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+local Actors = (PsychopatzCore and PsychopatzCore.Actors) or require "PsychopatzCore/Actors/PsychopatzActors"
 
 Actors.Archetypes:Register({
     id = "provisioner",
@@ -31,13 +31,16 @@ Actors.Archetypes:Register({
         Strength = { min = 2, max = 5 },
     },
     loadout = {
-        bagChoices = { "Base.Bag_Satchel", "Base.Bag_DuffelBag" },
-        supplies = {
-            { key = "farmer_radio", type = "Base.WalkieTalkie2", stack = 1, attachedSlot = "Walkie Belt Right" },
-            { key = "farmer_bandage", type = "Base.Bandage", stack = 2, preferredContainer = "bag" },
-            { key = "farmer_water", type = "Base.WaterBottle", stack = 1, preferredContainer = "bag" },
-            { key = "farmer_cabbage", type = "Base.Cabbage", stack = 1, preferredContainer = "bag" },
-            { key = "farmer_seed_bag", type = "Base.SeedBag", stack = 1, preferredContainer = "bag" },
+        kit = {
+            bag          = { pool = "bag.work" },
+            meleeWeapon  = { pool = "melee.tool", chance = "sandbox" },
+            rangedWeapon = { pool = "ranged.rifle", chance = { base = "sandbox", add = 10 } },
+            radio        = { pool = "gear.radio", chance = 100 },
+            medical      = { pool = "medical.basic", preferredContainer = "bag", chance = 90 },
+            water        = { pool = "water.bottle", preferredContainer = "bag", chance = 100 },
+            food         = { pool = "food.fresh", preferredContainer = "bag", chance = 100 },
+            role_seeds   = { item = "Base.SeedBag", stack = 1, preferredContainer = "bag", chance = 100 },
+            pocket       = { pool = "pocket.civilian", chance = 45 },
         },
     },
     extensions = {},

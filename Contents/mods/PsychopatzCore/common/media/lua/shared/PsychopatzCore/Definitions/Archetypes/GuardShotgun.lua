@@ -1,4 +1,4 @@
-local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+local Actors = (PsychopatzCore and PsychopatzCore.Actors) or require "PsychopatzCore/Actors/PsychopatzActors"
 
 Actors.Archetypes:Register({
     id = "guard.shotgun",
@@ -19,10 +19,24 @@ Actors.Archetypes:Register({
         Reloading = { min = 3, max = 5 },
     },
     loadout = {
-        equipment = { primaryFullType = "Base.DoubleBarrelShotgun" },
-        supplies = {
-            { key = "guard_shotgun", type = "Base.DoubleBarrelShotgun", stack = 1, equipSlot = "primary", equippedSlot = "primary" },
-            { key = "guard_shells", type = "Base.ShotgunShells", stack = 12, preferredContainer = "root" },
+        kit = {
+            bag          = { pool = "bag.tactical" },
+            rangedWeapon = {
+                item = "Base.DoubleBarrelShotgun",
+                pool = "ranged.shotgun",
+                chance = { base = "sandbox", mult = 2.5, add = 50, min = 100, max = 100 },
+                grants = {
+                    { key = "guard_shells", type = "Base.ShotgunShells", stack = 12, preferredContainer = "bag" },
+                },
+            },
+            meleeWeapon  = {
+                pool = "melee.combat",
+                chance = { base = "sandbox", mult = 1.35, add = 20, min = 80, max = 100 },
+            },
+            radio        = { pool = "gear.radio", chance = 100 },
+            medical      = { pool = "medical.basic", preferredContainer = "bag", chance = 90 },
+            water        = { pool = "water.bottle", preferredContainer = "bag", chance = 85 },
+            pocket       = { pool = "pocket.combat", chance = 75 },
         },
     },
     extensions = {},

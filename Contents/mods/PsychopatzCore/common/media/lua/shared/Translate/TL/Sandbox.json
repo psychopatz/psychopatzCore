@@ -1,0 +1,13 @@
+{
+    "Sandbox_PsychopatzCore": "Psychopatz Core",
+    "Sandbox_PsychopatzCore.RadioScanWearChance": "Pagkakataon ng Pagkasira sa Radio Scan (%%)",
+    "Sandbox_PsychopatzCore.RadioScanWearChance_tooltip": "Pagkakataon bawat pulso ng radio scan na magdulot ng kaunting pagkasira sa kagamitang radyo.",
+    "Sandbox_PsychopatzCore.NPCMeleeWeaponSpawnChance": "Pagkakataon ng NPC Melee Weapon Spawn (%%)",
+    "Sandbox_PsychopatzCore.NPCMeleeWeaponSpawnChance_tooltip": "Pangunahing identity-seeded na pagkakataon na makatanggap ng melee weapon ang nabuong NPC. Mas mataas ang bonus ng mga guard at combat role maliban kung 0.",
+    "Sandbox_PsychopatzCore.NPCRangedWeaponSpawnChance": "Pagkakataon ng NPC Ranged Weapon Spawn (%%)",
+    "Sandbox_PsychopatzCore.NPCRangedWeaponSpawnChance_tooltip": "Pangunahing identity-seeded na pagkakataon na makatanggap ng baril at bala ang nabuong NPC. Mas mataas ang bonus ng mga guard at combat role maliban kung 0.",
+    "Sandbox_PsychopatzCore.UseModdedNPCLoadouts": "Isama ang Modded Weapons at Gamit sa NPC Loadouts",
+    "Sandbox_PsychopatzCore.UseModdedNPCLoadouts_tooltip": "Kapag naka-on at aktibo ang MarketSense, maaaring maisama ang mga beripikadong modded weapon, bala, bag, at suplay sa NPC loadout. I-off upang gumamit lamang ng mga curated pool.",
+    "Sandbox_PsychopatzCore.ModdedNPCLoadoutMixPercent": "Halo ng Modded NPC Loadout (%%)",
+    "Sandbox_PsychopatzCore.ModdedNPCLoadoutMixPercent_tooltip": "Porsyento ng mga kwalipikadong NPC loadout roll na kukunin mula sa mga beripikadong modded item ng MarketSense."
+}

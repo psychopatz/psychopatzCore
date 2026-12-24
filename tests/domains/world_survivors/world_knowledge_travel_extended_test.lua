@@ -440,12 +440,14 @@ T.suite("world_survivors.world_knowledge_travel_extended", function()
             assert(entry.portrait.appearance,
                 "portrait appearance contract missing")
             assert(entry.portrait.equipment
-                and entry.portrait.equipment.worn
-                and entry.portrait.equipment.worn.Tshirt
-                    == "Base.Tshirt_DefaultTEXTURE_TINT"
-                and entry.portrait.equipment.worn.Pants == "Base.Trousers_Denim"
-                and entry.portrait.equipment.worn.Shoes == "Base.Shoes_Random",
+                and type(entry.portrait.equipment.worn) == "table",
                 "portrait must project canonical Core worn clothing")
+            local wornCount = 0
+            for _ in pairs(entry.portrait.equipment.worn) do
+                wornCount = wornCount + 1
+            end
+            assert(wornCount >= 3 and entry.portrait.equipment.worn.Shoes ~= nil,
+                "portrait must project full canonical archetype worn clothing")
         end
 
         local first = byID[group.memberActorIDs[1]]

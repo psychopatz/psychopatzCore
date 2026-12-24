@@ -87,4 +87,9 @@ end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.SurvivorWorld = SurvivorWorld
 
+local okBuiltins, LoadoutBuiltins = pcall(require, "PsychopatzCore/Actors/PsychopatzLoadoutBuiltins")
+if okBuiltins and type(LoadoutBuiltins) == "table" and type(LoadoutBuiltins.EnsureFactionProfiles) == "function" then
+    LoadoutBuiltins.EnsureFactionProfiles()
+end
+
 return SurvivorWorld

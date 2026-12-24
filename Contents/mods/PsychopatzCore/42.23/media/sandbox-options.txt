@@ -9,3 +9,41 @@ option PsychopatzCore.RadioScanWearChance
     page = PsychopatzCore,
     translation = PsychopatzCore.RadioScanWearChance,
 }
+
+option PsychopatzCore.NPCMeleeWeaponSpawnChance
+{
+    type = integer,
+    default = 70,
+    min = 0,
+    max = 100,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.NPCMeleeWeaponSpawnChance,
+}
+
+option PsychopatzCore.NPCRangedWeaponSpawnChance
+{
+    type = integer,
+    default = 20,
+    min = 0,
+    max = 100,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.NPCRangedWeaponSpawnChance,
+}
+
+option PsychopatzCore.UseModdedNPCLoadouts
+{
+    type = boolean,
+    default = true,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.UseModdedNPCLoadouts,
+}
+
+option PsychopatzCore.ModdedNPCLoadoutMixPercent
+{
+    type = integer,
+    default = 35,
+    min = 0,
+    max = 100,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.ModdedNPCLoadoutMixPercent,
+}

@@ -1,4 +1,4 @@
-local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+local Actors = (PsychopatzCore and PsychopatzCore.Actors) or require "PsychopatzCore/Actors/PsychopatzActors"
 
 Actors.Archetypes:Register({
     id = "scavenger",
@@ -31,12 +31,15 @@ Actors.Archetypes:Register({
         Maintenance = { min = 1, max = 4 },
     },
     loadout = {
-        bagChoices = { "Base.Bag_Schoolbag", "Base.Bag_DuffelBag" },
-        supplies = {
-            { key = "scavenge_radio", type = "Base.WalkieTalkie2", stack = 1, attachedSlot = "Walkie Belt Right" },
-            { key = "medical_bandage", type = "Base.Bandage", stack = 1, preferredContainer = "bag" },
-            { key = "scavenge_water", type = "Base.WaterBottle", stack = 1, uses = 0, preferredContainer = "bag" },
-            { key = "scavenge_food", type = "Base.Crisps", stack = 1, preferredContainer = "bag" },
+        kit = {
+            bag          = { pool = "bag.civilian" },
+            meleeWeapon  = { pool = "melee.combat", chance = { base = "sandbox", add = 15, min = 80, max = 100 } },
+            rangedWeapon = { pool = "ranged.sidearm", chance = { base = "sandbox", add = 10 } },
+            radio        = { pool = "gear.radio", chance = 90 },
+            medical      = { pool = "medical.basic", preferredContainer = "bag", chance = 80 },
+            water        = { pool = "water.bottle", preferredContainer = "bag", chance = 85 },
+            food         = { pool = "food.snack", preferredContainer = "bag", chance = 80 },
+            pocket       = { pool = "pocket.combat", chance = 55 },
         },
     },
     extensions = {},

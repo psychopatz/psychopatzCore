@@ -1,4 +1,4 @@
-local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+local Actors = (PsychopatzCore and PsychopatzCore.Actors) or require "PsychopatzCore/Actors/PsychopatzActors"
 
 Actors.Archetypes:Register({
     id = "builder",
@@ -31,12 +31,17 @@ Actors.Archetypes:Register({
         Maintenance = { min = 2, max = 5 },
     },
     loadout = {
-        bagChoices = { "Base.Bag_DuffelBag", "Base.Bag_Satchel" },
-        supplies = {
-            { key = "builder_radio", type = "Base.WalkieTalkie2", stack = 1, attachedSlot = "Walkie Belt Right" },
-            { key = "medical_bandage", type = "Base.Bandage", stack = 1, preferredContainer = "bag" },
-            { key = "builder_nails", type = "Base.NailsBox", stack = 1, preferredContainer = "bag" },
-            { key = "builder_plank", type = "Base.Plank", stack = 1, preferredContainer = "root" },
+        kit = {
+            bag          = { pool = "bag.work" },
+            meleeWeapon  = { pool = "melee.tool", chance = { base = "sandbox", add = 15, min = 75, max = 100 } },
+            rangedWeapon = { pool = "ranged.sidearm", chance = "sandbox" },
+            radio        = { pool = "gear.radio", chance = 100 },
+            medical      = { pool = "medical.basic", preferredContainer = "bag", chance = 85 },
+            water        = { pool = "water.bottle", preferredContainer = "bag", chance = 85 },
+            food         = { pool = "food.canned", preferredContainer = "bag", chance = 75 },
+            role_nails   = { item = "Base.NailsBox", stack = 1, preferredContainer = "bag", chance = 100 },
+            role_plank   = { item = "Base.Plank", stack = 1, chance = 100 },
+            pocket       = { pool = "pocket.civilian", chance = 40 },
         },
     },
     extensions = {},

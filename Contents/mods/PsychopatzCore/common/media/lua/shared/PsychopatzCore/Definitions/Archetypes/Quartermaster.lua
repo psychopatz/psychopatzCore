@@ -1,4 +1,4 @@
-local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+local Actors = (PsychopatzCore and PsychopatzCore.Actors) or require "PsychopatzCore/Actors/PsychopatzActors"
 
 Actors.Archetypes:Register({
     id = "quartermaster",
@@ -19,10 +19,15 @@ Actors.Archetypes:Register({
         Carpentry = { min = 2, max = 4 },
     },
     loadout = {
-        bagChoices = { "Base.Bag_ALICEpack", "Base.Bag_DuffelBag" },
-        supplies = {
-            { key = "qm_radio", type = "Base.WalkieTalkie2", stack = 1, attachedSlot = "Walkie Belt Right" },
-            { key = "qm_bandage", type = "Base.Bandage", stack = 2, preferredContainer = "bag" },
+        kit = {
+            bag          = { pool = "bag.tactical" },
+            meleeWeapon  = { pool = "melee.tool", chance = { base = "sandbox", add = 10 } },
+            rangedWeapon = { pool = "ranged.sidearm", chance = { base = "sandbox", add = 15 } },
+            radio        = { pool = "gear.radio", chance = 100 },
+            medical      = { pool = "medical.basic", preferredContainer = "bag", chance = 95 },
+            water        = { pool = "water.bottle", preferredContainer = "bag", chance = 95 },
+            food         = { pool = "food.canned", preferredContainer = "bag", chance = 90 },
+            pocket       = { pool = "pocket.combat", chance = 55 },
         },
     },
     extensions = {},

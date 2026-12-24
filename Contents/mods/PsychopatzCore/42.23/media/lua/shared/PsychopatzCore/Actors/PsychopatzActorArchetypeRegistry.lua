@@ -1,10 +1,20 @@
-local function _sortAsc(a, b) return a < b end
+-- Canonical Actor Archetype Registry with `extends` inheritance and single
+-- unified loadout resolution via PsychopatzLoadoutResolver.
+-- Kahlua2-safe Lua 5.1 (zero bare table.sort).
+
+local function _sortAsc(a, b) return tostring(a) < tostring(b) end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 local Archetype = require "PsychopatzCore/Actors/PsychopatzActorArchetype"
+local Factory = require "PsychopatzCore/Actors/PsychopatzActorFactory"
+local LoadoutResolver = require "PsychopatzCore/Actors/PsychopatzLoadoutResolver"
+local LoadoutPools = require "PsychopatzCore/Actors/PsychopatzLoadoutPools"
 
 local Registry = {}
 Registry.__index = Registry
+
+local MAX_EXTENDS_DEPTH = 16
 
 local function fingerprint(value)
     return Json.Fingerprint(Json.Encode(value))
@@ -25,7 +35,11 @@ local function itemType(value)
     return Util.text(value, nil)
 end
 
-local Factory = require "PsychopatzCore/Actors/PsychopatzActorFactory"
+local function hasTableEntries(tbl)
+    if type(tbl) ~= "table" then return false end
+    for _ in pairs(tbl) do return true end
+    return false
+end
 
 local function copyAppearanceItem(value)
     local fullType = itemType(value)
@@ -47,41 +61,46 @@ local function copyAppearanceItem(value)
     }
 end
 
-local function appearancePlan(source, gender, seed, archetypeID)
+local function pickVariant(pool, seed, archetypeID, usedOutfits)
+    local count = type(pool) == "table" and #pool or 0
+    if count == 0 then return nil, nil end
+    local start = (Util.hash(tostring(seed) .. ":appearance:" .. archetypeID) + 7) % count + 1
+    if type(usedOutfits) == "table" then
+        for offset = 0, count - 1 do
+            local idx = ((start - 1 + offset) % count) + 1
+            local key = tostring(archetypeID) .. ":" .. tostring(idx)
+            if not usedOutfits[key] then
+                usedOutfits[key] = true
+                return pool[idx], idx
+            end
+        end
+    end
+    return pool[start], start
+end
+
+local function appearancePlan(source, gender, seed, archetypeID, usedOutfits)
     local input = type(source) == "table" and source or {}
     local variants = input.variants or input.looks
-    local pool
-    local variant
-    local values
     local items = {}
     local specs = {}
-    local index
-    local value
-    local item
-    local fullType
-    local spawnOutfit
 
     if type(variants) ~= "table" then
-        local resolved = type(input.resolved) == "table"
-            and input.resolved or {}
-        values = resolved.outfitItemSpecs or resolved.outfitItems or {}
+        local resolved = type(input.resolved) == "table" and input.resolved or {}
+        local values = resolved.outfitItemSpecs or resolved.outfitItems or {}
         for index = 1, #values do
-            item = copyAppearanceItem(values[index])
+            local item = copyAppearanceItem(values[index])
             if item then
                 items[#items + 1] = item
                 specs[#specs + 1] = item
             end
         end
-        -- Unified schema: also resolve authored policy.slots / appearance.slots
-        -- (same format used by Unique NPC definitions) when no explicit
-        -- outfitItemSpecs were resolved yet.
         local slotMap = (type(input.policy) == "table" and type(input.policy.slots) == "table" and input.policy.slots)
             or (type(input.slots) == "table" and input.slots)
             or nil
         if #specs == 0 and slotMap then
             local slotKeys = {}
             for sk in pairs(slotMap) do slotKeys[#slotKeys + 1] = tostring(sk) end
-            table.sort(slotKeys, _sortAsc)
+            PCUtil.sort(slotKeys, _sortAsc)
             for si = 1, #slotKeys do
                 local sk = slotKeys[si]
                 local entry = slotMap[sk]
@@ -89,7 +108,7 @@ local function appearancePlan(source, gender, seed, archetypeID)
                     and (entry.mode == nil or entry.mode == "item" or entry.mode == "selected")
                     and (entry.type or entry.fullType)
                 then
-                    item = copyAppearanceItem({
+                    local item = copyAppearanceItem({
                         fullType = entry.fullType or entry.type,
                         wornSlot = entry.wornSlot or entry.bodyLocation or sk,
                         itemState = entry.itemState,
@@ -99,7 +118,7 @@ local function appearancePlan(source, gender, seed, archetypeID)
                         specs[#specs + 1] = item
                     end
                 elseif type(entry) == "string" and entry ~= "" then
-                    item = copyAppearanceItem({ fullType = entry, wornSlot = sk })
+                    local item = copyAppearanceItem({ fullType = entry, wornSlot = sk })
                     if item then
                         items[#items + 1] = item
                         specs[#specs + 1] = item
@@ -117,9 +136,10 @@ local function appearancePlan(source, gender, seed, archetypeID)
     end
 
     gender = tostring(gender or "male"):lower()
-    pool = variants[gender] or variants.male or variants.female
+    local pool = variants[gender] or variants.male or variants.female
     if type(pool) ~= "table" then pool = {} end
-    variant = Util.pick(pool, tostring(seed) .. ":appearance:" .. archetypeID, 7)
+    local variant = pickVariant(pool, seed, archetypeID, usedOutfits)
+    local values
     if type(variant) == "table" and type(variant.items) == "table" then
         values = variant.items
     else
@@ -127,16 +147,14 @@ local function appearancePlan(source, gender, seed, archetypeID)
     end
 
     for index = 1, #values do
-        value = values[index]
-        item = copyAppearanceItem(value)
+        local item = copyAppearanceItem(values[index])
         if item then
-            fullType = item.fullType
             items[#items + 1] = item
             specs[#specs + 1] = item
         end
     end
 
-    spawnOutfit = Util.clone(input.spawnOutfit or {})
+    local spawnOutfit = Util.clone(input.spawnOutfit or {})
     return {
         schemaVersion = 2,
         mode = "authored",
@@ -160,30 +178,21 @@ end
 local function selectedIdentity(definition, options, seed)
     local source = type(options.identity) == "table"
         and Util.clone(options.identity) or {}
-    local profile
-    local profileIndex
     local profiles = type(definition.identity) == "table"
         and definition.identity.profiles or nil
     local survivor = type(source.survivor) == "table"
         and source.survivor or {}
     local gender = Util.text(source.gender, nil)
         or (source.isFemale == true and "female" or nil)
+        or (options.isFemale == true and "female" or nil)
+        or (options.isFemale == false and "male" or nil)
         or Util.text(definition.identity and definition.identity.gender, nil)
         or "male"
-    local forename
-    local surname
 
-    local sourceHasValue = false
-    local sourceKey
-    for sourceKey in pairs(source) do
-        sourceHasValue = true
-        break
-    end
-
-    if type(profiles) == "table" and #profiles > 0
-        and not sourceHasValue
-    then
-        profileIndex = tonumber(options.identityIndex)
+    local sourceHasValue = hasTableEntries(source)
+    if type(profiles) == "table" and #profiles > 0 and not sourceHasValue then
+        local profileIndex = tonumber(options.identityIndex)
+        local profile
         if profileIndex then
             profileIndex = math.max(1, math.floor(profileIndex))
             profile = profiles[((profileIndex - 1) % #profiles) + 1]
@@ -191,13 +200,12 @@ local function selectedIdentity(definition, options, seed)
             profile = Util.pick(profiles, tostring(seed) .. ":identity", 17)
         end
         if type(profile) == "table" then source = Util.clone(profile) end
-        survivor = type(source.survivor) == "table"
-            and source.survivor or {}
+        survivor = type(source.survivor) == "table" and source.survivor or {}
         gender = Util.text(source.gender, gender)
     end
 
-    forename = Util.text(source.forename, Util.text(survivor.forename, nil))
-    surname = Util.text(source.surname, Util.text(survivor.surname, nil))
+    local forename = Util.text(source.forename, Util.text(survivor.forename, nil))
+    local surname = Util.text(source.surname, Util.text(survivor.surname, nil))
     source.schemaVersion = tonumber(source.schemaVersion) or 1
     source.identitySeed = seed
     source.archetypeID = definition.id
@@ -212,11 +220,72 @@ local function selectedIdentity(definition, options, seed)
     return source
 end
 
-local function hasItem(items, fullType)
-    for _, value in ipairs(items or {}) do
-        if itemType(value) == fullType then return true end
+local function mergeInherited(parent, child)
+    local out = Util.clone(parent)
+    out.id = child.id
+    out.extends = child.extends
+    out.label = child.label or out.label
+    out.sourceMod = child.sourceMod or out.sourceMod
+    out.visualProfile = child.visualProfile or out.visualProfile
+    out.role = child.role or out.role
+    out.aliases = Util.clone(child.aliases or {})
+
+    -- Union tags cleanly.
+    local tagSeen = {}
+    local mergedTags = {}
+    for _, list in ipairs({ parent.tags or {}, child.tags or {} }) do
+        for i = 1, #list do
+            if not tagSeen[list[i]] then
+                tagSeen[list[i]] = true
+                mergedTags[#mergedTags + 1] = list[i]
+            end
+        end
     end
-    return false
+    out.tags = mergedTags
+
+    if hasTableEntries(child.identity) then
+        out.identity = Util.clone(child.identity)
+    end
+    if hasTableEntries(child.appearance) then
+        out.appearance = Util.clone(child.appearance)
+    end
+
+    out.skillBias = Util.clone(parent.skillBias or {})
+    for skillID, bias in pairs(child.skillBias or {}) do
+        out.skillBias[skillID] = Util.clone(bias)
+    end
+
+    local pInv = type(parent.inventory) == "table" and parent.inventory or {}
+    local cInv = type(child.inventory) == "table" and child.inventory or {}
+    local mergedKit = Util.clone(pInv.kit or {})
+    for slotKey, slotVal in pairs(cInv.kit or {}) do
+        if slotVal == false then
+            mergedKit[slotKey] = false
+        else
+            mergedKit[slotKey] = Util.clone(slotVal)
+        end
+    end
+    out.inventory = {
+        bagChoices = #(cInv.bagChoices or {}) > 0
+            and Util.clone(cInv.bagChoices)
+            or Util.clone(pInv.bagChoices or {}),
+        attached = hasTableEntries(cInv.attached)
+            and Util.clone(cInv.attached)
+            or Util.clone(pInv.attached or {}),
+        items = #(cInv.items or {}) > 0
+            and Util.clone(cInv.items)
+            or Util.clone(pInv.items or {}),
+        kit = mergedKit,
+        equipment = hasTableEntries(cInv.equipment)
+            and Util.clone(cInv.equipment)
+            or Util.clone(pInv.equipment or {}),
+    }
+
+    out.extensions = Util.clone(parent.extensions or {})
+    for extKey, extVal in pairs(child.extensions or {}) do
+        out.extensions[extKey] = Util.clone(extVal)
+    end
+    return out
 end
 
 function Registry.new()
@@ -225,6 +294,8 @@ function Registry.new()
         aliases = {},
         errors = {},
         revision = 0,
+        _resolvedCache = {},
+        _resolvedRevision = -1,
     }, Registry)
 end
 
@@ -233,18 +304,14 @@ function Registry:ResolveID(value)
     if not id then return nil end
     if self.aliases[id] then return self.aliases[id] end
     if self.definitions[id] then return id end
+    local lower = string.lower(id)
+    if self.aliases[lower] then return self.aliases[lower] end
+    if self.definitions[lower] then return lower end
     return nil
 end
 
 function Registry:Register(source)
-    local definition
-    local reason
-    local existing
-    local alias
-    local aliasIndex
-    local resolved
-
-    definition, reason = Archetype.Normalize(source)
+    local definition, reason = Archetype.Normalize(source)
     if not definition then
         self.errors[#self.errors + 1] = {
             id = type(source) == "table" and source.id or nil,
@@ -253,7 +320,7 @@ function Registry:Register(source)
         return false, reason
     end
 
-    existing = self.definitions[definition.id]
+    local existing = self.definitions[definition.id]
     if existing then
         if sameDefinition(existing, definition) then
             return true, "already_registered"
@@ -266,8 +333,8 @@ function Registry:Register(source)
     end
 
     for aliasIndex = 1, #definition.aliases do
-        alias = definition.aliases[aliasIndex]
-        resolved = self:ResolveID(alias)
+        local alias = definition.aliases[aliasIndex]
+        local resolved = self:ResolveID(alias)
         if resolved and resolved ~= definition.id then
             self.errors[#self.errors + 1] = {
                 id = definition.id,
@@ -293,103 +360,90 @@ function Registry:Get(value)
 end
 
 function Registry:Has(value)
-    return self:Get(value) ~= nil
+    return self:ResolveID(value) ~= nil
 end
 
--- Resolve one authored archetype into the provider-neutral actor inputs used by
--- Core Factory/Inventory and by physical adapters.  This is a query only: the
--- registry remains the owner of definitions and callers receive fresh tables.
+-- Returns a definition with its full `extends` parent chain flattened.
+function Registry:GetResolved(value)
+    local id = self:ResolveID(value)
+    if not id then return nil, "archetype_not_found" end
+
+    if self._resolvedRevision ~= self.revision then
+        self._resolvedCache = {}
+        self._resolvedRevision = self.revision
+    end
+    if self._resolvedCache[id] then
+        return Util.clone(self._resolvedCache[id])
+    end
+
+    local chain = {}
+    local seen = {}
+    local cursor = id
+    while cursor do
+        if seen[cursor] then
+            return nil, "archetype_extends_cycle:" .. tostring(cursor)
+        end
+        if #chain >= MAX_EXTENDS_DEPTH then
+            return nil, "archetype_extends_depth_exceeded"
+        end
+        local def = self.definitions[cursor]
+        if not def then
+            return nil, "archetype_parent_not_found:" .. tostring(cursor)
+        end
+        seen[cursor] = true
+        chain[#chain + 1] = def
+        cursor = def.extends and self:ResolveID(def.extends) or def.extends
+    end
+
+    local resolved = Util.clone(chain[#chain])
+    for i = #chain - 1, 1, -1 do
+        resolved = mergeInherited(resolved, chain[i])
+    end
+    self._resolvedCache[id] = resolved
+    return Util.clone(resolved)
+end
+
+-- Resolve one authored archetype into the single canonical provider-neutral
+-- actor plan used by Core Registry, SurvivorWorld, ProjectHoomans, and
+-- DynamicTrading.
 function Registry:ResolvePlan(value, options)
     options = type(options) == "table" and options or {}
-    local definition = self:Get(value)
-    local seed = options.seed or options.identitySeed or options.actorId
-    local identity
-    local appearance
-    local appearanceItems
-    local spawnOutfit
-    local items
-    local bagType
-    local starterItems
-    local bagItem
+    local definition, resolveErr = self:GetResolved(value)
+    if not definition then
+        return nil, resolveErr or "archetype_not_found"
+    end
 
-    if not definition then return nil, "archetype_not_found" end
-    seed = seed or definition.id
-    identity = selectedIdentity(definition, options, seed)
-    appearance, appearanceItems, spawnOutfit = appearancePlan(
-        definition.appearance,
+    local seed = options.seed or options.identitySeed or options.actorId or definition.id
+    local identity = selectedIdentity(definition, options, seed)
+    local usedOutfits = type(options.groupUsed) == "table"
+        and options.groupUsed.outfits or nil
+    local appearanceSource = type(options.appearance) == "table"
+        and options.appearance or definition.appearance
+    local appearance, appearanceItems, spawnOutfit = appearancePlan(
+        appearanceSource,
         identity.gender,
         seed,
-        definition.id
+        definition.id,
+        usedOutfits
     )
-    if type(appearance) == "table"
-        and type(appearance.resolved) == "table"
-    then
+    if type(appearance) == "table" and type(appearance.resolved) == "table" then
         for _, key in ipairs({
             "skinTone", "skinTexture", "skinColor", "hairModel",
             "hairColor", "beardModel",
         }) do
             if identity.survivor[key] == nil then
-                identity.survivor[key] = Util.clone(
-                    appearance.resolved[key]
-                )
+                identity.survivor[key] = Util.clone(appearance.resolved[key])
             end
         end
-    end
-    items = Util.clone(definition.inventory.items or {})
-    bagType = Util.pick(
-        definition.inventory.bagChoices or {},
-        tostring(seed) .. ":bag:" .. definition.id,
-        11
-    )
-    starterItems = Util.clone(items)
-    -- Canonical single-source contract: every archetype garment and bag is
-    -- emitted directly into starterItems with its canonical wornSlot so
-    -- personalInventory.equipment.worn is authoritative in DTAbstract, DTLive,
-    -- and ProjectHoomans alike.
-    local wornSeen = {}
-    for sIdx = 1, #starterItems do
-        local st = starterItems[sIdx]
-        if type(st) == "table" and st.wornSlot then
-            wornSeen[tostring(st.wornSlot)] = true
-        end
-    end
-    for aIdx = 1, #(appearanceItems or {}) do
-        local appItem = appearanceItems[aIdx]
-        local appType = itemType(appItem)
-        if appType then
-            local appSlot = (type(appItem) == "table" and appItem.wornSlot)
-                or (Factory and Factory.ResolveBodyLocation and Factory.ResolveBodyLocation(appType))
-                or nil
-            if not appSlot or not wornSeen[tostring(appSlot)] then
-                if appSlot then wornSeen[tostring(appSlot)] = true end
-                starterItems[#starterItems + 1] = {
-                    fullType = appType,
-                    type = appType,
-                    quantity = 1,
-                    stack = 1,
-                    wornSlot = appSlot,
-                    key = "tmpl:look:" .. tostring(appType) .. ":" .. tostring(aIdx),
-                    itemState = type(appItem) == "table" and Util.clone(appItem.itemState) or nil,
-                }
-            end
-        end
-    end
-    if bagType and not hasItem(starterItems, bagType) then
-        local bagSlot = Factory and Factory.ResolveBodyLocation
-            and Factory.ResolveBodyLocation(bagType, "Back") or "Back"
-        bagItem = {
-            fullType = bagType,
-            type = bagType,
-            quantity = 1,
-            stack = 1,
-            wornSlot = bagSlot,
-            key = "tmpl:bag:0",
-        }
-        starterItems[#starterItems + 1] = bagItem
     end
 
+    local loadoutOpts = Util.clone(options)
+    loadoutOpts.seed = seed
+    loadoutOpts.appearanceItems = appearanceItems
+    local loadout = LoadoutResolver.Resolve(definition, loadoutOpts)
+
     return {
-        schemaVersion = 1,
+        schemaVersion = 2,
         archetypeID = definition.id,
         sourceID = normalizeAlias(value),
         definition = definition,
@@ -398,9 +452,17 @@ function Registry:ResolvePlan(value, options)
         appearanceItems = appearanceItems,
         spawnOutfit = spawnOutfit,
         inventory = Util.clone(definition.inventory),
-        bagType = bagType,
-        starterItems = starterItems,
-        equipment = Util.clone(definition.inventory.equipment or {}),
+        bagType = loadout.bagType,
+        bagItemID = loadout.bagItemID,
+        starterItems = loadout.starterItems,
+        equipment = loadout.equipment,
+        weaponMode = loadout.weaponMode,
+        primaryWeapon = loadout.primaryWeapon,
+        reserveWeapon = loadout.reserveWeapon,
+        meleeWeapon = loadout.meleeWeapon,
+        rangedWeapon = loadout.rangedWeapon,
+        worldAgeBucket = loadout.worldAgeBucket,
+        trace = loadout.trace,
     }
 end
 
@@ -422,7 +484,6 @@ function Registry:Extend(id, patch)
     local def = self.definitions[key]
     local changed = false
 
-    -- Attach/merge namespaced domain extensions without overwriting base appearance/skills/loadout.
     if type(patch.extensions) == "table" then
         def.extensions = def.extensions or {}
         for extKey, extVal in pairs(patch.extensions) do
@@ -479,7 +540,7 @@ function Registry:ListByExtension(extKey)
             ids[#ids + 1] = id
         end
     end
-    table.sort(ids, _sortAsc)
+    PCUtil.sort(ids, _sortAsc)
     local output = {}
     for i = 1, #ids do
         output[#output + 1] = Util.clone(self.definitions[ids[i]])
@@ -490,13 +551,36 @@ end
 function Registry:List()
     local output = {}
     local ids = {}
-    local id
     for id in pairs(self.definitions) do ids[#ids + 1] = id end
-    table.sort(ids, _sortAsc)
-    for _, id in ipairs(ids) do
-        output[#output + 1] = Util.clone(self.definitions[id])
+    PCUtil.sort(ids, _sortAsc)
+    for i = 1, #ids do
+        output[#output + 1] = Util.clone(self.definitions[ids[i]])
     end
     return output
+end
+
+function Registry:ValidateAll()
+    local issues = {}
+    local ids = {}
+    for id in pairs(self.definitions) do ids[#ids + 1] = id end
+    PCUtil.sort(ids, _sortAsc)
+    local hasPools = #LoadoutPools.ListPools() > 0
+    for i = 1, #ids do
+        local id = ids[i]
+        local resolved, err = self:GetResolved(id)
+        if not resolved then
+            issues[#issues + 1] = "archetype_resolve_failed:" .. id .. ":" .. tostring(err)
+        elseif hasPools and type(resolved.inventory) == "table" and type(resolved.inventory.kit) == "table" then
+            for slotKey, slotSpec in pairs(resolved.inventory.kit) do
+                if type(slotSpec) == "table" and type(slotSpec.pool) == "string" then
+                    if not LoadoutPools.PeekPool(slotSpec.pool) then
+                        issues[#issues + 1] = "missing_pool:" .. id .. "." .. tostring(slotKey) .. "=" .. slotSpec.pool
+                    end
+                end
+            end
+        end
+    end
+    return #issues == 0, issues
 end
 
 function Registry:ListErrors()

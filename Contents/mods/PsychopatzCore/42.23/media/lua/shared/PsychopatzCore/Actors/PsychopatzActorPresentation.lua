@@ -1,7 +1,25 @@
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
+local WeatherDressing = require "PsychopatzCore/Actors/PsychopatzWeatherDressing"
 
 local Presentation = {}
 Presentation.SCHEMA_VERSION = 1
+
+local function isPlayerOwnedActor(actor, options)
+    if type(options) == "table" and options.isPlayerOwned == true then
+        return true
+    end
+    local exts = type(actor) == "table" and type(actor.extensions) == "table"
+        and actor.extensions or nil
+    local pncExt = exts and exts["ProjectHoomans.ActorExtension"] or nil
+    if type(pncExt) == "table" and (
+        pncExt.recruited == true
+        or pncExt.ownerUsername ~= nil
+        or pncExt.ownerCharacterUUID ~= nil
+    ) then
+        return true
+    end
+    return false
+end
 
 local function equipmentFor(actor)
     local output = {
@@ -85,15 +103,29 @@ local function equipmentFor(actor)
     return output
 end
 
-function Presentation.BuildPortrait(actor)
+function Presentation.BuildPortrait(actor, options)
     if type(actor) ~= "table" or type(actor.identity) ~= "table"
         or type(actor.appearance) ~= "table"
     then return nil, "actor_presentation_invalid" end
+    options = type(options) == "table" and options or {}
     local survivor = actor.identity.survivor or {}
     local resolved = actor.appearance.resolved or {}
     local appearance = Util.clone(resolved)
     if appearance.outfit and appearance.outfitMode == nil then
         appearance.outfitMode = "item"
+    end
+    local equipment = equipmentFor(actor)
+    if options.applyWeatherOverlay ~= false
+        and options.exposure ~= "indoors"
+        and not isPlayerOwnedActor(actor, options)
+    then
+        local band = options.weatherBand or WeatherDressing.GetBand()
+        if band and band ~= WeatherDressing.BAND_NORMAL then
+            local overlay = WeatherDressing.ResolveOverlay(actor, band, options)
+            if overlay then
+                equipment = WeatherDressing.ApplyOverlayToEquipment(equipment, overlay)
+            end
+        end
     end
     return {
         schemaVersion = Presentation.SCHEMA_VERSION,
@@ -119,7 +151,7 @@ function Presentation.BuildPortrait(actor)
                 or survivor.chestHair,
         },
         appearance = appearance,
-        equipment = equipmentFor(actor),
+        equipment = equipment,
         appearanceMode = actor.appearance.contract
             and actor.appearance.contract.mode or "UNKNOWN",
         policy = Util.clone(actor.appearance.policy or {}),

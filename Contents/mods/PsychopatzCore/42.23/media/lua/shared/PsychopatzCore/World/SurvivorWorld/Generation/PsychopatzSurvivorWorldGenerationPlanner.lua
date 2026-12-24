@@ -4,9 +4,28 @@ local Generation = require
     "PsychopatzCore/World/SurvivorWorld/Generation/PsychopatzSurvivorWorldGenerationCore"
 local Profiles = require
     "PsychopatzCore/World/SurvivorWorld/Generation/PsychopatzSurvivorWorldGenerationProfiles"
+local FactionProfiles = require
+    "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldFactionProfiles"
 local I = Generation.Internal
 
 local Planner = {}
+
+local function resolveMemberRoster(factionType, count, seed, suppliedRoles, suppliedArchetypes)
+    local roles = {}
+    local archetypes = {}
+    for index = 1, count do
+        local defRole, defArch = FactionProfiles.ResolveMemberRoleAndArchetype(
+            factionType,
+            index,
+            seed
+        )
+        local role = type(suppliedRoles) == "table" and suppliedRoles[index] or defRole
+        local arch = type(suppliedArchetypes) == "table" and suppliedArchetypes[index] or defArch
+        roles[index] = tostring(role or defRole or "civilian")
+        archetypes[index] = tostring(arch or defArch or "general")
+    end
+    return roles, archetypes
+end
 
 local function boundedCount(range, seed)
     local minimum = math.max(1, math.floor(range.minimum or 1))
@@ -197,6 +216,13 @@ function Planner.BuildCommunityPlan(request)
         population,
         "community"
     )
+    local memberRoles, memberArchetypeIDs = resolveMemberRoster(
+        archetype,
+        population,
+        seed,
+        request.memberRoles,
+        request.memberArchetypeIDs
+    )
 
     local plan = {
         schemaVersion = Generation.SCHEMA_VERSION,
@@ -215,6 +241,7 @@ function Planner.BuildCommunityPlan(request)
         ),
         factionID = factionID,
         factionArchetypeID = archetype,
+        factionType = archetype,
         factionPlan = factionPlan,
         locationID = locationID,
         location = {
@@ -228,6 +255,8 @@ function Planner.BuildCommunityPlan(request)
         communityName = communityName,
         initialPopulation = population,
         memberActorIDs = members,
+        memberRoles = memberRoles,
+        memberArchetypeIDs = memberArchetypeIDs,
         leaderActorID = members[1],
         profileID = profile.id,
     }
@@ -343,6 +372,13 @@ function Planner.BuildGroupPlan(request)
         )
     end
     local count = #members
+    local memberRoles, memberArchetypeIDs = resolveMemberRoster(
+        archetype,
+        count,
+        seed,
+        request.memberRoles,
+        request.memberArchetypeIDs
+    )
 
     return {
         schemaVersion = Generation.SCHEMA_VERSION,
@@ -358,6 +394,7 @@ function Planner.BuildGroupPlan(request)
         ),
         factionID = factionID,
         factionArchetypeID = archetype,
+        factionType = archetype,
         factionPlan = factionPlan,
         groupID = Types.SafeID(request.groupID)
             or Generation.EntityID(
@@ -381,6 +418,8 @@ function Planner.BuildGroupPlan(request)
         },
         memberCount = count,
         memberActorIDs = members,
+        memberRoles = memberRoles,
+        memberArchetypeIDs = memberArchetypeIDs,
         leaderActorID = members[1],
         profileID = profile.id,
     }

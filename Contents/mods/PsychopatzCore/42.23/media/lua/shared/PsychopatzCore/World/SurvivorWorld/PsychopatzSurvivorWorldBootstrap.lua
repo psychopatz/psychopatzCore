@@ -6,6 +6,8 @@ local Identity = require "PsychopatzCore/Actors/PsychopatzActorIdentity"
 local GroupBondGenerator = require "PsychopatzCore/Actors/PsychopatzGroupBondGenerator"
 local Types = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTypes"
+local FactionProfiles = require
+    "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldFactionProfiles"
 
 local Bootstrap = {}
 
@@ -438,16 +440,36 @@ local function actorExtension(
     factionID,
     communityID,
     groupID,
-    role
+    role,
+    factionType
 )
     return {
         [Bootstrap.AFFILIATION_EXTENSION] = {
             factionID = factionID,
+            factionType = factionType,
+            factionArchetypeID = factionType,
             communityID = communityID,
             groupID = groupID,
             role = role,
         },
     }
+end
+
+local function resolveMemberArchetypeAndRole(item, index, seed)
+    local factionType = item.factionType or item.factionArchetypeID or "settler"
+    local plannedRole = type(item.memberRoles) == "table" and item.memberRoles[index] or nil
+    local plannedArch = type(item.memberArchetypeIDs) == "table" and item.memberArchetypeIDs[index] or nil
+    if plannedRole and plannedArch and not FactionProfiles.Exists(plannedArch) then
+        return plannedRole, plannedArch, factionType
+    end
+    local defRole, defArch = FactionProfiles.ResolveMemberRoleAndArchetype(
+        factionType,
+        index,
+        seed
+    )
+    local role = plannedRole or defRole
+    local arch = (plannedArch and not FactionProfiles.Exists(plannedArch)) and plannedArch or defArch
+    return role, arch, factionType
 end
 
 local function ensureActor(
@@ -457,7 +479,8 @@ local function ensureActor(
     archetypeID,
     position,
     extension,
-    memberSpec
+    memberSpec,
+    loadoutContext
 )
     if not actorRegistry then return true end
     local existing = actorRegistry:Get(actorID)
@@ -474,10 +497,20 @@ local function ensureActor(
         end
         return existing
     end
+    local safeArch = archetypeID
+    if not safeArch or FactionProfiles.Exists(safeArch) then
+        safeArch = "general"
+    end
+    local ctx = type(loadoutContext) == "table" and loadoutContext or {}
     local actorSpec = {
         actorId = actorID,
         identitySeed = seed,
-        archetypeID = archetypeID or "core.survivor",
+        archetypeID = safeArch,
+        factionType = ctx.factionType,
+        factionRole = ctx.factionRole,
+        worldAgeHours = ctx.worldAgeHours,
+        worldContext = ctx.worldContext,
+        groupUsed = ctx.groupUsed,
         ownerMod = "PsychopatzCore",
         providerLease = {
             provider = "PsychopatzCore",
@@ -632,21 +665,32 @@ function Bootstrap.CommitGroupPlan(registry, item, actorRegistry)
     })
     if not group then return nil, reason end
 
+    local groupUsed = { outfits = {}, weapons = {}, bags = {} }
     for index, actorID in ipairs(item.memberActorIDs or {}) do
+        local memberRole, memberArch, factionType =
+            resolveMemberArchetypeAndRole(item, index, item.seed)
         local actor
         actor, reason = ensureActor(
             actorRegistry,
             actorID,
             tostring(item.seed) .. ":" .. actorID,
-            item.factionArchetypeID,
+            memberArch,
             item.location,
             actorExtension(
                 item.factionID,
                 item.actorCommunityID,
                 item.groupID,
-                index == 1 and "leader" or "member"
+                memberRole,
+                factionType
             ),
-            item.memberSpecs and item.memberSpecs[index] or nil
+            item.memberSpecs and item.memberSpecs[index] or nil,
+            {
+                factionType = factionType,
+                factionRole = memberRole,
+                worldAgeHours = item.createdAt,
+                worldContext = item.worldContext,
+                groupUsed = groupUsed,
+            }
         )
         if not actor then return nil, reason end
     end
@@ -803,21 +847,32 @@ function Bootstrap.CommitCommunityPlan(registry, item, actorRegistry)
     })
     if not community then return nil, reason end
 
+    local groupUsed = { outfits = {}, weapons = {}, bags = {} }
     for index, actorID in ipairs(item.memberActorIDs or {}) do
+        local memberRole, memberArch, factionType =
+            resolveMemberArchetypeAndRole(item, index, item.seed)
         local actor
         actor, reason = ensureActor(
             actorRegistry,
             actorID,
             tostring(item.seed) .. ":" .. actorID,
-            item.factionArchetypeID,
+            memberArch,
             item.location,
             actorExtension(
                 item.factionID,
                 item.communityID,
                 nil,
-                index == 1 and "leader" or "resident"
+                memberRole,
+                factionType
             ),
-            item.memberSpecs and item.memberSpecs[index] or nil
+            item.memberSpecs and item.memberSpecs[index] or nil,
+            {
+                factionType = factionType,
+                factionRole = memberRole,
+                worldAgeHours = item.createdAt,
+                worldContext = item.worldContext,
+                groupUsed = groupUsed,
+            }
         )
         if not actor then return nil, reason end
     end
@@ -905,23 +960,34 @@ function Bootstrap.Commit(registry, plan, actorRegistry)
         firstCommunityID =
             firstCommunityID or community.id
 
+        local groupUsed = { outfits = {}, weapons = {}, bags = {} }
         for index, actorID in ipairs(
             item.memberActorIDs or {}
         ) do
+            local memberRole, memberArch, factionType =
+                resolveMemberArchetypeAndRole(item, index, item.seed)
             local actor
             actor, reason = ensureActor(
                 actorRegistry,
                 actorID,
                 tostring(item.seed) .. ":" .. actorID,
-                item.factionArchetypeID,
+                memberArch,
                 item.location,
                 actorExtension(
                     item.factionID,
                     item.communityID,
                     nil,
-                    index == 1 and "leader" or "resident"
+                    memberRole,
+                    factionType
                 ),
-                item.memberSpecs and item.memberSpecs[index] or nil
+                item.memberSpecs and item.memberSpecs[index] or nil,
+                {
+                    factionType = factionType,
+                    factionRole = memberRole,
+                    worldAgeHours = item.createdAt,
+                    worldContext = item.worldContext,
+                    groupUsed = groupUsed,
+                }
             )
             if not actor then return nil, reason end
         end

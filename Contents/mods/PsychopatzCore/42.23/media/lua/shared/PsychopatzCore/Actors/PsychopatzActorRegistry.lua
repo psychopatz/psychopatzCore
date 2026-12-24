@@ -280,10 +280,51 @@ local function resolvedSpec(spec)
     then
         return spec
     end
+
+    local swExt = type(spec.extensions) == "table"
+        and spec.extensions["PsychopatzCore.SurvivorWorld"] or nil
+    local factionType = spec.factionType
+        or (type(swExt) == "table" and swExt.factionType)
+        or spec.factionArchetypeID
+    local factionRole = spec.factionRole
+        or (type(swExt) == "table" and swExt.role)
+    local factionKitModifiers = spec.factionKitModifiers
+    if factionKitModifiers == nil and factionType then
+        local sw = PsychopatzCore and PsychopatzCore.SurvivorWorld or nil
+        local fp = sw and sw.FactionProfiles or nil
+        if fp and type(fp.Get) == "function" then
+            local prof = fp.Get(factionType)
+            if type(prof) == "table" and type(prof.kitModifiers) == "table" then
+                factionKitModifiers = prof.kitModifiers
+            end
+        end
+    end
+
     plan = archetypes:ResolvePlan(archetypeID, {
         actorId = spec.actorId,
         identitySeed = spec.identitySeed,
         identity = spec.identity,
+        isFemale = spec.isFemale,
+        appearance = spec.appearance,
+        factionType = factionType,
+        factionRole = factionRole,
+        factionKitModifiers = factionKitModifiers,
+        traits = spec.traits,
+        worldAgeHours = spec.worldAgeHours,
+        worldContext = spec.worldContext,
+        season = spec.season,
+        equipmentSpawnMode = spec.equipmentSpawnMode,
+        kitOverrides = spec.kitOverrides,
+        startingItems = spec.startingItems,
+        isPlayerOwned = spec.isPlayerOwned,
+        recruited = spec.recruited,
+        colonyOwned = spec.colonyOwned,
+        ownerUsername = spec.ownerUsername,
+        ownerCharacterUUID = spec.ownerCharacterUUID,
+        uniqueDefinitionId = spec.uniqueDefinitionId,
+        generation = spec.generation,
+        skipWorldAge = spec.skipWorldAge,
+        groupUsed = spec.groupUsed,
     })
     if not plan then return spec end
 
@@ -302,6 +343,9 @@ local function resolvedSpec(spec)
     if output.appearance == nil then output.appearance = plan.appearance end
     if output.starterItems == nil then
         output.starterItems = plan.starterItems
+    end
+    if output.weaponMode == nil and plan.weaponMode ~= nil then
+        output.weaponMode = plan.weaponMode
     end
     return output
 end
@@ -721,7 +765,10 @@ function Registry:Create(spec)
             starterItems = normalizedSpec.starterItems,
         })
     if not inventory then return nil, reason end
-    actor.personalInventory = inventory:ToPayload("SEED_ONLY")
+    local payload
+    payload, reason = ActorInventory.ToSmallestPayload(inventory)
+    if not payload then return nil, reason end
+    actor.personalInventory = payload
     actor.providerLease = Util.clone(normalizedSpec.providerLease)
     return self:Register(actor)
 end

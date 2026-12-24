@@ -1,0 +1,13 @@
+{
+    "Sandbox_PsychopatzCore": "Psychopatz Core",
+    "Sandbox_PsychopatzCore.RadioScanWearChance": "Radio Scan Wear Chance (%%)",
+    "Sandbox_PsychopatzCore.RadioScanWearChance_tooltip": "Chance per radio scan pulse to apply minor wear to handheld or base radio gear.",
+    "Sandbox_PsychopatzCore.NPCMeleeWeaponSpawnChance": "NPC Melee Weapon Spawn Chance (%%)",
+    "Sandbox_PsychopatzCore.NPCMeleeWeaponSpawnChance_tooltip": "Baseline identity-seeded chance that a generated NPC receives a melee weapon. Guards and combat roles apply bonuses above this baseline unless set to 0.",
+    "Sandbox_PsychopatzCore.NPCRangedWeaponSpawnChance": "NPC Ranged Weapon Spawn Chance (%%)",
+    "Sandbox_PsychopatzCore.NPCRangedWeaponSpawnChance_tooltip": "Baseline identity-seeded chance that a generated NPC receives a firearm with matching ammunition. Guards and combat roles apply bonuses above this baseline unless set to 0.",
+    "Sandbox_PsychopatzCore.UseModdedNPCLoadouts": "Include Modded Weapons & Gear in NPC Loadouts",
+    "Sandbox_PsychopatzCore.UseModdedNPCLoadouts_tooltip": "When enabled and MarketSense is active, validated modded weapons, ammo, bags, and survival supplies can mix into NPC loadouts. Disable to restrict NPCs strictly to curated pools.",
+    "Sandbox_PsychopatzCore.ModdedNPCLoadoutMixPercent": "Modded NPC Loadout Mix (%%)",
+    "Sandbox_PsychopatzCore.ModdedNPCLoadoutMixPercent_tooltip": "Percentage of eligible NPC loadout rolls drawn from validated MarketSense modded items when modded loadouts are enabled."
+}

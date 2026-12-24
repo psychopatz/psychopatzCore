@@ -1,4 +1,4 @@
-local Actors = require "PsychopatzCore/Actors/PsychopatzActors"
+local Actors = (PsychopatzCore and PsychopatzCore.Actors) or require "PsychopatzCore/Actors/PsychopatzActors"
 
 Actors.Archetypes:Register({
     id = "drifter",
@@ -18,9 +18,14 @@ Actors.Archetypes:Register({
         Nimble = { min = 1, max = 3 },
     },
     loadout = {
-        bagChoices = { "Base.Bag_Schoolbag" },
-        supplies = {
-            { key = "drifter_bandage", type = "Base.Bandage", stack = 1, preferredContainer = "bag" },
+        kit = {
+            bag          = { pool = "bag.civilian" },
+            meleeWeapon  = { pool = "melee.improvised", chance = { base = "sandbox", mult = 0.90 } },
+            rangedWeapon = { pool = "ranged.sidearm", chance = { base = "sandbox", mult = 0.50 } },
+            medical      = { pool = "medical.makeshift", preferredContainer = "bag", chance = 80 },
+            water        = { pool = "water.bottle", preferredContainer = "bag", chance = 75 },
+            food         = { pool = "food.snack", preferredContainer = "bag", chance = 60 },
+            pocket       = { pool = "pocket.fire", chance = 55 },
         },
     },
     extensions = {},
