@@ -28,6 +28,7 @@ local World = require "PsychopatzCore/Actors/PsychopatzActorWorld"
 local Presentation = require "PsychopatzCore/Actors/PsychopatzActorPresentation"
 local Map = require "PsychopatzCore/Actors/PsychopatzActorMap"
 local Interaction = require "PsychopatzCore/Actors/PsychopatzActorInteraction"
+local Rendezvous = require "PsychopatzCore/Actors/PsychopatzActorRendezvous"
 local Notifications = require "PsychopatzCore/Actors/PsychopatzActorNotifications"
 local Provider = require "PsychopatzCore/Actors/PsychopatzActorProvider"
 local Projection = require "PsychopatzCore/Actors/PsychopatzActorProjection"
@@ -72,6 +73,7 @@ Actors.World = World
 Actors.Presentation = Presentation
 Actors.Map = Map
 Actors.Interaction = Interaction
+Actors.Rendezvous = Rendezvous
 Actors.Notifications = Notifications
 Actors.Provider = Provider
 Actors.Projection = Projection
@@ -187,6 +189,8 @@ PsychopatzCore.LoadoutConfig = LoadoutConfig
 PsychopatzCore.WeatherDressing = WeatherDressing
 PsychopatzCore.TradeRegistry = TradeRegistry
 PsychopatzCore.BarterEval = BarterEval
+PsychopatzCore.ActorInteraction = Interaction
+PsychopatzCore.ActorRendezvous = Rendezvous
 
 -- Idempotently ensure built-in self-registering pools, faction profiles, and
 -- canonical actor archetypes are available even before PZ's folder walk (or in

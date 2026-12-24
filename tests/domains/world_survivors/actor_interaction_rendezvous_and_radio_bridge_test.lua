@@ -1,0 +1,280 @@
+-- Domain test suite: Core Unified Actor Interaction, Actor Rendezvous
+-- (refusal + polite cancel + time-waster strikes + gross barter fulfillment +
+-- IsActorHeld), shared RF EffectiveRange, and Radio OS Actor Channel Bridge.
+
+local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
+
+local function makeMockRadio(rangeTiles, cond, condMax, active)
+    return {
+        getCondition = function() return cond or 10 end,
+        getConditionMax = function() return condMax or 10 end,
+        getDeviceData = function()
+            return {
+                getIsPortable = function() return true end,
+                getIsTwoWay = function() return true end,
+                getIsTelevision = function() return false end,
+                getIsTurnedOn = function() return active ~= false end,
+                getPower = function() return active ~= false and 0.8 or 0 end,
+                getDeviceVolume = function() return 0.6 end,
+                getMicIsMuted = function() return false end,
+                getTransmitRange = function() return rangeTiles or 1500 end,
+            }
+        end,
+    }
+end
+
+local function makeMockPlayer(x, y, radioDevice, trackingLvl)
+    return {
+        getX = function() return x end,
+        getY = function() return y end,
+        getZ = function() return 0 end,
+        isLocalPlayer = function() return true end,
+        getUsername = function() return "Psycho" end,
+        getEquipedRadio = function() return radioDevice end,
+        getPerkLevel = function() return trackingLvl or 0 end,
+    }
+end
+
+T.suite("world_survivors.actor_interaction_rendezvous_and_radio_bridge", function()
+    T.test("unified_actor_interaction_handles_sp_loopback_radio_and_rf_range_gating", function()
+        T.addPackagePaths()
+        local prevIsClient, prevIsServer = _G.isClient, _G.isServer
+        _G.isClient = function() return false end
+        _G.isServer = function() return false end
+
+        local Transport = require "PsychopatzCore/Runtime/PC_Transport"
+        local Interaction = require "PsychopatzCore/Actors/PsychopatzActorInteraction"
+        Interaction.ResetForTests()
+        Interaction.InstallServerTransport()
+        Interaction.InstallClientTransport()
+
+        local shortRadio = makeMockRadio(600, 10, 10, true) -- effectiveRange = 600
+        local playerWithRadio = makeMockPlayer(1000, 1000, shortRadio, 0)
+        local playerNoRadio = makeMockPlayer(1000, 1000, nil, 0)
+
+        -- Domain policy enforcing RF range (like distant companions)
+        Interaction.RegisterPolicy("test.companion", {
+            ownerMod = "TestMod",
+            priority = 90,
+            requirePlayerRadio = true,
+            enforceRadioRange = true,
+            matches = function(args) return args.domain == "test.companion" end,
+            resolvePosition = function(args)
+                if args.actorID == "comp_far" then return { x = 2500, y = 1000 } end
+                return { x = 1300, y = 1000 }
+            end,
+            validate = function(_, args)
+                return true, "authorized", {
+                    actorID = args.actorID,
+                    targetID = args.targetID,
+                    providerState = "abstract",
+                }
+            end,
+        })
+
+        local openedOutcome = nil
+        Interaction.RegisterClientOpener("test.companion", {
+            ownerMod = "TestMod",
+            priority = 90,
+            matches = function(out) return out.domain == "test.companion" end,
+            open = function(out)
+                openedOutcome = out
+                return true, "radio_ui_opened"
+            end,
+        })
+
+        -- 1. Without active radio -> rejected cleanly at Core baseline
+        Interaction.Request({
+            domain = "test.companion",
+            actorID = "comp_near",
+            targetID = "comp_near",
+            medium = "radio",
+            player = playerNoRadio,
+        })
+        Transport.FlushLoopback()
+        Transport.FlushLoopback()
+        T.falsy(Interaction.LastResult.accepted, "missing radio rejected at Core gate")
+        T.equal(Interaction.LastResult.reason, "radio_required", "clear radio_required reason")
+
+        -- 2. Distant actor beyond 600-tile short walkie range -> rejected by RF EffectiveRange
+        Interaction.Request({
+            domain = "test.companion",
+            actorID = "comp_far",
+            targetID = "comp_far",
+            medium = "radio",
+            player = playerWithRadio,
+        })
+        Transport.FlushLoopback()
+        Transport.FlushLoopback()
+        T.falsy(Interaction.LastResult.accepted, "distant companion outside walkie EffectiveRange rejected")
+        T.equal(Interaction.LastResult.reason, "radio_out_of_range", "clear radio_out_of_range reason")
+
+        -- 3. In-range abstract actor -> authorized & client opener receives channelFreqKhz
+        Interaction.Request({
+            domain = "test.companion",
+            actorID = "comp_near",
+            targetID = "comp_near",
+            medium = "radio",
+            channelFreqKhz = 96200,
+            player = playerWithRadio,
+        })
+        Transport.FlushLoopback()
+        Transport.FlushLoopback()
+        T.truthy(Interaction.LastResult.accepted and openedOutcome ~= nil,
+            "in-range abstract actor authorized & opened via unified client opener")
+        T.equal(openedOutcome.channelFreqKhz, 96200, "preserves channel frequency")
+        T.equal(openedOutcome.providerState, "abstract", "preserves abstract state parity")
+
+        Interaction.ResetForTests()
+        _G.isClient, _G.isServer = prevIsClient, prevIsServer
+    end)
+
+    T.test("actor_rendezvous_evaluates_refusal_barter_fulfillment_polite_cancel_and_time_waster_lockout", function()
+        T.addPackagePaths()
+        local Rendezvous = require "PsychopatzCore/Actors/PsychopatzActorRendezvous"
+        Rendezvous.ResetForTests()
+
+        local outcomes = {}
+        Rendezvous.SubscribeOutcomes("test.rv", function(kind, contract, details)
+            outcomes[#outcomes + 1] = { kind = kind, contract = contract, details = details }
+        end)
+
+        -- 1. Neutral stranger nearby accepts summon; hostile or too far refuses
+        local okNear = Rendezvous.EvaluateSummon({
+            actorID = "tr_1", playerKey = "p1", nowHours = 10,
+            distance = 300, relationship = { approval = 0, respect = 0 },
+        })
+        T.truthy(okNear.accepted, "neutral trader at 300 tiles accepts summon")
+
+        local badHostile = Rendezvous.EvaluateSummon({
+            actorID = "tr_1", playerKey = "p1", nowHours = 10,
+            distance = 200, relationship = { approval = -45, respect = -20 },
+        })
+        T.falsy(badHostile.accepted, "hostile trader refuses summon")
+        T.equal(badHostile.reason, "hostile", "hostile refusal reason")
+
+        local badFar = Rendezvous.EvaluateSummon({
+            actorID = "tr_1", playerKey = "p1", nowHours = 10,
+            distance = 1600, relationship = { approval = 10, respect = 10 },
+        })
+        T.falsy(badFar.accepted, "trader > 1200 tiles refuses detour")
+        T.equal(badFar.reason, "too_far", "too_far refusal reason")
+
+        -- 2. Active contract -> arrival -> IsActorHeld -> pure barter gross volume fulfills!
+        local c1 = Rendezvous.StartContract({
+            actorID = "tr_1", targetID = "trader_1", playerKey = "p1",
+            nowHours = 10, detourDistance = 300, minExpectedValue = 60,
+        })
+        T.truthy(c1 and c1.state == "en_route", "contract started en_route")
+        Rendezvous.MarkArrived("tr_1", 15)
+        T.equal(Rendezvous.IsActorHeld("tr_1", 16), true, "waiting trader held during 3h window")
+
+        -- Pure barter: $50 bought + $50 sold = $100 gross turnover (net cash = $0) -> fulfills!
+        local _, status1 = Rendezvous.RecordProgress("tr_1", 100, 16)
+        T.equal(status1, "fulfilled", "gross barter volume fulfills rendezvous contract")
+        T.equal(Rendezvous.IsActorHeld("tr_1", 16), false, "hold released immediately on fulfillment")
+        T.equal(Rendezvous.GetReputation("tr_1", "p1").fulfilledCount, 1, "fulfilledCount incremented")
+
+        -- 3. Polite early cancel while EN ROUTE does NOT create a time-waster strike
+        Rendezvous.StartContract({
+            actorID = "tr_2", targetID = "trader_2", playerKey = "p1",
+            nowHours = 20, detourDistance = 350, minExpectedValue = 60,
+        })
+        local _, cancelStatus = Rendezvous.CancelContract("tr_2", 21)
+        T.equal(cancelStatus, "cancelled_polite", "early cancel resolves politely")
+        T.equal(Rendezvous.GetReputation("tr_2", "p1").timeWasterCount, 0, "early cancel causes 0 strikes")
+
+        -- 4. Waiting trader expires with no-show -> wasted -> 24h lockout & strike penalty!
+        Rendezvous.StartContract({
+            actorID = "tr_3", targetID = "trader_3", playerKey = "p1",
+            nowHours = 30, detourDistance = 400, minExpectedValue = 80,
+        })
+        Rendezvous.MarkArrived("tr_3", 36)
+        local resolvedCount = Rendezvous.EvaluateAllExpiries(40) -- > 36 + 3.0
+        T.equal(resolvedCount, 1, "expired waiting contract resolved lazily")
+        local rep3 = Rendezvous.GetReputation("tr_3", "p1")
+        T.equal(rep3.timeWasterCount, 1, "no-show records time-waster strike")
+        T.truthy(rep3.summonBlockedUntil >= 64, "24h lockout applied")
+
+        local blockedEval = Rendezvous.EvaluateSummon({
+            actorID = "tr_3", playerKey = "p1", nowHours = 45,
+            distance = 150, relationship = { approval = 20, respect = 20 },
+        })
+        T.falsy(blockedEval.accepted, "locked-out trader refuses new summon")
+        T.equal(blockedEval.reason, "time_waster_cooldown", "time_waster_cooldown reported")
+
+        -- Even after lockout expires, time-waster rumor drags down brand-new trader willingness
+        local rumorEval = Rendezvous.EvaluateSummon({
+            actorID = "tr_brand_new", playerKey = "p1", nowHours = 80,
+            distance = 350, isEnRoute = true, hasTimeWasterRumor = true,
+            relationship = { approval = 0, respect = 0 },
+        })
+        T.falsy(rumorEval.accepted, "en-route stranger who heard time-waster rumor refuses detour")
+        T.equal(rumorEval.reason, "time_waster_distrust", "time_waster_distrust reason")
+
+        -- 5. Owned companion obeys by default, refuses if busy with construction work
+        local compBusy = Rendezvous.EvaluateSummon({
+            actorID = "comp_1", isOwnedCompanion = true,
+            busyReason = "WORK_ORDER_IN_PROGRESS",
+            relationship = { approval = 80, respect = 80 },
+        })
+        T.falsy(compBusy.accepted and compBusy.reason ~= "WORK_ORDER_IN_PROGRESS", "busy companion refuses cleanly")
+
+        Rendezvous.ResetForTests()
+    end)
+
+    T.test("radio_os_actor_bridge_registers_signals_contacts_and_enforces_range", function()
+        T.addPackagePaths()
+        local OS = require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSRegistry"
+        require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSActorBridge"
+
+        local hailed = nil
+        local okReg = OS.RegisterActorChannelSource("test:bridge_companions", {
+            ownerModID = "TestMod",
+            order = 15,
+            enforceRangeInContacts = true,
+            listActors = function()
+                return {
+                    { id = "c_near", actorID = "c_near", title = "Malinda", status = "AT BASE", x = 1200, y = 1000 },
+                    { id = "c_far", actorID = "c_far", title = "Shelton", status = "AT BASE", x = 4000, y = 1000 },
+                }
+            end,
+            onHail = function(entry, freqKhz)
+                hailed = { id = entry.id, freqKhz = freqKhz }
+                return true, "hailed"
+            end,
+        })
+        T.truthy(okReg, "RegisterActorChannelSource succeeded")
+
+        local shortRadio = makeMockRadio(600, 10, 10, true)
+        local ctx = {
+            active = true,
+            device = shortRadio,
+            deviceData = shortRadio:getDeviceData(),
+            player = makeMockPlayer(1000, 1000, shortRadio, 0),
+        }
+
+        local okList, page = OS.ListContacts("test:bridge_companions", ctx, { offset = 0, limit = 12 })
+        T.truthy(okList and page and page.total == 2, "both companions listed in Contacts with range badges")
+        local nearRow, farRow = nil, nil
+        for _, row in ipairs(page.contacts) do
+            if row.id == "c_near" then nearRow = row end
+            if row.id == "c_far" then farRow = row end
+        end
+        T.truthy(nearRow and nearRow.capabilities and nearRow.capabilities.inRange == true, "near companion in RF range")
+        T.truthy(farRow and farRow.capabilities and farRow.capabilities.inRange == false and farRow.status == "OUT OF RANGE",
+            "far companion clearly marked OUT OF RANGE")
+
+        local okFar, errFar = OS.InvokeContact("test:bridge_companions", ctx, "c_far", "test:bridge_companions:hail")
+        T.falsy(okFar, "out-of-range companion contact cannot be hailed")
+        T.equal(errFar, "radio_out_of_range", "radio_out_of_range error returned")
+
+        local okNear = OS.InvokeContact("test:bridge_companions", ctx, "c_near", "test:bridge_companions:hail")
+        T.truthy(okNear and hailed and hailed.id == "c_near" and hailed.freqKhz ~= nil,
+            "in-range companion hailed cleanly with allocated 200 kHz channel")
+
+        OS.UnregisterActorChannelSource("test:bridge_companions")
+    end)
+end)
+
+return T.finish("world_survivors.actor_interaction_rendezvous_and_radio_bridge")

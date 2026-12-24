@@ -60,6 +60,7 @@
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua"
     ],
     "world_survivors": [
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
@@ -194,6 +195,7 @@
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -384,7 +386,9 @@
     "PC_Transport": [
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
-      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
     ],
     "PC_Util": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -443,6 +447,9 @@
     "PsychopatzActorIdentityExchange": [
       "tests/domains/actors/actor_lifecycle_gc_test.lua"
     ],
+    "PsychopatzActorInteraction": [
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
+    ],
     "PsychopatzActorInventory": [
       "tests/domains/actors/actor_services_providers_extended_test.lua",
       "tests/domains/inventory/inventory_framework_test.lua",
@@ -493,6 +500,9 @@
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PsychopatzActorRendezvous": [
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
     ],
     "PsychopatzActorRuntimeStore": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -615,15 +625,18 @@
     ],
     "PsychopatzDebug": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
     ],
     "PsychopatzDebugContextMenu": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
     ],
     "PsychopatzDebugHubRegistry": [
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
     ],
     "PsychopatzDebugServer": [
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PsychopatzDebugSettings": [
@@ -654,7 +667,6 @@
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PsychopatzGossip": [
-      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua"
     ],
     "PsychopatzGroupBondGenerator": [
@@ -698,6 +710,7 @@
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
     "PsychopatzItemTypeRegistry": [
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/inventory/inventory_framework_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
@@ -787,12 +800,18 @@
     "PsychopatzProfilerServer": [
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
+    "PsychopatzRadioOSActorBridge": [
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
+    ],
     "PsychopatzRadioOSDevice": [
       "tests/domains/radio_os/radio_os_core_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
     ],
     "PsychopatzRadioOSGeometry": [
       "tests/domains/radio_os/radio_os_core_test.lua"
+    ],
+    "PsychopatzRadioOSRegistry": [
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
     ],
     "PsychopatzRadioOSSignals": [
       "tests/domains/radio_os/radio_os_core_test.lua"
@@ -1231,6 +1250,7 @@
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
       "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
@@ -1501,6 +1521,13 @@
         "end": 1047
       }
     ],
+    "actor_rendezvous_evaluates_refusal_barter_fulfillment_polite_cancel_and_time_waster_lockout": [
+      {
+        "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+        "start": 132,
+        "end": 224
+      }
+    ],
     "actor_runtime_store": [
       {
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
@@ -1632,13 +1659,6 @@
         "file": "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
         "start": 8,
         "end": 127
-      }
-    ],
-    "builtin_triggers_emit_real_engine_signals_and_gossip_at_coords": [
-      {
-        "file": "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
-        "start": 8,
-        "end": 88
       }
     ],
     "builtin_validation_and_decoupling_guard": [
@@ -1942,6 +1962,13 @@
         "end": 329
       }
     ],
+    "debug_hub_and_map_context_strictly_enforce_debug_gating": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
+        "start": 215,
+        "end": 285
+      }
+    ],
     "debug_hub_groups": [
       {
         "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -2003,6 +2030,13 @@
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
         "start": 332,
         "end": 496
+      }
+    ],
+    "dynamically_discovers_modded_weather_signals_hooks_and_observer_gated_feed": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
+        "start": 151,
+        "end": 213
       }
     ],
     "encounter_mode_offer_filter_and_domain_hook": [
@@ -2236,13 +2270,6 @@
         "end": 2465
       }
     ],
-    "map_context_provider_mounts_submenu_only_when_debug_authorized": [
-      {
-        "file": "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
-        "start": 90,
-        "end": 150
-      }
-    ],
     "map_debug_menu": [
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
@@ -2353,6 +2380,13 @@
         "file": "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
         "start": 293,
         "end": 417
+      }
+    ],
+    "native_pz_triggers_drive_real_engine_apis_without_fake_signals": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
+        "start": 10,
+        "end": 149
       }
     ],
     "normalized_aliases_and_additive_extend_concept": [
@@ -2591,6 +2625,13 @@
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
         "start": 918,
         "end": 1024
+      }
+    ],
+    "radio_os_actor_bridge_registers_signals_contacts_and_enforces_range": [
+      {
+        "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+        "start": 226,
+        "end": 277
       }
     ],
     "radio_os_diagnostics": [
@@ -2899,6 +2940,13 @@
         "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
         "start": 119,
         "end": 169
+      }
+    ],
+    "sp_loopback_transport_delivers_world_event_debug_commands_to_debug_server": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
+        "start": 287,
+        "end": 351
       }
     ],
     "sp_mp_rc4_coop_host_menu_reset_and_3arg_transport": [
@@ -3242,6 +3290,13 @@
         "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
         "start": 886,
         "end": 936
+      }
+    ],
+    "unified_actor_interaction_handles_sp_loopback_radio_and_rf_range_gating": [
+      {
+        "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+        "start": 39,
+        "end": 130
       }
     ],
     "unified_archetypes_and_compact_ids": [

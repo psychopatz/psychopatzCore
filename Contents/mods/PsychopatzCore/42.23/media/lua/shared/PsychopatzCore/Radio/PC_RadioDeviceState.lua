@@ -200,4 +200,68 @@ function RadioDeviceState.FindAudiblePlayerDevice(player)
     return findNearbyStationaryDevice(player, false)
 end
 
+local DEFAULT_BASE_RANGE = 1500
+
+local function safeCallMethod(obj, method, ...)
+    if obj == nil or type(obj[method]) ~= "function" then return nil end
+    local ok, val = pcall(obj[method], obj, ...)
+    return ok and val or nil
+end
+
+local function clamp01(v)
+    v = tonumber(v) or 1.0
+    if v < 0 then return 0 end
+    if v > 1 then return 1 end
+    return v
+end
+
+-- Shared authoritative RF range math (reused by both client Radio OS Signals
+-- and server ActorInteraction / CommandRelayGate so SP & MP match identically).
+function RadioDeviceState.EffectiveRange(device, player, trackingLevel)
+    local data = getDeviceData(device)
+    local baseRange = tonumber(safeCallMethod(data, "getTransmitRange")) or DEFAULT_BASE_RANGE
+    if baseRange < 100 then baseRange = 100 end
+
+    local condRatio = nil
+    local durability = PsychopatzCore and PsychopatzCore.ItemDurability or nil
+    if durability and type(durability.Get) == "function" and device then
+        local okD, dur = pcall(durability.Get, device)
+        if okD and type(dur) == "table" and tonumber(dur.ratio) ~= nil then
+            condRatio = clamp01(dur.ratio)
+        end
+    end
+    if condRatio == nil and device then
+        local c = tonumber(safeCallMethod(device, "getCondition"))
+        local cm = tonumber(safeCallMethod(device, "getConditionMax"))
+        if c ~= nil and cm ~= nil and cm > 0 then
+            condRatio = clamp01(c / cm)
+        end
+    end
+    if condRatio == nil then condRatio = 1.0 end
+
+    local lvl = tonumber(trackingLevel)
+    if lvl == nil and player and Perks and Perks.Tracking then
+        lvl = tonumber(safeCallMethod(player, "getPerkLevel", Perks.Tracking))
+    end
+    lvl = math.max(0, math.min(10, math.floor(lvl or 0)))
+
+    local condMult = 0.70 + 0.30 * condRatio
+    local skillMult = 1.0 + 0.025 * lvl
+    return baseRange * condMult * skillMult
+end
+
+function RadioDeviceState.IsWithinEffectiveRange(player, targetX, targetY, device, trackingLevel)
+    local tx, ty = tonumber(targetX), tonumber(targetY)
+    if not tx or not ty then return true, 0, DEFAULT_BASE_RANGE end
+    local px = player and tonumber(safeCallMethod(player, "getX")) or nil
+    local py = player and tonumber(safeCallMethod(player, "getY")) or nil
+    if not px or not py then return true, 0, DEFAULT_BASE_RANGE end
+    local activeDev = device or RadioDeviceState.FindActivePlayerDevice(player)
+    if not activeDev then return false, math.huge, 0 end
+    local effRange = RadioDeviceState.EffectiveRange(activeDev, player, trackingLevel)
+    local dx, dy = tx - px, ty - py
+    local dist = math.sqrt(dx * dx + dy * dy)
+    return dist <= effRange, dist, effRange
+end
+
 return RadioDeviceState

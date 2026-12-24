@@ -201,5 +201,6 @@ end
 -- is intentionally last so that the device module can reuse this table.
 require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSDevice"
 require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSSignals"
+require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSActorBridge"
 
 return OS
