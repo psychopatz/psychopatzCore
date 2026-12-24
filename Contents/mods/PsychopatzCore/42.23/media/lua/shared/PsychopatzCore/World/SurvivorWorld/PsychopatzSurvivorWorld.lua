@@ -101,6 +101,9 @@ if okBuiltins and type(LoadoutBuiltins) == "table" then
     if type(LoadoutBuiltins.EnsurePopulationEntries) == "function" then
         LoadoutBuiltins.EnsurePopulationEntries()
     end
+    if type(LoadoutBuiltins.EnsureGossipDefinitions) == "function" then
+        LoadoutBuiltins.EnsureGossipDefinitions()
+    end
 end
 
 return SurvivorWorld

@@ -10,8 +10,10 @@ PsychopatzCore.Gossip = PsychopatzCore.Gossip or {}
 
 local Gossip = PsychopatzCore.Gossip
 
-Gossip.VERSION = 1
+Gossip.VERSION = 2
 Gossip.MAX_RECENT = 64
+Gossip.DEFAULT_TTL_HOURS = 48
+Gossip.MAX_RECENT_TEMPLATES = 12
 Gossip.SENTIMENTS = { positive = true, negative = true, neutral = true, mixed = true }
 
 Gossip._topics = Gossip._topics or {}
@@ -22,6 +24,13 @@ Gossip._byCode = Gossip._byCode or {}
 Gossip._byEvent = Gossip._byEvent or {}
 Gossip._list = Gossip._list or {}
 Gossip._recent = Gossip._recent or {}
+Gossip._spokenByGroup = Gossip._spokenByGroup or {}
+Gossip._recentTemplateIDs = Gossip._recentTemplateIDs or {}
+Gossip._serial = tonumber(Gossip._serial) or 0
+
+local function sortTopicById(a, b)
+    return tostring(a.id) < tostring(b.id)
+end
 
 local function stableHash(text)
     local hash = 5381
@@ -124,7 +133,7 @@ function Gossip.ListTopics()
     for _, def in pairs(Gossip._topics) do
         out[#out + 1] = copy(def)
     end
-    PC_Util.sort(out, function(a, b) return tostring(a.id) < tostring(b.id) end)
+    PC_Util.sort(out, sortTopicById)
     return out
 end
 
@@ -268,8 +277,19 @@ function Gossip.SelectTemplate(event, seed, salt, filters)
         context = filters.context,
     })
     local totalWeight = 0
+    local recentSet = {}
+    for i = 1, #(Gossip._recentTemplateIDs or {}) do
+        recentSet[Gossip._recentTemplateIDs[i]] = true
+    end
+    local freshCandidates = {}
     for i = 1, #candidates do
-        totalWeight = totalWeight + candidates[i].weight
+        if not recentSet[candidates[i].id] then
+            freshCandidates[#freshCandidates + 1] = candidates[i]
+        end
+    end
+    local pool = (#freshCandidates > 0) and freshCandidates or candidates
+    for i = 1, #pool do
+        totalWeight = totalWeight + pool[i].weight
     end
     if totalWeight <= 0 then return nil end
     local roll
@@ -278,12 +298,22 @@ function Gossip.SelectTemplate(event, seed, salt, filters)
     else
         roll = (stableHash(tostring(seed or 1) .. "|" .. tostring(event) .. "|" .. tostring(salt or "")) % totalWeight) + 1
     end
-    for i = 1, #candidates do
-        local entry = candidates[i]
-        if roll <= entry.weight then return entry end
+    local picked = pool[#pool]
+    for i = 1, #pool do
+        local entry = pool[i]
+        if roll <= entry.weight then
+            picked = entry
+            break
+        end
         roll = roll - entry.weight
     end
-    return candidates[#candidates]
+    if picked and picked.id then
+        Gossip._recentTemplateIDs[#Gossip._recentTemplateIDs + 1] = picked.id
+        while #Gossip._recentTemplateIDs > Gossip.MAX_RECENT_TEMPLATES do
+            table.remove(Gossip._recentTemplateIDs, 1)
+        end
+    end
+    return picked
 end
 
 function Gossip.RenderText(templateText, arguments)
@@ -357,9 +387,14 @@ function Gossip.Emit(spec)
         context = spec.context or args,
     })
     local rendered = template and Gossip.RenderTemplate(template, args) or spec.fallbackText
+    Gossip._serial = (tonumber(Gossip._serial) or 0) + 1
+    local ts = tonumber(spec.timestamp) or 0
+    local ttlHours = math.max(1, tonumber(spec.ttlHours) or Gossip.DEFAULT_TTL_HOURS)
+    local topicDef = Gossip._topics[template and template.topic or event]
     local record = {
         event = event,
         topic = template and template.topic or event,
+        domain = (topicDef and topicDef.domain) or tostring(spec.domain or "world"),
         templateID = template and template.id or nil,
         code = template and template.code or nil,
         sentiment = template and template.sentiment or tostring(spec.sentiment or "neutral"),
@@ -367,9 +402,17 @@ function Gossip.Emit(spec)
         text = rendered,
         settlementID = spec.settlementID and tostring(spec.settlementID) or nil,
         actorID = spec.actorID and tostring(spec.actorID) or nil,
-        factID = spec.factID and tostring(spec.factID) or nil,
-        timestamp = tonumber(spec.timestamp) or 0,
+        factID = spec.factID and tostring(spec.factID) or ("gossip:" .. tostring(event) .. ":" .. tostring(Gossip._serial)),
+        timestamp = ts,
+        expiresAt = ts + ttlHours,
+        hops = tonumber(spec.hops) or 0,
     }
+    -- Deduplicate identical active factIDs in the ring
+    for i = #Gossip._recent, 1, -1 do
+        if Gossip._recent[i] and Gossip._recent[i].factID == record.factID then
+            table.remove(Gossip._recent, i)
+        end
+    end
     Gossip._recent[#Gossip._recent + 1] = record
     while #Gossip._recent > Gossip.MAX_RECENT do
         table.remove(Gossip._recent, 1)
@@ -377,14 +420,68 @@ function Gossip.Emit(spec)
     return record
 end
 
+function Gossip.MarkSpoken(factID, groupKey, nowHours)
+    local fid = tostring(factID or "")
+    if fid == "" then return false end
+    local gKey = tostring(groupKey or "global")
+    local map = Gossip._spokenByGroup[gKey]
+    if not map then
+        map = {}
+        Gossip._spokenByGroup[gKey] = map
+    end
+    map[fid] = tonumber(nowHours) or 0
+    return true
+end
+
+function Gossip.HasGroupSpoken(factID, groupKey)
+    local fid = tostring(factID or "")
+    if fid == "" then return false end
+    local gKey = tostring(groupKey or "global")
+    local map = Gossip._spokenByGroup[gKey]
+    return type(map) == "table" and map[fid] ~= nil
+end
+
+-- Picks the newest fresh, unexpired, unspoken grounded rumor for `groupKey`.
+-- Returns nil when no fresh grounded rumor exists (so ambient banter never
+-- falls back to repetitive vague gossip when nothing actually happened).
+function Gossip.PickFreshRumor(options)
+    options = type(options) == "table" and options or {}
+    local groupKey = tostring(options.groupKey or "global")
+    local nowHours = tonumber(options.nowHours)
+    local domainFilter = options.domain and string.lower(tostring(options.domain)) or nil
+    local mark = options.markSpoken == true
+
+    for i = #Gossip._recent, 1, -1 do
+        local rec = Gossip._recent[i]
+        if type(rec) == "table" and type(rec.text) == "string" and rec.text ~= "" then
+            local expired = nowHours ~= nil and tonumber(rec.expiresAt) ~= nil
+                and nowHours > tonumber(rec.expiresAt)
+            local matchesDomain = (not domainFilter)
+                or string.lower(tostring(rec.domain or "world")) == domainFilter
+            if not expired and matchesDomain and not Gossip.HasGroupSpoken(rec.factID, groupKey) then
+                if mark then
+                    Gossip.MarkSpoken(rec.factID, groupKey, nowHours or rec.timestamp or 0)
+                end
+                return copy(rec)
+            end
+        end
+    end
+    return nil
+end
+
 function Gossip.GetRecent(criteria)
     criteria = type(criteria) == "table" and criteria or {}
     local limit = math.max(1, math.min(Gossip.MAX_RECENT, tonumber(criteria.limit) or 10))
+    local nowHours = tonumber(criteria.nowHours)
     local out = {}
     for i = #Gossip._recent, 1, -1 do
         local rec = Gossip._recent[i]
-        local ok = (not criteria.event or rec.event == string.lower(tostring(criteria.event)))
+        local expired = nowHours ~= nil and tonumber(rec.expiresAt) ~= nil
+            and nowHours > tonumber(rec.expiresAt)
+        local ok = (not expired)
+            and (not criteria.event or rec.event == string.lower(tostring(criteria.event)))
             and (not criteria.topic or rec.topic == string.lower(tostring(criteria.topic)))
+            and (not criteria.domain or string.lower(tostring(rec.domain or "")) == string.lower(tostring(criteria.domain)))
             and (not criteria.settlementID or rec.settlementID == tostring(criteria.settlementID))
             and (not criteria.actorID or rec.actorID == tostring(criteria.actorID))
         if ok then
@@ -397,6 +494,8 @@ end
 
 function Gossip.ClearRecent()
     Gossip._recent = {}
+    Gossip._spokenByGroup = {}
+    Gossip._recentTemplateIDs = {}
 end
 
 return Gossip

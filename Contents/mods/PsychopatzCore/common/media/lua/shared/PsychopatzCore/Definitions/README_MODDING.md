@@ -168,6 +168,18 @@ Actors.TradeRegistry.Register("mymod.quartermaster_supply", {
     matches = function(ctx) return ctx and ctx.factionType == "mymod.military" end,
     open = function(ctx, opts) return true end,
 })
+
+-- 4. Register self-registering Gossip topics & templates (spoken across Hoomans & DynamicTrading)
+local Gossip = require "PsychopatzCore/WorldKnowledge/PsychopatzGossip"
+Gossip.RegisterTopic("mymod.convoy_spotted", { label = "Convoy Sighting", domain = "world", defaultSentiment = "neutral" })
+Gossip.RegisterTemplate({
+    id = "mymod_convoy_1",
+    event = "mymod.convoy_spotted",
+    mod = "MyMilitaryMod",
+    arguments = { "place" },
+    fallbackText = "Saw armored trucks rolling past {place} just before dusk.",
+    weight = 40,
+})
 ```
 
 ---

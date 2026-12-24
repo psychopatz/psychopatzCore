@@ -422,6 +422,20 @@ local function suppressionReason(item, current)
     if item.priority >= Client.CRITICAL_PRIORITY or item.urgent == true then
         return nil
     end
+    -- Server-admitted semantic_speech beats & scenes already passed authoritative
+    -- server gating (ConversationDirector + DialogueBeats). Keep SocialFlavorClient
+    -- strictly as presentation floor + TTS lock so client cooldowns never silently
+    -- drop a line the server already decided to speak.
+    local isServerSemantic = type(item.source) == "table"
+        and item.source.kind == "semantic_speech"
+    if isServerSemantic then
+        if ambientEnabled == false and (tonumber(item.priority) or 0) < 60
+            and item.lane ~= Client.LANE_SCENE
+        then
+            return "ambient_silenced"
+        end
+        return nil
+    end
     if item.lane == Client.LANE_SCENE then
         -- Active server-admitted scene continuations bypass client family/speaker
         -- cooldown drops so multi-turn scenes never silently lose follow-up turns.

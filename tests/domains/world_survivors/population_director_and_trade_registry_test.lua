@@ -204,6 +204,92 @@ T.suite("world_survivors.population_director_and_trade_registry", function()
         T.equal(kind, "bag", "upgrade kind identified as bag")
         T.truthy(delta > 20, "positive upgrade delta computed")
     end)
+
+    T.test("self_registering_core_gossip_fresh_rumor_and_social_flavor_passthrough", function()
+        T.addPackagePaths()
+        local World = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
+        local Gossip = require "PsychopatzCore/WorldKnowledge/PsychopatzGossip"
+        local Flavor = require "PsychopatzCore/Conversation/PsychopatzSocialFlavorClient"
+
+        Gossip.ClearRecent()
+        -- Built-in WorldEvents & SurvivalRumors auto-registered via SurvivorWorld / LoadoutBuiltins
+        T.truthy(Gossip.GetTopic("world.house_alarm"), "built-in world.house_alarm gossip topic registered")
+        T.truthy(Gossip.GetTopic("world.horde_shift"), "built-in world.horde_shift gossip topic registered")
+
+        -- Third-party mod self-registers its own gossip topic + template in 1 call
+        Gossip.RegisterTopic("testmod.convoy", { label = "Convoy", domain = "world", defaultSentiment = "neutral" })
+        Gossip.RegisterTemplate({
+            id = "testmod_convoy_1",
+            event = "testmod.convoy",
+            mod = "TestMod",
+            arguments = { "place" },
+            fallbackText = "Saw armored trucks passing {place}.",
+            weight = 40,
+        }, { override = true })
+
+        -- Empty ring -> PickFreshRumor returns nil (no fake vague gossip!)
+        T.equal(Gossip.PickFreshRumor({ groupKey = "grp_1", nowHours = 10 }), nil,
+            "empty rumor ring returns nil instead of vague fallback")
+
+        -- Emit grounded alarm + third-party rumor
+        local rec1 = Gossip.Emit({
+            event = "world.house_alarm",
+            factID = "alarm_1",
+            timestamp = 10,
+            ttlHours = 12,
+            args = { place = "3rd St" },
+        })
+        T.truthy(rec1 and string.find(rec1.text, "3rd St", 1, true), "alarm rumor rendered with place arg")
+
+        local rec2 = Gossip.Emit({
+            event = "testmod.convoy",
+            factID = "convoy_1",
+            timestamp = 11,
+            ttlHours = 24,
+            args = { place = "West Point" },
+        })
+        T.truthy(rec2 and string.find(rec2.text, "West Point", 1, true), "addon rumor rendered cleanly")
+
+        -- PickFreshRumor returns newest unspoken rumor and suppresses repeats after MarkSpoken
+        local pick1 = Gossip.PickFreshRumor({ groupKey = "grp_1", nowHours = 12, markSpoken = true })
+        T.equal(pick1 and pick1.factID, "convoy_1", "newest unspoken rumor picked first")
+        local pick2 = Gossip.PickFreshRumor({ groupKey = "grp_1", nowHours = 12, markSpoken = true })
+        T.equal(pick2 and pick2.factID, "alarm_1", "second unspoken rumor picked next")
+        local pick3 = Gossip.PickFreshRumor({ groupKey = "grp_1", nowHours = 12, markSpoken = true })
+        T.equal(pick3, nil, "no rumor repeated for same group once spoken")
+
+        -- TTL expiration suppresses stale rumors for another group too
+        local pickExpired = Gossip.PickFreshRumor({ groupKey = "grp_2", nowHours = 100 })
+        T.equal(pickExpired, nil, "expired rumors are never picked")
+
+        -- SocialFlavorClient passes server-admitted semantic_speech beats without client family/speaker cooldown drops
+        Flavor.Reset()
+        local nowT = 10000
+        getTimeInMillis = function() return nowT end
+        local okA = Flavor.Enqueue({
+            eventID = "sem_beat_1",
+            speakerID = "npc_alpha",
+            family = "world_house_alarm",
+            lane = "beat",
+            priority = 42,
+            text = "Burglar alarm tripped!",
+            source = { kind = "semantic_speech" },
+        })
+        Flavor.Pump(nowT)
+        nowT = nowT + 4000
+        local okB, reasonB = Flavor.Enqueue({
+            eventID = "sem_beat_2",
+            speakerID = "npc_alpha",
+            family = "world_house_alarm",
+            lane = "beat",
+            priority = 42,
+            text = "Siren finally cut out.",
+            source = { kind = "semantic_speech" },
+        })
+        local deliveredB = Flavor.Pump(nowT)
+        T.truthy(okA and okB and deliveredB, "server-admitted semantic_speech beats bypass duplicate client family/speaker cooldowns (got: " .. tostring(reasonB) .. ")")
+        Gossip.ClearRecent()
+    end)
 end)
 
 return T.finish("world_survivors.population_director_and_trade_registry")

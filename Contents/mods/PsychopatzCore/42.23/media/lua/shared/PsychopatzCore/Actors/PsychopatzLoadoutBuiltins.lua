@@ -28,6 +28,11 @@ local POPULATION_ENTRY_FILES = {
     "PsychopatzCore/Definitions/PopulationEntries/RefugeeGroup",
 }
 
+local GOSSIP_DEFINITION_FILES = {
+    "PsychopatzCore/Definitions/Gossip/WorldEvents",
+    "PsychopatzCore/Definitions/Gossip/SurvivalRumors",
+}
+
 local ARCHETYPE_FILES = {
     "PsychopatzCore/Definitions/Archetypes/General",
     "PsychopatzCore/Definitions/Archetypes/Builder",
@@ -65,6 +70,11 @@ function Builtins.EnsurePopulationEntries()
     return true
 end
 
+function Builtins.EnsureGossipDefinitions()
+    loadList(GOSSIP_DEFINITION_FILES)
+    return true
+end
+
 function Builtins.EnsureArchetypes()
     loadList(ARCHETYPE_FILES)
     return true
@@ -74,6 +84,7 @@ function Builtins.EnsureAll()
     Builtins.EnsurePools()
     Builtins.EnsureFactionProfiles()
     Builtins.EnsurePopulationEntries()
+    Builtins.EnsureGossipDefinitions()
     Builtins.EnsureArchetypes()
     return true
 end
