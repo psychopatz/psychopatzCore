@@ -459,7 +459,13 @@ function Window:tuneFrequency(deltaKhz)
             end
             if not Signals.IsDiscovered(self.context and self.context.player, ev.signal.id) then
                 self:handleFrequencyLock(ev.signal)
+            elseif ev.signal.persistence == "ephemeral" and type(ev.signal.onLock) == "function" then
+                pcall(ev.signal.onLock, self.context, self, ev.signal)
             end
+        elseif type(Signals.FindNearbyCarrier) == "function"
+            and Signals.FindNearbyCarrier(self.context, nextFreq, 400) ~= nil
+        then
+            self:emitRadioFlavor("intercept", "<wzzt> *faint carrier*", 900)
         end
     end
     return true
@@ -914,8 +920,8 @@ function Window:moveSelection(delta)
             self.logsIndex = (((self.logsIndex or 1) - 1 + delta) % #entries) + 1
         end
     elseif self.page == "contact_detail" then
-        local actions = self.selectedContact
-            and self.selectedContact.actions or {}
+        local actions = self.contactDetailActions and self:contactDetailActions(self.selectedContact)
+            or (self.selectedContact and self.selectedContact.actions or {})
         if #actions > 0 then
             self.contactActionIndex = ((self.contactActionIndex - 1 + delta)
                 % #actions) + 1
@@ -968,7 +974,8 @@ end
 
 function Window:invokeSelectedContact()
     local entry = self.selectedContact
-    local actions = entry and entry.actions or {}
+    local actions = self.contactDetailActions and self:contactDetailActions(entry)
+        or (entry and entry.actions or {})
     local actionIndex = math.max(1, tonumber(self.contactActionIndex) or 1)
     local action = actions[actionIndex]
     if not entry or not action then
@@ -976,10 +983,21 @@ function Window:invokeSelectedContact()
             "UI_PsychopatzCore_Radio_ActionUnavailable", "ACTION UNAVAILABLE")
         return false
     end
+    if action.id == "core:tune_contact" and tonumber(entry.freqKhz) then
+        local freq = tonumber(entry.freqKhz)
+        self:tuneToFrequency(freq, string.format("TUNED %.1f", freq / 1000))
+        self:setPage("home")
+        return true
+    end
+    -- Tune the radio to the contact's frequency before hailing so the inline
+    -- conversation's channel frequency matches the walkie LCD!
+    if tonumber(entry.freqKhz) and tonumber(entry.freqKhz) > 0 then
+        self:tuneToFrequency(tonumber(entry.freqKhz))
+    end
     local ok, reason = OS.InvokeContact(entry.providerID, self.context,
         entry.id, action.id, entry)
     self.statusText = ok
-        and Text.Get("UI_PsychopatzCore_Radio_RequestSent", "REQUEST SENT")
+        and Text.Get("UI_PsychopatzCore_Radio_RequestSent", "HAILING...")
         or Text.Format("UI_PsychopatzCore_Radio_Denied", "DENIED: %s",
             tostring(reason))
     return ok
@@ -1285,6 +1303,18 @@ function Window:activateControl(name)
                 pcall(active.part.entry.focus, active.part.entry)
             end
             return true
+        end
+        -- Quick-hail shortcut from CONTACTS: pressing physical PTT immediately
+        -- hails the highlighted contact without entering the detail screen.
+        if self.page == "contacts" then
+            self:ensureContacts(false)
+            local chosen = self.contacts and self.contacts[self.contactIndex] or nil
+            if chosen and not chosen.isPreset and type(chosen.actions) == "table" and chosen.actions[1] then
+                self.selectedContact = chosen
+                self.contactActionIndex = 1
+                self:pulseTransmit(420)
+                return self:invokeSelectedContact()
+            end
         end
         local ev = self.cachedChannelSignal and self:cachedChannelSignal() or nil
         if ev and ev.signal and type(ev.signal.onContact) == "function" then

@@ -405,6 +405,19 @@ local function tickRadioProfile(active)
         Inline.Close("radio_hidden")
         return false
     end
+    -- Auto-sign-off cleanly when the player twists the physical TUNE knob
+    -- off the active channel frequency so chat never desyncs from the LCD.
+    local channelFreq = active.host and active.host.channel
+        and tonumber(active.host.channel.freqKhz) or nil
+    if channelFreq and channelFreq > 0 and type(win.readRadioTelemetry) == "function" then
+        local info = win:readRadioTelemetry()
+        local curFreq = tonumber(info and info.freq)
+        if curFreq and curFreq > 0 and math.abs(curFreq - channelFreq) >= 50 then
+            speakOverhead(active, currentPlayer(), "npc", active.speakerName or "Signal", "...*kssht*")
+            Inline.Close("radio_tuned_away")
+            return false
+        end
+    end
     Inline.SyncToRadio(win)
     return true
 end

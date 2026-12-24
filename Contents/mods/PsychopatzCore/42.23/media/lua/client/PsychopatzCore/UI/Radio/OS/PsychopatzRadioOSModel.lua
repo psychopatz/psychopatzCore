@@ -38,6 +38,17 @@ local function copyActions(actions)
     return result
 end
 
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
+
+local function sortContactsByTitle(left, right)
+    local leftTitle = string.lower(tostring(left.title or ""))
+    local rightTitle = string.lower(tostring(right.title or ""))
+    if leftTitle == rightTitle then
+        return Model.ContactKey(left) < Model.ContactKey(right)
+    end
+    return leftTitle < rightTitle
+end
+
 function Model.NormalizeContact(providerID, raw)
     if type(raw) ~= "table" then return nil end
     local id = tostring(raw.id or "")
@@ -49,6 +60,13 @@ function Model.NormalizeContact(providerID, raw)
         providerID = provider,
         title = text(raw.title or raw.name, id),
         status = text(raw.status, "unknown"),
+        freqKhz = tonumber(raw.freqKhz),
+        inRange = raw.inRange,
+        bars = tonumber(raw.bars),
+        bearing = raw.bearing and tostring(raw.bearing) or nil,
+        distBand = raw.distBand and tostring(raw.distBand) or nil,
+        category = raw.category and tostring(raw.category) or nil,
+        marketEvents = type(raw.marketEvents) == "table" and raw.marketEvents or nil,
         portraitDescriptor = raw.portraitDescriptor,
         actions = copyActions(raw.actions),
         capabilities = type(raw.capabilities) == "table"
@@ -62,14 +80,7 @@ function Model.ContactKey(entry)
 end
 
 function Model.SortContacts(entries)
-    table.sort(entries, function(left, right)
-        local leftTitle = string.lower(tostring(left.title or ""))
-        local rightTitle = string.lower(tostring(right.title or ""))
-        if leftTitle == rightTitle then
-            return Model.ContactKey(left) < Model.ContactKey(right)
-        end
-        return leftTitle < rightTitle
-    end)
+    PCUtil.sort(entries, sortContactsByTitle)
     return entries
 end
 

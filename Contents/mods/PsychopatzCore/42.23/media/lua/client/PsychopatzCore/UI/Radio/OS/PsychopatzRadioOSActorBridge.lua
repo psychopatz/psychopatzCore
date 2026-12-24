@@ -277,6 +277,7 @@ function OS.RegisterActorChannelSource(id, spec)
                         bars = sigMeta.bars,
                         bearing = sigMeta.bearing,
                         distBand = sigMeta.distBand,
+                        category = tostring(entry.category or spec.category or "contact"),
                         marketEvents = entry.marketEvents,
                         portraitDescriptor = entry.portraitDescriptor,
                         actions = actions,

@@ -32,19 +32,16 @@ local SETTINGS_ACTIONS = {
         key = "UI_PsychopatzCore_Radio_VanillaUI", fallback = "Vanilla Menu" },
 }
 
-local function shortTabLabel(app)
+local function shortTabLabel(app, compact)
     local id = string.lower(tostring(app and app.id or ""))
     local raw = string.upper(tostring(app and (app.label or app.id) or ""))
     if string.find(id, "contacts", 1, true) or raw == "CONTACTS" then
-        return "DIR"
+        return compact and "LIST" or "CONTACTS"
     end
-    if string.find(id, "settings", 1, true) or raw == "SETTINGS" or raw == "OPT" or raw == "OPTIONS" then
+    if string.find(id, "settings", 1, true) or raw == "SETTINGS" or raw == "OPT" or raw == "OPTIONS" or raw == "MENU" then
         return "MENU"
     end
-    if string.find(id, "traders", 1, true) or raw == "TRADERS" then
-        return "TRADE"
-    end
-    if #raw > 6 then return string.sub(raw, 1, 6) end
+    if #raw > 8 then return string.sub(raw, 1, 8) end
     return raw
 end
 
@@ -54,9 +51,10 @@ function Window:homeBottomButtons()
     local ev = (self.context and self.context.powered)
         and self.cachedChannelSignal and self:cachedChannelSignal(info) or nil
     local sig = ev and ev.signal or nil
+    local hasSignal = sig ~= nil
     if sig then
         if type(sig.onContact) == "function" then
-            buttons[#buttons + 1] = { kind = "signal_call", label = "CALL" }
+            buttons[#buttons + 1] = { kind = "signal_call", label = "HAIL" }
         end
         local Signals = OS and OS.Signals
         if Signals and type(Signals.FindMemorySlot) == "function" then
@@ -74,7 +72,7 @@ function Window:homeBottomButtons()
             kind = "tab",
             index = index,
             app = app,
-            label = shortTabLabel(app),
+            label = shortTabLabel(app, hasSignal),
         }
     end
     return buttons
@@ -264,9 +262,18 @@ function Window:drawHome()
     elseif self._scanState then
         presetLabel = "SCANNING..."
     elseif sigInfo and sigInfo.signal and Signals and Signals.PublicLabel then
-        presetLabel = string.upper(Signals.PublicLabel(self.context and self.context.player, sigInfo.signal))
+        local pub = string.upper(Signals.PublicLabel(self.context and self.context.player, sigInfo.signal))
+        if sigInfo.signal.bearing and sigInfo.signal.bearing ~= "HERE" and sigInfo.signal.distBand then
+            presetLabel = pub .. " " .. tostring(sigInfo.signal.bearing) .. " " .. tostring(sigInfo.signal.distBand)
+        else
+            presetLabel = pub
+        end
     elseif info.presetName and info.presetName ~= "" and string.lower(info.presetName) ~= "unknown" then
         presetLabel = string.upper(info.presetName)
+    elseif Signals and type(Signals.FindNearbyCarrier) == "function"
+        and Signals.FindNearbyCarrier(self.context, info.freq, 400) ~= nil
+    then
+        presetLabel = "WEAK CARRIER"
     else
         presetLabel = "STATIC"
     end
@@ -355,13 +362,9 @@ function Window:drawHome()
             self:drawRectBorder(tab.x, tab.y, tab.w, tab.h, 0.25,
                 color.r, color.g, color.b)
         end
-        local label = tab.label or shortTabLabel(tab.app)
-        if tab.w < 38 then
-            if label == "TRADE" then label = "TRD"
-            elseif label == "MENU" then label = "OPT"
-            elseif label == "CALL" then label = "CAL"
-            elseif label == "SAVE" then label = "SAV"
-            end
+        local label = tab.label or shortTabLabel(tab.app, false)
+        if tab.w < 44 then
+            if label == "CONTACTS" then label = "LIST" end
         end
         local icon = (tab.kind == "tab" and tab.app and tab.app.icon) or nil
         local drawIcon = icon and tab.w >= 46 and self.drawSprite

@@ -288,12 +288,26 @@ function Channel.Resolve(input, options)
         end
     end
 
+    local nearbyLive = (options and options.nearbyLive == true)
+        or (rawChannel and rawChannel.nearbyLive == true)
+        or (spec and spec.nearbyLive == true)
+        or (ctx and ctx.channelNearbyLive == true)
+        or false
+    local nearbyDistance = tonumber(
+        (options and options.nearbyDistance)
+        or (rawChannel and rawChannel.nearbyDistance)
+        or (spec and spec.nearbyDistance)
+        or (ctx and ctx.channelNearbyDistance)
+    )
+
     local transit = copyTransit(def.transit, rawChannel and rawChannel.transit or nil)
     return {
         _isConversationChannel = true,
         medium = mediumID,
         surface = surface,
         isRemote = isRemote,
+        nearbyLive = nearbyLive == true,
+        nearbyDistance = nearbyDistance,
         signalQuality = signalQuality,
         freqKhz = freqKhz,
         callsign = callsign,
@@ -344,6 +358,8 @@ function Channel.ToDSLContext(channel, targetCtx)
     ctx.channelMedium = resolved.medium
     ctx.channelRemote = resolved.isRemote == true
     ctx.channelSignalQuality = resolved.signalQuality
+    ctx.channelNearbyLive = resolved.nearbyLive == true
+    ctx.channelNearbyDistance = resolved.nearbyDistance
     return ctx
 end
 
@@ -356,6 +372,8 @@ function Channel.MatchesWhen(whenTable, channel, context)
             if not matchValue(resolved.medium, expected) then return false end
         elseif k == "remote" then
             if not matchValue(resolved.isRemote, expected) then return false end
+        elseif k == "nearby_live" or k == "nearbyLive" then
+            if not matchValue(resolved.nearbyLive, expected) then return false end
         elseif k == "signal_quality" or k == "signalQuality" then
             if not matchValue(resolved.signalQuality, expected) then return false end
         elseif k == "surface" then

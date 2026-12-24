@@ -469,6 +469,29 @@ function Interaction.HandleClientResult(args)
     end
 
     Interaction.LastResult = outcome
+    if not outcome.accepted or not outcome.opened then
+        local errReason = tostring((not outcome.accepted and outcome.reason)
+            or outcome.openReason or "unavailable")
+        print("[PsychopatzCore][ActorInteraction][WARN] target="
+            .. tostring(outcome.targetID or outcome.actorID)
+            .. " domain=" .. tostring(outcome.domain)
+            .. " accepted=" .. tostring(outcome.accepted)
+            .. " opened=" .. tostring(outcome.opened)
+            .. " reason=" .. errReason)
+        if outcome.medium == "radio" then
+            local radioOS = PsychopatzCore and PsychopatzCore.RadioOS or nil
+            local win = radioOS and type(radioOS.GetOpenWindow) == "function"
+                and radioOS.GetOpenWindow(0) or nil
+            if win and type(win.showToast) == "function" then
+                local toast = errReason == "radio_out_of_range" and "OUT OF RANGE"
+                    or errReason == "radio_required" and "RADIO OFF"
+                    or errReason == "npc_radio_missing" and "NO RADIO ON TARGET"
+                    or errReason == "actor_retired" and "SIGNAL LOST"
+                    or "NO ANSWER"
+                pcall(win.showToast, win, toast, 2000)
+            end
+        end
+    end
     if pending and type(pending.onResult) == "function" then
         pcall(pending.onResult, outcome)
     end

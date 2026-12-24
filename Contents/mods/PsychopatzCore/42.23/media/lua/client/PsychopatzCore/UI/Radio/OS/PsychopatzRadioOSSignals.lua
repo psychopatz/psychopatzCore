@@ -700,6 +700,24 @@ function Signals.EvaluateFrequency(context, freqKhz, presets)
     return { bars = 0, signal = nil, title = nil, persistence = "none" }
 end
 
+-- Detects an adjacent FM signal within ±maxDeltaKhz (default ±400 kHz = ±0.4 MHz)
+-- for authentic 1993 analog near-carrier crackle when turning the physical TUNE knob.
+function Signals.FindNearbyCarrier(context, freqKhz, maxDeltaKhz)
+    local freq = math.floor(tonumber(freqKhz) or 0)
+    local maxDelta = math.max(100, math.floor(tonumber(maxDeltaKhz) or 400))
+    if freq <= 0 then return nil, nil end
+    local list = Signals.QueryInRange(context)
+    local best, bestDelta = nil, maxDelta + 1
+    for _, item in ipairs(list) do
+        local delta = math.abs((tonumber(item.freqKhz) or 0) - freq)
+        if delta >= 50 and delta <= maxDelta and delta < bestDelta then
+            best = item
+            bestDelta = delta
+        end
+    end
+    return best, best and bestDelta or nil
+end
+
 function Signals.SelectScanTarget(context, currentFreqKhz, options)
     options = type(options) == "table" and options or {}
     local player = context and context.player

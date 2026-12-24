@@ -74,7 +74,7 @@ if not OS._coreAppsLoaded then
     OS.RegisterApp({
         id = "psychopatzcore:settings",
         ownerModID = "PsychopatzCore",
-        label = T("UI_PsychopatzCore_Radio_Options", "OPT"),
+        label = T("UI_PsychopatzCore_Radio_Menu", "MENU"),
         icon = "icon_settings",
         order = 90,
         page = "settings",

@@ -18,6 +18,44 @@ end
 local MAX_PROVIDER_PAGES = math.ceil(Model.MAX_CONTACTS
     / Model.MAX_PAGE_SIZE) + 1
 
+local function contactCategoryRank(e)
+    if e.isMemory then return 1 end
+    local cat = string.lower(tostring(e.category or ""))
+    if cat == "companion" then return 2 end
+    if cat == "trader" then return 3 end
+    if not e.isPreset then return 4 end
+    return 5
+end
+
+local function sortDirectoryContacts(left, right)
+    local rl, rr = contactCategoryRank(left), contactCategoryRank(right)
+    if rl ~= rr then return rl < rr end
+    local tl = string.lower(tostring(left.title or ""))
+    local trTitle = string.lower(tostring(right.title or ""))
+    if tl == trTitle then
+        return Model.ContactKey(left) < Model.ContactKey(right)
+    end
+    return tl < trTitle
+end
+
+local function formatDirectoryRowLabel(entry)
+    local title = tostring(entry.title or entry.id or "")
+    if entry.isMemory or entry.isPreset then
+        return title
+    end
+    local cat = string.lower(tostring(entry.category or ""))
+    local prefix = cat == "companion" and "[SQ] "
+        or cat == "trader" and "[TR] "
+        or "[EN] "
+    local suffix = ""
+    if entry.inRange == false then
+        suffix = " OOR"
+    elseif tonumber(entry.freqKhz) and tonumber(entry.freqKhz) > 0 then
+        suffix = string.format(" %.1f", tonumber(entry.freqKhz) / 1000)
+    end
+    return prefix .. title .. suffix
+end
+
 function Window:ensureContacts(force)
     local revision = OS.GetRegistryRevision()
     if not force and self.contacts and self.contactsRevision == revision then
@@ -133,23 +171,9 @@ function Window:ensureContacts(force)
             end
         end
     end
-    -- Keep clear separation: 1) Device Memory [M], 2) Contacts, 3) Vanilla Presets [CH]
+    -- Keep clear separation: [M] Saved -> [SQ] Squad -> [TR] Traders -> [EN] Enclaves -> [CH] Presets
     local sorter = (PsychopatzCore and PsychopatzCore.Util and PsychopatzCore.Util.sort) or table.sort
-    sorter(contacts, function(left, right)
-        local rank = function(e)
-            if e.isMemory then return 1 end
-            if not e.isPreset then return 2 end
-            return 3
-        end
-        local rl, rr = rank(left), rank(right)
-        if rl ~= rr then return rl < rr end
-        local tl = string.lower(tostring(left.title or ""))
-        local trTitle = string.lower(tostring(right.title or ""))
-        if tl == trTitle then
-            return Model.ContactKey(left) < Model.ContactKey(right)
-        end
-        return tl < trTitle
-    end)
+    sorter(contacts, sortDirectoryContacts)
     self.contacts = contacts
     self.contactsRevision = revision
     self.contactStatus = failed
@@ -174,18 +198,20 @@ end
 function Window:drawContacts()
     self:ensureContacts(false)
     local color = self:screenColors()
-    local title = string.format("SAVED %d/%d",
-        tonumber(self._memoryUsed) or 0,
-        tonumber(self._memoryCap) or 6)
+    local total = #self.contacts
+    local cur = total > 0 and clamp(self.contactIndex, 1, total) or 0
+    local title = total > 0
+        and string.format("CONTACTS %d/%d", cur, total)
+        or "CONTACTS"
     local header = self:drawScreenHeader(title, self.contactStatus or self:statusLine())
-    if #self.contacts == 0 then
+    if total == 0 then
         self:drawTextClipped(
             tr("UI_PsychopatzCore_Radio_NoContacts", "NO CONTACTS"),
             header.metrics.x, header.contentY, header.metrics.width, color)
         return
     end
-    self.contactIndex = clamp(self.contactIndex, 1, #self.contacts)
-    local layout = self:screenListLayout(#self.contacts, 2,
+    self.contactIndex = cur
+    local layout = self:screenListLayout(total, 3,
         self.contactIndex, header)
     local first = layout.first
     for row = 0, layout.visible - 1 do
@@ -193,7 +219,7 @@ function Window:drawContacts()
         local rect = self:screenRowRect(layout, row)
         if not entry or not rect then break end
         local selected = first + row == self.contactIndex
-        self:drawListRow(rect, entry.title, "icon_radio_call",
+        self:drawListRow(rect, formatDirectoryRowLabel(entry), "icon_radio_call",
             selected, layout.metrics)
     end
 end
@@ -203,7 +229,7 @@ function Window:contactRowAt(x, y)
     if #self.contacts == 0 then return nil end
     self.contactIndex = clamp(self.contactIndex, 1, #self.contacts)
     local header = self:headerLayout(self.contactStatus or self:statusLine())
-    local layout = self:screenListLayout(#self.contacts, 2,
+    local layout = self:screenListLayout(#self.contacts, 3,
         self.contactIndex, header)
     for offset = 0, layout.visible - 1 do
         local rect = self:screenRowRect(layout, offset)

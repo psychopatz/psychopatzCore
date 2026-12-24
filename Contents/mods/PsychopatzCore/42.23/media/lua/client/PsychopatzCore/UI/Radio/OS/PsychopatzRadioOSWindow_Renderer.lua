@@ -438,7 +438,15 @@ function Window:drawSignalBars(rightX, topY, maxH, color)
             if sig and sig.persistence ~= "none" then
                 lit = math.max(0, math.min(4, tonumber(sig.bars) or 0))
             elseif sig and sig.persistence == "none" then
-                lit = 0
+                local info = self.readRadioTelemetry and self:readRadioTelemetry() or nil
+                local Signals = OS and OS.Signals
+                if info and Signals and type(Signals.FindNearbyCarrier) == "function"
+                    and Signals.FindNearbyCarrier(self.context, info.freq, 400) ~= nil
+                then
+                    lit = 1
+                else
+                    lit = 0
+                end
             elseif context.active and context.audible then
                 lit = 4
             elseif context.active then
@@ -551,7 +559,16 @@ function Window:drawStatusWidget()
         return
     end
     local leftHint = "OK: SELECT"
-    local rightHint = "BACK"
+    if self.page == "contact_detail" and self.selectedContact then
+        local actions = self.contactDetailActions and self:contactDetailActions(self.selectedContact)
+            or (self.selectedContact.actions or {})
+        local idx = math.max(1, math.min(#actions, tonumber(self.contactActionIndex) or 1))
+        local act = actions[idx]
+        leftHint = act and ("OK: " .. string.upper(tostring(act.label or "HAIL"))) or "OK: HAIL"
+    elseif self.page == "contacts" then
+        leftHint = "OK: OPEN"
+    end
+    local rightHint = "CLR: BACK"
     local rightW = self:textWidth(rightHint)
     self:drawTextClipped(leftHint, metrics.x, textY,
         math.max(1, metrics.width - rightW - 6), muted)

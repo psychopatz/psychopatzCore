@@ -343,18 +343,40 @@ T.suite("world_survivors.actor_interaction_rendezvous_and_radio_bridge", functio
         T.truthy(serverIntercepted and serverIntercepted.id == "sos:malinda:1", "server listener notified over loopback")
         T.falsy(Ephemeral.Get("sos:malinda:1"), "consumeOnLock clears one-shot ephemeral signal after intercept")
 
-        -- Verify TTL expiry prunes ambient static filler automatically
-        Ephemeral.Publish({
+        local okPub2 = Ephemeral.Publish({
             id = "amb:chatter:1",
             ownerModID = "ProjectHoomans",
             category = "ambient",
-            text = "...copy that... static on the line.",
+            lines = { "<wzzt>", "...copy that... static on the line.", "<fzzt>" },
             global = true,
             priority = 20,
             ttlHours = 1.0,
         }, 20.0)
+        T.equal(okPub2.summary, "...copy that... static on the line.",
+            "ephemeral summary strips bare <wzzt>/<fzzt> static tags")
         T.equal(#Ephemeral.List(20.5), 1, "ambient chatter active before TTL")
         T.equal(#Ephemeral.List(21.5), 0, "ambient chatter pruned after TTL expires")
+
+        -- Verify Channel nearbyLive predicate & analog ±0.4 MHz FindNearbyCarrier
+        local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
+        local ch = Channel.Resolve({ mode = "radio", nearbyLive = true, nearbyDistance = 8.5, channelFreqKhz = 96800 })
+        T.equal(ch.nearbyLive, true, "Channel preserves nearbyLive")
+        T.equal(ch.nearbyDistance, 8.5, "Channel preserves nearbyDistance")
+        T.equal(Channel.MatchesWhen({ medium = "radio", nearby_live = true }, ch), true,
+            "Channel.MatchesWhen supports nearby_live predicate")
+
+        Ephemeral.Publish({
+            id = "carrier:test:1",
+            ownerModID = "PsychopatzCore",
+            category = "chatter",
+            text = "Testing nearby carrier.",
+            freqKhz = 96800,
+            global = true,
+            ttlHours = 2.0,
+        }, 25.0)
+        local nearSig, nearDelta = OS.Signals.FindNearbyCarrier(ctx, 96600, 400)
+        T.truthy(nearSig and nearSig.id == "carrier:test:1" and nearDelta == 200,
+            "FindNearbyCarrier detects adjacent ±0.4 MHz carrier for analog crackle")
 
         Ephemeral.ResetForTests()
         _G.isClient, _G.isServer = prevIsClient, prevIsServer
