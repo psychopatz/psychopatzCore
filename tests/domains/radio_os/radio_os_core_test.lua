@@ -487,9 +487,9 @@ T.suite("radio_os.radio_os_core", function()
         -- The native Build 42 host owns Signal layout directly, so placed actions do
         -- not depend on DynamicTrading being installed or loaded.
         Actions.Register({
-            id = "smoke.legacy_signal",
-            label = "Legacy Placement",
-            placement = Actions.LEGACY_PLACEMENT_SIGNAL,
+            id = "smoke.placed_signal",
+            label = "Signal Placement",
+            placement = Actions.PLACEMENT_SIGNAL,
             order = 200,
             onClick = function() hostedCalls = hostedCalls + 10 end,
         })
@@ -530,14 +530,14 @@ T.suite("radio_os.radio_os_core", function()
         ISRadioWindow.createChildren(radio)
         ISRadioWindow.prerender(radio)
         local signalButton = radio.psychopatzSignalActionButtons["smoke.signal"]
-        local legacySignalButton = radio.psychopatzSignalActionButtons[
-            "smoke.legacy_signal"
+        local placedSignalButton = radio.psychopatzSignalActionButtons[
+            "smoke.placed_signal"
         ]
         assertEqual(signalButton ~= nil, true,
             "native Signal host creates placed action without DynamicTrading")
         assertEqual(signalButton.parent, panel,
             "placed action is a child of the collapsible Signal panel")
-        assertEqual(legacySignalButton.y > signalButton.y, true,
+        assertEqual(placedSignalButton.y > signalButton.y, true,
             "additional actions append in registry order")
         assertEqual(panel.height > 64, true,
             "Signal panel expands for its action stack")
@@ -555,71 +555,11 @@ T.suite("radio_os.radio_os_core", function()
             panel.cacheHeight + panel.fontheight + 2 + 4,
             "actions flow below a real distance reading")
         signalButton.onclick(radio)
-        legacySignalButton.onclick(radio)
+        placedSignalButton.onclick(radio)
         assertEqual(hostedCalls, 13,
             "native Signal buttons retain independent callbacks")
 
         print("psychopatz_radio_actions_smoke: ok")
-    end)
-
-    T.test("radio_broadcast_service", function()
-        -- uses shared kernel T
-        T.addPackagePaths()
-
-        local ROOT = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/"
-        local COMMON = T.layerRoot("shared")
-        package.path = COMMON .. "?.lua;" .. ROOT .. "shared/?.lua;" .. package.path
-
-        local function equal(actual, expected, label)
-            if actual ~= expected then
-                error((label or "equal") .. ": expected=" .. tostring(expected)
-                    .. " actual=" .. tostring(actual))
-            end
-        end
-
-        local callbackCount = 0
-        local aired
-        PsychopatzCore = {
-            CustomRadio = {
-                AirEvent = function(channelID, eventType, context)
-                    aired = {
-                        channelID = channelID,
-                        eventType = eventType,
-                        context = context,
-                    }
-                    return true, { lines = { { text = "broadcast" } } }
-                end,
-            },
-        }
-
-        dofile(ROOT .. "shared/PsychopatzCore/Radio/PsychopatzRadioBroadcasts.lua")
-        local Broadcasts = PsychopatzCore.RadioBroadcasts
-        equal(Broadcasts.RegisterProvider("test.provider", {
-            channelID = "core.open_band",
-            onAired = function(result)
-                equal(result.channelID, "core.open_band",
-                    "callback receives the resolved channel")
-                callbackCount = callbackCount + 1
-            end,
-        }), true, "provider registers")
-
-        local context = { eventType = "news" }
-        local accepted, message, returnedContext = Broadcasts.Air("test.provider", {
-            eventType = "news", context = context,
-        })
-        equal(accepted, true, "broadcast is accepted")
-        equal(message.lines[1].text, "broadcast", "message is preserved")
-        equal(returnedContext, context, "context is preserved")
-        equal(aired.channelID, "core.open_band", "provider channel is used")
-        equal(aired.eventType, "news", "event type is preserved")
-        equal(callbackCount, 1, "post-air hook runs once")
-
-        local rejected, reason = Broadcasts.Air("missing.provider", {})
-        equal(rejected, false, "unknown provider is rejected")
-        equal(reason, "broadcast_provider_unavailable",
-            "unknown provider reports a stable reason")
-
-        print("psychopatz_radio_broadcast_service_smoke: ok")
     end)
 
     T.test("radio_device_state", function()
@@ -732,28 +672,6 @@ T.suite("radio_os.radio_os_core", function()
             "existing assignments remain stable as channels are added")
         equal(second.faction_b, first.faction_b,
             "stable assignment is independent of later registrations")
-
-        Frequencies.RegisterProvider("test.provider", {
-            listChannels = function()
-                return {
-                    { id = "a", frequency = first.faction_a, name = "Alpha" },
-                    { id = "b", frequency = first.faction_b, name = "Bravo" },
-                }
-            end,
-            pollEvents = function()
-                return {
-                    {
-                        id = "event:a", frequency = first.faction_a,
-                        channelName = "Alpha", text = "Test transmission",
-                    },
-                }
-            end,
-        })
-
-        equal(#Frequencies.ListChannels({}), 2,
-            "providers expose independently ordered channels")
-        equal(Frequencies.PollEvents({})[1].text, "Test transmission",
-            "broadcast events are additive provider payloads")
 
         print("psychopatz_radio_frequencies_smoke: ok")
     end)

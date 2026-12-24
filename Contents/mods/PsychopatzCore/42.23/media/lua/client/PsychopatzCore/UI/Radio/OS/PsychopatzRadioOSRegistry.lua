@@ -202,5 +202,9 @@ end
 require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSDevice"
 require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSSignals"
 require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSActorBridge"
+local EphemeralSignals = require "PsychopatzCore/Radio/PsychopatzRadioEphemeralSignals"
+if EphemeralSignals and type(EphemeralSignals.RegisterRadioOSSignalProvider) == "function" then
+    EphemeralSignals.RegisterRadioOSSignalProvider()
+end
 
 return OS

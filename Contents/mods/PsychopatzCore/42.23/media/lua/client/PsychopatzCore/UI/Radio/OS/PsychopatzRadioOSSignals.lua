@@ -20,6 +20,8 @@ local MAX_DISCOVERED_HISTORY = 256
 local MAX_HEARD_LOG = 12
 local SpatialRelation = PsychopatzCore.SpatialRelation
     or require "PsychopatzCore/Spatial/PsychopatzSpatialRelation"
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
+local RadioDeviceState = require "PsychopatzCore/Radio/PC_RadioDeviceState"
 local DIRECTION_ABBR = {
     SAME_AREA = "HERE",
     NORTH = "N",
@@ -168,14 +170,48 @@ function Signals.ListProviders()
     return out
 end
 
+local function sortQueryAllRows(a, b)
+    if a.inRange ~= b.inRange then return a.inRange end
+    if a.bars ~= b.bars then return a.bars > b.bars end
+    return a.distance < b.distance
+end
+
+local function sortByStrength(a, b)
+    if a.priority ~= b.priority then return a.priority > b.priority end
+    if a.bars ~= b.bars then return a.bars > b.bars end
+    return a.distance < b.distance
+end
+
+local _scanSortCurrentFreq = 88000
+local function sortScanTarget(a, b)
+    if a.priority ~= b.priority then return a.priority > b.priority end
+    local da = (a.freqKhz - _scanSortCurrentFreq)
+    if da <= 0 then da = da + 100000 end
+    local db = (b.freqKhz - _scanSortCurrentFreq)
+    if db <= 0 then db = db + 100000 end
+    return da < db
+end
+
 function Signals.EffectiveRange(context, trackingLevel)
+    local device = context and (context.device or context.activatedDevice) or nil
     local data = context and context.deviceData or nil
+    local player = context and context.player or nil
+    local lvl = trackingLevel
+    if lvl == nil then
+        lvl = Signals.GetTrackingLevel(player)
+    end
+    -- Delegate to the single authoritative RF range math in PC_RadioDeviceState
+    -- when a real device or deviceData is present, honoring context overrides.
+    if device and RadioDeviceState and type(RadioDeviceState.EffectiveRange) == "function"
+        and context and context.conditionRatio == nil and context.condition == nil
+    then
+        return RadioDeviceState.EffectiveRange(device, player, lvl)
+    end
     local baseRange = tonumber(safeCall(data, "getTransmitRange"))
         or DEFAULT_BASE_RANGE
     baseRange = math.max(100, baseRange)
     local condRatio = nil
     local durability = PsychopatzCore and PsychopatzCore.ItemDurability or nil
-    local device = context and (context.device or context.activatedDevice) or nil
     if durability and type(durability.Get) == "function" and device then
         local dur = durability.Get(device)
         if dur and tonumber(dur.ratio) ~= nil then
@@ -195,10 +231,6 @@ function Signals.EffectiveRange(context, trackingLevel)
         end
     else
         condRatio = clamp(condRatio, 0, 1)
-    end
-    local lvl = trackingLevel
-    if lvl == nil then
-        lvl = Signals.GetTrackingLevel(context and context.player)
     end
     lvl = clamp(math.floor(tonumber(lvl) or 0), 0, 10)
     local condMult = 0.70 + 0.30 * condRatio
@@ -576,11 +608,7 @@ function Signals.QueryAll(context, options)
             end
         end
     end
-    table.sort(results, function(a, b)
-        if a.inRange ~= b.inRange then return a.inRange end
-        if a.bars ~= b.bars then return a.bars > b.bars end
-        return a.distance < b.distance
-    end)
+    PCUtil.sort(results, sortQueryAllRows)
     return results, effRange, lvl
 end
 
@@ -623,13 +651,8 @@ function Signals.QueryInRange(context, options)
         end
     end
 
-    local function byStrength(a, b)
-        if a.priority ~= b.priority then return a.priority > b.priority end
-        if a.bars ~= b.bars then return a.bars > b.bars end
-        return a.distance < b.distance
-    end
-    table.sort(persistent, byStrength)
-    table.sort(ephemeral, byStrength)
+    PCUtil.sort(persistent, sortByStrength)
+    PCUtil.sort(ephemeral, sortByStrength)
 
     local results = {}
     for _, item in ipairs(persistent) do
@@ -723,14 +746,8 @@ function Signals.SelectScanTarget(context, currentFreqKhz, options)
     end
 
     -- Prefer highest-priority signal; break ties by next frequency clockwise
-    table.sort(pool, function(a, b)
-        if a.priority ~= b.priority then return a.priority > b.priority end
-        local da = (a.freqKhz - current)
-        if da <= 0 then da = da + 100000 end
-        local db = (b.freqKhz - current)
-        if db <= 0 then db = db + 100000 end
-        return da < db
-    end)
+    _scanSortCurrentFreq = current
+    PCUtil.sort(pool, sortScanTarget)
     return pool[1], effRange, lvl
 end
 

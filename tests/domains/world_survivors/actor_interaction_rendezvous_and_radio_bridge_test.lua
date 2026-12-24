@@ -275,6 +275,90 @@ T.suite("world_survivors.actor_interaction_rendezvous_and_radio_bridge", functio
 
         OS.UnregisterActorChannelSource("test:bridge_companions")
     end)
+
+    T.test("ephemeral_radio_signals_publish_scan_option_a_intercept_and_ttl_expire", function()
+        T.addPackagePaths()
+        local prevIsClient, prevIsServer = _G.isClient, _G.isServer
+        _G.isClient = function() return false end
+        _G.isServer = function() return false end
+
+        local Transport = require "PsychopatzCore/Runtime/PC_Transport"
+        local OS = require "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSRegistry"
+        local Ephemeral = require "PsychopatzCore/Radio/PsychopatzRadioEphemeralSignals"
+        Ephemeral.ResetForTests()
+        Ephemeral.InstallServerHooks()
+        Ephemeral.InstallClientHooks()
+        Ephemeral.RegisterRadioOSSignalProvider()
+
+        local sos = Ephemeral.Publish({
+            id = "sos:malinda:1",
+            ownerModID = "ProjectHoomans",
+            category = "sos",
+            kind = "COLONIST_SOS",
+            title = "SOS: Malinda",
+            summary = "Malinda broadcast an SOS from a farmhouse east of Rosewood.",
+            lines = { "Mayday! Cornered in a farmhouse east of Rosewood!" },
+            x = 1200,
+            y = 1000,
+            priority = 75,
+            ttlHours = 2.0,
+            consumeOnLock = true,
+        }, 10.0)
+        T.truthy(sos and sos.freqKhz >= 88400 and sos.freqKhz <= 107800,
+            "ephemeral SOS allocated within standard FM walkie-talkie band (88.4-107.8 MHz)")
+
+        local shortRadio = makeMockRadio(600, 10, 10, true)
+        local ctx = {
+            active = true,
+            device = shortRadio,
+            deviceData = shortRadio:getDeviceData(),
+            player = makeMockPlayer(1000, 1000, shortRadio, 2),
+        }
+        local inRange = OS.Signals.QueryInRange(ctx)
+        local foundSos = nil
+        for _, sig in ipairs(inRange) do
+            if sig.id == "sos:malinda:1" then foundSos = sig break end
+        end
+        T.truthy(foundSos and foundSos.persistence == "ephemeral" and foundSos.canSave == false,
+            "ephemeral SOS exposed as scannable TEMP signal inside Radio OS")
+
+        local clientIntercepted, serverIntercepted, flavorShown = nil, nil, nil
+        Ephemeral.RegisterClientInterceptListener("test.client", function(entry)
+            clientIntercepted = entry
+        end)
+        Ephemeral.RegisterServerInterceptListener("test.server", function(_, entry)
+            serverIntercepted = entry
+        end)
+        local fakeWin = {
+            emitRadioFlavor = function(_, kind, text)
+                flavorShown = { kind = kind, text = text }
+            end,
+        }
+        foundSos.onLock(ctx, fakeWin, foundSos)
+        Transport.FlushLoopback()
+        Transport.FlushLoopback()
+
+        T.truthy(flavorShown and flavorShown.kind == "intercept", "Option A emits radio flavor subtitle")
+        T.truthy(clientIntercepted and clientIntercepted.id == "sos:malinda:1", "client listener notified")
+        T.truthy(serverIntercepted and serverIntercepted.id == "sos:malinda:1", "server listener notified over loopback")
+        T.falsy(Ephemeral.Get("sos:malinda:1"), "consumeOnLock clears one-shot ephemeral signal after intercept")
+
+        -- Verify TTL expiry prunes ambient static filler automatically
+        Ephemeral.Publish({
+            id = "amb:chatter:1",
+            ownerModID = "ProjectHoomans",
+            category = "ambient",
+            text = "...copy that... static on the line.",
+            global = true,
+            priority = 20,
+            ttlHours = 1.0,
+        }, 20.0)
+        T.equal(#Ephemeral.List(20.5), 1, "ambient chatter active before TTL")
+        T.equal(#Ephemeral.List(21.5), 0, "ambient chatter pruned after TTL expires")
+
+        Ephemeral.ResetForTests()
+        _G.isClient, _G.isServer = prevIsClient, prevIsServer
+    end)
 end)
 
 return T.finish("world_survivors.actor_interaction_rendezvous_and_radio_bridge")

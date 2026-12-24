@@ -11,20 +11,21 @@ PsychopatzCore.RadioActions = PsychopatzCore.RadioActions or {}
 
 local RadioActions = PsychopatzCore.RadioActions
 local RadioDeviceState = PsychopatzCore.RadioDeviceState
+local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Theme = PsychopatzCore.UI.Theme
 local UI = PsychopatzCore.UI
 
 RadioActions._byID = RadioActions._byID or {}
 RadioActions._ordered = RadioActions._ordered or {}
 RadioActions.PLACEMENT_SIGNAL = "psychopatz.radio.signal"
-RadioActions.LEGACY_PLACEMENT_SIGNAL = "dynamic_trading.signal"
 
-local function normalizePlacement(value)
-    value = tostring(value or "")
-    if value == RadioActions.LEGACY_PLACEMENT_SIGNAL then
-        return RadioActions.PLACEMENT_SIGNAL
+local function sortActionsByOrder(left, right)
+    local leftOrder = tonumber(left.order) or 0
+    local rightOrder = tonumber(right.order) or 0
+    if leftOrder == rightOrder then
+        return tostring(left.id) < tostring(right.id)
     end
-    return value
+    return leftOrder < rightOrder
 end
 
 local function log(message)
@@ -66,14 +67,7 @@ local function requiresOperational(action)
 end
 
 local function sortActions()
-    table.sort(RadioActions._ordered, function(left, right)
-        local leftOrder = tonumber(left.order) or 0
-        local rightOrder = tonumber(right.order) or 0
-        if leftOrder == rightOrder then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return leftOrder < rightOrder
-    end)
+    PCUtil.sort(RadioActions._ordered, sortActionsByOrder)
 end
 
 local function callPredicate(action, name, player, window, default)
@@ -155,9 +149,9 @@ end
 
 function RadioActions.GetAvailableForPlacement(window, placement)
     local result = {}
-    placement = normalizePlacement(placement)
+    placement = tostring(placement or "")
     for _, action in ipairs(RadioActions.GetAvailable(window)) do
-        if normalizePlacement(action.placement) == placement then
+        if tostring(action.placement or "") == placement then
             result[#result + 1] = action
         end
     end

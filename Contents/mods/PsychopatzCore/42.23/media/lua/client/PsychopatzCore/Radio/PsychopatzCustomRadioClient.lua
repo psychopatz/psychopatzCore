@@ -102,9 +102,24 @@ local function onTick()
     end
 end
 
+local function hasAnyListeners()
+    if type(Radio.Listeners) ~= "table" then return false end
+    for _, listeners in pairs(Radio.Listeners) do
+        if type(listeners) == "table" then
+            for _ in pairs(listeners) do
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local _tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
 if _tickBus and type(_tickBus.Subscribe) == "function" then
-    _tickBus.Subscribe("pc.custom_radio_client", onTick, { priority = 75 })
+    _tickBus.Subscribe("pc.custom_radio_client", onTick, {
+        priority = 75,
+        isActive = hasAnyListeners,
+    })
 elseif Events and Events.OnTick and Events.OnTick.Add then
     Events.OnTick.Add(onTick)
 end

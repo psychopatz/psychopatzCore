@@ -87,24 +87,28 @@ function Panel:createChildren()
     self:addChild(self.listBox)
 
     local btnY = self.height - btnH - pad
-    local btnW = math.floor((self.width - pad * 6) / 5)
+    local btnW = math.floor((self.width - pad * 7) / 6)
     self.btnTune = ISButton:new(pad, btnY, btnW, btnH, "Tune Selected", self, Panel.onTuneSelected)
     self.btnTune:initialise()
     self:addChild(self.btnTune)
 
-    self.btnWear = ISButton:new(pad * 2 + btnW, btnY, btnW, btnH, "Test Wear (-1)", self, Panel.onTestWear)
+    self.btnHail = ISButton:new(pad * 2 + btnW, btnY, btnW, btnH, "Hail / Intercept", self, Panel.onHailSelected)
+    self.btnHail:initialise()
+    self:addChild(self.btnHail)
+
+    self.btnWear = ISButton:new(pad * 3 + btnW * 2, btnY, btnW, btnH, "Test Wear (-1)", self, Panel.onTestWear)
     self.btnWear:initialise()
     self:addChild(self.btnWear)
 
-    self.btnRepair = ISButton:new(pad * 3 + btnW * 2, btnY, btnW, btnH, "Repair (+1)", self, Panel.onTestRepair)
+    self.btnRepair = ISButton:new(pad * 4 + btnW * 3, btnY, btnW, btnH, "Repair (+1)", self, Panel.onTestRepair)
     self.btnRepair:initialise()
     self:addChild(self.btnRepair)
 
-    self.btnRefresh = ISButton:new(pad * 4 + btnW * 3, btnY, btnW, btnH, "Refresh", self, Panel.refreshData)
+    self.btnRefresh = ISButton:new(pad * 5 + btnW * 4, btnY, btnW, btnH, "Refresh", self, Panel.refreshData)
     self.btnRefresh:initialise()
     self:addChild(self.btnRefresh)
 
-    self.btnClear = ISButton:new(pad * 5 + btnW * 4, btnY, btnW, btnH, "Clear Discovered", self, Panel.onClearDiscovered)
+    self.btnClear = ISButton:new(pad * 6 + btnW * 5, btnY, btnW, btnH, "Clear Discovered", self, Panel.onClearDiscovered)
     self.btnClear:initialise()
     self:addChild(self.btnClear)
 
@@ -298,6 +302,28 @@ function Panel:onTuneSelected()
     if win.cancelAutoScan then win:cancelAutoScan() end
     if win.tuneToFrequency then
         win:tuneToFrequency(sig.freqKhz, string.format("DEBUG TUNE %.1f MHZ", sig.freqKhz / 1000))
+    end
+    self:refreshData()
+end
+
+function Panel:onHailSelected()
+    local win, ctx = self:activeContext()
+    if not win or not ctx then return end
+    local item = self.listBox.items[self.listBox.selected]
+    local sig = item and item.item or nil
+    if not sig or not sig.freqKhz then return end
+    if win.cancelAutoScan then win:cancelAutoScan() end
+    if win.tuneToFrequency then
+        win:tuneToFrequency(sig.freqKhz)
+    end
+    if sig.persistence == "ephemeral" then
+        if type(win.handleFrequencyLock) == "function" then
+            pcall(win.handleFrequencyLock, win, sig)
+        elseif type(sig.onLock) == "function" then
+            pcall(sig.onLock, ctx, win, sig)
+        end
+    elseif type(sig.onContact) == "function" then
+        pcall(sig.onContact, ctx, win, sig)
     end
     self:refreshData()
 end
