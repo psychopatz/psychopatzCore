@@ -14,7 +14,16 @@ ProjectHoomans  (PNC NPC simulation, pathing, combat, work/facilities, factions,
 
 Cross-repo contract edits strictly flow top-down: `psychopatzCore` → `MarketSense` → `DynamicTrading` → `ProjectHoomans`.
 
+## Post-Refactor Structural State (Waves A0–A6)
+
+- **Zero runtime `>600 LOC` monoliths** across all 4 repositories (`145 → 8`, where the 8 remaining `>600 LOC` files are exclusively generated/static data catalogs: Core `Index/Director.lua`, `Patterns/Common/GreetingWhatsUp.lua`, `Dialogue/Stories/social_core_stories.lua`; MarketSense `Pricing/MS_PricingConfig_Data.lua`; ProjectHoomans `PNC_PlayerAnimationDebugCatalog.lua`, `PNC_AnimationDebugCatalog.lua`, `Index/Director.lua`, `Dialogue/Stories/world_and_camp.lua`).
+- **Zero bare `table.sort` calls (`738 → 0`) and zero inline sort closures (`566 → 0`)** across all 4 repositories.
+- **Zero forwarding stubs in Core (`19 → 0`), MarketSense (`3 → 0`), DynamicTrading (`0`), and 91.6% reduction ecosystem-wide (`322 → 27`)**, with `<35 LOC` files reduced `682 → 303 (-55.6%)`.
+- **Single SP/MP authority:** `0` raw `isServer()`/`isClient()` calls in `psychopatzCore` (outside `PC_RuntimeRole.lua`) and `DynamicTrading`.
+- **Zero stray `media/` artifacts (`1 → 0`), `88.1%` fewer legacy-marker files (`126 → 15`), and completed historical `Jobs/` archived cleanly (`64 → 2` active).**
+
 ## Core Architectural Invariants
+
 
 1. **Zero Pre-Publication Shims or Legacy Compatibility Layers:**
    - None of the 4 mods are published on Steam Workshop yet.
