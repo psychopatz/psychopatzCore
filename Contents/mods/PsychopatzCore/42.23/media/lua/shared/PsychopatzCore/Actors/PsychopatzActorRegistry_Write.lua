@@ -54,10 +54,17 @@ return function(Registry, Internal)
         copy.lifecycleRevision = math.max(1, math.floor(tonumber(copy.lifecycleRevision) or 1))
         local prevRevision = self.revision
         self.records[actor.actorId] = copy
-        local indexed, indexReason = rebuildIdentityIndex(self)
+        local indexed, indexReason
+        if self.identityResolver and type(self.identityResolver.Add) == "function" then
+            indexed, indexReason = self.identityResolver:Add(actor.actorId, copy, desc)
+        else
+            indexed, indexReason = rebuildIdentityIndex(self)
+        end
         if not indexed then
             self.records[actor.actorId] = nil
-            rebuildIdentityIndex(self)
+            if not (self.identityResolver and type(self.identityResolver.Add) == "function") then
+                rebuildIdentityIndex(self)
+            end
             return nil, indexReason
         end
         self.revision = self.revision + 1

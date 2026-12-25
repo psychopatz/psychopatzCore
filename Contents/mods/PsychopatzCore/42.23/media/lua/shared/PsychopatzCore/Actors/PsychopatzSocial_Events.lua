@@ -82,7 +82,7 @@ return function(Social, Internal)
                 table.remove(state.recentEventIDs, 1)
             end
             state.revision = (tonumber(state.revision) or 0) + 1
-            return Util.clone(state)
+            return state
         end
         local rawRetention = event.retentionClass or (policy and policy.retentionClass)
         local isPermanent = event.permanent == true or (policy and policy.permanent == true)
@@ -282,6 +282,6 @@ return function(Social, Internal)
         end
         state.revision = (tonumber(state.revision) or 0) + 1
         Social.InvalidateMemoryIndex(state)
-        return Util.clone(state)
+        return state
     end
 end

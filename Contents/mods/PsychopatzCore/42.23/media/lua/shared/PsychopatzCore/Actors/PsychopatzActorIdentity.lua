@@ -182,6 +182,44 @@ function Identity.NewResolver(records)
     return resolver
 end
 
+function Resolver:Add(recordID, actor, description)
+    local desc, reason = description, nil
+    if type(desc) ~= "table" then
+        desc, reason = Identity.DescribeActor(actor)
+        if not desc then return false, reason end
+    end
+    local owner = tostring(recordID)
+    local canonicalID = desc.canonicalActorID
+    local existing = self.canonical[canonicalID]
+    if existing and existing.recordID ~= owner then
+        return false, "canonical_actor_id_collision"
+    end
+    self.canonical[canonicalID] = {
+        recordID = owner,
+        canonicalActorID = canonicalID,
+        aliasKind = "canonical",
+    }
+    self.records[owner] = actor
+    local aliases = self.aliases
+    local ambiguous = self.ambiguous
+    for _, alias in ipairs(desc.aliases or {}) do
+        if alias ~= canonicalID then
+            local previous = aliases[alias]
+            if previous and previous.recordID ~= owner then
+                ambiguous[alias] = true
+                aliases[alias] = nil
+            elseif not ambiguous[alias] then
+                aliases[alias] = {
+                    recordID = owner,
+                    canonicalActorID = canonicalID,
+                    aliasKind = "alias",
+                }
+            end
+        end
+    end
+    return true
+end
+
 function Resolver:Rebuild(records)
     if type(records) ~= "table" then return false, "records_required" end
     local canonical = {}

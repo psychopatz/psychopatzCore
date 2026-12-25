@@ -258,7 +258,7 @@ end
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
-local _activeWorldAgeHours = nil
+local _activeScores = {}
 
 local function compareCombinedMemories(a, b)
     local aTime = tonumber(a.createdAt) or 0
@@ -270,13 +270,26 @@ local function compareCombinedMemories(a, b)
     return tostring(a.id or "") < tostring(b.id or "")
 end
 
-local function memoryRankLess(left, right, worldAgeHours)
-    local lStr = Retention.CalculateMemoryStrength(left, worldAgeHours)
-    local rStr = Retention.CalculateMemoryStrength(right, worldAgeHours)
-    local lSal = Retention.MemorySalience(left)
-    local rSal = Retention.MemorySalience(right)
-    local lScore = lStr * (lSal / 100)
-    local rScore = rStr * (rSal / 100)
+local function isSortedByCombined(list)
+    for i = 2, #list do
+        if compareCombinedMemories(list[i], list[i - 1]) then
+            return false
+        end
+    end
+    return true
+end
+
+local function computeMemoryScore(mem, worldAgeHours, precomputedStrength)
+    local str = precomputedStrength
+    if str == nil then
+        str = Retention.CalculateMemoryStrength(mem, worldAgeHours)
+    end
+    return str * (Retention.MemorySalience(mem) / 100)
+end
+
+local function compareActiveMemoryRank(left, right)
+    local lScore = _activeScores[left] or 0
+    local rScore = _activeScores[right] or 0
     if lScore ~= rScore then return lScore < rScore end
     local lMag = math.abs(tonumber(left.approvalEffect) or 0) + math.abs(tonumber(left.respectEffect) or 0)
     local rMag = math.abs(tonumber(right.approvalEffect) or 0) + math.abs(tonumber(right.respectEffect) or 0)
@@ -288,6 +301,19 @@ local function memoryRankLess(left, right, worldAgeHours)
     local rSeq = tonumber(right.eventSequence) or 0
     if lSeq ~= rSeq then return lSeq < rSeq end
     return tostring(left.id or "") < tostring(right.id or "")
+end
+
+local function findMinRankIndex(list)
+    local minIdx = 1
+    local minItem = list[1]
+    for i = 2, #list do
+        local cur = list[i]
+        if compareActiveMemoryRank(cur, minItem) then
+            minIdx = i
+            minItem = cur
+        end
+    end
+    return minIdx
 end
 
 local function promoteToBaseline(container, memory, worldAgeHours)
@@ -305,10 +331,6 @@ local function promoteToBaseline(container, memory, worldAgeHours)
     end
 end
 
-local function compareActiveMemoryRank(a, b)
-    return memoryRankLess(a, b, _activeWorldAgeHours)
-end
-
 function Retention.PruneMemories(container, worldAgeHours, options)
     if type(container) ~= "table" then return 0, 0 end
     options = type(options) == "table" and options or {}
@@ -321,99 +343,105 @@ function Retention.PruneMemories(container, worldAgeHours, options)
     local promote = options.promoteEvictedToBaseline ~= false
     local demoteAnchors = options.demoteOverflowAnchors ~= false
 
+    local rawMemories = getContainerMemories(container)
     local expiredCount, evictedCount = 0, 0
     local anchors, shorts, longs = {}, {}, {}
-    for _, mem in ipairs(getContainerMemories(container)) do
+    local dropSet = nil
+    local function markDropped(mem)
+        dropSet = dropSet or {}
+        dropSet[mem] = true
+    end
+
+    PC_Util.clearTable(_activeScores)
+    for i = 1, #rawMemories do
+        local mem = rawMemories[i]
         local cls = Retention.EffectiveClass(mem)
         local str = Retention.CalculateMemoryStrength(mem, worldAgeHours)
         if cls == Retention.SCENE or (worldAgeHours ~= nil and cls ~= Retention.ANCHOR and str <= 0) then
             expiredCount = expiredCount + 1
-        elseif cls == Retention.ANCHOR then
-            anchors[#anchors + 1] = mem
-        elseif cls == Retention.SHORT then
-            shorts[#shorts + 1] = mem
+            markDropped(mem)
         else
-            longs[#longs + 1] = mem
-        end
-    end
-
-    if #anchors > maxAnchors then
-        _activeWorldAgeHours = worldAgeHours
-        PC_Util.sort(anchors, compareActiveMemoryRank)
-        _activeWorldAgeHours = nil
-        local overflow = #anchors - maxAnchors
-        local keptAnchors = {}
-        for idx = 1, #anchors do
-            if idx <= overflow then
-                local demoted = anchors[idx]
-                if demoteAnchors then
-                    demoted.retentionClass = Retention.LONG
-                    demoted.permanent = false
-                    demoted.decayPerDay = Retention.DEFAULT_DECAY.LONG
-                    longs[#longs + 1] = demoted
-                else
-                    evictedCount = evictedCount + 1
-                    if promote then promoteToBaseline(container, demoted, worldAgeHours) end
-                end
+            _activeScores[mem] = computeMemoryScore(mem, worldAgeHours, str)
+            if cls == Retention.ANCHOR then
+                anchors[#anchors + 1] = mem
+            elseif cls == Retention.SHORT then
+                shorts[#shorts + 1] = mem
             else
-                keptAnchors[#keptAnchors + 1] = anchors[idx]
+                longs[#longs + 1] = mem
             end
         end
-        anchors = keptAnchors
     end
 
-    local function trimBucket(bucket, cap)
-        if #bucket <= cap then return bucket end
-        _activeWorldAgeHours = worldAgeHours
-        PC_Util.sort(bucket, compareActiveMemoryRank)
-        _activeWorldAgeHours = nil
-        local drop = #bucket - cap
-        local kept = {}
-        for idx = 1, #bucket do
-            if idx <= drop then
-                evictedCount = evictedCount + 1
-                if promote then promoteToBaseline(container, bucket[idx], worldAgeHours) end
-            else
-                kept[#kept + 1] = bucket[idx]
-            end
-        end
-        return kept
-    end
-
-    shorts = trimBucket(shorts, maxShort)
-    longs = trimBucket(longs, maxLong)
-
-    local combined = {}
-    for _, m in ipairs(anchors) do combined[#combined + 1] = m end
-    for _, m in ipairs(shorts) do combined[#combined + 1] = m end
-    for _, m in ipairs(longs) do combined[#combined + 1] = m end
-
-    if #combined > maxTotal then
-        local nonAnchors = {}
-        for _, m in ipairs(shorts) do nonAnchors[#nonAnchors + 1] = m end
-        for _, m in ipairs(longs) do nonAnchors[#nonAnchors + 1] = m end
-        _activeWorldAgeHours = worldAgeHours
-        PC_Util.sort(nonAnchors, compareActiveMemoryRank)
-        _activeWorldAgeHours = nil
-        local needDrop = #combined - maxTotal
-        local dropSet = {}
-        for idx = 1, math.min(needDrop, #nonAnchors) do
-            dropSet[nonAnchors[idx]] = true
+    local function demoteOrEvict(item, isAnchorDemote)
+        if isAnchorDemote and demoteAnchors then
+            item.retentionClass = Retention.LONG
+            item.permanent = false
+            item.decayPerDay = Retention.DEFAULT_DECAY.LONG
+            _activeScores[item] = computeMemoryScore(item, worldAgeHours)
+            longs[#longs + 1] = item
+        else
+            markDropped(item)
             evictedCount = evictedCount + 1
-            if promote then promoteToBaseline(container, nonAnchors[idx], worldAgeHours) end
+            if promote then promoteToBaseline(container, item, worldAgeHours) end
         end
-        local nextCombined = {}
-        for _, m in ipairs(anchors) do nextCombined[#nextCombined + 1] = m end
-        for _, m in ipairs(nonAnchors) do
-            if not dropSet[m] then nextCombined[#nextCombined + 1] = m end
-        end
-        if #nextCombined > maxTotal then
-            nextCombined = trimBucket(nextCombined, maxTotal)
-        end
-        combined = nextCombined
     end
 
-    PC_Util.sort(combined, compareCombinedMemories)
+    local function evictFromBucket(bucket, dropCount, isAnchorDemote)
+        if dropCount <= 0 then return end
+        if dropCount == 1 then
+            demoteOrEvict(table.remove(bucket, findMinRankIndex(bucket)), isAnchorDemote)
+            return
+        end
+        PC_Util.sort(bucket, compareActiveMemoryRank)
+        local writeIdx = 0
+        for idx = 1, #bucket do
+            local item = bucket[idx]
+            if idx <= dropCount then
+                demoteOrEvict(item, isAnchorDemote)
+            else
+                writeIdx = writeIdx + 1
+                bucket[writeIdx] = item
+            end
+        end
+        PC_Util.clearArray(bucket, writeIdx + 1)
+    end
+
+    if #anchors > maxAnchors then evictFromBucket(anchors, #anchors - maxAnchors, true) end
+    if #shorts > maxShort then evictFromBucket(shorts, #shorts - maxShort, false) end
+    if #longs > maxLong then evictFromBucket(longs, #longs - maxLong, false) end
+
+    local surviving = #anchors + #shorts + #longs
+    if surviving > maxTotal then
+        local nonAnchors = {}
+        for i = 1, #shorts do nonAnchors[#nonAnchors + 1] = shorts[i] end
+        for i = 1, #longs do nonAnchors[#nonAnchors + 1] = longs[i] end
+        local needDrop = surviving - maxTotal
+        local dropNonAnchor = math.min(needDrop, #nonAnchors)
+        if dropNonAnchor > 0 then
+            evictFromBucket(nonAnchors, dropNonAnchor, false)
+        end
+        local remDrop = needDrop - dropNonAnchor
+        if remDrop > 0 and #anchors > 0 then
+            evictFromBucket(anchors, math.min(remDrop, #anchors), false)
+        end
+    end
+
+    PC_Util.clearTable(_activeScores)
+
+    local combined
+    if dropSet == nil then
+        combined = rawMemories
+    else
+        combined = {}
+        for i = 1, #rawMemories do
+            local mem = rawMemories[i]
+            if not dropSet[mem] then
+                combined[#combined + 1] = mem
+            end
+        end
+    end
+
+    if not isSortedByCombined(combined) then PC_Util.sort(combined, compareCombinedMemories) end
     setContainerMemories(container, combined)
     return expiredCount, evictedCount
 end
