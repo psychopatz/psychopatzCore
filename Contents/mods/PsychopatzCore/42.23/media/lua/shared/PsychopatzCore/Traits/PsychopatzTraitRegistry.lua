@@ -1,6 +1,7 @@
 -- Reusable Build 42 trait registration and character-trait inspection.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
 
 local function compareByResource(left, right)
     return tostring(left.resource) < tostring(right.resource)
@@ -9,6 +10,11 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Traits = PsychopatzCore.Traits or {}
 
 local Traits = PsychopatzCore.Traits
+
+Traits.Registry = PC_Registry.GetOrCreate("PsychopatzCore.Traits", {
+    onDuplicate = "replace",
+    orderBy = "id_asc",
+})
 
 Traits.Catalogs = Traits.Catalogs or {}
 Traits.Definitions = Traits.Definitions or {}
@@ -69,6 +75,7 @@ function Traits.RegisterCatalog(owner, definitions, exclusions)
         spec.cost = tonumber(spec.cost) or 0
         catalog.definitions[#catalog.definitions + 1] = spec
         Traits.Definitions[spec.id] = spec
+        Traits.Registry:Register(spec.id, spec, { owner = owner })
         alias(owner, spec.id, spec.id)
         alias(owner, spec.resource, spec.id)
         alias(owner, string.match(spec.resource, ":(.+)$"), spec.id)
