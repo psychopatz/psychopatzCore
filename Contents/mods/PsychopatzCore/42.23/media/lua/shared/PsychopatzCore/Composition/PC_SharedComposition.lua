@@ -12,6 +12,7 @@ end
 require "PsychopatzCore/Composition/PC_CoreIdentity"
 require "PsychopatzCore/Runtime/PC_RuntimeRole"
 require "PsychopatzCore/Collections/PC_Util"
+require "PsychopatzCore/Collections/PC_Registry"
 require "PsychopatzCore/Events/PC_TickBus"
 require "PsychopatzCore/Runtime/PC_Players"
 require "PsychopatzCore/Runtime/PC_WorldReadiness"

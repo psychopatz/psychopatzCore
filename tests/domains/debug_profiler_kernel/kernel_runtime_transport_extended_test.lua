@@ -2865,6 +2865,108 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_extended", function()
         T.equal(WorldReadiness.GetStage(), "BOOTING", "OnMainMenuEnter resets WorldReadiness to BOOTING")
         T.equal(WorldReadiness.GetAnchor(), nil, "OnMainMenuEnter clears previous save anchor")
     end)
+
+    T.test("pc_registry_plug_and_play", function()
+        T.addPackagePaths({ { "PsychopatzCore", "shared" } })
+        local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
+        local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+        PC_Util.ResetBoundariesForTests()
+
+        local reg = PC_Registry.New("Test.PlugAndPlay", {
+            orderBy = "priority_desc",
+            onDuplicate = "reject",
+            validate = function(entry)
+                if type(entry.domain) ~= "string" or entry.domain == "" then
+                    return false, "domain_required"
+                end
+                return true
+            end,
+            indexes = {
+                domain = "domain",
+                tags = "tags",
+                intent = "emit.intent",
+            },
+        })
+
+        -- 1. Order-independent Extend() BEFORE base Register() queues and applies cleanly
+        local extOk, extState = reg:Extend("weapon_pricer", {
+            bonus = 15,
+            meta = { addon = true },
+        }, { owner = "EarlyAddon", priority = 5 })
+        T.equal(extOk, true, "early Extend succeeds")
+        T.equal(extState, "queued", "early Extend queues until base entry registers")
+
+        -- 2. Batch Define() with validation + automatic pending-extension flush
+        local defOk, count, errs = reg:Define({
+            owner = "BaseMod",
+            entries = {
+                weapon_pricer = {
+                    domain = "pricing",
+                    priority = 10,
+                    tags = { "combat", "gear" },
+                    emit = { intent = "PRICE" },
+                    meta = { base = true },
+                    run = function(x) return x * 2 end,
+                },
+                food_pricer = {
+                    domain = "pricing",
+                    priority = 20,
+                    tags = { "survival" },
+                    emit = { intent = "PRICE" },
+                    run = function() error("boom_from_addon") end,
+                },
+            },
+        })
+        T.equal(defOk, true, "valid batch Define succeeds")
+        T.equal(count, 2, "two valid entries registered")
+        T.equal(errs, 0, "zero errors")
+
+        local wp = reg:Get("weapon_pricer")
+        T.truthy(wp ~= nil, "weapon_pricer retrievable")
+        T.equal(wp.bonus, 15, "queued early Extend applied automatically on Register")
+        T.equal(wp.meta.base, true, "deep merge preserves base nested keys")
+        T.equal(wp.meta.addon, true, "deep merge adds addon nested keys")
+
+        -- 3. Lazy compile once + O(1) secondary indexes + deterministic priority_desc order
+        local list = reg:List()
+        T.equal(#list, 2, "List returns both entries")
+        T.equal(list[1]._id, "food_pricer", "priority_desc puts priority 20 before 10")
+        T.equal(list[2]._id, "weapon_pricer", "priority 10 is second")
+        T.equal(#reg:ByIndex("domain", "pricing"), 2, "scalar index works")
+        T.equal(#reg:ByIndex("tags", "combat"), 1, "array index works")
+        T.equal(#reg:ByIndex("intent", "PRICE"), 2, "dotted-path index works")
+        T.equal(#reg:ByIndex("domain", "missing"), 0, "missing index returns shared empty table")
+
+        -- 4. Duplicate rejection & invalid schema containment (never throws)
+        local dupOk, dupReason = reg:Register("weapon_pricer", { domain = "pricing" }, { owner = "ConflictMod" })
+        T.equal(dupOk, false, "duplicate id rejected under reject policy")
+        T.equal(dupReason, "duplicate_id")
+        local badOk, badReason = reg:Register("broken_entry", { priority = 1 }, { owner = "BadMod" })
+        T.equal(badOk, false, "invalid entry rejected without throwing")
+        T.equal(badReason, "domain_required")
+
+        -- 5. Save-removal safe fallback
+        local fb, usedFallback = reg:GetOrFallback("uninstalled_mod_id", "weapon_pricer")
+        T.equal(usedFallback, true, "missing id triggers fallback flag")
+        T.equal(fb._id, "weapon_pricer", "fallback returns baseline entry")
+
+        -- 6. Fault-isolated callback execution via safeBoundary
+        local okGood, valGood = reg:CallSafe("weapon_pricer", "run", 7)
+        T.equal(okGood, true, "healthy callback succeeds")
+        T.equal(valGood, 14, "healthy callback returns expected value")
+        local okBoom, errBoom = reg:CallSafe("food_pricer", "run")
+        T.equal(okBoom, false, "throwing addon callback is safely contained")
+        T.truthy(string.find(tostring(errBoom), "boom_from_addon", 1, true), "error detail preserved")
+
+        -- 7. Audit & global catalog discovery
+        local audit = reg:Audit()
+        T.equal(audit.count, 2, "audit reports active count")
+        T.equal(#audit.rejected, 2, "audit records both rejected entries")
+        T.equal(PC_Registry.Get("Test.PlugAndPlay"), reg, "global catalog discovers registry")
+
+        reg:ResetForTests()
+        T.equal(reg:Count(), 0, "ResetForTests clears entries cleanly")
+    end)
 end)
 
 return T.finish("debug_profiler_kernel.kernel_runtime_transport_extended")
