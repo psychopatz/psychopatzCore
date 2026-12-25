@@ -3,6 +3,22 @@
 -- This module is deliberately independent from Project Zomboid world objects,
 -- UI classes, and event hooks. A provider describes primitive records and
 -- presentation callbacks; the renderer consumes that description later.
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareLayers(left, right)
+    if left.order == right.order then return tostring(left.id) < tostring(right.id) end
+    return (left.order or 0) < (right.order or 0)
+end
+
+local function compareBySourceThenId(left, right)
+    if left.source == right.source then return tostring(left.id) < tostring(right.id) end
+    return tostring(left.source) < tostring(right.source)
+end
+
+local function compareByPriorityDesc(left, right)
+    if left.priority == right.priority then return tostring(left.id) < tostring(right.id) end
+    return (left.priority or 0) > (right.priority or 0)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Preview = PsychopatzCore.Preview or {}
 
@@ -119,10 +135,7 @@ local function normalizeProvider(definition)
         layerIDs[normalized.id] = true
         provider.layers[#provider.layers + 1] = normalized
     end
-    table.sort(provider.layers, function(left, right)
-        if left.order == right.order then return left.id < right.id end
-        return left.order < right.order
-    end)
+    PC_Util.sort(provider.layers, compareLayers)
     return provider
 end
 
@@ -150,10 +163,7 @@ function Registry.List()
     for _, provider in pairs(Registry.providers) do
         result[#result + 1] = provider
     end
-    table.sort(result, function(left, right)
-        if left.source == right.source then return left.id < right.id end
-        return left.source < right.source
-    end)
+    PC_Util.sort(result, compareBySourceThenId)
     return result
 end
 
@@ -193,10 +203,7 @@ function Registry.MatchingLayers(provider, record, kind, settings)
             matches[#matches + 1] = layer
         end
     end
-    table.sort(matches, function(left, right)
-        if left.priority == right.priority then return left.id < right.id end
-        return left.priority > right.priority
-    end)
+    PC_Util.sort(matches, compareByPriorityDesc)
     return matches
 end
 

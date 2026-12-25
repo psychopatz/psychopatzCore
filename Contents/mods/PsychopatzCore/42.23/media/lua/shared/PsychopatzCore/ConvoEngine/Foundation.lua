@@ -5,6 +5,14 @@
 -- Dynamic Trading may register additional packs, but neither adopter is
 -- required for generic identity, conversation patterns, or static choices.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByOrderThenId(left, right)
+    local leftOrder = tonumber(left.order) or 100
+    local rightOrder = tonumber(right.order) or 100
+    if leftOrder ~= rightOrder then return leftOrder < rightOrder end
+    return tostring(left.id) < tostring(right.id)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -112,12 +120,7 @@ function Foundation.GetStaticSuggestions(context)
             output[#output + 1] = clone(definition)
         end
     end
-    table.sort(output, function(left, right)
-        local leftOrder = tonumber(left.order) or 100
-        local rightOrder = tonumber(right.order) or 100
-        if leftOrder ~= rightOrder then return leftOrder < rightOrder end
-        return tostring(left.id) < tostring(right.id)
-    end)
+    PC_Util.sort(output, compareByOrderThenId)
     return output
 end
 

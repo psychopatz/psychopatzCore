@@ -2,6 +2,7 @@
 -- PsychopatzCore SurvivorWorld. Shared by DynamicTrading (DTAbstract),
 -- ProjectHoomans, and any future World Events / Roaming Horde / Roadblock mods.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 local Hazards = {}
 
@@ -24,7 +25,7 @@ local function sortedKeys(map)
     for k in pairs(map) do
         keys[#keys + 1] = k
     end
-    table.sort(keys, _sortAsc)
+    PC_Util.sort(keys, _sortAsc)
     return keys
 end
 

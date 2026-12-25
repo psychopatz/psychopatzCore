@@ -1,3 +1,8 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByLabel(left, right)
+    return tostring(left.label) < tostring(right.label)
+end
 require "ISUI/ISRichTextPanel"
 require "PsychopatzCore/UI/PsychopatzUI"
 
@@ -30,9 +35,7 @@ local function sortedKeys(value)
     for key in pairs(value or {}) do
         keys[#keys + 1] = { key = key, label = tostring(key) }
     end
-    table.sort(keys, function(left, right)
-        return left.label < right.label
-    end)
+    PC_Util.sort(keys, compareByLabel)
     return keys
 end
 

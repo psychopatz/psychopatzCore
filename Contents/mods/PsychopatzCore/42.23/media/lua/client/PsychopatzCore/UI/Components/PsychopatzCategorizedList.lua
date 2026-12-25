@@ -1,3 +1,4 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 require "ISUI/ISScrollingListBox"
 require "PsychopatzCore/UI/Components/PsychopatzUIControls"
 local VirtualizedList = require "PsychopatzCore/UI/Components/PsychopatzVirtualizedList"
@@ -208,6 +209,18 @@ local function rebuildRows(list)
     VirtualizedList.SetMetrics(list, offsets, totalHeight)
 end
 
+local _activeCategoryOrder = nil
+local _activeGetText = nil
+local _activeGetKey = nil
+
+local function compareActivePaths(left, right)
+    return comparePaths(left, right, _activeCategoryOrder)
+end
+
+local function compareActiveItems(left, right)
+    return compareItems(left, right, _activeGetText, _activeGetKey)
+end
+
 local function rebuild(list, sourceItems)
     local options = list.psychopatzCategoryOptions
     local getPath = options.getCategoryPath
@@ -228,15 +241,17 @@ local function rebuild(list, sourceItems)
         group.items[#group.items + 1] = item
     end
 
-    table.sort(groups, function(left, right)
-        return comparePaths(left, right, options.categoryOrder)
-    end)
+    _activeCategoryOrder = options.categoryOrder
+    PC_Util.sort(groups, compareActivePaths)
+    _activeCategoryOrder = nil
     if not options.itemsAlreadySorted then
+        _activeGetText = getText
+        _activeGetKey = getKey
         for _, group in ipairs(groups) do
-            table.sort(group.items, function(left, right)
-                return compareItems(left, right, getText, getKey)
-            end)
+            PC_Util.sort(group.items, compareActiveItems)
         end
+        _activeGetText = nil
+        _activeGetKey = nil
     end
 
     list.psychopatzSourceItems = sourceItems or {}

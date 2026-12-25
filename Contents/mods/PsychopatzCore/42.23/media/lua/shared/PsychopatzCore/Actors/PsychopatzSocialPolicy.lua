@@ -1,3 +1,8 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByOwner(a, b)
+    return tostring(a.owner) < tostring(b.owner)
+end
 PsychopatzCore = PsychopatzCore or {}
 
 local SocialPolicy = PsychopatzCore.SocialPolicy or {}
@@ -73,7 +78,7 @@ function SocialPolicy.ListRegistries()
             fingerprint = reg.fingerprint,
         }
     end
-    table.sort(out, function(a, b) return a.owner < b.owner end)
+    PC_Util.sort(out, compareByOwner)
     return out
 end
 

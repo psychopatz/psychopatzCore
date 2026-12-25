@@ -1,6 +1,11 @@
 -- Provider-facing presentation fallbacks for the generic preview window.
 -- Domain providers can replace every section with their own primitive-row
 -- callback; these defaults keep a new provider inspectable on day one.
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function comparePresentationById(left, right)
+    return tostring(left and left.id) < tostring(right and right.id)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Preview = PsychopatzCore.Preview or {}
 
@@ -98,9 +103,7 @@ function Presentation.ObjectRows(provider, snapshot, settings)
             object = object,
         }
     end
-    table.sort(result, function(left, right)
-        return tostring(left.id) < tostring(right.id)
-    end)
+    PC_Util.sort(result, comparePresentationById)
     return result
 end
 

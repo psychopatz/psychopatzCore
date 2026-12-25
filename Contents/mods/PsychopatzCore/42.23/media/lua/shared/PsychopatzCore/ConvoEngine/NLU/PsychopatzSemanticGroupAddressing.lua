@@ -2,6 +2,12 @@
 -- detects vocatives ("Marcus, follow me"), group broadcasts ("everyone follow me"),
 -- 3rd-party pronoun references ("is she okay?"), and implicit last-speaker targets.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByLenDescThenText(a, b)
+    if #a ~= #b then return #a > #b end
+    return a < b
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -159,10 +165,7 @@ local function matchVocative(raw, participants)
     for i = 1, #participants do
         local p = participants[i]
         local aliases = participantAliases(p)
-        table.sort(aliases, function(a, b)
-            if #a ~= #b then return #a > #b end
-            return a < b
-        end)
+        PC_Util.sort(aliases, compareByLenDescThenText)
         for j = 1, #aliases do
             local alias = escapePattern(aliases[j])
             -- Leading vocative: "marcus, follow me" / "marcus follow me"

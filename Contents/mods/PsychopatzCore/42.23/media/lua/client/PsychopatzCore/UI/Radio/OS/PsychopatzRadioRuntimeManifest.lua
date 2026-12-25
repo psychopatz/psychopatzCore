@@ -4,6 +4,27 @@
 -- consumes that same data at runtime; it does not maintain a second atlas or
 -- device catalog.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareConditionTiers(left, right)
+    if left.minRatio ~= right.minRatio then
+        return (left.minRatio or 0) > (right.minRatio or 0)
+    end
+    return tostring(left.id) < tostring(right.id)
+end
+
+local function compareById(left, right)
+    return tostring(left.id) < tostring(right.id)
+end
+
+local function compareByFullType(left, right)
+    return tostring(left.fullType) < tostring(right.fullType)
+end
+
+local function compareByScoreThenName(a, b)
+    if a.score == b.score then return tostring(a.name) < tostring(b.name) end
+    return (a.score or 0) < (b.score or 0)
+end
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 
 local M = {
@@ -192,12 +213,7 @@ local function normalizeDevice(raw)
             }
         end
     end
-    table.sort(device.conditionTiers, function(left, right)
-        if left.minRatio ~= right.minRatio then
-            return left.minRatio > right.minRatio
-        end
-        return left.id < right.id
-    end)
+    PC_Util.sort(device.conditionTiers, compareConditionTiers)
     for _, rawComponent in ipairs(raw.components or {}) do
         local component = normalizeComponent(rawComponent)
         if component then
@@ -207,12 +223,8 @@ local function normalizeDevice(raw)
             end
         end
     end
-    table.sort(device.components, function(left, right)
-        return left.id < right.id
-    end)
-    table.sort(device.interactiveComponents, function(left, right)
-        return left.id < right.id
-    end)
+    PC_Util.sort(device.components, compareById)
+    PC_Util.sort(device.interactiveComponents, compareById)
     return device
 end
 
@@ -250,9 +262,7 @@ local function indexDevices(document)
             M.byFullType[device.fullType] = device
         end
     end
-    table.sort(M.devices, function(left, right)
-        return left.fullType < right.fullType
-    end)
+    PC_Util.sort(M.devices, compareByFullType)
 end
 
 function M.Load()
@@ -379,10 +389,7 @@ function M.ResolveWear(device, condition, conditionMax, seed)
                 { name = "buttons", score = hashSeedUnit(numericSeed, "buttons") },
                 { name = "glass", score = hashSeedUnit(numericSeed, "glass") },
             }
-            table.sort(order, function(a, b)
-                if a.score == b.score then return a.name < b.name end
-                return a.score < b.score
-            end)
+            PC_Util.sort(order, compareByScoreThenName)
             local thresholds = { 0.08, 0.30, 0.58, 0.85 }
             for idx = 1, #order do
                 if wear >= thresholds[idx] then
@@ -425,7 +432,7 @@ function M.ResolveWear(device, condition, conditionMax, seed)
         end
     end
     for slot, list in pairs(slotCandidates) do
-        table.sort(list, function(a, b) return a.id < b.id end)
+        PC_Util.sort(list, compareById)
         local pick = 1
         if #list > 1 and numericSeed > 0 then
             pick = (math.floor(hashSeedUnit(numericSeed, slot .. "_pick") * #list) % #list) + 1

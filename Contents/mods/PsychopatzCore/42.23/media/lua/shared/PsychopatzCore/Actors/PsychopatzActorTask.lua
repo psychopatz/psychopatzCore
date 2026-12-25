@@ -1,3 +1,12 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareDueTasks(left, right)
+    if left.dueAt ~= right.dueAt then return (left.dueAt or 0) < (right.dueAt or 0) end
+    if left.priority ~= right.priority then
+        return (left.priority or 0) > (right.priority or 0)
+    end
+    return tostring(left.taskID) < tostring(right.taskID)
+end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 
 local Task = {}
@@ -114,13 +123,7 @@ local function ordered(queue, now, budget)
             due[#due + 1] = task
         end
     end
-    table.sort(due, function(left, right)
-        if left.dueAt ~= right.dueAt then return left.dueAt < right.dueAt end
-        if left.priority ~= right.priority then
-            return left.priority > right.priority
-        end
-        return left.taskID < right.taskID
-    end)
+    PC_Util.sort(due, compareDueTasks)
     local output = {}
     for index = 1, math.min(#due, math.max(1, budget)) do
         output[#output + 1] = Util.clone(due[index])

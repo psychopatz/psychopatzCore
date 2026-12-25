@@ -3,6 +3,14 @@
 -- projections with zero GC sweeps, zero world scans, and zero raw tombstone
 -- or unbounded memoryBank exposure.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareRankedMemories(a, b)
+    if a.priority ~= b.priority then return (a.priority or 0) > (b.priority or 0) end
+    if a.createdAt ~= b.createdAt then return (a.createdAt or 0) > (b.createdAt or 0) end
+    if a.seq ~= b.seq then return (a.seq or 0) > (b.seq or 0) end
+    return tostring(a.id) < tostring(b.id)
+end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Social = require "PsychopatzCore/Actors/PsychopatzSocial"
 local Retention = require "PsychopatzCore/Actors/PsychopatzSocialRetention"
@@ -444,12 +452,7 @@ function SocialQuery.ExecutePlan(registry, actorID, plan, options)
         end
     end
 
-    table.sort(ranked, function(a, b)
-        if a.priority ~= b.priority then return a.priority > b.priority end
-        if a.createdAt ~= b.createdAt then return a.createdAt > b.createdAt end
-        if a.seq ~= b.seq then return a.seq > b.seq end
-        return a.id < b.id
-    end)
+    PC_Util.sort(ranked, compareRankedMemories)
 
     local memoriesOut = {}
     for index = 1, math.min(maxMemories, #ranked) do

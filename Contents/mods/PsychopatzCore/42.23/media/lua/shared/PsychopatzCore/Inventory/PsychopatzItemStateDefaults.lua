@@ -4,6 +4,7 @@
 -- mutable part sparse: a missing field means "use the definition", while a
 -- present zero or false remains an intentional override.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Util = require "PsychopatzCore/Inventory/PsychopatzInventoryUtil"
 
 local Defaults = {}
@@ -95,12 +96,19 @@ local function fluidEntries(state)
     return entries
 end
 
+local _activePrimaryFluid = nil
+
+local function compareFluidEntries(left, right)
+    local primary = _activePrimaryFluid
+    if left.type == primary then return right.type ~= primary end
+    if right.type == primary then return false end
+    return tostring(left.type) < tostring(right.type)
+end
+
 local function sortFluidEntries(entries, primary)
-    table.sort(entries, function(left, right)
-        if left.type == primary then return right.type ~= primary end
-        if right.type == primary then return false end
-        return left.type < right.type
-    end)
+    _activePrimaryFluid = primary
+    PC_Util.sort(entries, compareFluidEntries)
+    _activePrimaryFluid = nil
 end
 
 local function compactFluidState(state)

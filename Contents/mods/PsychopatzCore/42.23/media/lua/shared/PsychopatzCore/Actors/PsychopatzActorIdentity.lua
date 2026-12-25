@@ -2,6 +2,11 @@
 -- Logical actor IDs are opaque.  Physical body IDs are presence metadata and
 -- are deliberately not used as logical aliases.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareStrAsc(left, right)
+    return tostring(left) < tostring(right)
+end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 
 local Identity = {}
@@ -39,9 +44,7 @@ local function appendAliases(output, seen, value)
             values[#values + 1] = key
         end
     end
-    table.sort(values, function(left, right)
-        return tostring(left) < tostring(right)
-    end)
+    PC_Util.sort(values, compareStrAsc)
     for _, child in ipairs(values) do
         if #output >= Identity.MAX_ALIASES then return end
         appendUnique(output, seen, child)

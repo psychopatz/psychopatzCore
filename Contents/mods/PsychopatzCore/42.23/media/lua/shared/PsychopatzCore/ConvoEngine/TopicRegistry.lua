@@ -11,6 +11,14 @@
 --
 -- Kahlua2-safe Lua 5.1.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByOrderThenId(a, b)
+    if (a.order or 50) ~= (b.order or 50) then
+        return (a.order or 50) < (b.order or 50)
+    end
+    return tostring(a.id) < tostring(b.id)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
@@ -826,12 +834,7 @@ function TopicRegistry.BuildChoices(owner, ctx, options)
         end
     end
 
-    table.sort(out, function(a, b)
-        if (a.order or 50) ~= (b.order or 50) then
-            return (a.order or 50) < (b.order or 50)
-        end
-        return tostring(a.id) < tostring(b.id)
-    end)
+    PC_Util.sort(out, compareByOrderThenId)
     return out
 end
 
@@ -900,7 +903,7 @@ function TopicRegistry.AuditConflicts(options)
                     end
                 end
                 if #topIDs > 1 then
-                    table.sort(topIDs, function(a, b) return a < b end)
+                    PC_Util.sort(topIDs)
                     addIssue("error", "alias_priority_collision", alias,
                         "pri=" .. tostring(bestPri) .. " concepts=" .. table.concat(topIDs, ","))
                 end

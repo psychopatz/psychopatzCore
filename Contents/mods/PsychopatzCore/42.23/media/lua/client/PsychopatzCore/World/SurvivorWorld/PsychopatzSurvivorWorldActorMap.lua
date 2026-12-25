@@ -3,6 +3,18 @@
 -- Adopters may register bounded presentation decorators; they do not own a
 -- second actor-dot system.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByPriorityDesc(left, right)
+    if left.priority == right.priority then
+        return tostring(left.id) < tostring(right.id)
+    end
+    return (left.priority or 0) > (right.priority or 0)
+end
+
+local function compareByActorID(left, right)
+    return tostring(left.actorID) < tostring(right.actorID)
+end
 local Client = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldClient"
 local Hover = require
@@ -128,12 +140,7 @@ local function decoratorList()
             decorate = definition.decorate,
         }
     end
-    table.sort(output, function(left, right)
-        if left.priority == right.priority then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return left.priority > right.priority
-    end)
+    PC_Util.sort(output, compareByPriorityDesc)
     return output
 end
 
@@ -146,12 +153,7 @@ sourceList = function()
             list = definition.list,
         }
     end
-    table.sort(output, function(left, right)
-        if left.priority == right.priority then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return left.priority > right.priority
-    end)
+    PC_Util.sort(output, compareByPriorityDesc)
     return output
 end
 
@@ -346,9 +348,7 @@ function ActorMap.BuildMarkers()
             end
         end
     end
-    table.sort(markers, function(left, right)
-        return left.actorID < right.actorID
-    end)
+    PC_Util.sort(markers, compareByActorID)
     ActorMap.MarkerCache = {
         entries = entries, selected = selected, tracked = tracked,
         at = now, markers = markers,

@@ -1,3 +1,8 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareTypedKeys(a, b)
+    return type(a) .. ":" .. tostring(a) < type(b) .. ":" .. tostring(b)
+end
 local function _sortAsc(a, b) return a < b end
 local Registry = PsychopatzCore.Conversation.Registry
 local Internal = Registry.Internal
@@ -21,9 +26,7 @@ function Registry.GetFingerprint()
         end
         local keys = {}
         for key in pairs(value) do keys[#keys + 1] = key end
-        table.sort(keys, function(a, b)
-            return type(a) .. ":" .. tostring(a) < type(b) .. ":" .. tostring(b)
-        end)
+        PC_Util.sort(keys, compareTypedKeys)
         parts[#parts + 1] = "{"
         for _, key in ipairs(keys) do
             appendValue(parts, key)
@@ -46,7 +49,7 @@ function Registry.GetFingerprint()
         ids[#ids + 1] = "cp:" .. id
     end
     for id in pairs(Registry.effectHandlers) do ids[#ids + 1] = "e:" .. id end
-    table.sort(ids, _sortAsc)
+    PC_Util.sort(ids, _sortAsc)
     local value = Registry.API_VERSION
     for _, id in ipairs(ids) do value = hashText(id, value) end
     return tostring(value)
@@ -72,7 +75,7 @@ function Registry.CollectTextKeys(block)
             end
         end
     end
-    table.sort(keys, _sortAsc)
+    PC_Util.sort(keys, _sortAsc)
     return keys
 end
 

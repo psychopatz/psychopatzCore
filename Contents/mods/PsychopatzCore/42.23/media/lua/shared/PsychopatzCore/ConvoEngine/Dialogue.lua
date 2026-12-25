@@ -564,14 +564,14 @@ end
 function Dialogue.ListPools()
     local out = {}
     for id in pairs(Dialogue._pools) do out[#out + 1] = id end
-    Util.sort(out, function(a, b) return a < b end)
+    Util.sort(out)
     return out
 end
 
 function Dialogue.ListChains()
     local out = {}
     for id in pairs(Dialogue._chains) do out[#out + 1] = id end
-    Util.sort(out, function(a, b) return a < b end)
+    Util.sort(out)
     return out
 end
 

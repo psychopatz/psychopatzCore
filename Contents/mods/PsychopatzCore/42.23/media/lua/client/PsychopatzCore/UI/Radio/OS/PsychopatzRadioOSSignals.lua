@@ -55,15 +55,17 @@ local function clamp(value, lo, hi)
     return value
 end
 
+local function compareProviderOrder(a, b)
+    local pa = Signals._providers[a]
+    local pb = Signals._providers[b]
+    local oa = tonumber(pa and pa.order) or 1000
+    local ob = tonumber(pb and pb.order) or 1000
+    if oa == ob then return tostring(a) < tostring(b) end
+    return oa < ob
+end
+
 local function sortProviderOrder()
-    table.sort(Signals._providerOrder, function(a, b)
-        local pa = Signals._providers[a]
-        local pb = Signals._providers[b]
-        local oa = tonumber(pa and pa.order) or 1000
-        local ob = tonumber(pb and pb.order) or 1000
-        if oa == ob then return tostring(a) < tostring(b) end
-        return oa < ob
-    end)
+    PCUtil.sort(Signals._providerOrder, compareProviderOrder)
 end
 
 function OS.RegisterSignalProvider(definition)

@@ -2,6 +2,11 @@
 -- Contains only the generic world/provider fields needed by map/debug/nearby
 -- consumers; private actor state and adopter gameplay data stay server-owned.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByActorID(left, right)
+    return tostring(left.actorID) < tostring(right.actorID)
+end
 local World = require "PsychopatzCore/Actors/PsychopatzActorWorld"
 local Presentation = require
     "PsychopatzCore/Actors/PsychopatzActorPresentation"
@@ -464,9 +469,7 @@ function Store:List(sourceID)
             output[#output + 1] = entry
         end
     end
-    table.sort(output, function(left, right)
-        return left.actorID < right.actorID
-    end)
+    PC_Util.sort(output, compareByActorID)
     return output
 end
 

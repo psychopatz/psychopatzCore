@@ -1,5 +1,10 @@
 -- Reusable Build 42 trait registration and character-trait inspection.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByResource(left, right)
+    return tostring(left.resource) < tostring(right.resource)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Traits = PsychopatzCore.Traits or {}
 
@@ -109,9 +114,7 @@ function Traits.GetDefinitions(owner)
         for index = 1, #source do output[index] = copy(source[index]) end
     else
         for _, spec in pairs(source) do output[#output + 1] = copy(spec) end
-        table.sort(output, function(left, right)
-            return tostring(left.resource) < tostring(right.resource)
-        end)
+        PC_Util.sort(output, compareByResource)
     end
     return output
 end

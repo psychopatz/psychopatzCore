@@ -1,3 +1,15 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByActorID(left, right)
+    return tostring(left.actorID) < tostring(right.actorID)
+end
+
+local function compareByDistanceThenActorID(left, right)
+    if left.distance ~= right.distance then
+        return (left.distance or 0) < (right.distance or 0)
+    end
+    return tostring(left.actorID) < tostring(right.actorID)
+end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Presentation = require "PsychopatzCore/Actors/PsychopatzActorPresentation"
 local Journey = require "PsychopatzCore/Actors/PsychopatzActorJourney"
@@ -146,9 +158,7 @@ function Registry:ListFor(viewerKey)
     for _, entry in pairs(self.entries) do
         if canSee(entry, viewerKey) then output[#output + 1] = entry end
     end
-    table.sort(output, function(left, right)
-        return left.actorID < right.actorID
-    end)
+    PC_Util.sort(output, compareByActorID)
     return Util.clone(output)
 end
 
@@ -178,19 +188,14 @@ function Registry:QueryNearby(point, radius, viewerKey)
             output[#output + 1] = copy
         end
     end
-    table.sort(output, function(left, right)
-        if left.distance ~= right.distance then
-            return left.distance < right.distance
-        end
-        return left.actorID < right.actorID
-    end)
+    PC_Util.sort(output, compareByDistanceThenActorID)
     return output
 end
 
 function Registry:Save()
     local entries = {}
     for _, entry in pairs(self.entries) do entries[#entries + 1] = entry end
-    table.sort(entries, function(left, right) return left.actorID < right.actorID end)
+    PC_Util.sort(entries, compareByActorID)
     return {
         schema = "PsychopatzCore.NPC.Map",
         schemaVersion = Map.SCHEMA_VERSION,

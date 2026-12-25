@@ -1,6 +1,12 @@
 -- Bounded scope-indexed world-event registry and effect aggregator.
 -- Kahlua2-safe Lua 5.1: zero pcall, zero next(), zero per-tick polling.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareWorldEventsByStart(a, b)
+    if a.startsAt == b.startsAt then return tostring(a.eventID) < tostring(b.eventID) end
+    return (a.startsAt or 0) < (b.startsAt or 0)
+end
 local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Fact = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldFact"
@@ -102,7 +108,7 @@ local function normalizeTags(raw)
             list[#list + 1] = tag
         end
     end
-    table.sort(list, _sortAsc)
+    PC_Util.sort(list, _sortAsc)
     while #list > ScopedWorldEvents.MAX_SEMANTIC_TAGS do
         table.remove(list)
     end
@@ -117,7 +123,7 @@ local function normalizeEffects(raw)
         local name = safeID(key, 64)
         if name then keys[#keys + 1] = name end
     end
-    table.sort(keys, _sortAsc)
+    PC_Util.sort(keys, _sortAsc)
     for index = 1, math.min(#keys, ScopedWorldEvents.MAX_EFFECT_KEYS) do
         local key = keys[index]
         local spec = effectSpecFor(key)
@@ -212,7 +218,7 @@ local function resolveAffectedSettlements(registry, scope, scopeID, spec, opts)
             collectSettlementsFromCommunities(seen, list, communities, scope, scopeID, spec)
         end
     end
-    table.sort(list, _sortAsc)
+    PC_Util.sort(list, _sortAsc)
     while #list > ScopedWorldEvents.MAX_AFFECTED_SETTLEMENTS do
         table.remove(list)
     end
@@ -626,10 +632,7 @@ function Registry:QueryActive(opts, nowHours)
         end
     end
 
-    table.sort(results, function(a, b)
-        if a.startsAt == b.startsAt then return a.eventID < b.eventID end
-        return a.startsAt < b.startsAt
-    end)
+    PC_Util.sort(results, compareWorldEventsByStart)
     return results
 end
 

@@ -1,3 +1,4 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 require "ISUI/ISPanel"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationRenderDiagnostics"
@@ -192,7 +193,7 @@ function PsychopatzConversationDebugOverlay:buildLines()
     for id in pairs(owner.extensionParts or {}) do extensionIDs[id] = true end
     local orderedIDs = {}
     for id in pairs(extensionIDs) do orderedIDs[#orderedIDs + 1] = id end
-    table.sort(orderedIDs, _sortAsc)
+    PC_Util.sort(orderedIDs, _sortAsc)
     for _, id in ipairs(orderedIDs) do
         lines[#lines + 1] = partLine(
             owner, id, definitions[id], owner.extensionParts[id]

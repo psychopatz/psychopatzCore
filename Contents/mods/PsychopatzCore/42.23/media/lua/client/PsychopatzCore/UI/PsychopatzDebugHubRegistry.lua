@@ -1,3 +1,18 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByOrderThenTitle(left, right)
+    if left.order == right.order then
+        return tostring(left.title) < tostring(right.title)
+    end
+    return (left.order or 0) < (right.order or 0)
+end
+
+local function compareByOrderThenSource(left, right)
+    if left.order == right.order then
+        return tostring(left.source) < tostring(right.source)
+    end
+    return (left.order or 0) < (right.order or 0)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.DebugHub = PsychopatzCore.DebugHub or {}
 
@@ -71,12 +86,7 @@ function Hub.GetTools(filter)
             result[#result + 1] = definition
         end
     end
-    table.sort(result, function(left, right)
-        if left.order == right.order then
-            return left.title < right.title
-        end
-        return left.order < right.order
-    end)
+    PC_Util.sort(result, compareByOrderThenTitle)
     return result
 end
 
@@ -116,12 +126,7 @@ function Hub.GetToolGroups(filter)
         group.tools[#group.tools + 1] = definition
     end
 
-    table.sort(groups, function(left, right)
-        if left.order == right.order then
-            return left.source < right.source
-        end
-        return left.order < right.order
-    end)
+    PC_Util.sort(groups, compareByOrderThenSource)
     for _, group in ipairs(groups) do
         group.expanded = Hub.IsGroupExpanded(group.source)
     end

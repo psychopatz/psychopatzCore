@@ -9,6 +9,7 @@
 --
 -- Kahlua2-safe Lua 5.1 (zero `next()`, zero `goto`, zero bitops).
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 PsychopatzCore = PsychopatzCore or {}
 
 local existingActors = rawget(PsychopatzCore, "Actors")
@@ -83,7 +84,7 @@ local function normalizeMeta(raw)
         end
     end
     if #keys == 0 then return nil end
-    table.sort(keys, function(a, b) return a < b end)
+    PC_Util.sort(keys)
     local out = {}
     local count = 0
     for i = 1, #keys do
@@ -110,7 +111,7 @@ local function appendSortedUnique(list, item)
         if list[i] == item then return end
     end
     list[#list + 1] = item
-    table.sort(list, function(a, b) return a < b end)
+    PC_Util.sort(list)
 end
 
 local function normalizeTransitionSet(list)

@@ -1,6 +1,7 @@
 -- PsychopatzCore Services Registry & Lookup Facade
 -- Provides stable, unified discovery and facade retrieval for adopters.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
@@ -77,7 +78,7 @@ function Services.ListActive()
             table.insert(active, name)
         end
     end
-    table.sort(active, _sortAsc)
+    PC_Util.sort(active, _sortAsc)
     return active
 end
 

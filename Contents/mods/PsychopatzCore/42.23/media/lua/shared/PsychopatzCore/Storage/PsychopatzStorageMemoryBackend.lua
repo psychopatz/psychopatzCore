@@ -2,6 +2,7 @@
 -- Mirrors PZ 42.23-RC4 ModStorage + DataOutputStream/DataInputStream big-endian I/O,
 -- validName() path guards, Java Modified UTF-8 writeUTF/readUTF (0..255 bytes, 65,535-byte cap), and stats.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 local P = require "PsychopatzCore/Storage/PsychopatzBinaryPrimitives"
 
@@ -217,7 +218,7 @@ function MemoryBackend.new(opts)
                 end
             end
         end
-        table.sort(out, _sortAsc); return out
+        PC_Util.sort(out, _sortAsc); return out
     end
     function mock:corruptBytes(path, rawBytes) files[path] = rawBytes end
     function mock:truncateFile(path, keepBytes)

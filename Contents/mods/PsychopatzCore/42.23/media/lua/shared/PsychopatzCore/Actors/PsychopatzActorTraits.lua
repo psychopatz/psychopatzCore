@@ -7,6 +7,17 @@
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
+local function compareByPriorityThenId(a, b)
+    local pa = tonumber(a.priority) or 100
+    local pb = tonumber(b.priority) or 100
+    if pa ~= pb then return pa < pb end
+    return tostring(a.id) < tostring(b.id)
+end
+
+local function compareByLabel(a, b)
+    return tostring(a.label or "") < tostring(b.label or "")
+end
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ActorTraits = PsychopatzCore.ActorTraits or {}
 
@@ -139,12 +150,7 @@ function Traits.GetGenerationGroups()
         local spec = Traits.GenerationGroups[id]
         if spec then out[#out + 1] = copy(spec) end
     end
-    PC_Util.sort(out, function(a, b)
-        local pa = tonumber(a.priority) or 100
-        local pb = tonumber(b.priority) or 100
-        if pa ~= pb then return pa < pb end
-        return tostring(a.id) < tostring(b.id)
-    end)
+    PC_Util.sort(out, compareByPriorityThenId)
     return out
 end
 
@@ -414,9 +420,7 @@ function Traits.ResolvePresentationList(traitIDs)
             end
         end
     end
-    PC_Util.sort(out, function(a, b)
-        return tostring(a.label or "") < tostring(b.label or "")
-    end)
+    PC_Util.sort(out, compareByLabel)
     return out
 end
 

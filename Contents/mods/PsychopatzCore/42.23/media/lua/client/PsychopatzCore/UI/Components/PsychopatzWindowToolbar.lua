@@ -4,6 +4,14 @@
 -- deliberately does not own window behavior such as pinning or detaching;
 -- those behaviors belong to the component that registered the button.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareToolbarEntries(left, right)
+    local leftOrder = tonumber(left.definition.order) or 100
+    local rightOrder = tonumber(right.definition.order) or 100
+    if leftOrder == rightOrder then return (left.sequence or 0) < (right.sequence or 0) end
+    return leftOrder < rightOrder
+end
 require "PsychopatzCore/UI/Components/PsychopatzUIControls"
 
 local UI = PsychopatzCore.UI
@@ -382,12 +390,7 @@ function Toolbar.Sync(window)
     local cursor = math.floor(nativeX - state.gap)
 
     if state.orderDirty ~= false then
-        table.sort(state.entries, function(left, right)
-            local leftOrder = tonumber(left.definition.order) or 100
-            local rightOrder = tonumber(right.definition.order) or 100
-            if leftOrder == rightOrder then return left.sequence < right.sequence end
-            return leftOrder < rightOrder
-        end)
+        PC_Util.sort(state.entries, compareToolbarEntries)
         state.orderDirty = false
     end
 

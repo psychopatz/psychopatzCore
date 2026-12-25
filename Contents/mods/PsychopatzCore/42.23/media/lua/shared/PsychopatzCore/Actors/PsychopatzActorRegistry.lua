@@ -1,3 +1,11 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByDistSqThenActorId(left, right)
+    if left.distSq == right.distSq then
+        return tostring(left.actorId) < tostring(right.actorId)
+    end
+    return (left.distSq or 0) < (right.distSq or 0)
+end
 local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Factory = require "PsychopatzCore/Actors/PsychopatzActorFactory"
@@ -493,7 +501,7 @@ end
 function Registry:ListTombstones()
     local ids = {}
     for ref in pairs(self.tombstones or {}) do ids[#ids + 1] = ref end
-    table.sort(ids, _sortAsc)
+    PC_Util.sort(ids, _sortAsc)
     local result = {}
     for index = 1, #ids do
         result[index] = Util.clone(self.tombstones[ids[index]])
@@ -569,7 +577,7 @@ end
 function Registry:List()
     local ids = {}
     for actorId in pairs(self.records) do ids[#ids + 1] = actorId end
-    table.sort(ids, _sortAsc)
+    PC_Util.sort(ids, _sortAsc)
     local result = {}
     for index = 1, #ids do result[index] = Util.clone(self.records[ids[index]]) end
     return result
@@ -603,7 +611,7 @@ function Registry:ListWithExtension(extensionID)
             ids[#ids + 1] = actorId
         end
     end
-    table.sort(ids, _sortAsc)
+    PC_Util.sort(ids, _sortAsc)
     local result = {}
     for index = 1, #ids do
         result[index] = Util.clone(self.records[ids[index]])
@@ -620,7 +628,7 @@ function Registry:ListMaterialized()
             ids[#ids + 1] = actorId
         end
     end
-    table.sort(ids, _sortAsc)
+    PC_Util.sort(ids, _sortAsc)
     local result = {}
     for index = 1, #ids do
         result[index] = Util.clone(self.records[ids[index]])
@@ -682,12 +690,7 @@ function Registry:QueryNearPosition(x, y, radius, options)
         end
     end
 
-    table.sort(output, function(left, right)
-        if left.distSq == right.distSq then
-            return left.actorId < right.actorId
-        end
-        return left.distSq < right.distSq
-    end)
+    PC_Util.sort(output, compareByDistSqThenActorId)
 
     if limit ~= nil and #output > limit then
         local trimmed = {}

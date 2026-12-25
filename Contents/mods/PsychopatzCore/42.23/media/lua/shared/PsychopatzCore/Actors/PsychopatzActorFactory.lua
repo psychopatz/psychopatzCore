@@ -1,3 +1,8 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareKeyStrAsc(left, right)
+    return tostring(left) < tostring(right)
+end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 local Persona = require "PsychopatzCore/Actors/PsychopatzActorPersona"
@@ -287,9 +292,7 @@ local function authoredSlotSpecs(policy)
     local keys = {}
     if type(slots) ~= "table" then return specs end
     for key in pairs(slots) do keys[#keys + 1] = key end
-    table.sort(keys, function(left, right)
-        return tostring(left) < tostring(right)
-    end)
+    PC_Util.sort(keys, compareKeyStrAsc)
     for _, key in ipairs(keys) do
         local slot = slots[key]
         if type(slot) == "table"

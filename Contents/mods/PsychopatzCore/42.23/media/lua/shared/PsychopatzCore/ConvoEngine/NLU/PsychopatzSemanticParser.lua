@@ -1,3 +1,4 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -878,7 +879,7 @@ function Parser.ParseCandidates(text, options)
     end
 
     local selectedRaw, selectedTie = bestCandidate(rawCandidates)
-    table.sort(rawCandidates, candidateComparator)
+    PC_Util.sort(rawCandidates, candidateComparator)
 
     local result = {
         schemaVersion = Parser.CANDIDATE_VERSION,

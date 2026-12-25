@@ -1,6 +1,7 @@
 -- Shared world-level append-only integer dictionary across Core, DynamicTrading,
 -- and ProjectHoomans (items, recipes, archetypes, traits/skills, tags, keys).
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Storage = PsychopatzCore.Storage or {}
@@ -159,7 +160,7 @@ function WorldCatalog.encodeToSection(writer)
     for _, id in pairs(WorldCatalog.DOMAINS) do
         domainIds[#domainIds + 1] = id
     end
-    table.sort(domainIds, _sortAsc)
+    PC_Util.sort(domainIds, _sortAsc)
     writer:writeU8(#domainIds)
     for i = 1, #domainIds do
         local domainId = domainIds[i]
@@ -171,7 +172,7 @@ function WorldCatalog.encodeToSection(writer)
         for id, _ in pairs(state.byId) do
             ids[#ids + 1] = id
         end
-        table.sort(ids, _sortAsc)
+        PC_Util.sort(ids, _sortAsc)
         writer:writeU32(#ids)
         for j = 1, #ids do
             local id = ids[j]

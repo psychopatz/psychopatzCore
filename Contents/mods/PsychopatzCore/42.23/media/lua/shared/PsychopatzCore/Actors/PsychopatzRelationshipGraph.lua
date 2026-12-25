@@ -7,6 +7,13 @@
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
+local function compareActionsInspectFirst(left, right)
+    local leftInspect = left.id == "inspect"
+    local rightInspect = right.id == "inspect"
+    if leftInspect ~= rightInspect then return leftInspect end
+    return tostring(left.label or "") < tostring(right.label or "")
+end
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.RelationshipGraph = PsychopatzCore.RelationshipGraph or {}
 
@@ -151,12 +158,7 @@ function Graph.ListRequirements()
     for _, requirement in pairs(Graph.Requirements) do
         output[#output + 1] = copy(requirement)
     end
-    PC_Util.sort(output, function(left, right)
-        local leftInspect = left.id == "inspect"
-        local rightInspect = right.id == "inspect"
-        if leftInspect ~= rightInspect then return leftInspect end
-        return tostring(left.label or "") < tostring(right.label or "")
-    end)
+    PC_Util.sort(output, compareActionsInspectFirst)
     return output
 end
 

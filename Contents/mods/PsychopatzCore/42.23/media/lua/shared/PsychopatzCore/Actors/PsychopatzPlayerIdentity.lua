@@ -11,6 +11,11 @@
 -- 3. Transient online reconnects/onlineID changes do NOT create new relationships.
 -- 4. Earlier DT (player:user:*, player:online:*) and Hoomans keys converge.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareRetiredByAt(a, b)
+    return (a.at or 0) < (b.at or 0)
+end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
@@ -126,7 +131,7 @@ local function pruneRetiredIdentities(root)
         end
     end
     if #retired <= PlayerIdentity.MAX_RETIRED then return end
-    table.sort(retired, function(a, b) return a.at < b.at end)
+    PC_Util.sort(retired, compareRetiredByAt)
     local removeCount = #retired - PlayerIdentity.MAX_RETIRED
     for i = 1, removeCount do
         root.identities[retired[i].uuid] = nil

@@ -1,3 +1,11 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareRadioChannels(left, right)
+    if left.frequency ~= right.frequency then
+        return (left.frequency or 0) < (right.frequency or 0)
+    end
+    return tostring(left.id) < tostring(right.id)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.CustomRadio = PsychopatzCore.CustomRadio or {}
 -- Inlined from PsychopatzCustomRadio_Registry.lua
@@ -46,12 +54,7 @@ function Radio.ListChannels()
     for _, definition in pairs(Radio.Channels) do
         output[#output + 1] = definition
     end
-    table.sort(output, function(left, right)
-        if left.frequency ~= right.frequency then
-            return left.frequency < right.frequency
-        end
-        return left.id < right.id
-    end)
+    PC_Util.sort(output, compareRadioChannels)
     return output
 end
 

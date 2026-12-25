@@ -1,3 +1,4 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Util = require "PsychopatzCore/Inventory/PsychopatzInventoryUtil"
 local Defaults = require
     "PsychopatzCore/Inventory/PsychopatzItemStateDefaults"
@@ -49,12 +50,19 @@ local function allFluids()
     return values
 end
 
+local _activePrimaryFluidType = nil
+
+local function compareFluids(left, right)
+    local primaryType = _activePrimaryFluidType
+    if left.type == primaryType then return right.type ~= primaryType end
+    if right.type == primaryType then return false end
+    return tostring(left.type) < tostring(right.type)
+end
+
 local function sortFluids(entries, primaryType)
-    table.sort(entries, function(left, right)
-        if left.type == primaryType then return right.type ~= primaryType end
-        if right.type == primaryType then return false end
-        return left.type < right.type
-    end)
+    _activePrimaryFluidType = primaryType
+    PC_Util.sort(entries, compareFluids)
+    _activePrimaryFluidType = nil
 end
 
 local function boundedString(value, limit)

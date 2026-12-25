@@ -2,6 +2,16 @@
 -- PsychopatzCore owns the single ISWorldMap integration; consumers only
 -- register ordered overlays and toolbar tools.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByOrderThenId(left, right)
+    local leftOrder = tonumber(left.order) or 100
+    local rightOrder = tonumber(right.order) or 100
+    if leftOrder == rightOrder then
+        return tostring(left.id) < tostring(right.id)
+    end
+    return leftOrder < rightOrder
+end
 pcall(require, "ISUI/Maps/ISWorldMap")
 pcall(require, "ISUI/ISButton")
 pcall(require, "ISUI/ISContextMenu")
@@ -43,14 +53,7 @@ local function rebuildOverlayOrder()
     for _, definition in pairs(Overlays.ByID) do
         output[#output + 1] = definition
     end
-    table.sort(output, function(left, right)
-        local leftOrder = tonumber(left.order) or 100
-        local rightOrder = tonumber(right.order) or 100
-        if leftOrder == rightOrder then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return leftOrder < rightOrder
-    end)
+    PC_Util.sort(output, compareByOrderThenId)
     Overlays.Ordered = output
 end
 
@@ -109,14 +112,7 @@ local function listTools()
     for _, definition in pairs(Tools.ByID) do
         output[#output + 1] = definition
     end
-    table.sort(output, function(left, right)
-        local leftOrder = tonumber(left.order) or 100
-        local rightOrder = tonumber(right.order) or 100
-        if leftOrder == rightOrder then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return leftOrder < rightOrder
-    end)
+    PC_Util.sort(output, compareByOrderThenId)
     return output
 end
 
@@ -151,14 +147,7 @@ local function listMapEvents()
     for _, definition in pairs(MapEvents.ByID) do
         output[#output + 1] = definition
     end
-    table.sort(output, function(left, right)
-        local leftOrder = tonumber(left.order) or 100
-        local rightOrder = tonumber(right.order) or 100
-        if leftOrder == rightOrder then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return leftOrder < rightOrder
-    end)
+    PC_Util.sort(output, compareByOrderThenId)
     return output
 end
 
@@ -264,14 +253,7 @@ local function listContexts()
     for _, definition in pairs(Contexts.ByID) do
         output[#output + 1] = definition
     end
-    table.sort(output, function(left, right)
-        local leftOrder = tonumber(left.order) or 100
-        local rightOrder = tonumber(right.order) or 100
-        if leftOrder == rightOrder then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return leftOrder < rightOrder
-    end)
+    PC_Util.sort(output, compareByOrderThenId)
     return output
 end
 

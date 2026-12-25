@@ -1,3 +1,4 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
@@ -350,7 +351,7 @@ function Sources.List()
     for sourceID in pairs(Sources.Entries) do
         ids[#ids + 1] = sourceID
     end
-    table.sort(ids, _sortAsc)
+    PC_Util.sort(ids, _sortAsc)
     local output = {}
     for index, sourceID in ipairs(ids) do
         output[index] = Util.clone(Sources.Entries[sourceID])

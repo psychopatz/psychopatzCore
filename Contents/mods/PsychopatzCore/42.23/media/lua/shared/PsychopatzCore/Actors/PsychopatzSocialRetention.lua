@@ -256,6 +256,20 @@ function Retention.ApplyPersonalityModulation(personality, event, policy)
     }
 end
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local _activeWorldAgeHours = nil
+
+local function compareCombinedMemories(a, b)
+    local aTime = tonumber(a.createdAt) or 0
+    local bTime = tonumber(b.createdAt) or 0
+    if aTime ~= bTime then return aTime < bTime end
+    local aSeq = tonumber(a.eventSequence) or 0
+    local bSeq = tonumber(b.eventSequence) or 0
+    if aSeq ~= bSeq then return aSeq < bSeq end
+    return tostring(a.id or "") < tostring(b.id or "")
+end
+
 local function memoryRankLess(left, right, worldAgeHours)
     local lStr = Retention.CalculateMemoryStrength(left, worldAgeHours)
     local rStr = Retention.CalculateMemoryStrength(right, worldAgeHours)
@@ -291,6 +305,10 @@ local function promoteToBaseline(container, memory, worldAgeHours)
     end
 end
 
+local function compareActiveMemoryRank(a, b)
+    return memoryRankLess(a, b, _activeWorldAgeHours)
+end
+
 function Retention.PruneMemories(container, worldAgeHours, options)
     if type(container) ~= "table" then return 0, 0 end
     options = type(options) == "table" and options or {}
@@ -320,7 +338,9 @@ function Retention.PruneMemories(container, worldAgeHours, options)
     end
 
     if #anchors > maxAnchors then
-        table.sort(anchors, function(a, b) return memoryRankLess(a, b, worldAgeHours) end)
+        _activeWorldAgeHours = worldAgeHours
+        PC_Util.sort(anchors, compareActiveMemoryRank)
+        _activeWorldAgeHours = nil
         local overflow = #anchors - maxAnchors
         local keptAnchors = {}
         for idx = 1, #anchors do
@@ -344,7 +364,9 @@ function Retention.PruneMemories(container, worldAgeHours, options)
 
     local function trimBucket(bucket, cap)
         if #bucket <= cap then return bucket end
-        table.sort(bucket, function(a, b) return memoryRankLess(a, b, worldAgeHours) end)
+        _activeWorldAgeHours = worldAgeHours
+        PC_Util.sort(bucket, compareActiveMemoryRank)
+        _activeWorldAgeHours = nil
         local drop = #bucket - cap
         local kept = {}
         for idx = 1, #bucket do
@@ -370,7 +392,9 @@ function Retention.PruneMemories(container, worldAgeHours, options)
         local nonAnchors = {}
         for _, m in ipairs(shorts) do nonAnchors[#nonAnchors + 1] = m end
         for _, m in ipairs(longs) do nonAnchors[#nonAnchors + 1] = m end
-        table.sort(nonAnchors, function(a, b) return memoryRankLess(a, b, worldAgeHours) end)
+        _activeWorldAgeHours = worldAgeHours
+        PC_Util.sort(nonAnchors, compareActiveMemoryRank)
+        _activeWorldAgeHours = nil
         local needDrop = #combined - maxTotal
         local dropSet = {}
         for idx = 1, math.min(needDrop, #nonAnchors) do
@@ -389,15 +413,7 @@ function Retention.PruneMemories(container, worldAgeHours, options)
         combined = nextCombined
     end
 
-    table.sort(combined, function(a, b)
-        local aTime = tonumber(a.createdAt) or 0
-        local bTime = tonumber(b.createdAt) or 0
-        if aTime ~= bTime then return aTime < bTime end
-        local aSeq = tonumber(a.eventSequence) or 0
-        local bSeq = tonumber(b.eventSequence) or 0
-        if aSeq ~= bSeq then return aSeq < bSeq end
-        return tostring(a.id or "") < tostring(b.id or "")
-    end)
+    PC_Util.sort(combined, compareCombinedMemories)
     setContainerMemories(container, combined)
     return expiredCount, evictedCount
 end

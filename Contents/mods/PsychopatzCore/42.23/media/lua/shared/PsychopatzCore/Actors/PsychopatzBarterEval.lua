@@ -270,6 +270,10 @@ end
 
 -- Computes protected-essential item IDs for an actor's real inventory so
 -- survivor barter ONLY exposes genuine surplus (including scavenged loot!).
+local function compareItemsById(a, b)
+    return tostring(a.id or a.itemId or "") < tostring(b.id or b.itemId or "")
+end
+
 function Eval.PartitionSurplus(itemsList, options)
     options = type(options) == "table" and options or {}
     local minBandages = math.max(0, math.floor(tonumber(options.minBandages) or Eval.MIN_BANDAGE_RESERVE))
@@ -287,9 +291,7 @@ function Eval.PartitionSurplus(itemsList, options)
             ordered[#ordered + 1] = item
         end
     end
-    PCUtil.sort(ordered, function(a, b)
-        return tostring(a.id or a.itemId or "") < tostring(b.id or b.itemId or "")
-    end)
+    PCUtil.sort(ordered, compareItemsById)
 
     for i = 1, #ordered do
         local item = ordered[i]

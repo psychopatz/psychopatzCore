@@ -4,6 +4,30 @@
 -- registry deliberately contains no UI code so any mod can contribute to the
 -- same catalog without depending on Project Hoomans.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local _activeOrderIndex = nil
+
+local function compareActionByOrderThenId(left, right)
+    local leftOrder = tonumber(left.order) or 100
+    local rightOrder = tonumber(right.order) or 100
+    if leftOrder == rightOrder then
+        return tostring(left.id) < tostring(right.id)
+    end
+    return leftOrder < rightOrder
+end
+
+local function compareActionByIndexThenOrder(left, right)
+    local orderIndex = _activeOrderIndex
+    local leftIndex = orderIndex and orderIndex[tostring(left.id)]
+    local rightIndex = orderIndex and orderIndex[tostring(right.id)]
+    if leftIndex or rightIndex then
+        if not leftIndex then return false end
+        if not rightIndex then return true end
+        if leftIndex ~= rightIndex then return leftIndex < rightIndex end
+    end
+    return compareActionByOrderThenId(left, right)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.UI = PsychopatzCore.UI or {}
 
@@ -33,14 +57,7 @@ end
 
 local function sortChildren(node)
     if not node or not node.actions then return end
-    table.sort(node.actions, function(left, right)
-        local leftOrder = tonumber(left.order) or 100
-        local rightOrder = tonumber(right.order) or 100
-        if leftOrder == rightOrder then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return leftOrder < rightOrder
-    end)
+    PC_Util.sort(node.actions, compareActionByOrderThenId)
 end
 
 local function sortCategories()
@@ -54,22 +71,9 @@ local function sortCategories()
         orderIndex[tostring(id)] = index
     end
 
-    table.sort(output, function(left, right)
-        local leftIndex = orderIndex[tostring(left.id)]
-        local rightIndex = orderIndex[tostring(right.id)]
-        if leftIndex or rightIndex then
-            if not leftIndex then return false end
-            if not rightIndex then return true end
-            if leftIndex ~= rightIndex then return leftIndex < rightIndex end
-        end
-
-        local leftOrder = tonumber(left.order) or 100
-        local rightOrder = tonumber(right.order) or 100
-        if leftOrder == rightOrder then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return leftOrder < rightOrder
-    end)
+    _activeOrderIndex = orderIndex
+    PC_Util.sort(output, compareActionByIndexThenOrder)
+    _activeOrderIndex = nil
     Registry.OrderedCategories = output
 end
 

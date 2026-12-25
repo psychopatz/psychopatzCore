@@ -1,4 +1,5 @@
 -- This is the only profiler module loaded in a normal OFF session. Keep it tiny.
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
@@ -103,7 +104,7 @@ local function buildConfig(values, options)
     }
     local orderedIDs = {}
     for index = 1, #config.npcIDs do orderedIDs[index] = config.npcIDs[index] end
-    table.sort(orderedIDs, _sortAsc)
+    PC_Util.sort(orderedIDs, _sortAsc)
     local fingerprint = table.concat({
         "v2", config.mode, table.concat(sections, ","),
         tostring(config.performanceIntervalMs), tostring(config.modDataIntervalMs),
@@ -223,8 +224,8 @@ local function notifyCaptureControllers(config)
         local ok, value = pcall(callback, config)
         if ok and value ~= false then applied[#applied + 1] = id else failed[#failed + 1] = id end
     end
-    table.sort(applied, _sortAsc)
-    table.sort(failed, _sortAsc)
+    PC_Util.sort(applied, _sortAsc)
+    PC_Util.sort(failed, _sortAsc)
     Bootstrap.lastControllersApplied = applied
     Bootstrap.lastControllersFailed = failed
     return applied, failed

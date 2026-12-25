@@ -1,3 +1,8 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByRef(left, right)
+    return tostring(left.ref) < tostring(right.ref)
+end
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Factory = require "PsychopatzCore/Actors/PsychopatzActorFactory"
@@ -284,9 +289,7 @@ local function encodeTombstones(rawTombstones)
     if #list > Persistence.MAX_TOMBSTONES then
         return nil, "tombstone_limit"
     end
-    table.sort(list, function(left, right)
-        return left.ref < right.ref
-    end)
+    PC_Util.sort(list, compareByRef)
     return list
 end
 

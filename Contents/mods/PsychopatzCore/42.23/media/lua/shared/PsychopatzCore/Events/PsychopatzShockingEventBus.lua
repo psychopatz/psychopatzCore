@@ -1,4 +1,15 @@
 -- Bounded spatial ShockingEventBus for AI reactivity without per-tick world scans.
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareShockingEvents(a, b)
+    local sevA = tonumber(a.severity) or 0
+    local sevB = tonumber(b.severity) or 0
+    if sevA ~= sevB then return sevA > sevB end
+    local tA = tonumber(a.emittedAt) or 0
+    local tB = tonumber(b.emittedAt) or 0
+    if tA ~= tB then return tA > tB end
+    return tostring(a.id) < tostring(b.id)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ShockingEventBus = PsychopatzCore.ShockingEventBus or {}
 
@@ -299,15 +310,7 @@ function Bus.QueryNear(x, y, z, maxRadius, opts)
         end
     end
 
-    table.sort(matches, function(a, b)
-        local sevA = tonumber(a.severity) or 0
-        local sevB = tonumber(b.severity) or 0
-        if sevA ~= sevB then return sevA > sevB end
-        local tA = tonumber(a.emittedAt) or 0
-        local tB = tonumber(b.emittedAt) or 0
-        if tA ~= tB then return tA > tB end
-        return tostring(a.id) < tostring(b.id)
-    end)
+    PC_Util.sort(matches, compareShockingEvents)
 
     if #matches > limit then
         local trimmed = {}

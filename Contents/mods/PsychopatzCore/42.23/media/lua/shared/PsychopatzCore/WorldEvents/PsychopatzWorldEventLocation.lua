@@ -3,6 +3,7 @@
 -- quantized grid cells/local areas without creating a parallel location store.
 -- Kahlua2-safe Lua 5.1: zero pcall, zero next(), zero per-tick polling.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -46,13 +47,19 @@ local function safeText(value, limit)
     return text
 end
 
+local function compareLocationProviders(left, right)
+    if left.priority ~= right.priority then
+        return (left.priority or 0) > (right.priority or 0)
+    end
+    return tostring(left.id) < tostring(right.id)
+end
+
+local function compareHitById(a, b)
+    return tostring(a.id or "") < tostring(b.id or "")
+end
+
 local function sortProviders()
-    table.sort(Location._providers, function(left, right)
-        if left.priority ~= right.priority then
-            return left.priority > right.priority
-        end
-        return left.id < right.id
-    end)
+    PC_Util.sort(Location._providers, compareLocationProviders)
 end
 
 function Location.RegisterProvider(providerID, resolverFn, priority)
@@ -192,9 +199,7 @@ function Location.Resolve(x, y, z, opts)
     if zonesApi and type(zonesApi.queryPoint) == "function" then
         local hits = zonesApi.queryPoint(ix, iy, iz)
         if type(hits) == "table" and #hits > 0 then
-            table.sort(hits, function(a, b)
-                return tostring(a.id or "") < tostring(b.id or "")
-            end)
+            PC_Util.sort(hits, compareHitById)
             local firstZone = hits[1]
             if type(firstZone) == "table" then
                 resolved.zoneID = resolved.zoneID or safeID(firstZone.id)

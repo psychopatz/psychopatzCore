@@ -12,6 +12,7 @@
 --   - Idempotent: existing active bonds are never overwritten.
 --   - Kahlua2-safe Lua 5.1 (zero `next()`, zero `goto`, zero bitops).
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Social = require "PsychopatzCore/Actors/PsychopatzSocial"
 local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
@@ -132,7 +133,7 @@ local function appendUniqueOrder(id)
         if Generator._templateOrder[i] == id then return end
     end
     Generator._templateOrder[#Generator._templateOrder + 1] = id
-    table.sort(Generator._templateOrder, function(a, b) return a < b end)
+    PC_Util.sort(Generator._templateOrder)
 end
 
 local function buildDeclarativePlan(spec)

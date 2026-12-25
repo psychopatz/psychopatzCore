@@ -2,6 +2,13 @@
 -- Data definitions live in PsychopatzCore/Actors/Definitions/{Male,Female}FirstNames.lua
 -- where bare strings have no nicknames and keyed tables map Forename = { "Nick1", ... }.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareNamesCaseInsensitive(a, b)
+    local la, lb = string.lower(a or ""), string.lower(b or "")
+    if la ~= lb then return la < lb end
+    return tostring(a) < tostring(b)
+end
 local RAW_MALE = require "PsychopatzCore/Actors/Definitions/MaleFirstNames"
 local RAW_FEMALE = require "PsychopatzCore/Actors/Definitions/FemaleFirstNames"
 
@@ -70,11 +77,7 @@ local function parseFirstNameDefinitions(raw)
     for _, name in pairs(namesByLower) do
         names[#names + 1] = name
     end
-    table.sort(names, function(a, b)
-        local la, lb = string.lower(a), string.lower(b)
-        if la ~= lb then return la < lb end
-        return a < b
-    end)
+    PC_Util.sort(names, compareNamesCaseInsensitive)
     return names, aliases
 end
 

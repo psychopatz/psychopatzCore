@@ -1,3 +1,4 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -133,7 +134,7 @@ local function aliasesFrom(definition)
             output[#output + 1] = phrase
         end
     end
-    table.sort(output, _sortAsc)
+    PC_Util.sort(output, _sortAsc)
     return output
 end
 
@@ -372,7 +373,7 @@ function Registry.ListSpeechActs()
     local output = {}
     local id
     for id in pairs(Registry.SpeechActs) do output[#output + 1] = id end
-    table.sort(output, _sortAsc)
+    PC_Util.sort(output, _sortAsc)
     return output
 end
 
@@ -389,15 +390,21 @@ local function refreshOrderedPatterns()
     end
 end
 
+local function comparePatternOrder(left, right)
+    local leftPattern = Registry.Patterns[left]
+    local rightPattern = Registry.Patterns[right]
+    local leftPriority = leftPattern and leftPattern.priority or 0
+    local rightPriority = rightPattern and rightPattern.priority or 0
+    if leftPriority ~= rightPriority then return leftPriority > rightPriority end
+    return tostring(left) < tostring(right)
+end
+
+local function compareByOrder(a, b)
+    return (a.order or 0) < (b.order or 0)
+end
+
 local function sortPatterns()
-    table.sort(Registry.PatternOrder, function(left, right)
-        local leftPattern = Registry.Patterns[left]
-        local rightPattern = Registry.Patterns[right]
-        local leftPriority = leftPattern and leftPattern.priority or 0
-        local rightPriority = rightPattern and rightPattern.priority or 0
-        if leftPriority ~= rightPriority then return leftPriority > rightPriority end
-        return tostring(left) < tostring(right)
-    end)
+    PC_Util.sort(Registry.PatternOrder, comparePatternOrder)
     refreshOrderedPatterns()
     Registry._patternsDirty = false
 end
@@ -759,7 +766,7 @@ function Registry.GetCandidatePatterns(symbols, normalized)
         end
     end
 
-    table.sort(entries, function(a, b) return a.order < b.order end)
+    PC_Util.sort(entries, compareByOrder)
     local out = {}
     for i = 1, #entries do
         out[i] = entries[i].pattern
@@ -780,7 +787,7 @@ function Registry.ListConcepts()
     local output = {}
     local id
     for id in pairs(Registry.Concepts) do output[#output + 1] = id end
-    table.sort(output, _sortAsc)
+    PC_Util.sort(output, _sortAsc)
     return output
 end
 

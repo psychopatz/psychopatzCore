@@ -4,6 +4,14 @@
 -- a fluid container").  It is deliberately kept out of item state and
 -- network payloads.  Per-instance values such as fluid amount, condition,
 -- age, and durability remain in the existing state/codec contracts.
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareProviders(left, right)
+    if left.priority == right.priority then
+        return (left.order or 0) < (right.order or 0)
+    end
+    return (left.priority or 0) > (right.priority or 0)
+end
 local Profile = {}
 
 local CAPABILITY_NAMES = {
@@ -161,12 +169,7 @@ function Profile.RegisterProvider(callback, priority)
         callback = callback, priority = tonumber(priority) or 0,
         order = #providers + 1,
     }
-    table.sort(providers, function(left, right)
-        if left.priority == right.priority then
-            return left.order < right.order
-        end
-        return left.priority > right.priority
-    end)
+    PC_Util.sort(providers, compareProviders)
     revision = revision + 1
     cache = {}
     return true

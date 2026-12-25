@@ -1,6 +1,14 @@
 -- Persisted registry for optional diagnostics owned by any mod.
 -- The configured value is intentionally separate from the active value:
 -- only an explicit ApplyConfigured call may change runtime-mutable settings.
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareSettingsDefinitions(left, right)
+    if left.source ~= right.source then return tostring(left.source) < tostring(right.source) end
+    if left.order ~= right.order then return (left.order or 0) < (right.order or 0) end
+    if left.title ~= right.title then return tostring(left.title) < tostring(right.title) end
+    return tostring(left.id) < tostring(right.id)
+end
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
@@ -41,7 +49,7 @@ end
 local function sortedIDs(values)
     local ids = {}
     for id, _ in pairs(values or {}) do ids[#ids + 1] = tostring(id) end
-    table.sort(ids, _sortAsc)
+    PC_Util.sort(ids, _sortAsc)
     return ids
 end
 
@@ -142,12 +150,7 @@ function Settings.GetDefinitions()
     for _, id in ipairs(sortedIDs(Settings.definitions)) do
         output[#output + 1] = Settings.definitions[id]
     end
-    table.sort(output, function(left, right)
-        if left.source ~= right.source then return left.source < right.source end
-        if left.order ~= right.order then return left.order < right.order end
-        if left.title ~= right.title then return left.title < right.title end
-        return left.id < right.id
-    end)
+    PC_Util.sort(output, compareSettingsDefinitions)
     return output
 end
 

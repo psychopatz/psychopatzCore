@@ -1,5 +1,6 @@
 -- Bucket shard read/write helpers for PsychopatzActorRuntimeStore.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
 local Persistence = require "PsychopatzCore/Actors/PsychopatzActorPersistence"
 local DirtyTracker = require "PsychopatzCore/Actors/PsychopatzActorStoreDirty"
@@ -86,7 +87,7 @@ function StoreIO.saveDirtyBuckets(storeId, metaStoreId, bucketCount, registry, d
     for b = 0, bucketCount - 1 do
         if seen[b] and dirty:needsCold(b) and coldB[b] then
             local cList = coldB[b]
-            table.sort(cList, byActorId)
+            PC_Util.sort(cList, byActorId)
             local okC, errC = StoreManager.commitShard(storeId, "cold", b, function(w)
                 local sec = w:beginSection(1, 0)
                 sec:writeU16(#cList)
@@ -97,7 +98,7 @@ function StoreIO.saveDirtyBuckets(storeId, metaStoreId, bucketCount, registry, d
         end
         if seen[b] and dirty:needsHot(b) and hotB[b] then
             local hList = hotB[b]
-            table.sort(hList, byActorId)
+            PC_Util.sort(hList, byActorId)
             local okH, errH = StoreManager.commitShard(storeId, "hot", b, function(w)
                 local sec = w:beginSection(1, 0)
                 sec:writeU16(#hList)

@@ -6,6 +6,19 @@
 -- single-slot candidate expansion, shared player/NPC affordance scoring,
 -- and bounded after.recommend / after.goto chaining.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local _activeCandidateOrder = nil
+
+local function compareByScoreDescThenFamilyID(a, b)
+    if a.score ~= b.score then return (a.score or 0) > (b.score or 0) end
+    local fa, fb = tostring(a.familyID), tostring(b.familyID)
+    if fa ~= fb then return fa < fb end
+    if _activeCandidateOrder then
+        return (_activeCandidateOrder[a] or 0) < (_activeCandidateOrder[b] or 0)
+    end
+    return false
+end
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -34,7 +47,7 @@ local function sortedKeys(tbl)
     for k in pairs(tbl) do
         keys[#keys + 1] = tostring(k)
     end
-    table.sort(keys, _sortAsc)
+    PC_Util.sort(keys, _sortAsc)
     return keys
 end
 
@@ -433,10 +446,11 @@ function Affordance.Collect(consumer, context, options)
         end
     end
 
-    table.sort(candidates, function(a, b)
-        if a.score ~= b.score then return a.score > b.score end
-        return tostring(a.familyID) < tostring(b.familyID)
-    end)
+    local orderMap = {}
+    for i = 1, #candidates do orderMap[candidates[i]] = i end
+    _activeCandidateOrder = orderMap
+    PC_Util.sort(candidates, compareByScoreDescThenFamilyID)
+    _activeCandidateOrder = nil
 
     local limit = tonumber(options.limit) or Affordance.MAX_RECOMMEND
     if #candidates > limit then

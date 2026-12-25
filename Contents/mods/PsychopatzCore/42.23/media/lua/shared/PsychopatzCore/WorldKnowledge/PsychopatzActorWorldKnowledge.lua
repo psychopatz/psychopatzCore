@@ -1,3 +1,11 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareKnowledgeByScoreDesc(left, right)
+    if left.score == right.score then
+        return tostring(left.fact and left.fact.factID) < tostring(right.fact and right.fact.factID)
+    end
+    return (left.score or 0) > (right.score or 0)
+end
 local Fact = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldFact"
 local Ledger = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldFactLedger"
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
@@ -202,12 +210,7 @@ function Knowledge.Select(state, ledger, id, options)
             }
         end
     end
-    table.sort(output, function(left, right)
-        if left.score == right.score then
-            return left.fact.factID < right.fact.factID
-        end
-        return left.score > right.score
-    end)
+    PC_Util.sort(output, compareKnowledgeByScoreDesc)
     while #output > maximum do table.remove(output) end
     return output
 end

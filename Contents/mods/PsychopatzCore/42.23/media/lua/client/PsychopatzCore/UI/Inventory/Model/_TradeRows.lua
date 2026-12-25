@@ -1,3 +1,13 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareIdentities(a, b)
+    if type(a) == "number" and type(b) == "number" then return a < b end
+    return tostring(a) < tostring(b)
+end
+
+local function compareRowsByName(a, b)
+    return string.lower(a.name or "") < string.lower(b.name or "")
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.UI = PsychopatzCore.UI or {}
 PsychopatzCore.UI.InventoryModel = PsychopatzCore.UI.InventoryModel or {}
@@ -57,7 +67,7 @@ local function stableTradeKey(row)
             -- signature: that signature can legitimately change when the
             -- inventory is re-read, which made player-side controls appear
             -- to accept a click and then snap back to zero.
-            table.sort(identities, function(a, b) if type(a) == "number" and type(b) == "number" then return a < b end return tostring(a) < tostring(b) end)
+            PC_Util.sort(identities, compareIdentities)
             return table.concat({
                 tostring(row.source or "player"),
                 tostring(row.fullType or ""),
@@ -252,9 +262,7 @@ function Model.BuildTradeStockRows(items)
             rows[#rows + 1] = row
         end
     end
-    table.sort(rows, function(a, b)
-        return string.lower(a.name) < string.lower(b.name)
-    end)
+    PC_Util.sort(rows, compareRowsByName)
     return rows
 end
 

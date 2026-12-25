@@ -1,5 +1,6 @@
 -- Reusable frequency allocation and broadcast-provider entry point.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.RadioFrequencies =
     PsychopatzCore.RadioFrequencies or {}
@@ -53,7 +54,7 @@ local function normalizedKeys(keys)
             output[#output + 1] = key
         end
     end
-    table.sort(output, _sortAsc)
+    PC_Util.sort(output, _sortAsc)
     return output
 end
 

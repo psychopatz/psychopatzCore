@@ -5,6 +5,14 @@
 -- vocabulary revision changes.  It is intentionally conservative: short
 -- words are never fuzzy-matched because a one-character edit can change a
 -- command's meaning completely.
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByPriorityDescThenId(left, right)
+    if left.priority ~= right.priority then
+        return (left.priority or 0) > (right.priority or 0)
+    end
+    return tostring(left.id) < tostring(right.id)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -278,12 +286,7 @@ function Fuzzy.Find(phrase, options)
             }
         end
     end
-    table.sort(matches, function(left, right)
-        if left.priority ~= right.priority then
-            return left.priority > right.priority
-        end
-        return tostring(left.id) < tostring(right.id)
-    end)
+    PC_Util.sort(matches, compareByPriorityDescThenId)
 
     return {
         matches = matches,

@@ -6,6 +6,7 @@
 -- Shared by ProjectHoomans and DynamicTrading (DTCommon/DTAbstract) with zero
 -- duplicate ModData stores. Kahlua2-safe Lua 5.1.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.WorldKnowledge = PsychopatzCore.WorldKnowledge or {}
 
@@ -41,6 +42,15 @@ local function deterministicHash(seed)
         h = (h * 33 + string.byte(s, i)) % 2147483647
     end
     return h
+end
+
+local _factTimestampFn = nil
+
+local function compareTopicCandidates(a, b)
+    local sa = tonumber(a.salience) or 0
+    local sb = tonumber(b.salience) or 0
+    if sa ~= sb then return sa > sb end
+    return (_factTimestampFn(a) or 0) > (_factTimestampFn(b) or 0)
 end
 
 local function factTimestamp(fact)
@@ -288,12 +298,9 @@ function Topics.Query(wkg, actorID, observer, opts)
                 candidates[#candidates + 1] = fact
             end
         end
-        table.sort(candidates, function(a, b)
-            local sa = tonumber(a.salience) or 0
-            local sb = tonumber(b.salience) or 0
-            if sa ~= sb then return sa > sb end
-            return (factTimestamp(a) or 0) > (factTimestamp(b) or 0)
-        end)
+        _factTimestampFn = factTimestamp
+        PC_Util.sort(candidates, compareTopicCandidates)
+        _factTimestampFn = nil
     end
 
     for i = 1, #candidates do

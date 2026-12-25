@@ -8,6 +8,7 @@
 --   4. Detect water tiles & indoor ambient light props (lamp/tv/fire).
 --   5. Deduplicate every prop/tree/foliage by key + preserve ox/oy/oh baselines.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Taxonomy"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Schema"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Props_Mounts"
@@ -623,7 +624,7 @@ end
 
 local function sortByHeightBackToFront(list)
     if not list or #list < 2 then return end
-    table.sort(list, cmpPropHeightDesc)
+    PC_Util.sort(list, cmpPropHeightDesc)
 end
 
 local function clearList(a, b)

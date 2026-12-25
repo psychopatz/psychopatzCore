@@ -1,6 +1,16 @@
 -- Provider-neutral registry for controls shown by the shared world-map tools
 -- menu.  Consumers register actions; Core owns the menu lifecycle and UI.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByOrderThenId(left, right)
+    local leftOrder = tonumber(left.order) or 100
+    local rightOrder = tonumber(right.order) or 100
+    if leftOrder == rightOrder then
+        return tostring(left.id) < tostring(right.id)
+    end
+    return leftOrder < rightOrder
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.MapToolsMenu = PsychopatzCore.MapToolsMenu or {}
 
@@ -33,14 +43,7 @@ function Menu.List()
             entries[#entries + 1] = entry
         end
     end
-    table.sort(entries, function(left, right)
-        local leftOrder = tonumber(left.order) or 100
-        local rightOrder = tonumber(right.order) or 100
-        if leftOrder == rightOrder then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return leftOrder < rightOrder
-    end)
+    PC_Util.sort(entries, compareByOrderThenId)
     return entries
 end
 

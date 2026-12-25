@@ -1,3 +1,8 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByPriorityDesc(a, b)
+    return (tonumber(a.priority) or 0) > (tonumber(b.priority) or 0)
+end
 local C = require "PsychopatzCore/Inventory/PsychopatzInventoryConstants"
 local Metrics = require "PsychopatzCore/Inventory/PsychopatzInventoryMetrics"
 
@@ -16,9 +21,7 @@ function Registry.register(definition)
     Registry.byId[definition.id] = definition
     Registry.byName[definition.name] = definition
     Registry.ordered[#Registry.ordered + 1] = definition
-    table.sort(Registry.ordered, function(a, b)
-        return (tonumber(a.priority) or 0) > (tonumber(b.priority) or 0)
-    end)
+    PC_Util.sort(Registry.ordered, compareByPriorityDesc)
     return true
 end
 

@@ -3,6 +3,22 @@
 -- Core owns the diagnostic contract and bounded aggregation. Providers only
 -- contribute read-only rows; they never register a second map renderer.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByPriorityDesc(left, right)
+    if left.priority == right.priority then
+        return tostring(left.id) < tostring(right.id)
+    end
+    return (left.priority or 0) > (right.priority or 0)
+end
+
+local function compareByKindSourceId(left, right)
+    if left.kind ~= right.kind then return tostring(left.kind) < tostring(right.kind) end
+    if left.source ~= right.source then
+        return tostring(left.source) < tostring(right.source)
+    end
+    return tostring(left.id) < tostring(right.id)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.MapMarkerDiagnostics =
     PsychopatzCore.MapMarkerDiagnostics or {}
@@ -23,12 +39,7 @@ local function sourceList()
             list = definition.list,
         }
     end
-    table.sort(output, function(left, right)
-        if left.priority == right.priority then
-            return tostring(left.id) < tostring(right.id)
-        end
-        return left.priority > right.priority
-    end)
+    PC_Util.sort(output, compareByPriorityDesc)
     return output
 end
 
@@ -130,13 +141,7 @@ function Diagnostics.List()
             end
         end
     end
-    table.sort(output, function(left, right)
-        if left.kind ~= right.kind then return left.kind < right.kind end
-        if left.source ~= right.source then
-            return left.source < right.source
-        end
-        return left.id < right.id
-    end)
+    PC_Util.sort(output, compareByKindSourceId)
     return output
 end
 

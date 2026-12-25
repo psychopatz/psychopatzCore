@@ -1,3 +1,11 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByPriorityDescThenId(left, right)
+    if left.priority ~= right.priority then
+        return (left.priority or 0) > (right.priority or 0)
+    end
+    return tostring(left.id) < tostring(right.id)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -29,12 +37,7 @@ local function orderedResolvers()
     for id, resolver in pairs(Context.Resolvers) do
         output[#output + 1] = resolver
     end
-    table.sort(output, function(left, right)
-        if left.priority ~= right.priority then
-            return left.priority > right.priority
-        end
-        return tostring(left.id) < tostring(right.id)
-    end)
+    PC_Util.sort(output, compareByPriorityDescThenId)
     return output
 end
 

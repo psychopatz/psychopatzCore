@@ -1,6 +1,7 @@
 -- Manual orphan-world storage inspector & prune tool for PsychopatzDebugHub.
 -- Never auto-deletes saves; requires explicit admin action on inactive worlds.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
@@ -31,7 +32,7 @@ function Maintenance.FormatRows(snapshot)
     local active = snapshot and snapshot.activeWorldUuid or nil
     local uuids = {}
     for uuid, _ in pairs(worlds) do uuids[#uuids + 1] = tostring(uuid) end
-    table.sort(uuids, _sortAsc)
+    PC_Util.sort(uuids, _sortAsc)
     for i = 1, #uuids do
         local uuid = uuids[i]
         local entry = worlds[uuid]

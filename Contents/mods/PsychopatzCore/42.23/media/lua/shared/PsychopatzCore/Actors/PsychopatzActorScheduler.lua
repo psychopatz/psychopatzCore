@@ -1,3 +1,12 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareDueEntries(left, right)
+    if left.dueAt ~= right.dueAt then return (left.dueAt or 0) < (right.dueAt or 0) end
+    if left.priority ~= right.priority then
+        return (left.priority or 0) > (right.priority or 0)
+    end
+    return tostring(left.entryID) < tostring(right.entryID)
+end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 
 local Scheduler = {}
@@ -110,13 +119,7 @@ function Scheduler.PopDue(state, now, budget)
     for _, entry in pairs(state.entries) do
         if entry.dueAt <= now then due[#due + 1] = entry end
     end
-    table.sort(due, function(left, right)
-        if left.dueAt ~= right.dueAt then return left.dueAt < right.dueAt end
-        if left.priority ~= right.priority then
-            return left.priority > right.priority
-        end
-        return left.entryID < right.entryID
-    end)
+    PC_Util.sort(due, compareDueEntries)
     local nextState = Util.clone(state)
     local output = {}
     for index = 1, math.min(#due, math.max(1,

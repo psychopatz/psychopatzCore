@@ -2,6 +2,7 @@
 -- This is the sole module across PsychopatzCore, DynamicTrading, and
 -- ProjectHoomans permitted to invoke getModStorage().
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Storage = PsychopatzCore.Storage or {}
@@ -206,7 +207,7 @@ function Backend.list(directory)
             result[#result + 1] = tostring(listObj:get(i))
         end
     end
-    table.sort(result, _sortAsc)
+    PC_Util.sort(result, _sortAsc)
     return result
 end
 

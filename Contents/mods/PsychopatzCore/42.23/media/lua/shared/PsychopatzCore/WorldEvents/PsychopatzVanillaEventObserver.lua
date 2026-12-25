@@ -4,6 +4,11 @@
 -- scope enforcement, ephemeral filtering, and bounded dedupe/fingerprints.
 -- Kahlua2-safe Lua 5.1: zero pcall, zero next(), zero per-tick polling.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareKeyStrAsc(a, b)
+    return tostring(a) < tostring(b)
+end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local ScopedWorldEvents = require "PsychopatzCore/WorldEvents/PsychopatzScopedWorldEvents"
 local WorldKnowledge = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldKnowledge"
@@ -90,7 +95,7 @@ local function flatPayload(raw)
             keys[#keys + 1] = key
         end
     end
-    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    PC_Util.sort(keys, compareKeyStrAsc)
     for i = 1, #keys do
         local key = keys[i]
         local val = raw[key]

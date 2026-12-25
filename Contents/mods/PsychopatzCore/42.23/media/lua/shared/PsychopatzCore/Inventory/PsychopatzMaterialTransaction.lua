@@ -2,6 +2,14 @@
 -- Consumers provide recipe rows and prioritized source adapters; this module
 -- has no settlement, crafting, or Project Hoomans knowledge.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareTransactionEntries(left, right)
+    if left.priority ~= right.priority then
+        return (left.priority or 0) < (right.priority or 0)
+    end
+    return (left.originalIndex or 0) < (right.originalIndex or 0)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Inventory = PsychopatzCore.Inventory or {}
 
@@ -52,12 +60,7 @@ local function orderedSources(sources)
             }
         end
     end
-    table.sort(output, function(left, right)
-        if left.priority ~= right.priority then
-            return left.priority < right.priority
-        end
-        return left.originalIndex < right.originalIndex
-    end)
+    PC_Util.sort(output, compareTransactionEntries)
     return output
 end
 

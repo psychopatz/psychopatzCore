@@ -1,5 +1,6 @@
 -- Dirty-shard queue and time-budgeted incremental flush scheduler.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortDirtyItems(a, b)
     if a.entry.priority ~= b.entry.priority then
         return a.entry.priority < b.entry.priority
@@ -48,7 +49,7 @@ function FlushScheduler.pump(state, queue, commitFn, nowMsFn, budgetMs)
     for key, entry in pairs(queue) do
         items[#items + 1] = { key = key, entry = entry }
     end
-    table.sort(items, _sortDirtyItems)
+    PC_Util.sort(items, _sortDirtyItems)
     for i = 1, #items do
         local item = items[i]
         if commitFn(item.entry.storeId, item.entry.tier, item.entry.bucketIdx) then
@@ -89,7 +90,7 @@ function FlushScheduler.runSaveCallbacks(state, callbacks, reason)
             entries[#entries + 1] = { id = id, fn = entry, priority = 100 }
         end
     end
-    table.sort(entries, _sortSaveEntries)
+    PC_Util.sort(entries, _sortSaveEntries)
     local ran = 0
     for i = 1, #entries do
         local item = entries[i]

@@ -434,7 +434,7 @@ end
 function Stories.List()
     local ids = {}
     for id in pairs(Stories._stories) do ids[#ids + 1] = id end
-    Util.sort(ids, function(a, b) return a < b end)
+    Util.sort(ids)
     return ids
 end
 

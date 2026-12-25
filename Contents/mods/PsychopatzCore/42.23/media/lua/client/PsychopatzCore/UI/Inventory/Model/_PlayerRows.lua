@@ -1,3 +1,9 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function comparePlayerRows(a, b)
+    if a.currency ~= b.currency then return a.currency == true end
+    return string.lower(a.name or "") < string.lower(b.name or "")
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.UI = PsychopatzCore.UI or {}
 PsychopatzCore.UI.InventoryModel = PsychopatzCore.UI.InventoryModel or {}
@@ -123,10 +129,7 @@ function Model.BuildPlayerRows(
     if currencyRow and currencyRow.currencyUnits > 0 then
         rows[#rows + 1] = currencyRow
     end
-    table.sort(rows, function(a, b)
-        if a.currency ~= b.currency then return a.currency == true end
-        return string.lower(a.name) < string.lower(b.name)
-    end)
+    PC_Util.sort(rows, comparePlayerRows)
     return Model.GroupRows(rows, expandedGroups)
 end
 

@@ -3,6 +3,7 @@
 -- Native Project Zomboid translation loading only discovers the engine's
 -- canonical domain files. This manager deliberately keeps custom catalogs
 -- outside that namespace, while using getModFileReader for packaged mod data.
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
@@ -165,8 +166,28 @@ local function registrationFrom(first, second, third)
     }
 end
 
+local function compareKeyStrAsc(left, right)
+    return tostring(left) < tostring(right)
+end
+
+local function compareTranslationWarnings(left, right)
+    local leftKey = tostring(left.modID) .. ":"
+        .. tostring(left.systemName) .. ":"
+        .. tostring(left.key) .. ":" .. tostring(left.reason)
+    local rightKey = tostring(right.modID) .. ":"
+        .. tostring(right.systemName) .. ":"
+        .. tostring(right.key) .. ":" .. tostring(right.reason)
+    return leftKey < rightKey
+end
+
 local function systemKey(modID, systemName)
     return modID .. ":" .. systemName
+end
+
+local function compareTranslationSources(left, right)
+    local leftKey = systemKey(left.modID, left.systemName)
+    local rightKey = systemKey(right.modID, right.systemName)
+    return leftKey < rightKey
 end
 
 local function emptyCoverageCounts()
@@ -187,9 +208,7 @@ local function sortedCatalogKeys(catalog)
     for key in pairs(catalog or {}) do
         keys[#keys + 1] = key
     end
-    table.sort(keys, function(left, right)
-        return tostring(left) < tostring(right)
-    end)
+    PC_Util.sort(keys, compareKeyStrAsc)
     return keys
 end
 
@@ -200,11 +219,7 @@ local function sortedSources()
             sources[#sources + 1] = source
         end
     end
-    table.sort(sources, function(left, right)
-        local leftKey = systemKey(left.modID, left.systemName)
-        local rightKey = systemKey(right.modID, right.systemName)
-        return leftKey < rightKey
-    end)
+    PC_Util.sort(sources, compareTranslationSources)
     return sources
 end
 
@@ -213,15 +228,7 @@ local function sortedWarningEntries()
     for _, warning in pairs(Manager.LookupDiagnostics.warningEntries or {}) do
         warnings[#warnings + 1] = warning
     end
-    table.sort(warnings, function(left, right)
-        local leftKey = tostring(left.modID) .. ":"
-            .. tostring(left.systemName) .. ":"
-            .. tostring(left.key) .. ":" .. tostring(left.reason)
-        local rightKey = tostring(right.modID) .. ":"
-            .. tostring(right.systemName) .. ":"
-            .. tostring(right.key) .. ":" .. tostring(right.reason)
-        return leftKey < rightKey
-    end)
+    PC_Util.sort(warnings, compareTranslationWarnings)
     return warnings
 end
 

@@ -1,3 +1,8 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareSpanRanges(a, b)
+    return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2])
+end
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
@@ -26,7 +31,7 @@ local function sortedKeys(source)
         key = integer(key)
         if key then keys[#keys + 1] = key end
     end
-    table.sort(keys, _sortAsc)
+    PC_Util.sort(keys, _sortAsc)
     return keys
 end
 
@@ -41,9 +46,7 @@ local function normalizeSpans(source)
             ranges[#ranges + 1] = { first, last }
         end
     end
-    table.sort(ranges, function(a, b)
-        return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2])
-    end)
+    PC_Util.sort(ranges, compareSpanRanges)
     local output = {}
     for index = 1, #ranges do
         local range = ranges[index]

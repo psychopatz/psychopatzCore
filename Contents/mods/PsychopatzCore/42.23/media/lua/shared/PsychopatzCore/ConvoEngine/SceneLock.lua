@@ -6,6 +6,11 @@
 -- from overwriting active specialized scenes (`lane="scene"`, e.g. looter hold-ups,
 -- surrender mercy, helicopter reactions, trader haggles, checkpoints).
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareBySceneKey(a, b)
+    return tostring(a.sceneKey) < tostring(b.sceneKey)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
@@ -118,7 +123,7 @@ function SceneLock.ListActive(now)
     for i = 1, #expiredKeys do
         SceneLock.Release(expiredKeys[i])
     end
-    table.sort(out, function(a, b) return tostring(a.sceneKey) < tostring(b.sceneKey) end)
+    PC_Util.sort(out, compareBySceneKey)
     return out
 end
 

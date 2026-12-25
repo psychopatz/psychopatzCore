@@ -13,6 +13,7 @@
 --
 -- Kahlua2-safe Lua 5.1.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Disclosure = require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -215,7 +216,7 @@ function Composer.List()
     if util and type(util.sort) == "function" then
         util.sort(ids, sortAsc)
     else
-        table.sort(ids, sortAsc)
+        PC_Util.sort(ids, sortAsc)
     end
     return ids
 end

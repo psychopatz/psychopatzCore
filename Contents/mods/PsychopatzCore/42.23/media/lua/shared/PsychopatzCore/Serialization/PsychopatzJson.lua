@@ -3,6 +3,7 @@
 -- This deliberately has no dependency on the external bridge. Translation
 -- catalogs use Decode only, while the bridge continues to use Encode and
 -- Fingerprint through this same module.
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 local Json = {}
 
@@ -97,7 +98,7 @@ local function encode(value, depth, limits)
     for key, _ in pairs(value) do
         if type(key) == "string" then keys[#keys + 1] = key end
     end
-    table.sort(keys, _sortAsc)
+    PC_Util.sort(keys, _sortAsc)
     for index = 1, math.min(#keys, limits.maxCollection) do
         local key = keys[index]
         parts[#parts + 1] = '"' .. escape(key) .. '":'

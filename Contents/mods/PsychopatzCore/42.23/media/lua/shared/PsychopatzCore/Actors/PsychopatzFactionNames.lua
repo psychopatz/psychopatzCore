@@ -8,6 +8,7 @@
 --   - Full identity bundle: formal name, shortName, stencil tag, siteName, leaderSurname
 --   - Collision avoidance with reusable scratch tables (Kahlua2-safe Lua 5.1)
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Geo = require "PsychopatzCore/Actors/PsychopatzFactionGeography"
 local Motifs = require "PsychopatzCore/Actors/PsychopatzFactionMotifs"
 
@@ -339,7 +340,7 @@ function FactionNames.ListPools()
     if util and type(util.sort) == "function" then
         util.sort(ids, sortAsc)
     else
-        table.sort(ids, sortAsc)
+        PC_Util.sort(ids, sortAsc)
     end
     return ids
 end

@@ -1,3 +1,12 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareTimerSelfMsDesc(left, right)
+    return (left.selfMsPerSec or left.msPerSec or 0) > (right.selfMsPerSec or right.msPerSec or 0)
+end
+
+local function compareTimerPerSecDesc(left, right)
+    return (left.perSec or left.callsPerSec or 0) > (right.perSec or right.callsPerSec or 0)
+end
 local Bootstrap = PsychopatzCore and PsychopatzCore.ProfilerBootstrap
 if not Bootstrap then return nil end
 
@@ -311,9 +320,7 @@ function PsychopatzProfilerWindow:refreshMetrics(force)
         for namespace, value in pairs(namespaceCPU) do add(self.metricList, namespace, formatted(value, " ms/s")) end
     elseif self.view == "CPU" then
         local timers = profiler.GetMetrics("timer")
-        table.sort(timers, function(left, right)
-            return (left.selfMsPerSec or left.msPerSec) > (right.selfMsPerSec or right.msPerSec)
-        end)
+        PC_Util.sort(timers, compareTimerSelfMsDesc)
         for _, metric in ipairs(timers) do
             add(self.metricList, metric.name, string.format("%.2f self / %.2f total ms/s | %.2f self avg | %.2f peak | %.1f/s",
                 metric.selfMsPerSec or metric.msPerSec, metric.msPerSec,
@@ -346,7 +353,7 @@ function PsychopatzProfilerWindow:refreshMetrics(force)
     elseif self.view == "Events" then
         local values = profiler.GetMetrics("rate")
         for _, metric in ipairs(profiler.GetMetrics("timer")) do values[#values + 1] = metric end
-        table.sort(values, function(left, right) return (left.perSec or left.callsPerSec or 0) > (right.perSec or right.callsPerSec or 0) end)
+        PC_Util.sort(values, compareTimerPerSecDesc)
         for _, metric in ipairs(values) do add(self.metricList, metric.name, formatted(metric.perSec or metric.callsPerSec, " /s")) end
     elseif self.view == "History" then
         add(self.metricList, tr("UI_PsychopatzProfiler_Metric_History", "History"),

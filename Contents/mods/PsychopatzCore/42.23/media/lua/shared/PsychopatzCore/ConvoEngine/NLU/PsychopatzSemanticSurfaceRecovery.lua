@@ -1,3 +1,18 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareAliasBucket(left, right)
+    if left.priority ~= right.priority then
+        return (left.priority or 0) > (right.priority or 0)
+    end
+    if left.phrase ~= right.phrase then return tostring(left.phrase) < tostring(right.phrase) end
+    return tostring(left.id) < tostring(right.id)
+end
+
+local function compareAlternatives(left, right)
+    if left.cost ~= right.cost then return (left.cost or 0) < (right.cost or 0) end
+    if left.kind ~= right.kind then return tostring(left.kind) < tostring(right.kind) end
+    return tostring(left.surface) < tostring(right.surface)
+end
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -97,13 +112,7 @@ local function addCompact(index, key, entry)
     end
     entry.signature = signature
     bucket[#bucket + 1] = entry
-    table.sort(bucket, function(left, right)
-        if left.priority ~= right.priority then
-            return left.priority > right.priority
-        end
-        if left.phrase ~= right.phrase then return left.phrase < right.phrase end
-        return tostring(left.id) < tostring(right.id)
-    end)
+    PC_Util.sort(bucket, compareAliasBucket)
     index[key] = bucket
 end
 
@@ -202,7 +211,7 @@ local function segmentToken(value)
     end
 
     walk(1, {})
-    table.sort(results, _sortAsc)
+    PC_Util.sort(results, _sortAsc)
     return results
 end
 
@@ -283,11 +292,7 @@ local function tokenAlternatives(token)
         end
     end
 
-    table.sort(output, function(left, right)
-        if left.cost ~= right.cost then return left.cost < right.cost end
-        if left.kind ~= right.kind then return left.kind < right.kind end
-        return left.surface < right.surface
-    end)
+    PC_Util.sort(output, compareAlternatives)
     return output
 end
 

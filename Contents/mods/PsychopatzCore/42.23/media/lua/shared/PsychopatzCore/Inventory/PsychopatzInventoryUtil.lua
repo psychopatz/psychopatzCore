@@ -67,6 +67,12 @@ function Util.hasEntries(value)
     return false
 end
 
+local function compareCanonicalKeys(a, b)
+    local ta, tb = type(a), type(b)
+    if ta == tb then return tostring(a) < tostring(b) end
+    return ta < tb
+end
+
 local function canonical(value, output, seen, depth)
     local keys
     local key
@@ -80,11 +86,7 @@ local function canonical(value, output, seen, depth)
         seen[value] = true
         keys = {}
         for key, _ in pairs(value) do keys[#keys + 1] = key end
-        Util.sort(keys, function(a, b)
-            local ta, tb = type(a), type(b)
-            if ta == tb then return tostring(a) < tostring(b) end
-            return ta < tb
-        end)
+        Util.sort(keys, compareCanonicalKeys)
         output[#output + 1] = "{"
         for i = 1, #keys do
             key = keys[i]

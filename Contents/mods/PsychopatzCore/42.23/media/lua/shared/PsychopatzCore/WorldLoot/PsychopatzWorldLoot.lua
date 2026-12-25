@@ -1,3 +1,11 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareLootDescriptors(left, right)
+    if left.approximateDistanceSq ~= right.approximateDistanceSq then
+        return (left.approximateDistanceSq or 0) < (right.approximateDistanceSq or 0)
+    end
+    return tostring(left.sourceToken) < tostring(right.sourceToken)
+end
 require "PsychopatzCore/00_PsychopatzCore_Init"
 
 local Inventory = require "PsychopatzCore/Inventory/PsychopatzInventory"
@@ -154,12 +162,7 @@ function WorldLoot.FindSources(options)
         end
         if truncated then break end
     end
-    table.sort(descriptors, function(left, right)
-        if left.approximateDistanceSq ~= right.approximateDistanceSq then
-            return left.approximateDistanceSq < right.approximateDistanceSq
-        end
-        return left.sourceToken < right.sourceToken
-    end)
+    PC_Util.sort(descriptors, compareLootDescriptors)
     session.truncated = truncated
     session.counts = counts
     Metrics.Increment("SourcesDiscovered", #descriptors)

@@ -4,6 +4,7 @@
 -- and ProjectHoomans so live bodies and portraits maintain 1:1 parity.
 -- Kahlua2-safe Lua 5.1.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Factory = require "PsychopatzCore/Actors/PsychopatzActorFactory"
 
@@ -168,7 +169,7 @@ function UniqueNPCs.BuildActorSpec(defOrID, options)
         if type(eq.worn) == "table" then
             local slots = {}
             for slot in pairs(eq.worn) do slots[#slots + 1] = tostring(slot) end
-            table.sort(slots, _sortAsc)
+            PC_Util.sort(slots, _sortAsc)
             for i = 1, #slots do
                 local slot = slots[i]
                 local ft = eq.worn[slot]
@@ -192,7 +193,7 @@ function UniqueNPCs.BuildActorSpec(defOrID, options)
         if type(slots) == "table" then
             local keys = {}
             for k in pairs(slots) do keys[#keys + 1] = tostring(k) end
-            table.sort(keys, _sortAsc)
+            PC_Util.sort(keys, _sortAsc)
             for i = 1, #keys do
                 local k = keys[i]
                 local slot = slots[k]

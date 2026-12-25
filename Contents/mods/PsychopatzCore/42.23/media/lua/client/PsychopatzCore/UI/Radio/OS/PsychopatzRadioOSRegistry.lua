@@ -2,6 +2,7 @@
 -- Device skins and window lifetime live in PsychopatzRadioOSDevice so that
 -- extensions cannot accidentally acquire ownership of physical radio state.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.RadioOS = PsychopatzCore.RadioOS or {}
 
@@ -35,11 +36,18 @@ local function shallowDefinition(definition)
     return result
 end
 
+local _activeOrderStore = nil
+
 local function sortByOrder(left, right)
     local leftOrder = tonumber(left.order) or 1000
     local rightOrder = tonumber(right.order) or 1000
     if leftOrder == rightOrder then return left.id < right.id end
     return leftOrder < rightOrder
+end
+
+local function compareActiveStoreIDs(leftID, rightID)
+    local store = _activeOrderStore
+    return sortByOrder(store and store[leftID], store and store[rightID])
 end
 
 local function removeOrdered(order, id)
@@ -52,9 +60,9 @@ local function replaceDefinition(store, order, definition)
     local id = definition.id
     if not store[id] then order[#order + 1] = id end
     store[id] = shallowDefinition(definition)
-    table.sort(order, function(leftID, rightID)
-        return sortByOrder(store[leftID], store[rightID])
-    end)
+    _activeOrderStore = store
+    PC_Util.sort(order, compareActiveStoreIDs)
+    _activeOrderStore = nil
 end
 
 local function safePredicate(predicate, ...)

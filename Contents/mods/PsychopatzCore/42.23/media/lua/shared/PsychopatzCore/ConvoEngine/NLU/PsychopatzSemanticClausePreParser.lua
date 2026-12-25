@@ -5,6 +5,12 @@
 -- Data-driven and extensible: mods can register additional broadcast phrases,
 -- modal prefixes, or trailing softeners without modifying parser logic.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByLenDescThenText(a, b)
+    if #a ~= #b then return #a > #b end
+    return a < b
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -213,10 +219,7 @@ local function participantAliases(p)
         local first = string.match(p.name, "^(%S+)")
         if first then add(first) end
     end
-    table.sort(out, function(a, b)
-        if #a ~= #b then return #a > #b end
-        return a < b
-    end)
+    PC_Util.sort(out, compareByLenDescThenText)
     return out
 end
 

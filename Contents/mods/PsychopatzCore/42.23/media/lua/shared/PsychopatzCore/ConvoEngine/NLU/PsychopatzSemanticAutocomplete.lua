@@ -5,6 +5,7 @@
 -- with Semantics.Registry is automatically discovered and scored by real parser
 -- confidence.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -43,6 +44,30 @@ Autocomplete.SourceOrder = Autocomplete.SourceOrder or {}
 -- active story choices, etc.). Static vocabulary stays in Registry / TopicRegistry.
 -- fn(ctx) receives { raw, headBeforeWord, lastWord, expectsItemSlot, expectsActorSlot,
 --                    options, propose, editDist } and calls propose(label, replacement, kind, priorBoost).
+local function compareAutocompleteSources(a, b)
+    local ra = Autocomplete.Sources[a]
+    local rb = Autocomplete.Sources[b]
+    local pa = ra and ra.priority or 50
+    local pb = rb and rb.priority or 50
+    if pa ~= pb then return pa > pb end
+    return tostring(a) < tostring(b)
+end
+
+local function compareByLenAscThenText(a, b)
+    if #a ~= #b then return #a < #b end
+    return a < b
+end
+
+local function compareProposals(a, b)
+    if math.abs((a.rankScore or 0) - (b.rankScore or 0)) > 0.001 then
+        return (a.rankScore or 0) > (b.rankScore or 0)
+    end
+    if (a.confidence or 0) ~= (b.confidence or 0) then
+        return (a.confidence or 0) > (b.confidence or 0)
+    end
+    return tostring(a.label) < tostring(b.label)
+end
+
 function Autocomplete.RegisterSource(id, fn, priority)
     if type(id) ~= "string" or id == "" or type(fn) ~= "function" then
         return false, "invalid_source"
@@ -57,14 +82,7 @@ function Autocomplete.RegisterSource(id, fn, priority)
     if not existed then
         Autocomplete.SourceOrder[#Autocomplete.SourceOrder + 1] = id
     end
-    table.sort(Autocomplete.SourceOrder, function(a, b)
-        local ra = Autocomplete.Sources[a]
-        local rb = Autocomplete.Sources[b]
-        local pa = ra and ra.priority or 50
-        local pb = rb and rb.priority or 50
-        if pa ~= pb then return pa > pb end
-        return tostring(a) < tostring(b)
-    end)
+    PC_Util.sort(Autocomplete.SourceOrder, compareAutocompleteSources)
     return true, id
 end
 
@@ -300,19 +318,13 @@ local function ensureIndex()
     end
 
     for _, bucket in pairs(phrasesByP2) do
-        table.sort(bucket, function(a, b)
-            if #a ~= #b then return #a < #b end
-            return a < b
-        end)
+        PC_Util.sort(bucket, compareByLenAscThenText)
     end
     for _, bucket in pairs(wordsByP1) do
-        table.sort(bucket, function(a, b)
-            if #a ~= #b then return #a < #b end
-            return a < b
-        end)
+        PC_Util.sort(bucket, compareByLenAscThenText)
     end
     for _, bucket in pairs(wordsByLen) do
-        table.sort(bucket, _sortAsc)
+        PC_Util.sort(bucket, _sortAsc)
     end
 
     indexState.rev = rev
@@ -366,7 +378,7 @@ local function collectLiveInventoryItems(player)
             end
         end
     end
-    table.sort(out, _sortAsc)
+    PC_Util.sort(out, _sortAsc)
     inventoryCache.at = now
     inventoryCache.items = out
     return out
@@ -826,15 +838,7 @@ function Autocomplete.Suggest(rawText, options)
         scoreWithParser(proposals[i], parseOptions)
     end
 
-    table.sort(proposals, function(a, b)
-        if math.abs((a.rankScore or 0) - (b.rankScore or 0)) > 0.001 then
-            return (a.rankScore or 0) > (b.rankScore or 0)
-        end
-        if (a.confidence or 0) ~= (b.confidence or 0) then
-            return (a.confidence or 0) > (b.confidence or 0)
-        end
-        return tostring(a.label) < tostring(b.label)
-    end)
+    PC_Util.sort(proposals, compareProposals)
 
     local output = {}
     local seenLabels = {}

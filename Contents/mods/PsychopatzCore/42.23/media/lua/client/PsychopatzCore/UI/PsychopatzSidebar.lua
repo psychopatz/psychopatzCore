@@ -1,3 +1,13 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareSidebarEntries(left, right)
+    local leftOrder = tonumber(left.order) or 1000
+    local rightOrder = tonumber(right.order) or 1000
+    if leftOrder == rightOrder then
+        return (left.registrationOrder or 0) < (right.registrationOrder or 0)
+    end
+    return leftOrder < rightOrder
+end
 require "ISUI/ISButton"
 
 local UI = PsychopatzCore.UI
@@ -44,14 +54,7 @@ local function sortedEntries()
     for _, entry in pairs(Sidebar.registry) do
         result[#result + 1] = entry
     end
-    table.sort(result, function(left, right)
-        local leftOrder = tonumber(left.order) or 1000
-        local rightOrder = tonumber(right.order) or 1000
-        if leftOrder == rightOrder then
-            return (left.registrationOrder or 0) < (right.registrationOrder or 0)
-        end
-        return leftOrder < rightOrder
-    end)
+    PC_Util.sort(result, compareSidebarEntries)
     return result
 end
 

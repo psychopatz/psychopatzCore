@@ -4,6 +4,25 @@
 -- (DynamicTrading, ProjectHoomans) register modular semantic packs and action
 -- providers without cross-mod dependencies.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByOrderThenId(left, right)
+    if left.order ~= right.order then
+        return (left.order or 0) < (right.order or 0)
+    end
+    return tostring(left.id) < tostring(right.id)
+end
+
+local function compareByPriorityDescThenId(left, right)
+    if left.priority ~= right.priority then
+        return (left.priority or 0) > (right.priority or 0)
+    end
+    return tostring(left.id) < tostring(right.id)
+end
+
+local function compareById(left, right)
+    return tostring(left.id) < tostring(right.id)
+end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -86,12 +105,7 @@ function PackRegistry.ListActionProviders()
     for _, provider in pairs(PackRegistry.ActionProviders) do
         output[#output + 1] = Util.clone(provider)
     end
-    table.sort(output, function(left, right)
-        if left.order ~= right.order then
-            return left.order < right.order
-        end
-        return tostring(left.id) < tostring(right.id)
-    end)
+    PC_Util.sort(output, compareByOrderThenId)
     return output
 end
 
@@ -147,12 +161,7 @@ function PackRegistry.CollectActions(context, options)
         end
     end
 
-    table.sort(choices, function(left, right)
-        if left.order ~= right.order then
-            return left.order < right.order
-        end
-        return tostring(left.id) < tostring(right.id)
-    end)
+    PC_Util.sort(choices, compareByOrderThenId)
 
     return choices
 end
@@ -210,12 +219,7 @@ function PackRegistry.ListDialogueBlocks(category)
             output[#output + 1] = Util.clone(block)
         end
     end
-    table.sort(output, function(left, right)
-        if left.priority ~= right.priority then
-            return left.priority > right.priority
-        end
-        return tostring(left.id) < tostring(right.id)
-    end)
+    PC_Util.sort(output, compareByPriorityDescThenId)
     return output
 end
 
@@ -463,9 +467,7 @@ function PackRegistry.ListPacks()
     for _, pack in pairs(PackRegistry.Packs) do
         output[#output + 1] = Util.clone(pack)
     end
-    table.sort(output, function(left, right)
-        return tostring(left.id) < tostring(right.id)
-    end)
+    PC_Util.sort(output, compareById)
     return output
 end
 

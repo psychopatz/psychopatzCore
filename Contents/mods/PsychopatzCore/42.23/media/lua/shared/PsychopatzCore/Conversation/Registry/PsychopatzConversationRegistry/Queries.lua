@@ -1,3 +1,18 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+
+local function compareByOrderThenId(first, second)
+    local firstOrder = tonumber(first.order) or 1000
+    local secondOrder = tonumber(second.order) or 1000
+    if firstOrder ~= secondOrder then return firstOrder < secondOrder end
+    return tostring(first.id) < tostring(second.id)
+end
+
+local function compareByPriorityDescThenId(first, second)
+    local firstPriority = tonumber(first.priority) or 0
+    local secondPriority = tonumber(second.priority) or 0
+    if firstPriority ~= secondPriority then return firstPriority > secondPriority end
+    return tostring(first.id) < tostring(second.id)
+end
 local Registry = PsychopatzCore.Conversation.Registry
 local Internal = Registry.Internal
 
@@ -26,12 +41,7 @@ function Registry.ListCategories(options)
             output[#output + 1] = Internal.Copy(entry)
         end
     end
-    table.sort(output, function(first, second)
-        local firstOrder = tonumber(first.order) or 1000
-        local secondOrder = tonumber(second.order) or 1000
-        if firstOrder ~= secondOrder then return firstOrder < secondOrder end
-        return tostring(first.id) < tostring(second.id)
-    end)
+    PC_Util.sort(output, compareByOrderThenId)
     return output
 end
 
@@ -46,11 +56,6 @@ function Registry.ListBlocks(options)
             output[#output + 1] = Internal.Copy(entry)
         end
     end
-    table.sort(output, function(first, second)
-        local firstPriority = tonumber(first.priority) or 0
-        local secondPriority = tonumber(second.priority) or 0
-        if firstPriority ~= secondPriority then return firstPriority > secondPriority end
-        return tostring(first.id) < tostring(second.id)
-    end)
+    PC_Util.sort(output, compareByPriorityDescThenId)
     return output
 end

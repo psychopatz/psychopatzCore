@@ -1,3 +1,4 @@
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Types = require
@@ -12,7 +13,7 @@ local function normalizedMap(source, maximum, normalizer, worldSeed)
     for id in pairs(type(source) == "table" and source or {}) do
         if I.SafeID(id) then ids[#ids + 1] = id end
     end
-    table.sort(ids, _sortAsc)
+    PC_Util.sort(ids, _sortAsc)
     for index = 1, math.min(#ids, maximum) do
         local record =
             normalizer(source[ids[index]], worldSeed, ids[index])

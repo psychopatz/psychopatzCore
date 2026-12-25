@@ -2,6 +2,7 @@
 -- Automatically interns string map keys and repeated short strings (<= 64 bytes)
 -- into SECTION_STRINGS with graceful fallback to VAL_STR when table hits 65,535.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local BinaryValues = {}
 
 local floor = math.floor
@@ -68,7 +69,7 @@ function BinaryValues.write(w, val, depth)
                 end
             end
             if #keys > 65535 then error("binary_values_map_overflow:" .. tostring(#keys)) end
-            table.sort(keys, _sortMapKeys)
+            PC_Util.sort(keys, _sortMapKeys)
             w:writeU16(#keys)
             for i = 1, #keys do
                 local k = keys[i]
