@@ -646,10 +646,7 @@ T.suite("convo_engine_semantics.semantic_runtime", function()
             "generated Core lexicon must retain reviewed morphology")
 
         local modules = {
-            "PsychopatzCore/ConvoEngine/Patterns/Common/GreetingWhatsUp",
-            "PsychopatzCore/ConvoEngine/Patterns/Common/Identity",
-            "PsychopatzCore/ConvoEngine/Patterns/Common/WeatherNeeds",
-            "PsychopatzCore/ConvoEngine/Patterns/Common/WellbeingActivity",
+            "PsychopatzCore/ConvoEngine/Patterns/CommonPatterns",
         }
 
         for _, module in ipairs(modules) do
