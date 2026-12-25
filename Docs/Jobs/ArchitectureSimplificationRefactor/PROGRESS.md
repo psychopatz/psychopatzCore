@@ -24,9 +24,9 @@ Single live state file (no `HANDOFF.md`).
 
 | Wave | Status | Summary |
 | --- | --- | --- |
-| A0 | DONE | Baseline verified, audits completed, job docs seeded and committed. |
-| A1 | IN_PROGRESS | Stray media cleanup, orphan deletion, and pre-publication legacy branch purge. |
-| A2 | PENDING | Forwarding stubs (`322`) and runtime `<35 LOC` micro-helper consolidation. |
+| A0 | DONE | Baseline verified, audits completed, job docs seeded and committed (`34a16bfa`). |
+| A1 | DONE | Deleted stray `.codebase-memory`, 22 dead/orphan files, dead pre-pub legacy branches (`-1,958 LOC`, `orphans` 36→14, `legacy` 126→100, `stray` 1→0). Independent verifier PASS. Commits: MS `baecf81`, DT `e4d66b56`, PH `1771764ac`, Core (this commit). |
+| A2 | IN_PROGRESS | Forwarding stubs (`311`) and runtime `<35 LOC` micro-helper consolidation. |
 | A3 | PENDING | Bare `table.sort` (`738`) and inline sort closures (`566`) eradication. |
 | A4 | PENDING | Cross-repo seam, split-system, and authority cleanup. |
 | A5 | PENDING | `>600 LOC` monolith decomposition into cohesive `<= 350 LOC` modules. |

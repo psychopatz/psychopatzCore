@@ -432,7 +432,7 @@ Rules.Register("farmland", {
     end,
 })
 
--- A growing plot is deliberately stricter than the legacy farmland hint:
+-- A growing plot is deliberately stricter than the earlier farmland hint:
 -- at least one tile in the selected rectangle must already be a vanilla
 -- farming furrow. Hoomans never digs or creates this state.
 Rules.Register("farming_furrow", {

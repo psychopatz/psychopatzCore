@@ -9,7 +9,7 @@
 --    - SP: player:sp_slot_<slot>:<characterUUID>
 -- 2. Character UUID is persisted in player modData (Core_CharacterUUID & PNC_CharacterUUID).
 -- 3. Transient online reconnects/onlineID changes do NOT create new relationships.
--- 4. Legacy DT (player:user:*, player:online:*) and legacy Hoomans keys converge.
+-- 4. Earlier DT (player:user:*, player:online:*) and Hoomans keys converge.
 
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"

@@ -105,7 +105,7 @@ local function createSearchEntry(parent, definition)
 
     -- Keep the wrapper compatible with callers that historically assigned
     -- ISTextEntryBox.onTextChangeFunction after construction. The native
-    -- entry invokes this bridge, so both factory definitions and legacy
+    -- entry invokes this bridge, so both factory definitions and direct
     -- assignments continue to use the same search widget.
     container.onTextChange = definition.onTextChange
     container.onTextChangeFunction = definition.onTextChangeFunction

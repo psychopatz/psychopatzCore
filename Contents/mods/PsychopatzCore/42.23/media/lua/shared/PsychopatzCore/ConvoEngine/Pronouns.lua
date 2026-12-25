@@ -2,7 +2,7 @@
 -- Canonical actor pronoun builder shared across PsychopatzCore, ProjectHoomans,
 -- DynamicTrading, and future mods (Kahlua2-safe Lua 5.1).
 --
--- Canonical plain-English pronoun fields (Option A — zero legacy aliases):
+-- Canonical plain-English pronoun fields (Option A — zero alias fields):
 --   .he_she          ("he" / "she" / "they")
 --   .him_her         ("him" / "her" / "them")
 --   .his_her         ("his" / "her" / "their")

@@ -11,7 +11,7 @@ PsychopatzWindow = ISCollapsableWindow:derive("PsychopatzWindow")
 UI.Window = PsychopatzWindow
 
 -- Keep the base class identity and public methods stable while loading each
--- responsibility behind the same legacy module boundary.
+-- responsibility behind the same module boundary.
 require "PsychopatzCore/UI/PsychopatzWindow_Controls"
 require "PsychopatzCore/UI/PsychopatzWindow_Persistence"
 require "PsychopatzCore/UI/PsychopatzWindow_Responsive"

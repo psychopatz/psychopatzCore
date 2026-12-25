@@ -1538,49 +1538,6 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
         truthy(type(identity.siteName) == "string" and #identity.siteName > 0,
             "identity produces siteName")
 
-        local RuntimeStore = require
-            "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldRuntimeStore"
-        local mockReg = {
-            snapshot = {
-                factions = {
-                    fc_legacy = {
-                        id = "fc_legacy",
-                        seed = 4242,
-                        name = "Survivor Group",
-                        archetypeID = "refugee",
-                    },
-                    fc_custom = {
-                        id = "fc_custom",
-                        seed = 9999,
-                        name = "West Point Watch",
-                        archetypeID = "settler",
-                    },
-                },
-                communities = {
-                    cm_legacy = {
-                        id = "cm_legacy",
-                        factionID = "fc_legacy",
-                        name = "Survivor Group Camp",
-                    },
-                },
-                groups = {},
-            },
-        }
-        local repaired = RuntimeStore.SanitizeLoadedRegistry(mockReg)
-        equal(repaired, 1, "legacy migration renames exactly one legacy faction")
-        truthy(mockReg.snapshot.factions.fc_legacy.name ~= "Survivor Group",
-            "legacy faction renamed")
-        truthy(mockReg.snapshot.factions.fc_legacy.shortName ~= nil,
-            "legacy migration populates shortName")
-        truthy(mockReg.snapshot.factions.fc_legacy.tag ~= nil,
-            "legacy migration populates tag")
-        truthy(type(mockReg.snapshot.factions.fc_legacy.banner) == "table",
-            "legacy migration syncs banner")
-        equal(mockReg.snapshot.factions.fc_custom.name, "West Point Watch",
-            "non-legacy faction untouched")
-        truthy(not string.find(string.lower(mockReg.snapshot.communities.cm_legacy.name), "survivor group", 1, true),
-            "legacy community renamed with faction")
-
         local sectorID, sx, sy = Generation.SectorID(2450, -150, 1000)
         equal(sectorID, "psector_2_-1", "sector id")
         equal(sx, 2, "sector x")

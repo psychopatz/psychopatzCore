@@ -295,8 +295,8 @@ function Keybinds.Register(definition)
         tonumber(definition.longPressMs) or Keybinds.DEFAULT_LONG_PRESS_MS
     )
     definition.option = createOption(definition)
-    -- Migrate deprecated legacy default keybinds persisted in ModOptions.ini
-    -- (e.g. legacy V=47 -> new SLASH=53) so existing saves don't stay stuck on
+    -- Migrate retired default keybinds persisted in ModOptions.ini
+    -- (e.g. V=47 -> SLASH=53) so existing saves don't stay stuck on
     -- a retired default key.
     migrateDeprecatedBinding(definition, true)
 

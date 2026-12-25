@@ -329,7 +329,7 @@ function Window:onMouseDown(x, y)
             and self.presentationState == "docked"
             and self.applyDockPosition
         then
-            -- Repair a legacy/full-body saved y before starting a gesture.
+            -- Repair an out-of-dock saved y before starting a gesture.
             -- The immersive surface always begins from its dock anchor.
             self:applyDockPosition()
         end

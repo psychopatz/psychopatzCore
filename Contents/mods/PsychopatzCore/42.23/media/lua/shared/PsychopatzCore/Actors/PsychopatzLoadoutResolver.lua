@@ -504,7 +504,7 @@ function Resolver.Resolve(definition, options)
         worldContext = options.worldContext,
     }
 
-    -- 1. Base archetype kit (supports both new `loadout.kit` and legacy `bagChoices`/`items`).
+    -- 1. Base archetype kit (supports `loadout.kit` as well as `bagChoices`/`items`).
     local invDef = type(definition.inventory) == "table" and definition.inventory or {}
     local kit = Util.clone(type(invDef.kit) == "table" and invDef.kit or {})
     local slotBiases = {}
@@ -773,7 +773,7 @@ function Resolver.Resolve(definition, options)
         end
     end
 
-    -- Emit any explicit legacy/direct `inventory.items` defined on the archetype.
+    -- Emit any explicit direct `inventory.items` defined on the archetype.
     local staticItems = type(invDef.items) == "table" and invDef.items or {}
     for i = 1, #staticItems do
         local item = Util.clone(staticItems[i])

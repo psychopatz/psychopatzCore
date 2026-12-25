@@ -1,7 +1,7 @@
 -- ConvoEngine: hand-written
 -- Unified, actor-agnostic multi-actor conversation session runtime for PsychopatzCore.
--- Runs native closed-end DialogueStories blueprints directly (zero legacy flow
--- adapters or ConvoDSL shims) across ambient NPC <-> NPC circles, event-triggered
+-- Runs native closed-end DialogueStories blueprints directly (zero old flow
+-- adapters or ConvoDSL wrappers) across ambient NPC <-> NPC circles, event-triggered
 -- scenes (Helicopter, Discovery, Post-Combat), special encounters (Looter Toll,
 -- Surrender Mercy, Injury Triage), and DynamicTrading trader stories.
 --

@@ -183,7 +183,7 @@ function Message.New(spec)
         conversationID = conversationID,
         sequence = sequence,
 
-        -- Keep the legacy field for existing conversation parts.
+        -- Retain `speaker` alongside `speakerKind` for conversation UI and voice callers.
         speaker = spec.speaker or "npc",
         speakerID = tostring(spec.speakerID or "unknown-speaker"),
         speakerName = spec.speakerName,

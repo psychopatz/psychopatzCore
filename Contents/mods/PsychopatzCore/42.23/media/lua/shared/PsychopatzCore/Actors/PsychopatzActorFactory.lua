@@ -38,7 +38,7 @@ local BEARDS = { "FullBeard", "Goatee", "Moustache", "ShortBoxedBeard" }
 -- Single canonical clothing-slot resolver shared across Core, DTAbstract,
 -- DTLive, and ProjectHoomans. Uses PZ's native ScriptManager when live; falls
 -- back to an injectable test resolver or deterministic vanilla prefix mapping
--- in headless runs. Never invents legacy aliases like Torso_Upper or Legs.
+-- in headless runs. Never invents non-canonical aliases like Torso_Upper or Legs.
 local FALLBACK_SLOT_PATTERNS = {
     { "^Base%.Bag_", "Back" },
     { "^Base%.Hat_", "Hat" },

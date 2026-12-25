@@ -752,7 +752,7 @@ function ActorInventory.CompactPayload(payload)
             and "already_seed_only" or "already_delta"
     end
 
-    -- Prefer the canonical default baseline when a legacy FULL payload exactly
+    -- Prefer the canonical default baseline when a FULL payload exactly
     -- matches it. This is the smallest representation and is safe only after
     -- exact item/equipment equivalence is proven.
     if tonumber(payload.starterVersion)

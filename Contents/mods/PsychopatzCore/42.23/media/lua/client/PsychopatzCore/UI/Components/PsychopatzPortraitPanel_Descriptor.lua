@@ -51,8 +51,7 @@ local function resolveBodyLocation(location)
         if separator and (separator == 1 or separator == #raw) then return nil end
         return ItemBodyLocation.get(ResourceLocation.of(raw))
     end
-    -- Compatibility fallback for older builds where WornItems accepted the
-    -- legacy string location directly.
+    -- Fallback for builds where WornItems accepted a raw string location.
     return location
 end
 

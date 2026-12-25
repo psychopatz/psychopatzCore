@@ -83,7 +83,7 @@ function ISPsychopatzInventoryList:onMouseDown(x, y)
                     end
                     -- Catalog columns own their hit area. A blank gap beside
                     -- a child button must not fall through to row transfer or
-                    -- any feature's legacy whole-cell action.
+                    -- any feature's whole-cell action.
                     return true
                 end
             end
