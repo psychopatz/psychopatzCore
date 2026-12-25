@@ -1,5 +1,8 @@
 -- PsychopatzCore ConvoEngine foundation registry.
 -- Spoken dialogue pools live in Dialogue/Social/*.lua (self-registering).
+local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
+local DirectorIndex = require "PsychopatzCore/ConvoEngine/DirectorIndex"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 local Registry = PsychopatzCore.ConvoEngine.Registry or {}
@@ -21,14 +24,72 @@ Registry.CONVO_PLANS = {}
 Registry.CONVO_RESPONSE_TEMPLATES = {}
 Registry.CONVO_REPLY_INDEX = {}
 Registry.UI = {}
+Registry.PatternRegistry = PC_Registry.GetOrCreate("ConvoEngine.Patterns", {
+    onDuplicate = "replace",
+    orderBy = "priority_desc",
+    indexes = {
+        domain = "domain",
+        intent = "emit.intent",
+    },
+})
+
+local function literalTokens(phrase)
+    local tokens = {}
+    for word in string.gmatch(tostring(phrase or ""), "%S+") do
+        tokens[#tokens + 1] = { kind = "literal", value = word }
+    end
+    return tokens
+end
+
 local _seenMod = {}
 function Registry.RegisterPatterns(loaded)
     if type(loaded) ~= "table" then return loaded end
     if _seenMod[loaded] then return loaded end
     _seenMod[loaded] = true
-    for _, value in ipairs(loaded) do Registry.PATTERNS[#Registry.PATTERNS + 1] = value end
+    for _, value in ipairs(loaded) do
+        Registry.PATTERNS[#Registry.PATTERNS + 1] = value
+        if type(value) == "table" and value.id then
+            Registry.PatternRegistry:Register(value.id, value, { owner = value.owner })
+        end
+    end
     return loaded
 end
+
+-- Plug-and-play declarative NLU pattern helper for Core and third-party mods.
+function Registry.DefinePatterns(spec)
+    if type(spec) ~= "table" then return {} end
+    local owner = spec.owner or "PsychopatzCore"
+    local domain = spec.domain
+    local prefix = spec.idPrefix or ""
+    local defaultPriority = spec.priority or 120
+    local defaultConfidence = spec.confidence or 0.98
+    local defaultEmit = spec.emit
+    local defaultMeta = spec.metadata
+    local built = {}
+    for _, row in ipairs(spec.phrases or {}) do
+        local isStr = type(row) == "string"
+        local suffix = isStr and row or row[1]
+        local phraseOrMatch = isStr and row or (row.match or row[2] or row[1])
+        local id = (not isStr and row.id) or (prefix .. tostring(suffix))
+        local entry = {
+            id = id,
+            owner = (not isStr and row.owner) or owner,
+            domain = (not isStr and row.domain) or domain,
+            priority = (not isStr and row.priority) or defaultPriority,
+            confidence = (not isStr and row.confidence) or defaultConfidence,
+            emit = (not isStr and row.emit) or defaultEmit,
+            match = type(phraseOrMatch) == "table" and phraseOrMatch or literalTokens(phraseOrMatch),
+            metadata = (not isStr and row.metadata) or defaultMeta,
+        }
+        built[#built + 1] = entry
+    end
+    return Registry.RegisterPatterns(built)
+end
+
+PsychopatzCore.ConvoEngine.Patterns = PsychopatzCore.ConvoEngine.Patterns or {}
+PsychopatzCore.ConvoEngine.Patterns.Define = Registry.DefinePatterns
+PsychopatzCore.ConvoEngine.Patterns.Register = Registry.RegisterPatterns
+PsychopatzCore.ConvoEngine.Patterns.Registry = Registry.PatternRegistry
 local _seenPlanID = {}
 local function appendConvoPlans(loaded)
     if type(loaded) ~= "table" then return loaded end
@@ -102,7 +163,9 @@ function Registry.RegisterUI(loaded)
     for _, value in ipairs(loaded) do Registry.UI[#Registry.UI + 1] = value end
     return loaded
 end
-Registry.DIRECTOR_INDEX = require "PsychopatzCore/ConvoEngine/Index/Director"
+Registry.DirectorIndex = DirectorIndex
+require "PsychopatzCore/ConvoEngine/Index/Director"
+Registry.DIRECTOR_INDEX = DirectorIndex.View
 function Registry.FamilyFor(templateID, style)
     local family = Registry.PHRASE_FAMILIES[tostring(templateID or "")]
     if type(family) ~= "table" then return nil end
