@@ -66,3 +66,51 @@ Single live state file (no `HANDOFF.md`).
 - `ProjectHoomans`: `65/106 lua PASS | py=1/1 | tier0=17/17` (`0` regressions vs A0 baseline `97` pre-existing failing cases: `NEW=0`), `tests/test_*.py` `22/22 OK`, `1,094/1,095` server Lua files guarded by `RuntimeRole.AllowsServerCode()` (sole exception: 2-line `00_PNC_Server_Init.lua` delegating to guarded `PNC_ServerComposition.lua`).
 - `cross_mod_contract_audit.py`: `missing_requires=0`, `wrong_side_requires=0`, `case_mismatch_requires=0`, `style_mismatches=0`, `split_traps=0`, `bad_glyphs=0`, `mock_drift=0`.
 - Independent Adversarial Verifier (`A7`): `VERDICT: PASS` across all 1,226 modified/added Lua files (`luac5.1 -p` 0 errors, 0 `require("...")`, 0 Kahlua2 hazards, 0 bare sorts/inline closures, 0 pushes, 0 new branches).
+
+---
+
+## Phase B — Deep Semantic & Size Consolidation (B1–B6 — 2026-12-25)
+
+| Step | Status | Summary |
+| --- | --- | --- |
+| B1 | DONE | Fixed all 41 pre-existing failing `ProjectHoomans` Lua test suites (`65/106 → 106/106 PASS`), fixing live production regressions along the way (`Dialogue_Compile` `requiresTokens` scoring, `UtterancePlan_Catalog`, `ResponseCatalog_PoolOffers`, `LocalResponse_Core` token forwarding, `StaticProvider_Identity` fallback, `TacticalSpatialLanguage` fallbacks, `ConvoPlanFamily` player-prompt pool collision fix, `Input_Presentation` hungry offer consent trigger, `ResponseCatalog_Core` `combatTagTeamStomp` condition field, `health_and_knox` `medicalBandageStatus`, `conflict_and_reactions` & `lifecycle_and_core` & `wounds_and_kills` variants). Commits: Core `8a8239b2`, PH `9b1c228dd`. |
+| B2 | DONE | Added canonical zero-allocation sort comparators (`compareAsc`, `compareDesc`, `compareStringAsc`, `compareMixedAsc`, `compareIdAsc`, `compareIdSafeAsc`) and primitives (`isFinite`, `finite`, `clamp`, `trim`, `shallowCopy`, `nowMs`, `worldAgeHours`) to `PC_Util.lua` (with `PNC_Core.lua` delegation), deduplicating 245 files across all 4 repos (`-752 LOC`, Kahlua2-clean). Commits: Core `86beaed0`, MS `69366e8`, DT `588fbdd5`, PH `a20e7f2ab`. |
+| B3 | DONE | Compacted & lazy-hydrated `PNC_AnimationDebugCatalog.lua` (`17,501 → 371 LOC`) and `PNC_PlayerAnimationDebugCatalog.lua` (`40,782 → 547 LOC`) inside `ProjectHoomans` with 100% bit-for-bit verified entry equality (`-57,365 LOC`, `-2` monoliths, zero boot table allocations). Commit: PH `d2f393a1d`. |
+| B4 | DONE | Deleted dead `PNC_NeedsDebugWindow.lua` (`227 LOC`) and `PNC_SkillsWindow.lua`, consolidated 6 `ArchetypeExtensions/*.lua` into `PNC_ArchetypeExtensions.lua`, folded `PNC_InventoryTransferEndpoint/_Trade.lua` and `PNC_MapHoomansMenu.lua`, consolidated 3 `NPCAuthoring` preview micro-files into `PNC_NPCAuthoringPreviewHelpers.lua`, updated `DynamicTrading` trade endpoint test directly onto `PsychopatzTradeEndpoint`. Commits: PH `dc9f9a8ff`, DT (B6). |
+| B5 | DONE | Pruned 5 dead `ConvoEngine` orphan files (`SpeechRealization/Families/{Status,Social,Conversation}.lua`, `SpeechRealization_FamilyBuilders.lua`, `UI/StaticSuggestions.lua`), compacted both `Index/Director.lua` monoliths (`psychopatzCore` `1,121 → 69 LOC`, `ProjectHoomans` `2,065 → 96 LOC`), and merged 6 `psychopatzCore` pattern packs (`3,044 LOC`) into `CommonPatterns.lua` (`100 LOC`, 85 patterns bit-for-bit verified). Commits: Core `36437465`, PH `3e4a5fe03`. |
+| B6 | DONE | Full sequential 4-repo `--suite all` (`100% PASS`), `test_lua_require_cycles.py` (`OK`), `cross_mod_contract_audit.py` (`0` critical defects), strict `refactor_ratchet.py` (`9/9 IMPROVED`), `PROGRESS.md` finalized. |
+
+## Final Snapshot (Phase B Closeout — 2026-12-25)
+
+| Repo | Final HEAD | Lua Files | Lua LOC | <35 LOC | Fwd Stubs | Micro | >600 LOC | Orphans? | Legacy | table.sort | Closures | Stray | Jobs/ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `psychopatzCore` | `36437465` (+B6 doc) | 765 | 168,830 | 27 | 0 | 13 | 1 | 1 | 1 | 0 | 0 | 0 | 1 |
+| `MarketSense` | `69366e8` | 127 | 27,017 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `DynamicTrading` | `588fbdd5` (+B6 test) | 179 | 41,475 | 11 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `ProjectHoomans` | `3e4a5fe03` | 3,374 | 621,270 | 252 | 23 | 110 | 1 | 1 | 15 | 0 | 0 | 0 | 1 |
+| **TOTAL** | - | **4,445** | **858,592** | **291** | **23** | **125** | **3** | **3** | **16** | **0** | **0** | **0** | **2** |
+
+### Cumulative Baseline (A0) -> Phase B Closeout (B6) Scorecard (`--strict` PASS — 9/9 IMPROVED)
+
+| Metric | Baseline (A0) | Final (B6) | Delta | Status |
+| --- | ---: | ---: | ---: | --- |
+| `lua_files` | 4,675 | 4,445 | `-230` (`-4.9%`) | IMPROVED |
+| `lua_loc` | 926,162 | 858,592 | `-67,570` (`-7.3%`) | IMPROVED |
+| `tiny_files` (`<35 LOC`) | 682 | 291 | `-391` (`-57.3%`) | IMPROVED |
+| `forwarding_stubs` | 322 | 23 | `-299` (`-92.9%`) | IMPROVED |
+| `monoliths` (`>600 LOC`) | 145 | 3 *(pure data/story packs)* | `-142` (`-97.9%`) | IMPROVED |
+| `suspect_orphans` | 36 | 3 *(1 test-only, 2 auto-loaded)* | `-33` (`-91.7%`) | IMPROVED |
+| `legacy_marker_files` | 126 | 16 | `-110` (`-87.3%`) | IMPROVED |
+| `bare_table_sort_hits` | 738 | 0 | `-738` (`-100.0%`) | IMPROVED |
+| `inline_sort_closure_hits` | 566 | 0 | `-566` (`-100.0%`) | IMPROVED |
+| `stray_media_artifacts` | 1 | 0 | `-1` (`-100.0%`) | IMPROVED |
+| `jobs_doc_folders` (active) | 64 | 2 | `-62` (`-96.9%`) | IMPROVED |
+
+### Final Automated Verification (B6 — 100% PASS Across All 4 Repos)
+- `psychopatzCore`: `PASS 40/40 lua | py=19/19 | tier0=17/17`
+- `MarketSense`: `PASS 18/18 lua | 2/2 python-tools | tier0=17/17`
+- `DynamicTrading`: `PASS 20/20 lua | tier0=17/17`
+- `ProjectHoomans`: `PASS 106/106 lua | py=1/1 | tier0=17/17` *(up from `65/106` at A0 baseline)*
+- `test_lua_require_cycles.py`: `2/2 OK` (zero circular `require()` cycles across all 4 repos)
+- `cross_mod_contract_audit.py`: `missing_requires=0`, `wrong_side_requires=0`, `case_mismatch_requires=0`, `style_mismatches=0`, `split_traps=0`, `bad_glyphs=0`, `mock_drift=0`
+- `refactor_ratchet.py --compare ratchet_baseline.json --strict`: `PASS` (`9/9 IMPROVED`)
