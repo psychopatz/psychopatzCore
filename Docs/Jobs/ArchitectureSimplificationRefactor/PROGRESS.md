@@ -1,0 +1,34 @@
+# Architecture Simplification Refactor — Progress Ledger
+
+Single live state file (no `HANDOFF.md`).
+
+## Baseline Snapshot (A0 — 2026-12-25)
+
+| Repo | Baseline HEAD | Lua Files | Lua LOC | <35 LOC | Fwd Stubs | Micro | >600 LOC | Orphans? | Legacy | table.sort | Closures | Stray | Jobs/ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `psychopatzCore` | `bb0abfeb` | 690 | 177,160 | 53 | 19 | 20 | 60 | 2 | 18 | 190 | 103 | 0 | 6 |
+| `MarketSense` | `d9ee4bb` | 111 | 27,338 | 11 | 3 | 8 | 14 | 3 | 4 | 39 | 0 | 0 | 0 |
+| `DynamicTrading` | `ad033650` | 161 | 41,611 | 11 | 0 | 1 | 9 | 0 | 5 | 30 | 11 | 0 | 8 |
+| `ProjectHoomans` | `0cd8df1bc` | 3,713 | 680,053 | 607 | 300 | 188 | 62 | 31 | 99 | 479 | 452 | 1 | 50 |
+| **TOTAL** | - | **4,675** | **926,162** | **682** | **322** | **217** | **145** | **36** | **126** | **738** | **566** | **1** | **64** |
+
+### Baseline Automated Verification (A0)
+- `psychopatzCore`: `PASS 40/40 lua | py=19/19 | tier0=17/17` (`test_lua_require_cycles.py`: OK)
+- `MarketSense`: `PASS 18/18 lua | 2/2 python-tools | tier0=17/17`
+- `DynamicTrading`: `PASS 20/20 lua | tier0=17/17`
+- `ProjectHoomans`: `65/106 lua PASS | py=1/1 | tier0=17/17` (41 pre-existing failing Lua test files at `0cd8df1bc` — primarily prior Unified Lua Dialogue / Radio test drift; zero regressions allowed on the 65 passing suites)
+- `cross_mod_contract_audit.py`: `missing_requires=0`, `wrong_side_requires=0`, `case_mismatch_requires=0`, `style_mismatches=0`, `split_traps=0`, `bad_glyphs=0`, `mock_drift=0`
+- `refactor_ratchet.py --compare ratchet_baseline.json --strict`: PASS (all UNCHANGED)
+
+## Wave Status
+
+| Wave | Status | Summary |
+| --- | --- | --- |
+| A0 | DONE | Baseline verified, audits completed, job docs seeded and committed. |
+| A1 | IN_PROGRESS | Stray media cleanup, orphan deletion, and pre-publication legacy branch purge. |
+| A2 | PENDING | Forwarding stubs (`322`) and runtime `<35 LOC` micro-helper consolidation. |
+| A3 | PENDING | Bare `table.sort` (`738`) and inline sort closures (`566`) eradication. |
+| A4 | PENDING | Cross-repo seam, split-system, and authority cleanup. |
+| A5 | PENDING | `>600 LOC` monolith decomposition into cohesive `<= 350 LOC` modules. |
+| A6 | PENDING | Stale `Jobs/` archival and `01_SYSTEM_MAP.md` / `ARCHITECTURE.md` reconciliation. |
+| A7 | PENDING | Final full-ecosystem adversarial verification, full suites, and closure. |
