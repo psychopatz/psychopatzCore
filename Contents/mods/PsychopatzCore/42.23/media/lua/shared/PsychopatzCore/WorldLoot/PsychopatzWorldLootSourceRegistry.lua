@@ -1,3 +1,6 @@
+-- WorldLoot source adapter registry backed by PC_Registry.
+local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.WorldLoot = PsychopatzCore.WorldLoot or {}
 
@@ -10,20 +13,37 @@ local REQUIRED = {
     "Discover", "IsValid", "ListItems", "CreateStore", "GetLocation",
 }
 
-function Registry.Register(adapter)
-    local sourceType = type(adapter) == "table"
-        and tostring(adapter.sourceType or "") or ""
-    if sourceType == "" then return false, "source_type_required" end
+local function validateAdapter(adapter)
     for index = 1, #REQUIRED do
         if type(adapter[REQUIRED[index]]) ~= "function" then
             return false, "adapter_method_required:" .. REQUIRED[index]
         end
     end
+    return true
+end
+
+local REG = PC_Registry.GetOrCreate("PsychopatzCore.WorldLootSources", {
+    onDuplicate = "replace",
+    orderBy = "order_asc",
+    validate = validateAdapter,
+})
+Registry.Registry = REG
+
+function Registry.Register(adapter, opts)
+    local sourceType = type(adapter) == "table"
+        and tostring(adapter.sourceType or "") or ""
+    if sourceType == "" then return false, "source_type_required" end
+    local ok, res = REG:Register(sourceType, adapter, opts)
+    if not ok then return false, res end
     if not Registry.byType[sourceType] then
         Registry.order[#Registry.order + 1] = sourceType
     end
     Registry.byType[sourceType] = adapter
     return true, adapter
+end
+
+function Registry.Extend(sourceType, patch, opts)
+    return REG:Extend(sourceType, patch, opts)
 end
 
 function Registry.Get(sourceType)

@@ -114,3 +114,17 @@ Single live state file (no `HANDOFF.md`).
 - `test_lua_require_cycles.py`: `2/2 OK` (zero circular `require()` cycles across all 4 repos)
 - `cross_mod_contract_audit.py`: `missing_requires=0`, `wrong_side_requires=0`, `case_mismatch_requires=0`, `style_mismatches=0`, `split_traps=0`, `bad_glyphs=0`, `mock_drift=0`
 - `refactor_ratchet.py --compare ratchet_baseline.json --strict`: `PASS` (`9/9 IMPROVED`)
+
+---
+
+## Phase C — Plug-and-Play Self-Registering Registry Standardization (C1–C5 — 2026-12-25)
+
+| Step | Status | Summary |
+| --- | --- | --- |
+| C1 | DONE | Built [PC_Registry.lua](../../Contents/mods/PsychopatzCore/42.23/media/lua/shared/PsychopatzCore/Collections/PC_Registry.lua) — zero-per-tick-overhead registry factory with lazy compile-once sorted arrays & O(1) secondary indexes, mod-load-order-independent `:Extend()`, `GetOrFallback()` save-removal safety, `PC_Util.safeBoundary` fault isolation, and global `PsychopatzCore.Registry.AuditAll()` introspection. Verified in `kernel_runtime_transport_extended_test.lua`. Commit: Core `bc4c2df4`. |
+| C2 | DONE | Added `FoundationRegistry.DefinePatterns` / `PsychopatzCore.ConvoEngine.Patterns.Define` DSL and split `CommonPatterns.lua` into 3 readable self-registering domain packs (`GreetingAndSocial.lua`, `IdentityAndPersonal.lua`, `WorldAndNeeds.lua`); replaced static generated `Index/Director.lua` snapshots with `PC_Registry`-backed `DirectorIndex.lua` (auto-compiling `byActivity`, `byDomain`, `byEventType`, `byKind`, `byMemory`, `byStimulus`, `byTopic`). Commits: Core `2ec4e0da`, PH `74442ca02`. |
+| C2b | DONE | Added automatic condition-field discovery (`Dialogue._conditionFields`), variant `meta` tags (`acceptsGift` on `ph_off_hungry`), and `Dialogue.Define` `poolMeta` (`offers`, `presentationClass`) in `Dialogue_Compile.lua`; deduplicated `PASSTHROUGH_FIELDS` in `ResponseCatalog_Core.lua` and added `DefineBlueprint` / `BindPool` to `ResponseCatalog_PoolOffers.lua`. Commits: Core `68db187b`, PH `6da10b8ce`. |
+| C3a | DONE | Added `MS_PricingRegistry.lua` (replacing 12-branch `if/elseif` switch in `MS_PricingRaw.lua`) and `MS_SignatureRegistry.lua` (plug-and-play root + fallback tag signatures in `MS_Classifier.lua`), with `safeBoundary` containment for third-party addons. Commit: MS `81fe2ad`. |
+| C3b | DONE | Backed `PC_CapabilityCatalog.lua` with `PC_Registry` and split into 3 domain slices (`PC_Cap_CoreRuntime`, `PC_Cap_SocialAndActors`, `PC_Cap_WorldAndTools`) + `Kernel.RegisterCapability` / `RegisterPack`; built `PNC_SocialEventRegistry.lua` and split `PNC_SocialEventDefinitions.lua` into self-registering domain packs (`CombatAndHealth`, `SocialAndEmotes`). Commits: Core `33edf43d`, PH `d5c3f2012`. |
+| C4 | DONE | Backed `PsychopatzWorldLootSourceRegistry`, `PsychopatzItemCodecRegistry`, `FluidCommerceRegistry`, and `PNC_BehaviorRegistry` (with `safeBoundary` addon tick containment) onto `PC_Registry`; added 1-page copy-paste modder reference `Docs/MODDER_EXTENSIONS.md`. |
+| C5 | DONE | Full sequential 4-repo `--suite all` (`40/40` Core, `18/18` MS, `20/20` DT, `106/106` PH), `test_lua_require_cycles.py` (`2/2 OK`), `cross_mod_contract_audit.py` (`0` critical defects), strict `refactor_ratchet.py` (`9/9 IMPROVED`). |

@@ -128,7 +128,7 @@ function DirectorIndex.Snapshot()
     return rebuildCache()
 end
 
--- Live read-only view table compatible with legacy Registry.DIRECTOR_INDEX readers.
+-- Live read-only view table for Registry.DIRECTOR_INDEX readers.
 DirectorIndex.View = DirectorIndex.View or setmetatable({}, {
     __index = function(_, key)
         return rebuildCache()[key]
