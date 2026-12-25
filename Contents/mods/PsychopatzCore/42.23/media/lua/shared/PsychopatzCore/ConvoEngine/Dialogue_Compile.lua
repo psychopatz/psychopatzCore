@@ -47,7 +47,7 @@ local function computeAutoScore(when)
         score = score + (#when.missing * W.flag); count = count + #when.missing
     end
     if type(when.requiresTokens) == "table" then
-        count = count + #when.requiresTokens
+        score = score + (#when.requiresTokens * W.flag); count = count + #when.requiresTokens
     end
 
     for k, _ in pairs(when) do
