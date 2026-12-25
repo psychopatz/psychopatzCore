@@ -13,6 +13,11 @@ local Text = Conversation.Text
 local Message = Conversation.Message
 local Session = Conversation.Session or {}
 Conversation.Session = Session
+
+local okPerf, PerformancePipeline = pcall(require, "PsychopatzCore/Performance/PsychopatzPerformancePipeline")
+if not okPerf or type(PerformancePipeline) ~= "table" then
+    PerformancePipeline = nil
+end
 local DebugTrace = PsychopatzCore.DebugTrace
 
 local function traceEnabled()
@@ -182,6 +187,7 @@ function Session:append(speaker, payload, metadata)
             nameplate = false,
         },
         portraitAnimation = portraitAnimation,
+        performance = metadata.performance,
     })
     if self.persistHistory then
         History.Append(
@@ -195,24 +201,30 @@ function Session:append(speaker, payload, metadata)
     if kind == "npc" then
         self.lastNpcMessageAt = now()
     end
-    if kind == "npc" and self.view.squadStage
-        and type(self.view.squadStage.pulseSpeech) == "function"
-    then
-        self.view.squadStage:pulseSpeech(speakerID, resolvedText)
-    elseif kind == "npc" and self.view.portraitPart
-        and self.view.portraitPart.portrait
-    then
-        if self.view.portraitPart.portrait.pulseSpeech then
-            self.view.portraitPart.portrait:pulseSpeech(
-                Text.Resolve(message.payload)
-            )
-        end
-        if message.portraitAnimation
-            and self.view.portraitPart.portrait.playAnimation
+    if kind == "npc" then
+        if PerformancePipeline and type(PerformancePipeline.HandleConversationMessage) == "function" then
+            PerformancePipeline.HandleConversationMessage(message, {
+                view = self.view,
+                session = self,
+                surfaceID = self.conversationID,
+            })
+        elseif self.view.squadStage
+            and type(self.view.squadStage.pulseSpeech) == "function"
         then
-            self.view.portraitPart.portrait:playAnimation(
-                message.portraitAnimation
-            )
+            self.view.squadStage:pulseSpeech(speakerID, resolvedText, message.portraitAnimation)
+        elseif self.view.portraitPart and self.view.portraitPart.portrait then
+            if self.view.portraitPart.portrait.pulseSpeech then
+                self.view.portraitPart.portrait:pulseSpeech(
+                    Text.Resolve(message.payload),
+                    message.portraitAnimation
+                )
+            elseif message.portraitAnimation
+                and self.view.portraitPart.portrait.playAnimation
+            then
+                self.view.portraitPart.portrait:playAnimation(
+                    message.portraitAnimation
+                )
+            end
         end
     end
     return message

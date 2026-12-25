@@ -132,6 +132,12 @@ local function queueResponses(view, value, result, responses)
                 if type(response.speakerName) == "string" and response.speakerName ~= "" then
                     meta.speakerName = response.speakerName
                 end
+                if type(response.performance) == "table" then
+                    meta.performance = response.performance
+                end
+                if type(response.portraitAnimation) == "string" and response.portraitAnimation ~= "" then
+                    meta.portraitAnimation = response.portraitAnimation
+                end
             end
             session:queueMessage("npc", response, meta)
             queued = queued + 1

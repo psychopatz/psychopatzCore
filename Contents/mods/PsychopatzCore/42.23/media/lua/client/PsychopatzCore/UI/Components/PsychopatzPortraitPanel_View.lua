@@ -186,30 +186,32 @@ function Window:playWeaponEmote(emoteName, durationMs)
     return true
 end
 
-function Window:pulseSpeech(text)
+function Window:pulseSpeech(text, explicitGesture)
     local duration = math.max(280, math.min(1200, #tostring(text or "") * 18))
     local current = getTimeInMillis and getTimeInMillis() or 0
     self.speechPulseStartedAt = current
     self.speechPulseUntil = current + duration
     local raw = tostring(text or "")
-    local lowered = string.lower(raw)
-    -- Choose a lively natural talking gesture instead of keeping NPCs stiff.
-    local gesture
-    if string.find(lowered, "bye", 1, true) or string.find(lowered, "stay safe", 1, true)
-        or string.find(lowered, "take care", 1, true) or string.find(lowered, "safe travels", 1, true)
-    then
-        gesture = "wavebye"
-    elseif string.find(lowered, "sure", 1, true) or string.find(lowered, "good to meet", 1, true)
-        or string.find(lowered, "glad", 1, true) or string.find(lowered, "happy", 1, true)
-    then
-        gesture = "thumbsup"
-    elseif string.find(lowered, "no ", 1, true) or string.find(lowered, "sorry", 1, true)
-        or string.find(lowered, "can't", 1, true) or string.find(lowered, "don't", 1, true)
-    then
-        gesture = "shrug"
-    else
-        local pool = { "yes", "shrug", "thumbsup", "wavehi" }
-        gesture = pool[(#raw % #pool) + 1]
+    local gesture = type(explicitGesture) == "string" and explicitGesture ~= "" and explicitGesture or nil
+    if not gesture then
+        local lowered = string.lower(raw)
+        -- Fallback talking gesture when no semantic cue was supplied.
+        if string.find(lowered, "bye", 1, true) or string.find(lowered, "stay safe", 1, true)
+            or string.find(lowered, "take care", 1, true) or string.find(lowered, "safe travels", 1, true)
+        then
+            gesture = "wavebye"
+        elseif string.find(lowered, "sure", 1, true) or string.find(lowered, "good to meet", 1, true)
+            or string.find(lowered, "glad", 1, true) or string.find(lowered, "happy", 1, true)
+        then
+            gesture = "thumbsup"
+        elseif string.find(lowered, "no ", 1, true) or string.find(lowered, "sorry", 1, true)
+            or string.find(lowered, "can't", 1, true) or string.find(lowered, "don't", 1, true)
+        then
+            gesture = "shrug"
+        else
+            local pool = { "yes", "shrug", "thumbsup", "wavehi" }
+            gesture = pool[(#raw % #pool) + 1]
+        end
     end
     if self.weaponPoseActive then
         self:playWeaponEmote(gesture, math.max(1200, duration + 400))
@@ -265,33 +267,42 @@ function Window:setWalking(walking, durationMs)
     return true
 end
 
+local PORTRAIT_ANIM_STATES = {
+    ["greeting.wavehi"]   = "wavehi",
+    wavehi                = "wavehi",
+    ["greeting.wavebye"]  = "wavebye",
+    wavebye               = "wavebye",
+    ["reaction.thumbsup"] = "thumbsup",
+    thumbsup              = "thumbsup",
+    ["reaction.thumbsdown"] = "thumbsdown",
+    thumbsdown            = "thumbsdown",
+    ["reaction.shrug"]    = "shrug",
+    shrug                 = "shrug",
+    ["reaction.yes"]      = "yes",
+    yes                   = "yes",
+    ["reaction.no"]       = "no",
+    no                    = "no",
+    ["idle.yawn"]         = "yawn",
+    yawn                  = "yawn",
+    ["movement.walk"]     = "walk",
+    walk                  = "walk",
+    salute                = "salute",
+    clap                  = "clap",
+    insult                = "insult",
+    surrender             = "surrender",
+    stop                  = "stop",
+    freeze                = "freeze",
+    thankyou              = "thankyou",
+    followme              = "followme",
+    comehere              = "comehere",
+}
+
 function Window:playAnimation(animationID, durationMs)
-    local animation = tostring(animationID or "")
-    local state
-    local current
+    local animation = string.lower(tostring(animationID or ""))
     if self.portraitAnimationEnabled ~= true then return false end
-    if animation == "greeting.wavehi" or animation == "wavehi" then
-        state = "wavehi"
-    elseif animation == "greeting.wavebye" or animation == "wavebye" then
-        state = "wavebye"
-    elseif animation == "reaction.thumbsup" or animation == "thumbsup" then
-        state = "thumbsup"
-    elseif animation == "reaction.thumbsdown" or animation == "thumbsdown" then
-        state = "thumbsdown"
-    elseif animation == "reaction.shrug" or animation == "shrug" then
-        state = "shrug"
-    elseif animation == "reaction.yes" or animation == "yes" then
-        state = "yes"
-    elseif animation == "reaction.no" or animation == "no" then
-        state = "no"
-    elseif animation == "idle.yawn" or animation == "yawn" then
-        state = "yawn"
-    elseif animation == "movement.walk" or animation == "walk" then
-        state = "walk"
-    else
-        return false
-    end
-    current = getTimeInMillis and getTimeInMillis() or 0
+    local state = PORTRAIT_ANIM_STATES[animation]
+    if not state then return false end
+    local current = getTimeInMillis and getTimeInMillis() or 0
     self.portraitAnimationState = state
     self.portraitAnimationUntil = current
         + math.max(400, tonumber(durationMs) or 2200)

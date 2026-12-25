@@ -62,6 +62,31 @@ end
 
 if DebugHub and DebugHub.RegisterTool then
     DebugHub.RegisterTool({
+        id = "psychopatz.audioDebug",
+        source = "Psychopatz Core",
+        order = 26,
+        title = tr("UI_PsychopatzAudioDebug_Title", "Audio & Performance Preview"),
+        description = tr("UI_PsychopatzAudioDebug_Description",
+            "Preview Build 42 voices, SFX, and live 3D portrait performance cues."),
+        available = function()
+            return Debug.CanUse(getPlayer and getPlayer() or nil)
+        end,
+        action = function()
+            local loaded, audioUI = pcall(require,
+                "PsychopatzCore/UI/AudioDebug/PsychopatzAudioDebugWindow")
+            if not loaded or type(audioUI) ~= "table" or type(audioUI.Toggle) ~= "function" then
+                if print then
+                    print("[PsychopatzCore.AudioDebug] window failed: " .. tostring(audioUI))
+                end
+                return nil
+            end
+            return audioUI.Toggle()
+        end,
+    })
+end
+
+if DebugHub and DebugHub.RegisterTool then
+    DebugHub.RegisterTool({
         id = "psychopatz.worldMetadata",
         source = "Psychopatz Core",
         order = 30,

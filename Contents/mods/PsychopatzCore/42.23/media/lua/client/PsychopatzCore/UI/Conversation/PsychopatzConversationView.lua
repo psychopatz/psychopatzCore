@@ -478,6 +478,7 @@ function PsychopatzConversationView:close(reason)
     if self.editMode then self:toggleEditMode() end
     if type(reason) ~= "string" then reason = nil end
     self.closeReason = reason or self.closeReason or "closed"
+    local playedFarewell = false
     if (self.closeReason == "close_button" or self.closeReason == "escape")
         and self.session and self.squadStage
         and not (self.spec and self.spec.suppressFarewellOnClose == true)
@@ -494,11 +495,21 @@ function PsychopatzConversationView:close(reason)
                 pcall(self.session.append, self.session, "player", fw.playerLine)
             end
             if fw and fw.npcReply and type(self.session.append) == "function" then
-                pcall(self.session.append, self.session, "npc", fw.npcReply)
+                pcall(self.session.append, self.session, "npc", fw.npcReply, {
+                    performance = { act = "FAREWELL" },
+                })
+                playedFarewell = true
             end
         end
         if type(self.squadStage.playFarewell) == "function" then
             pcall(self.squadStage.playFarewell, self.squadStage)
+        end
+    end
+    if not playedFarewell and self.session and self.session.conversationID then
+        local perf = PsychopatzCore and PsychopatzCore.Performance
+            and PsychopatzCore.Performance.Pipeline or nil
+        if perf and type(perf.StopSurface) == "function" then
+            pcall(perf.StopSurface, self.session.conversationID)
         end
     end
     Lifecycle.Finish(self, self.closeReason)

@@ -10,6 +10,10 @@ local CoreTranslation = PsychopatzCore.Translation
 
 Audio.defaults = Audio.defaults or {
     playerSpeechTTS = false,
+    npcVoicesEnabled = true,
+    portraitVoicesEnabled = true,
+    radioSquelchEnabled = true,
+    respectDeafTrait = true,
 }
 
 Audio.store = Audio.store or Settings.Open("Audio", {
@@ -38,6 +42,22 @@ function Audio.IsPlayerSpeechEnabled()
     return Audio.Get("playerSpeechTTS", false) == true
 end
 
+function Audio.IsNPCVoicesEnabled()
+    return Audio.Get("npcVoicesEnabled", true) == true
+end
+
+function Audio.IsPortraitVoicesEnabled()
+    return Audio.Get("portraitVoicesEnabled", true) == true
+end
+
+function Audio.IsRadioSquelchEnabled()
+    return Audio.Get("radioSquelchEnabled", true) == true
+end
+
+function Audio.ShouldRespectDeafTrait()
+    return Audio.Get("respectDeafTrait", true) == true
+end
+
 local function tr(key, fallback)
     if CoreTranslation and CoreTranslation.GetKey then
         return CoreTranslation.GetKey(key, fallback)
@@ -53,6 +73,42 @@ if PsychopatzCore.InGameSettings and not Audio.settingsRegistered then
         title = tr("UI_PsychopatzCore_AudioSettingsTitle", "Sounds"),
         store = Audio.store,
         controls = {
+            {
+                id = "npcVoicesEnabled",
+                key = "npcVoicesEnabled",
+                type = "boolean",
+                label = tr(
+                    "UI_PsychopatzCore_SettingNPCVoices",
+                    "Enable NPC voices"
+                ),
+            },
+            {
+                id = "portraitVoicesEnabled",
+                key = "portraitVoicesEnabled",
+                type = "boolean",
+                label = tr(
+                    "UI_PsychopatzCore_SettingPortraitVoices",
+                    "Enable portrait & radio voices"
+                ),
+            },
+            {
+                id = "radioSquelchEnabled",
+                key = "radioSquelchEnabled",
+                type = "boolean",
+                label = tr(
+                    "UI_PsychopatzCore_SettingRadioSquelch",
+                    "Play radio squelch on remote calls"
+                ),
+            },
+            {
+                id = "respectDeafTrait",
+                key = "respectDeafTrait",
+                type = "boolean",
+                label = tr(
+                    "UI_PsychopatzCore_SettingRespectDeafTrait",
+                    "Mute NPC voices when player has Deaf trait"
+                ),
+            },
             {
                 id = "playerSpeechTTS",
                 key = "playerSpeechTTS",

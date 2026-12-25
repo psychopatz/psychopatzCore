@@ -240,6 +240,21 @@ function Gateway.Reset() resetRuntime() end
 Gateway.Update = onTick
 function Gateway.IsBridgeReady() return bridgeConfigured() end
 
+-- Returns true when the TTS bridge is active and a registered source will
+-- handle this conversation message, allowing the Performance Pipeline to
+-- suppress overlapping short vocal barks while keeping animations active.
+function Gateway.WillHandle(message)
+    if type(message) ~= "table" or #S.sourceOrder == 0 then return false end
+    if not bridgeConfigured() then return false end
+    for index = 1, #S.sourceOrder do
+        local source = S.sources[S.sourceOrder[index]]
+        if source and I.sourceAccepts(source, message) then
+            return true
+        end
+    end
+    return false
+end
+
 function Gateway.Cancel(cancelGroup)
     cancelGroup = I.text(cancelGroup, 128)
     if cancelGroup == "" then return 0 end

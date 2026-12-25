@@ -1,0 +1,441 @@
+-- Client-side unified NPC & Portrait Performance Pipeline.
+-- Coordinates semantic voice playback (Core VoicePlayback), portrait gestures,
+-- optional live-body sinks (ProjectHoomans / DTLive), and TTS arbitration
+-- (PsychopatzVoiceGateway / PBrainZ) in one place.
+-- Kahlua2-safe Lua 5.1.
+
+require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
+require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
+require "PsychopatzCore/Voice/PsychopatzVoicePlayback"
+require "PsychopatzCore/Performance/PsychopatzPerformanceCues"
+
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.Performance = PsychopatzCore.Performance or {}
+
+local Performance = PsychopatzCore.Performance
+local Voice = PsychopatzCore.Voice
+local Profile = Voice.Profile
+local Catalog = Voice.Catalog
+local Playback = Voice.Playback
+local Cues = Performance.Cues
+local Pipeline = Performance.Pipeline or {}
+Performance.Pipeline = Pipeline
+
+Pipeline.VERSION = 1
+
+local BODY_SINKS = {}
+local BODY_SINK_ORDER = {}
+local LAST_CUE_BY_ACTOR = {}
+local LAST_CUE_ACTOR_COUNT = 0
+local MAX_TRACKED_COOLDOWN_ACTORS = 256
+local LOUD_DOWNGRADE_EVENTS = {
+    ["social.greet"] = true,
+    ["social.farewell"] = true,
+    ["social.shout"] = true,
+    ["social.shout_hey"] = true,
+}
+local METRICS = {
+    suppressedByTTS = 0,
+    suppressedByCooldown = 0,
+    stealthDowngraded = 0,
+}
+
+local function nowMs(explicit)
+    if explicit ~= nil then return tonumber(explicit) or 0 end
+    if getTimeInMillis then return tonumber(getTimeInMillis()) or 0 end
+    if getTimestampMs then return tonumber(getTimestampMs()) or 0 end
+    return 0
+end
+
+local function trim(value)
+    local s = tostring(value or "")
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    return s
+end
+
+-- Register a mod-specific live-body adapter (e.g., ProjectHoomans).
+-- handler = {
+--   priority = 50,
+--   resolveBody = function(actorID, ctx) return IsoGameCharacter or nil end,
+--   performBody = function(actorID, body, cue, ctx) return handledAnimBool end,
+-- }
+function Pipeline.RegisterBodySink(sinkID, handler)
+    sinkID = trim(sinkID)
+    if sinkID == "" or type(handler) ~= "table" then return false, "invalid_sink" end
+    handler.id = sinkID
+    handler.priority = tonumber(handler.priority) or 50
+    BODY_SINKS[sinkID] = handler
+    local found = false
+    for i = 1, #BODY_SINK_ORDER do
+        if BODY_SINK_ORDER[i] == sinkID then found = true; break end
+    end
+    if not found then BODY_SINK_ORDER[#BODY_SINK_ORDER + 1] = sinkID end
+    table.sort(BODY_SINK_ORDER, function(a, b)
+        local pa = BODY_SINKS[a] and BODY_SINKS[a].priority or 0
+        local pb = BODY_SINKS[b] and BODY_SINKS[b].priority or 0
+        if pa ~= pb then return pa > pb end
+        return a < b
+    end)
+    return true, sinkID
+end
+
+function Pipeline.UnregisterBodySink(sinkID)
+    sinkID = trim(sinkID)
+    if not BODY_SINKS[sinkID] then return false end
+    BODY_SINKS[sinkID] = nil
+    for i = #BODY_SINK_ORDER, 1, -1 do
+        if BODY_SINK_ORDER[i] == sinkID then table.remove(BODY_SINK_ORDER, i) end
+    end
+    return true
+end
+
+local function resolveLiveBody(actorID, ctx)
+    if type(ctx) == "table" and ctx.body then return ctx.body, nil end
+    if actorID == "" then return nil, nil end
+    for i = 1, #BODY_SINK_ORDER do
+        local sink = BODY_SINKS[BODY_SINK_ORDER[i]]
+        if sink and type(sink.resolveBody) == "function" then
+            local ok, body = pcall(sink.resolveBody, actorID, ctx)
+            if ok and body ~= nil then return body, sink end
+        end
+    end
+    return nil, nil
+end
+
+local function ttsWillHandle(message)
+    if type(message) ~= "table" then return false end
+    local gw = PsychopatzCore and PsychopatzCore.VoiceGateway or nil
+    if gw and type(gw.WillHandle) == "function" then
+        local ok, handled = pcall(gw.WillHandle, message)
+        return ok and handled == true
+    end
+    return false
+end
+
+local function checkCooldown(actorID, eventID, policy, now)
+    if actorID == "" or not policy then return true end
+    local cdMs = math.max(0, math.floor((tonumber(policy.cooldown) or 0) * 1000))
+    if cdMs <= 0 then return true end
+    local actorMap = LAST_CUE_BY_ACTOR[actorID]
+    local last = actorMap and actorMap[eventID] or nil
+    if last and (now - last) < cdMs then return false end
+    return true
+end
+
+local function markCooldown(actorID, eventID, now)
+    if actorID == "" or not eventID then return end
+    if not LAST_CUE_BY_ACTOR[actorID] then
+        if LAST_CUE_ACTOR_COUNT >= MAX_TRACKED_COOLDOWN_ACTORS then
+            LAST_CUE_BY_ACTOR = {}
+            LAST_CUE_ACTOR_COUNT = 0
+        end
+        LAST_CUE_BY_ACTOR[actorID] = {}
+        LAST_CUE_ACTOR_COUNT = LAST_CUE_ACTOR_COUNT + 1
+    end
+    LAST_CUE_BY_ACTOR[actorID][eventID] = now
+end
+
+local function extractActorContext(message, opts)
+    opts = type(opts) == "table" and opts or {}
+    local perf = type(message and message.performance) == "table" and message.performance or {}
+    local prov = type(message and message.provenance) == "table" and message.provenance or {}
+    local src = type(message and message.source) == "table" and message.source or {}
+    local view = opts.view
+    local spec = view and view.spec or nil
+    local viewCtx = spec and spec.context or nil
+    local portraitSpec = spec and (spec.portrait or spec.actor or spec.npc) or nil
+
+    local actorID = trim(
+        opts.actorID
+        or perf.actorID
+        or (message and (message.speakerID or message.npcUUID))
+        or (viewCtx and (viewCtx.actorID or viewCtx.npcID))
+        or (portraitSpec and (portraitSpec.actorID or portraitSpec.id))
+    )
+
+    local isFemale = opts.isFemale
+    if isFemale == nil then isFemale = perf.isFemale end
+    if isFemale == nil and portraitSpec and portraitSpec.isFemale ~= nil then
+        isFemale = portraitSpec.isFemale == true
+    end
+    if isFemale == nil and viewCtx and viewCtx.isFemale ~= nil then
+        isFemale = viewCtx.isFemale == true
+    end
+
+    local identitySeed = opts.identitySeed or perf.identitySeed
+        or (portraitSpec and portraitSpec.identitySeed)
+        or (viewCtx and viewCtx.identitySeed)
+    local register = opts.voiceRegister or perf.voiceRegister
+        or prov.voiceRegister
+        or (viewCtx and (viewCtx.voiceRegister or viewCtx.traderRole or viewCtx.role))
+    local channelMedium = opts.channelMedium or perf.channelMedium
+        or src.channelMedium or src.channel
+        or (viewCtx and viewCtx.conversationMode)
+        or "in_person"
+
+    local signalInfo = (viewCtx and viewCtx.signalInfo) or (spec and spec.signalInfo)
+    local signalQuality = opts.signalQuality or perf.signalQuality
+        or (type(signalInfo) == "table" and tonumber(signalInfo.quality))
+        or nil
+
+    return {
+        actorID = actorID,
+        id = actorID,
+        isFemale = isFemale,
+        identitySeed = identitySeed,
+        voiceRegister = register,
+        voiceProfile = opts.voiceProfile or perf.voiceProfile
+            or (portraitSpec and portraitSpec.voiceProfile),
+        channelMedium = string.lower(tostring(channelMedium or "in_person")),
+        signalQuality = signalQuality,
+        muffled = opts.muffled == true or perf.muffled == true,
+        sneaking = opts.sneaking == true or perf.sneaking == true,
+        nearbyZombieDanger = opts.nearbyZombieDanger == true or perf.nearbyZombieDanger == true,
+        surfaceID = trim(opts.surfaceID or (message and message.conversationID) or "portrait_default"),
+        body = opts.body,
+        view = view,
+    }
+end
+
+local function resolveCueFromMessage(message, opts, ctx)
+    local perf = type(message and message.performance) == "table" and message.performance or {}
+    local prov = type(message and message.provenance) == "table" and message.provenance or {}
+    local src = type(message and message.source) == "table" and message.source or {}
+    local cue = Cues.ResolveCue({
+        voiceEvent = perf.voiceEvent or perf.voice or (opts and opts.voiceEvent),
+        bodyAnim = perf.bodyAnim or perf.anim,
+        portraitAnim = (message and message.portraitAnimation) or perf.portraitAnim,
+        role = perf.role or prov.role or src.role,
+        poolID = perf.poolID or prov.poolID or src.poolID,
+        branch = perf.branch or prov.branch or src.branch,
+        act = perf.act or perf.speechAct or prov.speechAct or prov.act or prov.intent,
+        voiceRegister = ctx and ctx.voiceRegister,
+        durationMs = perf.durationMs,
+        allowInCombat = perf.allowInCombat,
+    })
+    return cue
+end
+
+-- Unified entry point for any conversation message (PH, DTAbstract, DTLive, Core).
+function Pipeline.HandleConversationMessage(message, opts)
+    if type(message) ~= "table" then return { playedVoice = false, playedAnim = false } end
+    opts = type(opts) == "table" and opts or {}
+    local speakerKind = string.lower(tostring(message.speakerKind or message.speaker or "npc"))
+    if speakerKind ~= "npc" then
+        return { playedVoice = false, playedAnim = false, reason = "non_npc_speaker" }
+    end
+
+    local ctx = extractActorContext(message, opts)
+    local cue = resolveCueFromMessage(message, opts, ctx)
+    local result = {
+        actorID = ctx.actorID,
+        cue = cue,
+        playedVoice = false,
+        playedAnim = false,
+        voiceSink = nil,
+        suppressedByTTS = false,
+    }
+
+    local view = ctx.view
+    local text = tostring(message.text or "")
+    local portraitAnim = (cue and cue.portraitAnim) or message.portraitAnimation
+
+    -- 1. Portrait / SquadStage animation (semantic cue first; text fallback only if absent).
+    if view and view.squadStage and type(view.squadStage.pulseSpeech) == "function" then
+        pcall(view.squadStage.pulseSpeech, view.squadStage, ctx.actorID, text, portraitAnim)
+        result.playedAnim = true
+    elseif view and view.portraitPart and view.portraitPart.portrait then
+        local portrait = view.portraitPart.portrait
+        if portrait.pulseSpeech then
+            pcall(portrait.pulseSpeech, portrait, text, portraitAnim)
+            result.playedAnim = true
+        end
+        if portraitAnim and portrait.playAnimation then
+            pcall(portrait.playAnimation, portrait, portraitAnim, cue and cue.durationMs)
+            result.playedAnim = true
+        end
+    end
+
+    -- 2. Live 3D body animation sink (PH / DTLive) when actor is materialized in world.
+    local body, sink = resolveLiveBody(ctx.actorID, ctx)
+    if body and sink and type(sink.performBody) == "function" and cue then
+        local okAnim = pcall(sink.performBody, ctx.actorID, body, cue, ctx)
+        if okAnim then result.playedAnim = true end
+    end
+
+    -- 3. Voice playback with stealth auto-downgrade and automatic TTS arbitration.
+    local voiceEvent = (cue and cue.voiceEvent)
+        or (opts.defaultVoiceEvent)
+        or "social.whisper"
+    if (ctx.sneaking or ctx.nearbyZombieDanger) and LOUD_DOWNGRADE_EVENTS[voiceEvent] then
+        voiceEvent = "social.whisper"
+        METRICS.stealthDowngraded = METRICS.stealthDowngraded + 1
+    end
+    if ttsWillHandle(message) then
+        METRICS.suppressedByTTS = METRICS.suppressedByTTS + 1
+        result.suppressedByTTS = true
+        return result
+    end
+
+    local policy = Catalog.Get(voiceEvent)
+    local now = nowMs(opts.now)
+    if not checkCooldown(ctx.actorID, voiceEvent, policy, now) then
+        METRICS.suppressedByCooldown = METRICS.suppressedByCooldown + 1
+        result.reason = "cooldown"
+        return result
+    end
+
+    local playOpts = {
+        actor = ctx,
+        snapshot = ctx,
+        actorID = ctx.actorID,
+        surfaceID = ctx.surfaceID,
+        conversationID = message.conversationID,
+        channelMedium = ctx.channelMedium,
+        signalQuality = ctx.signalQuality,
+        isRadio = ctx.channelMedium == "radio" or ctx.channelMedium == "walkie",
+        muffled = ctx.muffled,
+        register = ctx.voiceRegister,
+        voiceProfile = ctx.voiceProfile,
+        companionSound = cue and cue.companionSound,
+        durationMs = cue and cue.durationMs,
+        now = now,
+    }
+
+    local handle = 0
+    -- Rule: if a live body exists in world AND conversation is not remote radio,
+    -- play on the 3D body (spatialized). Otherwise play on the Portrait sink (DTAbstract / Radio OS).
+    if body and not playOpts.isRadio then
+        local mode = (policy and policy.mode) or Playback.MODE_LOCAL
+        handle = Playback.Play(body, voiceEvent, mode, playOpts)
+        if handle and handle ~= 0 then
+            result.playedVoice = true
+            result.voiceSink = "body"
+        end
+    else
+        handle = Playback.PlayPortrait(ctx, voiceEvent, playOpts)
+        if handle and handle ~= 0 then
+            result.playedVoice = true
+            result.voiceSink = "portrait"
+        end
+    end
+
+    if result.playedVoice then
+        markCooldown(ctx.actorID, voiceEvent, now)
+    end
+    return result
+end
+
+-- Direct non-conversation semantic performance API (e.g., trade button, bandage, death, emotes).
+function Pipeline.Perform(actorCtx, cueOrEvent, opts)
+    opts = type(opts) == "table" and opts or {}
+    actorCtx = type(actorCtx) == "table" and actorCtx or {}
+    local cue = type(cueOrEvent) == "table"
+        and Cues.ResolveCue(cueOrEvent)
+        or { voiceEvent = tostring(cueOrEvent or "") }
+    if not cue then return false, "no_cue" end
+
+    local actorID = trim(actorCtx.actorID or actorCtx.id or opts.actorID)
+    local body, sink = resolveLiveBody(actorID, { body = opts.body or actorCtx.body })
+    local played = false
+
+    if cue.voiceEvent and cue.voiceEvent ~= "" then
+        local policy = Catalog.Get(cue.voiceEvent)
+        local now = nowMs(opts.now)
+        if opts.ignoreCooldown == true or checkCooldown(actorID, cue.voiceEvent, policy, now) then
+            local playOpts = {
+                actor = actorCtx,
+                snapshot = actorCtx,
+                actorID = actorID,
+                surfaceID = opts.surfaceID,
+                channelMedium = opts.channelMedium or actorCtx.channelMedium,
+                isRadio = opts.isRadio == true or opts.channelMedium == "radio",
+                muffled = opts.muffled == true,
+                register = opts.voiceRegister or actorCtx.voiceRegister,
+                voiceProfile = opts.voiceProfile or actorCtx.voiceProfile,
+                now = now,
+            }
+            local handle = 0
+            if body and not playOpts.isRadio then
+                handle = Playback.Play(body, cue.voiceEvent, (policy and policy.mode) or Playback.MODE_LOCAL, playOpts)
+            elseif opts.worldPos or (actorCtx.x ~= nil and actorCtx.y ~= nil and (policy and policy.mode == Playback.MODE_WORLD)) then
+                handle = Playback.PlayWorldAt(opts.worldPos or actorCtx, cue.voiceEvent, playOpts)
+            else
+                handle = Playback.PlayPortrait(actorCtx, cue.voiceEvent, playOpts)
+            end
+            if handle and handle ~= 0 then
+                markCooldown(actorID, cue.voiceEvent, now)
+                played = true
+            end
+        end
+    end
+
+    if body and sink and type(sink.performBody) == "function" and cue.bodyAnim then
+        local okAnim = pcall(sink.performBody, actorID, body, cue, opts)
+        if okAnim then played = true end
+    end
+    return played, cue
+end
+
+-- Actor-agnostic local player performance helper (emotes + parameterized voice).
+function Pipeline.PerformForPlayer(player, specOrCue, opts)
+    if not player or type(specOrCue) ~= "table" then return false, "invalid_args" end
+    if player.isDead and pcall(player.isDead, player) and player:isDead() == true then
+        return false, "player_dead"
+    end
+    local cue = Cues.ResolveCue(specOrCue)
+    if not cue then return false, "no_cue" end
+    local played = false
+    if cue.voiceEvent then
+        local profile = Profile.GetForPlayer(nil, player)
+        local soundName = Catalog.ResolveSoundName(cue.voiceEvent, profile, opts)
+        if soundName and player.playSound then
+            pcall(player.playSound, player, soundName)
+            played = true
+        end
+    end
+    if cue.playerEmote and cue.playerEmote ~= "" and player.playEmote then
+        local attacking = player.isAttacking and pcall(player.isAttacking, player) and player:isAttacking() == true
+        if not attacking or cue.allowInCombat == true then
+            pcall(player.playEmote, player, cue.playerEmote)
+            played = true
+        end
+    end
+    return played, cue.playerEmote or cue.voiceEvent or "none"
+end
+
+function Pipeline.StopSurface(surfaceID)
+    local stopped = Playback.StopSurface(surfaceID)
+    local gw = PsychopatzCore and PsychopatzCore.VoiceGateway or nil
+    if gw and type(gw.Cancel) == "function" and trim(surfaceID) ~= "" then
+        pcall(gw.Cancel, surfaceID)
+    end
+    return stopped
+end
+
+function Pipeline.GetMetrics()
+    local pb = Playback.GetMetrics and Playback.GetMetrics() or {}
+    return {
+        suppressedByTTS = METRICS.suppressedByTTS,
+        suppressedByCooldown = METRICS.suppressedByCooldown,
+        stealthDowngraded = METRICS.stealthDowngraded,
+        cooldownActors = LAST_CUE_ACTOR_COUNT,
+        playback = pb,
+    }
+end
+
+function Pipeline.Reset()
+    LAST_CUE_BY_ACTOR = {}
+    LAST_CUE_ACTOR_COUNT = 0
+    METRICS.suppressedByTTS = 0
+    METRICS.suppressedByCooldown = 0
+    METRICS.stealthDowngraded = 0
+    Playback.Reset()
+end
+
+if Events and Events.OnResetLua then
+    Events.OnResetLua.Add(Pipeline.Reset)
+end
+
+return Pipeline

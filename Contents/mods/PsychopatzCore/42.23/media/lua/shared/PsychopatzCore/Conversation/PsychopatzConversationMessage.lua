@@ -205,6 +205,7 @@ function Message.New(spec)
         deliveryState = spec.deliveryState or "delivered",
         presentationState = copyTable(spec.presentationState),
         portraitAnimation = spec.portraitAnimation,
+        performance = copyTable(spec.performance),
     }
 end
 

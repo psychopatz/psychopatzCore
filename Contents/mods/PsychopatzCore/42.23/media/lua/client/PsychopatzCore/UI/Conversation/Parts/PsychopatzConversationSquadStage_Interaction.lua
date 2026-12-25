@@ -197,7 +197,7 @@ function Stage:triggerViewCharacter(index)
     return false
 end
 
-function Stage:pulseSpeech(actorID, text)
+function Stage:pulseSpeech(actorID, text, explicitGesture)
     local key = tostring(actorID or self.activeActorID or "")
     local slot = nil
     if key ~= "" then
@@ -212,7 +212,7 @@ function Stage:pulseSpeech(actorID, text)
     if not slot then return false end
     slot.lastSpokenAt = nowMillis()
     if slot.panel and type(slot.panel.pulseSpeech) == "function" then
-        pcall(slot.panel.pulseSpeech, slot.panel, tostring(text or ""))
+        pcall(slot.panel.pulseSpeech, slot.panel, tostring(text or ""), explicitGesture)
     end
     return true
 end

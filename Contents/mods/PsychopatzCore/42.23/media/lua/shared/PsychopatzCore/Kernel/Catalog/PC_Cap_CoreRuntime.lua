@@ -118,16 +118,31 @@ addDescriptor({
     end,
 })
 
--- 7. Voice
+-- 7. Voice & Performance
 addDescriptor({
     id = "core.voice",
     domain = "Voice",
     roles = { shared = true, client = true, server = true },
     load = function()
+        require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
+        require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
         return require "PsychopatzCore/Voice/PsychopatzVoiceGateway"
     end,
     facade = function()
         return PsychopatzCore.VoiceGateway
+    end,
+})
+
+addDescriptor({
+    id = "core.performance",
+    domain = "Performance",
+    roles = { shared = true, client = true, server = true },
+    depends = { "core.voice" },
+    load = function()
+        return require "PsychopatzCore/Performance/PsychopatzPerformanceCues"
+    end,
+    facade = function()
+        return PsychopatzCore.Performance
     end,
 })
 
