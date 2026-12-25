@@ -100,6 +100,7 @@ function Registry.Register(entryID, spec)
         factionType = factionType,
         groupType = groupType,
         shareBucket = Util.text(spec.shareBucket, nil),
+        shareMultiplier = tonumber(spec.shareMultiplier) or 1.0,
         requiresMod = Util.text(spec.requiresMod, nil),
         sourceMod = Util.text(spec.sourceMod, "PsychopatzCore"),
         enabled = spec.enabled ~= false,
@@ -283,7 +284,7 @@ function Registry.ComputeWeights(kind, context)
         if not capped then
             local base = tonumber(e.weight) or 0
             if shareOverrides and e.shareBucket and shareOverrides[e.shareBucket] ~= nil then
-                base = tonumber(shareOverrides[e.shareBucket]) or 0
+                base = (tonumber(shareOverrides[e.shareBucket]) or 0) * (tonumber(e.shareMultiplier) or 1.0)
             end
             if base > 0 then
                 local ageFactor = e.ageCurve == "refugee"

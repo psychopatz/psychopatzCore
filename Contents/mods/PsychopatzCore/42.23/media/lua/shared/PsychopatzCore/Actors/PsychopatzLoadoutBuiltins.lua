@@ -26,6 +26,7 @@ local POPULATION_ENTRY_FILES = {
     "PsychopatzCore/Definitions/PopulationEntries/LooterBand",
     "PsychopatzCore/Definitions/PopulationEntries/ScavengerCrew",
     "PsychopatzCore/Definitions/PopulationEntries/RefugeeGroup",
+    "PsychopatzCore/Definitions/PopulationEntries/WandererGroup",
 }
 
 local GOSSIP_DEFINITION_FILES = {

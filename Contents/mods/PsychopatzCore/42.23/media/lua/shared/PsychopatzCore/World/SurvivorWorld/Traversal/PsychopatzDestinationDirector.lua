@@ -305,24 +305,103 @@ function Director.ChooseDestination(group, ctx)
     return best, best and "selected" or "no_candidate", evaluations
 end
 
-function Director.ChooseFarMigration(group, threatLocation, minDistance, seedText)
+local function sortFarPoolDesc(a, b)
+    if a.score ~= b.score then return a.score > b.score end
+    return tostring(a.location and (a.location.id or a.location.locationID) or "")
+        < tostring(b.location and (b.location.id or b.location.locationID) or "")
+end
+
+function Director.ChooseFallback(group, threatLocationID, ctx)
     if type(group) ~= "table" or type(group.location) ~= "table" then return nil, "invalid_group" end
+    ctx = type(ctx) == "table" and ctx or {}
+    local candidates = collectCandidates(group, ctx)
+    local occupantsFn = type(ctx.occupantsFn) == "function" and ctx.occupantsFn or nil
+    local best, bestScore
+    for i = 1, #candidates do
+        local cand = candidates[i]
+        local loc = cand.location
+        local locID = tostring(loc.id or loc.locationID or "")
+        if locID ~= tostring(group.location.id or "") and locID ~= tostring(threatLocationID or "") then
+            local occupied = occupantsFn and (tonumber(occupantsFn(loc, group.id)) or 0) or 0
+            local tags = type(loc.tags) == "table" and loc.tags or nil
+            local safe = ((tags and tags.SAFE) and 80 or 0)
+                + ((tags and tags.FRIENDLY) and 45 or 0)
+                - (tonumber(loc.danger) or 0) * 1.5
+                - occupied * 35
+                - (tonumber(cand.distance) or 0) * 0.025
+            if not best or safe > bestScore
+                or (safe == bestScore and locID < tostring(best.id or best.locationID or ""))
+            then
+                best, bestScore = loc, safe
+            end
+        end
+    end
+    return best, best and "fallback_selected" or "no_fallback"
+end
+
+function Director.ChooseFarMigration(group, threatLocation, minDistance, seedText, opts)
+    if type(group) ~= "table" or type(group.location) ~= "table" then return nil, "invalid_group" end
+    opts = type(opts) == "table" and opts or {}
     minDistance = math.max(120, tonumber(minDistance) or 320)
+    local maxDistance = math.max(minDistance + 50, tonumber(opts.maxDistance) or (minDistance + 240))
     local gx, gy = tonumber(group.location.x) or 0, tonumber(group.location.y) or 0
-    local dx, dy = gx - (tonumber(threatLocation and threatLocation.x) or gx),
-        gy - (tonumber(threatLocation and threatLocation.y) or gy)
+    local tx = tonumber(threatLocation and threatLocation.x) or gx
+    local ty = tonumber(threatLocation and threatLocation.y) or gy
+    local nowHours = tonumber(opts.worldAgeHours) or 0
+
+    if type(opts.candidates) == "table" and #opts.candidates > 0 then
+        local occupantsFn = type(opts.occupantsFn) == "function" and opts.occupantsFn or nil
+        local pool = {}
+        for i = 1, #opts.candidates do
+            local entry = opts.candidates[i]
+            local loc = type(entry) == "table" and (type(entry.location) == "table" and entry.location or entry) or nil
+            if loc then
+                local locID = tostring(loc.id or loc.locationID or "")
+                local dist = tonumber(entry.distance) or distanceBetween({ x = tx, y = ty }, loc)
+                if locID ~= "" and locID ~= tostring(group.location.id or "") and dist >= minDistance then
+                    local avoidedUntil = group.recentAvoidedLocations and group.recentAvoidedLocations[locID] or 0
+                    if avoidedUntil <= nowHours then
+                        local occupied = occupantsFn and (tonumber(occupantsFn(loc, group.id)) or 0) or 0
+                        local tags = type(loc.tags) == "table" and loc.tags or nil
+                        local score = dist * 0.08
+                            - (tonumber(loc.danger) or 0) * 1.5
+                            - occupied * 40
+                            + ((tags and tags.SAFE) and 50 or 0)
+                        pool[#pool + 1] = { location = loc, score = score, distance = dist }
+                    end
+                end
+            end
+        end
+        if #pool > 0 then
+            PCUtil.sort(pool, sortFarPoolDesc)
+            local topCount = math.min(#pool, 5)
+            local pick = (Util.hash(tostring(seedText or group.id) .. ":" .. tostring(math.floor(nowHours * 10))) % topCount) + 1
+            return pool[pick].location, "far_location_selected"
+        end
+    end
+
+    local dx, dy = gx - tx, gy - ty
+    local seedBase = tostring(seedText or group.id)
     local angle = math.sqrt(dx * dx + dy * dy) > 1 and math.atan2(dy, dx)
-        or (((Util.hash(tostring(seedText or group.id) .. ":flee_angle") % 360) * math.pi) / 180)
-    local jitter = (((Util.hash(tostring(seedText or group.id) .. ":flee_jitter") % 61) - 30) * math.pi) / 180
-    local dist = minDistance + (Util.hash(tostring(seedText or group.id) .. ":flee_dist") % 240)
-    local nx = clamp(math.floor(gx + math.cos(angle + jitter) * dist), Director.MAP_MIN_X, Director.MAP_MAX_X)
-    local ny = clamp(math.floor(gy + math.sin(angle + jitter) * dist), Director.MAP_MIN_Y, Director.MAP_MAX_Y)
+        or (((Util.hash(seedBase .. ":flee_angle") % 360) * math.pi) / 180)
+    local jitter = (((Util.hash(seedBase .. ":flee_jitter") % 61) - 30) * math.pi) / 180
+    local span = math.max(50, math.floor(maxDistance - minDistance))
+    local dist = minDistance + (Util.hash(seedBase .. ":flee_dist") % span)
+    local originX = (opts.originFromThreat == true) and tx or gx
+    local originY = (opts.originFromThreat == true) and ty or gy
+    local nx = clamp(math.floor(originX + math.cos(angle + jitter) * dist), Director.MAP_MIN_X, Director.MAP_MAX_X)
+    local ny = clamp(math.floor(originY + math.sin(angle + jitter) * dist), Director.MAP_MIN_Y, Director.MAP_MAX_Y)
+    local prefix = tostring(opts.syntheticPrefix or "far_migration")
+    local tags = type(opts.syntheticTags) == "table" and Util.clone(opts.syntheticTags)
+        or { SAFE = true, WILDERNESS = true }
     return {
-        id = "far_migration:" .. tostring(nx) .. ":" .. tostring(ny),
-        type = "WILDERNESS", x = nx, y = ny, z = 0, danger = 0,
-        tags = { SAFE = true, WILDERNESS = true },
-        resourcePotential = { food = 15, water = 15 }, synthesized = true,
-    }, "far_migration_synthesized"
+        id = prefix .. ":" .. tostring(nx) .. ":" .. tostring(ny),
+        type = tostring(opts.syntheticType or "WILDERNESS"),
+        x = nx, y = ny, z = 0, danger = 0,
+        tags = tags,
+        resourcePotential = { food = 15, water = 15 },
+        synthesized = true,
+    }, tostring(opts.syntheticReason or "far_migration_synthesized")
 end
 
 function Director.CalculateTravelHours(group, target, options)
