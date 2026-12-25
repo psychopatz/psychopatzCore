@@ -172,6 +172,29 @@ end
 
 if DebugHub and DebugHub.RegisterTool then
     DebugHub.RegisterTool({
+        id = "psychopatz.registries.audit",
+        source = "Psychopatz Core",
+        order = 32,
+        title = tr("UI_PsychopatzRegistryAudit_Title", "Registries & Addons Audit"),
+        description = tr("UI_PsychopatzRegistryAudit_Description",
+            "Inspect self-registering registries, active expansion owners, rejected entries, and degraded addon callbacks."),
+        available = function()
+            return Debug.CanUse(getPlayer and getPlayer() or nil)
+        end,
+        action = function()
+            local loaded, win = pcall(require,
+                "PsychopatzCore/UI/PsychopatzRegistryAuditWindow")
+            if not loaded then
+                if print then print("[PsychopatzCore.RegistryAudit] " .. tostring(win)) end
+                return nil
+            end
+            return win.Open()
+        end,
+    })
+end
+
+if DebugHub and DebugHub.RegisterTool then
+    DebugHub.RegisterTool({
         id = "psychopatz.storageMaintenance",
         source = "Psychopatz Core",
         order = 35,

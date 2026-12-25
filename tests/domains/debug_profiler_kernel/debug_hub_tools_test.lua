@@ -1041,6 +1041,35 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
         print = oldPrint
         print("psychopatz_zombie_population_debug_context_smoke: ok")
     end)
+
+    T.test("registry_audit_window_snapshot", function()
+        T.addPackagePaths({ { "PsychopatzCore", "shared" }, { "PsychopatzCore", "client" } })
+        local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
+        local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+        PC_Util.ResetBoundariesForTests()
+
+        local reg = PC_Registry.New("Test.DebugAudit", {
+            validate = function(e) return type(e.run) == "function", "run_required" end,
+        })
+        reg:Register("ok_entry", { run = function() return 1 end }, { owner = "BaseMod" })
+        reg:Register("bad_entry", {}, { owner = "BrokenAddon" })
+        reg:Register("boom_entry", { run = function() error("kaboom") end }, { owner = "BoomAddon" })
+        reg:Extend("future_entry", { x = 1 }, { owner = "EarlyAddon" })
+        reg:CallSafe("boom_entry", "run")
+
+        local AuditWindow = require "PsychopatzCore/UI/PsychopatzRegistryAuditWindow"
+        local snap = AuditWindow.BuildSnapshot("DebugAudit")
+        T.equal(#snap.rows, 1, "filter isolates Test.DebugAudit")
+        local row = snap.rows[1]
+        T.equal(row.status, "DEGRADED", "degraded callback elevates status to DEGRADED")
+        T.equal(row.rejectedCount, 1, "rejected addon registration counted")
+        T.equal(row.pendingCount, 1, "queued early Extend counted")
+        T.equal(row.degradedCount, 1, "degraded boundary callback counted")
+
+        local details = AuditWindow.BuildDetailLines(row)
+        T.truthy(#details >= 6, "detail lines include owners, degraded, rejected, and pending sections")
+        reg:ResetForTests()
+    end)
 end)
 
 return T.finish("debug_profiler_kernel.debug_hub_tools")
