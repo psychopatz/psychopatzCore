@@ -128,3 +128,16 @@ Single live state file (no `HANDOFF.md`).
 | C3b | DONE | Backed `PC_CapabilityCatalog.lua` with `PC_Registry` and split into 3 domain slices (`PC_Cap_CoreRuntime`, `PC_Cap_SocialAndActors`, `PC_Cap_WorldAndTools`) + `Kernel.RegisterCapability` / `RegisterPack`; built `PNC_SocialEventRegistry.lua` and split `PNC_SocialEventDefinitions.lua` into self-registering domain packs (`CombatAndHealth`, `SocialAndEmotes`). Commits: Core `33edf43d`, PH `d5c3f2012`. |
 | C4 | DONE | Backed `PsychopatzWorldLootSourceRegistry`, `PsychopatzItemCodecRegistry`, `FluidCommerceRegistry`, and `PNC_BehaviorRegistry` (with `safeBoundary` addon tick containment) onto `PC_Registry`; added 1-page copy-paste modder reference `Docs/MODDER_EXTENSIONS.md`. |
 | C5 | DONE | Full sequential 4-repo `--suite all` (`40/40` Core, `18/18` MS, `20/20` DT, `106/106` PH), `test_lua_require_cycles.py` (`2/2 OK`), `cross_mod_contract_audit.py` (`0` critical defects), strict `refactor_ratchet.py` (`9/9 IMPROVED`). |
+
+---
+
+## Phase D — Modder Tooling, Remaining Registries & Zero-Monolith Polish (D1–D6 — 2026-12-26)
+
+| Step | Status | Summary |
+| --- | --- | --- |
+| D1 | DONE | Added lazy-loaded [PsychopatzRegistryAuditWindow.lua](../../Contents/mods/PsychopatzCore/42.23/media/lua/client/PsychopatzCore/UI/PsychopatzRegistryAuditWindow.lua) registered in `PsychopatzDebugHub` (`psychopatz.registries.audit`) for live in-game inspection of all `PC_Registry` instances, owners, queued `:Extend()` patches, rejected entries, and `DEGRADED` boundary callbacks. Commit: Core `133638e2`. |
+| D2 | DONE | Migrated `PsychopatzTraitRegistry`, `MarketProfileRegistry`, `MarketEventRegistry`, `PNC_FacilityDefinitions_Core`, and `PNC_NeedsDefinitions` onto `PC_Registry` (with `:Extend()` and `AuditAll()` visibility). Commits: Core `2b2b4202`, DT `61bcdb03`, PH `6d9f3cbaf`. |
+| D3 | DONE | Stripped retired `.convo` `CONVO_PLANS` extractors from `ConvoPlanFamily.lua` (`549 → 257 LOC`, `-292 LOC`). Commit: PH `eba1844f9`. |
+| D4 | DONE | Built `psychopatzCore/tools/validate_expansion.py` one-command expansion validator (Lua 5.1 syntax, Kahlua2/B42 rules, pure ASCII, server role guard, headless `PC_Registry` + `Dialogue` + `DialogueStories` audit, `--self-test`). Commit: Core `9ad3d44a`. |
+| D5 | DONE | Split final 3 `>600 LOC` data/story packs (`social_core_stories.lua`, `world_and_camp.lua`, `MS_PricingConfig_Data.lua`), reducing ecosystem `monoliths` from **145 → 0 (`-100.0%`)** across all 4,461 Lua files. |
+| D6 | DONE | Full sequential 4-repo `--suite all` (`40/40` Core, `18/18` MS, `20/20` DT, `106/106` PH), `test_lua_require_cycles.py` (`2/2 OK`), `validate_expansion.py --self-test` (`PASS`), strict `refactor_ratchet.py` (`9/9 IMPROVED`, `monoliths=0`, `table.sort=0`, `lua_loc=-65,923`). |
