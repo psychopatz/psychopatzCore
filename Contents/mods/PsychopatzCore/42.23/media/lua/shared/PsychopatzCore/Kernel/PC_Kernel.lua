@@ -39,6 +39,24 @@ function Kernel.InitCatalog()
     return true
 end
 
+function Kernel.RegisterCapability(desc)
+    local Catalog = require "PsychopatzCore/Kernel/PC_CapabilityCatalog"
+    Catalog.DefineDescriptor(desc)
+    if Kernel.catalogInitialized then
+        return Registry.Register(desc)
+    end
+    return true, nil
+end
+
+function Kernel.RegisterPack(pack)
+    local Catalog = require "PsychopatzCore/Kernel/PC_CapabilityCatalog"
+    Catalog.DefinePack(pack)
+    if Kernel.catalogInitialized then
+        return Registry.RegisterPack(pack)
+    end
+    return true, nil
+end
+
 function Kernel.Require(capId, consumerId, context)
     Kernel.InitCatalog()
     local ok, res = Lifecycle.Activate(Registry, Resolver, capId, consumerId, context)
