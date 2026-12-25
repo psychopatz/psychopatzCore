@@ -13,7 +13,7 @@ LoadoutPools.RegisterPool("medical.basic", {
         category = "Medical",
         tag = "FirstAid",
         maxPrice = 45,
-        excludeRarities = { "Rare", "UltraRare", "Legendary" },
+        excludeRarities = { "Rare", "UltraRare" },
     },
 })
 
@@ -38,7 +38,7 @@ LoadoutPools.RegisterPool("medical.field", {
         category = "Medical",
         tag = "FirstAid",
         maxPrice = 95,
-        excludeRarities = { "UltraRare", "Legendary" },
+        excludeRarities = { "UltraRare" },
     },
 })
 

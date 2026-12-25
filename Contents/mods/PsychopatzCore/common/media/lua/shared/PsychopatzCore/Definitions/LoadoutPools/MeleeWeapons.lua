@@ -20,7 +20,7 @@ LoadoutPools.RegisterPool("melee.improvised", {
         category = "Weapon",
         subcategory = "Weapon.Melee",
         maxPrice = 60,
-        excludeRarities = { "Rare", "UltraRare", "Legendary" },
+        excludeRarities = { "Rare", "UltraRare" },
         minMaxDamage = 0.35,
     },
 })
@@ -43,7 +43,7 @@ LoadoutPools.RegisterPool("melee.civilian", {
         category = "Weapon",
         subcategory = "Weapon.Melee",
         maxPrice = 95,
-        excludeRarities = { "UltraRare", "Legendary" },
+        excludeRarities = { "UltraRare" },
         minMaxDamage = 0.45,
     },
 })
@@ -65,7 +65,7 @@ LoadoutPools.RegisterPool("melee.tool", {
         subcategory = "Weapon.Melee",
         anyTags = { "WeaponAxe", "WeaponSmallBlunt", "WeaponBlunt" },
         maxPrice = 110,
-        excludeRarities = { "UltraRare", "Legendary" },
+        excludeRarities = { "UltraRare" },
         minMaxDamage = 0.50,
     },
 })
@@ -91,7 +91,7 @@ LoadoutPools.RegisterPool("melee.combat", {
         subcategory = "Weapon.Melee",
         anyTags = { "WeaponLongBlade", "WeaponBlunt", "WeaponAxe", "WeaponSpear", "WeaponSmallBlade" },
         maxPrice = 220,
-        excludeRarities = { "Legendary" },
+        excludeRarities = { "UltraRare" },
         minMaxDamage = 0.70,
     },
 })

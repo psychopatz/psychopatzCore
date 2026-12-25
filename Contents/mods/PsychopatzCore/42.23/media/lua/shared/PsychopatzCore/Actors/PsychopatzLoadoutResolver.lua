@@ -173,10 +173,11 @@ function Resolver.Resolve(definition, options)
     end
 
     -- Resolve bag first so `preferredContainer = "bag"` items receive `containerId`.
+    local skipKit = options.skipArchetypeKit == true
     local bagType = nil
     local bagItemID = nil
     local bagSpec = kit.bag
-    if bagSpec ~= false then
+    if not skipKit and bagSpec ~= false then
         if type(bagSpec) == "table" then
             local bagChance = LoadoutConfig.ResolveChance(bagSpec.chance, "bag", slotBiases.bag, false)
             if rollPercent(seed, "kit:bag:chance", bagChance) then
@@ -192,6 +193,9 @@ function Resolver.Resolve(definition, options)
         elseif type(invDef.bagChoices) == "table" and #invDef.bagChoices > 0 then
             bagType = Util.pick(invDef.bagChoices, tostring(seed) .. ":bag:" .. definition.id, 11)
         end
+    elseif skipKit and trace then
+        trace.skipArchetypeKit = true
+        trace.slots.bag = { skipped = true, reason = "skip_archetype_kit" }
     end
     if bagType then
         local bagSlot = Factory and Factory.ResolveBodyLocation
@@ -225,7 +229,7 @@ function Resolver.Resolve(definition, options)
     elseif spawnMode == "both" then
         wantsMelee, wantsRanged = true, true
         meleeChance, rangedChance = 100, 100
-    else
+    elseif not skipKit then
         if type(kit.meleeWeapon) == "table" then
             meleeChance = LoadoutConfig.ResolveChance(kit.meleeWeapon.chance, "meleeWeapon", slotBiases.meleeWeapon, true)
             wantsMelee = rollPercent(seed, "kit:meleeWeapon:roll", meleeChance)
@@ -307,77 +311,79 @@ function Resolver.Resolve(definition, options)
     end
 
     -- Resolve all remaining named kit slots in deterministic sorted order.
-    local extraSlotKeys = {}
-    for slotKey in pairs(kit) do
-        if not RESERVED_SLOTS[slotKey] then
-            extraSlotKeys[#extraSlotKeys + 1] = slotKey
+    if not skipKit then
+        local extraSlotKeys = {}
+        for slotKey in pairs(kit) do
+            if not RESERVED_SLOTS[slotKey] then
+                extraSlotKeys[#extraSlotKeys + 1] = slotKey
+            end
         end
-    end
-    PCUtil.sort(extraSlotKeys, PCUtil.compareStringAsc)
+        PCUtil.sort(extraSlotKeys, PCUtil.compareStringAsc)
 
-    for i = 1, #extraSlotKeys do
-        local slotKey = extraSlotKeys[i]
-        local slotSpec = kit[slotKey]
-        if slotSpec ~= false and type(slotSpec) == "table" then
-            local chance = LoadoutConfig.ResolveChance(slotSpec.chance, slotKey, slotBiases[slotKey], false)
-            if rollPercent(seed, "kit:" .. slotKey .. ":chance", chance) then
-                local count = math.max(1, math.floor(tonumber(slotSpec.count) or 1))
-                for c = 1, count do
-                    local pickSalt = count > 1 and (slotKey .. ":" .. tostring(c)) or slotKey
-                    local picked, src = resolveSlotEntry(pickSalt, slotSpec, seed, ctx, nil)
-                    if picked and picked.fullType then
-                        emitItem(starterItems, seenWorn, bagItemID, picked,
-                            "tmpl:kit:" .. pickSalt, ctx, seed)
-                        for g = 1, #(picked.grants or {}) do
-                            local gr = Util.clone(picked.grants[g])
-                            emitItem(starterItems, seenWorn, bagItemID, gr,
-                                "tmpl:kit_grant:" .. pickSalt .. ":" .. tostring(gr.key or g), ctx, seed)
+        for i = 1, #extraSlotKeys do
+            local slotKey = extraSlotKeys[i]
+            local slotSpec = kit[slotKey]
+            if slotSpec ~= false and type(slotSpec) == "table" then
+                local chance = LoadoutConfig.ResolveChance(slotSpec.chance, slotKey, slotBiases[slotKey], false)
+                if rollPercent(seed, "kit:" .. slotKey .. ":chance", chance) then
+                    local count = math.max(1, math.floor(tonumber(slotSpec.count) or 1))
+                    for c = 1, count do
+                        local pickSalt = count > 1 and (slotKey .. ":" .. tostring(c)) or slotKey
+                        local picked, src = resolveSlotEntry(pickSalt, slotSpec, seed, ctx, nil)
+                        if picked and picked.fullType then
+                            emitItem(starterItems, seenWorn, bagItemID, picked,
+                                "tmpl:kit:" .. pickSalt, ctx, seed)
+                            for g = 1, #(picked.grants or {}) do
+                                local gr = Util.clone(picked.grants[g])
+                                emitItem(starterItems, seenWorn, bagItemID, gr,
+                                    "tmpl:kit_grant:" .. pickSalt .. ":" .. tostring(gr.key or g), ctx, seed)
+                            end
+                            if trace and c == 1 then
+                                trace.slots[slotKey] = {
+                                    item = picked.fullType,
+                                    stack = picked.stack,
+                                    source = src,
+                                    chance = chance,
+                                    container = (picked.preferredContainer == "bag" and bagItemID) and "bag" or "root",
+                                }
+                            end
+                        elseif trace and c == 1 then
+                            trace.slots[slotKey] = { skipped = true, chance = chance, reason = src }
                         end
-                        if trace and c == 1 then
-                            trace.slots[slotKey] = {
-                                item = picked.fullType,
-                                stack = picked.stack,
-                                source = src,
-                                chance = chance,
-                                container = (picked.preferredContainer == "bag" and bagItemID) and "bag" or "root",
-                            }
-                        end
-                    elseif trace and c == 1 then
-                        trace.slots[slotKey] = { skipped = true, chance = chance, reason = src }
                     end
+                elseif trace then
+                    trace.slots[slotKey] = { skipped = true, chance = chance, reason = "chance_miss" }
                 end
             elseif trace then
-                trace.slots[slotKey] = { skipped = true, chance = chance, reason = "chance_miss" }
+                trace.slots[slotKey] = { disabled = true }
             end
-        elseif trace then
-            trace.slots[slotKey] = { disabled = true }
         end
-    end
 
-    -- Emit trait `effects.loadout.grants` (e.g. custom mod trait gear).
-    for i = 1, #traitGrants do
-        local gSpec = traitGrants[i]
-        local slotKey = Util.text(gSpec.slot, "trait_" .. tostring(i))
-        local chance = LoadoutConfig.ResolveChance(gSpec.chance, slotKey, nil, false)
-        if rollPercent(seed, "trait_grant:" .. slotKey, chance) then
-            local picked, src = resolveSlotEntry(slotKey, gSpec, seed, ctx, nil)
-            if picked and picked.fullType then
-                emitItem(starterItems, seenWorn, bagItemID, picked, "tmpl:trait:" .. slotKey, ctx, seed)
-                if trace then
-                    trace.slots["trait:" .. slotKey] = { item = picked.fullType, source = src, chance = chance }
+        -- Emit trait `effects.loadout.grants` (e.g. custom mod trait gear).
+        for i = 1, #traitGrants do
+            local gSpec = traitGrants[i]
+            local slotKey = Util.text(gSpec.slot, "trait_" .. tostring(i))
+            local chance = LoadoutConfig.ResolveChance(gSpec.chance, slotKey, nil, false)
+            if rollPercent(seed, "trait_grant:" .. slotKey, chance) then
+                local picked, src = resolveSlotEntry(slotKey, gSpec, seed, ctx, nil)
+                if picked and picked.fullType then
+                    emitItem(starterItems, seenWorn, bagItemID, picked, "tmpl:trait:" .. slotKey, ctx, seed)
+                    if trace then
+                        trace.slots["trait:" .. slotKey] = { item = picked.fullType, source = src, chance = chance }
+                    end
                 end
             end
         end
-    end
 
-    -- Emit any explicit direct `inventory.items` defined on the archetype.
-    local staticItems = type(invDef.items) == "table" and invDef.items or {}
-    for i = 1, #staticItems do
-        local item = Util.clone(staticItems[i])
-        emitItem(starterItems, seenWorn, bagItemID, item,
-            "tmpl:supply:" .. tostring(item.key or i), ctx, seed)
-        if item.equippedSlot == "primary" or item.equipSlot == "primary" then
-            equipment.primaryFullType = item.fullType or item.type
+        -- Emit any explicit direct `inventory.items` defined on the archetype.
+        local staticItems = type(invDef.items) == "table" and invDef.items or {}
+        for i = 1, #staticItems do
+            local item = Util.clone(staticItems[i])
+            emitItem(starterItems, seenWorn, bagItemID, item,
+                "tmpl:supply:" .. tostring(item.key or i), ctx, seed)
+            if item.equippedSlot == "primary" or item.equipSlot == "primary" then
+                equipment.primaryFullType = item.fullType or item.type
+            end
         end
     end
 

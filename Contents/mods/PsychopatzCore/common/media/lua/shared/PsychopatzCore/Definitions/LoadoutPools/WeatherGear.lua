@@ -12,9 +12,10 @@ LoadoutPools.RegisterPool("weather.rain", {
     },
     marketSense = {
         category = "Clothing",
+        tag = "Theme.Rain",
         minWaterResistance = 0.50,
         maxPrice = 120,
-        excludeRarities = { "UltraRare", "Legendary" },
+        excludeRarities = { "UltraRare" },
     },
 })
 
@@ -26,9 +27,10 @@ LoadoutPools.RegisterPool("weather.rain.tactical", {
     },
     marketSense = {
         category = "Clothing",
+        tag = "Theme.Rain",
         minWaterResistance = 0.50,
         maxPrice = 160,
-        excludeRarities = { "Legendary" },
+        excludeRarities = { "UltraRare" },
     },
 })
 
@@ -56,9 +58,10 @@ LoadoutPools.RegisterPool("weather.cold", {
     },
     marketSense = {
         category = "Clothing",
+        tag = "Theme.Winter",
         minInsulation = 0.55,
         maxPrice = 140,
-        excludeRarities = { "UltraRare", "Legendary" },
+        excludeRarities = { "UltraRare" },
     },
 })
 
@@ -86,9 +89,10 @@ LoadoutPools.RegisterPool("weather.cold.tactical", {
     },
     marketSense = {
         category = "Clothing",
+        tag = "Theme.Winter",
         minInsulation = 0.55,
         maxPrice = 180,
-        excludeRarities = { "Legendary" },
+        excludeRarities = { "UltraRare" },
     },
 })
 

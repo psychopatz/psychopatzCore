@@ -16,7 +16,7 @@ LoadoutPools.RegisterPool("food.snack", {
         category = "Food",
         tag = "FoodNonPerishable",
         maxPrice = 25,
-        excludeRarities = { "Rare", "UltraRare", "Legendary" },
+        excludeRarities = { "Rare", "UltraRare" },
     },
 })
 
@@ -35,7 +35,7 @@ LoadoutPools.RegisterPool("food.canned", {
         category = "Food",
         tag = "FoodNonPerishableCanned",
         maxPrice = 35,
-        excludeRarities = { "Rare", "UltraRare", "Legendary" },
+        excludeRarities = { "Rare", "UltraRare" },
     },
 })
 

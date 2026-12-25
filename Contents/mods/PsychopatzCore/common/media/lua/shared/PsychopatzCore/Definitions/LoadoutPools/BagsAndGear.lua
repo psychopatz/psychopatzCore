@@ -16,7 +16,7 @@ LoadoutPools.RegisterPool("bag.civilian", {
         tag = "ContainerBag",
         maxPrice = 90,
         minCapacity = 10,
-        excludeRarities = { "UltraRare", "Legendary" },
+        excludeRarities = { "UltraRare" },
     },
 })
 
@@ -32,7 +32,7 @@ LoadoutPools.RegisterPool("bag.work", {
         tag = "ContainerBag",
         maxPrice = 110,
         minCapacity = 12,
-        excludeRarities = { "UltraRare", "Legendary" },
+        excludeRarities = { "UltraRare" },
     },
 })
 
@@ -57,7 +57,7 @@ LoadoutPools.RegisterPool("bag.tactical", {
         tag = "ContainerBag",
         maxPrice = 180,
         minCapacity = 16,
-        excludeRarities = { "Legendary" },
+        excludeRarities = { "UltraRare" },
     },
 })
 

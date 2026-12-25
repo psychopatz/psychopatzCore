@@ -29,11 +29,20 @@ Eval.DEFAULT_BASE_MARGIN_BUY = 1.12
 Eval.DEFAULT_BASE_MARGIN_SELL = 0.50
 
 local UNIVERSAL_JUNK_TAGS = {
-    ["Quality.Waste"] = true,
+    ["Trade.Unsellable"] = true,
+    ["Hazard.Broken"] = true,
     LiquidBlood = true,
     LiquidHairDye = true,
     FoodPetFood = true,
     BrokenWeapon = true,
+}
+
+local NOVELTY_TAGS = {
+    ["Trade.Novelty"] = true,
+}
+
+local STAPLE_TAGS = {
+    ["Trade.Staple"] = true,
 }
 
 local MEDICAL_PATTERNS = {
@@ -447,6 +456,16 @@ function Eval.EvaluateSurvivorOffer(actorState, fullType, itemObj, options)
     local tagText = nil
     local reason = nil
 
+    local tagInfo = marketSenseTags(fullType)
+    local isNoveltyItem = tagInfo ~= nil and (
+        hasTagInList(tagInfo.expandedTags, NOVELTY_TAGS)
+        or hasTagInList(tagInfo.tags, NOVELTY_TAGS)
+    )
+    local isStapleItem = tagInfo ~= nil and (
+        hasTagInList(tagInfo.expandedTags, STAPLE_TAGS)
+        or hasTagInList(tagInfo.tags, STAPLE_TAGS)
+    )
+
     if isUrgentNeed then
         tier = "URGENT_NEED"
         margin = 0.85
@@ -465,7 +484,12 @@ function Eval.EvaluateSurvivorOffer(actorState, fullType, itemObj, options)
         margin = 0.70
         tagText = "Ammo Match"
         reason = "Matches equipped firearm"
-    elseif kind == "medical" or kind == "food" or kind == "water" then
+    elseif isNoveltyItem then
+        tier = "RELUCTANT"
+        margin = 0.25
+        tagText = "Novelty"
+        reason = "Low survival utility"
+    elseif kind == "medical" or kind == "food" or kind == "water" or isStapleItem then
         tier = "ACCEPTED"
         margin = 0.55
         tagText = "Supplies"
