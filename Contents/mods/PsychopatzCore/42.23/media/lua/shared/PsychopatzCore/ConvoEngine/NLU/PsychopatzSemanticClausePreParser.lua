@@ -1,26 +1,18 @@
 -- Modular Clause Pre-Parser: extracts structured audience scope (GROUP,
 -- INDIVIDUAL, GROUP_EXCEPT) and strips natural-language modal / politeness
 -- wrappers before pattern or verb-frame matching.
---
--- Data-driven and extensible: mods can register additional broadcast phrases,
--- modal prefixes, or trailing softeners without modifying parser logic.
 
-local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-
-local function compareByLenDescThenText(a, b)
-    if #a ~= #b then return #a > #b end
-    return a < b
-end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
 local PreParser = PsychopatzCore.ConvoEngine.NLU.ClausePreParser or {}
 PsychopatzCore.ConvoEngine.NLU.ClausePreParser = PreParser
+local Internal = PreParser.Internal or {}
+PreParser.Internal = Internal
 
 PreParser.VERSION = 1
 
--- Ordered longest-first so multi-word phrases match before single words.
 PreParser.BroadcastPhrases = PreParser.BroadcastPhrases or {
     "all of you guys",
     "every single one of you",
@@ -150,355 +142,18 @@ PreParser.GenericVocatives = PreParser.GenericVocatives or {
     "chief",
 }
 
-local EXCLUSION_WORDS = { "except for", "except", "other than", "not", "but not" }
+require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticClausePreParser_Matchers"
 
--- Words that typically take a following person name as a grammatical object,
--- predicate, or coordinate rather than an unpunctuated trailing vocative.
-local NON_VOCATIVE_PREDECESSORS = {
-    to = true, ["for"] = true, with = true, about = true, from = true,
-    at = true, by = true, of = true, on = true, near = true,
-    beside = true, behind = true, around = true, like = true,
-    except = true, without = true, against = true, toward = true,
-    towards = true, ["in"] = true, into = true, onto = true,
-    is = true, am = true, are = true, was = true, were = true, be = true,
-    im = true, ["i'm"] = true, thats = true, ["that's"] = true,
-    hes = true, ["he's"] = true, shes = true, ["she's"] = true,
-    its = true, ["it's"] = true, called = true, named = true, name = true,
-    heal = true, bandage = true, help = true, patch = true, treat = true,
-    revive = true, protect = true, guard = true, cover = true,
-    defend = true, watch = true, follow = true, find = true,
-    locate = true, check = true, ask = true, tell = true, call = true,
-    give = true, hand = true, pass = true, bring = true, fetch = true,
-    take = true, shoot = true, attack = true, kill = true, hit = true,
-    stop = true, leave = true, drop = true, recruit = true,
-    dismiss = true, wake = true, carry = true, meet = true, see = true,
-    know = true, trust = true, remember = true, miss = true,
-    hate = true, love = true,
-    ["and"] = true, ["or"] = true, ["not"] = true, but = true,
-    a = true, an = true, the = true, my = true, your = true,
-    his = true, her = true, their = true, our = true,
-    this = true, that = true,
-}
-
-local function trim(s)
-    return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
-end
-
-local function escapePattern(s)
-    return (tostring(s or ""):gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
-end
-
-local function cleanAlias(s)
-    local out = string.lower(tostring(s or ""))
-    out = out:gsub("[,!%?;:%.]+", " ")
-    out = out:gsub("%s+", " ")
-    return trim(out)
-end
-
-local function participantID(p)
-    if type(p) ~= "table" then return nil end
-    local id = p.id or p.npcID or p.entityID or p.actorID
-    return id ~= nil and tostring(id) or nil
-end
-
-local function participantAliases(p)
-    local out, seen = {}, {}
-    local function add(v)
-        local c = cleanAlias(v)
-        if c ~= "" and #c >= 2 and not seen[c] then
-            seen[c] = true
-            out[#out + 1] = c
-        end
-    end
-    add(p.fullName)
-    add(p.name)
-    add(p.nickname)
-    add(p.forename)
-    add(p.firstName)
-    if type(p.name) == "string" then
-        local first = string.match(p.name, "^(%S+)")
-        if first then add(first) end
-    end
-    PC_Util.sort(out, compareByLenDescThenText)
-    return out
-end
-
-local function isSafeUnpunctuatedVocativeHead(headLower)
-    local trimmed = trim(headLower)
-    if trimmed == "" then return false end
-    if trimmed == "call me" or string.sub(trimmed, -8) == " call me" then
-        return false
-    end
-    local lastWord = string.match(trimmed, "([%a']+)$")
-    if not lastWord then return false end
-    return NON_VOCATIVE_PREDECESSORS[lastWord] ~= true
-end
-
--- Match a trailing participant vocative ("nice to see you, Jordan" or
--- "nice to see you Jordan"), while refusing to strip grammatical objects
--- ("where is Jordan", "bandage Rory", "tell me about Jordan", "call me Jordan").
-local function matchTrailingParticipant(raw, participants)
-    if type(participants) ~= "table" or #participants == 0 then
-        return nil, raw
-    end
-    local current = trim(raw)
-    if current == "" then return nil, raw end
-    local lower = string.lower(current)
-
-    for i = 1, #participants do
-        local p = participants[i]
-        local pid = participantID(p)
-        if pid then
-            local aliases = participantAliases(p)
-            for j = 1, #aliases do
-                local pat = escapePattern(aliases[j])
-                -- Explicitly punctuated trailing vocative: "nice to see you, jordan"
-                local head, trailingPunct = string.match(
-                    lower, "^(.-)%s*[,:;%-]+%s*" .. pat .. "%s*([!%?%.]*)$"
-                )
-                if head and trim(head) ~= "" then
-                    local cleaned = trim(string.sub(current, 1, #head))
-                    if trailingPunct == "?" and string.sub(cleaned, -1) ~= "?" then
-                        cleaned = cleaned .. "?"
-                    end
-                    return { pid }, cleaned
-                end
-                -- Unpunctuated trailing vocative: "nice to see you jordan"
-                head, trailingPunct = string.match(
-                    lower, "^(.-)%s+" .. pat .. "%s*([!%?%.]*)$"
-                )
-                if head and isSafeUnpunctuatedVocativeHead(head) then
-                    local cleaned = trim(string.sub(current, 1, #head))
-                    if trailingPunct == "?" and string.sub(cleaned, -1) ~= "?" then
-                        cleaned = cleaned .. "?"
-                    end
-                    return { pid }, cleaned
-                end
-            end
-        end
-    end
-    return nil, raw
-end
-
--- Match one or more participant names at the start of `text`, separated by
--- "and" / "&" / "," (e.g. "Meghan and Rory, stay here" or "Meghan stay here").
-local function matchLeadingParticipantList(raw, participants)
-    if type(participants) ~= "table" or #participants == 0 then
-        return nil, raw
-    end
-    local current = trim(raw)
-    -- Strip optional "just" / "only" / "hey" / "yo" before a name
-    local lead, afterLead = string.match(string.lower(current), "^(hey|yo|oi|just|only)%s+(.+)$")
-    if lead and afterLead then
-        local offset = #current - #afterLead + 1
-        current = trim(string.sub(current, offset))
-    end
-
-    local matchedIDs = {}
-    local matchedSet = {}
-    local safety = 0
-    while safety < 6 do
-        safety = safety + 1
-        local lowerCur = string.lower(current)
-        local hitID, restRaw = nil, nil
-        for i = 1, #participants do
-            local p = participants[i]
-            local pid = participantID(p)
-            if pid then
-                local aliases = participantAliases(p)
-                for j = 1, #aliases do
-                    local pat = escapePattern(aliases[j])
-                    local rest = string.match(lowerCur, "^" .. pat .. "%s*[,:%-]+%s*(.*)$")
-                        or string.match(lowerCur, "^" .. pat .. "%s+(.*)$")
-                        or (lowerCur == aliases[j] and "" or nil)
-                    if rest ~= nil then
-                        hitID = pid
-                        if rest == "" then
-                            restRaw = ""
-                        else
-                            local offset = #current - #rest + 1
-                            restRaw = trim(string.sub(current, offset))
-                        end
-                        break
-                    end
-                end
-            end
-            if hitID then break end
-        end
-        if not hitID then break end
-        if not matchedSet[hitID] then
-            matchedSet[hitID] = true
-            matchedIDs[#matchedIDs + 1] = hitID
-        end
-        current = restRaw or ""
-        -- Check for conjunction ("and" / "&") continuing the actor list
-        local afterConj = string.match(string.lower(current), "^and%s+(.+)$")
-            or string.match(string.lower(current), "^&%s*(.+)$")
-        if afterConj then
-            local offset = #current - #afterConj + 1
-            current = trim(string.sub(current, offset))
-        else
-            break
-        end
-    end
-
-    if #matchedIDs == 0 or trim(current) == "" then
-        return nil, raw
-    end
-    return matchedIDs, trim(current)
-end
-
-local function matchBroadcastPrefix(raw)
-    local lower = string.lower(raw)
-    for i = 1, #PreParser.BroadcastPhrases do
-        local phrase = PreParser.BroadcastPhrases[i]
-        local pat = escapePattern(phrase)
-        local rest = string.match(lower, "^%s*hey%s+" .. pat .. "%s*[,:%-]*%s*(.+)$")
-            or string.match(lower, "^%s*" .. pat .. "%s*[,:%-]*%s*(.+)$")
-        if rest and trim(rest) ~= "" then
-            local offset = #raw - #rest + 1
-            return true, trim(string.sub(raw, offset)), phrase
-        end
-        local head = string.match(lower, "^(.-)%s*[,:%-]+%s*" .. pat .. "%s*[!%?%.]*$")
-        if head and trim(head) ~= "" then
-            return true, trim(string.sub(raw, 1, #head)), phrase
-        end
-    end
-    return false, raw, nil
-end
-
-local function matchExclusionAfterBroadcast(raw, participants)
-    if type(participants) ~= "table" or #participants == 0 then
-        return nil, raw
-    end
-    local lower = string.lower(raw)
-    for i = 1, #EXCLUSION_WORDS do
-        local exPat = escapePattern(EXCLUSION_WORDS[i])
-        local afterEx = string.match(lower, "^%s*" .. exPat .. "%s+(.+)$")
-        if afterEx and trim(afterEx) ~= "" then
-            local offset = #raw - #afterEx + 1
-            local candidate = trim(string.sub(raw, offset))
-            local excludedIDs, remainder = matchLeadingParticipantList(candidate, participants)
-            if excludedIDs and #excludedIDs > 0 and trim(remainder) ~= "" then
-                return excludedIDs, remainder
-            end
-        end
-    end
-    return nil, raw
-end
-
-local function stripModals(raw)
-    local current = trim(raw)
-    local stripped = {}
-    local modality = "imperative"
-    local safety = 0
-    while safety < 5 do
-        safety = safety + 1
-        local lower = string.lower(current)
-        local matched = false
-        for i = 1, #PreParser.ModalPrefixes do
-            local entry = PreParser.ModalPrefixes[i]
-            local pat = escapePattern(entry.phrase)
-            local rest = string.match(lower, "^" .. pat .. "%s*[,:%-]*%s+(.+)$")
-            if rest and trim(rest) ~= "" then
-                local offset = #current - #rest + 1
-                current = trim(string.sub(current, offset))
-                stripped[#stripped + 1] = entry.phrase
-                if entry.modality == "suggestion" or entry.modality == "polite" then
-                    modality = entry.modality
-                end
-                matched = true
-                break
-            end
-        end
-        if not matched then break end
-    end
-    return current, modality, stripped
-end
-
-local function stripTrailingModifiers(raw)
-    local current = trim(raw)
-    -- Preserve trailing question/exclamation? Keep core clean for verb matching.
-    current = current:gsub("[!%.]+$", "")
-    current = trim(current)
-    local stripped = {}
-    local safety = 0
-    while safety < 3 do
-        safety = safety + 1
-        local lower = string.lower(current)
-        local matched = false
-        for i = 1, #PreParser.TrailingModifiers do
-            local phrase = PreParser.TrailingModifiers[i]
-            local pat = escapePattern(phrase)
-            local head = string.match(lower, "^(.-)%s*[,]*%s+" .. pat .. "%s*$")
-            if head and trim(head) ~= "" then
-                current = trim(string.sub(current, 1, #head))
-                stripped[#stripped + 1] = phrase
-                matched = true
-                break
-            end
-        end
-        if not matched then break end
-    end
-    return current, stripped
-end
-
-local function stripNegation(raw)
-    local current = trim(raw)
-    local lower = string.lower(current)
-    for i = 1, #PreParser.NegationPrefixes do
-        local phrase = PreParser.NegationPrefixes[i]
-        local pat = escapePattern(phrase)
-        local rest = string.match(lower, "^" .. pat .. "%s+(.+)$")
-        if rest and trim(rest) ~= "" then
-            local offset = #current - #rest + 1
-            return trim(string.sub(current, offset)), true, phrase
-        end
-    end
-    -- Mid-clause copula negation ("i am not hungry", "i'm not tired", "you are not hurt"):
-    -- preserve coreText so exact patterns still match while marking negative polarity.
-    local padded = " " .. lower .. " "
-    if string.find(padded, " am not ", 1, true)
-        or string.find(padded, "'m not ", 1, true)
-        or string.find(padded, " im not ", 1, true)
-        or string.find(padded, " are not ", 1, true)
-        or string.find(padded, " is not ", 1, true)
-    then
-        return current, true, "not"
-    end
-    return current, false, nil
-end
-
-local function stripGenericTrailingVocative(raw)
-    local current = trim(raw)
-    if current == "" then return current, nil end
-    local lower = string.lower(current)
-    for i = 1, #PreParser.GenericVocatives do
-        local word = PreParser.GenericVocatives[i]
-        local pat = escapePattern(word)
-        local head, trailingPunct = string.match(
-            lower, "^(.-)%s*[,:;%-]+%s*" .. pat .. "%s*([!%?%.]*)$"
-        )
-        if head and trim(head) ~= "" then
-            local cleaned = trim(string.sub(current, 1, #head))
-            if trailingPunct == "?" and string.sub(cleaned, -1) ~= "?" then
-                cleaned = cleaned .. "?"
-            end
-            return cleaned, word
-        end
-        head, trailingPunct = string.match(
-            lower, "^(.-)%s+" .. pat .. "%s*([!%?%.]*)$"
-        )
-        if head and isSafeUnpunctuatedVocativeHead(head) then
-            local cleaned = trim(string.sub(current, 1, #head))
-            if trailingPunct == "?" and string.sub(cleaned, -1) ~= "?" then
-                cleaned = cleaned .. "?"
-            end
-            return cleaned, word
-        end
-    end
-    return current, nil
-end
+local trim = Internal.Trim
+local cleanAlias = Internal.CleanAlias
+local matchTrailingParticipant = Internal.MatchTrailingParticipant
+local matchLeadingParticipantList = Internal.MatchLeadingParticipantList
+local matchBroadcastPrefix = Internal.MatchBroadcastPrefix
+local matchExclusionAfterBroadcast = Internal.MatchExclusionAfterBroadcast
+local stripModals = Internal.StripModals
+local stripTrailingModifiers = Internal.StripTrailingModifiers
+local stripNegation = Internal.StripNegation
+local stripGenericTrailingVocative = Internal.StripGenericTrailingVocative
 
 function PreParser.RegisterGenericVocative(word)
     local c = cleanAlias(word)
@@ -557,7 +212,6 @@ function PreParser.Analyze(text, participants)
     local working = raw
     local audienceScope = { scope = "DEFAULT" }
 
-    -- 1) Detect group broadcast ("you all", "everyone", ...) and optional exclusion ("except Meghan")
     local isBroadcast, afterBroadcast, bPhrase = matchBroadcastPrefix(working)
     if isBroadcast then
         working = afterBroadcast
@@ -576,7 +230,6 @@ function PreParser.Analyze(text, participants)
             }
         end
     else
-        -- 2) Detect named individual / subset addressing ("Meghan, ...", "Meghan and Rory, ...")
         local targetIDs, afterNames = matchLeadingParticipantList(working, participants)
         if targetIDs and #targetIDs > 0 then
             working = afterNames
@@ -596,11 +249,7 @@ function PreParser.Analyze(text, participants)
         end
     end
 
-    -- 3) Strip modal/politeness wrappers ("should", "could you", "please", "go ahead and", ...)
     local afterModals, modality, strippedModals = stripModals(working)
-    -- 3b) If a leading discourse opener ("alright", "okay", "well", ...) was stripped
-    --     and audience scope was not yet detected, retry broadcast / vocative extraction
-    --     so wrappers like "alright guys, can we camp here" peel cleanly.
     if #strippedModals > 0 and audienceScope.scope == "DEFAULT" then
         local retryBroadcast, retryAfterBroadcast, retryPhrase = matchBroadcastPrefix(afterModals)
         if retryBroadcast then
@@ -646,9 +295,7 @@ function PreParser.Analyze(text, participants)
             end
         end
     end
-    -- 4) Detect leading negation ("don't", "do not", "stop", "never", ...)
     local afterNeg, negated, negationCue = stripNegation(afterModals)
-    -- 5) Strip trailing softeners ("for a bit", "please", "right now", ...)
     local coreText, strippedTrailing = stripTrailingModifiers(afterNeg)
     if audienceScope.scope == "DEFAULT" then
         local lateTrailingIDs, beforeLateName = matchTrailingParticipant(coreText, participants)

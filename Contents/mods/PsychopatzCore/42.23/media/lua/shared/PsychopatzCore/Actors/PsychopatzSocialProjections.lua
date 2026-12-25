@@ -14,33 +14,7 @@ if type(existingActors) == "table" then
 end
 PsychopatzCore.SocialProjections = Projections
 
-Projections.MEMORY_LABELS = {
-    saved_from_incapacitation = "Saved from incapacitation",
-    protected_from_attacker = "Protected in combat",
-    abandoned_in_combat = "Abandoned in combat",
-    reconciled_difference = "Reconciled after tension",
-    heated_argument = "Heated argument",
-    shared_road_news = "Swapped road news",
-    heartfelt_talk = "Heartfelt conversation",
-    combat_debrief = "Post-combat debrief",
-    camp_chitchat = "Camp conversation",
-    friendship_established = "Became friends",
-    romance_accepted = "Became partners",
-    romance_rejected = "Turned down romance",
-    harmed_bonded_kin = "Harmed a loved one",
-    slain_bonded_kin = "Killed a loved one",
-    social_gift = "Exchanged a gift",
-    social_compliment = "Shared a compliment",
-    social_thank = "Expressed gratitude",
-    social_apology = "Cleared the air",
-    social_insult = "Exchanged harsh words",
-    social_hostile_remark = "Sharp words",
-    social_threat = "Made a threat",
-    social_complain = "Vented about the road",
-    social_self_reflection = "Moment of reflection",
-    conversation_outcome = "Memorable talk",
-}
-
+local Internal = {}
 local function finiteNumber(value)
     value = tonumber(value)
     if value == nil or value ~= value
@@ -58,149 +32,6 @@ local function compareRankedMemory(a, b)
     return tostring(a.view and a.view.id or "") < tostring(b.view and b.view.id or "")
 end
 
-local function compareSocialCircleRow(a, b)
-    if a._rank ~= b._rank then return a._rank > b._rank end
-    return tostring(a.name or "") < tostring(b.name or "")
-end
-
-function Projections.HumanizeMemoryType(memType)
-    local key = tostring(memType or "")
-    if Projections.MEMORY_LABELS[key] then
-        return Projections.MEMORY_LABELS[key]
-    end
-    local s = string.gsub(key, "^core%.social%.", "")
-    s = string.gsub(s, "[_%.]+", " ")
-    s = string.gsub(s, "^%s+", "")
-    if s == "" then return "Shared memory" end
-    return string.upper(string.sub(s, 1, 1)) .. string.sub(s, 2)
-end
-
-function Projections.ProjectMemories(rawMemories, opts)
-    if type(rawMemories) ~= "table" or #rawMemories == 0 then return {} end
-    opts = type(opts) == "table" and opts or {}
-    local limit = math.max(1, math.floor(tonumber(opts.limit) or 12))
-    local out = {}
-    local startIdx = math.max(1, #rawMemories - limit + 1)
-    for i = #rawMemories, startIdx, -1 do
-        local m = rawMemories[i]
-        if type(m) == "table" and tostring(m.type or "") ~= "" then
-            out[#out + 1] = {
-                id = tostring(m.id or ("mem:" .. tostring(i))),
-                type = tostring(m.type),
-                label = Projections.HumanizeMemoryType(m.type),
-                approvalEffect = finiteNumber(m.approvalEffect),
-                respectEffect = finiteNumber(m.respectEffect),
-                createdAt = finiteNumber(m.createdAt),
-                permanent = m.permanent == true or m.retentionClass == "ANCHOR",
-                sourceMode = tostring(m.sourceMode or m.knowledgeSource or "experienced"),
-            }
-        end
-    end
-    return out
-end
-
-function Projections.ProjectSocialCircle(socialOrRecord, excludeKey, opts)
-    opts = type(opts) == "table" and opts or {}
-    local rels = nil
-    if type(socialOrRecord) == "table" then
-        if type(socialOrRecord.relationships) == "table" then
-            rels = socialOrRecord.relationships
-        elseif type(socialOrRecord.social) == "table"
-            and type(socialOrRecord.social.relationships) == "table"
-        then
-            rels = socialOrRecord.social.relationships
-        end
-    end
-    if type(rels) ~= "table" then return {} end
-
-    local minFamiliarity = tonumber(opts.minFamiliarity) or 15
-    local limit = math.max(1, math.floor(tonumber(opts.limit) or 8))
-    local resolveActor = type(opts.resolveActor) == "function" and opts.resolveActor or nil
-    local actorsMod = rawget(PsychopatzCore, "Actors")
-    local registry = opts.registry
-        or (type(actorsMod) == "table" and rawget(actorsMod, "DefaultRegistry"))
-        or nil
-    local graph = opts.graph
-        or rawget(PsychopatzCore, "RelationshipGraph")
-        or nil
-    local excl = tostring(excludeKey or "")
-    local rows = {}
-
-    for targetKey, rel in pairs(rels) do
-        local tKey = tostring(targetKey or "")
-        if tKey ~= "" and tKey ~= excl and type(rel) == "table" then
-            local prefix, otherID = string.match(tKey, "^([%w_]+):(.+)$")
-            if otherID and (prefix == "npc" or prefix == "actor") then
-                local hasBond = type(rel.bond) == "table"
-                    and tostring(rel.bond.class or "none") ~= "none"
-                local fam = finiteNumber(rel.familiarity)
-                if hasBond or fam >= minFamiliarity then
-                    local resolvedName = nil
-                    local deceased = false
-                    if resolveActor then
-                        local info = resolveActor(otherID, tKey)
-                        if type(info) == "table" then
-                            resolvedName = info.name or info.displayName
-                            deceased = info.deceased == true or info.alive == false
-                        elseif type(info) == "string" and info ~= "" then
-                            resolvedName = info
-                        end
-                    elseif registry and type(registry.ProjectIdentity) == "function" then
-                        local proj = registry:ProjectIdentity(otherID) or registry:ProjectIdentity(tKey)
-                        if type(proj) == "table" then
-                            resolvedName = proj.displayName or proj.name
-                            deceased = proj.status == "RETIRED" and proj.reason == "dead"
-                        end
-                    end
-                    local name = (type(resolvedName) == "string" and resolvedName ~= "" and resolvedName)
-                        or (type(rel.historicalLabel) == "string" and rel.historicalLabel ~= "" and rel.historicalLabel)
-                        or otherID
-                    local app = finiteNumber(rel.approval)
-                    local resp = finiteNumber(rel.respect)
-                    local badge = nil
-                    local bondCopy = nil
-                    if hasBond then
-                        bondCopy = {
-                            class = tostring(rel.bond.class),
-                            kind = rel.bond.kind,
-                        }
-                        if SocialBonds and type(SocialBonds.FormatBadge) == "function" then
-                            badge = SocialBonds.FormatBadge(rel.bond, { approval = app, respect = resp })
-                        else
-                            badge = string.upper(tostring(rel.bond.kind or rel.bond.class))
-                        end
-                    end
-                    local attitude = (graph and type(graph.ResolveAttitude) == "function")
-                        and graph.ResolveAttitude(app, resp)
-                        or Projections.ResolveAttitude(app, resp)
-                    rows[#rows + 1] = {
-                        targetID = otherID,
-                        name = tostring(name),
-                        bond = bondCopy,
-                        bondBadge = badge,
-                        attitude = attitude,
-                        approval = app,
-                        respect = resp,
-                        familiarity = fam,
-                        deceased = deceased,
-                        _rank = (hasBond and 1000 or 0) + fam + math.abs(app),
-                    }
-                end
-            end
-        end
-    end
-
-    if #rows > 1 then
-        PCUtil.sort(rows, compareSocialCircleRow)
-    end
-    local out = {}
-    for i = 1, math.min(limit, #rows) do
-        rows[i]._rank = nil
-        out[i] = rows[i]
-    end
-    return out
-end
-
 local function clamp(value, low, high)
     value = tonumber(value) or low
     if value ~= value or value == math.huge or value == -math.huge then
@@ -208,6 +39,18 @@ local function clamp(value, low, high)
     end
     return math.max(low, math.min(high, value))
 end
+
+local function round3(value)
+    value = tonumber(value) or 0
+    return math.floor(value * 1000 + 0.5) / 1000
+end
+
+Internal.finiteNumber = finiteNumber
+Internal.clamp = clamp
+Internal.round3 = round3
+
+do local _m = require "PsychopatzCore/Actors/PsychopatzSocialProjections_Circle"; _m(Projections, Internal) end
+do local _m = require "PsychopatzCore/Actors/PsychopatzSocialProjections_Features"; _m(Projections, Internal) end
 
 function Projections.ResolveState(relationship)
     if type(relationship) ~= "table" then return "unknown" end
@@ -243,194 +86,9 @@ function Projections.ResolveAttitude(approval, respect)
     return "neutral"
 end
 
-local function compactMemoryView(memory, effStrength)
-    return {
-        id = memory.id,
-        lastEventID = memory.lastEventID,
-        type = memory.type or "event",
-        retentionClass = Retention.EffectiveClass(memory),
-        refStrength = memory.refStrength,
-        aboutKey = memory.aboutKey,
-        subjectKey = memory.subjectKey,
-        degradedLabel = memory.degradedLabel,
-        salience = Retention.MemorySalience(memory),
-        effectiveStrength = effStrength,
-        confidence = tonumber(memory.confidence)
-            or Retention.DefaultConfidence(memory.sourceMode, memory.knowledgeSource),
-        sourceMode = Retention.NormalizeSourceMode(memory.sourceMode, memory.knowledgeSource),
-        sourceKey = memory.sourceKey,
-        count = tonumber(memory.count) or 1,
-        createdAt = memory.createdAt,
-        firstCreatedAt = memory.firstCreatedAt,
-        approvalEffect = tonumber(memory.approvalEffect) or 0,
-        respectEffect = tonumber(memory.respectEffect) or 0,
-        familiarityEffect = tonumber(memory.familiarityEffect) or 0,
-        consolidationKey = memory.consolidationKey,
-        shareable = memory.shareable == true,
-    }
-end
-
-local function round3(value)
-    value = tonumber(value) or 0
-    return math.floor(value * 1000 + 0.5) / 1000
-end
-
-local PERSONALITY_DIMENSIONS = {
-    "caution",
-    "aggression",
-    "forgiveness",
-    "sociability",
-    "greed",
-}
-
-local function normalizePersonality(state)
-    local pers = type(state and state.personality) == "table" and state.personality or {}
-    local overrides = type(state and state.personalityOverrides) == "table"
-        and state.personalityOverrides or {}
-    local out = {}
-    for _, dim in ipairs(PERSONALITY_DIMENSIONS) do
-        local raw = overrides[dim] ~= nil and overrides[dim] or pers[dim]
-        if raw == nil then raw = 0.5 end
-        out[dim] = round3(clamp(raw, 0, 1))
-    end
-    for k, v in pairs(pers) do
-        if out[k] == nil and type(k) == "string" and type(v) == "number" then
-            out[k] = round3(clamp(v, 0, 1))
-        end
-    end
-    for k, v in pairs(overrides) do
-        if type(k) == "string" and type(v) == "number" then
-            out[k] = round3(clamp(v, 0, 1))
-        end
-    end
-    return out
-end
-
-local function buildDecisionFeatures(params)
-    local exists = params.exists == true
-    local approval = tonumber(params.approval) or 0
-    local respect = tonumber(params.respect) or 0
-    local familiarity = tonumber(params.familiarity) or 0
-    local grievance = tonumber(params.grievance) or 0
-    local assistance = tonumber(params.assistance) or 0
-    local directCount = tonumber(params.directCount) or 0
-    local witnessedCount = tonumber(params.witnessedCount) or 0
-    local hearsayCount = tonumber(params.hearsayCount) or 0
-    local anchorCount = tonumber(params.anchorCount) or 0
-    local activeCount = tonumber(params.activeCount) or 0
-    local episodeCount = tonumber(params.episodeCount) or 0
-    local relRev = tonumber(params.relationshipRevision) or 0
-    local socialRev = tonumber(params.socialRevision) or 0
-    local totalEvidenceCount = directCount + witnessedCount + hearsayCount
-
-    local trustSignal = 0
-    local grievancePressure = 0
-    local assistanceHistory = 0
-    local familiaritySignal = 0
-    local cautionSignal = 0
-    local provenanceConfidence = 0
-    local directWitness = false
-    local hearsayOnly = false
-
-    if exists then
-        trustSignal = round3(clamp(
-            (approval * 0.45) + (respect * 0.35) + (familiarity * 0.20)
-            + (assistance * 0.18) - (grievance * 0.65),
-            -100,
-            100
-        ))
-        grievancePressure = round3(clamp(grievance, 0, 100))
-        assistanceHistory = round3(clamp(assistance, 0, 100))
-        familiaritySignal = round3(clamp(familiarity, 0, 100))
-        local evidenceCaution = directCount > 0 and 15 or (hearsayCount > 0 and 6 or 0)
-        cautionSignal = round3(clamp(
-            (grievance * 0.8) + evidenceCaution - (math.max(0, approval) * 0.15),
-            0,
-            100
-        ))
-        if totalEvidenceCount > 0 then
-            provenanceConfidence = round3(clamp(
-                ((directCount * 1.0) + (witnessedCount * 0.85) + (hearsayCount * 0.55))
-                / totalEvidenceCount,
-                0,
-                1
-            ))
-        end
-        directWitness = (directCount > 0 or witnessedCount > 0)
-        hearsayOnly = (hearsayCount > 0 and directCount == 0 and witnessedCount == 0)
-    end
-
-    local personality = normalizePersonality(params.state)
-    local features = {
-        trustSignal = trustSignal,
-        grievancePressure = grievancePressure,
-        assistanceHistory = assistanceHistory,
-        familiaritySignal = familiaritySignal,
-        cautionSignal = cautionSignal,
-        provenanceConfidence = provenanceConfidence,
-        directWitness = directWitness,
-        hearsayOnly = hearsayOnly,
-        directEvidenceCount = directCount,
-        witnessedEvidenceCount = witnessedCount,
-        hearsayEvidenceCount = hearsayCount,
-        anchorCount = anchorCount,
-        activeMemoryCount = activeCount,
-        consolidatedEpisodeCount = episodeCount,
-        relationshipRevision = relRev,
-        socialRevision = socialRev,
-        personality = Util.clone(personality),
-    }
-    return {
-        trustSignal = trustSignal,
-        grievancePressure = grievancePressure,
-        assistanceHistory = assistanceHistory,
-        familiaritySignal = familiaritySignal,
-        cautionSignal = cautionSignal,
-        provenanceConfidence = provenanceConfidence,
-        directWitness = directWitness,
-        hearsayOnly = hearsayOnly,
-        personality = personality,
-        features = features,
-    }
-end
-
-local function resolveTargetIdentity(options, rel, normalizedTarget)
-    local reg = type(options) == "table" and options.registry or nil
-    local proj = (type(reg) == "table" and type(reg.ProjectIdentity) == "function")
-        and reg:ProjectIdentity(normalizedTarget) or nil
-    local status = (proj and proj.status)
-        or (type(rel) == "table" and rel.targetLifecycleStatus)
-        or nil
-    local rev = (proj and proj.lifecycleRevision)
-        or (type(rel) == "table" and rel.targetLifecycleRevision)
-        or nil
-    local label = type(rel) == "table"
-        and (rel.degradedLabel or rel.historicalLabel)
-        or nil
-    if not status then return nil end
-
-    local referenceMode = nil
-    if status == "LIVE" then
-        referenceMode = "LIVE_ENTITY"
-    elseif status == "RETIRED" then
-        referenceMode = "HISTORICAL_NAMED"
-    elseif status == "FORGOTTEN" then
-        referenceMode = (type(label) == "string" and label ~= "")
-            and "LABEL_ONLY" or "ANONYMOUS"
-    end
-
-    return {
-        ref = (proj and proj.ref) or normalizedTarget,
-        status = status,
-        referenceMode = referenceMode,
-        lifecycleRevision = tonumber(rev) or 0,
-        displayName = status ~= "FORGOTTEN" and (proj and proj.displayName or label) or nil,
-        role = proj and proj.role or (status == "FORGOTTEN" and label or nil),
-        degradedLabel = status == "FORGOTTEN" and (label or "someone") or nil,
-        retiredAt = status == "RETIRED" and proj and proj.retiredAt or nil,
-        reason = status == "RETIRED" and proj and proj.reason or nil,
-    }
-end
+local compactMemoryView = Internal.compactMemoryView
+local buildDecisionFeatures = Internal.buildDecisionFeatures
+local resolveTargetIdentity = Internal.resolveTargetIdentity
 
 function Projections.QueryCandidateProjection(state, target, options, lookupRelFn, getMemoriesFn)
     options = type(options) == "table" and options or {}

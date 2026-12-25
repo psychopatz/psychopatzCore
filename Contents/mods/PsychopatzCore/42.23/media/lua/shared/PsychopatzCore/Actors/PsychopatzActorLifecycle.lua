@@ -7,6 +7,7 @@ local PlayerIdentity = require "PsychopatzCore/Actors/PsychopatzPlayerIdentity"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 local Lifecycle = {}
+local Internal = {}
 
 Lifecycle.STATUS_LIVE = "LIVE"
 Lifecycle.STATUS_RETIRED = "RETIRED"
@@ -69,45 +70,9 @@ Lifecycle.FORBIDDEN_TOMBSTONE_FIELDS = {
     extensions = true,
 }
 
-local ALLOWED_TOMBSTONE_FIELDS = {
-    ref = true,
-    kind = true,
-    label = true,
-    owner = true,
-    retiredAt = true,
-    reason = true,
-    rev = true,
-    graceUntil = true,
-    minPurgeAt = true,
-    role = true,
-    aliases = true,
-    flags = true,
-}
-
-local function markProjectionDirty(reason)
-    local core = PsychopatzCore
-    local sync = core and core.ActorProjectionSync or nil
-    if sync and type(sync.MarkDirty) == "function" then
-        sync.MarkDirty(reason)
-    end
-end
-
-local function safeText(value, limit)
-    local text = Util.text(value, nil)
-    if not text or string.find(text, "[%c]") then
-        return nil
-    end
-    if limit and #text > limit then
-        text = string.sub(text, 1, limit)
-    end
-    return text
-end
-
 local function finiteNumber(value, fallback)
     local num = tonumber(value)
-    if num == nil or num ~= num or num == math.huge or num == -math.huge then
-        return fallback
-    end
+    if num == nil or num ~= num or num == math.huge or num == -math.huge then return fallback end
     return num
 end
 
@@ -138,6 +103,13 @@ function Lifecycle.RequireServerAuthority(spec)
         return false, "server_authority_required"
     end
     return true
+end
+
+local function safeText(value, limit)
+    local text = Util.text(value, nil)
+    if not text or string.find(text, "[%c]") then return nil end
+    if limit and #text > limit then text = string.sub(text, 1, limit) end
+    return text
 end
 
 function Lifecycle.NormalizeRef(ref)
@@ -236,444 +208,25 @@ local function stripSocialPrefix(norm)
     return nil
 end
 
-local function collectCompactAliases(actor, canonicalRef, explicitAliases)
-    local output = {}
-    local seen = {}
-    local function addAlias(value)
-        if #output >= Lifecycle.MAX_TOMBSTONE_ALIASES then return end
-        local alias = safeText(value, Lifecycle.MAX_REF_LENGTH)
-        if not alias or alias == canonicalRef or seen[alias] then return end
-        seen[alias] = true
-        output[#output + 1] = alias
+local function markProjectionDirty(reason)
+    local core = PsychopatzCore
+    local sync = core and core.ActorProjectionSync or nil
+    if sync and type(sync.MarkDirty) == "function" then
+        sync.MarkDirty(reason)
     end
-
-    if type(explicitAliases) == "table" then
-        for _, value in ipairs(explicitAliases) do
-            addAlias(value)
-        end
-    end
-    if type(actor) == "table" then
-        if actor.actorId and actor.actorId ~= canonicalRef then
-            addAlias(actor.actorId)
-        end
-        local desc = Identity.DescribeActor(actor)
-        if desc and type(desc.aliases) == "table" then
-            for _, value in ipairs(desc.aliases) do
-                addAlias(value)
-            end
-        end
-    end
-    return output
 end
 
-function Lifecycle.ValidateTombstone(ts)
-    if type(ts) ~= "table" then return false, "tombstone_invalid" end
+Internal.safeText = safeText
+Internal.finiteNumber = finiteNumber
+Internal.inferKindFromActor = inferKindFromActor
+Internal.inferKindFromRef = inferKindFromRef
+Internal.stripSocialPrefix = stripSocialPrefix
 
-    for key, _ in pairs(ts) do
-        if Lifecycle.FORBIDDEN_TOMBSTONE_FIELDS[key] then
-            return false, "tombstone_field_forbidden"
-        end
-        if not ALLOWED_TOMBSTONE_FIELDS[key] then
-            return false, "tombstone_unknown_field"
-        end
-    end
+do local _m = require "PsychopatzCore/Actors/PsychopatzActorLifecycle_Tombstone"; _m(Lifecycle, Internal) end
+do local _m = require "PsychopatzCore/Actors/PsychopatzActorLifecycle_Resolution"; _m(Lifecycle, Internal) end
 
-    local ref = safeText(ts.ref, Lifecycle.MAX_REF_LENGTH)
-    if not ref or ref ~= ts.ref then
-        return false, "tombstone_ref_invalid"
-    end
-    if not Lifecycle.VALID_KINDS[ts.kind] then
-        return false, "tombstone_kind_invalid"
-    end
-    if not Lifecycle.VALID_RETIRE_REASONS[ts.reason] then
-        return false, "tombstone_reason_invalid"
-    end
-
-    local retiredAt = finiteNumber(ts.retiredAt, nil)
-    local graceUntil = finiteNumber(ts.graceUntil, nil)
-    local rev = Util.integer(ts.rev, nil)
-    if retiredAt == nil or retiredAt < 0 then
-        return false, "tombstone_retired_at_invalid"
-    end
-    if graceUntil == nil or graceUntil < retiredAt then
-        return false, "tombstone_grace_invalid"
-    end
-    if ts.minPurgeAt ~= nil then
-        local minPurgeAt = finiteNumber(ts.minPurgeAt, nil)
-        if minPurgeAt == nil or minPurgeAt < retiredAt then
-            return false, "tombstone_min_purge_invalid"
-        end
-    end
-    if rev == nil or rev < 1 or rev ~= tonumber(ts.rev) then
-        return false, "tombstone_revision_invalid"
-    end
-
-    if ts.label ~= nil then
-        if type(ts.label) ~= "string" or ts.label == ""
-            or #ts.label > Lifecycle.MAX_LABEL_LENGTH
-            or string.find(ts.label, "[%c]")
-        then
-            return false, "tombstone_label_invalid"
-        end
-    end
-    if ts.owner ~= nil then
-        if type(ts.owner) ~= "string" or ts.owner == ""
-            or #ts.owner > Lifecycle.MAX_OWNER_LENGTH
-            or string.find(ts.owner, "[%c]")
-        then
-            return false, "tombstone_owner_invalid"
-        end
-    end
-    if ts.role ~= nil then
-        if type(ts.role) ~= "string" or ts.role == ""
-            or #ts.role > Lifecycle.MAX_ROLE_LENGTH
-            or string.find(ts.role, "[%c]")
-        then
-            return false, "tombstone_role_invalid"
-        end
-    end
-    if ts.flags ~= nil then
-        local flags = Util.integer(ts.flags, nil)
-        if flags == nil or flags < 0 or flags ~= tonumber(ts.flags) then
-            return false, "tombstone_flags_invalid"
-        end
-    end
-    if ts.aliases ~= nil then
-        if type(ts.aliases) ~= "table"
-            or #ts.aliases > Lifecycle.MAX_TOMBSTONE_ALIASES
-        then
-            return false, "tombstone_aliases_invalid"
-        end
-        local seen = {}
-        for index = 1, #ts.aliases do
-            local alias = ts.aliases[index]
-            local safe = safeText(alias, Lifecycle.MAX_REF_LENGTH)
-            if not safe or safe ~= alias or safe == ref or seen[safe] then
-                return false, "tombstone_aliases_invalid"
-            end
-            seen[safe] = true
-        end
-    end
-
-    return true
-end
-
-function Lifecycle.BuildTombstone(spec)
-    if type(spec) ~= "table" then return nil, "tombstone_spec_required" end
-
-    for key, _ in pairs(spec) do
-        if Lifecycle.FORBIDDEN_TOMBSTONE_FIELDS[key] then
-            return nil, "tombstone_field_forbidden"
-        end
-    end
-
-    local ref = safeText(spec.ref or spec.actorId or spec.actorID,
-        Lifecycle.MAX_REF_LENGTH)
-    if not ref then return nil, "tombstone_ref_invalid" end
-
-    local kind = spec.kind or inferKindFromRef(ref)
-    if not Lifecycle.VALID_KINDS[kind] then
-        return nil, "tombstone_kind_invalid"
-    end
-
-    local reason = safeText(spec.reason, 32)
-        or (kind == "player" and "player_death" or "death")
-    if not Lifecycle.VALID_RETIRE_REASONS[reason] then
-        return nil, "tombstone_reason_invalid"
-    end
-
-    local retiredAt = math.max(0, finiteNumber(spec.retiredAt, 0))
-    local graceHours = math.max(0,
-        finiteNumber(spec.graceHours, Lifecycle.DEFAULT_GRACE_HOURS))
-    local graceUntil = finiteNumber(spec.graceUntil, nil)
-    if graceUntil == nil then
-        graceUntil = retiredAt + graceHours
-    end
-    graceUntil = math.max(retiredAt, graceUntil)
-
-    local minPurgeAt = finiteNumber(spec.minPurgeAt, nil)
-    if minPurgeAt ~= nil then
-        minPurgeAt = math.max(retiredAt, minPurgeAt)
-        if minPurgeAt == graceUntil then minPurgeAt = nil end
-    end
-
-    local rev = math.max(1, Util.integer(spec.rev or spec.lifecycleRevision, 1))
-    local owner = safeText(spec.owner, Lifecycle.MAX_OWNER_LENGTH)
-    if owner == "PsychopatzCore" then owner = nil end
-
-    local ts = {
-        ref = ref,
-        kind = kind,
-        retiredAt = retiredAt,
-        reason = reason,
-        rev = rev,
-        graceUntil = graceUntil,
-    }
-
-    local label = safeText(spec.label or spec.displayName,
-        Lifecycle.MAX_LABEL_LENGTH)
-    if label then ts.label = label end
-    if owner then ts.owner = owner end
-    if minPurgeAt ~= nil then ts.minPurgeAt = minPurgeAt end
-    local role = safeText(spec.role, Lifecycle.MAX_ROLE_LENGTH)
-    if role then ts.role = role end
-
-    if type(spec.aliases) == "table" and #spec.aliases > 0 then
-        local aliases = {}
-        local seen = {}
-        for _, value in ipairs(spec.aliases) do
-            if #aliases >= Lifecycle.MAX_TOMBSTONE_ALIASES then break end
-            local alias = safeText(value, Lifecycle.MAX_REF_LENGTH)
-            if alias and alias ~= ref and not seen[alias] then
-                seen[alias] = true
-                aliases[#aliases + 1] = alias
-            end
-        end
-        if #aliases > 0 then ts.aliases = aliases end
-    end
-
-    local flags = Util.integer(spec.flags, 0)
-    if kind == "player" and flags == 0 then
-        flags = Lifecycle.FLAG_PLAYER_CHARACTER
-    end
-    if flags > 0 then ts.flags = flags end
-
-    local valid, err = Lifecycle.ValidateTombstone(ts)
-    if not valid then return nil, err end
-    return ts
-end
-
-function Lifecycle.RebuildTombstoneIndex(tombstones)
-    local aliases = {}
-    local ambiguous = {}
-    for canonicalRef, ts in pairs(tombstones or {}) do
-        if type(ts) == "table" and type(ts.aliases) == "table" then
-            for _, alias in ipairs(ts.aliases) do
-                if alias ~= canonicalRef then
-                    local previous = aliases[alias]
-                    if previous and previous ~= canonicalRef then
-                        ambiguous[alias] = true
-                        aliases[alias] = nil
-                    elseif not ambiguous[alias] then
-                        aliases[alias] = canonicalRef
-                    end
-                end
-            end
-        end
-    end
-    return aliases, ambiguous
-end
-
-local function resolveCandidate(registry, candidate)
-    if not candidate then return nil end
-
-    if registry.records then
-        local direct = registry.records[candidate]
-        if direct then
-            local desc = Identity.DescribeActor(direct)
-            local canonicalRef = (desc and desc.canonicalActorID)
-                or direct.actorId or candidate
-            return {
-                status = Lifecycle.STATUS_LIVE,
-                kind = inferKindFromActor(direct),
-                canonicalRef = canonicalRef,
-                recordID = candidate,
-                actor = direct,
-            }
-        end
-        if registry.identityResolver then
-            local resolved, resolveErr =
-                registry.identityResolver:Resolve(candidate)
-            if resolved and resolved.recordID then
-                local actor = registry.records[resolved.recordID]
-                if actor then
-                    return {
-                        status = Lifecycle.STATUS_LIVE,
-                        kind = inferKindFromActor(actor),
-                        canonicalRef = resolved.canonicalActorID
-                            or actor.actorId,
-                        recordID = resolved.recordID,
-                        actor = actor,
-                    }
-                end
-            elseif resolveErr == "actor_reference_ambiguous" then
-                return nil, "actor_reference_ambiguous"
-            end
-        end
-    end
-
-    if registry.tombstones then
-        local ts = registry.tombstones[candidate]
-        if ts then
-            return {
-                status = Lifecycle.STATUS_RETIRED,
-                kind = ts.kind or inferKindFromRef(ts.ref),
-                canonicalRef = ts.ref,
-                tombstone = ts,
-            }
-        end
-        if registry.tombstoneAmbiguousAliases
-            and registry.tombstoneAmbiguousAliases[candidate]
-        then
-            return nil, "actor_reference_ambiguous"
-        end
-        local aliased = registry.tombstoneAliases
-            and registry.tombstoneAliases[candidate]
-        if aliased and registry.tombstones[aliased] then
-            local tsAlias = registry.tombstones[aliased]
-            return {
-                status = Lifecycle.STATUS_RETIRED,
-                kind = tsAlias.kind or inferKindFromRef(tsAlias.ref),
-                canonicalRef = tsAlias.ref,
-                tombstone = tsAlias,
-            }
-        end
-    end
-
-    return nil
-end
-
-function Lifecycle.ResolveRef(registry, ref)
-    local norm = Lifecycle.NormalizeRef(ref)
-    if not norm then return nil, "actor_reference_required" end
-    registry = type(registry) == "table" and registry or {}
-
-    local direct, directErr = resolveCandidate(registry, norm)
-    if direct then return direct end
-    if directErr then return nil, directErr end
-
-    local bare = stripSocialPrefix(norm)
-    if bare then
-        local bareResolved, bareErr = resolveCandidate(registry, bare)
-        if bareResolved then return bareResolved end
-        if bareErr then return nil, bareErr end
-    end
-
-    local parsedPlayer = Lifecycle.ParsePlayerRef(norm)
-    if parsedPlayer then
-        local issued = PlayerIdentity.ResolveIssuedIdentity(
-            parsedPlayer.characterUUID,
-            parsedPlayer.accountKey,
-            { includeRetired = true }
-        )
-        if issued then
-            if issued.lifecycleStatus == Lifecycle.STATUS_RETIRED then
-                return {
-                    status = Lifecycle.STATUS_RETIRED,
-                    kind = "player",
-                    canonicalRef = norm,
-                    playerRecord = issued,
-                    tombstone = registry.tombstones
-                        and registry.tombstones[norm] or nil,
-                }
-            end
-            return {
-                status = Lifecycle.STATUS_LIVE,
-                kind = "player",
-                canonicalRef = norm,
-                playerRecord = issued,
-            }
-        end
-    end
-
-    return {
-        status = Lifecycle.STATUS_FORGOTTEN,
-        kind = inferKindFromRef(norm),
-        canonicalRef = norm,
-    }
-end
-
-function Lifecycle.GetLifecycleState(registry, ref)
-    local resolved, err = Lifecycle.ResolveRef(registry, ref)
-    if not resolved then return nil, 0, err end
-
-    if resolved.status == Lifecycle.STATUS_LIVE then
-        local rev = 1
-        if resolved.actor then
-            rev = math.max(1,
-                Util.integer(resolved.actor.lifecycleRevision, 1))
-        elseif resolved.playerRecord then
-            rev = math.max(1,
-                Util.integer(resolved.playerRecord.lifecycleRevision, 1))
-        end
-        return Lifecycle.STATUS_LIVE, rev, resolved
-    end
-
-    if resolved.status == Lifecycle.STATUS_RETIRED then
-        local rev = 2
-        if resolved.tombstone then
-            rev = math.max(1, Util.integer(resolved.tombstone.rev, 2))
-        elseif resolved.playerRecord then
-            rev = math.max(1,
-                Util.integer(resolved.playerRecord.lifecycleRevision, 2))
-        end
-        return Lifecycle.STATUS_RETIRED, rev, resolved
-    end
-
-    local regRev = math.max(0,
-        Util.integer(type(registry) == "table" and registry.lifecycleRevision, 0))
-    return Lifecycle.STATUS_FORGOTTEN, regRev, resolved
-end
-
-function Lifecycle.ProjectIdentity(registry, ref)
-    local status, rev, resolved = Lifecycle.GetLifecycleState(registry, ref)
-    if not status then return nil, resolved end
-
-    local out = {
-        schema = Lifecycle.PROJECTION_SCHEMA,
-        schemaVersion = Lifecycle.PROJECTION_SCHEMA_VERSION,
-        ref = resolved.canonicalRef,
-        status = status,
-        kind = resolved.kind,
-        lifecycleRevision = rev,
-        hasTombstone = resolved.tombstone ~= nil,
-    }
-
-    if status == Lifecycle.STATUS_LIVE then
-        if resolved.actor then
-            local identity = resolved.actor.identity
-            out.displayName = safeText(
-                identity and identity.displayName,
-                Lifecycle.MAX_LABEL_LENGTH
-            )
-            out.owner = safeText(resolved.actor.ownerMod,
-                Lifecycle.MAX_OWNER_LENGTH)
-        elseif resolved.playerRecord then
-            out.displayName = safeText(
-                resolved.playerRecord.displayName,
-                Lifecycle.MAX_LABEL_LENGTH
-            )
-            out.owner = "PsychopatzCore"
-            out.role = "player"
-        end
-    elseif status == Lifecycle.STATUS_RETIRED then
-        local ts = resolved.tombstone
-        local prec = resolved.playerRecord
-        out.displayName = safeText(
-            (ts and ts.label) or (prec and prec.displayName),
-            Lifecycle.MAX_LABEL_LENGTH
-        )
-        out.role = ts and ts.role or (resolved.kind == "player" and "player" or nil)
-        out.owner = (ts and (ts.owner or "PsychopatzCore"))
-            or (prec and "PsychopatzCore")
-        out.retiredAt = (ts and ts.retiredAt) or (prec and prec.retiredAt)
-        out.reason = (ts and ts.reason) or (prec and prec.reason)
-    end
-
-    return out
-end
-
-local function rebuildLiveAndTombstoneIndexes(registry)
-    if registry.identityResolver then
-        local ok, reason = registry.identityResolver:Rebuild(registry.records)
-        if not ok then return false, reason end
-    end
-    local aliases, ambiguous =
-        Lifecycle.RebuildTombstoneIndex(registry.tombstones)
-    registry.tombstoneAliases = aliases
-    registry.tombstoneAmbiguousAliases = ambiguous
-    return true
-end
+local collectCompactAliases = Internal.collectCompactAliases
+local rebuildLiveAndTombstoneIndexes = Internal.rebuildLiveAndTombstoneIndexes
 
 function Lifecycle.Retire(registry, ref, spec)
     local allowed, authErr = Lifecycle.RequireServerAuthority(spec)

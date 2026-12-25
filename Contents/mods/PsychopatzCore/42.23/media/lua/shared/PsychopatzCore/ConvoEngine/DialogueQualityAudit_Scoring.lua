@@ -1,0 +1,245 @@
+-- DialogueQualityAudit_Scoring: per-pool and per-story 0..100 quality scorers.
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+
+local ConvoEngine = PsychopatzCore.ConvoEngine
+local Audit = ConvoEngine.DialogueQualityAudit
+local Internal = Audit.Internal
+local trim = Internal.Trim
+local isHighFrequencyPool = Internal.IsHighFrequencyPool
+local checkLineHygiene = Internal.CheckLineHygiene
+
+function Audit.ScorePool(poolID, options)
+    options = type(options) == "table" and options or {}
+    local Dialogue = ConvoEngine.Dialogue
+    local pool = Dialogue._pools and Dialogue._pools[poolID] or nil
+    if not pool then return nil, "pool_not_found" end
+
+    local variants = pool.variants or {}
+    local highFreq = isHighFrequencyPool(poolID)
+    local issues = {}
+    local deficits = {}
+    local distinctLines = {}
+    local totalLineCount = 0
+    local uniqueLineCount = 0
+    local duplicateLines = 0
+    local hasPos, hasNeg, hasBond, hasTrait = false, false, false, false
+
+    local isMinimal = false
+    for vi = 1, #variants do
+        local v = variants[vi]
+        if v.allowMinimal == true or (type(v.tags) == "table" and (v.tags.minimal == true or v.tags[1] == "minimal")) then
+            isMinimal = true
+        end
+        local w = type(v.when) == "table" and v.when or {}
+        if w.stance == "positive" or w.relationQuadrant == "admire" or w.socialStyle ~= nil then
+            hasPos = true
+        end
+        if w.stance == "negative" or w.relationQuadrant == "despise" or w.relationQuadrant == "fear"
+            or w.isEstranged == true or w.annoyed == true or w.fed_up == true
+        then
+            hasNeg = true
+        end
+        if w.bondClass or w.relBond or w.bondKind or w.relationQuadrant or w.isEstranged ~= nil then
+            hasBond = true
+        end
+        if w.traits or w.notTraits or w.playerTraits then
+            hasTrait = true
+        end
+        local vLines = v.lines or {}
+        for li = 1, #vLines do
+            local rawText = type(vLines[li]) == "table" and vLines[li].text or vLines[li]
+            totalLineCount = totalLineCount + 1
+            local loc = tostring(poolID) .. ":" .. tostring(v.id) .. "#" .. tostring(li)
+            checkLineHygiene(rawText, loc, issues)
+            local norm = string.lower(trim(rawText))
+            if norm ~= "" then
+                if distinctLines[norm] then
+                    duplicateLines = duplicateLines + 1
+                    issues[#issues + 1] = { severity = "warning", kind = "duplicate_line", location = loc, detail = string.sub(rawText, 1, 64) }
+                else
+                    distinctLines[norm] = true
+                    uniqueLineCount = uniqueLineCount + 1
+                end
+            end
+        end
+    end
+
+    local score = 100
+    if not isMinimal then
+        if #variants <= 1 then
+            score = score - (highFreq and 40 or 25)
+            deficits[#deficits + 1] = "single_variant_pool"
+        elseif highFreq and #variants < 3 then
+            score = score - 20
+            deficits[#deficits + 1] = "low_variant_count(" .. tostring(#variants) .. "<3)"
+        end
+        if uniqueLineCount < (highFreq and 6 or 2) then
+            score = score - (highFreq and 20 or 15)
+            deficits[#deficits + 1] = "low_line_variety(" .. tostring(uniqueLineCount) .. ")"
+        end
+        if highFreq and not (hasPos and hasNeg) then
+            score = score - 15
+            deficits[#deficits + 1] = "missing_stance_contrast"
+        end
+        if highFreq and not hasBond then
+            score = score - 10
+            deficits[#deficits + 1] = "no_bond_or_quadrant_awareness"
+        end
+    end
+    if duplicateLines > 0 then
+        score = score - math.min(20, duplicateLines * 5)
+        deficits[#deficits + 1] = "duplicate_lines(" .. tostring(duplicateLines) .. ")"
+    end
+    for i = 1, #issues do
+        if issues[i].severity == "error" then
+            score = score - 25
+        end
+    end
+    if score < 0 then score = 0 end
+
+    return {
+        id = poolID,
+        kind = "pool",
+        owner = variants[1] and variants[1].owner or "unknown",
+        highFrequency = highFreq,
+        score = score,
+        variantCount = #variants,
+        totalLines = totalLineCount,
+        uniqueLines = uniqueLineCount,
+        duplicateLines = duplicateLines,
+        hasPos = hasPos,
+        hasNeg = hasNeg,
+        hasBond = hasBond,
+        hasTrait = hasTrait,
+        deficits = deficits,
+        issues = issues,
+    }
+end
+
+function Audit.ScoreStory(storyID)
+    local Dialogue = ConvoEngine.Dialogue
+    local Stories = ConvoEngine.DialogueStories
+    local s = Stories.Get(storyID)
+    if not s or type(s.choices) ~= "table" then return nil, "story_not_found" end
+
+    local issues = {}
+    local deficits = {}
+    local maxDepthReached = 1
+    local totalChoices = 0
+    local singleSayRootChoices = 0
+    local hasBond = false
+    local hasEffectsOrAction = false
+    local lowChoiceBranches = 0
+    local missingBias = 0
+    local missingSay = 0
+
+    local openPool = s.openingPoolID and Dialogue._pools and Dialogue._pools[s.openingPoolID] or nil
+    local openVariants = openPool and openPool.variants or {}
+    for oi = 1, #openVariants do
+        local ov = openVariants[oi]
+        local ow = type(ov.when) == "table" and ov.when or {}
+        if ow.bondClass or ow.relBond or ow.bondKind or ow.relationQuadrant or ow.isEstranged ~= nil then
+            hasBond = true
+        end
+        for li = 1, #(ov.lines or {}) do
+            local txt = type(ov.lines[li]) == "table" and ov.lines[li].text or ov.lines[li]
+            checkLineHygiene(txt, storyID .. ".opening:" .. tostring(ov.id), issues)
+        end
+    end
+
+    local function walk(list, depth, path)
+        if depth > maxDepthReached then maxDepthReached = depth end
+        if s.allowFewChoices ~= true and #list < 3 then
+            lowChoiceBranches = lowChoiceBranches + 1
+            issues[#issues + 1] = { severity = "error", kind = "fewer_than_3_choices", location = storyID .. ":" .. path, detail = tostring(#list) .. " choices" }
+        end
+        for i = 1, #list do
+            local c = list[i]
+            totalChoices = totalChoices + 1
+            local cPath = path .. "." .. tostring(c.id or i)
+            if type(c.aiBias) ~= "table" then
+                missingBias = missingBias + 1
+                issues[#issues + 1] = { severity = "error", kind = "missing_ai_bias", location = storyID .. ":" .. cPath, detail = "missing aiBias" }
+            end
+            if type(c.say) == "string" and trim(c.say) ~= "" then
+                checkLineHygiene(c.say, storyID .. ":" .. cPath .. ".say", issues)
+                if depth == 1 then singleSayRootChoices = singleSayRootChoices + 1 end
+            elseif type(c.say) == "table" and #c.say > 0 then
+                for si = 1, #c.say do
+                    checkLineHygiene(c.say[si], storyID .. ":" .. cPath .. ".say#" .. tostring(si), issues)
+                end
+                if depth == 1 and #c.say < 2 then singleSayRootChoices = singleSayRootChoices + 1 end
+            else
+                missingSay = missingSay + 1
+                issues[#issues + 1] = { severity = "error", kind = "missing_say", location = storyID .. ":" .. cPath, detail = "missing spoken say" }
+            end
+            for _, r in ipairs(c.replies or {}) do
+                local rw = type(r.when) == "table" and r.when or {}
+                if rw.bondClass or rw.relBond or rw.bondKind or rw.relationQuadrant or rw.isEstranged ~= nil then
+                    hasBond = true
+                end
+                if r.effects ~= nil or r.action ~= nil or r["goto"] ~= nil then
+                    hasEffectsOrAction = true
+                end
+                for li = 1, #(r.lines or {}) do
+                    checkLineHygiene(r.lines[li], storyID .. ":" .. cPath .. "->" .. tostring(r.id), issues)
+                end
+                if type(r.choices) == "table" and #r.choices > 0 then
+                    walk(r.choices, depth + 1, cPath .. "->" .. tostring(r.id))
+                end
+            end
+        end
+    end
+
+    walk(s.choices, 1, "root")
+
+    local score = 100
+    if lowChoiceBranches > 0 then
+        score = score - (lowChoiceBranches * 30)
+        deficits[#deficits + 1] = "low_choice_branches(" .. tostring(lowChoiceBranches) .. ")"
+    end
+    if missingBias > 0 then
+        score = score - (missingBias * 15)
+        deficits[#deficits + 1] = "missing_ai_bias(" .. tostring(missingBias) .. ")"
+    end
+    if missingSay > 0 then
+        score = score - (missingSay * 20)
+        deficits[#deficits + 1] = "missing_say(" .. tostring(missingSay) .. ")"
+    end
+    if maxDepthReached < 2 then
+        score = score - 15
+        deficits[#deficits + 1] = "single_turn_only"
+    end
+    if not hasBond then
+        score = score - 10
+        deficits[#deficits + 1] = "no_bond_or_quadrant_awareness"
+    end
+    if not hasEffectsOrAction then
+        score = score - 15
+        deficits[#deficits + 1] = "no_systemic_effects_or_actions"
+    end
+    if #openVariants < 2 then
+        score = score - 10
+        deficits[#deficits + 1] = "single_opening_variant"
+    end
+    if singleSayRootChoices > 0 then
+        score = score - math.min(10, singleSayRootChoices * 2)
+        deficits[#deficits + 1] = "single_say_root_choices(" .. tostring(singleSayRootChoices) .. ")"
+    end
+    if score < 0 then score = 0 end
+
+    return {
+        id = storyID,
+        kind = "story",
+        owner = s.owner or "unknown",
+        score = score,
+        maxDepthReached = maxDepthReached,
+        totalChoices = totalChoices,
+        openingVariants = #openVariants,
+        hasBond = hasBond,
+        hasEffectsOrAction = hasEffectsOrAction,
+        deficits = deficits,
+        issues = issues,
+    }
+end
