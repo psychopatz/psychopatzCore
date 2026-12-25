@@ -142,8 +142,14 @@ if PNC then
 end
 ```
 
-## 7. Diagnostics & Introspection
-At runtime or in tests, inspect every registered subsystem, active expansion owner, deferred extension, and rejected entry in one call:
+## 7. Diagnostics, Debug Hub & CLI Validation
+- **In-game:** Open **Psychopatz Debug Hub → Registries & Addons Audit** to inspect every registered subsystem, active expansion `owner`, pending `:Extend()` queue, rejected registration, and degraded callback live.
+- **In Lua:**
 ```lua
 local report = PsychopatzCore.Registry.AuditAll()
 ```
+- **From CLI (before publishing):**
+```bash
+python3 psychopatzCore/tools/validate_expansion.py /path/to/MyExpansion --with-all
+```
+Checks Lua 5.1 syntax, Kahlua2 safety, pure ASCII, server role guards, and headless `PC_Registry` / `Dialogue` / `DialogueStories` audits in one command.
