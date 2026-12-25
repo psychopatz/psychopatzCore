@@ -242,14 +242,9 @@ local function actorParts(actor)
 end
 
 local function survivorWorldRegistry()
-    local ok, sw = pcall(require, "PsychopatzCore/SurvivorWorld/PsychopatzSurvivorWorld")
+    local ok, sw = pcall(require, "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld")
     if ok and type(sw) == "table" and type(sw.GetRuntimeRegistry) == "function" then
         local okR, reg = pcall(sw.GetRuntimeRegistry)
-        if okR and type(reg) == "table" then return reg end
-    end
-    local ok2, sw2 = pcall(require, "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld")
-    if ok2 and type(sw2) == "table" and type(sw2.GetRuntimeRegistry) == "function" then
-        local okR, reg = pcall(sw2.GetRuntimeRegistry)
         if okR and type(reg) == "table" then return reg end
     end
     local coreSW = PsychopatzCore and PsychopatzCore.SurvivorWorld or nil

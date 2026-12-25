@@ -78,8 +78,29 @@ local function activate(config)
         if Profiler and Profiler.UnregisterSampler then
             Profiler.UnregisterSampler(Bootstrap.ACTIVATION_SAMPLER)
         end
-        local ProfilerBridge = require "PsychopatzCore/Profiler/PsychopatzProfilerBridge"
-        ProfilerBridge.Register()
+        -- Inlined from PsychopatzProfilerBridge.lua
+local ProfilerBridge = (function()
+local Integration = {}
+
+function Integration.Register()
+    local Bridge = PsychopatzCore and PsychopatzCore.Bridge
+    local Bootstrap = PsychopatzCore and PsychopatzCore.ProfilerBootstrap
+    if not Bridge or not Bridge.RegisterCommand or not Bootstrap then return false end
+    return Bridge.RegisterCommand("psychopatzcore.profiler", "configure", {
+        readOnly = false, category = "MUTATION",
+        handler = function(_, arguments)
+            if type(arguments) ~= "table" then
+                return nil, "INVALID_ARGUMENTS", "Profiler configuration must be an object."
+            end
+            local result, reason = Bootstrap.ApplyCaptureConfig(arguments)
+            if not result then return nil, "INVALID_ARGUMENTS", reason end
+            return result
+        end,
+    })
+end
+
+return Integration
+end)()ProfilerBridge.Register()
         print("[PsychopatzBridge] runtime=" .. runtime.id
             .. " config=" .. Bootstrap.config.fingerprint .. " authority=" .. authority)
     end

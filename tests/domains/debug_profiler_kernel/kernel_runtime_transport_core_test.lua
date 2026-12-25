@@ -1670,8 +1670,8 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
 
         local Translation = require "PsychopatzCore/Translation/PsychopatzCoreTranslation"
         local Manager = CustomTranslationManager
-        assert(require "CustomTranslationManager" == Manager,
-            "short compatibility entry point returns the same manager")
+        assert(require "PsychopatzCore/Translation/PsychopatzCustomTranslationManager" == Manager,
+            "translation manager module returns the same manager")
 
         assert(Manager.Data.PsychopatzCore == nil,
             "catalogs are lazy before the first lookup")

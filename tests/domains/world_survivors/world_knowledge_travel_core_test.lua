@@ -931,7 +931,7 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
         end
 
         local World = require
-            "PsychopatzCore/SurvivorWorld/PsychopatzSurvivorWorld"
+            "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
         local Registry = World.Registry
         local Types = World.Types
         local Persistence = World.Persistence
@@ -1451,7 +1451,7 @@ T.suite("world_survivors.world_knowledge_travel_core", function()
 
         local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
         local World = require
-            "PsychopatzCore/SurvivorWorld/PsychopatzSurvivorWorld"
+            "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
         local Generation = World.Generation
 
         local seedA = Generation.ResolveWorldSeed({

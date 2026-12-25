@@ -1087,7 +1087,7 @@ T.suite("world_survivors.survivor_world_core", function()
         local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
         local ActorWorld = require "PsychopatzCore/Actors/PsychopatzActorWorld"
         local World = require
-            "PsychopatzCore/SurvivorWorld/PsychopatzSurvivorWorld"
+            "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
 
         local registry = assert(World.NewRegistry({ worldSeed = 5150 }))
         assert(registry:AddFaction({
@@ -1454,7 +1454,7 @@ T.suite("world_survivors.survivor_world_core", function()
         local mem = T.installMemoryStorage()
 
         local World = require
-            "PsychopatzCore/SurvivorWorld/PsychopatzSurvivorWorld"
+            "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
         local Store = assert(World.RuntimeStore)
 
         assert(next(roots) == nil,

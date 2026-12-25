@@ -9,7 +9,6 @@ local function resetEnv()
         "PsychopatzCore/Actors/PsychopatzActorKnowledgeServer",
         "PsychopatzCore/Actors/PsychopatzActorKnowledgeClient",
         "PsychopatzCore/Actors/PsychopatzActorRuntimeStore",
-        "PsychopatzCore/SurvivorWorld/PsychopatzSurvivorWorld",
         "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld",
     }) do
         package.loaded[key] = nil

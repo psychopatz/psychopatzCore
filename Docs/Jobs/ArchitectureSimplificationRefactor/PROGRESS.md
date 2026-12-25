@@ -25,9 +25,9 @@ Single live state file (no `HANDOFF.md`).
 | Wave | Status | Summary |
 | --- | --- | --- |
 | A0 | DONE | Baseline verified, audits completed, job docs seeded and committed (`34a16bfa`). |
-| A1 | DONE | Deleted stray `.codebase-memory`, 22 dead/orphan files, dead pre-pub legacy branches (`-1,958 LOC`, `orphans` 36→14, `legacy` 126→100, `stray` 1→0). Independent verifier PASS. Commits: MS `baecf81`, DT `e4d66b56`, PH `1771764ac`, Core (this commit). |
-| A2 | IN_PROGRESS | Forwarding stubs (`311`) and runtime `<35 LOC` micro-helper consolidation. |
-| A3 | PENDING | Bare `table.sort` (`738`) and inline sort closures (`566`) eradication. |
+| A1 | DONE | Deleted stray `.codebase-memory`, 22 dead/orphan files, dead pre-pub legacy branches (`-1,958 LOC`, `orphans` 36→14, `legacy` 126→100, `stray` 1→0). Independent verifier PASS. Commits: MS `baecf81`, DT `e4d66b56`, PH `1771764ac`, Core `b86a270d`. |
+| A2 | DONE | Collapsed 295 forwarding stubs (`322→27`, `-91.6%`; Core/MS/DT `0`), 379 tiny files (`682→303`), `-457` Lua files (`4,675→4,218`), `0` new monoliths. Fixed 6 verifier-caught global-scope leaks (`luac5.1 -l` clean). All 4 suites + cycles + cross-mod audit green. Commits: MS `dc02cde`, DT `5c0094df`, PH `09be59883`, Core (this commit). |
+| A3 | IN_PROGRESS | Bare `table.sort` (`734→0`) and inline sort closures (`563→0`) eradication. |
 | A4 | PENDING | Cross-repo seam, split-system, and authority cleanup. |
 | A5 | PENDING | `>600 LOC` monolith decomposition into cohesive `<= 350 LOC` modules. |
 | A6 | PENDING | Stale `Jobs/` archival and `01_SYSTEM_MAP.md` / `ARCHITECTURE.md` reconciliation. |
