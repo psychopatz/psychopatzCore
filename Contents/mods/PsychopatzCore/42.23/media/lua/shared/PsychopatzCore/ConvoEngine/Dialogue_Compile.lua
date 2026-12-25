@@ -20,6 +20,24 @@ local CHANNEL_KEYS = Internal.ChannelKeys
 local STANCE_KEYS = Internal.StanceKeys
 local ENV_FLAG_KEYS = Internal.EnvFlagKeys
 
+Dialogue._conditionFields = Dialogue._conditionFields or {}
+Dialogue._poolMeta = Dialogue._poolMeta or {}
+
+function Dialogue.RegisterConditionField(fieldName)
+    local key = trim(fieldName)
+    if key == "" or RESERVED_WHEN_KEYS[key] then return false end
+    Dialogue._conditionFields[key] = true
+    return true
+end
+
+function Dialogue.ConditionFields()
+    return Dialogue._conditionFields
+end
+
+function Dialogue.PoolMeta(poolID)
+    return Dialogue._poolMeta[trim(poolID)]
+end
+
 local function computeAutoScore(when)
     if type(when) ~= "table" then return 0, 0 end
     local score = 0
@@ -101,6 +119,13 @@ local function compileVariant(poolID, raw, owner)
     end
 
     local when = type(raw.when) == "table" and raw.when or nil
+    if when then
+        for wk in pairs(when) do
+            if type(wk) == "string" and not RESERVED_WHEN_KEYS[wk] then
+                Dialogue._conditionFields[wk] = true
+            end
+        end
+    end
     local roles = nil
     if when then
         local r = when.role or when.roleID or when.actorRole
@@ -154,6 +179,7 @@ local function compileVariant(poolID, raw, owner)
         lines = lines,
         facts = type(raw.facts) == "table" and raw.facts or nil,
         tags = type(raw.tags) == "table" and raw.tags or nil,
+        meta = type(raw.meta) == "table" and raw.meta or nil,
         override = raw.override == true,
     }
 end
@@ -229,6 +255,12 @@ function Dialogue.RegisterPool(poolID, variants, opts)
                 added = added + 1
             end
         end
+    end
+    if opts.presentationClass ~= nil or opts.offers ~= nil then
+        local pm = Dialogue._poolMeta[poolID] or {}
+        if opts.presentationClass ~= nil then pm.presentationClass = opts.presentationClass end
+        if opts.offers ~= nil then pm.offers = opts.offers end
+        Dialogue._poolMeta[poolID] = pm
     end
     if added > 0 then pool.dirty = true end
     return added > 0
@@ -307,6 +339,16 @@ function Dialogue.Define(pack)
     if type(pack.chains) == "table" then
         for chainID, chainDef in pairs(pack.chains) do
             Dialogue.RegisterChain(chainID, chainDef)
+        end
+    end
+    if type(pack.poolMeta) == "table" then
+        for poolID, meta in pairs(pack.poolMeta) do
+            local key = trim(poolID)
+            if key ~= "" and type(meta) == "table" then
+                local pm = Dialogue._poolMeta[key] or {}
+                for k, v in pairs(meta) do pm[k] = v end
+                Dialogue._poolMeta[key] = pm
+            end
         end
     end
     if type(pack.overlays) == "table" then
