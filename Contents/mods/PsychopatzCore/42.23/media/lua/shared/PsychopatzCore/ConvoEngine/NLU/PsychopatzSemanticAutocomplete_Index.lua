@@ -13,7 +13,6 @@ local Autocomplete = Semantics.Autocomplete
 local Internal = Autocomplete.Internal
 local trim = Internal.Trim
 
-local function _sortAsc(a, b) return a < b end
 local function compareByLenAscThenText(a, b)
     if #a ~= #b then return #a < #b end
     return a < b
@@ -232,7 +231,7 @@ function Internal.EnsureIndex()
         PC_Util.sort(bucket, compareByLenAscThenText)
     end
     for _, bucket in pairs(wordsByLen) do
-        PC_Util.sort(bucket, _sortAsc)
+        PC_Util.sort(bucket)
     end
 
     indexState.rev = rev

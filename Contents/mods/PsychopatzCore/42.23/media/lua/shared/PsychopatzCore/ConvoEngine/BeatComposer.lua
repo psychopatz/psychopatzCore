@@ -28,10 +28,6 @@ Composer.ENV_HOOK_POOL = "actor.context.hook"
 
 local BLUEPRINTS = {}
 
-local function sortAsc(a, b)
-    return a < b
-end
-
 function Composer.Trim(value)
     if value == nil then return "" end
     local text = tostring(value)
@@ -214,9 +210,9 @@ function Composer.List()
     for id in pairs(BLUEPRINTS) do ids[#ids + 1] = id end
     local util = PsychopatzCore and PsychopatzCore.Util or nil
     if util and type(util.sort) == "function" then
-        util.sort(ids, sortAsc)
+        util.sort(ids, PC_Util.compareAsc)
     else
-        PC_Util.sort(ids, sortAsc)
+        PC_Util.sort(ids, PC_Util.compareAsc)
     end
     return ids
 end

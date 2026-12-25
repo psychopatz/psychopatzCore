@@ -1,7 +1,5 @@
 -- Normalization, state construction, and schema validation for PsychopatzSocial.
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
-local function _sortStr(a, b) return tostring(a) < tostring(b) end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Retention = require "PsychopatzCore/Actors/PsychopatzSocialRetention"
 local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
@@ -21,7 +19,7 @@ return function(Social, Internal)
                 keys[#keys + 1] = role
             end
         end
-        PC_Util.sort(keys, _sortAsc)
+        PC_Util.sort(keys)
         for index = 1, #keys do
             if count >= Social.MAX_ROLE_REFS then break end
             local role = keys[index]
@@ -263,7 +261,7 @@ return function(Social, Internal)
         for key in pairs(relationships) do
             relKeys[#relKeys + 1] = key
         end
-        PC_Util.sort(relKeys, _sortStr)
+        PC_Util.sort(relKeys, PC_Util.compareStringAsc)
 
         local seenMemoryIDs = {}
         local seqCounter = 0

@@ -41,7 +41,6 @@ local DEFAULT_MOBILITY_PROFILE = {
     speedTilesPerHour = Director.DEFAULT_BASE_SPEED,
 }
 
-local function sortTextAsc(a, b) return tostring(a) < tostring(b) end
 local function sortScorerAsc(a, b)
     local pa, pb = tonumber(a.priority) or 50, tonumber(b.priority) or 50
     if pa ~= pb then return pa < pb end
@@ -226,7 +225,7 @@ local function collectCandidates(group, ctx)
     end
     local providerIDs = {}
     for id in pairs(Director.locationProviders) do providerIDs[#providerIDs + 1] = id end
-    PCUtil.sort(providerIDs, sortTextAsc)
+    PCUtil.sort(providerIDs, PCUtil.compareStringAsc)
     for i = 1, #providerIDs do
         local ok, items = pcall(Director.locationProviders[providerIDs[i]], group, ctx)
         if ok and type(items) == "table" then
@@ -341,7 +340,7 @@ end
 function Director.NotifyArrived(group, location, nowHours, context)
     local ids = {}
     for id in pairs(Director.arrivalHandlers) do ids[#ids + 1] = id end
-    PCUtil.sort(ids, sortTextAsc)
+    PCUtil.sort(ids, PCUtil.compareStringAsc)
     local invoked = 0
     for i = 1, #ids do
         local fn = Director.arrivalHandlers[ids[i]]

@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Types = require
     "PsychopatzCore/World/SurvivorWorld/Types/PsychopatzSurvivorWorldTypesCore"
 local Banners = require "PsychopatzCore/Actors/PsychopatzFactionBanners"
@@ -67,7 +66,7 @@ local function normalizeRelations(value)
     for key in pairs(type(value) == "table" and value or {}) do
         if I.SafeID(key) then keys[#keys + 1] = key end
     end
-    PC_Util.sort(keys, _sortAsc)
+    PC_Util.sort(keys)
     for index = 1, math.min(#keys, Types.MAX_RELATIONS) do
         local relation =
             normalizeRelation(keys[index], value[keys[index]])

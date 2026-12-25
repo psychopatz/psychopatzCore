@@ -1,7 +1,6 @@
 -- Schema-driven, confidence-scored predictive text & autocorrect for Kahlua2.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -133,7 +132,7 @@ local function collectLiveInventoryItems(player)
             end
         end
     end
-    PC_Util.sort(out, _sortAsc)
+    PC_Util.sort(out)
     inventoryCache.at = now
     inventoryCache.items = out
     return out

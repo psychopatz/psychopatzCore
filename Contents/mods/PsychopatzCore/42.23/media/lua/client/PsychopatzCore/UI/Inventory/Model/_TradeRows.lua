@@ -1,10 +1,5 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
-local function compareIdentities(a, b)
-    if type(a) == "number" and type(b) == "number" then return a < b end
-    return tostring(a) < tostring(b)
-end
-
 local function compareRowsByName(a, b)
     return string.lower(a.name or "") < string.lower(b.name or "")
 end
@@ -67,7 +62,7 @@ local function stableTradeKey(row)
             -- signature: that signature can legitimately change when the
             -- inventory is re-read, which made player-side controls appear
             -- to accept a click and then snap back to zero.
-            PC_Util.sort(identities, compareIdentities)
+            PC_Util.sort(identities, PC_Util.compareMixedAsc)
             return table.concat({
                 tostring(row.source or "player"),
                 tostring(row.fullType or ""),

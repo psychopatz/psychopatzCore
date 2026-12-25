@@ -1,7 +1,6 @@
 -- Modular Verb-Frame Semantic Role Parser (compositional fallback).
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -73,7 +72,7 @@ function VerbFrame.AuditCollisions()
     for id in pairs(VerbFrame.Frames) do
         frameIDs[#frameIDs + 1] = id
     end
-    PC_Util.sort(frameIDs, _sortAsc)
+    PC_Util.sort(frameIDs)
     for i = 1, #frameIDs do
         local id = frameIDs[i]
         local spec = VerbFrame.Frames[id]

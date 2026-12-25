@@ -54,10 +54,6 @@ local function compareLocationProviders(left, right)
     return tostring(left.id) < tostring(right.id)
 end
 
-local function compareHitById(a, b)
-    return tostring(a.id or "") < tostring(b.id or "")
-end
-
 local function sortProviders()
     PC_Util.sort(Location._providers, compareLocationProviders)
 end
@@ -199,7 +195,7 @@ function Location.Resolve(x, y, z, opts)
     if zonesApi and type(zonesApi.queryPoint) == "function" then
         local hits = zonesApi.queryPoint(ix, iy, iz)
         if type(hits) == "table" and #hits > 0 then
-            PC_Util.sort(hits, compareHitById)
+            PC_Util.sort(hits, PC_Util.compareIdSafeAsc)
             local firstZone = hits[1]
             if type(firstZone) == "table" then
                 resolved.zoneID = resolved.zoneID or safeID(firstZone.id)

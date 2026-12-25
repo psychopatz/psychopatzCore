@@ -2,7 +2,6 @@
 -- Provides stable, unified discovery and facade retrieval for adopters.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Services = {}
@@ -78,7 +77,7 @@ function Services.ListActive()
             table.insert(active, name)
         end
     end
-    PC_Util.sort(active, _sortAsc)
+    PC_Util.sort(active)
     return active
 end
 

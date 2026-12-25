@@ -1,6 +1,5 @@
 -- Relationship mutations, bonds, extensions, compaction, and recalculation for PsychopatzSocial.
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Retention = require "PsychopatzCore/Actors/PsychopatzSocialRetention"
 local Projections = require "PsychopatzCore/Actors/PsychopatzSocialProjections"
@@ -70,7 +69,7 @@ return function(Social, Internal)
                 keys[#keys + 1] = k
             end
         end
-        PC_Util.sort(keys, _sortAsc)
+        PC_Util.sort(keys)
         local removed = 0
         for i = 1, #keys do
             local k = keys[i]

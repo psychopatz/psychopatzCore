@@ -12,10 +12,6 @@ local Fact = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldFact"
 local Location = require "PsychopatzCore/WorldEvents/PsychopatzWorldEventLocation"
     or (PsychopatzCore and PsychopatzCore.WorldEventLocation)
 
-local function compareKeyStrAsc(a, b)
-    return tostring(a) < tostring(b)
-end
-
 PsychopatzCore = PsychopatzCore or {}
 local Observer = PsychopatzCore.VanillaEventObserver or {}
 PsychopatzCore.VanillaEventObserver = Observer
@@ -85,7 +81,7 @@ function I.flatPayload(raw)
             keys[#keys + 1] = key
         end
     end
-    PC_Util.sort(keys, compareKeyStrAsc)
+    PC_Util.sort(keys, PC_Util.compareStringAsc)
     for i = 1, #keys do
         local key = keys[i]
         local val = raw[key]

@@ -3,7 +3,6 @@
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -33,7 +32,7 @@ function Internal.SortedKeys(tbl)
     for k in pairs(tbl) do
         keys[#keys + 1] = tostring(k)
     end
-    PC_Util.sort(keys, _sortAsc)
+    PC_Util.sort(keys)
     return keys
 end
 

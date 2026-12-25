@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Registry = PsychopatzCore.Conversation.Registry
 local Internal = Registry.Internal
 
@@ -53,7 +52,7 @@ function Registry.EvaluateCategoryEligibility(category, context)
     for id, _ in pairs(Registry.categoryEligibilityProviders) do
         ids[#ids + 1] = id
     end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     for _, id in ipairs(ids) do
         provider = Registry.categoryEligibilityProviders[id]
         ok, passed, reason = pcall(

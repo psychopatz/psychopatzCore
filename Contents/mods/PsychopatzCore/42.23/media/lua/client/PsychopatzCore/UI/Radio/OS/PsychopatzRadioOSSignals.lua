@@ -39,12 +39,7 @@ local function safeCall(target, method, ...)
     return nil
 end
 
-local function clamp(value, lo, hi)
-    value = tonumber(value) or lo
-    if value < lo then return lo end
-    if value > hi then return hi end
-    return value
-end
+local clamp = PCUtil.clamp
 
 local function playerCoords(context)
     local player = context and context.player

@@ -7,7 +7,6 @@
 -- duplicate/stale async updates, and projects strictly bounded public result.*.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -245,7 +244,7 @@ function ActionContract.List()
     for k in pairs(ActionContract.Contracts) do
         ids[#ids + 1] = tostring(k)
     end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     return ids
 end
 
@@ -289,7 +288,7 @@ function ActionContract.ProjectResult(contractOrID, rawResult, requestID, option
     for k in pairs(allowedData) do
         keys[#keys + 1] = tostring(k)
     end
-    PC_Util.sort(keys, _sortAsc)
+    PC_Util.sort(keys)
     for _, key in ipairs(keys) do
         if count >= ActionContract.MAX_DATA_KEYS then break end
         local val = rawData[key]

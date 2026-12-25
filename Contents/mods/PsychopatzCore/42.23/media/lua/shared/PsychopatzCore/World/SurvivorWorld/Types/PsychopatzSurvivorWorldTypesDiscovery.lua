@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Types = require
     "PsychopatzCore/World/SurvivorWorld/Types/PsychopatzSurvivorWorldTypesCore"
 local I = Types.Internal
@@ -106,7 +105,7 @@ local function normalizePlayer(value)
             for id in pairs(entries) do
                 if I.SafeID(id) then ids[#ids + 1] = id end
             end
-            PC_Util.sort(ids, _sortAsc)
+            PC_Util.sort(ids)
             for _, id in ipairs(ids) do
                 if count >= Types.MAX_DISCOVERY_ENTITIES_PER_PLAYER then
                     break
@@ -140,7 +139,7 @@ function Types.NormalizeDiscovery(value)
     ) do
         if I.SafeID(id) then ids[#ids + 1] = id end
     end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
 
     for index = 1, math.min(
         #ids,

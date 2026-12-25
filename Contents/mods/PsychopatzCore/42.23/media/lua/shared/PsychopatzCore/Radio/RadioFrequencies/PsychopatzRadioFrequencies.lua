@@ -11,7 +11,6 @@ do
 -- Stable allocation helpers. Existing assignments win, allowing consumers to
 -- persist frequencies while safely adding more channels later.
 
-local function _sortAsc(a, b) return a < b end
 local Frequencies = PsychopatzCore.RadioFrequencies
 
 local function finite(value)
@@ -54,7 +53,7 @@ local function normalizedKeys(keys)
             output[#output + 1] = key
         end
     end
-    PC_Util.sort(output, _sortAsc)
+    PC_Util.sort(output)
     return output
 end
 

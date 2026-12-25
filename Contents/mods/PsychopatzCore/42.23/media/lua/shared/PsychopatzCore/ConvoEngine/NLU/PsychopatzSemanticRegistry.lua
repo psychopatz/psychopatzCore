@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -136,7 +135,7 @@ local function aliasesFrom(definition)
             output[#output + 1] = phrase
         end
     end
-    PC_Util.sort(output, _sortAsc)
+    PC_Util.sort(output)
     return output
 end
 
@@ -364,14 +363,14 @@ end
 function Registry.ListSpeechActs()
     local output = {}
     for id in pairs(Registry.SpeechActs) do output[#output + 1] = id end
-    PC_Util.sort(output, _sortAsc)
+    PC_Util.sort(output)
     return output
 end
 
 function Registry.ListConcepts()
     local output = {}
     for id in pairs(Registry.Concepts) do output[#output + 1] = id end
-    PC_Util.sort(output, _sortAsc)
+    PC_Util.sort(output)
     return output
 end
 

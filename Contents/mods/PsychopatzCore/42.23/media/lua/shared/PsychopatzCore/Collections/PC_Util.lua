@@ -355,4 +355,99 @@ function Util.ResetBoundariesForTests()
     return true
 end
 
+-- Canonical zero-allocation sort comparators (replaces per-file copies).
+function Util.compareAsc(a, b)
+    return a < b
+end
+
+function Util.compareDesc(a, b)
+    return a > b
+end
+
+function Util.compareStringAsc(a, b)
+    return tostring(a) < tostring(b)
+end
+
+function Util.compareMixedAsc(a, b)
+    if type(a) == "number" and type(b) == "number" then
+        return a < b
+    end
+    return tostring(a) < tostring(b)
+end
+
+function Util.compareIdAsc(a, b)
+    return tostring(a.id) < tostring(b.id)
+end
+
+function Util.compareIdSafeAsc(a, b)
+    return tostring(a.id or "") < tostring(b.id or "")
+end
+
+-- Canonical value, string, table, and clock primitives.
+Util.isFinite = isFiniteNumber
+
+function Util.finite(value, fallback)
+    local n = tonumber(value)
+    if n == nil or n ~= n or n == math.huge or n == -math.huge then
+        return fallback
+    end
+    return n
+end
+
+function Util.clamp(value, minVal, maxVal)
+    local n = tonumber(value)
+    if n == nil or n ~= n or n < minVal then
+        return minVal
+    end
+    if n > maxVal then
+        return maxVal
+    end
+    return n
+end
+
+function Util.trim(value)
+    return string.match(tostring(value or ""), "^%s*(.-)%s*$") or ""
+end
+
+function Util.shallowCopy(tbl)
+    if type(tbl) ~= "table" then return {} end
+    local out = {}
+    for k, v in pairs(tbl) do
+        out[k] = v
+    end
+    return out
+end
+
+function Util.nowMs(override)
+    if override ~= nil then
+        return tonumber(override) or 0
+    end
+    if type(getTimestampMs) == "function" then
+        local ok, v = pcall(getTimestampMs)
+        if ok and tonumber(v) then return tonumber(v) end
+    end
+    if type(getTimeInMillis) == "function" then
+        local ok, v = pcall(getTimeInMillis)
+        if ok and tonumber(v) then return tonumber(v) end
+    end
+    return 0
+end
+
+function Util.worldAgeHours(override)
+    if override ~= nil then
+        local n = tonumber(override)
+        return n and math.max(0, n) or 0
+    end
+    if type(getGameTime) == "function" then
+        local ok, gt = pcall(getGameTime)
+        if ok and gt and type(gt.getWorldAgeHours) == "function" then
+            local okH, h = pcall(gt.getWorldAgeHours, gt)
+            if okH and tonumber(h) then
+                return math.max(0, tonumber(h))
+            end
+        end
+    end
+    return 0
+end
+
 return Util

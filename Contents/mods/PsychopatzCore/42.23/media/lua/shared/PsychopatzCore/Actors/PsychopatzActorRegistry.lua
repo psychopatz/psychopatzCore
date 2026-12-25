@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Identity = require "PsychopatzCore/Actors/PsychopatzActorIdentity"
 local Lifecycle = require "PsychopatzCore/Actors/PsychopatzActorLifecycle"
@@ -180,7 +179,7 @@ end
 function Registry:ListTombstones()
     local ids = {}
     for ref in pairs(self.tombstones or {}) do ids[#ids + 1] = ref end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     local result = {}
     for index = 1, #ids do
         result[index] = Util.clone(self.tombstones[ids[index]])
@@ -256,7 +255,7 @@ end
 function Registry:List()
     local ids = {}
     for actorId in pairs(self.records) do ids[#ids + 1] = actorId end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     local result = {}
     for index = 1, #ids do result[index] = Util.clone(self.records[ids[index]]) end
     return result
@@ -290,7 +289,7 @@ function Registry:ListWithExtension(extensionID)
             ids[#ids + 1] = actorId
         end
     end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     local result = {}
     for index = 1, #ids do
         result[index] = Util.clone(self.records[ids[index]])
@@ -307,7 +306,7 @@ function Registry:ListMaterialized()
             ids[#ids + 1] = actorId
         end
     end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     local result = {}
     for index = 1, #ids do
         result[index] = Util.clone(self.records[ids[index]])

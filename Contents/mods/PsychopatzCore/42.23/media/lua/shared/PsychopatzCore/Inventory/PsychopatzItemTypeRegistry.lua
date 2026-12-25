@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local C = require "PsychopatzCore/Inventory/PsychopatzInventoryConstants"
 local Util = require "PsychopatzCore/Inventory/PsychopatzInventoryUtil"
 local Metrics = require "PsychopatzCore/Inventory/PsychopatzInventoryMetrics"
@@ -103,7 +102,7 @@ function Registry.scan(fullTypes)
             values[#values + 1] = value
         end
     end
-    PC_Util.sort(values, _sortAsc)
+    PC_Util.sort(values)
     Registry.available = seen
     Registry.catalogCount = #values
     for i = 1, #values do

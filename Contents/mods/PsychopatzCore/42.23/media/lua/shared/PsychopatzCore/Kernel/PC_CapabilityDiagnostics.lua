@@ -2,7 +2,6 @@
 -- Inspects capability lifecycle state, consumer attribution, and dependency reasons.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Diagnostics = {}
@@ -26,7 +25,7 @@ function Diagnostics.Report()
         for c, count in pairs(s.consumers or {}) do
             table.insert(consumerList, c .. " (x" .. tostring(count) .. ")")
         end
-        PC_Util.sort(consumerList, _sortAsc)
+        PC_Util.sort(consumerList)
 
         report[id] = {
             id = id,
@@ -64,7 +63,7 @@ function Diagnostics.Explain(capId)
         for c, count in pairs(state.consumers or {}) do
             table.insert(consumers, c .. " [x" .. tostring(count) .. "]")
         end
-        PC_Util.sort(consumers, _sortAsc)
+        PC_Util.sort(consumers)
         table.insert(parts, "Requested by: " .. (#consumers > 0 and table.concat(consumers, ", ") or "unknown"))
     elseif state.state == "REGISTERED" then
         table.insert(parts, "Implementation unrequested and not loaded (0 consumers)")

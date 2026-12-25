@@ -33,12 +33,7 @@ Rendezvous._reputation = Rendezvous._reputation or {}
 Rendezvous._listeners = Rendezvous._listeners or {}
 Rendezvous._serial = tonumber(Rendezvous._serial) or 0
 
-local function clamp(v, lo, hi)
-    v = tonumber(v) or lo
-    if v < lo then return lo end
-    if v > hi then return hi end
-    return v
-end
+local clamp = PCUtil.clamp
 
 local function finite(v, fallback)
     local n = tonumber(v)

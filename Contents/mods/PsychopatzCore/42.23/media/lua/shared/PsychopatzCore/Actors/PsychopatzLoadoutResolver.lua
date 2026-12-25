@@ -31,10 +31,6 @@ local RESERVED_SLOTS = {
     rangedWeapon = true,
 }
 
-local function sortTextAsc(a, b)
-    return tostring(a) < tostring(b)
-end
-
 local function hashUnit(seed, salt)
     local h = Util.hash(tostring(seed or "actor") .. "|" .. tostring(salt or "roll"))
     return (h % 1000000) / 1000000.0
@@ -317,7 +313,7 @@ function Resolver.Resolve(definition, options)
             extraSlotKeys[#extraSlotKeys + 1] = slotKey
         end
     end
-    PCUtil.sort(extraSlotKeys, sortTextAsc)
+    PCUtil.sort(extraSlotKeys, PCUtil.compareStringAsc)
 
     for i = 1, #extraSlotKeys do
         local slotKey = extraSlotKeys[i]

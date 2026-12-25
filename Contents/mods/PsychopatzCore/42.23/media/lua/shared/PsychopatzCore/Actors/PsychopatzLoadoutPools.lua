@@ -26,10 +26,6 @@ Pools.blacklistedMods = Pools.blacklistedMods or {}
 Pools.errors = Pools.errors or {}
 Pools.revision = tonumber(Pools.revision) or 0
 
-local function sortTextAsc(a, b)
-    return tostring(a) < tostring(b)
-end
-
 local function sortOverrideAsc(a, b)
     local pa = tonumber(a.priority) or 50
     local pb = tonumber(b.priority) or 50
@@ -245,7 +241,7 @@ end
 function Pools.ListPools()
     local ids = {}
     for id in pairs(Pools.pools) do ids[#ids + 1] = id end
-    PCUtil.sort(ids, sortTextAsc)
+    PCUtil.sort(ids, PCUtil.compareStringAsc)
     return ids
 end
 

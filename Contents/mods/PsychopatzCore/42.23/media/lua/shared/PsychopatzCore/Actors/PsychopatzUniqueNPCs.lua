@@ -13,10 +13,6 @@ UniqueNPCs.SCHEMA_VERSION = 2
 UniqueNPCs.Definitions = UniqueNPCs.Definitions or {}
 UniqueNPCs.Ordered = UniqueNPCs.Ordered or {}
 
-local function _sortAsc(a, b)
-    return tostring(a) < tostring(b)
-end
-
 local function safeID(value)
     local text = Util.text(value, nil)
     if not text or #text < 3 or #text > 128 then return nil end
@@ -169,7 +165,7 @@ function UniqueNPCs.BuildActorSpec(defOrID, options)
         if type(eq.worn) == "table" then
             local slots = {}
             for slot in pairs(eq.worn) do slots[#slots + 1] = tostring(slot) end
-            PC_Util.sort(slots, _sortAsc)
+            PC_Util.sort(slots, PC_Util.compareStringAsc)
             for i = 1, #slots do
                 local slot = slots[i]
                 local ft = eq.worn[slot]
@@ -193,7 +189,7 @@ function UniqueNPCs.BuildActorSpec(defOrID, options)
         if type(slots) == "table" then
             local keys = {}
             for k in pairs(slots) do keys[#keys + 1] = tostring(k) end
-            PC_Util.sort(keys, _sortAsc)
+            PC_Util.sort(keys, PC_Util.compareStringAsc)
             for i = 1, #keys do
                 local k = keys[i]
                 local slot = slots[k]

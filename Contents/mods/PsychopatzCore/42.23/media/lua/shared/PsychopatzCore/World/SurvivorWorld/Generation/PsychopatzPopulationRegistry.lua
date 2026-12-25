@@ -24,10 +24,6 @@ Registry.callbacks = Registry.callbacks or {}
 Registry.errors = Registry.errors or {}
 Registry.revision = tonumber(Registry.revision) or 0
 
-local function sortTextAsc(a, b)
-    return tostring(a) < tostring(b)
-end
-
 local function validID(value)
     return type(value) == "string"
         and #value > 0
@@ -192,7 +188,7 @@ function Registry.FindByGroupType(groupType)
     if want == "" then return nil end
     local ids = {}
     for id in pairs(Registry.entries) do ids[#ids + 1] = id end
-    PCUtil.sort(ids, sortTextAsc)
+    PCUtil.sort(ids, PCUtil.compareStringAsc)
     for i = 1, #ids do
         local e = Registry.entries[ids[i]]
         if e and string.upper(tostring(e.groupType or "")) == want then
@@ -207,7 +203,7 @@ function Registry.FindByFactionType(factionType, kind)
     if want == "" then return nil end
     local ids = {}
     for id in pairs(Registry.entries) do ids[#ids + 1] = id end
-    PCUtil.sort(ids, sortTextAsc)
+    PCUtil.sort(ids, PCUtil.compareStringAsc)
     for i = 1, #ids do
         local e = Registry.entries[ids[i]]
         if e and string.lower(tostring(e.factionType or "")) == want
@@ -234,7 +230,7 @@ function Registry.List(filter)
     filter = type(filter) == "table" and filter or nil
     local ids = {}
     for id in pairs(Registry.entries) do ids[#ids + 1] = id end
-    PCUtil.sort(ids, sortTextAsc)
+    PCUtil.sort(ids, PCUtil.compareStringAsc)
     local output = {}
     for i = 1, #ids do
         local e = Registry.entries[ids[i]]
@@ -314,7 +310,7 @@ function Registry.ChooseEntry(kind, seed, context)
         end
     end
     if #keys == 0 or total <= 0 then return nil, nil end
-    PCUtil.sort(keys, sortTextAsc)
+    PCUtil.sort(keys, PCUtil.compareStringAsc)
     local roll = ((Util.hash(tostring(seed or "pop") .. ":" .. tostring(kind)) % 1000000) / 1000000.0) * total
     local cursor = 0
     for i = 1, #keys do

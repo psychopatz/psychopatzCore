@@ -54,9 +54,7 @@ local PRONOUN_GENDERS = {
     their = "any",
 }
 
-local function trim(s)
-    return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
-end
+local trim = PC_Util.trim
 
 local function escapePattern(s)
     return (tostring(s or ""):gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))

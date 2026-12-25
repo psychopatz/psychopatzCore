@@ -2,7 +2,6 @@
 -- and safe manual orphan-world pruning (never blind auto-delete).
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 local LocalStore = require "PsychopatzCore/Storage/PsychopatzLocalStore"
 local ShardIO = require "PsychopatzCore/Storage/PsychopatzShardIO"
@@ -84,7 +83,7 @@ function WorldIndex.writeManifestAndIndex(state, nowMsFn, force)
             shards[#shards + 1] = path
         end
     end
-    PC_Util.sort(shards, _sortAsc)
+    PC_Util.sort(shards)
     local saveName = (state.mountedMeta and state.mountedMeta.saveName) or WorldAnchor.getSaveName()
     local ts = nowMsFn()
     ShardIO.write(state, "worlds/" .. uuid .. "/manifest", WorldIndex.MANIFEST_SCHEMA, false, function(writer)

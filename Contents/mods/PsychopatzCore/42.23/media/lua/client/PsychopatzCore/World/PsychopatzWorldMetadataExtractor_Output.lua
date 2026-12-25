@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
@@ -39,7 +38,7 @@ function Session:buildOutputUnits()
         for category, bucket in pairs(place.zonesByType) do
             if #bucket.records > 0 then categories[#categories + 1] = category end
         end
-        PC_Util.sort(categories, _sortAsc)
+        PC_Util.sort(categories)
         for _, category in ipairs(categories) do
             local bucket = place.zonesByType[category]
             local relative = "Zones/" .. safeFileName(category) .. "/"
@@ -66,7 +65,7 @@ function Session:prepareOutput()
     self:assignZonesToPlaces()
     self.placeKeys = {}
     for key, _ in pairs(self.places) do self.placeKeys[#self.placeKeys + 1] = key end
-    PC_Util.sort(self.placeKeys, _sortAsc)
+    PC_Util.sort(self.placeKeys)
     self.placeCursor = 0
     self:log("Preparing per-place output")
     self.phase = "sort"
@@ -95,8 +94,6 @@ function Session:sortOnePlace()
         PC_Util.sort(bucket.records, compareID)
     end
 end
-
-
 
 return Session
 

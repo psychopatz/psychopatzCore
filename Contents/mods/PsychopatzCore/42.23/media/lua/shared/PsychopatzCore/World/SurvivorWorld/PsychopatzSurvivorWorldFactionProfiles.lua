@@ -6,7 +6,6 @@
 -- instead of maintaining duplicate faction tables.
 -- Kahlua2-safe Lua 5.1 (zero bare table.sort).
 
-local function _sortAsc(a, b) return tostring(a) < tostring(b) end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
@@ -304,7 +303,7 @@ function Profiles.List()
     for profileID in pairs(Profiles.Entries) do
         ids[#ids + 1] = profileID
     end
-    PCUtil.sort(ids, _sortAsc)
+    PCUtil.sort(ids, PCUtil.compareStringAsc)
 
     local output = {}
     for index = 1, #ids do

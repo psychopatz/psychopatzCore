@@ -28,10 +28,6 @@ Gossip._spokenByGroup = Gossip._spokenByGroup or {}
 Gossip._recentTemplateIDs = Gossip._recentTemplateIDs or {}
 Gossip._serial = tonumber(Gossip._serial) or 0
 
-local function sortTopicById(a, b)
-    return tostring(a.id) < tostring(b.id)
-end
-
 local function stableHash(text)
     local hash = 5381
     text = tostring(text or "")
@@ -133,7 +129,7 @@ function Gossip.ListTopics()
     for _, def in pairs(Gossip._topics) do
         out[#out + 1] = copy(def)
     end
-    PC_Util.sort(out, sortTopicById)
+    PC_Util.sort(out, PC_Util.compareIdAsc)
     return out
 end
 

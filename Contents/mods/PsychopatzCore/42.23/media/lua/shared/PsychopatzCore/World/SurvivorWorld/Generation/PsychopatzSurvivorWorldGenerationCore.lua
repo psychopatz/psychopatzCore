@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Types =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTypes"
 
@@ -126,7 +125,7 @@ function Generation.WeightedChoice(weights, seed)
     end
     if total <= 0 then return nil end
 
-    PC_Util.sort(keys, _sortAsc)
+    PC_Util.sort(keys)
     local roll = (
         Generation.SeedText(tostring(seed) .. ":WEIGHTED_ROLL")
         % 1000000

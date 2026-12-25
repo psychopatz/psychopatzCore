@@ -2,7 +2,6 @@
 -- textures, allocate snapshots, or write logs.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.RadioOS = PsychopatzCore.RadioOS or {}
 
@@ -75,7 +74,7 @@ end
 local function formatData(data)
     local keys = {}
     for key, _ in pairs(data or {}) do keys[#keys + 1] = tostring(key) end
-    PC_Util.sort(keys, _sortAsc)
+    PC_Util.sort(keys)
     local fields = {}
     for _, key in ipairs(keys) do
         fields[#fields + 1] = key .. "=" .. tostring(data[key])

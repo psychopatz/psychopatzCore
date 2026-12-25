@@ -13,10 +13,6 @@ local function compareConditionTiers(left, right)
     return tostring(left.id) < tostring(right.id)
 end
 
-local function compareById(left, right)
-    return tostring(left.id) < tostring(right.id)
-end
-
 local function compareByFullType(left, right)
     return tostring(left.fullType) < tostring(right.fullType)
 end
@@ -223,8 +219,8 @@ local function normalizeDevice(raw)
             end
         end
     end
-    PC_Util.sort(device.components, compareById)
-    PC_Util.sort(device.interactiveComponents, compareById)
+    PC_Util.sort(device.components, PC_Util.compareIdAsc)
+    PC_Util.sort(device.interactiveComponents, PC_Util.compareIdAsc)
     return device
 end
 
@@ -432,7 +428,7 @@ function M.ResolveWear(device, condition, conditionMax, seed)
         end
     end
     for slot, list in pairs(slotCandidates) do
-        PC_Util.sort(list, compareById)
+        PC_Util.sort(list, PC_Util.compareIdAsc)
         local pick = 1
         if #list > 1 and numericSeed > 0 then
             pick = (math.floor(hashSeedUnit(numericSeed, slot .. "_pick") * #list) % #list) + 1

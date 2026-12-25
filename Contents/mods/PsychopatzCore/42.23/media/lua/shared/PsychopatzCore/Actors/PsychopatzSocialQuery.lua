@@ -43,13 +43,7 @@ local function currentTimeMs()
     return 0
 end
 
-local function finite(value, fallback)
-    local num = tonumber(value)
-    if num == nil or num ~= num or num == math.huge or num == -math.huge then
-        return fallback
-    end
-    return num
-end
+local finite = PC_Util.finite
 
 local function clamp(value, low, high)
     return math.max(low, math.min(high, finite(value, low)))

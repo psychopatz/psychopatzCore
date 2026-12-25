@@ -3,7 +3,6 @@
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
@@ -33,7 +32,7 @@ function Maintenance.FormatRows(snapshot)
     local active = snapshot and snapshot.activeWorldUuid or nil
     local uuids = {}
     for uuid, _ in pairs(worlds) do uuids[#uuids + 1] = tostring(uuid) end
-    PC_Util.sort(uuids, _sortAsc)
+    PC_Util.sort(uuids)
     for i = 1, #uuids do
         local uuid = uuids[i]
         local entry = worlds[uuid]

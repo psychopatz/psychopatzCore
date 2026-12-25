@@ -3,7 +3,6 @@
 -- Uses no persistent reference counts and never runs full GC per Tick.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 
 local GC = {}
@@ -27,13 +26,7 @@ local function safeID(value, limit)
     return text
 end
 
-local function finiteNumber(value, fallback)
-    local num = tonumber(value)
-    if num == nil or num ~= num or num == math.huge or num == -math.huge then
-        return fallback
-    end
-    return num
-end
+local finiteNumber = PC_Util.finite
 
 local function countMapKeys(map)
     local count = 0
@@ -48,7 +41,7 @@ local function sortedKeys(map)
     for key in pairs(type(map) == "table" and map or {}) do
         keys[#keys + 1] = tostring(key)
     end
-    PC_Util.sort(keys, _sortAsc)
+    PC_Util.sort(keys)
     return keys
 end
 
@@ -145,7 +138,7 @@ local function snapshotProviders(explicitProviders)
         validated[norm.id] = norm
         ids[#ids + 1] = norm.id
     end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     local ordered = {}
     for index = 1, #ids do
         ordered[index] = validated[ids[index]]

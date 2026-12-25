@@ -3,7 +3,6 @@
 -- The manager reads only paths named by this document. It never scans a
 -- translation directory at runtime.
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Manifest = {}
@@ -86,7 +85,7 @@ function Manifest.Validate(value)
             seenPath[path] = true
             normalizedShards[#normalizedShards + 1] = path
         end
-        PC_Util.sort(normalizedShards, _sortAsc)
+        PC_Util.sort(normalizedShards)
         output.languages[normalizedLanguage] = normalizedShards
     end
 

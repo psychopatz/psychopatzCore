@@ -1,8 +1,5 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
-local function compareKeyStrAsc(left, right)
-    return tostring(left) < tostring(right)
-end
 require "ISUI/ISUI3DModel"
 
 local Model = ISUI3DModel:derive("PsychopatzPortraitModel")
@@ -36,7 +33,7 @@ local function stableMapSignature(values)
     for key, _ in pairs(type(values) == "table" and values or {}) do
         keys[#keys + 1] = key
     end
-    PC_Util.sort(keys, compareKeyStrAsc)
+    PC_Util.sort(keys, PC_Util.compareStringAsc)
     for i = 1, #keys do
         parts[#parts + 1] = tostring(keys[i]) .. "=" .. tostring(values[keys[i]] or "")
     end
@@ -58,7 +55,7 @@ local function stableValueSignature(value, depth)
     if type(value) ~= "table" then return tostring(value or "") end
     if depth > 4 then return "[depth]" end
     for key, _ in pairs(value) do keys[#keys + 1] = key end
-    PC_Util.sort(keys, compareKeyStrAsc)
+    PC_Util.sort(keys, PC_Util.compareStringAsc)
     for i = 1, #keys do
         local key = keys[i]
         parts[#parts + 1] = tostring(key) .. "="

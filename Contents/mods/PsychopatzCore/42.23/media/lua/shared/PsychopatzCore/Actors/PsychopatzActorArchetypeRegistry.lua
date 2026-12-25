@@ -2,7 +2,6 @@
 -- unified loadout resolution via PsychopatzLoadoutResolver.
 -- Kahlua2-safe Lua 5.1 (zero bare table.sort).
 
-local function _sortAsc(a, b) return tostring(a) < tostring(b) end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
@@ -100,7 +99,7 @@ local function appearancePlan(source, gender, seed, archetypeID, usedOutfits)
         if #specs == 0 and slotMap then
             local slotKeys = {}
             for sk in pairs(slotMap) do slotKeys[#slotKeys + 1] = tostring(sk) end
-            PCUtil.sort(slotKeys, _sortAsc)
+            PCUtil.sort(slotKeys, PCUtil.compareStringAsc)
             for si = 1, #slotKeys do
                 local sk = slotKeys[si]
                 local entry = slotMap[sk]
@@ -540,7 +539,7 @@ function Registry:ListByExtension(extKey)
             ids[#ids + 1] = id
         end
     end
-    PCUtil.sort(ids, _sortAsc)
+    PCUtil.sort(ids, PCUtil.compareStringAsc)
     local output = {}
     for i = 1, #ids do
         output[#output + 1] = Util.clone(self.definitions[ids[i]])
@@ -552,7 +551,7 @@ function Registry:List()
     local output = {}
     local ids = {}
     for id in pairs(self.definitions) do ids[#ids + 1] = id end
-    PCUtil.sort(ids, _sortAsc)
+    PCUtil.sort(ids, PCUtil.compareStringAsc)
     for i = 1, #ids do
         output[#output + 1] = Util.clone(self.definitions[ids[i]])
     end
@@ -563,7 +562,7 @@ function Registry:ValidateAll()
     local issues = {}
     local ids = {}
     for id in pairs(self.definitions) do ids[#ids + 1] = id end
-    PCUtil.sort(ids, _sortAsc)
+    PCUtil.sort(ids, PCUtil.compareStringAsc)
     local hasPools = #LoadoutPools.ListPools() > 0
     for i = 1, #ids do
         local id = ids[i]

@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Types =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldTypes"
@@ -25,7 +24,7 @@ local function sortedIDs(map)
     for id in pairs(type(map) == "table" and map or {}) do
         ids[#ids + 1] = id
     end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     return ids
 end
 

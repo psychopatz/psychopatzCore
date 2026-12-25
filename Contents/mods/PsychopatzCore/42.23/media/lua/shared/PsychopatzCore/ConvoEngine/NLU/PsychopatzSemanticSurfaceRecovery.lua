@@ -13,7 +13,6 @@ local function compareAlternatives(left, right)
     if left.kind ~= right.kind then return tostring(left.kind) < tostring(right.kind) end
     return tostring(left.surface) < tostring(right.surface)
 end
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -211,7 +210,7 @@ local function segmentToken(value)
     end
 
     walk(1, {})
-    PC_Util.sort(results, _sortAsc)
+    PC_Util.sort(results)
     return results
 end
 

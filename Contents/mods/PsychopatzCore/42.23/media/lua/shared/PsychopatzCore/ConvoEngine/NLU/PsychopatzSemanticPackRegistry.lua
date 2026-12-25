@@ -20,9 +20,6 @@ local function compareByPriorityDescThenId(left, right)
     return tostring(left.id) < tostring(right.id)
 end
 
-local function compareById(left, right)
-    return tostring(left.id) < tostring(right.id)
-end
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -467,7 +464,7 @@ function PackRegistry.ListPacks()
     for _, pack in pairs(PackRegistry.Packs) do
         output[#output + 1] = Util.clone(pack)
     end
-    PC_Util.sort(output, compareById)
+    PC_Util.sort(output, PC_Util.compareIdAsc)
     return output
 end
 

@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Json = require "PsychopatzCore/Serialization/PsychopatzJson"
 local Types = require
@@ -25,15 +24,7 @@ local function integer(value, minimum, maximum, fallback)
     return math.max(minimum, math.min(maximum, normalized))
 end
 
-local function finite(value, fallback)
-    value = tonumber(value)
-    if value == nil or value ~= value
-        or value == math.huge or value == -math.huge
-    then
-        return fallback
-    end
-    return value
-end
+local finite = PC_Util.finite
 
 local function requestKey(value)
     value = Util.text(value, nil)
@@ -351,7 +342,7 @@ function Sources.List()
     for sourceID in pairs(Sources.Entries) do
         ids[#ids + 1] = sourceID
     end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     local output = {}
     for index, sourceID in ipairs(ids) do
         output[index] = Util.clone(Sources.Entries[sourceID])

@@ -9,7 +9,6 @@ local function compareSettingsDefinitions(left, right)
     if left.title ~= right.title then return tostring(left.title) < tostring(right.title) end
     return tostring(left.id) < tostring(right.id)
 end
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
@@ -28,9 +27,7 @@ Settings.configured = Settings.configured or {}
 Settings.active = Settings.active or {}
 Settings.loaded = Settings.loaded == true
 
-local function trim(value)
-    return string.match(tostring(value or ""), "^%s*(.-)%s*$") or ""
-end
+local trim = PC_Util.trim
 
 local function parseBoolean(value)
     value = string.lower(trim(value))
@@ -49,7 +46,7 @@ end
 local function sortedIDs(values)
     local ids = {}
     for id, _ in pairs(values or {}) do ids[#ids + 1] = tostring(id) end
-    PC_Util.sort(ids, _sortAsc)
+    PC_Util.sort(ids)
     return ids
 end
 

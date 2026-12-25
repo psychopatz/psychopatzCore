@@ -1,5 +1,4 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
-local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
@@ -126,11 +125,11 @@ function Session:resolveBuildingZones(building)
         end
     end
 
-    PC_Util.sort(placeCandidates, _sortAsc)
+    PC_Util.sort(placeCandidates)
     building.zoneIDs = candidates
-    PC_Util.sort(building.zoneIDs, _sortAsc)
-    PC_Util.sort(building.features.zoneTypes, _sortAsc)
-    PC_Util.sort(building.features.zoneNames, _sortAsc)
+    PC_Util.sort(building.zoneIDs)
+    PC_Util.sort(building.features.zoneTypes)
+    PC_Util.sort(building.features.zoneNames)
     building._placeKey = placeCandidates[1] or "unassigned"
 end
 
@@ -200,7 +199,7 @@ function Session:processRoom()
     if z ~= nil and addUnique(building.features.levels,
         building.levelSeen, z)
     then
-        PC_Util.sort(building.features.levels, _sortAsc)
+        PC_Util.sort(building.features.levels)
     end
     building.size.roomCount = #building.rooms
     building.size.floorCount = #building.features.levels
@@ -271,7 +270,7 @@ function Session:assignZonesToPlaces()
                     addUnique(candidates, seen, area.placeKey)
                 end
             end
-            PC_Util.sort(candidates, _sortAsc)
+            PC_Util.sort(candidates)
             placeKey = candidates[1]
         end
         if zone.output then
@@ -296,7 +295,6 @@ function Session:assignZonesToPlaces()
         end
     end
 end
-
 
 return Session
 
