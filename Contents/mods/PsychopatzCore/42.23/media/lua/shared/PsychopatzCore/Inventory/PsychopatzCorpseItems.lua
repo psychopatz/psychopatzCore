@@ -301,7 +301,7 @@ function CorpseItems.Transmit(corpse)
     if not isAuthority() then
         return false, "not_authority"
     end
-    if isServer and isServer() == true
+    if RuntimeRole.IsServer()
         and corpse and corpse.transmitCompleteItemToClients
     then
         local ok = pcall(corpse.transmitCompleteItemToClients, corpse)

@@ -677,6 +677,7 @@ T.suite("radio_os.radio_os_core", function()
     end)
 
     T.test("walkie_hotbar_guard", function()
+        T.addPackagePaths()
         local root = "Contents/mods/PsychopatzCore/" .. T.runtime() .. "/media/lua/"
         local tickCallback
 

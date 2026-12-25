@@ -1,4 +1,5 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 local function compareTimerSelfMsDesc(left, right)
     return (left.selfMsPerSec or left.msPerSec or 0) > (right.selfMsPerSec or right.msPerSec or 0)
@@ -369,7 +370,7 @@ function PsychopatzProfilerWindow:refreshMetrics(force)
             add(self.metricList, metric.name, formatted(value))
         end
     end
-    if isClient and isClient() and PsychopatzCore.ProfilerClient then
+    if RuntimeRole.IsClient() and PsychopatzCore.ProfilerClient then
         if now - (self.lastServerRequestAt or 0) >= 2000 then
             PsychopatzCore.ProfilerClient.RequestServerSnapshot()
             self.lastServerRequestAt = now

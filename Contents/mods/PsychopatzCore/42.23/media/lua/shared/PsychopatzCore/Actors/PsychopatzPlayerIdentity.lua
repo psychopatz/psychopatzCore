@@ -39,9 +39,7 @@ local function safeCall(obj, method, ...)
 end
 
 local function isSinglePlayerAuthority()
-    local server = isServer and isServer() == true
-    local client = isClient and isClient() == true
-    return not server and not client
+    return RuntimeRole.IsSinglePlayer()
 end
 
 local function nowTimestamp()
@@ -517,7 +515,7 @@ function PlayerIdentity.GetAccountKey(player)
         return tostring(player.accountKey)
     end
 
-    if isSinglePlayerAuthority() or (player.isLocalPlayer and player:isLocalPlayer() and not isClient()) then
+    if isSinglePlayerAuthority() or (player.isLocalPlayer and player:isLocalPlayer() and not RuntimeRole.IsClient()) then
         local slot = safeCall(player, "getPlayerNum")
         if slot == nil then slot = safeCall(player, "getPlayerIndex") end
         if slot ~= nil then

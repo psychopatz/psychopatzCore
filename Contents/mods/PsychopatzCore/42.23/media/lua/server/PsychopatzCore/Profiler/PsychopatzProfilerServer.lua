@@ -1,3 +1,5 @@
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+
 PsychopatzCore.ProfilerServer = PsychopatzCore.ProfilerServer or {}
 local Server = PsychopatzCore.ProfilerServer
 
@@ -16,19 +18,8 @@ local function onClientCommand(module, command, player)
     }, { immediate = not transport.HasTickLoop() })
 end
 
-local function allowsServerCode()
-    local role = PsychopatzCore and PsychopatzCore.RuntimeRole or nil
-    if role and type(role.AllowsServerCode) == "function" then
-        return role.AllowsServerCode() == true
-    end
-    if type(isClient) == "function" and type(isServer) == "function" then
-        return not (isClient() == true and isServer() ~= true)
-    end
-    return true
-end
-
 function Server.Start()
-    if Server.started or not allowsServerCode() then return false end
+    if Server.started or not RuntimeRole.AllowsServerCode() then return false end
     if Events and Events.OnClientCommand then
         Events.OnClientCommand.Add(onClientCommand)
         Server.started = true

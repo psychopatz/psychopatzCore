@@ -4,6 +4,7 @@
 -- Kahlua2-safe Lua 5.1.
 
 require "PsychopatzCore/00_PsychopatzCore_Init"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 PsychopatzCore.ActorSocialClient = PsychopatzCore.ActorSocialClient or {}
 local Client = PsychopatzCore.ActorSocialClient
@@ -37,10 +38,7 @@ end
 
 local function dispatchToServer(command, args, serverMethodName)
     local player = localPlayer()
-    local role = PsychopatzCore and PsychopatzCore.RuntimeRole or nil
-    local isRemoteClient = role and type(role.HasServerAuthority) == "function"
-        and (not role.HasServerAuthority())
-        or (type(isClient) == "function" and isClient() == true and not (type(isServer) == "function" and isServer() == true))
+    local isRemoteClient = not RuntimeRole.HasServerAuthority()
     if not isRemoteClient then
         local server = PsychopatzCore and PsychopatzCore.ActorSocialServer or nil
         if server and type(server[serverMethodName]) == "function" then

@@ -28,7 +28,7 @@ Single live state file (no `HANDOFF.md`).
 | A1 | DONE | Deleted stray `.codebase-memory`, 22 dead/orphan files, dead pre-pub legacy branches (`-1,958 LOC`, `orphans` 36→14, `legacy` 126→100, `stray` 1→0). Independent verifier PASS. Commits: MS `baecf81`, DT `e4d66b56`, PH `1771764ac`, Core `b86a270d`. |
 | A2 | DONE | Collapsed 295 forwarding stubs (`322→27`, `-91.6%`; Core/MS/DT `0`), 379 tiny files (`682→303`), `-457` Lua files (`4,675→4,218`), `0` new monoliths. Fixed 6 verifier-caught global-scope leaks (`luac5.1 -l` clean). All 4 suites + cycles + cross-mod audit green. Commits: MS `dc02cde`, DT `5c0094df`, PH `09be59883`, Core (this commit). |
 | A3 | DONE | Eradicated ALL `738 → 0` bare `table.sort` calls (`-100%`) and ALL `566 → 0` inline sort closures (`-100%`) across all 4 repos using `PC_Util.sort` + static comparators (0 SWO bugs, 0 global leaks, 0 regressions). Commits: MS `647e10b`, DT `42444ec0`, PH + Core (this wave). |
-| A4 | IN_PROGRESS | Cross-repo seam, split-system, and authority cleanup. |
-| A5 | PENDING | `>600 LOC` monolith decomposition into cohesive `<= 350 LOC` modules. |
+| A4 | DONE | Unified Core (22 files) & DT (8 files) onto `PC_RuntimeRole` (0 raw `isServer`/`isClient` outside `PC_RuntimeRole`), fixed 3 Core authority bugs + `SETGLOBAL value` + 2 DT dead contract calls, dropped `legacy_marker_files` `126→16 (-87.3%)`, deleted dead `PNC_StartingCompanionSanitizer` (`orphans 36→13`). All 4 suites + cycles + cross-mod audit + ratchet PASS. |
+| A5 | IN_PROGRESS | `>600 LOC` runtime monolith decomposition into cohesive `<= 350 LOC` modules behind frozen facades. |
 | A6 | PENDING | Stale `Jobs/` archival and `01_SYSTEM_MAP.md` / `ARCHITECTURE.md` reconciliation. |
 | A7 | PENDING | Final full-ecosystem adversarial verification, full suites, and closure. |

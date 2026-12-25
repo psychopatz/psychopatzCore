@@ -9,6 +9,7 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ItemDurability = PsychopatzCore.ItemDurability or {}
 
 local Durability = PsychopatzCore.ItemDurability
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 Durability.COMMAND_MUTATE = "ItemDurabilityMutate"
 Durability.DEFAULT_OBJECT_MAX = 10
 
@@ -149,12 +150,10 @@ local function buildDescriptor(resolved, kind, owner, player)
 end
 
 local function syncMutatedItem(item, kind, player)
-    local isServerEnv = type(isServer) == "function" and isServer() == true
-    local isClientEnv = type(isClient) == "function" and isClient() == true
     if kind == "inventory_item" and player and type(syncItemFields) == "function" then
         pcall(syncItemFields, player, item)
     end
-    if (isServerEnv or not isClientEnv) and type(sendItemStats) == "function" then
+    if RuntimeRole.AllowsServerCode() and type(sendItemStats) == "function" then
         pcall(sendItemStats, item)
     elseif type(item.syncItemFields) == "function" then
         pcall(item.syncItemFields, item)
@@ -223,7 +222,7 @@ function Durability.Mutate(target, delta, opts)
     local resolved, kind, owner = unwrapTarget(target)
     if not resolved then return false, "target_invalid" end
 
-    local isMPClient = type(isClient) == "function" and isClient() == true
+    local isMPClient = RuntimeRole.IsClient()
     if isMPClient then
         local player = opts.player or (type(getPlayer) == "function" and getPlayer() or nil)
         local desc = buildDescriptor(resolved, kind, owner, player)

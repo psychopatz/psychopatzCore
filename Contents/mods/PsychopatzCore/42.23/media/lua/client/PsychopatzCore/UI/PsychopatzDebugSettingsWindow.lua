@@ -2,6 +2,7 @@ require "ISUI/ISLabel"
 require "PsychopatzCore/UI/PsychopatzUI"
 local InGameSettings = require "PsychopatzCore/UI/PsychopatzSettingsWindow"
 local DebugSettings = require "PsychopatzCore/Debug/PsychopatzDebugSettings"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 PsychopatzCore.DebugSettingsWindow = PsychopatzCore.DebugSettingsWindow or {}
 
@@ -28,8 +29,7 @@ local function currentPlayer()
 end
 
 local function canSendServerSetting()
-    return isClient and isClient()
-        and (not isServer or not isServer())
+    return RuntimeRole.IsPureClient()
         and sendClientCommand ~= nil
 end
 

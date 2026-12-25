@@ -2,39 +2,17 @@
 -- Resolves transitive dependency closures, detects cycles, and enforces runtime-role eligibility.
 
 local Contract = require "PsychopatzCore/Kernel/PC_CapabilityContract"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 local Resolver = {}
 
 local function getCurrentRoles()
-    local RuntimeRole = PsychopatzCore and PsychopatzCore.RuntimeRole
     local roles = { shared = true }
-
-    if RuntimeRole and type(RuntimeRole.AllowsClientCode) == "function" then
-        if (RuntimeRole.HasLocalClient and RuntimeRole.HasLocalClient())
-            or RuntimeRole.AllowsClientCode()
-        then
-            roles.client = true
-        end
-        if (RuntimeRole.HasServerAuthority and RuntimeRole.HasServerAuthority())
-            or (RuntimeRole.AllowsServerCode and RuntimeRole.AllowsServerCode())
-        then
-            roles.server = true
-        end
-    else
-        -- Fallback using PZ engine globals if RuntimeRole not yet loaded
-        local client = (type(isClient) == "function" and isClient())
-        local server = (type(isServer) == "function" and isServer())
-        if client then
-            roles.client = true
-        end
-        if server then
-            roles.server = true
-        end
-        if not client and not server then
-            -- Single-player / local test role: can act as client and local server
-            roles.client = true
-            roles.server = true
-        end
+    if RuntimeRole.HasLocalClient() then
+        roles.client = true
+    end
+    if RuntimeRole.HasServerAuthority() then
+        roles.server = true
     end
     return roles
 end

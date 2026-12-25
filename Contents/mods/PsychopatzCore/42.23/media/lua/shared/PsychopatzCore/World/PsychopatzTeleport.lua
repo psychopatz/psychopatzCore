@@ -1,5 +1,6 @@
 require "PsychopatzCore/00_PsychopatzCore_Init"
 require "PsychopatzCore/World/PsychopatzTeleportDestination"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Teleport = PsychopatzCore.Teleport or {}
@@ -120,7 +121,7 @@ function Teleport.ToCoordinates(player, x, y, z, options)
 
     -- A multiplayer client owns its own position but not the authority, so ask
     -- the server and apply the approval when it arrives.
-    if type(isClient) == "function" and isClient() then
+    if RuntimeRole.IsClient() then
         if type(Teleport.RequestApproval) == "function"
             and Teleport.RequestApproval(player, targetX, targetY, targetZ)
         then
@@ -132,7 +133,7 @@ function Teleport.ToCoordinates(player, x, y, z, options)
     -- A dedicated server cannot move a remote player's client by mutating its
     -- own copy, because position is client-authoritative. Deliver the
     -- destination and let that client apply it.
-    if type(isServer) == "function" and isServer() then
+    if RuntimeRole.IsServer() then
         if Teleport.PushToCoordinates(player, targetX, targetY, targetZ) then
             return true, "pushed", targetX, targetY, targetZ, exact
         end

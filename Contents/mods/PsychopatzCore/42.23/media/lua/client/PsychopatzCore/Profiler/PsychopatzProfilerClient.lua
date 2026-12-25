@@ -1,3 +1,5 @@
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
+
 PsychopatzCore.ProfilerClient = PsychopatzCore.ProfilerClient or {}
 local Client = PsychopatzCore.ProfilerClient
 local Translation = PsychopatzCore.Translation
@@ -20,7 +22,7 @@ local function onServerCommand(module, command, args)
 end
 
 function Client.RequestServerSnapshot()
-    if not Client.started or not isClient or not isClient() then return false end
+    if not Client.started or not RuntimeRole.IsClient() then return false end
     local player = getPlayer and getPlayer() or nil
     local debugAccess = PsychopatzCore.Debug
     if not player or not debugAccess or not debugAccess.CanUse

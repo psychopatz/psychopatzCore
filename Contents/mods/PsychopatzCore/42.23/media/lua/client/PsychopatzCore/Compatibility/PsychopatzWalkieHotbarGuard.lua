@@ -1,4 +1,5 @@
 require "TimedActions/ISAttachItemHotbar"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 -- Build 42 can lose the active Kahlua call frame when setAttachedItem() is
 -- invoked directly from the attach animation event. Walkies reliably expose
@@ -154,7 +155,7 @@ if not ISAttachItemHotbar._psychopatzWalkieAttachGuardInstalled then
     end
 
     function ISAttachItemHotbar:perform()
-        local isMPClient = type(isClient) == "function" and isClient() == true
+        local isMPClient = RuntimeRole.IsClient()
         if not isWalkieAction(self) or isMPClient then
             return vanillaPerform(self)
         end
@@ -201,7 +202,7 @@ if not ISAttachItemHotbar._psychopatzWalkieAttachGuardInstalled then
         if type(syncItemFields) == "function" then
             syncItemFields(self.character, self.item)
         end
-        if didTouch and not (type(isServer) == "function" and isServer() == true)
+        if didTouch and not RuntimeRole.IsServer()
             and chr.isLocalPlayer and chr:isLocalPlayer()
         then
             deferClothingUpdate(chr)
@@ -225,7 +226,7 @@ local function installUnequipGuard()
     local vanillaUnequipPerform = ISUnequipAction.perform
 
     function ISUnequipAction:perform()
-        local isMPClient = type(isClient) == "function" and isClient() == true
+        local isMPClient = RuntimeRole.IsClient()
         if not isWalkieItem(self.item) or isMPClient then
             return vanillaUnequipPerform(self)
         end

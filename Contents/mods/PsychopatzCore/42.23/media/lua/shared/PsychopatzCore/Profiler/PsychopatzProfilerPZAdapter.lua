@@ -1,5 +1,6 @@
 local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
 local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 local Adapter = {}
 
@@ -29,8 +30,8 @@ function Adapter.nowMs()
 end
 
 function Adapter.sourceType()
-    if isServer and isServer() then return "server" end
-    if isClient and isClient() then return "client" end
+    if RuntimeRole.IsServer() then return "server" end
+    if RuntimeRole.IsClient() then return "client" end
     return "singleplayer"
 end
 
@@ -91,6 +92,7 @@ local function readMethod(object, name)
     if object == nil then return nil end
     local ok, method = pcall(function() return object[name] end)
     if not ok or type(method) ~= "function" then return nil end
+    local value
     ok, value = pcall(method, object)
     return ok and type(value) == "number" and value or nil
 end

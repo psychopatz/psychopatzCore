@@ -5,7 +5,7 @@ PsychopatzCore.ZombieKillDetector =
 local Core = PsychopatzCore
 local Detector = Core.ZombieKillDetector
 local Internal = Detector.Internal or {}
-local RuntimeRole = Core.RuntimeRole
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 Detector.Internal = Internal
 Detector.VERSION = Detector.VERSION or 1
@@ -49,29 +49,19 @@ local function nowMillis()
 end
 
 local function runtimeIsClient()
-    return RuntimeRole and RuntimeRole.IsClient
-        and RuntimeRole.IsClient() == true
-        or (isClient and isClient() or false)
+    return RuntimeRole.IsClient()
 end
 
 local function runtimeIsServer()
-    return RuntimeRole and RuntimeRole.IsServer
-        and RuntimeRole.IsServer() == true
-        or (isServer and isServer() or false)
+    return RuntimeRole.IsServer()
 end
 
 local function isPureClient()
-    if RuntimeRole and RuntimeRole.IsPureClient then
-        return RuntimeRole.IsPureClient() == true
-    end
-    return runtimeIsClient() and not runtimeIsServer()
+    return RuntimeRole.IsPureClient()
 end
 
 local function isAuthority()
-    if RuntimeRole and RuntimeRole.AllowsServerCode then
-        return RuntimeRole.AllowsServerCode() == true
-    end
-    return not isPureClient()
+    return RuntimeRole.AllowsServerCode()
 end
 
 local function runtimeRole()

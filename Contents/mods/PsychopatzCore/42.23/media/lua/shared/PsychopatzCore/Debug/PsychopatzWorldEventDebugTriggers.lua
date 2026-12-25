@@ -23,6 +23,7 @@ PsychopatzCore.WorldEventDebugTriggers = PsychopatzCore.WorldEventDebugTriggers 
 local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local EngineSignals = require "PsychopatzCore/Events/PC_EngineSignals"
 local Gossip = require "PsychopatzCore/WorldKnowledge/PsychopatzGossip"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 local Triggers = PsychopatzCore.WorldEventDebugTriggers
 
@@ -82,12 +83,7 @@ local function safeCall(obj, method, ...)
 end
 
 local function isPureMPClient()
-    local role = PsychopatzCore and PsychopatzCore.RuntimeRole or nil
-    if role and type(role.IsClientOnly) == "function" then
-        return role.IsClientOnly() == true
-    end
-    return type(isClient) == "function" and isClient() == true
-        and not (type(isServer) == "function" and isServer() == true)
+    return RuntimeRole.IsPureClient()
 end
 
 -- Resolves the nearest real Build 42 RoomDef around (x, y) for native doAlarm(roomDef, true).

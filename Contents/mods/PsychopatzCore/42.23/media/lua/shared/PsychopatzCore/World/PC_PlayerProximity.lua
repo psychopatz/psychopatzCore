@@ -5,6 +5,7 @@ PsychopatzCore.PlayerProximity = PsychopatzCore.PlayerProximity or {}
 
 local Proximity = PsychopatzCore.PlayerProximity
 local ContainerSync = require "PsychopatzCore/Inventory/PsychopatzContainerSync"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 Proximity.DEFAULT_BUBBLE_RADIUS = 22
 Proximity.DEFAULT_HYSTERESIS_RADIUS = 28
@@ -22,7 +23,7 @@ end
 function Proximity.ForEachPlayer(callback)
     if type(callback) ~= "function" then return end
     local visited = false
-    if type(isServer) == "function" and isServer() == true and type(getOnlinePlayers) == "function" then
+    if RuntimeRole.IsServer() and type(getOnlinePlayers) == "function" then
         local players = getOnlinePlayers()
         if players then
             local size = tonumber(safeCall(players, "size")) or (type(players) == "table" and #players or 0)
@@ -47,7 +48,7 @@ function Proximity.ForEachPlayer(callback)
         end
         if visited then return end
     end
-    if not (type(isServer) == "function" and isServer() == true) and type(getSpecificPlayer) == "function" then
+    if not RuntimeRole.IsServer() and type(getSpecificPlayer) == "function" then
         local player = getSpecificPlayer(0)
         if player then
             callback(player)
@@ -117,7 +118,7 @@ function Proximity.ResolveOwnerPlayer(record, opts)
     end
 
     -- In singleplayer / listen-server, fall back to local player 0 for owned records
-    local dedicated = (type(isServer) == "function" and isServer() == true)
+    local dedicated = RuntimeRole.IsServer()
     if not dedicated then
         if fallbackSingle then return fallbackSingle end
         if type(getSpecificPlayer) == "function" then

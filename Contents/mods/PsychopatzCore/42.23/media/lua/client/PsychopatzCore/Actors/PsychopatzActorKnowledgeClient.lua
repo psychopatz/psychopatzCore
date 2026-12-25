@@ -5,6 +5,7 @@
 require "PsychopatzCore/00_PsychopatzCore_Init"
 
 local Exchange = require "PsychopatzCore/Actors/PsychopatzActorIdentityExchange"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 PsychopatzCore.ActorKnowledgeClient = PsychopatzCore.ActorKnowledgeClient or {}
 local Client = PsychopatzCore.ActorKnowledgeClient
@@ -185,7 +186,7 @@ end
 
 local function dispatchToServer(command, args, serverMethodName)
     local player = localPlayer()
-    local isRemoteClient = type(isClient) == "function" and isClient() == true
+    local isRemoteClient = RuntimeRole.IsClient()
     if not isRemoteClient then
         local server = PsychopatzCore and PsychopatzCore.ActorKnowledgeServer or nil
         if server and type(server[serverMethodName]) == "function" then

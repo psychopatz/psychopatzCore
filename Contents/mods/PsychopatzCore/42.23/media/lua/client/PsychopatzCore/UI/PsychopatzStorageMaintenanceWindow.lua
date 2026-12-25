@@ -2,6 +2,7 @@
 -- Never auto-deletes saves; requires explicit admin action on inactive worlds.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 local function _sortAsc(a, b) return a < b end
 PsychopatzCore = PsychopatzCore or {}
 
@@ -55,7 +56,7 @@ end
 
 function Maintenance.RequestList()
     local player = getPlayer and getPlayer() or nil
-    if isClient and isClient() and type(sendClientCommand) == "function" and player then
+    if RuntimeRole.IsClient() and type(sendClientCommand) == "function" and player then
         sendClientCommand(player, Core.COMMAND_MODULE, "StorageListWorlds", {})
         return nil
     end
@@ -68,7 +69,7 @@ function Maintenance.RequestPrune(worldUuid)
     worldUuid = tostring(worldUuid or "")
     if worldUuid == "" then return false, "invalid_world_uuid" end
     local player = getPlayer and getPlayer() or nil
-    if isClient and isClient() and type(sendClientCommand) == "function" and player then
+    if RuntimeRole.IsClient() and type(sendClientCommand) == "function" and player then
         sendClientCommand(player, Core.COMMAND_MODULE, "StoragePruneWorld", {
             worldUuid = worldUuid,
         })

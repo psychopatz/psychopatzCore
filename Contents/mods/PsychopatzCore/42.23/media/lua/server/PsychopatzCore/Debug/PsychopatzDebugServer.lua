@@ -1,6 +1,7 @@
 if PsychopatzCore and PsychopatzCore.RuntimeRole and not PsychopatzCore.RuntimeRole.AllowsServerCode() then return end
 
 require "PsychopatzCore/00_PsychopatzCore_Init"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 require "PsychopatzCore/Inventory/PsychopatzItemTransfer"
 local SurvivorWorldPresence = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldPresence"
@@ -199,18 +200,7 @@ local function onPsychopatzCommand(module, command, player, args)
     end
 end
 
-local function allowsServerCode()
-    local role = PsychopatzCore and PsychopatzCore.RuntimeRole or nil
-    if role and type(role.AllowsServerCode) == "function" then
-        return role.AllowsServerCode() == true
-    end
-    if type(isClient) == "function" and type(isServer) == "function" then
-        return not (isClient() == true and isServer() ~= true)
-    end
-    return true
-end
-
-if allowsServerCode() then
+if RuntimeRole.AllowsServerCode() then
     if Events and Events.OnClientCommand and Events.OnClientCommand.Add then
         Events.OnClientCommand.Add(onPsychopatzCommand)
     end

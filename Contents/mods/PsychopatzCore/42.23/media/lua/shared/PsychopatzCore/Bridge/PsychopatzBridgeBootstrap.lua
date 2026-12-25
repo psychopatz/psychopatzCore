@@ -5,6 +5,7 @@ PsychopatzCore.BridgeBootstrap = Bootstrap
 
 local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
 local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
+local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 Bootstrap.CONFIG_FILE = "bridge_config.json"
 Bootstrap.enabled = false
@@ -43,10 +44,8 @@ end
 -- authority. Dedicated servers must not start it, while a pure MP client and
 -- the client half of a listen server must be able to host it locally.
 local function bridgeRuntime()
-    local server = isServer and isServer() or false
-    local client = isClient and isClient() or false
-    if server and not client then return false, "dedicated_server" end
-    if client then return true, "multiplayer_client" end
+    if not RuntimeRole.HasLocalClient() then return false, "dedicated_server" end
+    if RuntimeRole.IsClient() then return true, "multiplayer_client" end
     return true, "singleplayer"
 end
 
