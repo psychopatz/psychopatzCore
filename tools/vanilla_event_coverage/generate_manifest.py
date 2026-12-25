@@ -23,6 +23,7 @@ DEFAULT_LUA_ROOT = Path(
 DEFAULT_OUTPUT = (
     Path(__file__).resolve().parents[2]
     / "Docs"
+    / "Archive"
     / "Jobs"
     / "UnifiedVanillaWorldEventSemantics"
     / "VANILLA_EVENT_COVERAGE.json"

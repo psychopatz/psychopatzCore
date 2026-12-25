@@ -26,9 +26,43 @@ Single live state file (no `HANDOFF.md`).
 | --- | --- | --- |
 | A0 | DONE | Baseline verified, audits completed, job docs seeded and committed (`34a16bfa`). |
 | A1 | DONE | Deleted stray `.codebase-memory`, 22 dead/orphan files, dead pre-pub legacy branches (`-1,958 LOC`, `orphans` 36→14, `legacy` 126→100, `stray` 1→0). Independent verifier PASS. Commits: MS `baecf81`, DT `e4d66b56`, PH `1771764ac`, Core `b86a270d`. |
-| A2 | DONE | Collapsed 295 forwarding stubs (`322→27`, `-91.6%`; Core/MS/DT `0`), 379 tiny files (`682→303`), `-457` Lua files (`4,675→4,218`), `0` new monoliths. Fixed 6 verifier-caught global-scope leaks (`luac5.1 -l` clean). All 4 suites + cycles + cross-mod audit green. Commits: MS `dc02cde`, DT `5c0094df`, PH `09be59883`, Core (this commit). |
-| A3 | DONE | Eradicated ALL `738 → 0` bare `table.sort` calls (`-100%`) and ALL `566 → 0` inline sort closures (`-100%`) across all 4 repos using `PC_Util.sort` + static comparators (0 SWO bugs, 0 global leaks, 0 regressions). Commits: MS `647e10b`, DT `42444ec0`, PH + Core (this wave). |
-| A4 | DONE | Unified Core (22 files) & DT (8 files) onto `PC_RuntimeRole` (0 raw `isServer`/`isClient` outside `PC_RuntimeRole`), fixed 3 Core authority bugs + `SETGLOBAL value` + 2 DT dead contract calls, dropped `legacy_marker_files` `126→16 (-87.3%)`, deleted dead `PNC_StartingCompanionSanitizer` (`orphans 36→13`). All 4 suites + cycles + cross-mod audit + ratchet PASS. |
+| A2 | DONE | Collapsed 295 forwarding stubs (`322→27`, `-91.6%`; Core/MS/DT `0`), 379 tiny files (`682→303`), `-457` Lua files (`4,675→4,218`), `0` new monoliths. Fixed 6 verifier-caught global-scope leaks (`luac5.1 -l` clean). All 4 suites + cycles + cross-mod audit green. Commits: MS `dc02cde`, DT `5c0094df`, PH `09be59883`, Core `bb9f58bd`. |
+| A3 | DONE | Eradicated ALL `738 → 0` bare `table.sort` calls (`-100%`) and ALL `566 → 0` inline sort closures (`-100%`) across all 4 repos using `PC_Util.sort` + static comparators (0 SWO bugs, 0 global leaks, 0 regressions). Commits: MS `647e10b`, DT `42444ec0`, PH `eb6e71d92`, Core `a08f55cc`. |
+| A4 | DONE | Unified Core (22 files) & DT (8 files) onto `PC_RuntimeRole` (0 raw `isServer`/`isClient` outside `PC_RuntimeRole`), fixed 3 Core authority bugs + `SETGLOBAL value` + 2 DT dead contract calls, dropped `legacy_marker_files` `126→15 (-88.1%)`, deleted dead `PNC_StartingCompanionSanitizer` (`orphans 36→13`). Commits: DT `d20b7811`, PH `270eac790`, Core `f74d9a5a`. |
 | A5 | DONE | Decomposed ALL `136 / 136` runtime `>600 LOC` monoliths (`145 → 8` data-packs only, `-94.5%`): Core `56/56` (`14356aaf`, `-4,436 LOC`), MarketSense `13/13` (`14130ac`), DynamicTrading `9/9` (`713a758a`, `0` monoliths), ProjectHoomans `58/58` (`660d08266`, `0` regressions). `lua_files` `-211`, `lua_loc` `-3,564` vs baseline. |
-| A6 | DONE | Removed stray `luac.out`, archived 62 completed/historical `Jobs/` folders into `Archive/Jobs/` (`64 → 2` active), reconciled `01_SYSTEM_MAP.md` & `ARCHITECTURE.md`. |
-| A7 | IN_PROGRESS | Final full-ecosystem adversarial verification, full 4-repo suites, and closure. |
+| A6 | DONE | Removed stray `luac.out`, archived 62 completed/historical `Jobs/` folders into `Archive/Jobs/` (`64 → 2` active), reconciled `01_SYSTEM_MAP.md` & `ARCHITECTURE.md`. Commits: DT `e5846e5b`, PH `17664f696`, Core `9bef51b1`. |
+| A7 | DONE | Full-ecosystem verification, independent adversarial verifier fix (`VANILLA_EVENT_COVERAGE.json` archive path in `test_vanilla_event_coverage_manifest.py` & `generate_manifest.py`), 9/9 ratchet metrics IMPROVED, all 4 repos clean on `main`, independent verifier `VERDICT: PASS`. |
+
+## Final Snapshot (A7 — 2026-12-25)
+
+| Repo | Final HEAD (before A7 doc commit) | Lua Files | Lua LOC | <35 LOC | Fwd Stubs | Micro | >600 LOC | Orphans? | Legacy | table.sort | Closures | Stray | Jobs/ |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `psychopatzCore` | `9bef51b1` (+A7) | 770 | 172,866 | 27 | 0 | 13 | 3 | 1 | 1 | 0 | 0 | 0 | 1 |
+| `MarketSense` | `14130ac` | 127 | 27,057 | 1 | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `DynamicTrading` | `e5846e5b` | 179 | 41,507 | 11 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `ProjectHoomans` | `17664f696` | 3,388 | 681,168 | 264 | 27 | 118 | 4 | 11 | 14 | 0 | 0 | 0 | 1 |
+| **TOTAL** | - | **4,464** | **922,598** | **303** | **27** | **133** | **8** | **13** | **15** | **0** | **0** | **0** | **2** |
+
+### Before vs After Ratchet Scorecard (`--strict` PASS — 9/9 IMPROVED)
+
+| Metric | Baseline (A0) | Final (A7) | Delta | Status |
+| --- | ---: | ---: | ---: | --- |
+| `lua_files` | 4,675 | 4,464 | `-211` (`-4.5%`) | IMPROVED |
+| `lua_loc` | 926,162 | 922,598 | `-3,564` (`-0.4%`) | IMPROVED |
+| `tiny_files` (`<35 LOC`) | 682 | 303 | `-379` (`-55.6%`) | IMPROVED |
+| `forwarding_stubs` | 322 | 27 | `-295` (`-91.6%`) | IMPROVED |
+| `monoliths` (`>600 LOC`) | 145 | 8 *(pure data catalogs)* | `-137` (`-94.5%`) | IMPROVED |
+| `suspect_orphans` | 36 | 13 | `-23` (`-63.9%`) | IMPROVED |
+| `legacy_marker_files` | 126 | 15 | `-111` (`-88.1%`) | IMPROVED |
+| `bare_table_sort_hits` | 738 | 0 | `-738` (`-100.0%`) | IMPROVED |
+| `inline_sort_closure_hits` | 566 | 0 | `-566` (`-100.0%`) | IMPROVED |
+| `stray_media_artifacts` | 1 | 0 | `-1` (`-100.0%`) | IMPROVED |
+| `jobs_doc_folders` (active) | 64 | 2 | `-62` (`-96.9%`) | IMPROVED |
+
+### Final Automated Verification (A7)
+- `psychopatzCore`: `PASS 40/40 lua | py=19/19 | tier0=17/17`, `unittest discover tests/test_*.py` `6/6 OK` (`test_lua_require_cycles`, `test_vanilla_event_coverage_manifest`, `test_worn_item_ids`), `generate_manifest.py --check` OK (203 entries).
+- `MarketSense`: `PASS 18/18 lua | 2/2 python-tools | tier0=17/17`.
+- `DynamicTrading`: `PASS 20/20 lua | tier0=17/17`.
+- `ProjectHoomans`: `65/106 lua PASS | py=1/1 | tier0=17/17` (`0` regressions vs A0 baseline `97` pre-existing failing cases: `NEW=0`), `tests/test_*.py` `22/22 OK`, `1,094/1,095` server Lua files guarded by `RuntimeRole.AllowsServerCode()` (sole exception: 2-line `00_PNC_Server_Init.lua` delegating to guarded `PNC_ServerComposition.lua`).
+- `cross_mod_contract_audit.py`: `missing_requires=0`, `wrong_side_requires=0`, `case_mismatch_requires=0`, `style_mismatches=0`, `split_traps=0`, `bad_glyphs=0`, `mock_drift=0`.
+- Independent Adversarial Verifier (`A7`): `VERDICT: PASS` across all 1,226 modified/added Lua files (`luac5.1 -p` 0 errors, 0 `require("...")`, 0 Kahlua2 hazards, 0 bare sorts/inline closures, 0 pushes, 0 new branches).

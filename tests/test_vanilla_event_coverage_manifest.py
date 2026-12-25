@@ -9,7 +9,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GENERATOR = REPO_ROOT / "tools" / "vanilla_event_coverage" / "generate_manifest.py"
-MANIFEST_PATH = REPO_ROOT / "Docs" / "Jobs" / "UnifiedVanillaWorldEventSemantics" / "VANILLA_EVENT_COVERAGE.json"
+MANIFEST_PATH = REPO_ROOT / "Docs" / "Archive" / "Jobs" / "UnifiedVanillaWorldEventSemantics" / "VANILLA_EVENT_COVERAGE.json"
 
 sys.path.insert(0, str(GENERATOR.parent))
 import generate_manifest  # noqa: E402
