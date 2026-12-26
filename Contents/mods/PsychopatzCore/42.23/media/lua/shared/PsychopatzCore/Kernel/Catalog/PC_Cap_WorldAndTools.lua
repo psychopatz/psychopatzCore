@@ -62,16 +62,16 @@ addDescriptor({
     domain = "Input",
     roles = { client = true },
     load = function()
-        return require "PsychopatzCore/Input/PsychopatzKeybinds"
+        return PsychopatzCore.Keybinds or require "PsychopatzCore/Input/PsychopatzKeybinds"
     end,
     activate = function(context)
-        local Keybinds = require "PsychopatzCore/Input/PsychopatzKeybinds"
+        local Keybinds = PsychopatzCore.Keybinds or require "PsychopatzCore/Input/PsychopatzKeybinds"
         if type(Keybinds) == "table" and Keybinds.Install then
             Keybinds.Install()
         end
     end,
     deactivate = function(context)
-        local Keybinds = require "PsychopatzCore/Input/PsychopatzKeybinds"
+        local Keybinds = PsychopatzCore.Keybinds or require "PsychopatzCore/Input/PsychopatzKeybinds"
         if type(Keybinds) == "table" and Keybinds.Uninstall then
             Keybinds.Uninstall()
         end

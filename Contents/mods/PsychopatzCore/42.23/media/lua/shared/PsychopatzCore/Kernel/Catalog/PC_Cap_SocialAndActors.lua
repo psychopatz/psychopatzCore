@@ -91,8 +91,10 @@ addDescriptor({
     roles = { shared = true, client = true, server = true },
     depends = { "core.translation" },
     load = function()
-        require "PsychopatzCore/Radio/RadioFrequencies/PsychopatzRadioFrequencies"
-        return require "PsychopatzCore/Radio/CustomChannels/PsychopatzCustomRadio"
+        if not PsychopatzCore.RadioFrequencies then
+            require "PsychopatzCore/Radio/RadioFrequencies/PsychopatzRadioFrequencies"
+        end
+        return PsychopatzCore.CustomRadio or require "PsychopatzCore/Radio/CustomChannels/PsychopatzCustomRadio"
     end,
     facade = function()
         return PsychopatzCore.CustomRadio

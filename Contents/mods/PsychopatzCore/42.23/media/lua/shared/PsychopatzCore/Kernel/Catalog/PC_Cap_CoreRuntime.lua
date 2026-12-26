@@ -124,9 +124,13 @@ addDescriptor({
     domain = "Voice",
     roles = { shared = true, client = true, server = true },
     load = function()
-        require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
-        require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
-        return require "PsychopatzCore/Voice/PsychopatzVoiceGateway"
+        if not (PsychopatzCore.Voice and PsychopatzCore.Voice.Profile) then
+            require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
+        end
+        if not (PsychopatzCore.Voice and PsychopatzCore.Voice.Catalog) then
+            require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
+        end
+        return PsychopatzCore.VoiceGateway or require "PsychopatzCore/Voice/PsychopatzVoiceGateway"
     end,
     facade = function()
         return PsychopatzCore.VoiceGateway
