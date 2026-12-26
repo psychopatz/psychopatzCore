@@ -248,6 +248,45 @@ local function collectRumorHooks(actor, playerKey, out)
     }
 end
 
+local function collectPromiseHooks(actor, playerKey, out)
+    local promMod = PsychopatzCore and PsychopatzCore.SocialPromises or nil
+    if not promMod then return end
+    if type(promMod.GetActivePromise) == "function" then
+        local active = promMod.GetActivePromise(actor, playerKey)
+        if type(active) == "table" then
+            out[#out + 1] = {
+                id = "promise:" .. tostring(active.id or "active"),
+                kind = "active_promise",
+                priority = 89,
+                subjectLabel = tostring(active.itemLabel or "supplies"),
+                line = "You manage to track down " .. tostring(active.itemLabel or "those supplies") .. " yet?",
+                detail = "Bring me " .. tostring(active.itemLabel or "what we agreed on") .. " and I'll hold up my end of the deal.",
+                followUpLabel = "Still working on finding " .. tostring(active.itemLabel or "it") .. ".",
+                followUpUtterance = "Still working on finding " .. tostring(active.itemLabel or "it") .. ".",
+                timeLabel = "earlier",
+                locationLabel = "around here",
+            }
+            return
+        end
+    end
+    local exts = type(actor) == "table" and type(actor.social) == "table" and actor.social.extensions or nil
+    local broken = type(exts) == "table" and exts.lastBrokenPromise or nil
+    if type(broken) == "table" and (broken.playerKey == playerKey or broken.playerKey == string.gsub(playerKey, "^player:", "")) then
+        out[#out + 1] = {
+            id = "promise:broken",
+            kind = "broken_promise",
+            priority = 93,
+            subjectLabel = tostring(broken.itemLabel or "supplies"),
+            line = "Said you'd bring " .. tostring(broken.itemLabel or "those supplies") .. " - guess your word doesn't mean much.",
+            detail = "I waited on you and you never showed. Don't expect another handshake deal anytime soon.",
+            followUpLabel = "Sorry - things went sideways out there.",
+            followUpUtterance = "Sorry - things went sideways out there.",
+            timeLabel = "recently",
+            locationLabel = "around here",
+        }
+    end
+end
+
 local function collectPersonalStateHooks(actor, context, out)
     local injured = (type(context) == "table" and context.injured == true)
         or (type(actor) == "table" and actor.injured == true)
@@ -277,6 +316,7 @@ function Hooks.Select(actor, context, options)
     local candidates = {}
 
     collectMemoryHooks(actor, playerKey, candidates)
+    collectPromiseHooks(actor, playerKey, candidates)
     collectRumorHooks(actor, playerKey, candidates)
     collectGriefHooks(actor, candidates)
     collectWorldHooks(context, candidates)

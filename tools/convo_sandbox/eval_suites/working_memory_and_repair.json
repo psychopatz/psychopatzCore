@@ -12,7 +12,7 @@
       },
       "setupTurns": [
         "Who else is with you?",
-        "Tell me about Hollis."
+        "Tell me about {peer1}."
       ],
       "text": "what does he handle?",
       "expectBranch": "SOCIAL_INQUIRY_ROLE"
@@ -27,7 +27,7 @@
       },
       "setupTurns": [
         "Who else is with you?",
-        "Tell me about Hollis."
+        "Tell me about {peer1}."
       ],
       "text": "do you trust him?",
       "expectBranch": "SOCIAL_INQUIRY_OPINION"
@@ -43,7 +43,7 @@
       "setupTurns": [
         "Who else is with you?"
       ],
-      "text": "what about Una?",
+      "text": "what about {peer2}?",
       "expectBranch": "SOCIAL_INQUIRY_PERSONALITY"
     },
     {

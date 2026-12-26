@@ -149,6 +149,7 @@ local function clearLoadedModules()
         "PsychopatzCore/Actors/PsychopatzSocialConsequences",
         "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry",
         "PsychopatzCore/ConvoEngine/PsychopatzConvoHooks",
+        "PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere",
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory",
         "PsychopatzCore/Dialogue/Social/social_inquiry",
         "PsychopatzCore/Conversation/PsychopatzConversationSocialLines",
@@ -357,6 +358,7 @@ local function loadAllPacks(isReload)
     pcall(require, "PsychopatzCore/Actors/PsychopatzSocialConsequences")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_inquiry")
     pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoHooks")
+    pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere")
     pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
     pcall(require, "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry")
     pcall(require, "DTCommon/Conversation/DTCommon_SocialInquiryAdapter")
@@ -1021,6 +1023,20 @@ local function buildRuntimeContext(npc, overrides, sess)
     local ActorPers = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
     if ActorPers and type(ActorPers.ApplyToDialogueContext) == "function" then
         ActorPers.ApplyToDialogueContext(ctx, npc, { mood = ctx.mood })
+    end
+    local Atmo = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoAtmosphere or nil
+    if Atmo and type(Atmo.ApplyToDialogueContext) == "function" then
+        if sess and type(sess.patience) ~= "table" and type(Atmo.NewPatience) == "function" then
+            sess.patience = Atmo.NewPatience(npc, ctx)
+        end
+        local w = state.world or {}
+        Atmo.ApplyToDialogueContext(ctx, {
+            worldAgeHours = w.worldAgeHours,
+            power = w.power,
+            water = w.water,
+            snowing = ctx.snowing,
+            cold = ctx.cold,
+        }, sess and sess.patience or nil)
     end
     ctx.socialInquiryEnv = { actorsByID = state.npcs or {} }
     if sess then
@@ -3151,12 +3167,26 @@ for line in io.stdin:lines() do
                 if req.reset ~= false then
                     openSession(npc, { overrides = req.overrides })
                 end
+                local function expandEvalPeers(raw)
+                    local s = tostring(raw or "")
+                    local sess = sessionsByNPC[npc.id]
+                    local peers = sess and type(sess.discoveredPeers) == "table" and sess.discoveredPeers or nil
+                    if peers then
+                        if peers[1] and peers[1].name then
+                            s = string.gsub(s, "{peer1}", tostring(peers[1].name))
+                        end
+                        if peers[2] and peers[2].name then
+                            s = string.gsub(s, "{peer2}", tostring(peers[2].name))
+                        end
+                    end
+                    return s
+                end
                 if type(req.setupTurns) == "table" then
                     for i = 1, #req.setupTurns do
-                        selectReply(npc, tostring(req.setupTurns[i]), false, { overrides = req.overrides })
+                        selectReply(npc, expandEvalPeers(req.setupTurns[i]), false, { overrides = req.overrides })
                     end
                 end
-                local res = selectReply(npc, tostring(req.text or ""), req.explain == true, {
+                local res = selectReply(npc, expandEvalPeers(req.text or ""), req.explain == true, {
                     overrides = req.overrides,
                     auditContext = req.auditContext ~= false,
                 })
