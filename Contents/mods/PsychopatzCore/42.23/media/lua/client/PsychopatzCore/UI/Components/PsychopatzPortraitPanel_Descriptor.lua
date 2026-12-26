@@ -78,6 +78,25 @@ local function addWornItem(wornItems, fullType, explicitLocation, visualState)
     return true
 end
 
+local FALLBACK_FEMALE_HAIR = { "Bob", "Long", "Ponytail", "Short", "Bun" }
+local FALLBACK_MALE_HAIR = { "Short", "CrewCut", "Messy", "Parted", "Bald" }
+local FALLBACK_HAIR_COLORS = {
+    { r = 0.14, g = 0.11, b = 0.09 },
+    { r = 0.28, g = 0.19, b = 0.12 },
+    { r = 0.48, g = 0.34, b = 0.18 },
+    { r = 0.36, g = 0.16, b = 0.10 },
+    { r = 0.55, g = 0.54, b = 0.52 },
+}
+
+local function deterministicSeed(spec, key)
+    local raw = tostring((spec and (spec.actorID or spec.id or spec.name)) or key or "survivor")
+    local h = 5381
+    for i = 1, #raw do
+        h = (h * 33 + string.byte(raw, i)) % 2147483647
+    end
+    return math.abs(h)
+end
+
 local function buildDescriptor(spec)
     local key = Support.Key(spec)
     local cached = Support.Lookup(key)
@@ -100,13 +119,22 @@ local function buildDescriptor(spec)
         safeCall(humanVisual, "setSkinTextureName", skinTexture)
         -- A chosen native texture must not inherit the temporary factory
         -- descriptor's random tint. Legacy/custom RGB remains explicit.
-        local tone = tonumber(string.match(tostring(appearance.skinTexture or ""), "^FemaleBody0([1-5])$"))
-            or tonumber(string.match(tostring(appearance.skinTexture or ""), "^MaleBody0([1-5])$"))
-        if tone and humanVisual.setSkinTextureIndex then humanVisual:setSkinTextureIndex(tone - 1) end
+        local tone = tonumber(string.match(tostring(skinTexture), "^FemaleBody0([1-5])$"))
+            or tonumber(string.match(tostring(skinTexture), "^MaleBody0([1-5])$"))
+            or 1
+        if humanVisual.setSkinTextureIndex then humanVisual:setSkinTextureIndex(tone - 1) end
         applySkinColor(humanVisual, appearance.skinColor or { r = 1, g = 1, b = 1 })
-        if appearance.hairModel then safeCall(humanVisual, "setHairModel", appearance.hairModel) end
+        local seed = deterministicSeed(spec, key)
+        local hairModel = appearance.hairModel
+        if not hairModel or hairModel == "" then
+            local pool = female and FALLBACK_FEMALE_HAIR or FALLBACK_MALE_HAIR
+            hairModel = pool[(seed % #pool) + 1]
+        end
+        safeCall(humanVisual, "setHairModel", hairModel)
         safeCall(humanVisual, "setBeardModel", spec and spec.isFemale and "" or (appearance.beardModel or ""))
-        applyColor(humanVisual, appearance.hairColor)
+        local hairColor = appearance.hairColor
+            or FALLBACK_HAIR_COLORS[((math.floor(seed / 7)) % #FALLBACK_HAIR_COLORS) + 1]
+        applyColor(humanVisual, hairColor)
         if humanVisual.addBodyVisualFromItemType then
             if appearance.hairStubble == true then
                 humanVisual:addBodyVisualFromItemType(female and "Base.F_Hair_Stubble" or "Base.M_Hair_Stubble")
