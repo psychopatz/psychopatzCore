@@ -464,6 +464,41 @@ function Rendezvous.ResolveWasted(actorOrTargetID, nowHours, opts)
     return contract, "wasted"
 end
 
+-- Reusable distance/strike-scaled minimum business quota for any rendezvous caller.
+function Rendezvous.ComputeMinQuota(distTiles, opts)
+    opts = type(opts) == "table" and opts or {}
+    local bond = finite(opts.bond, 0)
+    local isFriend = opts.isFriend == true or bond >= 20
+    if isFriend and opts.forceQuota ~= true then
+        return 0
+    end
+    local dist = math.max(0, finite(distTiles, 0))
+    local scale = finite(opts.priceScale, 1.0)
+    if scale <= 0 then scale = 1.0 end
+    local strikes = math.max(0, math.floor(finite(opts.timeWasterCount, 0)))
+    local base = math.max(30, math.floor(20 + math.sqrt(dist / 50) * 10))
+    local strikeMult = 1.0 + (strikes * 0.50)
+    local raw = base * scale * strikeMult
+    return math.max(20, math.floor((raw / 5) + 0.5) * 5)
+end
+
+-- Reusable live contract progress summary for UIs (TradeWindow, HUD, dialogue).
+function Rendezvous.GetContractProgress(actorOrTargetID)
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract then return nil end
+    local required = math.max(0, math.floor(finite(contract.minExpectedValue, 0)))
+    local fulfilled = math.max(0, math.floor(finite(contract.fulfilledValue, 0)))
+    local remaining = math.max(0, required - fulfilled)
+    return {
+        active = contract.state == "en_route" or contract.state == "waiting",
+        state = tostring(contract.state or ""),
+        required = required,
+        fulfilled = fulfilled,
+        remaining = remaining,
+        met = required <= 0 or fulfilled >= required,
+    }
+end
+
 -- Called when a player finishes talking/browsing a waiting trader and closes
 -- without meeting the expected minimum business (or on wait timeout).
 function Rendezvous.FinalizeAfterMeeting(actorOrTargetID, nowHours)

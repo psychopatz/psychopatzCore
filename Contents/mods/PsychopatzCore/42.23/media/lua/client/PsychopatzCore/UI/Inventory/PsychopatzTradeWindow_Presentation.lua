@@ -61,6 +61,10 @@ local function ensurePresentationCache(self, paneWidth)
     end
     local snapshot = self.transferEndpoint and self.transferEndpoint.snapshot or {}
     local budget = tonumber(snapshot and snapshot.budget)
+    local rq = type(snapshot and snapshot.rendezvousQuota) == "table" and snapshot.rendezvousQuota or nil
+    local rqKey = (rq and rq.active == true and (tonumber(rq.required) or 0) > 0)
+        and (tostring(rq.fulfilled or 0) .. "/" .. tostring(rq.required or 0) .. ":" .. tostring(rq.met == true))
+        or ""
     local npcName = tostring(self.npcDisplayName or "TRADER")
     local statusText = tostring(self.statusText or "")
     local cache = self._tradePresentationCache
@@ -74,6 +78,7 @@ local function ensurePresentationCache(self, paneWidth)
         and cache.traderMax == traderMax
         and cache.npcName == npcName
         and cache.statusText == statusText
+        and cache.rqKey == rqKey
     then
         return cache
     end
@@ -81,6 +86,16 @@ local function ensurePresentationCache(self, paneWidth)
     local budgetText = budget and money(budget) or "N/A"
     local directionText, directionR, directionG, directionB = netLabel(totals.netTotal, lbls)
     local capacityText = lbls.capacity .. ": " .. string.format("%.1f / %.1f", traderUsed, traderMax)
+    local quotaText = ""
+    local quotaMet = false
+    if rqKey ~= "" then
+        local req = math.max(0, math.floor(tonumber(rq.required) or 0))
+        local ful = math.max(0, math.floor(tonumber(rq.fulfilled) or 0))
+        quotaMet = rq.met == true or ful >= req
+        quotaText = quotaMet
+            and string.format("Quota: Met ($%d/$%d)", ful, req)
+            or string.format("Quota: $%d/$%d", ful, req)
+    end
     cache = {
         paneWidth = paneWidth,
         buyTotal = totals.buyTotal,
@@ -91,6 +106,9 @@ local function ensurePresentationCache(self, paneWidth)
         traderMax = traderMax,
         npcName = npcName,
         statusText = statusText,
+        rqKey = rqKey,
+        quotaText = quotaText,
+        quotaMet = quotaMet,
         playerHeading = lbls.playerHeading,
         npcHeading = Layout.Ellipsize(string.upper(npcName), UIFont.Small, paneWidth - 8),
         totalCostText = lbls.totalCost .. ": $" .. tostring(totals.buyTotal),
@@ -143,6 +161,14 @@ function ISPsychopatzTradeWindow:prerender()
         cache.totalValueText,
         traderX + 4, footerY, 0.55, 0.94, 0.68, 1, UIFont.Small
     )
+    if cache.quotaText and cache.quotaText ~= "" then
+        local qr, qg, qb = 1.00, 0.80, 0.36
+        if cache.quotaMet then qr, qg, qb = 0.48, 0.95, 0.58 end
+        self:drawTextRight(
+            cache.quotaText, traderX + paneWidth - 4, footerY,
+            qr, qg, qb, 1, UIFont.Small
+        )
+    end
     self:drawText(cache.directionText, playerX + 4, footerY + 18,
         cache.directionR, cache.directionG, cache.directionB, 1, UIFont.Small)
     self:drawTextRight(

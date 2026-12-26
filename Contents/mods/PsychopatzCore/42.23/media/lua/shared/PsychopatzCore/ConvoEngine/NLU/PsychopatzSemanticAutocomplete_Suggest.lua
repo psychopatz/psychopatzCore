@@ -100,8 +100,99 @@ function Autocomplete.Suggest(rawText, options)
     local prefixTrimmed = trim(headBeforeWord)
     local expectsItemSlot = false
     local expectsActorSlot = false
+    local itemFocus = "either"
+    local trailingQtyToken = nil
+
+    local function stripTrailingQuantityPrefix(text)
+        local t = trim(text)
+        if t == "" then return "", nil end
+        local beforeNum, numTok = string.match(t, "^(.-)%s+(%d+)$")
+        if beforeNum and numTok then
+            return trim(beforeNum), numTok
+        end
+        local en = PsychopatzCore and PsychopatzCore.ConvoEngine
+            and PsychopatzCore.ConvoEngine.Semantics
+            and PsychopatzCore.ConvoEngine.Semantics.EnglishNLP or nil
+        local numWords = en and en.Pack and en.Pack.numberWords or nil
+        local beforeW, lastW = string.match(t, "^(.-)%s+(%a+)$")
+        if beforeW and lastW then
+            local lw = string.lower(lastW)
+            local isQuant = (type(numWords) == "table" and numWords[lw] ~= nil)
+                or lw == "a" or lw == "an" or lw == "some" or lw == "few"
+                or lw == "several" or lw == "couple" or lw == "half" or lw == "all"
+                or lw == "extra" or lw == "more"
+            if isQuant then
+                local stripped = trim(beforeW)
+                -- Handle "a couple of", "a few", "some of"
+                local beforeOf = string.match(stripped, "^(.-)%s+of$")
+                if beforeOf then stripped = trim(beforeOf) end
+                local beforeA = string.match(stripped, "^(.-)%s+a$")
+                if beforeA and (lw == "couple" or lw == "few") then stripped = trim(beforeA) end
+                return stripped, lw
+            end
+        end
+        return t, nil
+    end
+
+    local function inferItemFocusAndSlot(prefixRaw)
+        local pl = string.lower(trim(prefixRaw))
+        if pl == "" then return "either", false end
+        local pClean = string.gsub(pl, "'", "")
+        -- Asking / buying / requesting from NPC -> prefer NPC inventory/stock
+        if string.find(pClean, "do you have", 1, true)
+            or string.find(pClean, "got any", 1, true)
+            or string.find(pClean, "have any", 1, true)
+            or string.find(pClean, "what do you have", 1, true)
+            or string.find(pClean, "show me", 1, true)
+            or string.find(pClean, "can i get", 1, true)
+            or string.find(pClean, "looking for", 1, true)
+            or string.find(pClean, "want to buy", 1, true)
+            or string.find(pClean, "sell me", 1, true)
+            or string.match(pClean, "^buy%s*")
+            or string.match(pClean, "^got%s+")
+        then
+            return "npc", true
+        end
+        -- Giving / gifting / offering / selling to NPC -> prefer player inventory
+        if string.find(pClean, "heres", 1, true)
+            or string.find(pClean, "here is", 1, true)
+            or string.find(pClean, "here are", 1, true)
+            or string.find(pClean, "you might need", 1, true)
+            or string.find(pClean, "for you", 1, true)
+            or string.find(pClean, "are you buying", 1, true)
+            or string.find(pClean, "do you buy", 1, true)
+            or string.find(pClean, "will you buy", 1, true)
+            or string.find(pClean, "want to sell", 1, true)
+            or string.match(pClean, "^give%s*")
+            or string.match(pClean, "^gift%s*")
+            or string.match(pClean, "^take%s+")
+            or string.match(pClean, "^offer%s*")
+            or string.match(pClean, "^hand%s+")
+            or string.match(pClean, "^pass%s+")
+            or string.match(pClean, "^share%s+")
+            or string.match(pClean, "^sell%s+")
+        then
+            return "player", true
+        end
+        return "either", false
+    end
+
+    local effectivePrefix = prefixTrimmed
     if prefixTrimmed ~= "" then
-        local preNorm = normMod.Normalize(prefixTrimmed, options)
+        local stripped, qtyTok = stripTrailingQuantityPrefix(prefixTrimmed)
+        if qtyTok and stripped ~= "" then
+            effectivePrefix = stripped
+            trailingQtyToken = qtyTok
+        end
+        local inferredFocus, inferredItemSlot = inferItemFocusAndSlot(effectivePrefix)
+        itemFocus = inferredFocus
+        if inferredItemSlot then
+            expectsItemSlot = true
+        end
+    end
+
+    if effectivePrefix ~= "" then
+        local preNorm = normMod.Normalize(effectivePrefix, options)
         local preSyms = cmMod.Build(preNorm, { enableFuzzy = false })
         local candPats = reg.GetCandidatePatterns
             and reg.GetCandidatePatterns(preSyms, preNorm)
@@ -232,6 +323,8 @@ function Autocomplete.Suggest(rawText, options)
         lastWord = lastWord,
         expectsItemSlot = expectsItemSlot,
         expectsActorSlot = expectsActorSlot,
+        itemFocus = itemFocus,
+        quantityPrefix = trailingQtyToken,
         options = options,
         propose = propose,
         editDist = fuzzyMod and fuzzyMod.EditDistance or nil,

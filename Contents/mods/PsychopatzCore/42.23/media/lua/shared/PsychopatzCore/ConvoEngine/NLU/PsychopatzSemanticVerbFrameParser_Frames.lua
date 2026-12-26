@@ -125,7 +125,7 @@ VerbFrame.RegisterVerbFrame("EMOTE", {
 
 VerbFrame.RegisterVerbFrame("GIVE", {
     concepts = { "GIVE", "HAND" },
-    verbs = { "give", "hand", "pass", "share", "toss" },
+    verbs = { "give", "hand", "pass", "share", "toss", "gift", "offer" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     objectAction = "GIVE",

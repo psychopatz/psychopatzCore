@@ -199,20 +199,13 @@ function ISPsychopatzTradeWindow:tradeRequestRows()
     return buyRows, sellRows
 end
 
-function ISPsychopatzTradeWindow:onTradeAccept()
+function ISPsychopatzTradeWindow:submitTradeBasket(buyRows, sellRows, commitOpts)
     if self.tradePending then return false end
-    if self.tradeQuotesStale then
-        self.statusText = tr("UI_PNC_Trading_RefreshingQuotes", "Refreshing trader quotes...")
-        self.tradeStatusKind = "refresh"
-        return false, "trade_snapshot_stale"
-    end
-    local buyRows, sellRows = self:tradeRequestRows()
-    if #buyRows < 1 and #sellRows < 1 then return false end
     self.tradePending = true
     self.statusText = tr("UI_PNC_Trading_Submitting", "Submitting trade...")
     self.tradeStatusKind = "pending"
-    self.tradeAcceptButton:setEnable(false)
-    local ok, reason = self.transferEndpoint:commit(buyRows, sellRows)
+    if self.tradeAcceptButton then self.tradeAcceptButton:setEnable(false) end
+    local ok, reason = self.transferEndpoint:commit(buyRows, sellRows, commitOpts)
     if ok ~= true then
         self.tradePending = false
         self.tradeStatusKind = "failure"
@@ -222,6 +215,80 @@ function ISPsychopatzTradeWindow:onTradeAccept()
         return false, reason
     end
     return true
+end
+
+function ISPsychopatzTradeWindow:openShortfallGiftModal(buyRows, sellRows, availableCash, shortfall, totalOwed)
+    local npcName = tostring(self.npcDisplayName or "Trader")
+    local message
+    if availableCash > 0 then
+        message = string.format(
+            "%s only has $%d on hand ($%d short of your $%d payout).\nAccept $%d and gift the remaining $%d? (Improves standing)",
+            npcName, availableCash, shortfall, totalOwed, availableCash, shortfall
+        )
+    else
+        message = string.format(
+            "%s has no cash on hand.\nGift the full $%d value to them? (Improves standing)",
+            npcName, shortfall
+        )
+    end
+    if type(ISModalDialog) == "table" and type(ISModalDialog.new) == "function" then
+        local sw = type(getCore) == "function" and getCore() and getCore():getScreenWidth() or 1280
+        local sh = type(getCore) == "function" and getCore() and getCore():getScreenHeight() or 720
+        local mw, mh = 420, 150
+        local modal = ISModalDialog:new(
+            math.floor((sw - mw) / 2),
+            math.floor((sh - mh) / 2),
+            mw, mh, message, true, self,
+            function(target, button)
+                if button and button.internal == "YES" and target and target.submitTradeBasket then
+                    target:submitTradeBasket(buyRows, sellRows, {
+                        acceptShortfallAsGift = true,
+                        shortfallValue = shortfall,
+                    })
+                end
+            end
+        )
+        modal:initialise()
+        modal:addToUIManager()
+        if modal.bringToTop then modal:bringToTop() end
+        self._shortfallGiftModal = modal
+        return true, "shortfall_modal_opened"
+    end
+    -- Headless / test fallback: record pending confirmation payload so callers/tests can inspect or confirm.
+    self._pendingShortfallGift = {
+        buyRows = buyRows,
+        sellRows = sellRows,
+        availableCash = availableCash,
+        shortfall = shortfall,
+        totalOwed = totalOwed,
+        message = message,
+    }
+    return true, "shortfall_modal_pending"
+end
+
+function ISPsychopatzTradeWindow:onTradeAccept()
+    if self.tradePending then return false end
+    if self.tradeQuotesStale then
+        self.statusText = tr("UI_PNC_Trading_RefreshingQuotes", "Refreshing trader quotes...")
+        self.tradeStatusKind = "refresh"
+        return false, "trade_snapshot_stale"
+    end
+    local buyRows, sellRows = self:tradeRequestRows()
+    if #buyRows < 1 and #sellRows < 1 then return false end
+    local totals = self:getTradeTotals()
+    local endpoint = self.transferEndpoint
+    local snapshot = endpoint and endpoint.snapshot or nil
+    local budget = snapshot and tonumber(snapshot.budget) or nil
+    if totals.netTotal < 0 and budget ~= nil
+        and endpoint and endpoint.allowShortfallGift ~= false
+    then
+        local owed = math.abs(totals.netTotal)
+        local available = math.max(0, math.floor(budget))
+        if owed > available then
+            return self:openShortfallGiftModal(buyRows, sellRows, available, owed - available, owed)
+        end
+    end
+    return self:submitTradeBasket(buyRows, sellRows)
 end
 
 function ISPsychopatzTradeWindow:onTradeReset()
@@ -265,10 +332,23 @@ function ISPsychopatzTradeWindow:applyTradeResult(result)
         stats.buys = stats.buys + buyQty
         stats.sells = stats.sells + sellQty
         stats.trades = stats.trades + 1
+        local gifted = math.max(0, math.floor(number(result.giftedShortfall, 0)))
+        if gifted > 0 then
+            stats.giftedShortfall = (stats.giftedShortfall or 0) + gifted
+            if type(result.giftThankYouLine) == "string" and result.giftThankYouLine ~= "" then
+                stats.lastGiftThankYouLine = result.giftThankYouLine
+            end
+        end
         self.tradeSessionStats = stats
         self.tradeDraft = { buy = {}, sell = {} }
         self.tradeStatusKind = "success"
-        self.statusText = tr("UI_PNC_Trading_Complete", "Trade complete")
+        if gifted > 0 then
+            self.statusText = string.format(
+                "Trade complete ($%d gifted - standing improved!)", gifted
+            )
+        else
+            self.statusText = tr("UI_PNC_Trading_Complete", "Trade complete")
+        end
         self.tradePlayerRowsReconcileRetries = TRADE_PLAYER_ROWS_RECONCILE_RETRIES
         self.tradePlayerRowsReconcileNextAt = nowMs() + TRADE_PLAYER_ROWS_RECONCILE_INTERVAL_MS
     else

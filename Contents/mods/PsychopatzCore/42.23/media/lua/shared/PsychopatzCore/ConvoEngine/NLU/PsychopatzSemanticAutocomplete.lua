@@ -180,6 +180,7 @@ function Autocomplete.FormatChipTitle(item, rawInput)
     if type(item) ~= "table" then return "" end
     local label = tostring(item.label or "")
     if item.kind == "inventory" then return "[" .. label .. "]" end
+    if item.kind == "npc_inventory" then return "[Stock: " .. label .. "]" end
     if item.kind == "autocorrect" then return "~" .. label end
     if item.kind == "participant" then return "@" .. label end
     if item.kind == "node" then return "» " .. label end
@@ -195,6 +196,78 @@ function Autocomplete.FormatChipTitle(item, rawInput)
     return label
 end
 
+Autocomplete.NpcInventoryProviders = Autocomplete.NpcInventoryProviders or {}
+Autocomplete.NpcInventoryProviderOrder = Autocomplete.NpcInventoryProviderOrder or {}
+
+function Autocomplete.RegisterNpcInventoryProvider(id, fn)
+    id = tostring(id or "")
+    if id == "" or type(fn) ~= "function" then return false end
+    local exists = Autocomplete.NpcInventoryProviders[id] ~= nil
+    Autocomplete.NpcInventoryProviders[id] = fn
+    if not exists then
+        Autocomplete.NpcInventoryProviderOrder[#Autocomplete.NpcInventoryProviderOrder + 1] = id
+    end
+    return true
+end
+
+function Autocomplete.UnregisterNpcInventoryProvider(id)
+    id = tostring(id or "")
+    if id == "" or Autocomplete.NpcInventoryProviders[id] == nil then return false end
+    Autocomplete.NpcInventoryProviders[id] = nil
+    local nextOrder = {}
+    for i = 1, #Autocomplete.NpcInventoryProviderOrder do
+        if Autocomplete.NpcInventoryProviderOrder[i] ~= id then
+            nextOrder[#nextOrder + 1] = Autocomplete.NpcInventoryProviderOrder[i]
+        end
+    end
+    Autocomplete.NpcInventoryProviderOrder = nextOrder
+    return true
+end
+
+local function collectNpcInventoryItems(options)
+    if type(options) ~= "table" then return {} end
+    if type(options.npcInventoryItems) == "table" then
+        return options.npcInventoryItems
+    end
+    local out, seen = {}, {}
+    local function pushName(name)
+        local s = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if s == "" then return end
+        local key = string.lower(s)
+        if not seen[key] then
+            seen[key] = true
+            out[#out + 1] = s
+        end
+    end
+    for i = 1, #Autocomplete.NpcInventoryProviderOrder do
+        local pid = Autocomplete.NpcInventoryProviderOrder[i]
+        local fn = Autocomplete.NpcInventoryProviders[pid]
+        if type(fn) == "function" then
+            local ok, rows = pcall(fn, options)
+            if ok and type(rows) == "table" then
+                for j = 1, #rows do pushName(rows[j]) end
+            end
+        end
+    end
+    if #out == 0 and options.npc and type(options.npc.getInventory) == "function" then
+        local okInv, inv = pcall(options.npc.getInventory, options.npc)
+        if okInv and inv and type(inv.getItems) == "function" then
+            local okItems, list = pcall(inv.getItems, inv)
+            if okItems and list and type(list.size) == "function" then
+                local n = math.min(list:size(), 120)
+                for i = 0, n - 1 do
+                    local it = list:get(i)
+                    if it and type(it.getDisplayName) == "function" then
+                        local okN, dn = pcall(it.getDisplayName, it)
+                        if okN then pushName(dn) end
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
 local _deps = { Registry, Normalizer, ConceptMatcher, Rules, Fuzzy, Parser, Confidence, IntentClassifier }
 require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete_Index"
 require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete_Suggest"
@@ -207,24 +280,60 @@ Autocomplete.RegisterSource("core.inventory", function(sc)
     local lastWord = sc.lastWord
     local headBeforeWord = sc.headBeforeWord
     local editDist = sc.editDist
+    local focus = sc.itemFocus or "either"
+    local bEmpty  = focus == "player" and 0.17 or (focus == "npc" and 0.10 or 0.15)
+    local bPrefix = focus == "player" and 0.21 or (focus == "npc" and 0.12 or 0.18)
+    local bSub    = focus == "player" and 0.16 or (focus == "npc" and 0.10 or 0.14)
+    local bFuzzy  = focus == "player" and 0.14 or (focus == "npc" and 0.08 or 0.12)
     for i = 1, #items do
         local itemName = tostring(items[i] or "")
         local itemLower = string.lower(itemName)
         if lastWord == "" then
-            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", 0.15)
+            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bEmpty)
         elseif string.sub(itemLower, 1, #lastWord) == lastWord then
-            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", 0.18)
+            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bPrefix)
         elseif string.find(itemLower, lastWord, 1, true) then
-            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", 0.14)
+            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bSub)
         elseif #lastWord >= 3 and type(editDist) == "function" then
             local firstW = string.match(itemLower, "^(%S+)") or itemLower
             local d = editDist(lastWord, firstW, 1)
             if d and d <= 1 then
-                sc.propose(itemName, headBeforeWord .. itemLower, "inventory", 0.12)
+                sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bFuzzy)
             end
         end
     end
 end, 80)
+
+Autocomplete.RegisterSource("core.npc_inventory", function(sc)
+    if not sc.expectsItemSlot then return end
+    local items = collectNpcInventoryItems(sc.options)
+    if #items == 0 then return end
+    local lastWord = sc.lastWord
+    local headBeforeWord = sc.headBeforeWord
+    local editDist = sc.editDist
+    local focus = sc.itemFocus or "either"
+    local bEmpty  = focus == "npc" and 0.19 or (focus == "player" and 0.08 or 0.13)
+    local bPrefix = focus == "npc" and 0.23 or (focus == "player" and 0.10 or 0.16)
+    local bSub    = focus == "npc" and 0.18 or (focus == "player" and 0.08 or 0.12)
+    local bFuzzy  = focus == "npc" and 0.15 or (focus == "player" and 0.07 or 0.10)
+    for i = 1, #items do
+        local itemName = tostring(items[i] or "")
+        local itemLower = string.lower(itemName)
+        if lastWord == "" then
+            sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bEmpty)
+        elseif string.sub(itemLower, 1, #lastWord) == lastWord then
+            sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bPrefix)
+        elseif string.find(itemLower, lastWord, 1, true) then
+            sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bSub)
+        elseif #lastWord >= 3 and type(editDist) == "function" then
+            local firstW = string.match(itemLower, "^(%S+)") or itemLower
+            local d = editDist(lastWord, firstW, 1)
+            if d and d <= 1 then
+                sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bFuzzy)
+            end
+        end
+    end
+end, 78)
 
 Autocomplete.RegisterSource("core.participants", function(sc)
     local lastWord = sc.lastWord

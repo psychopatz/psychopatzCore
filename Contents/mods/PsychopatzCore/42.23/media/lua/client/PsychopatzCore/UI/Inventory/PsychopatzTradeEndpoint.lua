@@ -141,11 +141,13 @@ function Endpoint.New(traderID, options)
         return row
     end
 
-    function endpoint:commit(buyRows, sellRows)
+    endpoint.allowShortfallGift = options.allowShortfallGift ~= false
+
+    function endpoint:commit(buyRows, sellRows, commitOpts)
         if type(options.commit) ~= "function" then
             return false, "trade_commit_unavailable"
         end
-        return options.commit(self, buyRows or {}, sellRows or {})
+        return options.commit(self, buyRows or {}, sellRows or {}, commitOpts)
     end
 
     return endpoint
