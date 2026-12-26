@@ -168,6 +168,27 @@ T.suite("social_conversation.convo_hooks_and_perf", function()
         T.equal(ans and ans.branch, "CONVO_HOOK_ELABORATED")
         T.truthy(string.find(ans.text, "18", 1, true) ~= nil and string.find(ans.text, "GigaMart", 1, true) ~= nil,
             "horde follow-up reports count and location: " .. tostring(ans and ans.text))
+
+        -- 5. Emergent WorldKnowledge horde intel shared across PH & DynamicTrading
+        local WKG = require("PsychopatzCore/WorldKnowledge/PsychopatzWorldKnowledge")
+        WKG.Reset()
+        local f1 = WKG.RecordSpatialHordeIntel({ locationLabel = "inside the GigaMart", count = 18, worldAgeHours = 10, ttlHours = 12 })
+        local f2 = WKG.RecordSpatialHordeIntel({ locationLabel = "inside the GigaMart", count = 22, worldAgeHours = 11, ttlHours = 12 })
+        T.truthy(f1 ~= nil and f2 ~= nil, "RecordSpatialHordeIntel publishes fact")
+        local recent = WKG.GetRecentTopics(8, { now = 12 })
+        T.equal(#recent, 1, "repeated sightings at the same POI deduplicate to one bounded fact")
+        T.equal(recent[1].locationLabel, "the GigaMart")
+
+        -- Any unrelated trader/guard picks it up through ConvoHooks without touching ModData
+        local traderHooks = Hooks.Select({ actorId = "dt_trader_1" }, {})
+        T.equal(traderHooks[1] and traderHooks[1].kind, "world_fact")
+        T.truthy(string.find(traderHooks[1].line, "the GigaMart", 1, true) ~= nil,
+            "WorldKnowledge horde intel surfaces in unrelated trader ConvoHooks: " .. tostring(traderHooks[1].line))
+
+        -- Expired after 12-hour TTL
+        local expiredRecent = WKG.GetRecentTopics(8, { now = 25 })
+        T.equal(#expiredRecent, 0, "WorldKnowledge horde intel expires cleanly after TTL")
+        WKG.Reset()
     end)
 
     T.test("convo_hooks_1000_selections_within_performance_budget", function()

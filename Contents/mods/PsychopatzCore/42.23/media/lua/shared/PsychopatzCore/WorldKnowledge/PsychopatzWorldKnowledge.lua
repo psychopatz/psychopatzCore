@@ -81,8 +81,112 @@ function WKG.ResolveEpistemicStatus(fact, ref)
     return Fact.ResolveEpistemicStatus(fact, ref)
 end
 
+local function currentWorldAgeHours()
+    local gameTime = getGameTime and getGameTime() or nil
+    if gameTime and type(gameTime.getWorldAgeHours) == "function" then
+        return tonumber(gameTime:getWorldAgeHours()) or 0
+    end
+    return nil
+end
+
 function WKG.SummarizeRecentThreats(opts)
     return Topics.SummarizeRecentThreats(WKG.LedgerState, opts)
+end
+
+-- Bounded read-only projection of recent active world facts for PsychopatzConvoHooks.
+-- Shared across ProjectHoomans and DynamicTrading (DT_STANDALONE + DT_EXPANDED).
+function WKG.GetRecentTopics(limit, opts)
+    opts = type(opts) == "table" and opts or {}
+    local cap = math.max(1, math.min(16, tonumber(limit) or 8))
+    local ledger = WKG.LedgerState
+    local facts = type(ledger) == "table" and type(ledger.facts) == "table" and ledger.facts or nil
+    local order = type(ledger) == "table" and type(ledger.order) == "table" and ledger.order or nil
+    if not facts or not order or #order == 0 then return {} end
+
+    local now = tonumber(opts.now) or currentWorldAgeHours()
+    local out = {}
+    for i = #order, 1, -1 do
+        local fid = order[i]
+        local fact = facts[fid]
+        if type(fact) == "table" then
+            local exp = tonumber(fact.expiresAt)
+            local expired = (now ~= nil and exp ~= nil and now >= exp)
+            if not expired then
+                local p = type(fact.payload) == "table" and fact.payload or {}
+                local locName = (type(fact.location) == "table" and fact.location.name)
+                    or p.locationLabel
+                    or (type(fact.location) == "string" and fact.location)
+                    or "nearby"
+                local subj = p.subjectLabel
+                    or (type(fact.subject) == "table" and fact.subject.name)
+                    or tostring(fact.kind or "trouble")
+                out[#out + 1] = {
+                    id = tostring(fact.factID or fid),
+                    topic = tostring(fact.kind or "world_fact"),
+                    subjectLabel = tostring(subj),
+                    locationLabel = tostring(locName),
+                    timeLabel = tostring(p.timeLabel or "recently"),
+                    detail = p.detail,
+                    salience = math.floor(math.max(0, math.min(100, (tonumber(fact.severity) or 0.6) * 100))),
+                    expired = false,
+                }
+                if #out >= cap then break end
+            end
+        end
+    end
+    return out
+end
+
+-- Deduplicated publisher for massive-horde sightings at named POIs/buildings.
+-- Uses a stable location slug so repeated sightings update one bounded ledger entry
+-- (12 in-game hour ephemeral TTL) readable by both ProjectHoomans and DynamicTrading.
+function WKG.RecordSpatialHordeIntel(spec)
+    if type(spec) ~= "table" then return nil, "invalid_spec" end
+    local locLabel = tostring(spec.locationLabel or spec.location or "")
+    locLabel = string.gsub(locLabel, "^%s+", "")
+    locLabel = string.gsub(locLabel, "%s+$", "")
+    if locLabel == "" then return nil, "location_required" end
+    local count = math.max(1, math.floor(tonumber(spec.count) or 12))
+    local nowH = tonumber(spec.worldAgeHours) or currentWorldAgeHours() or 0
+    local ttlH = math.max(1, tonumber(spec.ttlHours) or 12)
+    local slug = string.lower(string.gsub(locLabel, "[^%w]+", "_"))
+    slug = string.gsub(slug, "^_+", "")
+    slug = string.gsub(slug, "_+$", "")
+    if slug == "" then slug = "area" end
+    if #slug > 40 then slug = string.sub(slug, 1, 40) end
+    local factID = "fact:spatial_horde:" .. slug
+    local cleanLoc = locLabel
+    local lowerLoc = string.lower(cleanLoc)
+    local prefixes = { "inside ", "in ", "outside ", "near ", "by ", "at ", "on " }
+    for i = 1, #prefixes do
+        local p = prefixes[i]
+        if string.sub(lowerLoc, 1, #p) == p then
+            cleanLoc = string.sub(cleanLoc, #p + 1)
+            break
+        end
+    end
+    local detail = "Word is there are at least " .. tostring(count)
+        .. " deadheads packed around " .. cleanLoc .. ". Steer clear unless you're loaded for bear."
+    return WKG.Publish({
+        factID = factID,
+        kind = "spatial_horde_spotted",
+        producer = tostring(spec.producer or "spatial_callout"),
+        provenance = tostring(spec.provenance or "witnessed"),
+        retention = "ephemeral",
+        occurredAt = nowH,
+        observedAt = nowH,
+        expiresAt = nowH + ttlH,
+        severity = count >= 18 and 0.92 or 0.82,
+        subject = { id = "horde_" .. slug, kind = "horde", name = "a massive horde" },
+        location = { id = "loc_" .. slug, kind = "poi", name = cleanLoc },
+        payload = {
+            subjectLabel = "a massive horde",
+            locationLabel = cleanLoc,
+            timeLabel = "earlier today",
+            detail = detail,
+            count = count,
+        },
+    }, { now = nowH })
 end
 
 function WKG.QueryConversationTopics(actorID, observer, opts)
@@ -116,14 +220,6 @@ function WKG.FromPayload(payload, options)
     WKG.LedgerState = ledger
     WKG.KnowledgeState = knowledge
     return true
-end
-
-local function currentWorldAgeHours()
-    local gameTime = getGameTime and getGameTime() or nil
-    if gameTime and type(gameTime.getWorldAgeHours) == "function" then
-        return tonumber(gameTime:getWorldAgeHours()) or 0
-    end
-    return nil
 end
 
 local function allowsServerPersistence()
