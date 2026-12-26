@@ -8,6 +8,21 @@ local Internal = Audit.Internal
 local trim = Internal.Trim
 local isHighFrequencyPool = Internal.IsHighFrequencyPool
 local checkLineHygiene = Internal.CheckLineHygiene
+local checkChoiceLabelPerspective = Internal.CheckChoiceLabelPerspective
+
+local function checkWhenKeys(when, knownKeys, location, outIssues)
+    if type(when) ~= "table" or type(knownKeys) ~= "table" then return end
+    for k in pairs(when) do
+        if not knownKeys[k] then
+            outIssues[#outIssues + 1] = {
+                severity = "error",
+                kind = "unknown_when_key",
+                location = location,
+                detail = tostring(k),
+            }
+        end
+    end
+end
 
 function Audit.ScorePool(poolID, options)
     options = type(options) == "table" and options or {}
@@ -32,6 +47,9 @@ function Audit.ScorePool(poolID, options)
             isMinimal = true
         end
         local w = type(v.when) == "table" and v.when or {}
+        if options.checkWhenKeys ~= false then
+            checkWhenKeys(w, Dialogue.KnownWhenKeys, tostring(poolID) .. ":" .. tostring(v.id), issues)
+        end
         if w.stance == "positive" or w.relationQuadrant == "admire" or w.socialStyle ~= nil then
             hasPos = true
         end
@@ -139,6 +157,7 @@ function Audit.ScoreStory(storyID)
     for oi = 1, #openVariants do
         local ov = openVariants[oi]
         local ow = type(ov.when) == "table" and ov.when or {}
+        checkWhenKeys(ow, Dialogue.KnownWhenKeys, storyID .. ".opening:" .. tostring(ov.id), issues)
         if ow.bondClass or ow.relBond or ow.bondKind or ow.relationQuadrant or ow.isEstranged ~= nil then
             hasBond = true
         end
@@ -158,6 +177,9 @@ function Audit.ScoreStory(storyID)
             local c = list[i]
             totalChoices = totalChoices + 1
             local cPath = path .. "." .. tostring(c.id or i)
+            if type(c.label) == "string" and trim(c.label) ~= "" and type(checkChoiceLabelPerspective) == "function" then
+                checkChoiceLabelPerspective(c.label, c.kind, storyID .. ":" .. cPath .. ".label", issues)
+            end
             if type(c.aiBias) ~= "table" then
                 missingBias = missingBias + 1
                 issues[#issues + 1] = { severity = "error", kind = "missing_ai_bias", location = storyID .. ":" .. cPath, detail = "missing aiBias" }
@@ -176,6 +198,7 @@ function Audit.ScoreStory(storyID)
             end
             for _, r in ipairs(c.replies or {}) do
                 local rw = type(r.when) == "table" and r.when or {}
+                checkWhenKeys(rw, Dialogue.KnownWhenKeys, storyID .. ":" .. cPath .. "->" .. tostring(r.id), issues)
                 if rw.bondClass or rw.relBond or rw.bondKind or rw.relationQuadrant or rw.isEstranged ~= nil then
                     hasBond = true
                 end

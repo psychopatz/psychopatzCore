@@ -41,6 +41,8 @@
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+      "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
@@ -227,10 +229,8 @@
     "ConvoSessionMemory": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua"
     ],
-    "CustomTranslationManager": [
-      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
-    ],
     "Dialogue": [
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
@@ -240,6 +240,7 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "DialogueQualityAudit": [
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua"
     ],
     "DialogueRouter": [
@@ -252,6 +253,7 @@
     "DialogueStories": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua"
     ],
@@ -366,6 +368,10 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
+    "PC_Registry": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+      "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
     "PC_RingBuffer": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
@@ -391,6 +397,7 @@
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
     ],
     "PC_Util": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
@@ -580,7 +587,8 @@
     ],
     "PsychopatzConversationChannel": [
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
-      "tests/domains/social_conversation/unified_social_pipeline_test.lua"
+      "tests/domains/social_conversation/unified_social_pipeline_test.lua",
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
     ],
     "PsychopatzConversationChat_Renderer": [
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua"
@@ -766,6 +774,12 @@
     "PsychopatzPZWorldEventAdapter": [
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
+    "PsychopatzPerformanceCues": [
+      "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
+    ],
+    "PsychopatzPerformancePipeline": [
+      "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
+    ],
     "PsychopatzPlaceDebugContext": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
     ],
@@ -800,6 +814,9 @@
     "PsychopatzProfilerServer": [
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
+    "PsychopatzRadioEphemeralSignals": [
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
+    ],
     "PsychopatzRadioOSActorBridge": [
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
     ],
@@ -826,6 +843,9 @@
     "PsychopatzRadioOSWindow_Renderer": [
       "tests/domains/radio_os/radio_os_core_test.lua"
     ],
+    "PsychopatzRegistryAuditWindow": [
+      "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
+    ],
     "PsychopatzRelationshipDebugWindow": [
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
     ],
@@ -843,11 +863,16 @@
     "PsychopatzSemanticClausePreParser": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
+    "PsychopatzSemanticEnglishNLP": [
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
+    ],
     "PsychopatzSemanticIR": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
     "PsychopatzSemanticNormalizer": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
     "PsychopatzSemanticParser": [
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
@@ -990,9 +1015,6 @@
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
-    "PsychopatzSurvivorWorldRuntimeStore": [
-      "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
-    ],
     "PsychopatzSurvivorWorldScavengeLedger": [
       "tests/domains/world_survivors/survivor_world_core_test.lua"
     ],
@@ -1026,6 +1048,18 @@
     ],
     "PsychopatzVirtualizedList": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzVoiceCatalog": [
+      "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
+    ],
+    "PsychopatzVoiceGateway": [
+      "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
+    ],
+    "PsychopatzVoicePlayback": [
+      "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
+    ],
+    "PsychopatzVoiceProfile": [
+      "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
     ],
     "PsychopatzWorldAnchor": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -1238,6 +1272,8 @@
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+      "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
@@ -1328,6 +1364,7 @@
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
     "social_core_stories": [
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua"
     ],
     "state, ": [
@@ -1525,7 +1562,7 @@
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
         "start": 132,
-        "end": 224
+        "end": 237
       }
     ],
     "actor_runtime_store": [
@@ -1575,6 +1612,13 @@
         "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
         "start": 6,
         "end": 79
+      }
+    ],
+    "audit_enforces_1st_person_labels_and_tag_whitelist": [
+      {
+        "file": "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+        "start": 35,
+        "end": 100
       }
     ],
     "balance_distribution_audit_200_spawns": [
@@ -1650,8 +1694,8 @@
     "broken_radio_physical_controls": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 2278,
-        "end": 2376
+        "start": 2197,
+        "end": 2295
       }
     ],
     "builtin_population_entries_validate_and_future_mod_plugs_in_cleanly": [
@@ -2018,6 +2062,13 @@
         "end": 2059
       }
     ],
+    "deterministic_voice_profile_and_catalog_pack_resolution": [
+      {
+        "file": "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
+        "start": 44,
+        "end": 89
+      }
+    ],
     "diagnostics": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -2060,6 +2111,13 @@
         "end": 493
       }
     ],
+    "ephemeral_radio_signals_publish_scan_option_a_intercept_and_ttl_expire": [
+      {
+        "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+        "start": 292,
+        "end": 396
+      }
+    ],
     "epistemic_reference_prevents_name_bleed_and_emits_option_a_pronouns": [
       {
         "file": "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
@@ -2091,8 +2149,8 @@
     "fallback_moddata_persistence_and_referral_ascii_labels": [
       {
         "file": "tests/domains/actors/actor_knowledge_pipeline_test.lua",
-        "start": 149,
-        "end": 220
+        "start": 148,
+        "end": 219
       }
     ],
     "food_state": [
@@ -2113,7 +2171,7 @@
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
         "start": 630,
-        "end": 668
+        "end": 667
       }
     ],
     "grid_region": [
@@ -2161,8 +2219,8 @@
     "inline_radio_relative_docking": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 2467,
-        "end": 2557
+        "start": 2386,
+        "end": 2476
       }
     ],
     "inventory_defaults": [
@@ -2210,8 +2268,8 @@
     "item_durability_and_scan_wear_and_ptt_pulse": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 2208,
-        "end": 2276
+        "start": 2127,
+        "end": 2195
       }
     ],
     "item_type_ledger": [
@@ -2242,6 +2300,13 @@
         "end": 3130
       }
     ],
+    "known_when_keys_and_audit_reject_unknown_keys": [
+      {
+        "file": "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+        "start": 4,
+        "end": 33
+      }
+    ],
     "label_layout": [
       {
         "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
@@ -2266,8 +2331,8 @@
     "live_condition_visual_refresh": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 2378,
-        "end": 2465
+        "start": 2297,
+        "end": 2384
       }
     ],
     "map_debug_menu": [
@@ -2389,6 +2454,13 @@
         "end": 149
       }
     ],
+    "nlu_phonetic_dash_normalization_and_ir_topic_preservation": [
+      {
+        "file": "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+        "start": 102,
+        "end": 126
+      }
+    ],
     "normalized_aliases_and_additive_extend_concept": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
@@ -2459,6 +2531,20 @@
         "end": 39
       }
     ],
+    "pc_registry_plug_and_play": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+        "start": 2869,
+        "end": 2969
+      }
+    ],
+    "phase5_distance_culling_register_variants_stealth_signal_and_metrics": [
+      {
+        "file": "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
+        "start": 235,
+        "end": 322
+      }
+    ],
     "place_debug_context": [
       {
         "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -2499,6 +2585,13 @@
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
         "start": 1006,
         "end": 1520
+      }
+    ],
+    "portrait_vs_body_sink_priority_and_tts_arbitration": [
+      {
+        "file": "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
+        "start": 91,
+        "end": 233
       }
     ],
     "preset_extends_slot_overrides_false_removal_and_trait_grants": [
@@ -2578,13 +2671,6 @@
         "end": 563
       }
     ],
-    "radio_broadcast_service": [
-      {
-        "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 565,
-        "end": 623
-      }
-    ],
     "radio_busy_identity_reveal_updates_pending_choices_and_persists_on_landing": [
       {
         "file": "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
@@ -2595,15 +2681,15 @@
     "radio_device_state": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 625,
-        "end": 692
+        "start": 565,
+        "end": 632
       }
     ],
     "radio_frequencies": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 694,
-        "end": 759
+        "start": 634,
+        "end": 677
       }
     ],
     "radio_image_animation": [
@@ -2616,57 +2702,57 @@
     "radio_manifest": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 881,
-        "end": 916
+        "start": 800,
+        "end": 835
       }
     ],
     "radio_os_action": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 918,
-        "end": 1024
+        "start": 837,
+        "end": 943
       }
     ],
     "radio_os_actor_bridge_registers_signals_contacts_and_enforces_range": [
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
-        "start": 226,
-        "end": 277
+        "start": 239,
+        "end": 290
       }
     ],
     "radio_os_diagnostics": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1026,
-        "end": 1149
+        "start": 945,
+        "end": 1068
       }
     ],
     "radio_os_lifecycle": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1151,
-        "end": 1216
+        "start": 1070,
+        "end": 1135
       }
     ],
     "radio_os_registry": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1218,
-        "end": 1334
+        "start": 1137,
+        "end": 1253
       }
     ],
     "radio_os_vanilla_bridge": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1336,
-        "end": 1473
+        "start": 1255,
+        "end": 1392
       }
     ],
     "radio_os_window": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1475,
-        "end": 2206
+        "start": 1394,
+        "end": 2125
       }
     ],
     "rc4_modstorage_parity_diagnostics_orphan_prune_and_single_slot_fast_path": [
@@ -2674,6 +2760,13 @@
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
         "start": 2261,
         "end": 2357
+      }
+    ],
+    "registry_audit_window_snapshot": [
+      {
+        "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
+        "start": 1045,
+        "end": 1072
       }
     ],
     "relationship_debug_rows_and_actor_monitor_filters": [
@@ -2728,36 +2821,36 @@
     "semantic_autocomplete": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 670,
-        "end": 812
+        "start": 669,
+        "end": 811
       }
     ],
     "semantic_compositional_nlp": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 814,
-        "end": 1068
+        "start": 813,
+        "end": 1067
       }
     ],
     "semantic_dialogue_contract": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1070,
-        "end": 1196
+        "start": 1069,
+        "end": 1195
       }
     ],
     "semantic_dialogue_flow": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1198,
-        "end": 1349
+        "start": 1197,
+        "end": 1348
       }
     ],
     "semantic_dialogue_turn": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1351,
-        "end": 1425
+        "start": 1350,
+        "end": 1424
       }
     ],
     "semantic_foundation": [
@@ -2784,15 +2877,15 @@
     "semantic_pattern_matcher": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1427,
-        "end": 1572
+        "start": 1426,
+        "end": 1571
       }
     ],
     "semantic_surface_recovery": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1574,
-        "end": 1706
+        "start": 1573,
+        "end": 1705
       }
     ],
     "server_composition_sp": [
@@ -2875,8 +2968,8 @@
     "social_lifecycle_semantic_projection": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
-        "start": 1708,
-        "end": 2075
+        "start": 1707,
+        "end": 2074
       }
     ],
     "social_memory_bank_migration": [
@@ -3012,6 +3105,13 @@
         "end": 1793
       }
     ],
+    "story_runner_prioritizes_1st_person_say_and_marks_backout_utility": [
+      {
+        "file": "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+        "start": 128,
+        "end": 153
+      }
+    ],
     "survivor_world_3tier_and_ledger": [
       {
         "file": "tests/domains/world_survivors/survivor_world_core_test.lua",
@@ -3050,8 +3150,8 @@
     "survivor_world_client_flags_raw_fallback": [
       {
         "file": "tests/domains/actors/actor_knowledge_pipeline_test.lua",
-        "start": 222,
-        "end": 234
+        "start": 221,
+        "end": 233
       }
     ],
     "survivor_world_client_knowledge": [
@@ -3099,8 +3199,8 @@
     "survivor_world_faction_banner_and_role_disclosure": [
       {
         "file": "tests/domains/actors/actor_knowledge_pipeline_test.lua",
-        "start": 28,
-        "end": 147
+        "start": 27,
+        "end": 146
       }
     ],
     "survivor_world_faction_profiles": [
@@ -3121,14 +3221,14 @@
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
         "start": 1433,
-        "end": 1739
+        "end": 1696
       }
     ],
     "survivor_world_generation_sources": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
-        "start": 1741,
-        "end": 1934
+        "start": 1698,
+        "end": 1891
       }
     ],
     "survivor_world_group_journey": [
@@ -3141,8 +3241,8 @@
     "survivor_world_map_distribution": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
-        "start": 1936,
-        "end": 2214
+        "start": 1893,
+        "end": 2171
       }
     ],
     "survivor_world_map_hover_card": [
@@ -3302,8 +3402,8 @@
     "unified_archetypes_and_compact_ids": [
       {
         "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
-        "start": 2216,
-        "end": 2252
+        "start": 2173,
+        "end": 2209
       }
     ],
     "unified_clothing_unique_and_banner_parity": [
@@ -3358,8 +3458,8 @@
     "walkie_hotbar_guard": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 761,
-        "end": 879
+        "start": 679,
+        "end": 798
       }
     ],
     "widget_window": [

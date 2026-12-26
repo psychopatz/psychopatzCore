@@ -37,6 +37,76 @@ Audit.META_UI_PATTERNS = {
     "^choose ",
 }
 
+-- Approved 1st-person spoken-choice [Tag] whitelist (ARCHITECTURE.md s3).
+Audit.ALLOWED_CHOICE_TAGS = {
+    bluff = "Bluff",
+    truth = "Truth",
+    calm = "Calm",
+    ["back off"] = "Back off",
+    warn = "Warn",
+    intimidate = "Intimidate",
+    haggle = "Haggle",
+    apologize = "Apologize",
+    firm = "Firm",
+    dismiss = "Dismiss",
+    refuse = "Refuse",
+    spare = "Spare",
+    pay = "Pay",
+    quiet = "Quiet",
+    careful = "Careful",
+    offer = "Offer",
+}
+
+-- 3rd-person narrator / meta summary prefixes disallowed on spoken player buttons.
+Audit.THIRD_PERSON_CHOICE_PATTERNS = {
+    "^ask about ",
+    "^ask them ",
+    "^ask their ",
+    "^ask who ",
+    "^ask what ",
+    "^ask where ",
+    "^ask when ",
+    "^ask why ",
+    "^ask how ",
+    "^ask for ",
+    "^ask if ",
+    "^tell them ",
+    "^tell him ",
+    "^tell her ",
+    "^say you're ",
+    "^say your ",
+    "^say that you ",
+    "^thank them ",
+    "^thank him ",
+    "^thank her ",
+    "^check in with ",
+    "^check in on ",
+    "^remind them ",
+    "^remind him ",
+    "^remind her ",
+    "^order them ",
+    "^cover them ",
+    "^cover him ",
+    "^cover her ",
+    "^press them ",
+    "^press for ",
+    "^warn them ",
+    "^warn him ",
+    "^warn her ",
+    "^lie about ",
+    "^give a fake ",
+    "^invite them ",
+    "^part ways",
+    "^open trading",
+    "^trade with ",
+    "^agree %- ",
+    "^intimidate %- ",
+    "^refuse %- ",
+    "^push back %- ",
+    "^reassure %- ",
+    "^step in %- ",
+}
+
 Audit.LEGACY_TOKEN_PATTERNS = {
     "^addressee%.",
     "^victim%.",
@@ -143,6 +213,55 @@ function Internal.CheckLineHygiene(text, location, outIssues)
                 outIssues[#outIssues + 1] = { severity = "error", kind = "legacy_token", location = location, detail = "{" .. tok .. "}" }
                 break
             end
+        end
+    end
+end
+
+function Internal.CheckChoiceLabelPerspective(label, kind, location, outIssues)
+    if kind == "ui_utility" or kind == "story_cancel" or kind == "reopen" then
+        return
+    end
+    local t = trim(label)
+    if t == "" then return end
+    if hasNonAscii(t) then
+        outIssues[#outIssues + 1] = { severity = "error", kind = "non_ascii_glyph", location = location, detail = string.sub(t, 1, 72) }
+    end
+    if isRawKeyLeak(t) then
+        outIssues[#outIssues + 1] = { severity = "error", kind = "raw_key_leak", location = location, detail = t }
+    end
+    local body = t
+    local tag, rest = string.match(t, "^%[([^%]]+)%]%s*(.*)$")
+    if tag ~= nil then
+        local tagKey = string.lower(trim(tag))
+        if not Audit.ALLOWED_CHOICE_TAGS[tagKey] then
+            outIssues[#outIssues + 1] = {
+                severity = "error",
+                kind = "disallowed_choice_tag",
+                location = location,
+                detail = "[" .. tag .. "] not in approved whitelist",
+            }
+        end
+        body = trim(rest)
+        if body == "" then
+            outIssues[#outIssues + 1] = {
+                severity = "error",
+                kind = "bare_tag_without_speech",
+                location = location,
+                detail = t,
+            }
+            return
+        end
+    end
+    local lower = string.lower(body)
+    for i = 1, #Audit.THIRD_PERSON_CHOICE_PATTERNS do
+        if string.find(lower, Audit.THIRD_PERSON_CHOICE_PATTERNS[i]) then
+            outIssues[#outIssues + 1] = {
+                severity = "error",
+                kind = "third_person_choice_label",
+                location = location,
+                detail = string.sub(t, 1, 72),
+            }
+            return
         end
     end
 end

@@ -101,6 +101,10 @@ end
 loadList(coreMods)
 loadList(repoMods)
 
+-- Allow adopter repositories (e.g. ProjectHoomans) to register domain-owned
+-- Dialogue.KnownWhenKeys via their canonical ResponseCatalog_Core module.
+pcall(require, "PNC/ConvoEngine/Dialogue/ResponseCatalog_Core")
+
 local res = Audit.VerifyGate({
     owner = ownerFilter,
     minStoryScore = 85,

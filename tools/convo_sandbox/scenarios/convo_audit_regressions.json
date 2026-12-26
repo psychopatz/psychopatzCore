@@ -1,0 +1,191 @@
+[
+  {
+    "name": "tiffany_bond_isolation_and_repeat_escalation",
+    "npc": "Tiffany Leonard",
+    "turns": [
+      {
+        "open": true,
+        "expectBondTarget": "player:",
+        "expectNoThirdPersonChoices": true
+      },
+      {
+        "say": "What's up?",
+        "expectNotFallback": true,
+        "expectNoThirdPersonChoices": true
+      },
+      {
+        "say": "What's up?",
+        "expectNotFallback": true,
+        "expectNoRepeatReply": true,
+        "expectNoThirdPersonChoices": true
+      }
+    ],
+    "expectPool": "semantic.question.whats_up",
+    "expectVariant": "qa_wu_ask2",
+    "expectNotContains": ["Mom"]
+  },
+  {
+    "name": "nlu_minimal_pair_dont_shoot_is_hold_fire",
+    "sets": {
+      "npc.isCompanion": true,
+      "npc.role": "companion",
+      "npc.approval": 40
+    },
+    "turns": [
+      { "open": true },
+      { "say": "dont shoot!" }
+    ],
+    "expectIntent": "REQUEST",
+    "expectNotContains": ["Holding position", "Understood. Holding"]
+  },
+  {
+    "name": "nlu_followup_wait_why_after_question",
+    "turns": [
+      { "open": true },
+      { "say": "What's up?" },
+      {
+        "say": "wait why?",
+        "expectNoThirdPersonChoices": true
+      }
+    ],
+    "expectIntent": "QUESTION"
+  },
+  {
+    "name": "non_companion_authority_refuses_stay",
+    "sets": {
+      "npc.isCompanion": false,
+      "npc.isColonist": false,
+      "npc.role": "survivor",
+      "npc.approval": 0
+    },
+    "turns": [
+      { "open": true },
+      { "say": "stay here" }
+    ],
+    "expectNotContains": ["Holding position", "On your tail", "Copy that"]
+  },
+  {
+    "name": "clarification_gibberish_hides_debate_affordances",
+    "turns": [
+      { "open": true },
+      {
+        "say": "blargh flibberty zzzq",
+        "expectChoicesRemoved": [
+          "generated.accept",
+          "generated.agree",
+          "generated.disagree"
+        ],
+        "expectNoThirdPersonChoices": true
+      }
+    ],
+    "expectPool": "semantic.ask_clarification"
+  },
+  {
+    "name": "known_identity_repeat_hides_identity_and_debate",
+    "sets": {
+      "npc.approval": 55,
+      "ctx.identityNameKnown": true
+    },
+    "turns": [
+      { "open": true },
+      {
+        "say": "who are you?",
+        "expectChoicesRemoved": [
+          "question.identity",
+          "generated.accept",
+          "generated.agree"
+        ],
+        "expectNoThirdPersonChoices": true
+      }
+    ]
+  },
+  {
+    "name": "deescalate_apology_with_ascii_pause_dash",
+    "turns": [
+      { "open": true },
+      {
+        "say": "Easy - I'm sorry, backing off.",
+        "expectNoThirdPersonChoices": true
+      }
+    ],
+    "expectIntent": "APOLOGIZE",
+    "expectPool": "semantic.apology"
+  },
+  {
+    "name": "radio_nearby_live_coherence",
+    "sets": {
+      "ctx.channel": "radio",
+      "ctx.surface": "radio",
+      "ctx.nearbyLive": true
+    },
+    "turns": [
+      {
+        "open": true,
+        "expectNotFallback": true
+      },
+      {
+        "say": "What's up?",
+        "expectNotFallback": true
+      }
+    ],
+    "expectPool": "semantic.question.whats_up",
+    "expectVariant": "qa_wu_radio_nearby"
+  },
+  {
+    "name": "panicked_injured_companion_rich_state_and_command_ack",
+    "sets": {
+      "npc.isCompanion": true,
+      "npc.role": "companion",
+      "npc.mood": "panicked",
+      "npc.injured": true,
+      "npc.approval": 45,
+      "ctx.identityNameKnown": true
+    },
+    "turns": [
+      {
+        "open": true,
+        "expectNotFallback": true,
+        "expectNoThirdPersonChoices": true
+      },
+      {
+        "say": "What's up?",
+        "expectNotFallback": true,
+        "expectChoicesRemoved": ["question.weather"],
+        "expectNoThirdPersonChoices": true
+      },
+      {
+        "say": "Follow me.",
+        "expectNotFallback": true,
+        "expectNoThirdPersonChoices": true
+      }
+    ],
+    "expectPool": "semantic.command.ack",
+    "expectVariant": "co_ack_fol"
+  },
+  {
+    "name": "trader_slang_barter_and_destination",
+    "sets": {
+      "npc.isTrader": true,
+      "npc.role": "trader",
+      "npc.archetypeID": "trader",
+      "npc.approval": 20,
+      "ctx.identityNameKnown": true
+    },
+    "turns": [
+      {
+        "open": true,
+        "expectNotFallback": true,
+        "expectNoThirdPersonChoices": true
+      },
+      {
+        "say": "got any meds or ammo?",
+        "expectNoThirdPersonChoices": true
+      },
+      {
+        "say": "where are you heading next?",
+        "expectNoThirdPersonChoices": true
+      }
+    ],
+    "expectPool": "topic:destination"
+  }
+]
