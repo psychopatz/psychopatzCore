@@ -41,6 +41,7 @@
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
@@ -620,6 +621,9 @@
     ],
     "PsychopatzConversationSettings": [
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
+    ],
+    "PsychopatzConvoHooks": [
+      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua"
     ],
     "PsychopatzConvoInspector": [
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
@@ -1297,6 +1301,7 @@
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
+      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
@@ -1920,6 +1925,13 @@
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
         "start": 271,
         "end": 519
+      }
+    ],
+    "convo_hooks_1000_selections_within_performance_budget": [
+      {
+        "file": "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
+        "start": 70,
+        "end": 98
       }
     ],
     "core": [
@@ -2865,6 +2877,13 @@
         "file": "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
         "start": 406,
         "end": 762
+      }
+    ],
+    "selects_memory_grief_world_and_state_hooks_with_caps_and_zero_bloat": [
+      {
+        "file": "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
+        "start": 5,
+        "end": 68
       }
     ],
     "self_registering_core_gossip_fresh_rumor_and_social_flavor_passthrough": [

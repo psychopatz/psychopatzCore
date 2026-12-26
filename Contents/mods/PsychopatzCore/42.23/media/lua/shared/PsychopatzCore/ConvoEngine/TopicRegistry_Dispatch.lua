@@ -220,6 +220,12 @@ function TopicRegistry.Dispatch(ir, ctx, options)
         if inqRes ~= nil then return inqRes end
     end
 
+    local hooks = ConvoEngine.ConvoHooks
+    if hooks and type(hooks.TryDispatch) == "function" then
+        local hookRes = hooks.TryDispatch(ctx, ir)
+        if hookRes ~= nil then return hookRes end
+    end
+
     local record = TopicRegistry.Resolve(ir, options)
     if not record then return nil end
 

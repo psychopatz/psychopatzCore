@@ -147,6 +147,7 @@ local function clearLoadedModules()
         "PsychopatzCore/Actors/PsychopatzActorPersonality",
         "PsychopatzCore/Actors/PsychopatzSocialInquiry",
         "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry",
+        "PsychopatzCore/ConvoEngine/PsychopatzConvoHooks",
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory",
         "PsychopatzCore/Dialogue/Social/social_inquiry",
         "PsychopatzCore/Conversation/PsychopatzConversationSocialLines",
@@ -353,6 +354,7 @@ local function loadAllPacks(isReload)
     pcall(require, "PsychopatzCore/Actors/PsychopatzActorPersonality")
     pcall(require, "PsychopatzCore/Actors/PsychopatzSocialInquiry")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_inquiry")
+    pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoHooks")
     pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
     pcall(require, "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry")
     pcall(require, "DTCommon/Conversation/DTCommon_SocialInquiryAdapter")
@@ -1025,6 +1027,7 @@ local function buildRuntimeContext(npc, overrides, sess)
             sess.workingMemory = WM.New()
         end
         ctx.workingMemory = sess.workingMemory
+        ctx.activeConvoHook = sess.activeConvoHook
         ctx.discoveredPeers = sess.discoveredPeers
         ctx.activeInquiryPeer = sess.activeInquiryPeer
     end
@@ -1888,6 +1891,7 @@ local function selectReply(npc, text, wantExplain, opts)
         local isTopicPattern = type(parsed and parsed.patternID) == "string" and parsed.patternID:find("^pattern%.topic%.") ~= nil
         local hasPeerContext = (type(sess.discoveredPeers) == "table" and #sess.discoveredPeers > 0)
             or (type(sess.activeInquiryPeer) == "table")
+            or (type(sess.activeConvoHook) == "table")
         local shouldTryTopic = profile.isTrader or isTopicPattern or (opts.topicID ~= nil) or hasPeerContext or (preResolved ~= nil)
         if shouldTryTopic then
             local topicIR = deepCopy(ir)
