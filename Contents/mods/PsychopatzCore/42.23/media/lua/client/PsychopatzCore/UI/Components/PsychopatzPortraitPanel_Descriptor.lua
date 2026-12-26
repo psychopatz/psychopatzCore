@@ -3,12 +3,12 @@ local Support = require
 
 local safeCall = Support.SafeCall
 
-local function createSurvivorDescriptor()
+local function createSurvivorDescriptor(isFemale)
     local ok
     local descriptor
     if not SurvivorFactory or not SurvivorFactory.CreateSurvivor then return nil end
     if SurvivorType and SurvivorType.Neutral then
-        ok, descriptor = pcall(SurvivorFactory.CreateSurvivor, SurvivorType.Neutral, false)
+        ok, descriptor = pcall(SurvivorFactory.CreateSurvivor, SurvivorType.Neutral, isFemale == true)
         if ok and descriptor then return descriptor end
     end
     ok, descriptor = pcall(SurvivorFactory.CreateSurvivor)
@@ -102,15 +102,21 @@ local function buildDescriptor(spec)
     local cached = Support.Lookup(key)
     if cached then return cached, key end
 
-    local descriptor = createSurvivorDescriptor()
+    local female = spec and spec.isFemale == true
+    local descriptor = createSurvivorDescriptor(female)
     if not descriptor then return nil, key end
     local appearance = type(spec and spec.appearance) == "table" and spec.appearance or {}
     local wornSpec = Support.WornItems(spec)
     local wornVisuals = Support.WornVisuals(spec)
-    safeCall(descriptor, "setFemale", spec and spec.isFemale == true)
+    safeCall(descriptor, "setFemale", female)
     local _, humanVisual = safeCall(descriptor, "getHumanVisual")
     if humanVisual then
-        local female = spec and spec.isFemale == true
+        -- Clear random factory body visuals (makeup, scars, freckles, stubble)
+        -- so recreated descriptors never morph faces between hovers or reloads.
+        local okBv, bv = safeCall(humanVisual, "getBodyVisuals")
+        if okBv and bv and type(bv.clear) == "function" then
+            safeCall(bv, "clear")
+        end
         local skinTexture = appearance.skinTexture or (female and "FemaleBody01" or "MaleBody01")
         local maleTone = string.match(tostring(skinTexture), "^(MaleBody0[1-5])a?$")
         if not female and maleTone and type(appearance.chestHair) == "boolean" then

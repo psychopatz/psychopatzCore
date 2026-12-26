@@ -22,7 +22,7 @@ Rendezvous.REQUIREMENT_ID = "rendezvous_summon"
 Rendezvous.MAX_ACTIVE_CONTRACTS = 32
 Rendezvous.MAX_REPUTATION_ENTRIES = 128
 Rendezvous.DEFAULT_WAIT_HOURS = 3.0
-Rendezvous.DEFAULT_MAX_DETOUR_TILES = 1200
+Rendezvous.DEFAULT_MAX_DETOUR_TILES = 0
 Rendezvous.STRIKE_PENALTY = 22
 Rendezvous.RUMOR_PENALTY = 15
 Rendezvous.EN_ROUTE_PENALTY = 8
@@ -139,6 +139,29 @@ function Rendezvous.EvaluateSummon(spec)
         return { accepted = false, reason = tostring(spec.busyReason) }
     end
 
+    -- MP exclusive rendezvous lease check: never let Player B hijack a trader
+    -- or NPC who is already en route to or waiting for Player A.
+    local activeContract = actorID ~= "" and Rendezvous._contracts[actorID] or nil
+    if type(activeContract) == "table"
+        and (activeContract.state == "en_route" or activeContract.state == "waiting")
+    then
+        local ownerKey = tostring(activeContract.playerKey or "")
+        if ownerKey ~= "" and ownerKey ~= playerKey then
+            return {
+                accepted = false,
+                reason = "busy_other_player",
+                ownerPlayerKey = ownerKey,
+            }
+        end
+        if ownerKey == playerKey and spec.allowSamePlayerResummon ~= true then
+            return {
+                accepted = false,
+                reason = "already_en_route",
+                contractID = activeContract.contractID,
+            }
+        end
+    end
+
     local rep = Rendezvous.GetReputation(actorID, playerKey)
     if rep.summonBlockedUntil > nowHours then
         return {
@@ -191,7 +214,9 @@ function Rendezvous.EvaluateSummon(spec)
     if baseOpenness ~= 0 then
         modifiers[#modifiers + 1] = { id = "openness", label = "Open to business", value = baseOpenness }
     end
-    local distPenalty = -math.min(24, math.floor((distance / 150) * 4))
+    -- Smooth, bounded distance scaling so distant players aren't artificially
+    -- blocked by a hard cutoff (cost/ETA scales with distance instead).
+    local distPenalty = -math.min(10, math.floor((distance / 400) * 2))
     if distPenalty < 0 then
         modifiers[#modifiers + 1] = { id = "detour_distance", label = "Detour distance", value = distPenalty }
     end
@@ -282,6 +307,15 @@ function Rendezvous.StartContract(spec)
     if type(spec) ~= "table" then return nil, "contract_spec_required" end
     local actorID = tostring(spec.actorID or "")
     if actorID == "" then return nil, "actor_id_required" end
+    local reqPlayerKey = tostring(spec.playerKey or "player:local")
+    local existing = Rendezvous._contracts[actorID]
+    if type(existing) == "table"
+        and (existing.state == "en_route" or existing.state == "waiting")
+        and tostring(existing.playerKey or "") ~= reqPlayerKey
+        and spec.force ~= true
+    then
+        return nil, "busy_other_player"
+    end
 
     if not Rendezvous._contracts[actorID]
         and countMap(Rendezvous._contracts) >= Rendezvous.MAX_ACTIVE_CONTRACTS

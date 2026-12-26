@@ -153,19 +153,32 @@ T.suite("world_survivors.actor_interaction_rendezvous_and_radio_bridge", functio
         T.falsy(badHostile.accepted, "hostile trader refuses summon")
         T.equal(badHostile.reason, "hostile", "hostile refusal reason")
 
-        local badFar = Rendezvous.EvaluateSummon({
+        local okFarDefault = Rendezvous.EvaluateSummon({
             actorID = "tr_1", playerKey = "p1", nowHours = 10,
             distance = 1600, relationship = { approval = 10, respect = 10 },
         })
-        T.falsy(badFar.accepted, "trader > 1200 tiles refuses detour")
-        T.equal(badFar.reason, "too_far", "too_far refusal reason")
+        T.truthy(okFarDefault.accepted, "unlimited distance accepts distant trader by default")
 
-        -- 2. Active contract -> arrival -> IsActorHeld -> pure barter gross volume fulfills!
+        local badFarCap = Rendezvous.EvaluateSummon({
+            actorID = "tr_1", playerKey = "p1", nowHours = 10,
+            distance = 1600, maxDetourTiles = 1200,
+            relationship = { approval = 10, respect = 10 },
+        })
+        T.falsy(badFarCap.accepted, "explicit maxDetourTiles still refuses detour beyond cap")
+        T.equal(badFarCap.reason, "too_far", "too_far refusal reason")
+
+        -- 2. Active contract -> MP other-player conflict guard -> arrival -> pure barter fulfills!
         local c1 = Rendezvous.StartContract({
             actorID = "tr_1", targetID = "trader_1", playerKey = "p1",
             nowHours = 10, detourDistance = 300, minExpectedValue = 60,
         })
         T.truthy(c1 and c1.state == "en_route", "contract started en_route")
+        local mpConflict = Rendezvous.EvaluateSummon({
+            actorID = "tr_1", playerKey = "p2", nowHours = 11,
+            distance = 150, relationship = { approval = 40, respect = 40 },
+        })
+        T.falsy(mpConflict.accepted, "MP Player B cannot hijack trader en route to Player A")
+        T.equal(mpConflict.reason, "busy_other_player", "busy_other_player refusal reason")
         Rendezvous.MarkArrived("tr_1", 15)
         T.equal(Rendezvous.IsActorHeld("tr_1", 16), true, "waiting trader held during 3h window")
 
