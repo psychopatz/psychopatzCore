@@ -2956,6 +2956,35 @@ compactNPCState = function(npc)
     local ctx = buildContext(npc)
     local sess = sessionsByNPC[npc.id]
     local profile = classifyRoleProfile(npc, ctx, bond, sess)
+    local persMod = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
+    local persProf = (persMod and type(persMod.Resolve) == "function")
+        and persMod.Resolve(npc, { mood = npc.mood or "calm" }) or nil
+    local topAxesText = ""
+    if persProf and type(persProf.axes) == "table" then
+        local ranked = {}
+        for _, ax in ipairs(persMod.AXES or {}) do
+            local val = tonumber(persProf.axes[ax]) or 50
+            ranked[#ranked + 1] = { axis = ax, val = val, dev = math.abs(val - 50) }
+        end
+        local okU, pcUtil = pcall(require, "PsychopatzCore/Collections/PC_Util")
+        local cmp = function(a, b)
+            if a.dev ~= b.dev then return a.dev > b.dev end
+            return a.axis < b.axis
+        end
+        if okU and type(pcUtil) == "table" and type(pcUtil.sort) == "function" then
+            pcUtil.sort(ranked, cmp)
+        end
+        local parts = {}
+        for i = 1, math.min(2, #ranked) do
+            local r = ranked[i]
+            if r.dev >= 15 then
+                local dir = r.val >= 65 and "High" or "Low"
+                local cap = string.upper(string.sub(r.axis, 1, 1)) .. string.sub(r.axis, 2)
+                parts[#parts + 1] = dir .. " " .. cap
+            end
+        end
+        topAxesText = table.concat(parts, ", ")
+    end
     return {
         id = npc.id,
         name = npc.name,
@@ -2970,7 +2999,10 @@ compactNPCState = function(npc)
         age = npc.age,
         hometown = resolveHometown(npc),
         factionID = npc.factionID,
-        socialStyle = npc.socialStyle,
+        socialStyle = npc.socialStyle or (persProf and persProf.socialStyle) or "neutral",
+        voiceRegister = persProf and persProf.voiceRegister or "guarded",
+        verbosity = persProf and persProf.verbosity or "normal",
+        topPersonality = topAxesText,
         stance = computeStance(npc, bond),
         mood = npc.mood or "calm",
         injured = npc.injured == true,

@@ -126,6 +126,19 @@ return function(Server, Internal)
             end
         end
 
+        local interjection = nil
+        if result and result.allowed == true and type(args.nearbyActorIDs) == "table"
+            and type(SocialInquiry.TryNearbyInterjection) == "function"
+        then
+            interjection = SocialInquiry.TryNearbyInterjection(
+                speakerActor,
+                result.activePeer,
+                result.aspect or args.aspect,
+                args.nearbyActorIDs,
+                reqID
+            )
+        end
+
         local payload = {
             requestID = reqID,
             actorID = speakerActorID,
@@ -136,6 +149,7 @@ return function(Server, Internal)
             responseText = result and result.responseText or "",
             peers = result and result.peers or {},
             activePeer = result and result.activePeer or nil,
+            interjection = interjection,
             snapshots = snapshots,
             vouchedIDs = vouchedIDs,
             suppressReply = args.suppressReply == true,

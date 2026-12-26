@@ -1345,10 +1345,16 @@ class ConvoSandboxGUI:
         world = st.get("world") or {}
         bond = npc.get("bond") or {}
         self.header_var.set(f"{npc.get('name', self.active_npc_id)}  ({npc.get('id', '')})")
+        voice_reg = str(npc.get("voiceRegister") or "")
+        verbosity = str(npc.get("verbosity") or "")
+        top_pers = str(npc.get("topPersonality") or "")
+        voice_bit = f" · voice: {voice_reg}/{verbosity}" if voice_reg else ""
+        if top_pers:
+            voice_bit += f" ({top_pers})"
         self.subheader_var.set(
             f"{npc.get('archetypeID', 'general')} · {npc.get('role', 'survivor')} · "
             f"hometown: {npc.get('hometown', '?')} · faction: {npc.get('factionID') or 'none'} · "
-            f"stance: {npc.get('stance', 'neutral')}"
+            f"stance: {npc.get('stance', 'neutral')}{voice_bit}"
         )
         self.npc_role_var.set(str(npc.get("role") or "settler"))
         self.mood_var.set(str(npc.get("mood") or "calm"))

@@ -400,6 +400,7 @@ function Client.RequestSocialInquiry(speakerActorID, aspect, options)
         traits = options.traits,
         maxPeers = tonumber(options.maxPeers),
         allowSinglePeerFallback = options.allowSinglePeerFallback,
+        nearbyActorIDs = options.nearbyActorIDs,
         suppressReply = options.suppressReply == true,
     }
     return dispatchToServer(Client.COMMAND_SOCIAL_INQUIRY, args, "HandleSocialInquiry")
@@ -450,6 +451,26 @@ local function deliverSocialInquiryResult(args)
         mergeHostPeers(host, args.peers, args.activePeer)
     end
     deliverResponse(args)
+    if args.suppressReply ~= true and host and host.session
+        and type(args.interjection) == "table"
+        and type(args.interjection.text) == "string"
+        and args.interjection.text ~= ""
+    then
+        local it = args.interjection
+        local line = (it.speakerName and it.speakerName ~= "")
+            and (tostring(it.speakerName) .. ": " .. it.text) or it.text
+        local msg = {
+            speaker = it.speakerName,
+            actorID = it.speakerActorID,
+            text = line,
+            fallback = line,
+        }
+        if type(host.session.queueMessage) == "function" then
+            host.session:queueMessage("npc", msg)
+        elseif type(host.session.append) == "function" then
+            host.session:append("npc", msg)
+        end
+    end
 end
 
 local function onServerCommand(module, command, args)
