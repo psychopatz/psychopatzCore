@@ -59,7 +59,7 @@ Stories.Define({
     choices = {
         {
             id = "arg_apologize",
-            label = "Step back and apologize",
+            label = "[Apologize] Alright, I crossed the line. Nerves are shot - I'm sorry.",
             say = {
                 "Alright, I crossed the line. Nerves are shot - I'm sorry.",
                 "My fault. Shouldn't have snapped at you like that.",
@@ -92,7 +92,7 @@ Stories.Define({
         },
         {
             id = "arg_hold_ground",
-            label = "Hold your ground calmly",
+            label = "[Firm] I'm not backing down on the point, but shouting won't fix anything either.",
             say = {
                 "I'm not backing down on the point, but shouting won't fix anything either.",
                 "Let's skip the threats and settle this like adults.",
@@ -114,7 +114,7 @@ Stories.Define({
                     choices = {
                         {
                             id = "arg_settle_firm",
-                            label = "Agree to drop it",
+                            label = "[Calm] We're done. Keep your side clean and I'll keep mine.",
                             say = { "We're done. Keep your side clean and I'll keep mine." },
                             aiBias = { caution = 2, tactical = 2, forgiveness = 1 },
                             replies = {
@@ -123,7 +123,7 @@ Stories.Define({
                         },
                         {
                             id = "arg_press_point",
-                            label = "Set a hard boundary",
+                            label = "[Warn] Don't threaten me again. Next time I won't be this polite.",
                             say = { "Don't threaten me again. Next time I won't be this polite." },
                             aiBias = { bravery = 2, aggression = 1, tactical = 1 },
                             replies = {
@@ -132,7 +132,7 @@ Stories.Define({
                         },
                         {
                             id = "arg_walk_off",
-                            label = "Turn away and end it",
+                            label = "[Dismiss] Not wasting another breath on this.",
                             say = { "Not wasting another breath on this." },
                             aiBias = { withdrawn = 2, rival = 2, despise = 2 },
                             replies = {
@@ -152,7 +152,7 @@ Stories.Define({
         },
         {
             id = "arg_escalate",
-            label = "Double down and push back",
+            label = "You heard me the first time. Got a problem with it?",
             say = {
                 "You heard me the first time. Got a problem with it?",
                 "Don't act tough with me - I'm not the one who messed up.",
@@ -229,7 +229,7 @@ Stories.Define({
     choices = {
         {
             id = "rn_swap_intel",
-            label = "Swap notes - share what you've seen too",
+            label = "Fair trade - I'll tell you what I've spotted on my end if you give me the straight version.",
             say = {
                 "Fair trade - I'll tell you what I've spotted on my end if you give me the straight version.",
                 "Always pays to compare notes. Here's what I saw - what did you hear?",
@@ -254,7 +254,7 @@ Stories.Define({
         },
         {
             id = "rn_press_source",
-            label = "Press for details - ask how reliable it is",
+            label = "Did you see it yourself, or is this third-hand campfire talk?",
             say = {
                 "Did you see it yourself, or is this third-hand campfire talk?",
                 "Give me specifics - where was it and how fresh is the word?",
@@ -269,7 +269,7 @@ Stories.Define({
                     choices = {
                         {
                             id = "rn_accept_warning",
-                            label = "Fair enough - thank them for the heads-up",
+                            label = "Fair point. Thanks for the warning either way.",
                             say = { "Fair point. Thanks for the warning either way." },
                             aiBias = { compassion = 1, tactical = 2, caution = 1 },
                             replies = {
@@ -278,7 +278,7 @@ Stories.Define({
                         },
                         {
                             id = "rn_log_caution",
-                            label = "Keep it in mind without fully buying it",
+                            label = "Alright, I'll keep an eye out and verify it myself.",
                             say = { "Alright, I'll keep an eye out and verify it myself." },
                             aiBias = { caution = 2, guarded = 2 },
                             replies = {
@@ -287,7 +287,7 @@ Stories.Define({
                         },
                         {
                             id = "rn_call_bluff",
-                            label = "Dismiss it as rumor",
+                            label = "[Dismiss] Sounds like empty rumor to me.",
                             say = { "Sounds like empty rumor to me." },
                             aiBias = { aggression = 2, rival = 2 },
                             replies = {
@@ -307,7 +307,7 @@ Stories.Define({
         },
         {
             id = "rn_dismiss",
-            label = "Brush it off - rumors get people killed",
+            label = "[Dismiss] Half the talk out here is panic and guesswork. I stick to what I see myself.",
             say = {
                 "Half the talk out here is panic and guesswork. I stick to what I see myself.",
                 "Not interested in rumors. Tell me when you've got hard facts.",

@@ -42,11 +42,23 @@ function Methods:GetOffersForActor(actorID)
             end
             local offerID = self.storyID .. "." .. tostring(ch.id or i)
             local rawSay = pickChoiceSay(ch, self, actorID)
-            local label = expandText(ch.label or rawSay or ch.id, self, actorID)
             local say = expandText(rawSay, self, actorID)
+            local kind = tostring(ch.kind or "spoken")
+            local rawLabel
+            if kind == "ui_utility" then
+                rawLabel = ch.label or rawSay or ch.id
+            elseif type(ch.label) == "string" and ch.label:match("^%b[]%s+.+") then
+                rawLabel = ch.label
+            elseif type(rawSay) == "string" and rawSay ~= "" then
+                rawLabel = rawSay
+            else
+                rawLabel = ch.label or ch.id
+            end
+            local label = expandText(rawLabel, self, actorID)
             local offer = {
                 id = offerID,
                 choiceID = ch.id,
+                kind = kind,
                 _choiceNode = ch,
                 label = label,
                 labelFallback = label,

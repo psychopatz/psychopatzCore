@@ -90,21 +90,38 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
     local targetKey = tostring(opts.targetKey or ctx.targetKey or "player:local")
     local stepCounter = 0
 
+    local function resolveDisplayText(ch, sayPreview)
+        local kind = tostring(ch.kind or "spoken")
+        if kind == "ui_utility" then
+            return ch.label or sayPreview or ch.id
+        end
+        if type(ch.label) == "string" and ch.label:match("^%b[]%s+.+") then
+            return ch.label
+        end
+        if type(sayPreview) == "string" and sayPreview ~= "" then
+            return sayPreview
+        end
+        return ch.label or ch.id
+    end
+
     local function buildSessionChoices(storyChoices)
         local uiChoices = {}
         for i = 1, #(storyChoices or {}) do
             local ch = storyChoices[i]
             local ui = type(ch.ui) == "table" and ch.ui or {}
             local sayPreview = resolveChoiceSay(ch.say, storyID, ch.id, ctx)
+            local kind = tostring(ch.kind or "spoken")
+            local displayText = resolveDisplayText(ch, sayPreview)
             uiChoices[#uiChoices + 1] = {
                 id = "story:" .. tostring(storyID) .. ":" .. tostring(ch.id or i),
-                text = ch.label or sayPreview or ch.id,
+                kind = kind,
+                text = displayText,
                 utterance = sayPreview or ch.label,
                 spokenText = sayPreview or ch.label,
                 variant = ui.variant,
                 requirement = ui.requirement,
                 requirementContext = ui.requirementContext,
-                log = true,
+                log = (kind ~= "ui_utility"),
                 suppressNextPrompt = true,
                 action = function()
                     stepCounter = stepCounter + 1
@@ -177,7 +194,8 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
         if opts.allowBackout == true then
             uiChoices[#uiChoices + 1] = {
                 id = "story_backout",
-                text = "Never mind - let's talk about something else.",
+                kind = "ui_utility",
+                text = "Back to topics",
                 isBackout = true,
                 log = false,
                 next = returnNode,

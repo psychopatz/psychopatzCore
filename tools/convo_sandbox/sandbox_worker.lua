@@ -1077,25 +1077,44 @@ local function buildLiveChoices(npc, sess)
         choices[#choices + 1] = ch
     end
 
+    local function pickSpokenDisplay(label, utterance, kind)
+        if kind == "ui_utility" or kind == "story_cancel" or kind == "reopen" then
+            return tostring(label or utterance or "")
+        end
+        local l = (type(label) == "string") and label or ""
+        local u = (type(utterance) == "string") and utterance or ""
+        if l ~= "" and l:match("^%b[]%s+.+") then
+            return l
+        end
+        if u ~= "" then
+            return u
+        end
+        return l
+    end
+
     -- 1. Active DialogueStories branch choices take exclusive focus (matching live UI).
     local activeStory = activeStoriesByNPC[npc.id]
     if activeStory and type(activeStory.choices) == "table" and #activeStory.choices > 0 then
         for i, sc in ipairs(activeStory.choices) do
+            local utt = (type(sc.say) == "table") and sc.say[1] or sc.say
+            local scKind = tostring(sc.kind or "story_choice")
+            local lbl = pickSpokenDisplay(sc.label or sc.text, utt, scKind)
+            if lbl == "" then lbl = tostring(sc.id or ("Option " .. i)) end
             push({
                 id = "story_choice:" .. tostring(sc.id or i),
-                kind = "story_choice",
+                kind = scKind,
                 storyID = activeStory.storyID,
                 choiceID = sc.id or i,
                 index = i,
-                label = tostring(sc.label or sc.text or sc.id or ("Option " .. i)),
-                utterance = (type(sc.say) == "table") and sc.say[1] or sc.say,
+                label = lbl,
+                utterance = utt,
                 source = "DialogueStories:" .. tostring(activeStory.storyID),
                 variant = "story",
             })
         end
         push({
             id = "story_cancel",
-            kind = "story_cancel",
+            kind = "ui_utility",
             label = "Back to topics",
             source = "DialogueStories",
             variant = "muted",
@@ -1107,7 +1126,7 @@ local function buildLiveChoices(npc, sess)
     if sess.open == false then
         push({
             id = "reopen",
-            kind = "reopen",
+            kind = "ui_utility",
             label = "Start Conversation Again",
             source = "SessionLifecycle",
             variant = "accent",
@@ -1121,11 +1140,13 @@ local function buildLiveChoices(npc, sess)
         if okTC and type(tChoices) == "table" then
             for i = 1, math.min(6, #tChoices) do
                 local tc = tChoices[i]
-                local lbl = tostring(tc.label or tc.text or tc.utterance or tc.id or "")
-                local utt = tostring(tc.utterance or lbl)
+                local tcKind = tostring(tc.kind or ((tc.log == false) and "ui_utility" or "topic"))
+                local rawLbl = tostring(tc.label or tc.text or tc.utterance or tc.id or "")
+                local utt = tostring(tc.utterance or rawLbl)
+                local lbl = pickSpokenDisplay(rawLbl, utt, tcKind)
                 push({
                     id = "topic:" .. tostring(tc.topicID or tc.id or i),
-                    kind = "topic",
+                    kind = tcKind,
                     topicID = tc.topicID or tc.id,
                     label = lbl,
                     utterance = utt,
@@ -1145,12 +1166,15 @@ local function buildLiveChoices(npc, sess)
                 local c = list[i]
                 if type(c) == "table" and c.enabled ~= false then
                     local disp = type(c.display) == "table" and c.display or {}
-                    local lbl = tostring(disp.label or disp.labelFallback or disp.utterance or c.id or "")
-                    local utt = tostring(disp.utterance or disp.utteranceFallback or lbl)
+                    local cKind = tostring(c.kind or disp.kind or "suggestion")
+                    local rawLbl = disp.label or disp.labelFallback or ""
+                    local utt = tostring(disp.utterance or disp.utteranceFallback or rawLbl or "")
+                    local lbl = pickSpokenDisplay(rawLbl, utt, cKind)
+                    if lbl == "" then lbl = tostring(c.id or "") end
                     if lbl ~= "" then
                         push({
                             id = tostring(c.id or ("sug_" .. i)),
-                            kind = "suggestion",
+                            kind = cKind,
                             label = lbl,
                             utterance = utt,
                             frame = c.frame,
@@ -1171,7 +1195,8 @@ local function buildLiveChoices(npc, sess)
         if okPH and type(phChoices) == "table" then
             for i = 1, #phChoices do
                 local rc = phChoices[i]
-                local lbl = tostring(
+                local rcKind = tostring(rc.kind or (rc.isFarewell and "farewell") or (rc.storyID and "story_open") or ((rc.log == false) and "ui_utility") or "utterance")
+                local rawLbl = tostring(
                     rc.label
                     or (type(rc.text) == "table" and (rc.text.text or rc.text.fallback))
                     or rc.text
@@ -1179,10 +1204,11 @@ local function buildLiveChoices(npc, sess)
                     or rc.id
                     or ""
                 )
-                local utt = tostring(rc.utterance or lbl)
+                local utt = tostring(rc.utterance or rawLbl)
+                local lbl = pickSpokenDisplay(rawLbl, utt, rcKind)
                 push({
                     id = tostring(rc.id or rc.topicID or ("ph_" .. i)),
-                    kind = tostring(rc.kind or (rc.isFarewell and "farewell") or (rc.storyID and "story_open") or "utterance"),
+                    kind = rcKind,
                     topicID = rc.topicID,
                     storyID = rc.storyID,
                     label = lbl,

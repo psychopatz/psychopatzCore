@@ -16,7 +16,7 @@ local Stories = require "PsychopatzCore/ConvoEngine/DialogueStories"
 Stories.DefineFragment("core.sub.deescalate_conflict", {
     {
         id = "deescalate",
-        label = "Ease off - keep the peace",
+        label = "[Calm] Alright, fair enough. Nerves are frayed - didn't mean to jump down your throat.",
         say = {
             "Alright, fair enough. Nerves are frayed - didn't mean to jump down your throat.",
             "My bad. Let's cool off before we say something stupid.",
@@ -29,7 +29,7 @@ Stories.DefineFragment("core.sub.deescalate_conflict", {
     },
     {
         id = "hold_calm",
-        label = "Hold your ground calmly",
+        label = "[Firm] Not trying to pick a fight, just calling it how I see it. Let's keep moving.",
         say = {
             "Not trying to pick a fight, just calling it how I see it. Let's keep moving.",
             "We don't have to agree - just keep your head in the game.",
@@ -41,7 +41,7 @@ Stories.DefineFragment("core.sub.deescalate_conflict", {
     },
     {
         id = "double_down",
-        label = "Double down - don't back off",
+        label = "If you can't handle hearing the truth, that's on you.",
         say = {
             "If you can't handle hearing the truth, that's on you.",
             "I meant every word. Stay out of my way if you don't like it.",
@@ -56,7 +56,7 @@ Stories.DefineFragment("core.sub.deescalate_conflict", {
 Stories.DefineFragment("core.sub.squad_next_move", {
     {
         id = "fortify_camp",
-        label = "Fortify here and catch our breath",
+        label = "Check the doors and hold tight here till things quiet down.",
         say = {
             "Check the doors and hold tight here till things quiet down.",
             "No sense rushing blind - let's hunker down and regroup.",
@@ -68,7 +68,7 @@ Stories.DefineFragment("core.sub.squad_next_move", {
     },
     {
         id = "sweep_perimeter",
-        label = "Sweep the perimeter together",
+        label = "Weapons up - let's clear the immediate treeline so nothing flanks us.",
         say = {
             "Weapons up - let's clear the immediate treeline so nothing flanks us.",
             "Stay close and sweep the corners before we settle in.",
@@ -80,7 +80,7 @@ Stories.DefineFragment("core.sub.squad_next_move", {
     },
     {
         id = "relocate_now",
-        label = "Pack up and move out",
+        label = "This spot's burned. On me - let's move before more roll in.",
         say = {
             "This spot's burned. On me - let's move before more roll in.",
             "Let's not wait around to get boxed in. Stick on my six.",
@@ -95,7 +95,7 @@ Stories.DefineFragment("core.sub.squad_next_move", {
 Stories.DefineFragment("core.sub.supply_followup", {
     {
         id = "share_now",
-        label = "Split what we have right now",
+        label = "[Offer] We look out for each other - take a share of what I'm carrying.",
         say = {
             "We look out for each other - take a share of what I'm carrying.",
             "Deal. No point hoarding if half the crew drops.",
@@ -107,7 +107,7 @@ Stories.DefineFragment("core.sub.supply_followup", {
     },
     {
         id = "check_pack_first",
-        label = "Check packs once we stop",
+        label = "Let's get somewhere with four walls first and take a proper count.",
         say = {
             "Let's get somewhere with four walls first and take a proper count.",
             "Once we're off the street, we'll divide up whatever we can spare.",
@@ -119,7 +119,7 @@ Stories.DefineFragment("core.sub.supply_followup", {
     },
     {
         id = "keep_reserves",
-        label = "Hold reserves - running too thin",
+        label = "[Refuse] Can't spare much right now - my own pack's nearly dry.",
         say = {
             "Can't spare much right now - my own pack's nearly dry.",
             "Need to keep our reserves tight till the next supply run.",
@@ -210,7 +210,7 @@ Stories.Define({
     choices = {
         {
             id = "checkin_open_up",
-            label = "Be honest - share how rough it's been",
+            label = "Honestly? Some days it's hard keeping my head above water, but having someone to talk to helps.",
             say = {
                 "Honestly? Some days it's hard keeping my head above water, but having someone to talk to helps.",
                 "Not going to lie - it's wearing on me. Glad I don't have to carry all of it alone.",
@@ -225,7 +225,7 @@ Stories.Define({
                     choices = {
                         {
                             id = "mend_bridge",
-                            label = "Try to mend the rift",
+                            label = "World's already trying to kill us. I don't want to stay at each other's throats.",
                             say = { "World's already trying to kill us. I don't want to stay at each other's throats." },
                             aiBias = { forgiveness = 3, compassion = 2, family = 2, estranged = 2 },
                             replies = {
@@ -241,7 +241,7 @@ Stories.Define({
                         },
                         {
                             id = "keep_distance_civil",
-                            label = "Keep it civil, nothing more",
+                            label = "Not asking for hugs - just want us watching each other's backs without poison.",
                             say = { "Not asking for hugs - just want us watching each other's backs without poison." },
                             aiBias = { caution = 2, tactical = 2, guarded = 1 },
                             replies = {
@@ -256,7 +256,7 @@ Stories.Define({
                         },
                         {
                             id = "bite_back_estranged",
-                            label = "Remind them who caused the rift",
+                            label = "Don't put this on me - you're the one who burned that bridge.",
                             say = { "Don't put this on me - you're the one who burned that bridge." },
                             aiBias = { aggression = 3, rival = 2, forgiveness = -2 },
                             replies = {
@@ -280,7 +280,7 @@ Stories.Define({
                     choices = {
                         {
                             id = "promise_watch_back",
-                            label = "Promise to keep watching their back",
+                            label = "Same goes for you. Call out if things get hairy - I'm right there.",
                             say = { "Same goes for you. Call out if things get hairy - I'm right there." },
                             aiBias = { loyalty = 3, family = 3, lover = 3, friend = 2 },
                             replies = {
@@ -295,7 +295,7 @@ Stories.Define({
                         },
                         {
                             id = "share_news_pivot",
-                            label = "Pivot - swap what you've heard lately",
+                            label = "Enough gloom - heard anything useful from the road or radio lately?",
                             say = { "Enough gloom - heard anything useful from the road or radio lately?" },
                             aiBias = { sociability = 2, forthcoming = 2, tactical = 1 },
                             replies = {
@@ -311,7 +311,7 @@ Stories.Define({
                         },
                         {
                             id = "brush_off_move_on",
-                            label = "Shake it off and stay focused",
+                            label = "Appreciate it. Alright, back to business before we get soft.",
                             say = { "Appreciate it. Alright, back to business before we get soft." },
                             aiBias = { tactical = 2, bravery = 2, guarded = 1 },
                             replies = {
@@ -344,7 +344,7 @@ Stories.Define({
         },
         {
             id = "checkin_practical",
-            label = "Keep it practical - focus on staying alive",
+            label = "Still breathing, gear's holding, and the locks work. That's a win these days.",
             say = {
                 "Still breathing, gear's holding, and the locks work. That's a win these days.",
                 "No sense dwelling on it. Keep fed, keep quiet, and keep moving.",
@@ -376,7 +376,7 @@ Stories.Define({
         },
         {
             id = "checkin_push_back",
-            label = "Push back - tell them to worry about themselves",
+            label = "[Dismiss] I'm fine. Worry about your own skin and let me handle mine.",
             say = {
                 "I'm fine. Worry about your own skin and let me handle mine.",
                 "Don't need a check-in. Keep your eyes on the perimeter instead.",
