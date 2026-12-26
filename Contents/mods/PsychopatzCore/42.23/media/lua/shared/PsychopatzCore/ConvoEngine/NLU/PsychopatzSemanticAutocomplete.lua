@@ -183,7 +183,7 @@ function Autocomplete.FormatChipTitle(item, rawInput)
     if item.kind == "npc_inventory" then return "[Stock: " .. label .. "]" end
     if item.kind == "autocorrect" then return "~" .. label end
     if item.kind == "participant" then return "@" .. label end
-    if item.kind == "node" then return "» " .. label end
+    if item.kind == "node" then return ">> " .. label end
     local typed = tostring(rawInput or ""):gsub("^%s+", ""):gsub("%s+$", "")
     local typedLower = string.lower(typed)
     local labelLower = string.lower(label)

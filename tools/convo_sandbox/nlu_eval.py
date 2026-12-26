@@ -136,6 +136,10 @@ def run_nlu_eval(
                 errs.append(f"subject={got_subject!r} != {c['expectSubject']!r}")
             if c.get("expectBranch") and got_branch != c["expectBranch"]:
                 errs.append(f"branch={got_branch!r} != {c['expectBranch']!r}")
+            elif got_branch == "ASK_CLARIFICATION" and c.get("expectBranch") != "ASK_CLARIFICATION":
+                errs.append(
+                    f"unexpected ASK_CLARIFICATION (conf={got_conf:.2f}, pattern={parse.get('patternID')!r})"
+                )
             if c.get("forbidBranch") and got_branch == c["forbidBranch"]:
                 errs.append(f"forbidden branch={got_branch!r}")
             if c.get("forbidAction") and got_action == c["forbidAction"]:

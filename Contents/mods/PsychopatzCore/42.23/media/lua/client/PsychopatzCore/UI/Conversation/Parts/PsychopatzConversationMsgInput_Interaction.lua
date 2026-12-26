@@ -179,7 +179,7 @@ local function formatAutocompleteChipTitle(item, rawInput)
     if item.kind == "inventory" then return "[" .. label .. "]" end
     if item.kind == "autocorrect" then return "~" .. label end
     if item.kind == "participant" then return "@" .. label end
-    if item.kind == "node" then return "» " .. label end
+    if item.kind == "node" then return ">> " .. label end
     -- For phrase completions that repeat what the player already typed
     -- (e.g. "what is your" -> "what is your name"), show just the concise
     -- suffix ("+ name") so chips stay short and readable in narrow inline boxes.

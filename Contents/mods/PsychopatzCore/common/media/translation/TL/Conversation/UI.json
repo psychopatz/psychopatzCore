@@ -99,7 +99,7 @@
   "UI_PsychopatzConversation_Debugger_Detail_TranslationValid": "Wasto ang pagsasalin: {value}",
   "UI_PsychopatzConversation_Debugger_Sandbox_BackToBlocks": "Bumalik sa mga bloke ng pag-uusap ng kategoryang ito",
   "UI_PsychopatzConversation_Debugger_Sandbox_BackToCategories": "Lahat ng mga kategorya ng pag-uusap",
-  "UI_PsychopatzConversation_Debugger_Sandbox_BlockChoice": "{id} [{audiences}] — {status}",
+  "UI_PsychopatzConversation_Debugger_Sandbox_BlockChoice": "{id} [{audiences}] - {status}",
   "UI_PsychopatzConversation_Debugger_Sandbox_CategoriesPrompt": "Sandbox registry: pumili ng kategorya ng pag-uusap ({count} runnable blocks).",
   "UI_PsychopatzConversation_Debugger_Sandbox_CategoryPrompt": "Pumili ng nakarehistrong {category} block ({count} kabuuan).",
   "UI_PsychopatzConversation_Debugger_Sandbox_NoMutation": "SANDBOX persisted=false networked=false",

@@ -99,7 +99,7 @@
   "UI_PsychopatzConversation_Debugger_Detail_TranslationValid": "Translation valid: {value}",
   "UI_PsychopatzConversation_Debugger_Sandbox_BackToBlocks": "Back to this category's conversation blocks",
   "UI_PsychopatzConversation_Debugger_Sandbox_BackToCategories": "All conversation categories",
-  "UI_PsychopatzConversation_Debugger_Sandbox_BlockChoice": "{id} [{audiences}] — {status}",
+  "UI_PsychopatzConversation_Debugger_Sandbox_BlockChoice": "{id} [{audiences}] - {status}",
   "UI_PsychopatzConversation_Debugger_Sandbox_CategoriesPrompt": "Sandbox registry: choose a conversation category ({count} runnable blocks).",
   "UI_PsychopatzConversation_Debugger_Sandbox_CategoryPrompt": "Choose a registered {category} block ({count} total).",
   "UI_PsychopatzConversation_Debugger_Sandbox_NoMutation": "SANDBOX persisted=false networked=false",

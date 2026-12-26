@@ -1,6 +1,6 @@
 -- Mod-agnostic Tier-3 Dataset-Backed Intent Classifier.
 -- Scores cleaned coreText against compiled intent datasets using:
---   1) O(1) exact normalized phrase lookup (high confidence, 0.82), and
+--   1) O(1) exact normalized phrase lookup (high confidence, 0.88), and
 --   2) TF-IDF weighted token + character 3-gram cosine similarity (typo-tolerant),
 --      gated by strict minimum score (>= 0.62) and margin (>= 0.12) to prevent
 --      false positives on gibberish or ambiguous inputs.
@@ -24,7 +24,7 @@ Classifier.VERSION = 1
 Classifier.DEFAULT_MIN_SCORE = 0.28
 Classifier.DEFAULT_MIN_MARGIN = 0.09
 Classifier.DEFAULT_MIN_RATIO = 1.35
-Classifier.EXACT_PHRASE_SCORE = 0.82
+Classifier.EXACT_PHRASE_SCORE = 0.88
 
 Classifier.Datasets = Classifier.Datasets or {}
 Classifier.DatasetOrder = Classifier.DatasetOrder or {}

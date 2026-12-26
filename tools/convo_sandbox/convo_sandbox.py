@@ -340,6 +340,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                     got_pool = None
                     got_var = None
                     got_intent = None
+                    got_branch = None
                     last_rr: dict[str, Any] = {}
                     prev_replies: list[str] = []
                     prev_choice_ids: set[str] = set()
@@ -377,6 +378,11 @@ def main(argv: Optional[list[str]] = None) -> int:
                             got_pool = tr.get("chosenPool")
                             got_var = tr.get("variant")
                             got_intent = (tr.get("parse") or {}).get("intent") or tr.get("intent")
+                            got_branch = tr.get("branch")
+                            if tstep.get("expectBranch") and got_branch != tstep["expectBranch"]:
+                                errs.append(f"turn[{tidx}] branch={got_branch!r} != {tstep['expectBranch']!r}")
+                            if tstep.get("forbidBranch") and got_branch == tstep["forbidBranch"]:
+                                errs.append(f"turn[{tidx}] forbidden branch={got_branch!r}")
                             if tstep.get("expectNoRepeatReply") and reply_text in prev_replies:
                                 errs.append(f"turn[{tidx}] repeated reply {reply_text!r}")
                             if tstep.get("expectNotFallback") and ((last_rr.get("auditContext") or {}).get("selection") or {}).get("isFallback"):
@@ -425,12 +431,17 @@ def main(argv: Optional[list[str]] = None) -> int:
                         last_rr = rr
                         tr = rr.get("trace") or {}
                         reply_text, got_pool, got_var, got_intent = str(rr.get("reply") or ""), tr.get("chosenPool"), tr.get("variant"), (tr.get("parse") or {}).get("intent") or tr.get("intent")
+                        got_branch = tr.get("branch")
                     if sc.get("expectPool") and got_pool != sc["expectPool"]:
                         errs.append(f"pool={got_pool!r} != {sc['expectPool']!r}")
                     if sc.get("expectVariant") and got_var != sc["expectVariant"]:
                         errs.append(f"variant={got_var!r} != {sc['expectVariant']!r}")
                     if sc.get("expectIntent") and got_intent != sc["expectIntent"]:
                         errs.append(f"intent={got_intent!r} != {sc['expectIntent']!r}")
+                    if sc.get("expectBranch") and got_branch != sc["expectBranch"]:
+                        errs.append(f"branch={got_branch!r} != {sc['expectBranch']!r}")
+                    if sc.get("forbidBranch") and got_branch == sc["forbidBranch"]:
+                        errs.append(f"forbidden branch={got_branch!r}")
                     if sc.get("expectNoThirdPersonChoices") and last_rr:
                         ui_iss = [u for u in audit_live_choices(last_rr.get("choices") or [], cname) if u["code"] != "label_utterance_mismatch"]
                         if ui_iss:

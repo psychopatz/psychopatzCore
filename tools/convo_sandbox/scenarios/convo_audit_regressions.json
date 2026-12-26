@@ -33,10 +33,17 @@
     },
     "turns": [
       { "open": true },
-      { "say": "dont shoot!" }
+      {
+        "say": "dont shoot!",
+        "expectBranch": "COMMAND_ACCEPTED",
+        "forbidBranch": "ASK_CLARIFICATION",
+        "expectNotFallback": true
+      }
     ],
     "expectIntent": "REQUEST",
-    "expectNotContains": ["Holding position", "Understood. Holding"]
+    "expectBranch": "COMMAND_ACCEPTED",
+    "expectPool": "semantic.command.ack",
+    "expectNotContains": ["Holding position", "Understood. Holding", "follow that"]
   },
   {
     "name": "nlu_followup_wait_why_after_question",
@@ -45,10 +52,59 @@
       { "say": "What's up?" },
       {
         "say": "wait why?",
+        "expectBranch": "QUESTION_RECEIVED",
+        "forbidBranch": "ASK_CLARIFICATION",
         "expectNoThirdPersonChoices": true
       }
     ],
-    "expectIntent": "QUESTION"
+    "expectIntent": "QUESTION",
+    "expectBranch": "QUESTION_RECEIVED",
+    "expectPool": "semantic.question.followup",
+    "expectNotContains": ["follow that", "Didn't catch"]
+  },
+  {
+    "name": "tier3_companion_commands_and_injured_health_check",
+    "sets": {
+      "npc.isCompanion": true,
+      "npc.role": "companion",
+      "npc.injured": true,
+      "npc.approval": 45
+    },
+    "turns": [
+      { "open": true },
+      {
+        "say": "hold fire",
+        "expectBranch": "COMMAND_ACCEPTED",
+        "expectNotFallback": true
+      },
+      {
+        "say": "watch my back",
+        "expectBranch": "COMMAND_ACCEPTED",
+        "expectNotFallback": true
+      },
+      {
+        "say": "sit down",
+        "expectBranch": "COMMAND_ACCEPTED",
+        "expectNotFallback": true
+      },
+      {
+        "say": "head back to base",
+        "expectBranch": "COMMAND_ACCEPTED",
+        "expectNotFallback": true
+      },
+      {
+        "say": "you look kinda hurt",
+        "expectBranch": "QUESTION_RECEIVED",
+        "expectChoicesRemoved": ["generated.accept", "generated.agree", "generated.disagree"]
+      },
+      {
+        "say": "you running low on anything?",
+        "expectBranch": "QUESTION_RECEIVED",
+        "expectChoicesRemoved": ["generated.accept", "generated.agree", "generated.disagree"]
+      }
+    ],
+    "expectBranch": "QUESTION_RECEIVED",
+    "expectNotContains": ["can't confirm my health", "follow that"]
   },
   {
     "name": "non_companion_authority_refuses_stay",

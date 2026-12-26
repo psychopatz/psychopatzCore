@@ -178,6 +178,24 @@ AFFORDANCE_PROBES: list[dict[str, Any]] = [
         "forbidChoiceIDs": ["core.trade.dt", "trade_open"],
         "reason": "Radio trader session must not offer physical in-person trade window.",
     },
+    {
+        "id": "factual_health_no_debate",
+        "owner": "ProjectHoomans",
+        "persona": "injured",
+        "say": "you look kinda hurt",
+        "expectBranch": "QUESTION_RECEIVED",
+        "forbidChoiceIDs": ["generated.accept", "generated.agree", "generated.disagree"],
+        "reason": "Factual injured health check must not surface debate affordances (accept/agree/disagree).",
+    },
+    {
+        "id": "factual_needs_no_debate",
+        "owner": "ProjectHoomans",
+        "persona": "companion",
+        "say": "you running low on anything?",
+        "expectBranch": "QUESTION_RECEIVED",
+        "forbidChoiceIDs": ["generated.accept", "generated.agree", "generated.disagree"],
+        "reason": "Factual supply/needs check must not surface debate affordances (accept/agree/disagree).",
+    },
 ]
 
 
