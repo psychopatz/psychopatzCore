@@ -1154,4 +1154,103 @@ function Inquiry.Evaluate(speakerActor, request, env)
     }
 end
 
+-- ============================================================================
+-- Compact Word-of-Mouth Intel Formatter (Dossier / Relationship Panel Surface)
+-- ============================================================================
+
+local HINT_LABELS = {
+    compassion = { high = "Kind", low = "Unsentimental" },
+    sociability = { high = "Sociable", low = "Skeptical" },
+    forgiveness = { high = "Forgiving", low = "Holds grudges" },
+    bravery = { high = "Steady", low = "Cautious" },
+    materialism = { high = "Hard bargainer", low = "Generous" },
+    aggression = { high = "Short fuse", low = "Level-headed" },
+    loyalty = { high = "Loyal", low = "Self-reliant" },
+}
+
+local QUIRK_SHORT_LABELS = {
+    smoker = "Smokes",
+    teetotaler = "Hates booze",
+    bookworm = "Likes books",
+    sweet_tooth = "Likes sweets",
+    coffee_lover = "Likes coffee",
+}
+
+-- Formats cached ActorKnowledgeClient hearsay (`personalityHints`, `socialQuirk`)
+-- into a single compact UI badge line (0 extra network traffic).
+function Inquiry.FormatKnowledgeSummary(snapshot)
+    if type(snapshot) ~= "table" then return nil end
+    local parts = {}
+    local hints = snapshot.personalityHints
+    if type(hints) == "table" then
+        for i = 1, #AXIS_ORDER do
+            local axis = AXIS_ORDER[i]
+            local rec = hints[axis]
+            local band = type(rec) == "table" and rec.value or rec
+            local map = HINT_LABELS[axis]
+            if map and band and map[band] then
+                parts[#parts + 1] = map[band]
+                if #parts >= 2 then break end
+            end
+        end
+    end
+    local qKey = lowerTrim(snapshot.socialQuirk or "")
+    if qKey ~= "" and QUIRK_SHORT_LABELS[qKey] then
+        parts[#parts + 1] = QUIRK_SHORT_LABELS[qKey]
+    end
+    if #parts == 0 then return nil end
+    return "Word of mouth: " .. table.concat(parts, " | ")
+end
+
+-- ============================================================================
+-- Event-Driven Nearby-Peer Interjections (0 OnTick; called strictly on submit)
+-- ============================================================================
+
+local function isActorInNearbySet(actorID, nearbyActorIDs)
+    if not actorID or actorID == "" or type(nearbyActorIDs) ~= "table" then return false end
+    if nearbyActorIDs[actorID] == true then return true end
+    for i = 1, #nearbyActorIDs do
+        if tostring(nearbyActorIDs[i] or "") == actorID then return true end
+    end
+    return false
+end
+
+-- Returns an optional 1-line interjection `{ speakerActorID, speakerName, text }`
+-- when a discussed peer (or bonded peer during a threat) is physically nearby.
+function Inquiry.TryNearbyInterjection(speakerActor, targetPeer, eventKind, nearbyActorIDs, salt)
+    if type(nearbyActorIDs) ~= "table" then return nil end
+    local kind = lowerTrim(eventKind or "")
+    if kind == "threat" then
+        local peers = Inquiry.ResolvePeers(speakerActor, { maxPeers = 3 })
+        local speakerFirst = extractNames(speakerActor) or "them"
+        for i = 1, #peers do
+            local p = peers[i]
+            if isActorInNearbySet(p.actorID, nearbyActorIDs) then
+                local idx = (stableHash(tostring(salt or p.actorID) .. ":thr") % 2) + 1
+                local line = (idx == 1)
+                    and ("Hey - step back from " .. speakerFirst .. ".")
+                    or ("Easy there. Don't push " .. speakerFirst .. ".")
+                return { speakerActorID = p.actorID, speakerName = p.name, text = line }
+            end
+        end
+        return nil
+    end
+
+    if type(targetPeer) == "table" and targetPeer.actorID and targetPeer.name
+        and isActorInNearbySet(targetPeer.actorID, nearbyActorIDs)
+        and (kind == "personality" or kind == "opinion" or kind == "role")
+    then
+        local idx = (stableHash(tostring(salt or targetPeer.actorID) .. ":" .. kind) % 2) + 1
+        local line = (idx == 1)
+            and "Hey, I'm standing right here, you know."
+            or "You can just ask me yourself."
+        return {
+            speakerActorID = targetPeer.actorID,
+            speakerName = targetPeer.name,
+            text = line,
+        }
+    end
+    return nil
+end
+
 return Inquiry

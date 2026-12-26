@@ -171,6 +171,38 @@ Dialogue.Define({
                 },
             },
             {
+                id = "core_fw_n_vreg_rough",
+                when = { voiceRegister = "rough", channel = "in_person" },
+                lines = {
+                    "Don't get bit out there.",
+                    "Keep your head down and your gun loaded.",
+                },
+            },
+            {
+                id = "core_fw_n_vreg_tactical",
+                when = { voiceRegister = "tactical", channel = "in_person" },
+                lines = {
+                    "Stay frosty. Check your corners.",
+                    "Move quiet, stay alive.",
+                },
+            },
+            {
+                id = "core_fw_n_vreg_warm",
+                when = { voiceRegister = "warm", channel = "in_person" },
+                lines = {
+                    "Take good care of yourself out there, alright?",
+                    "Hope the road's kind to you. Stay safe.",
+                },
+            },
+            {
+                id = "core_fw_n_verb_terse",
+                when = { verbosity = "terse", channel = "in_person" },
+                lines = {
+                    "Watch yourself.",
+                    "Later.",
+                },
+            },
+            {
                 id = "core_fw_n_radio_default",
                 tier = "fallback",
                 when = { channel = "radio" },

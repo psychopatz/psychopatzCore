@@ -204,6 +204,14 @@ function CoreSocialInquiry.Execute(ctx, aspect, options)
 
     if type(res) == "table" then
         mergePeersIntoContext(ctx, res.peers, res.activePeer)
+        local interjection = nil
+        local nearby = options.nearbyActorIDs or (type(ctx) == "table" and ctx.nearbyActorIDs) or nil
+        if nearby and res.allowed == true and type(Inquiry.TryNearbyInterjection) == "function" then
+            interjection = Inquiry.TryNearbyInterjection(
+                speakerActor, res.activePeer, aspect, nearby,
+                tostring(speakerActorID) .. ":" .. tostring(aspect)
+            )
+        end
         return {
             text = res.responseText or "",
             branch = "SOCIAL_INQUIRY_" .. string.upper(tostring(aspect or "ROSTER")),
@@ -212,6 +220,7 @@ function CoreSocialInquiry.Execute(ctx, aspect, options)
             peers = res.peers or {},
             activePeer = res.activePeer,
             referrals = res.referrals or {},
+            interjection = interjection,
             suppressDebate = true,
         }
     end

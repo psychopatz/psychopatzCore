@@ -233,9 +233,25 @@ function Panel:prerender()
             color = { r = 0.40, g = 0.92, b = 0.54 }
         end
     end
-    if not text then return end
-    local x = math.max(112, self.width - 18 - #text * 7)
-    self:drawText(text, x, 5, color.r, color.g, color.b, self:getContentOpacity(), UIFont.Small)
+    if text then
+        local x = math.max(112, self.width - 18 - #text * 7)
+        self:drawText(text, x, 5, color.r, color.g, color.b, self:getContentOpacity(), UIFont.Small)
+    end
+
+    -- Word-of-mouth hearsay intel line (zero extra network traffic; reads cached ActorKnowledgeClient).
+    local owner = self.owner
+    local spec = owner and owner.spec or nil
+    local actorID = tostring((spec and spec.npcID) or "")
+    if actorID ~= "" and self.height >= 120 then
+        local akClient = PsychopatzCore and PsychopatzCore.ActorKnowledgeClient or nil
+        local inq = PsychopatzCore and PsychopatzCore.SocialInquiry or nil
+        local snap = (akClient and type(akClient.Get) == "function") and akClient.Get(actorID) or nil
+        local intel = (snap and inq and type(inq.FormatKnowledgeSummary) == "function")
+            and inq.FormatKnowledgeSummary(snap) or nil
+        if type(intel) == "string" and intel ~= "" then
+            self:drawText(intel, 8, self.height - 16, 0.72, 0.86, 0.94, self:getContentOpacity(), UIFont.Small)
+        end
+    end
 end
 
 function Panel:setRelationship(summary)

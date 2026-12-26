@@ -449,6 +449,38 @@ Dialogue.Define({
                 },
             },
             {
+                id = "core_open_vreg_rough",
+                when = { voiceRegister = "rough", channel = "in_person" },
+                lines = {
+                    "State your business and keep your hands where I see them.",
+                    "Yeah? Make it quick.",
+                },
+            },
+            {
+                id = "core_open_vreg_tactical",
+                when = { voiceRegister = "tactical", channel = "in_person" },
+                lines = {
+                    "Perimeter's clear for now. What's the situation?",
+                    "Talk quick - eyes stay on the street.",
+                },
+            },
+            {
+                id = "core_open_vreg_warm",
+                when = { voiceRegister = "warm", channel = "in_person" },
+                lines = {
+                    "Hey there - good to see a living face. Everything alright?",
+                    "Take a breather if you need one. What's on your mind?",
+                },
+            },
+            {
+                id = "core_open_verb_terse",
+                when = { verbosity = "terse", channel = "in_person" },
+                lines = {
+                    "Yeah?",
+                    "Need something?",
+                },
+            },
+            {
                 id = "core_open_default",
                 tier = "fallback",
                 lines = {

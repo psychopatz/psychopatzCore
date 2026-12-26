@@ -186,6 +186,26 @@ T.suite("social_conversation.social_inquiry_and_disclosure", function()
             if it.severity == "error" then errCount = errCount + 1 end
         end
         T.equal(errCount, 0, "CoreSocialInquiry registers with 0 TopicRegistry conflict errors")
+
+        -- Word-of-mouth knowledge summary formatting for RelationshipPanel / Dossier
+        local intelLine = Inquiry.FormatKnowledgeSummary({
+            personalityHints = {
+                sociability = { value = "low", status = "suspected" },
+                compassion = { value = "high", status = "suspected" },
+            },
+            socialQuirk = "smoker",
+        })
+        T.equal(intelLine, "Word of mouth: Kind | Skeptical | Smokes",
+            "FormatKnowledgeSummary renders compact hearsay + quirk line")
+
+        -- Event-driven nearby-peer interjection when discussed peer is right next to speaker
+        local interj = Inquiry.TryNearbyInterjection(speaker, { actorID = guard.actorId, name = "Marcus" },
+            "personality", { [guard.actorId] = true }, "near_test")
+        T.truthy(type(interj) == "table" and interj.speakerName == "Marcus" and type(interj.text) == "string",
+            "nearby discussed peer produces 1-line interjection")
+        local noInterj = Inquiry.TryNearbyInterjection(speaker, { actorID = guard.actorId, name = "Marcus" },
+            "personality", {}, "far_test")
+        T.falsy(noInterj, "distant peer produces nil interjection")
     end)
 end)
 
