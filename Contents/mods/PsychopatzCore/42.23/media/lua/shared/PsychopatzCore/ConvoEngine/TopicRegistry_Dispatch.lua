@@ -214,6 +214,12 @@ function TopicRegistry.Dispatch(ir, ctx, options)
     local nodeRes = dispatchActiveNode(ctx, ir)
     if nodeRes ~= nil then return nodeRes end
 
+    local socialInq = ConvoEngine.CoreSocialInquiry
+    if socialInq and type(socialInq.TryDispatch) == "function" then
+        local inqRes = socialInq.TryDispatch(ctx, ir)
+        if inqRes ~= nil then return inqRes end
+    end
+
     local record = TopicRegistry.Resolve(ir, options)
     if not record then return nil end
 

@@ -143,10 +143,16 @@ local function clearLoadedModules()
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemantic",
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete",
         "PsychopatzCore/Actors/PsychopatzSocialBonds",
+        "PsychopatzCore/Actors/PsychopatzDisclosureTraits",
+        "PsychopatzCore/Actors/PsychopatzSocialInquiry",
+        "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry",
+        "PsychopatzCore/Dialogue/Social/social_inquiry",
         "PsychopatzCore/Conversation/PsychopatzConversationSocialLines",
         "DTCommon/Conversation/Pack",
+        "DTCommon/Conversation/DTCommon_SocialInquiryAdapter",
         "DTCommon/DTCommon_SemanticPack",
         "PNC/ConvoEngine/Registry",
+        "PNC/ConvoEngine/Social/PNC_SocialInquiryAdapter",
         "PNC/ConvoEngine/PNC_SemanticCatalog",
         "PNC/ConvoEngine/PNC_CoreSemanticPack",
         "PNC/ConvoEngine/Topics/RootChoices",
@@ -184,7 +190,11 @@ local function clearLoadedModules()
         PsychopatzCore.ConvoEngine.DialogueRouter = nil
         PsychopatzCore.ConvoEngine.DialogueState = nil
         PsychopatzCore.ConvoEngine.TopicRegistry = nil
+        PsychopatzCore.ConvoEngine.CoreSocialInquiry = nil
         PsychopatzCore.ConvoEngine.NLU = nil
+    end
+    if PsychopatzCore then
+        PsychopatzCore.SocialInquiry = nil
     end
     if DTCommon then
         DTCommon.ConversationPack = nil
@@ -337,6 +347,12 @@ local function loadAllPacks(isReload)
     pcall(require, "DTCommon/DTCommon_TraderArchetypes")
     pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoTopics")
     pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoStockQA")
+    pcall(require, "PsychopatzCore/Actors/PsychopatzDisclosureTraits")
+    pcall(require, "PsychopatzCore/Actors/PsychopatzSocialInquiry")
+    pcall(require, "PsychopatzCore/Dialogue/Social/social_inquiry")
+    pcall(require, "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry")
+    pcall(require, "DTCommon/Conversation/DTCommon_SocialInquiryAdapter")
+    pcall(require, "PNC/ConvoEngine/Social/PNC_SocialInquiryAdapter")
     if Autocomplete and type(Autocomplete.ResetCache) == "function" then
         pcall(Autocomplete.ResetCache)
     end
@@ -993,6 +1009,12 @@ local function buildRuntimeContext(npc, overrides, sess)
     }
     ctx.traderID = profile.isTrader and tostring(npc.traderID or npc.id) or nil
     ctx.actorID = npc.id
+    ctx.speakerActor = npc
+    ctx.socialInquiryEnv = { actorsByID = state.npcs or {} }
+    if sess then
+        ctx.discoveredPeers = sess.discoveredPeers
+        ctx.activeInquiryPeer = sess.activeInquiryPeer
+    end
     ctx.capabilities = profile.capabilities
     ctx.relationship = bond
     ctx.relationshipState = profile.isHostile and "hostile"
@@ -1180,6 +1202,26 @@ local function buildLiveChoices(npc, sess)
                     variant = "trader",
                 })
             end
+        end
+    end
+
+    -- 3b. Discovered-peer social inquiry follow-up chips (Tell me about <Name> / What's <Name> like? etc.)
+    local coreSocialInq = PsychopatzCore and PsychopatzCore.ConvoEngine
+        and PsychopatzCore.ConvoEngine.CoreSocialInquiry or nil
+    if not profile.isHostile and coreSocialInq and type(coreSocialInq.BuildFollowUpChoices) == "function" then
+        local peerChoices = coreSocialInq.BuildFollowUpChoices(ctx)
+        for i = 1, #peerChoices do
+            local pc = peerChoices[i]
+            local pcKind = tostring(pc.kind or "topic")
+            push({
+                id = tostring(pc.id or ("peer_inquiry:" .. i)),
+                kind = pcKind,
+                topicID = pc.topicID,
+                label = tostring(pc.label or pc.text or pc.utterance or ""),
+                utterance = pc.utterance,
+                source = "CoreSocialInquiry",
+                variant = pcKind == "ui_utility" and "muted" or "chip",
+            })
         end
     end
 
@@ -1638,12 +1680,15 @@ local function selectReply(npc, text, wantExplain, opts)
     local closedReason = closed and "farewell" or nil
     local openedStoryID = nil
 
-    -- Check real TopicRegistry dispatch (DTCommon trader topics, domain topics, story openers).
+    -- Check real TopicRegistry dispatch (DTCommon trader topics, CoreSocialInquiry, domain topics, story openers).
     if TopicRegistry and type(TopicRegistry.Dispatch) == "function" and type(ir) == "table" then
         local isTopicPattern = type(parsed and parsed.patternID) == "string" and parsed.patternID:find("^pattern%.topic%.") ~= nil
-        local shouldTryTopic = profile.isTrader or isTopicPattern or (opts.topicID ~= nil)
+        local hasPeerContext = (type(sess.discoveredPeers) == "table" and #sess.discoveredPeers > 0)
+            or (type(sess.activeInquiryPeer) == "table")
+        local shouldTryTopic = profile.isTrader or isTopicPattern or (opts.topicID ~= nil) or hasPeerContext
         if shouldTryTopic then
             local topicIR = deepCopy(ir)
+            if not topicIR.rawText then topicIR.rawText = rawText end
             if opts.topicID and not topicIR.topic then topicIR.topic = opts.topicID end
             local okTD, tRes = pcall(TopicRegistry.Dispatch, topicIR, ctx, {})
             if okTD and type(tRes) == "table" and type(tRes.text) == "string" and tRes.text ~= "" then
@@ -1652,6 +1697,8 @@ local function selectReply(npc, text, wantExplain, opts)
                 chosenPool = tostring(tRes.poolID or ("topic:" .. tostring(opts.topicID or topicIR.topic or "dispatch")))
                 variantID = tRes.storyID or tRes.branch
                 source = "TopicRegistry.Dispatch"
+                if type(ctx.discoveredPeers) == "table" then sess.discoveredPeers = ctx.discoveredPeers end
+                sess.activeInquiryPeer = ctx.activeInquiryPeer
                 if type(routerRes) == "table" and type(routerRes.decision) == "table" then
                     routerRes.decision.branch = branch
                 end

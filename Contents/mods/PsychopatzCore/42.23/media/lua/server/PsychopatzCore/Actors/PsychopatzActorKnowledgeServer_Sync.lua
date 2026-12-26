@@ -27,9 +27,18 @@ return function(Server, Internal)
         local reqID = tostring(options.requestID or ("ref:" .. subjectActorID .. ":" .. tostring(nowHour())))
         local sourceType = tostring(options.sourceType or "referral")
         local changed = false
-        for factID, value in pairs(facts) do
-            if type(factID) == "string" and factID ~= "" and value ~= nil then
-                if recordFact(actor, playerKey, factID, value, sourceType, reqID, srcKey) then
+        for factID, rawVal in pairs(facts) do
+            if type(factID) == "string" and factID ~= "" and rawVal ~= nil then
+                local value = rawVal
+                local factOpts = nil
+                if type(rawVal) == "table" and rawVal.value ~= nil and type(rawVal.status) == "string" then
+                    value = rawVal.value
+                    factOpts = {
+                        status = rawVal.status,
+                        confidence = tonumber(rawVal.confidence),
+                    }
+                end
+                if recordFact(actor, playerKey, factID, value, sourceType, reqID, srcKey, factOpts) then
                     changed = true
                 end
             end

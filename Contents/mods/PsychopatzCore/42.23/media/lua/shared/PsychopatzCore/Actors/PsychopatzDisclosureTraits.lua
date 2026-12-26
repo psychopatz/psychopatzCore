@@ -12,6 +12,14 @@ local Disclosure = PsychopatzCore.DisclosureTraits
 Disclosure.FORTHCOMING_BONUS = 20
 Disclosure.GUARDED_PENALTY = 10
 
+Disclosure.BASE_PEER_GATES = {
+    roster = 0,
+    role = 0,
+    personality = 10,
+    opinion = 20,
+    whereabouts = 25,
+}
+
 local FORTHCOMING_IDS = {
     forthcoming = true,
     pnc_forthcoming = true,
@@ -28,6 +36,26 @@ local GUARDED_IDS = {
     dt_suspicious = true,
     core_suspicious = true,
     suspicious = true,
+}
+
+local DEFAULT_GOSSIP_OPENNESS = {
+    forthcoming = 10,
+    pnc_forthcoming = 10,
+    dt_trusting = 10,
+    core_trusting = 10,
+    core_forthcoming = 10,
+    trusting = 10,
+    chatty = 12,
+    gossip = 15,
+    loose_lips = 15,
+    guarded = -15,
+    withdrawn = -15,
+    pnc_withdrawn = -15,
+    dt_suspicious = -15,
+    core_suspicious = -15,
+    suspicious = -15,
+    paranoid = -20,
+    secretive = -20,
 }
 
 local function iterTraits(traits, fn)
@@ -102,6 +130,102 @@ function Disclosure.VolunteerChanceBonus(traits)
     if hasForthcoming and not hasGuarded then return 25 end
     if hasGuarded and not hasForthcoming then return -15 end
     return 0
+end
+
+-- Computes how openly an actor talks about peers/others (`gossipOpenness`) plus
+-- any per-aspect `topicModifiers[aspect]` declared under ActorTraits `effects.disclosure`.
+-- Returns (gossipOpenness, topicModifier).
+function Disclosure.GossipOpenness(traits, aspect)
+    local gossip = 0
+    local topicMod = 0
+    local aspectKey = type(aspect) == "string" and string.lower(aspect) or nil
+    local actorTraits = PsychopatzCore and PsychopatzCore.ActorTraits or nil
+    local seen = {}
+
+    iterTraits(traits, function(id)
+        if seen[id] then return end
+        seen[id] = true
+        local def = actorTraits and type(actorTraits.GetDefinition) == "function"
+            and actorTraits.GetDefinition(id) or nil
+        local disc = type(def) == "table" and type(def.effects) == "table"
+            and type(def.effects.disclosure) == "table" and def.effects.disclosure or nil
+        if disc then
+            if tonumber(disc.gossipOpenness) ~= nil then
+                gossip = gossip + tonumber(disc.gossipOpenness)
+            elseif DEFAULT_GOSSIP_OPENNESS[id] ~= nil then
+                gossip = gossip + DEFAULT_GOSSIP_OPENNESS[id]
+            end
+            if aspectKey and type(disc.topicModifiers) == "table"
+                and tonumber(disc.topicModifiers[aspectKey]) ~= nil
+            then
+                topicMod = topicMod + tonumber(disc.topicModifiers[aspectKey])
+            end
+        elseif DEFAULT_GOSSIP_OPENNESS[id] ~= nil then
+            gossip = gossip + DEFAULT_GOSSIP_OPENNESS[id]
+        end
+    end)
+
+    return gossip, topicMod
+end
+
+-- Unified disclosure gate evaluator for both self and third-party ("peer") inquiries.
+-- `relationship`: { familiarity, approval, hostile, trust } (or number for familiarity).
+-- `peerBond`: optional speaker->target bond description `{ bondClass, relationQuadrant, isEstranged, approval }`.
+function Disclosure.EvaluateGate(scope, aspect, relationship, traits, peerBond)
+    local scopeKey = string.lower(tostring(scope or "peer"))
+    local aspectKey = string.lower(tostring(aspect or "roster"))
+    local rel = type(relationship) == "table" and relationship or { familiarity = tonumber(relationship) or 0 }
+    local rawFam = math.max(0, tonumber(rel.familiarity) or tonumber(rel.trust) or 0)
+    local approval = tonumber(rel.approval) or 0
+    local hostile = rel.hostile == true or string.lower(tostring(rel.stance or "")) == "hostile"
+
+    local effFam = Disclosure.EffectiveFamiliarity(rawFam, traits)
+    local gossipOpenness, topicModifier = Disclosure.GossipOpenness(traits, aspectKey)
+
+    if hostile or approval <= -15 then
+        return {
+            allowed = false,
+            effectiveScore = effFam,
+            threshold = 0,
+            gossipOpenness = gossipOpenness,
+            topicModifier = topicModifier,
+            reason = "hostile_or_distrusted",
+        }
+    end
+
+    local threshold = 0
+    local effectiveScore = effFam + topicModifier
+    if scopeKey == "peer" then
+        threshold = tonumber(Disclosure.BASE_PEER_GATES[aspectKey])
+        if threshold == nil then threshold = 15 end
+        effectiveScore = effFam + gossipOpenness + topicModifier
+
+        if type(peerBond) == "table" then
+            local bondClass = string.lower(tostring(peerBond.bondClass or peerBond.class or ""))
+            local quad = string.lower(tostring(peerBond.relationQuadrant or ""))
+            local bondApproval = tonumber(peerBond.approval) or 0
+            local isEstranged = peerBond.isEstranged == true
+            if aspectKey == "opinion" and (quad == "despise" or isEstranged or bondApproval <= -25) then
+                -- Resentful or estranged speakers vent about peers much earlier.
+                if threshold > 5 then threshold = 5 end
+            elseif aspectKey == "whereabouts" and (bondClass == "family" or bondClass == "lover") then
+                -- Protective speakers guard family/lover whereabouts more tightly.
+                threshold = threshold + 15
+            end
+        end
+    else
+        threshold = tonumber(aspect) or 0
+    end
+
+    local allowed = effectiveScore >= threshold
+    return {
+        allowed = allowed,
+        effectiveScore = effectiveScore,
+        threshold = threshold,
+        gossipOpenness = gossipOpenness,
+        topicModifier = topicModifier,
+        reason = allowed and "allowed" or "insufficient_trust",
+    }
 end
 
 return Disclosure

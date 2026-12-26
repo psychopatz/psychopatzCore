@@ -327,18 +327,25 @@ return function(Server, Internal)
         return 0
     end
 
-    local function recordFact(actor, playerKey, factID, value, sourceType, reqID, sourceEntityKey)
+    local function recordFact(actor, playerKey, factID, value, sourceType, reqID, sourceEntityKey, opts)
         local state = ensureKnowledgeState(actor)
+        opts = type(opts) == "table" and opts or nil
+        local status = (opts and type(opts.status) == "string" and opts.status ~= "")
+            and opts.status or "confirmed"
+        local confidence = (opts and tonumber(opts.confidence) ~= nil)
+            and tonumber(opts.confidence)
+            or (status == "suspected" and 0.65 or (status == "known" and 0.9 or 1.0))
         local evidence = {
             id = tostring(reqID or factID) .. ":" .. tostring(factID),
             sourceType = sourceType or "conversation",
+            reliability = status == "suspected" and 0.65 or 1.0,
         }
         if sourceEntityKey ~= nil and tostring(sourceEntityKey) ~= "" then
             evidence.sourceEntityKey = tostring(sourceEntityKey)
         end
         local updated, err = Knowledge.Record(state, {
-            playerKey = playerKey, factID = factID, status = "confirmed",
-            value = value, confidence = 1.0, discoveredAt = nowHour(), evidence = evidence,
+            playerKey = playerKey, factID = factID, status = status,
+            value = value, confidence = confidence, discoveredAt = nowHour(), evidence = evidence,
         }, "server")
         if updated then actor.knowledge = updated; return true end
         return false, err
@@ -347,6 +354,7 @@ return function(Server, Internal)
     Internal.commandModule = commandModule
     Internal.sendToPlayer = sendToPlayer
     Internal.playerKeyFor = playerKeyFor
+    Internal.resolveRegistry = resolveRegistry
     Internal.resolveActor = resolveActor
     Internal.persistActor = persistActor
     Internal.liveEnvFlags = liveEnvFlags

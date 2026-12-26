@@ -21,6 +21,8 @@ Server.COMMAND_IDENTITY_RESULT = "ActorIdentityClaimResult"
 Server.COMMAND_DISCLOSE = "ActorKnowledgeDiscloseRequest"
 Server.COMMAND_DISCLOSE_RESULT = "ActorKnowledgeDisclosureResult"
 Server.COMMAND_REFERRAL = "ActorKnowledgeReferralRequest"
+Server.COMMAND_SOCIAL_INQUIRY = "ActorSocialInquiryRequest"
+Server.COMMAND_SOCIAL_INQUIRY_RESULT = "ActorSocialInquiryResult"
 Server.AuthorityHooks = Server.AuthorityHooks or {}
 Server.FallbackActors = Server.FallbackActors or {}
 
@@ -103,6 +105,33 @@ local function projectForPlayer(actor, playerKey)
         knownRoleLabel = nil
     end
     local roleKnown = knownRoleID ~= nil
+    local personalityHints = nil
+    local referredBy = nil
+    local socialQuirk = nil
+    for fid, rec in pairs(facts) do
+        if type(fid) == "string" and type(rec) == "table" then
+            if string.sub(fid, 1, 12) == "personality." and rec.value ~= nil then
+                personalityHints = personalityHints or {}
+                personalityHints[string.sub(fid, 13)] = {
+                    value = rec.value,
+                    status = rec.status or "suspected",
+                }
+            elseif fid == "social.quirk" and rec.value ~= nil then
+                socialQuirk = tostring(rec.value)
+            elseif not referredBy and string.sub(fid, 1, 18) == "social.vouched_by." and rec.value ~= nil then
+                referredBy = tostring(rec.value)
+            end
+            if not referredBy and type(rec.evidence) == "table" then
+                for ei = 1, #rec.evidence do
+                    local ev = rec.evidence[ei]
+                    if type(ev) == "table" and ev.sourceType == "referral" and ev.sourceEntityKey then
+                        referredBy = tostring(ev.sourceEntityKey)
+                        break
+                    end
+                end
+            end
+        end
+    end
     return {
         actorID = actorID,
         provider = actor.provider or "Core",
@@ -122,6 +151,9 @@ local function projectForPlayer(actor, playerKey)
         roleKnown = roleKnown,
         knownRoleID = knownRoleID,
         knownRoleLabel = knownRoleLabel,
+        personalityHints = personalityHints,
+        socialQuirk = socialQuirk,
+        referredBy = referredBy,
         revision = playerRec and tonumber(playerRec.revision) or 0,
     }
 end
@@ -131,6 +163,7 @@ Internal.projectForPlayer = projectForPlayer
 do local _m = require "PsychopatzCore/Actors/PsychopatzActorKnowledgeServer_Claim"; _m(Server, Internal) end
 do local _m = require "PsychopatzCore/Actors/PsychopatzActorKnowledgeServer_Disclose"; _m(Server, Internal) end
 do local _m = require "PsychopatzCore/Actors/PsychopatzActorKnowledgeServer_Sync"; _m(Server, Internal) end
+do local _m = require "PsychopatzCore/Actors/PsychopatzActorKnowledgeServer_Inquiry"; _m(Server, Internal) end
 
 function Server.RegisterAuthorityHook(providerID, hooks)
     providerID = tostring(providerID or "")
@@ -166,6 +199,8 @@ local function onClientCommand(module, command, player, args)
         Server.HandleDiscloseTopic(player, args)
     elseif command == Server.COMMAND_REFERRAL then
         Server.HandleReferral(player, args)
+    elseif command == Server.COMMAND_SOCIAL_INQUIRY then
+        Server.HandleSocialInquiry(player, args)
     end
 end
 

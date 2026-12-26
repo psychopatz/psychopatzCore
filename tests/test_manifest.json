@@ -46,6 +46,7 @@
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
+      "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
@@ -228,6 +229,9 @@
     ],
     "ConvoSessionMemory": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua"
+    ],
+    "CoreSocialInquiry": [
+      "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "Dialogue": [
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
@@ -437,7 +441,8 @@
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
     ],
     "PsychopatzActorFactory": [
-      "tests/domains/actors/actor_services_providers_core_test.lua"
+      "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
     "PsychopatzActorGC": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -472,7 +477,8 @@
     ],
     "PsychopatzActorKnowledgeServer": [
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
-      "tests/domains/actors/actor_lifecycle_gc_test.lua"
+      "tests/domains/actors/actor_lifecycle_gc_test.lua",
+      "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "PsychopatzActorLifecycle": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
@@ -529,7 +535,8 @@
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
     ],
     "PsychopatzActorTraits": [
-      "tests/domains/actors/unified_loadout_factions_weather_test.lua"
+      "tests/domains/actors/unified_loadout_factions_weather_test.lua",
+      "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "PsychopatzActorWorld": [
       "tests/domains/world_survivors/survivor_world_core_test.lua"
@@ -547,6 +554,7 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/inventory/inventory_framework_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
+      "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
@@ -655,6 +663,9 @@
     ],
     "PsychopatzDeterministicContent": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "PsychopatzDisclosureTraits": [
+      "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "PsychopatzEnvironment": [
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
@@ -907,6 +918,9 @@
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua"
     ],
+    "PsychopatzSocialInquiry": [
+      "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
+    ],
     "PsychopatzSocialNLU": [
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
@@ -1133,7 +1147,8 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "TopicRegistry": [
-      "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua"
+      "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
+      "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "UnregisterApp(appID), ": [
       "tests/domains/radio_os/radio_os_core_test.lua"
@@ -1277,6 +1292,7 @@
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
+      "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua",
@@ -1458,6 +1474,13 @@
         "file": "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
         "start": 8,
         "end": 93
+      }
+    ],
+    "actor_factory_generates_unique_rich_gendered_names_without_6x6_duplicates": [
+      {
+        "file": "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+        "start": 162,
+        "end": 189
       }
     ],
     "actor_gc_mark_sweep": [
@@ -2074,6 +2097,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
         "start": 2061,
         "end": 2117
+      }
+    ],
+    "disclosure_traits_gossip_openness_topic_modifiers_and_bond_modulation": [
+      {
+        "file": "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
+        "start": 8,
+        "end": 63
       }
     ],
     "dt_slice": [
@@ -2965,6 +2995,13 @@
         "end": 499
       }
     ],
+    "social_inquiry_personality_composer_and_server_hearsay_vouching": [
+      {
+        "file": "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
+        "start": 65,
+        "end": 183
+      }
+    ],
     "social_lifecycle_semantic_projection": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
@@ -3109,7 +3146,7 @@
       {
         "file": "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
         "start": 128,
-        "end": 153
+        "end": 160
       }
     ],
     "survivor_world_3tier_and_ledger": [

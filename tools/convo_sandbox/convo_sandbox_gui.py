@@ -615,7 +615,7 @@ class ConvoSandboxGUI:
         except Exception as exc:
             self.status_var.set(f"Error listing saves: {exc}")
             return
-        labels = [f"{s.save_name} ({s.shard_count} shards)" for s in self.saves]
+        labels = [f"{s.save_name} ({s.npc_count} NPCs, {s.shard_count} shards)" for s in self.saves]
         self.save_combo["values"] = labels
         if not self.saves:
             self.status_var.set("No ModStorage saves found")
@@ -624,6 +624,11 @@ class ConvoSandboxGUI:
         if preferred:
             for i, s in enumerate(self.saves):
                 if preferred in (s.save_name, s.world_uuid, s.save_dir or ""):
+                    pick = i
+                    break
+        else:
+            for i, s in enumerate(self.saves):
+                if s.npc_count > 0:
                     pick = i
                     break
         self.save_combo.current(pick)

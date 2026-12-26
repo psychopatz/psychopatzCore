@@ -1,7 +1,6 @@
 [
   {
     "name": "tiffany_bond_isolation_and_repeat_escalation",
-    "npc": "Tiffany Leonard",
     "turns": [
       {
         "open": true,
@@ -277,5 +276,23 @@
     ],
     "expectBranch": "STOCK_QUERY_RECEIVED",
     "expectNotContains": ["follow that", "Say that again"]
+  },
+  {
+    "name": "social_inquiry_roster_and_peer_followup_no_debate",
+    "sets": {
+      "bond.familiarity": 25,
+      "bond.approval": 20
+    },
+    "turns": [
+      { "open": true },
+      {
+        "say": "Who else is with you?",
+        "expectBranch": "SOCIAL_INQUIRY_ROSTER",
+        "forbidBranch": "ASK_CLARIFICATION",
+        "expectChoicesRemoved": ["generated.accept", "generated.agree", "generated.disagree"],
+        "expectNoThirdPersonChoices": true
+      }
+    ],
+    "expectBranch": "SOCIAL_INQUIRY_ROSTER"
   }
 ]

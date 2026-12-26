@@ -17,6 +17,8 @@ Client.COMMAND_IDENTITY_RESULT = "ActorIdentityClaimResult"
 Client.COMMAND_DISCLOSE = "ActorKnowledgeDiscloseRequest"
 Client.COMMAND_DISCLOSE_RESULT = "ActorKnowledgeDisclosureResult"
 Client.COMMAND_REFERRAL = "ActorKnowledgeReferralRequest"
+Client.COMMAND_SOCIAL_INQUIRY = "ActorSocialInquiryRequest"
+Client.COMMAND_SOCIAL_INQUIRY_RESULT = "ActorSocialInquiryResult"
 
 Client.Store = Client.Store or {}
 Client.Listeners = Client.Listeners or {}
@@ -374,10 +376,88 @@ local function deliverResponse(args)
     end
 end
 
+-- Requests a server-authoritative third-party social inquiry (roster, role,
+-- personality, opinion, whereabouts) through PsychopatzSocialInquiry.
+function Client.RequestSocialInquiry(speakerActorID, aspect, options)
+    speakerActorID = tostring(speakerActorID or "")
+    if speakerActorID == "" then return false, "actor_required" end
+    options = type(options) == "table" and options or {}
+    local reqID = options.requestID or nextRequestID("core_socinq")
+    local args = {
+        requestID = reqID,
+        actorID = speakerActorID,
+        sourceActorID = options.sourceActorID or speakerActorID,
+        provider = options.provider,
+        aspect = tostring(aspect or "roster"),
+        targetActorID = options.targetActorID,
+        queryText = options.queryText,
+        roster = options.roster,
+        relationship = options.relationship,
+        familiarity = tonumber(options.familiarity),
+        approval = tonumber(options.approval),
+        stance = options.stance,
+        hostile = options.hostile,
+        traits = options.traits,
+        maxPeers = tonumber(options.maxPeers),
+        allowSinglePeerFallback = options.allowSinglePeerFallback,
+        suppressReply = options.suppressReply == true,
+    }
+    return dispatchToServer(Client.COMMAND_SOCIAL_INQUIRY, args, "HandleSocialInquiry")
+end
+
+local function mergeHostPeers(host, peers, activePeer)
+    if not host or not host.spec or type(host.spec.context) ~= "table" then return end
+    local ctx = host.spec.context
+    if type(peers) == "table" and #peers > 0 then
+        ctx.discoveredPeers = type(ctx.discoveredPeers) == "table" and ctx.discoveredPeers or {}
+        local seen = {}
+        for i = 1, #ctx.discoveredPeers do
+            local p = ctx.discoveredPeers[i]
+            if type(p) == "table" and p.actorID then seen[p.actorID] = i end
+        end
+        for i = 1, #peers do
+            local p = peers[i]
+            if type(p) == "table" and p.actorID then
+                if seen[p.actorID] then
+                    ctx.discoveredPeers[seen[p.actorID]] = p
+                else
+                    ctx.discoveredPeers[#ctx.discoveredPeers + 1] = p
+                    seen[p.actorID] = #ctx.discoveredPeers
+                end
+            end
+        end
+    end
+    if type(activePeer) == "table" and activePeer.actorID then
+        ctx.activeInquiryPeer = activePeer
+    end
+end
+
+local function deliverSocialInquiryResult(args)
+    if type(args) ~= "table" then return end
+    if type(args.snapshots) == "table" then
+        for aid, snap in pairs(args.snapshots) do
+            if type(snap) == "table" then
+                Client.ApplySnapshot({
+                    actorID = aid,
+                    sourceActorID = aid,
+                    knowledge = snap,
+                })
+            end
+        end
+    end
+    local host = activeHostFor(args.actorID, args.sourceActorID)
+    if host then
+        mergeHostPeers(host, args.peers, args.activePeer)
+    end
+    deliverResponse(args)
+end
+
 local function onServerCommand(module, command, args)
     if module ~= commandModule() then return end
     if command == Client.COMMAND_SNAPSHOT then
         Client.ApplySnapshot(args)
+    elseif command == Client.COMMAND_SOCIAL_INQUIRY_RESULT then
+        deliverSocialInquiryResult(args)
     elseif command == Client.COMMAND_IDENTITY_RESULT
         or command == Client.COMMAND_DISCLOSE_RESULT
     then

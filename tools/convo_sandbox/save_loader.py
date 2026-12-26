@@ -133,6 +133,32 @@ class SaveInfo:
     last_saved_ms: int
     shard_count: int
     save_dir: Optional[str]
+    npc_count: int = 0
+
+
+def _quick_count_npcs(world_uuid: str, modstorage_root: Optional[Path] = None) -> int:
+    try:
+        shards_info = msr.list_world_shards(world_uuid, modstorage_root, limit=256)
+    except Exception:
+        return 0
+    total = 0
+    for s in shards_info.get("shards") or []:
+        name = str(s.get("shard") or "")
+        if not name.startswith("core/actors_cold_b"):
+            continue
+        payload, sections, _strings = _read_active_shard(world_uuid, name, modstorage_root)
+        if payload is None:
+            continue
+        for sec in sections:
+            if sec["id"] != 0:
+                cur = msr._Cursor(payload, sec["offset"])
+                cur.end = min(len(payload), sec["offset"] + sec["length"])
+                try:
+                    total += int(cur.read_u16())
+                except ValueError:
+                    pass
+                break
+    return total
 
 
 def _find_save_dir(save_name: Optional[str], saves_root: Path) -> Optional[Path]:
@@ -156,14 +182,16 @@ def list_saves(
     worlds = data.get("worlds") or []
     rows = []
     for entry in worlds:
+        world_uuid = str(entry.get("worldUuid") or "")
         save_name = str(entry.get("saveName") or "")
         save_dir = _find_save_dir(save_name, s_root)
         rows.append(SaveInfo(
-            world_uuid=str(entry.get("worldUuid") or ""),
+            world_uuid=world_uuid,
             save_name=save_name,
             last_saved_ms=int(entry.get("lastSavedMs") or 0),
             shard_count=int(entry.get("shardCount") or 0),
             save_dir=str(save_dir) if save_dir else None,
+            npc_count=_quick_count_npcs(world_uuid, modstorage_root),
         ))
     rows.sort(key=lambda r: r.last_saved_ms, reverse=True)
     return rows
@@ -178,6 +206,9 @@ def resolve_save(
     if not saves:
         raise FileNotFoundError("no ModStorage worlds found")
     if not selector:
+        for row in saves:
+            if row.npc_count > 0:
+                return row
         return saves[0]
     needle = str(selector).strip()
     needle_name = Path(needle).name
@@ -211,10 +242,17 @@ def _extract_npc_record(actor_id: str, cold: dict[str, Any], hot: dict[str, Any]
         or survivor.get("gender")
         or ("female" if (identity.get("isFemale") or survivor.get("female") or survivor.get("isFemale")) else "male")
     )
+    persona = cold.get("persona") if isinstance(cold.get("persona"), dict) else {}
+    personality = (
+        persona.get("personality") if isinstance(persona.get("personality"), dict)
+        else (cold.get("personality") if isinstance(cold.get("personality"), dict)
+              else (hot.get("personality") if isinstance(hot.get("personality"), dict) else {}))
+    )
     return {
         "id": actor_id,
         "name": display_name,
         "gender": gender,
+        "isFemale": gender.lower() == "female",
         "age": identity.get("age"),
         "archetypeID": str(identity.get("archetypeID") or ph.get("archetypeID") or "general"),
         "role": str(sw.get("role") or ph.get("role") or "survivor"),
@@ -223,6 +261,7 @@ def _extract_npc_record(actor_id: str, cold: dict[str, Any], hot: dict[str, Any]
         "identitySeed": identity.get("identitySeed") or actor_id,
         "socialStyle": str(identity.get("socialStyle") or ph.get("socialStyle") or "neutral"),
         "traits": traits,
+        "personality": personality,
         "mood": "calm",
         "injured": False,
         "stance": "neutral",
