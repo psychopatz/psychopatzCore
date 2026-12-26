@@ -51,7 +51,7 @@
       "sets": { "npc.isCompanion": true, "npc.role": "companion" },
       "text": "don't follow me",
       "expectIntent": "REQUEST",
-      "expectAction": "STAY",
+      "expectAction": "STOP",
       "forbidAction": "FOLLOW"
     },
     {
@@ -82,6 +82,14 @@
       "category": "typo_slang",
       "sets": { "npc.isCompanion": true, "npc.role": "companion" },
       "text": "need any food or water?",
+      "expectIntent": "OFFER",
+      "expectBranch": "OFFER_RECEIVED"
+    },
+    {
+      "name": "ph_needs_check_question",
+      "category": "typo_slang",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "you running low on anything?",
       "expectIntent": "QUESTION",
       "expectBranch": "QUESTION_RECEIVED"
     },

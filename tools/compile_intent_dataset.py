@@ -172,6 +172,18 @@ def render_lua(pack_id: str, data: dict) -> str:
             lines.append(f'            action = "{lua_escape(str(entry["action"]))}",')
         if entry.get("topic"):
             lines.append(f'            topic = "{lua_escape(str(entry["topic"]))}",')
+        if entry.get("subject"):
+            lines.append(f'            subject = "{lua_escape(str(entry["subject"]))}",')
+        if isinstance(entry.get("socialContext"), dict):
+            lines.append("            socialContext = {")
+            for sk, sv in entry["socialContext"].items():
+                if isinstance(sv, bool):
+                    lines.append(f'                {sk} = {"true" if sv else "false"},')
+                elif isinstance(sv, (int, float)):
+                    lines.append(f'                {sk} = {sv},')
+                else:
+                    lines.append(f'                {sk} = "{lua_escape(str(sv))}",')
+            lines.append("            },")
         lines.append("            examples = {")
         seen = set()
         for raw_p in entry.get("examples", []):

@@ -327,6 +327,7 @@ local function loadAllPacks(isReload)
     if okDTS and type(dtSem) == "table" and type(dtSem.Init) == "function" then
         pcall(dtSem.Init)
     end
+    pcall(require, "DTCommon/Conversation/IntentDataset_EN")
     if Autocomplete and type(Autocomplete.ResetCache) == "function" then
         pcall(Autocomplete.ResetCache)
     end
@@ -524,14 +525,18 @@ local FIELD_GROUPS = {
     combatWeaponNamed = "Combat & Medical", combatWoundType = "Combat & Medical",
     combatHitZone = "Combat & Medical", combatSkillBand = "Combat & Medical",
     combatTagTeamStomp = "Combat & Medical", combatReactionRole = "Combat & Medical",
-    bandageStatus = "Combat & Medical", downedAudience = "Combat & Medical",
+    bandageStatus = "Combat & Medical", medicalBandageStatus = "Combat & Medical",
+    downedAudience = "Combat & Medical",
     downedNeed = "Combat & Medical", downedVitalityPhase = "Combat & Medical",
-    hordePhase = "Combat & Medical",
+    hordePhase = "Combat & Medical", assaultKind = "Combat & Medical",
+    friendlyPushTier = "Combat & Medical", lootCategory = "Combat & Medical",
+    leaderGrief = "Combat & Medical",
     -- World & Time
     timeOfDay = "World & Time", isNightOrDusk = "World & Time", milestoneStage = "World & Time",
     raining = "World & Time", foggy = "World & Time", snowing = "World & Time",
     wind = "World & Time", hot = "World & Time", cold = "World & Time",
     placeInSettlement = "World & Time", baseEstablished = "World & Time",
+    worldFoodCrisis = "World & Time",
     envTopic = "World & Time", env = "World & Time",
     -- Channel & Routing
     channel = "Channel & Routing", channelMedium = "Channel & Routing",
@@ -542,6 +547,7 @@ local FIELD_GROUPS = {
     interjectionKind = "Channel & Routing", subject = "Channel & Routing", route = "Channel & Routing",
     reasonClass = "Channel & Routing", rejectReason = "Channel & Routing",
     giftDisposition = "Channel & Routing", giftVariant = "Channel & Routing",
+    farewellSpeaker = "Channel & Routing",
     epistemicProvenance = "Channel & Routing", firsthand = "Channel & Routing",
     alreadyDisclosed = "Channel & Routing", repeated = "Channel & Routing",
     askCount = "Channel & Routing", didTrade = "Channel & Routing",
@@ -991,6 +997,9 @@ local function buildRuntimeContext(npc, overrides, sess)
     ctx.annoyed = ctx.npcAnnoyed
     ctx.currentTopic = (sess and sess.state and sess.state.currentTopic) or ctx.currentTopic
     ctx.previousTopic = (sess and sess.state and sess.state.previousTopic) or ctx.previousTopic
+    ctx.turnCount = (sess and tonumber(sess.turnCount)) or 0
+    ctx.lastIntent = (sess and sess.lastResult and sess.lastResult.ir and sess.lastResult.ir.intent) or nil
+    ctx.lastBranch = (sess and sess.lastResult and sess.lastResult.decision and sess.lastResult.decision.branch) or nil
     ctx.worldContext = {
         timeBand = ctx.timeOfDay,
         time = { band = ctx.timeOfDay, hour = ctx.hour },
@@ -2289,6 +2298,9 @@ local function auditPool(poolID)
     local seenLines = {}
     local knownWhen = {}
     for k in pairs(FIELD_GROUPS) do knownWhen[k] = true end
+    if Dialogue and type(Dialogue.KnownWhenKeys) == "table" then
+        for k in pairs(Dialogue.KnownWhenKeys) do knownWhen[k] = true end
+    end
     for _, extra in ipairs({
         "requiresTokens", "minFamiliarity", "maxFamiliarity",
         "minTrust", "maxTrust", "minApproval", "maxApproval",

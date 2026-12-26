@@ -466,7 +466,9 @@ end
 function NLP.PhoneticKey(word)
     local w = string.lower(tostring(word or ""))
     if #w < 3 then return "" end
-    -- Normalize common English phonetic clusters
+    -- Normalize common English phonetic clusters (keep 'sh' distinct from 's'
+    -- so weapon-safety words like 'shoot' never collide phonetically with 'stay').
+    w = string.gsub(w, "sh", "x")
     w = string.gsub(w, "ph", "f")
     w = string.gsub(w, "ck", "k")
     w = string.gsub(w, "ce", "se")

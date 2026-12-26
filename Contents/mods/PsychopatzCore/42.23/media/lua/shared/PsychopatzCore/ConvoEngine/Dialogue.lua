@@ -97,6 +97,53 @@ Internal.EnvFlagKeys = {
     cold = true, isNightOrDusk = true, indoors = true, envTopic = true, timeOfDay = true,
 }
 
+Dialogue.KnownWhenKeys = Dialogue.KnownWhenKeys or {}
+for _, group in ipairs({
+    Internal.ReservedWhenKeys,
+    Internal.RelationshipKeys,
+    Internal.MoodKeys,
+    Internal.PersonalityKeys,
+    Internal.ChannelKeys,
+    Internal.StanceKeys,
+    Internal.EnvFlagKeys,
+}) do
+    for k in pairs(group) do Dialogue.KnownWhenKeys[k] = true end
+end
+for _, extra in ipairs({
+    "role", "archetype", "topic", "previousTopic", "action", "subject",
+    "eventType", "commandID", "commandOutcome", "interjectionKind", "kind",
+    "route", "reasonClass", "rejectReason", "giftDisposition", "giftVariant",
+    "epistemicProvenance", "firsthand", "alreadyDisclosed", "repeated",
+    "didTrade", "refused", "truthful", "voiceRegister", "hostile",
+    "needType", "emotionType", "stateSitting", "stateSleeping", "stateWorking",
+    "busy", "hostilityCount", "insultCount", "hasMate", "hasBondedGroupKin",
+    "hasPendingRequest", "hasPlayerName", "revealName",
+    "placeInSettlement", "baseEstablished", "milestoneStage", "signal",
+    "combatStyle", "combatWeaponFamily", "combatWeaponNamed", "combatWoundType",
+    "combatHitZone", "combatSkillBand", "combatTagTeamStomp", "combatReactionRole",
+    "bandageStatus", "downedAudience", "downedNeed", "downedVitalityPhase", "hordePhase",
+    "minFamiliarity", "maxFamiliarity", "minTrust", "maxTrust",
+    "minApproval", "maxApproval", "minAskCount", "maxAskCount",
+    "minAnnoyance", "maxAnnoyance", "minPatience", "maxPatience",
+    "minStamina", "maxStamina", "notStance", "notMood", "notActivity", "notRole",
+}) do
+    Dialogue.KnownWhenKeys[extra] = true
+end
+
+function Dialogue.RegisterKnownWhenKeys(keys)
+    if type(keys) ~= "table" then return 0 end
+    local added = 0
+    for k, v in pairs(keys) do
+        local name = (type(k) == "number" and type(v) == "string") and v
+            or ((type(k) == "string" and v == true) and k or nil)
+        if name and name ~= "" and not Dialogue.KnownWhenKeys[name] then
+            Dialogue.KnownWhenKeys[name] = true
+            added = added + 1
+        end
+    end
+    return added
+end
+
 Dialogue._pools = Dialogue._pools or {}
 Dialogue._variantIndex = Dialogue._variantIndex or {}
 Dialogue._chains = Dialogue._chains or {}

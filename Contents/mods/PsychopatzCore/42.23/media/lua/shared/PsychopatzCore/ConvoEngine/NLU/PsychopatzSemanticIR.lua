@@ -133,6 +133,7 @@ function IR.New(spec)
         speechAct = speechAct,
         action = spec.action,
         subject = spec.subject,
+        topic = spec.topic,
 
         -- Actor-neutral names are canonical. actor/recipient remain aliases
         -- for accepted runtime callers during migration.

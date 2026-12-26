@@ -199,7 +199,7 @@ function SocialNLU.Register(force)
     end
     for _, act in ipairs({
         "INSULT", "HOSTILE_REMARK", "THREATEN", "SELF_REFLECTION",
-        "COMPLIMENT", "COMPLAIN", "APOLOGIZE", "THANK",
+        "COMPLIMENT", "COMPLAIN", "APOLOGIZE", "THANK", "FAREWELL",
     }) do
         registerSpeechAct(act)
     end
@@ -238,7 +238,15 @@ function SocialNLU.Register(force)
     registerConcept("THREATEN", {
         "i will kill you", "i'll kill you", "i am going to kill you",
         "i'm going to kill you", "you are going to die", "you're going to die",
+        "i will shoot you", "i'll shoot you", "ill shoot you",
+        "i am going to shoot you", "i'm going to shoot you", "im gonna shoot you",
+        "i will hurt you", "i'll hurt you", "i will drop you", "i'll drop you",
     }, 4)
+    registerConcept("FAREWELL", {
+        "gotta run", "have to run", "gotta go", "have to go",
+        "gotta head out", "have to head out", "i should get going",
+        "catch you later", "see you around", "stay safe", "take care out there",
+    }, 3)
     registerConcept("APOLOGIZE", {
         "sorry", "i'm sorry", "i am sorry", "my bad", "my apologies",
         "i apologize", "forgive me", "didn't mean that", "didnt mean that",
@@ -352,6 +360,14 @@ function SocialNLU.Register(force)
     registerDirectedPattern("core.social.threaten", { "@THREATEN" }, "THREATEN", "critical", "negative", 0.97, 120)
     registerDirectedPattern("core.social.apologize", { "@APOLOGIZE" }, "APOLOGIZE", "mild", "positive", 0.95, 110, true)
     registerDirectedPattern("core.social.thank", { "@THANK" }, "THANK", "mild", "positive", 0.95, 110, true)
+    registerPattern("core.social.farewell_casual", {
+        { kind = "concept", id = "FAREWELL" },
+        { kind = "any_phrase", minTokens = 1, maxTokens = 6, allowVerbForms = true, optional = true },
+    }, {
+        intent = "FAREWELL",
+        speechAct = "FAREWELL",
+        topic = "farewell",
+    }, 0.95, 95)
 
     SocialNLU.registered = true
     SocialNLU.registryRevision = Registry.GetRevision()

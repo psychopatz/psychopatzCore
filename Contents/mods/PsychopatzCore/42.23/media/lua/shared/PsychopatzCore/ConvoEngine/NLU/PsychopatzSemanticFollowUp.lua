@@ -155,7 +155,12 @@ function FollowUp.Resolve(normalized, contextState)
             return nil
         end
     elseif normalized.dialogueAct == "ASK_WHY" or normalized.dialogueAct == "ASK_ELABORATE" then
-        if not topic and not contextState.lastAction then return nil end
+        local hasPriorTurn = (topic ~= nil)
+            or (contextState.lastAction ~= nil)
+            or (contextState.lastIntent ~= nil)
+            or (contextState.lastBranch ~= nil)
+            or ((tonumber(contextState.turnCount) or 0) > 0)
+        if not hasPriorTurn then return nil end
     elseif normalized.dialogueAct == "RECIPROCATE" then
         local lastBranch = tostring(contextState.lastBranch or "")
         local topicLower = string.lower(tostring(topic or ""))
@@ -169,9 +174,7 @@ function FollowUp.Resolve(normalized, contextState)
         end
     end
 
-    return {
-        schemaVersion = 1,
-        kind = "utterance",
+    return IR.New({
         intent = mapping.intent,
         speechAct = mapping.speechAct,
         action = mapping.action,
@@ -193,9 +196,14 @@ function FollowUp.Resolve(normalized, contextState)
             dialogueAct = normalized.dialogueAct,
             resolvedTopic = topic,
         },
+        provenance = {
+            provider = "lua",
+            parser = "followup",
+            pattern = "core.followup." .. tostring(normalized.dialogueAct),
+        },
         rawText = normalized.rawText,
         normalizedText = normalized.normalizedText,
-    }
+    })
 end
 
 return FollowUp

@@ -242,6 +242,10 @@ function Internal.MatchExclusionAfterBroadcast(raw, participants)
     return nil, raw
 end
 
+local DISCOURSE_INTERROGATIVES = {
+    why = true, what = true, who = true, where = true, when = true, how = true, huh = true,
+}
+
 function Internal.StripModals(raw)
     local current = trim(raw)
     local stripped = {}
@@ -251,19 +255,37 @@ function Internal.StripModals(raw)
         safety = safety + 1
         local lower = string.lower(current)
         local matched = false
-        for i = 1, #PreParser.ModalPrefixes do
-            local entry = PreParser.ModalPrefixes[i]
-            local pat = escapePattern(entry.phrase)
-            local rest = string.match(lower, "^" .. pat .. "%s*[,:%-]*%s+(.+)$")
-            if rest and trim(rest) ~= "" then
-                local offset = #current - #rest + 1
+        -- Strip discourse interjections ("wait why?", "hold on, what?") ONLY
+        -- when immediately followed by an interrogative so imperative commands
+        -- ("wait here", "wait a second", "hold on") remain untouched.
+        local dPrefix, dRest = string.match(lower, "^(wait)%s*[,:%-]*%s+(.+)$")
+        if not dPrefix then
+            dPrefix, dRest = string.match(lower, "^(hold on)%s*[,:%-]*%s+(.+)$")
+        end
+        if dPrefix and dRest then
+            local nextWord = string.match(dRest, "^([%a']+)")
+            if nextWord and DISCOURSE_INTERROGATIVES[nextWord] then
+                local offset = #current - #dRest + 1
                 current = trim(string.sub(current, offset))
-                stripped[#stripped + 1] = entry.phrase
-                if entry.modality == "suggestion" or entry.modality == "polite" then
-                    modality = entry.modality
-                end
+                stripped[#stripped + 1] = dPrefix
                 matched = true
-                break
+            end
+        end
+        if not matched then
+            for i = 1, #PreParser.ModalPrefixes do
+                local entry = PreParser.ModalPrefixes[i]
+                local pat = escapePattern(entry.phrase)
+                local rest = string.match(lower, "^" .. pat .. "%s*[,:%-]*%s+(.+)$")
+                if rest and trim(rest) ~= "" then
+                    local offset = #current - #rest + 1
+                    current = trim(string.sub(current, offset))
+                    stripped[#stripped + 1] = entry.phrase
+                    if entry.modality == "suggestion" or entry.modality == "polite" then
+                        modality = entry.modality
+                    end
+                    matched = true
+                    break
+                end
             end
         end
         if not matched then break end

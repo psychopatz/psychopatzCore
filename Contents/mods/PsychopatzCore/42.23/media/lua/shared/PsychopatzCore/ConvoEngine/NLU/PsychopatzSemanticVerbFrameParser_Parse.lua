@@ -317,6 +317,14 @@ function Internal.ParseInner(normalized, symbols, parseOpts)
     if not frame then return nil, usedFuzzy end
 
     local restStart = verbEndIdx + 1
+    -- Never let WAIT ("wait", "hold") steal elliptical interrogatives like
+    -- "wait why?" or "wait what?" that belong to FollowUp resolution.
+    if frameID == "WAIT" and restStart <= #tokens then
+        local nxt = tokens[restStart]
+        if nxt == "why" or nxt == "what" or nxt == "who" or nxt == "where" or nxt == "when" or nxt == "how" or nxt == "huh" then
+            return nil, usedFuzzy
+        end
+    end
     if restStart <= #tokens and tokens[restStart] == "fire"
         and (tokens[verbEndIdx] == "hold" or tokens[verbEndIdx] == "cease")
     then
