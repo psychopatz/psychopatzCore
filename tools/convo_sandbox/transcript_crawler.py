@@ -205,6 +205,47 @@ AFFORDANCE_PROBES: list[dict[str, Any]] = [
         "forbidChoiceIDs": ["generated.accept", "generated.agree", "generated.disagree"],
         "reason": "Trader buying policy info must not surface debate affordances (accept/agree/disagree).",
     },
+    {
+        "id": "unknown_identity_exclusive_exchange",
+        "owner": "ProjectHoomans",
+        "persona": "stranger",
+        "say": "Who are you?",
+        "expectBranch": "QUESTION_RECEIVED",
+        "requireChoiceBands": ["exclusive_identity"],
+        "forbidChoiceIDs": [
+            "question.identity_nickname",
+            "question.identity_surname",
+            "question.identity_faction",
+            "hub.about_you",
+            "generated.acknowledge",
+            "generated.ask_why",
+        ],
+        "reason": "Asking an unknown stranger 'Who are you?' must enter exclusive identity exchange with zero leaked AboutYou facets or generic chatter.",
+    },
+    {
+        "id": "cold_stranger_no_warm_checkin_story",
+        "owner": "ProjectHoomans",
+        "persona": "stranger",
+        "say": "What's up?",
+        "expectBranch": "QUESTION_RECEIVED",
+        "requireChoiceIDs": ["question.whats_up"],
+        "forbidChoiceIDs": [
+            "story_bond_checkin",
+            "question.identity_nickname",
+            "question.identity_surname",
+        ],
+        "reason": "Cold stranger must keep 'What's up?' on the root bar and hide warm bond_checkin stories and AboutYou facets.",
+    },
+    {
+        "id": "social_inquiry_keeps_core_and_blocks_debate",
+        "owner": "ProjectHoomans",
+        "persona": "friendly",
+        "say": "Who else is with you?",
+        "expectBranch": "SOCIAL_INQUIRY_ROSTER",
+        "requireChoiceIDs": ["question.whats_up"],
+        "forbidChoiceIDs": ["generated.accept", "generated.agree", "generated.disagree"],
+        "reason": "Social inquiry roster must suppress debate buttons while preserving Band 2 core topics.",
+    },
 ]
 
 
@@ -256,9 +297,10 @@ def check_turn_invariants(turn_res: dict[str, Any], context_tag: str) -> list[di
         })
 
     # 6. Post-clarification absurd affordances
+    choices = turn_res.get("choices") or []
     if tr.get("branch") == "ASK_CLARIFICATION":
         bad = [
-            c.get("id") for c in (turn_res.get("choices") or [])
+            c.get("id") for c in choices
             if c.get("id") in ("generated.accept", "generated.agree", "generated.disagree")
         ]
         if bad:
@@ -268,7 +310,122 @@ def check_turn_invariants(turn_res: dict[str, Any], context_tag: str) -> list[di
                 "detail": ",".join(bad),
             })
 
+    # 7. Choice-consistency & band-contract invariants
+    bands = [str(c.get("band") or "") for c in choices]
+    choice_ids = [str(c.get("id") or "") for c in choices]
+    is_exclusive = any(b.startswith("exclusive_") or b in ("hub_about_you", "closed") for b in bands)
+    in_about_hub = any(b == "hub_about_you" for b in bands)
+    in_id_exchange = any(b == "exclusive_identity" for b in bands)
+
+    if not in_about_hub:
+        leaked = [cid for cid in choice_ids if cid in (
+            "question.identity_nickname", "question.identity_surname", "question.identity_faction"
+        )]
+        if leaked:
+            flags.append({
+                "severity": "error",
+                "code": "LEAKED_ABOUT_YOU_FACET_ON_ROOT",
+                "detail": ",".join(leaked),
+            })
+
+    if in_id_exchange:
+        clutter = [
+            f"{c.get('id')}({c.get('band')})" for c in choices
+            if c.get("band") != "exclusive_identity"
+        ]
+        if clutter:
+            flags.append({
+                "severity": "error",
+                "code": "PENDING_IDENTITY_CLUTTER",
+                "detail": ",".join(clutter),
+            })
+        if sit.get("knowsName") is True:
+            flags.append({
+                "severity": "error",
+                "code": "PREMATURE_IDENTITY_UNLOCK",
+                "detail": "knowsName=True while exclusive_identity is active",
+            })
+
+    if not is_exclusive and choices:
+        BAND_RANK = {
+            "band1_peers": 1,
+            "band1_reaction": 1,
+            "band2_trader": 2,
+            "band2_core": 2,
+            "band3_story": 3,
+            "band3_farewell": 3,
+        }
+        max_seen = 0
+        for c in choices:
+            b = str(c.get("band") or "")
+            rank = BAND_RANK.get(b)
+            if rank is not None:
+                if rank < max_seen:
+                    flags.append({
+                        "severity": "error",
+                        "code": "CHOICE_BAND_ORDER_VIOLATION",
+                        "detail": f"{c.get('id')} in {b} appeared after higher band {max_seen}",
+                    })
+                    break
+                max_seen = rank
+
+        role = str(sit.get("role") or "").lower()
+        surface = str(sit.get("surface") or "").lower()
+        app = int(sit.get("approval") or 0)
+        is_hostile = bool(sit.get("isHostile")) or tr.get("branch") == "CEASEFIRE_REJECTED" or ("ceasefire" in choice_ids)
+        is_trader = bool(sit.get("isTrader")) or role in ("trader", "merchant") or any(b == "band2_trader" for b in bands)
+        is_root_bar = (surface != "story") and (role != "story") and any(b.startswith("band") for b in bands)
+        if role == "bandit" and app < 10 and ("story_bond_checkin" in choice_ids or "story_road_news" in choice_ids):
+            flags.append({
+                "severity": "error",
+                "code": "WARM_STORY_ON_COLD_BANDIT",
+                "detail": f"role={role}, app={app}",
+            })
+        if is_root_bar and not is_hostile and not is_trader and "question.whats_up" not in choice_ids:
+            flags.append({
+                "severity": "error",
+                "code": "CORE_TOPIC_EVICTED",
+                "detail": "question.whats_up missing from non-hostile non-trader root bar",
+            })
+
     return flags
+
+
+BAND_DISPLAY = [
+    ("exclusive_story", "EXCL:story"),
+    ("exclusive_identity", "EXCL:id   "),
+    ("hub_about_you", "HUB:about "),
+    ("closed", "CLOSED    "),
+    ("band1_peers", "B1:peers  "),
+    ("band1_reaction", "B1:react  "),
+    ("band2_trader", "B2:trader "),
+    ("band2_core", "B2:core   "),
+    ("band3_story", "B3:story  "),
+    ("band3_farewell", "B3:end    "),
+]
+
+
+def format_choices_by_band(ch_list: list[dict[str, Any]]) -> list[str]:
+    if not ch_list:
+        return []
+    grouped: dict[str, list[str]] = {}
+    other: list[str] = []
+    known_keys = {k for k, _ in BAND_DISPLAY}
+    for c in ch_list:
+        b = str(c.get("band") or "")
+        lbl = f"{c.get('label')!r}"
+        if b in known_keys:
+            grouped.setdefault(b, []).append(lbl)
+        else:
+            other.append(lbl)
+    out = [f"  CHOICES [{len(ch_list)}]:"]
+    for key, tag in BAND_DISPLAY:
+        items = grouped.get(key)
+        if items:
+            out.append(f"    [{tag}] " + " | ".join(items))
+    if other:
+        out.append("    [other    ] " + " | ".join(other))
+    return out
 
 
 def format_context_card(turn_res: dict[str, Any], label_override: Optional[str] = None, flags: Optional[list[dict[str, Any]]] = None) -> str:
@@ -305,8 +462,7 @@ def format_context_card(turn_res: dict[str, Any], label_override: Optional[str] 
         lines.append(f"  REJ: {rtxt}")
     ch_list = turn_res.get("choices") or []
     if ch_list:
-        preview = " | ".join(f"{c.get('label')!r}" for c in ch_list[:6])
-        lines.append(f"  NEXT [{len(ch_list)}]: {preview}")
+        lines.extend(format_choices_by_band(ch_list))
     for fl in flags or []:
         lines.append(f"  FLAG [{fl['severity'].upper()}] {fl['code']}: {fl['detail']}")
     return "\n".join(lines)
@@ -338,6 +494,7 @@ def run_affordance_audit(
         tr = res.get("trace") or {}
         choices = res.get("choices") or []
         choice_ids = [str(c.get("id") or "") for c in choices]
+        choice_bands = [str(c.get("band") or "") for c in choices]
         errs: list[str] = []
         if probe.get("expectBranch") and tr.get("branch") != probe["expectBranch"]:
             errs.append(f"branch={tr.get('branch')!r} != {probe['expectBranch']!r}")
@@ -347,6 +504,12 @@ def run_affordance_audit(
         for cid in probe.get("forbidChoiceIDs") or []:
             if cid in choice_ids:
                 errs.append(f"forbidden choice {cid!r} visible ({probe['reason']})")
+        for req_id in probe.get("requireChoiceIDs") or []:
+            if req_id not in choice_ids:
+                errs.append(f"required choice {req_id!r} missing ({probe['reason']})")
+        for req_band in probe.get("requireChoiceBands") or []:
+            if req_band not in choice_bands:
+                errs.append(f"required band {req_band!r} missing ({probe['reason']})")
         if errs:
             failed += 1
         else:

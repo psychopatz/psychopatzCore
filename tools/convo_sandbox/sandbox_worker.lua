@@ -1156,6 +1156,7 @@ local function buildLiveChoices(npc, sess)
             push({
                 id = "story_choice:" .. tostring(sc.id or i),
                 kind = scKind,
+                band = "exclusive_story",
                 storyID = activeStory.storyID,
                 choiceID = sc.id or i,
                 index = i,
@@ -1168,6 +1169,7 @@ local function buildLiveChoices(npc, sess)
         push({
             id = "story_cancel",
             kind = "ui_utility",
+            band = "exclusive_story",
             label = "Back to topics",
             source = "DialogueStories",
             variant = "muted",
@@ -1180,6 +1182,7 @@ local function buildLiveChoices(npc, sess)
         push({
             id = "reopen",
             kind = "ui_utility",
+            band = "closed",
             label = "Start Conversation Again",
             source = "SessionLifecycle",
             variant = "accent",
@@ -1210,6 +1213,7 @@ local function buildLiveChoices(npc, sess)
                     push({
                         id = tostring(c.id or ("id_opt_" .. i)),
                         kind = "identity_reply",
+                        band = "exclusive_identity",
                         label = lbl,
                         utterance = utt,
                         frame = c.frame,
@@ -1224,6 +1228,7 @@ local function buildLiveChoices(npc, sess)
             push({
                 id = "identity.claim.truth",
                 kind = "identity_reply",
+                band = "exclusive_identity",
                 label = "[Truth] I'm " .. pFirst .. ".",
                 utterance = "I'm " .. pFirst .. ".",
                 frame = { extensions = { identityChoice = "truth", identityClaimMode = "truth" } },
@@ -1233,6 +1238,7 @@ local function buildLiveChoices(npc, sess)
             push({
                 id = "identity.claim.bluff",
                 kind = "identity_reply",
+                band = "exclusive_identity",
                 label = "[Bluff] Call me Jack.",
                 utterance = "Call me Jack.",
                 frame = { extensions = { identityChoice = "bluff", identityClaimMode = "alias" } },
@@ -1242,6 +1248,7 @@ local function buildLiveChoices(npc, sess)
             push({
                 id = "identity.claim.refuse",
                 kind = "identity_reply",
+                band = "exclusive_identity",
                 label = "[Refuse] Doesn't matter who I am.",
                 utterance = "Doesn't matter who I am.",
                 frame = { extensions = { identityChoice = "refuse" } },
@@ -1252,6 +1259,7 @@ local function buildLiveChoices(npc, sess)
         push({
             id = "hub_back",
             kind = "ui_utility",
+            band = "exclusive_identity",
             label = "Back to topics",
             source = "PNC.IdentityExchange",
             variant = "muted",
@@ -1261,11 +1269,11 @@ local function buildLiveChoices(npc, sess)
 
     -- 2c. Active "Tell me about yourself." sub-hub (nickname/surname/faction/backstory).
     if not profile.isHostile and sess.activeHubID == "about_you" then
-        push({ id = "question.identity_nickname", kind = "utterance", label = "What do people call you?", utterance = "What do people call you?", source = "AboutYouHub", variant = "default" })
-        push({ id = "question.identity_surname", kind = "utterance", label = "What's your surname?", utterance = "What's your surname?", source = "AboutYouHub", variant = "default" })
-        push({ id = "question.identity_faction", kind = "utterance", label = "Who are you with?", utterance = "Who are you with?", source = "AboutYouHub", variant = "default" })
-        push({ id = "ask_backstory", kind = "utterance", label = "Where are you from?", utterance = "Where are you from?", source = "AboutYouHub", variant = "default" })
-        push({ id = "hub_back", kind = "ui_utility", label = "Back to topics", source = "AboutYouHub", variant = "muted" })
+        push({ id = "question.identity_nickname", kind = "utterance", band = "hub_about_you", label = "What do people call you?", utterance = "What do people call you?", source = "AboutYouHub", variant = "default" })
+        push({ id = "question.identity_surname", kind = "utterance", band = "hub_about_you", label = "What's your surname?", utterance = "What's your surname?", source = "AboutYouHub", variant = "default" })
+        push({ id = "question.identity_faction", kind = "utterance", band = "hub_about_you", label = "Who are you with?", utterance = "Who are you with?", source = "AboutYouHub", variant = "default" })
+        push({ id = "ask_backstory", kind = "utterance", band = "hub_about_you", label = "Where are you from?", utterance = "Where are you from?", source = "AboutYouHub", variant = "default" })
+        push({ id = "hub_back", kind = "ui_utility", band = "hub_about_you", label = "Back to topics", source = "AboutYouHub", variant = "muted" })
         return choices
     end
 
@@ -1284,6 +1292,9 @@ local function buildLiveChoices(npc, sess)
     }
     local CORE_ROOT_IDS = {
         ["question.whats_up"] = true,
+        ["hub.whats_up"] = true,
+        ["landing.whats_up"] = true,
+        ["whats_up"] = true,
         ["question.identity"] = true,
         ["hub.about_you"] = true,
         ["about_you"] = true,
@@ -1300,6 +1311,7 @@ local function buildLiveChoices(npc, sess)
             push({
                 id = tostring(pc.id or ("peer_inquiry:" .. i)),
                 kind = pcKind,
+                band = "band1_peers",
                 topicID = pc.topicID,
                 label = tostring(pc.label or pc.text or pc.utterance or ""),
                 utterance = pc.utterance,
@@ -1321,18 +1333,21 @@ local function buildLiveChoices(npc, sess)
                 local c = list[i]
                 if type(c) == "table" and c.enabled ~= false then
                     local cid = tostring(c.id or ("sug_" .. i))
-                    if cid == "question.whats_up" then hasWhatsUpInSuggestions = true end
-                    if not ABOUT_YOU_FACETS[cid] and not CORE_ROOT_IDS[cid] and reactionCount < 2 then
-                        local disp = type(c.display) == "table" and c.display or {}
-                        local cKind = tostring(c.kind or disp.kind or "suggestion")
-                        local rawLbl = disp.label or disp.labelFallback or ""
-                        local utt = tostring(disp.utterance or disp.utteranceFallback or rawLbl or "")
-                        local lbl = pickSpokenDisplay(rawLbl, utt, cKind)
+                    if cid == "question.whats_up" or cid == "hub.whats_up" then hasWhatsUpInSuggestions = true end
+                    local disp = type(c.display) == "table" and c.display or {}
+                    local cKind = tostring(c.kind or disp.kind or "suggestion")
+                    local rawLbl = disp.label or disp.labelFallback or ""
+                    local utt = tostring(disp.utterance or disp.utteranceFallback or rawLbl or "")
+                    local lbl = pickSpokenDisplay(rawLbl, utt, cKind)
+                    local lowLbl = string.lower(lbl)
+                    local isCoreDuplicate = CORE_ROOT_IDS[cid] or lowLbl == "what's up?" or lowLbl == "tell me about yourself." or lowLbl == "who are you?"
+                    if not ABOUT_YOU_FACETS[cid] and not isCoreDuplicate and reactionCount < 2 then
                         if lbl == "" then lbl = cid end
                         if lbl ~= "" then
                             push({
                                 id = cid,
                                 kind = cKind,
+                                band = "band1_reaction",
                                 label = lbl,
                                 utterance = utt,
                                 frame = c.frame,
@@ -1360,6 +1375,7 @@ local function buildLiveChoices(npc, sess)
                 push({
                     id = "topic:" .. tostring(tc.topicID or tc.id or i),
                     kind = tcKind,
+                    band = "band2_trader",
                     topicID = tc.topicID or tc.id,
                     label = lbl,
                     utterance = utt,
@@ -1376,6 +1392,7 @@ local function buildLiveChoices(npc, sess)
             push({
                 id = "question.whats_up",
                 kind = "suggestion",
+                band = "band2_core",
                 label = "What's up?",
                 utterance = "What's up?",
                 source = "PNC.DialogueSuggestions",
@@ -1386,6 +1403,7 @@ local function buildLiveChoices(npc, sess)
             push({
                 id = "hub.about_you",
                 kind = "hub_open",
+                band = "band2_core",
                 label = "Tell me about yourself.",
                 utterance = "Tell me about yourself.",
                 source = "AboutYouHub",
@@ -1422,6 +1440,8 @@ local function buildLiveChoices(npc, sess)
                     local row = {
                         id = rcID,
                         kind = rcKind,
+                        band = (rcKind == "farewell" or rc.isFarewell) and "band3_farewell"
+                            or ((rcKind == "story_open" or rc.storyID) and "band3_story" or "band2_core"),
                         topicID = rc.topicID,
                         storyID = rc.storyID,
                         label = lbl,
