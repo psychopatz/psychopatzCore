@@ -249,4 +249,6 @@ Autocomplete.RegisterSource("core.participants", function(sc)
     end
 end, 70)
 
+require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete_Items"
+
 return Autocomplete
