@@ -13,6 +13,26 @@ local Profile = Voice.Profile
 local Catalog = Voice.Catalog or {}
 Voice.Catalog = Catalog
 
+local function resolveProfile()
+    if type(Profile) == "table" and type(Profile.ResolveAlias) == "function" then
+        return Profile
+    end
+    local loaded = (PsychopatzCore and PsychopatzCore.Voice and PsychopatzCore.Voice.Profile) or nil
+    if type(loaded) ~= "table" or type(loaded.ResolveAlias) ~= "function" then
+        local ok, mod = pcall(require, "PsychopatzCore/Voice/PsychopatzVoiceProfile")
+        if ok and type(mod) == "table" then
+            loaded = mod
+        else
+            loaded = PsychopatzCore and PsychopatzCore.Voice and PsychopatzCore.Voice.Profile or nil
+        end
+    end
+    if type(loaded) == "table" and type(loaded.ResolveAlias) == "function" then
+        Profile = loaded
+        return Profile
+    end
+    return nil
+end
+
 Catalog.VERSION = 1
 
 Catalog.MODE_LOCAL = "local"
@@ -512,7 +532,9 @@ function Catalog.ResolveSoundName(eventOrPolicy, profile, opts)
         suffix = policy.radioSuffix
     end
     if not suffix or suffix == "" then return nil, policy end
-    return Profile.ResolveAlias(profile, suffix), policy
+    local prof = resolveProfile()
+    if not prof then return nil, policy end
+    return prof.ResolveAlias(profile, suffix), policy
 end
 
 return Catalog
