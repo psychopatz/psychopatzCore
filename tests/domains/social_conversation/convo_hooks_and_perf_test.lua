@@ -67,6 +67,109 @@ T.suite("social_conversation.convo_hooks_and_perf", function()
             "grief follow-up elaborates on Marcus: " .. tostring(ansGrief and ansGrief.text))
     end)
 
+    T.test("spatial_callout_spot_dynamic_rooms_pois_modded_and_hooks", function()
+        T.addPackagePaths({
+            { "PsychopatzCore", "common" },
+            { "PsychopatzCore", "shared" },
+        })
+        local Callout = require("PsychopatzCore/Spatial/PsychopatzLocationCallout")
+        local Hooks = require("PsychopatzCore/ConvoEngine/PsychopatzConvoHooks")
+
+        -- 1. Vanilla rooms & commercial POIs
+        local lr = Callout.HumanizeRoomName("livingroom")
+        T.equal(lr and lr.label, "living room")
+        T.equal(lr and lr.isPOI, false)
+
+        local gm = Callout.HumanizeRoomName("gigamart")
+        T.equal(gm and gm.label, "GigaMart")
+        T.equal(gm and gm.withArticle, "the GigaMart")
+        T.equal(gm and gm.isPOI, true)
+
+        local spiffo = Callout.HumanizeRoomName("spiffo_dining")
+        T.equal(spiffo and spiffo.withArticle, "Spiffo's")
+        T.equal(spiffo and spiffo.proper, true)
+
+        -- Word-boundary safety: "barber" and "barn" must NOT match "bar"
+        T.equal(Callout.HumanizeRoomName("barbershop").label, "barbershop")
+        T.equal(Callout.HumanizeRoomName("barn").label, "barn")
+        T.equal(Callout.HumanizeRoomName("bar").label, "bar")
+
+        -- 2. Dynamic modded RoomDef names
+        local modVault = Callout.HumanizeRoomName("mod_undergroundVault2")
+        T.equal(modVault and modVault.label, "underground vault")
+        local modBait = Callout.HumanizeRoomName("baitshop_03")
+        T.equal(modBait and modBait.label, "bait shop")
+        local modBunker = Callout.HumanizeRoomName("custom_bunker_01")
+        T.equal(modBunker and modBunker.label, "bunker")
+        T.equal(modBunker and modBunker.isPOI, true)
+        T.equal(Callout.HumanizeRoomName("emptyoutside"), nil)
+
+        -- 3. ResolveSpot phrasing (rooms, POIs, sub-room inside POI, floors, breach portals)
+        local sLiving = Callout.ResolveSpot(10, 10, 0, { roomName = "livingroom", isIndoors = true })
+        T.equal(sLiving.phrase, "in the living room")
+
+        local sGiga = Callout.ResolveSpot(10, 10, 0, { roomName = "gigamart", isIndoors = true })
+        T.equal(sGiga.phrase, "inside the GigaMart")
+
+        local sSub = Callout.ResolveSpot(10, 10, 0, { roomName = "storage", buildingName = "gigamart", isIndoors = true })
+        T.equal(sSub.phrase, "in the storage room at the GigaMart")
+
+        local sUpstairs = Callout.ResolveSpot(10, 10, 1, { roomName = "bedroom2", isIndoors = true, speakerZ = 0 })
+        T.equal(sUpstairs.phrase, "upstairs in the bedroom")
+
+        local sDoorBreach = Callout.ResolveSpot(10, 10, 0, { roomName = "kitchen", portal = "door", forBreach = true })
+        T.equal(sDoorBreach.phrase, "on the kitchen door")
+
+        local sSpiffoDoor = Callout.ResolveSpot(10, 10, 0, { roomName = "spiffo", portal = "door", forBreach = true })
+        T.equal(sSpiffoDoor.phrase, "on Spiffo's door")
+
+        local sBarWin = Callout.ResolveSpot(10, 10, 0, { roomName = "livingroom", portal = "window", isBarricaded = true, forBreach = true })
+        T.equal(sBarWin.phrase, "on the living room barricaded window")
+
+        -- 4. RAM-only spatial threat hooks (90s TTL, 0 bytes persisted)
+        local actorBreach = {
+            actorId = "npc_sp_1",
+            runtime = {
+                lastSpatialThreat = {
+                    location = "on the kitchen door",
+                    count = 2,
+                    kind = "zombie",
+                    portal = "door",
+                    isBreach = true,
+                    at = 10000,
+                },
+            },
+        }
+        local bHooks = Hooks.Select(actorBreach, { now = 15000 })
+        T.equal(bHooks[1] and bHooks[1].kind, "spatial_threat")
+        T.truthy(string.find(bHooks[1].line, "on the kitchen door", 1, true) ~= nil,
+            "breach hook mentions exact portal: " .. tostring(bHooks[1].line))
+
+        -- Expired spatial threat (> 90s TTL) is ignored
+        local expiredHooks = Hooks.Select(actorBreach, { now = 150000 })
+        T.equal(#expiredHooks, 0, "expired spatial threat hook must not fire")
+
+        -- Massive horde hook + "How many did you see?" follow-up
+        local actorHorde = {
+            actorId = "npc_sp_2",
+            runtime = {
+                lastSpatialThreat = {
+                    location = "inside the GigaMart",
+                    count = 18,
+                    kind = "zombie",
+                    isHorde = true,
+                    at = 20000,
+                },
+            },
+        }
+        local hHooks = Hooks.Select(actorHorde, { now = 25000 })
+        T.truthy(string.find(hHooks[1].line, "inside the GigaMart", 1, true) ~= nil)
+        local ans = Hooks.AnswerFollowUp(hHooks[1], "How many did you see?")
+        T.equal(ans and ans.branch, "CONVO_HOOK_ELABORATED")
+        T.truthy(string.find(ans.text, "18", 1, true) ~= nil and string.find(ans.text, "GigaMart", 1, true) ~= nil,
+            "horde follow-up reports count and location: " .. tostring(ans and ans.text))
+    end)
+
     T.test("convo_hooks_1000_selections_within_performance_budget", function()
         T.addPackagePaths({
             { "PsychopatzCore", "common" },

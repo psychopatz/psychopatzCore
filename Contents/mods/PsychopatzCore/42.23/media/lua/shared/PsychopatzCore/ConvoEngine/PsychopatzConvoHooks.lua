@@ -307,6 +307,74 @@ local function collectPersonalStateHooks(actor, context, out)
     end
 end
 
+Hooks.SPATIAL_THREAT_TTL_MS = 90000
+
+local function collectSpatialThreatHooks(actor, context, options, out)
+    local threat = (type(context) == "table" and type(context.lastSpatialThreat) == "table" and context.lastSpatialThreat)
+        or (type(actor) == "table" and type(actor.runtime) == "table" and type(actor.runtime.lastSpatialThreat) == "table" and actor.runtime.lastSpatialThreat)
+        or nil
+    if not threat then return end
+    local now = tonumber((type(options) == "table" and options.now)
+        or (type(context) == "table" and context.now)) or nil
+    local at = tonumber(threat.at) or nil
+    if now and at and (now - at) > Hooks.SPATIAL_THREAT_TTL_MS then
+        return
+    end
+    local loc = tostring(threat.location or threat.phrase or "")
+    if loc == "" then return end
+    local count = math.max(1, math.floor(tonumber(threat.count) or 1))
+    local portal = tostring(threat.portal or "")
+    local kind = tostring(threat.kind or "zombie")
+    local isBreach = threat.isBreach == true or portal == "door" or portal == "window" or portal == "barricade"
+    local isHorde = threat.isHorde == true or count >= 12
+
+    if isBreach then
+        local countPhrase = count >= 5 and "a whole pack"
+            or (count >= 2 and "several of them" or "something")
+        out[#out + 1] = {
+            id = "spatial:breach",
+            kind = "spatial_threat",
+            priority = 97,
+            subjectLabel = "something banging " .. loc,
+            locationLabel = loc,
+            timeLabel = "just now",
+            line = "Hold on - I just heard " .. countPhrase .. " banging " .. loc .. ".",
+            detail = "Right " .. loc .. ". Sounds like " .. countPhrase .. " trying to force a way in - stay ready.",
+            followUpLabel = "Where's that banging coming from?",
+            followUpUtterance = "Where's that banging coming from?",
+        }
+    elseif isHorde then
+        out[#out + 1] = {
+            id = "spatial:horde",
+            kind = "spatial_threat",
+            priority = 97,
+            subjectLabel = "a massive horde",
+            locationLabel = loc,
+            timeLabel = "just now",
+            line = "Keep your voice down - there's a massive horde " .. loc .. ".",
+            detail = "Counted at least " .. tostring(count) .. " of 'em packed " .. loc .. ". One loud sound and they'll be all over us.",
+            followUpLabel = "How many did you see?",
+            followUpUtterance = "How many did you see?",
+        }
+    else
+        local noun = (kind == "human_hostile" or kind == "bandit" or kind == "hostile")
+            and (count > 1 and "hostiles" or "a hostile")
+            or (count >= 6 and "a pack of walkers" or (count > 1 and "walkers" or "a walker"))
+        out[#out + 1] = {
+            id = "spatial:contact",
+            kind = "spatial_threat",
+            priority = 90,
+            subjectLabel = noun,
+            locationLabel = loc,
+            timeLabel = "just a minute ago",
+            line = "Stay sharp - spotted " .. noun .. " " .. loc .. ".",
+            detail = "Saw " .. noun .. " " .. loc .. ". Watch your corners if we head that way.",
+            followUpLabel = "Where did you see them?",
+            followUpUtterance = "Where did you see them?",
+        }
+    end
+end
+
 -- Selects up to Hooks.MAX_HOOKS (2) most salient read-only hooks for this conversation.
 -- NEVER mutates actor or world state (0 bytes persisted).
 function Hooks.Select(actor, context, options)
@@ -315,6 +383,7 @@ function Hooks.Select(actor, context, options)
     local playerKey = tostring(options.playerKey or context.playerKey or "player:local")
     local candidates = {}
 
+    collectSpatialThreatHooks(actor, context, options, candidates)
     collectMemoryHooks(actor, playerKey, candidates)
     collectPromiseHooks(actor, playerKey, candidates)
     collectRumorHooks(actor, playerKey, candidates)
@@ -342,6 +411,13 @@ function Hooks.AnswerFollowUp(hook, queryText)
     if string.find(q, "where", 1, true) ~= nil then
         local loc = tostring(hook.locationLabel or "around here")
         local subj = tostring(hook.subjectLabel or "that")
+        if hook.kind == "spatial_threat" then
+            return {
+                branch = "CONVO_HOOK_ELABORATED",
+                text = tostring(hook.detail or ("Right " .. loc .. ". Stay sharp.")),
+                suppressDebate = true,
+            }
+        end
         return {
             branch = "CONVO_HOOK_ELABORATED",
             text = "Over near " .. loc .. ", from what I heard about " .. subj .. ".",
@@ -360,6 +436,7 @@ function Hooks.AnswerFollowUp(hook, queryText)
     if (followNorm ~= "" and q == followNorm)
         or string.find(q, "what happened", 1, true) ~= nil
         or string.find(q, "tell me more", 1, true) ~= nil
+        or string.find(q, "how many", 1, true) ~= nil
         or string.find(q, "medical supplies", 1, true) ~= nil
     then
         return {

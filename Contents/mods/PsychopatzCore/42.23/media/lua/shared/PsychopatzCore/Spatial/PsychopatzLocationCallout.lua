@@ -239,6 +239,8 @@ end
 function Callout.ClearCache()
     Callout._cellCache = {}
     Callout._cacheOrder = {}
+    Callout._spotPoiCache = {}
+    Callout._spotPoiOrder = {}
 end
 
 function Callout.Resolve(x, y)
@@ -350,5 +352,7 @@ if EventLocation and type(EventLocation.RegisterProvider) == "function" then
         }
     end, -50)
 end
+
+require "PsychopatzCore/Spatial/PsychopatzLocationCallout_Spot"
 
 return Callout
