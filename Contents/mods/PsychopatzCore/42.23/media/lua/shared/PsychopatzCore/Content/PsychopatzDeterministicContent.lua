@@ -222,11 +222,16 @@ local cachedRichCatalog = nil
 
 local function resolveRichFallbackCatalog()
     if type(cachedRichCatalog) == "table" then return cachedRichCatalog end
-    local okNick, nickCat = pcall(require, "PsychopatzCore/Actors/PsychopatzActorNicknameCatalog")
+    local existingNames = PsychopatzCore and PsychopatzCore.ActorNames or nil
+    local nickCat = type(existingNames) == "table" and existingNames.NicknameCatalog or nil
+    if type(nickCat) ~= "table" then
+        local okNick, loadedNick = pcall(require, "PsychopatzCore/Actors/PsychopatzActorNicknameCatalog")
+        if okNick and type(loadedNick) == "table" then nickCat = loadedNick end
+    end
     local okSur, surnames = pcall(require, "PsychopatzCore/Actors/Definitions/Surnames")
-    local fem = (okNick and type(nickCat) == "table" and type(nickCat.GetFirstNames) == "function")
+    local fem = (type(nickCat) == "table" and type(nickCat.GetFirstNames) == "function")
         and nickCat.GetFirstNames("female") or nil
-    local mal = (okNick and type(nickCat) == "table" and type(nickCat.GetFirstNames) == "function")
+    local mal = (type(nickCat) == "table" and type(nickCat.GetFirstNames) == "function")
         and nickCat.GetFirstNames("male") or nil
     local sur = (okSur and type(surnames) == "table" and #surnames > 0) and surnames or nil
     if type(fem) == "table" and #fem > 0

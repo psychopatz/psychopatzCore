@@ -3,6 +3,11 @@ local Persona = require "PsychopatzCore/Actors/PsychopatzActorPersona"
 local Knowledge = require "PsychopatzCore/Actors/PsychopatzActorKnowledge"
 local cachedActorNames = false
 local function getActorNames()
+    local existing = PsychopatzCore and PsychopatzCore.ActorNames or nil
+    if type(existing) == "table" and type(existing.Generate) == "function" then
+        cachedActorNames = existing
+        return existing
+    end
     if cachedActorNames == false then
         local ok, loaded = pcall(require, "PsychopatzCore/Actors/PsychopatzActorNames")
         cachedActorNames = (ok and type(loaded) == "table") and loaded or nil
