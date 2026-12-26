@@ -224,6 +224,33 @@ local function installUnequipGuard()
     if ISUnequipAction._psychopatzWalkieUnequipGuardInstalled then return true end
     ISUnequipAction._psychopatzWalkieUnequipGuardInstalled = true
     local vanillaUnequipPerform = ISUnequipAction.perform
+    local vanillaUnequipAnimEvent = ISUnequipAction.animEvent
+
+    if type(vanillaUnequipAnimEvent) == "function" then
+        function ISUnequipAction:animEvent(event, parameter)
+            if event == "attachConnect" and isWalkieItem(self.item)
+                and not RuntimeRole.IsClient()
+            then
+                local hotbar = type(getPlayerHotbar) == "function"
+                    and self.character and self.character.getPlayerNum
+                    and getPlayerHotbar(self.character:getPlayerNum()) or nil
+                local chr = hotbar and hotbar.chr or self.character
+                local slot = self.item and self.item.getAttachedToModel
+                    and self.item:getAttachedToModel() or nil
+                if slot and chr and chr.getAttachedItems then
+                    safeSetAttachedItem(chr, slot, self.item)
+                end
+                if self.setOverrideHandModels then
+                    self:setOverrideHandModels(nil, nil)
+                end
+                if self.maxTime == -1 then
+                    deferCompletion(self)
+                end
+                return
+            end
+            return vanillaUnequipAnimEvent(self, event, parameter)
+        end
+    end
 
     function ISUnequipAction:perform()
         local isMPClient = RuntimeRole.IsClient()
