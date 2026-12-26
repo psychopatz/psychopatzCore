@@ -118,7 +118,7 @@ for _, extra in ipairs({
     "needType", "emotionType", "stateSitting", "stateSleeping", "stateWorking",
     "busy", "hostilityCount", "insultCount", "hasMate", "hasBondedGroupKin",
     "hasPendingRequest", "hasPlayerName", "revealName",
-    "placeInSettlement", "baseEstablished", "milestoneStage", "signal",
+    "placeInSettlement", "baseEstablished", "milestoneStage", "signal", "nearbyLive",
     "combatStyle", "combatWeaponFamily", "combatWeaponNamed", "combatWoundType",
     "combatHitZone", "combatSkillBand", "combatTagTeamStomp", "combatReactionRole",
     "bandageStatus", "downedAudience", "downedNeed", "downedVitalityPhase", "hordePhase",

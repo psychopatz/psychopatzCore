@@ -35,6 +35,11 @@ local function cleanPunctuation(value)
     value = string.gsub(value, "{", " ")
     value = string.gsub(value, "}", " ")
     value = string.gsub(value, "\"", " ")
+    -- Strip standalone ASCII pause dashes (" - ") while keeping hyphenated
+    -- compounds ("fuck-you", "well-being").
+    value = string.gsub(value, "%s+%-+%s+", " ")
+    value = string.gsub(value, "^%-+%s+", " ")
+    value = string.gsub(value, "%s+%-+$", " ")
     return value
 end
 

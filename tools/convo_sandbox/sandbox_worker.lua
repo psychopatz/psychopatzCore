@@ -541,7 +541,8 @@ local FIELD_GROUPS = {
     -- Channel & Routing
     channel = "Channel & Routing", channelMedium = "Channel & Routing",
     signalQuality = "Channel & Routing", channelSignalQuality = "Channel & Routing",
-    signal = "Channel & Routing", role = "Channel & Routing", kind = "Channel & Routing",
+    signal = "Channel & Routing", nearbyLive = "Channel & Routing",
+    role = "Channel & Routing", kind = "Channel & Routing",
     action = "Channel & Routing", topic = "Channel & Routing", previousTopic = "Channel & Routing",
     eventType = "Channel & Routing", commandID = "Channel & Routing", commandOutcome = "Channel & Routing",
     interjectionKind = "Channel & Routing", subject = "Channel & Routing", route = "Channel & Routing",
@@ -940,6 +941,7 @@ local function getOrCreateSession(npc, reset)
         lastMessages = {},
         lastReply = nil,
         turnCount = 0,
+        askCounts = {},
     }
     sessionsByNPC[npc.id] = sess
     if reset then
@@ -1000,6 +1002,12 @@ local function buildRuntimeContext(npc, overrides, sess)
     ctx.turnCount = (sess and tonumber(sess.turnCount)) or 0
     ctx.lastIntent = (sess and sess.lastResult and sess.lastResult.ir and sess.lastResult.ir.intent) or nil
     ctx.lastBranch = (sess and sess.lastResult and sess.lastResult.decision and sess.lastResult.decision.branch) or nil
+    if sess and type(sess.askCounts) == "table" and ctx.askCount == nil then
+        local tKey = tostring(ctx.currentTopic or "")
+        if tKey ~= "" and sess.askCounts[tKey] then
+            ctx.askCount = sess.askCounts[tKey]
+        end
+    end
     ctx.worldContext = {
         timeBand = ctx.timeOfDay,
         time = { band = ctx.timeOfDay, hour = ctx.hour },
@@ -1583,6 +1591,15 @@ local function selectReply(npc, text, wantExplain, opts)
 
     local routerRes = nil
     if sess.router and type(sess.router.Process) == "function" then
+        local normInput = tostring(text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+        if normInput ~= "" then
+            sess.askCounts = sess.askCounts or {}
+            local prior = tonumber(sess.askCounts[normInput]) or 0
+            sess.askCounts[normInput] = prior + 1
+            if ctx.askCount == nil then
+                ctx.askCount = prior + 1
+            end
+        end
         local okR, res = pcall(sess.router.Process, sess.router, tostring(text or ""), ctx, routerOpts)
         if okR and type(res) == "table" then routerRes = res end
     end
@@ -1790,13 +1807,13 @@ local function clickChoice(npc, choice, wantExplain)
     local kind = tostring(choice.kind or "utterance")
     local sess = getOrCreateSession(npc, false)
 
-    if kind == "reopen" then
+    if kind == "reopen" or choice.id == "reopen" then
         return openSession(npc)
     end
-    if kind == "farewell" then
+    if kind == "farewell" or choice.id == "goodbye" then
         return endSession(npc)
     end
-    if kind == "story_cancel" then
+    if kind == "story_cancel" or choice.id == "story_cancel" then
         activeStoriesByNPC[npc.id] = nil
         return {
             npcId = npc.id,
@@ -1804,6 +1821,41 @@ local function clickChoice(npc, choice, wantExplain)
             systemNote = "Returned to conversation topics.",
             choices = buildLiveChoices(npc, sess),
             npc = compactNPCState(npc),
+        }
+    end
+    if type(choice.frame) == "table"
+        and (choice.frame.navigationExchange == true
+            or choice.frame.kind == "semantic_group_click_frame"
+            or tostring(choice.frame.intent or "") == "NAVIGATE")
+    then
+        local ctx, tokens, bond, stance, profile = buildRuntimeContext(npc, nil, sess)
+        local navReply = "Go ahead - what do you need?"
+        if Dialogue and Dialogue.HasPool("work_orders.member.status") then
+            local line = Dialogue.Select("work_orders.member.status", ctx, tokens, "nav:" .. tostring(npc.id))
+            if type(line) == "string" and line ~= "" then navReply = line end
+        end
+        local nextChoices = buildLiveChoices(npc, sess)
+        local _, bondKey = primaryBond(npc)
+        return {
+            npcId = npc.id,
+            npcName = npc.name or npc.id,
+            reply = navReply,
+            choices = nextChoices,
+            npc = compactNPCState(npc),
+            auditContext = (choice.auditContext == true)
+                and buildAuditContext(npc, ctx, tokens, bond, bondKey, profile, "work_orders.member.status", nil, nextChoices)
+                or nil,
+            trace = {
+                intent = "NAVIGATE",
+                branch = "SEMANTIC_NAVIGATION_RECEIVED",
+                route = profile.route,
+                chosenPool = "work_orders.member.status",
+                source = "SemanticNavigationFrame",
+                stance = stance,
+                mood = ctx.mood,
+                approval = tonumber(bond.approval) or 0,
+                respect = tonumber(bond.respect) or 0,
+            },
         }
     end
     if kind == "story_open" and choice.storyID then

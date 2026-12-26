@@ -40,6 +40,24 @@ Dialogue.Define({
                 },
             },
             {
+                id = "core_open_injured_radio",
+                tier = "override",
+                when = { injured = true, channel = "radio" },
+                lines = {
+                    "Copy - took a bad hit over here. Keep it quick unless you've got bandages.",
+                    "I'm bleeding out here - talk fast, over.",
+                },
+            },
+            {
+                id = "core_open_panicked_ip",
+                tier = "override",
+                when = { mood = "panicked", channel = "in_person" },
+                lines = {
+                    "Watch the corners - too much movement out here! What do you need?",
+                    "Keep your weapon up - we shouldn't stand in the open! Talk fast!",
+                },
+            },
+            {
                 id = "core_open_combat_ip",
                 tier = "override",
                 when = { activity = "combat", channel = "in_person" },
@@ -392,6 +410,14 @@ Dialogue.Define({
                     "Make it quick. I'm not in the mood.",
                     "Say what you came to say and move on.",
                     "Don't linger. What do you want?",
+                },
+            },
+            {
+                id = "core_open_radio_nearby_live",
+                when = { channel = "radio", nearbyLive = true },
+                lines = {
+                    "Save the battery - I can practically hear you without the handset. What's up?",
+                    "You're right down the street from me - no need for the radio. Talk.",
                 },
             },
             {

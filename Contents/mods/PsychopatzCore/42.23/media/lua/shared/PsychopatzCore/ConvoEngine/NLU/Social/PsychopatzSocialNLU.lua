@@ -252,6 +252,11 @@ function SocialNLU.Register(force)
         "i apologize", "forgive me", "didn't mean that", "didnt mean that",
         "sorry about that", "sorry for that",
     }, 3)
+    registerConcept("DEESCALATE_TAIL", {
+        "backing off", "i'm backing off", "im backing off", "no trouble",
+        "i mean no harm", "mean no harm", "my mistake", "about that",
+        "man", "pal", "take it easy",
+    }, 2)
     registerConcept("THANK", {
         "thanks", "thank you", "thank u", "thx", "appreciate it",
         "i appreciate it", "much appreciated", "cheers",
@@ -359,6 +364,13 @@ function SocialNLU.Register(force)
     registerDirectedPattern("core.social.hostile_remark_prefixed", { { kind = "literal", value = "hey", optional = true }, { kind = "concept", id = "HOSTILE_REMARK" } }, "HOSTILE_REMARK", "high", "negative", 0.90, 90)
     registerDirectedPattern("core.social.threaten", { "@THREATEN" }, "THREATEN", "critical", "negative", 0.97, 120)
     registerDirectedPattern("core.social.apologize", { "@APOLOGIZE" }, "APOLOGIZE", "mild", "positive", 0.95, 110, true)
+    registerDirectedPattern("core.social.apologize_deescalate", {
+        { kind = "literal", value = "easy", optional = true },
+        { kind = "literal", value = "whoa", optional = true },
+        { kind = "literal", value = "hey", optional = true },
+        { kind = "concept", id = "APOLOGIZE" },
+        { kind = "concept", id = "DEESCALATE_TAIL" },
+    }, "APOLOGIZE", "mild", "positive", 0.96, 115, true)
     registerDirectedPattern("core.social.thank", { "@THANK" }, "THANK", "mild", "positive", 0.95, 110, true)
     registerPattern("core.social.farewell_casual", {
         { kind = "concept", id = "FAREWELL" },
