@@ -196,6 +196,15 @@ AFFORDANCE_PROBES: list[dict[str, Any]] = [
         "forbidChoiceIDs": ["generated.accept", "generated.agree", "generated.disagree"],
         "reason": "Factual supply/needs check must not surface debate affordances (accept/agree/disagree).",
     },
+    {
+        "id": "trader_buying_policy_no_debate",
+        "owner": "DynamicTrading",
+        "persona": "merchant_live",
+        "say": "What are you buying?",
+        "expectBranch": "BUYING_POLICY_RECEIVED",
+        "forbidChoiceIDs": ["generated.accept", "generated.agree", "generated.disagree"],
+        "reason": "Trader buying policy info must not surface debate affordances (accept/agree/disagree).",
+    },
 ]
 
 

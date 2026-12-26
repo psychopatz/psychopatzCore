@@ -91,6 +91,9 @@ NLP.Packs.EN = {
         shambler = { "zombie" },
         shamblers = { "zombies" },
         -- Dropped-apostrophe contractions & common typos
+        ment = { "meant" },
+        buyin = { "buying" },
+        sellin = { "selling" },
         whats = { "what", "is" },
         wats = { "what", "is" },
         whos = { "who", "is" },

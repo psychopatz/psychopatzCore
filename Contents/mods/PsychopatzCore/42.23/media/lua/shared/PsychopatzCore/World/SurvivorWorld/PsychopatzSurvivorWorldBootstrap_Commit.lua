@@ -33,6 +33,21 @@ function Role.attach(Bootstrap)
         return role, arch, factionType
     end
 
+    function I.collectUsedNames(actorRegistry)
+        local used = {}
+        if type(actorRegistry) ~= "table" or type(actorRegistry.records) ~= "table" then
+            return used
+        end
+        for _, rec in pairs(actorRegistry.records) do
+            local dn = type(rec) == "table" and type(rec.identity) == "table"
+                and rec.identity.displayName or nil
+            if type(dn) == "string" and dn ~= "" then
+                used[string.lower(dn)] = true
+            end
+        end
+        return used
+    end
+
     function I.ensureActor(actorRegistry, actorID, seed, archetypeID, position, extension, memberSpec, loadoutContext)
         if not actorRegistry then return true end
         local existing = actorRegistry:Get(actorID)
@@ -148,7 +163,7 @@ function Role.attach(Bootstrap)
         })
         if not group then return nil, reason end
 
-        local groupUsed = { outfits = {}, weapons = {}, bags = {} }
+        local groupUsed = { outfits = {}, weapons = {}, bags = {}, names = I.collectUsedNames(actorRegistry) }
         for index, actorID in ipairs(item.memberActorIDs or {}) do
             local memberRole, memberArch, factionType = I.resolveMemberArchetypeAndRole(item, index, item.seed)
             local actor
@@ -255,7 +270,7 @@ function Role.attach(Bootstrap)
         })
         if not community then return nil, reason end
 
-        local groupUsed = { outfits = {}, weapons = {}, bags = {} }
+        local groupUsed = { outfits = {}, weapons = {}, bags = {}, names = I.collectUsedNames(actorRegistry) }
         for index, actorID in ipairs(item.memberActorIDs or {}) do
             local memberRole, memberArch, factionType = I.resolveMemberArchetypeAndRole(item, index, item.seed)
             local actor

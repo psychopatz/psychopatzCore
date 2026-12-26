@@ -53,6 +53,7 @@ function Bootstrap.Commit(registry, plan, actorRegistry)
         return nil, "survivor_world_bootstrap_plan_invalid"
     end
 
+    local usedNames = I.collectUsedNames and I.collectUsedNames(actorRegistry) or {}
     local firstCommunityID
     for _, item in ipairs(plan.communities or {}) do
         if item.factionPlan then
@@ -79,7 +80,7 @@ function Bootstrap.Commit(registry, plan, actorRegistry)
         if not community then return nil, reason end
         firstCommunityID = firstCommunityID or community.id
 
-        local groupUsed = { outfits = {}, weapons = {}, bags = {} }
+        local groupUsed = { outfits = {}, weapons = {}, bags = {}, names = usedNames }
         for index, actorID in ipairs(item.memberActorIDs or {}) do
             local memberRole, memberArch, factionType = I.resolveMemberArchetypeAndRole(item, index, item.seed)
             local actor

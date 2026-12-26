@@ -101,6 +101,8 @@ local phRoots = {
 local dtRoots = {
     dtMod .. "/" .. dtRT .. "/media/lua/shared/",
     dtMod .. "/common/media/lua/shared/",
+    dtMod .. "/" .. dtRT .. "/media/lua/client/",
+    dtMod .. "/common/media/lua/client/",
 }
 
 local function addRootPaths(roots)
@@ -114,6 +116,10 @@ end
 addRootPaths(dtRoots)
 addRootPaths(phRoots)
 addRootPaths(coreRoots)
+addRootPaths({
+    coreMod .. "/" .. coreRT .. "/media/lua/client/",
+    coreMod .. "/common/media/lua/client/",
+})
 
 local loadedSummary = {}
 local Dialogue, Stories, Catalog, Lexicon, BackstoryGen, ReactionPools
@@ -328,6 +334,9 @@ local function loadAllPacks(isReload)
         pcall(dtSem.Init)
     end
     pcall(require, "DTCommon/Conversation/IntentDataset_EN")
+    pcall(require, "DTCommon/DTCommon_TraderArchetypes")
+    pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoTopics")
+    pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoStockQA")
     if Autocomplete and type(Autocomplete.ResetCache) == "function" then
         pcall(Autocomplete.ResetCache)
     end
@@ -1643,6 +1652,12 @@ local function selectReply(npc, text, wantExplain, opts)
                 chosenPool = tostring(tRes.poolID or ("topic:" .. tostring(opts.topicID or topicIR.topic or "dispatch")))
                 variantID = tRes.storyID or tRes.branch
                 source = "TopicRegistry.Dispatch"
+                if type(routerRes) == "table" and type(routerRes.decision) == "table" then
+                    routerRes.decision.branch = branch
+                end
+                if type(routerRes) == "table" and type(routerRes.ir) == "table" and not routerRes.ir.topic then
+                    routerRes.ir.topic = topicIR.topic or opts.topicID
+                end
                 if tRes.storyID and type(tRes.storySession) == "table" then
                     openedStoryID = tRes.storyID
                     activeStoriesByNPC[npc.id] = {

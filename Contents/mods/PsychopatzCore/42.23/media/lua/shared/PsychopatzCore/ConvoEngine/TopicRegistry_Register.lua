@@ -128,6 +128,48 @@ function TopicRegistry.Register(spec)
         })
     end
 
+    local registeredPrefixPatternID = nil
+    local rawPrefixUtterances = type(spec.prefixUtterances) == "table" and spec.prefixUtterances or {}
+    local normalizedPrefixes = {}
+    local seenPref = {}
+    for i = 1, #rawPrefixUtterances do
+        local norm = normalizeAlias(rawPrefixUtterances[i])
+        if norm ~= "" and not seenPref[norm] then
+            seenPref[norm] = true
+            normalizedPrefixes[#normalizedPrefixes + 1] = norm
+        end
+    end
+    if #normalizedPrefixes > 0 and semReg then
+        local prefixConceptID = "concept.topic.prefix." .. id
+        registeredPrefixPatternID = "pattern.topic.prefix." .. id
+        semReg.RegisterConcept({
+            id = prefixConceptID,
+            aliases = normalizedPrefixes,
+            priority = priority + 1,
+            kind = spec.conceptKind or "intent",
+            owner = owner,
+        })
+        semReg.RegisterPattern({
+            id = registeredPrefixPatternID,
+            owner = owner,
+            priority = priority + 5,
+            confidence = 0.92,
+            capabilitiesRequired = type(spec.patternCapabilities) == "table" and spec.patternCapabilities or nil,
+            match = {
+                { concept = prefixConceptID },
+                { kind = "any_phrase", capture = "itemQuery", minTokens = 1, maxTokens = 6, allowVerbForms = true },
+            },
+            emit = {
+                intent = intent,
+                speechAct = speechAct,
+                topic = topic,
+                subject = subject,
+                factClass = factClass,
+                slots = { itemQuery = "$capture.itemQuery.text" },
+            },
+        })
+    end
+
     local choiceSpec = nil
     if type(spec.choice) == "table" then
         choiceSpec = {}
@@ -198,6 +240,7 @@ function TopicRegistry.Register(spec)
     indexAdd("topic", topic, owner, id)
     if subject then indexAdd("subject", subject, owner, id) end
     if registeredPatternID then indexAdd("pattern", registeredPatternID, owner, id) end
+    if registeredPrefixPatternID then indexAdd("pattern", registeredPrefixPatternID, owner, id) end
     if factClass then indexAdd("topic", factClass, owner, id) end
     TopicRegistry.Revision = (tonumber(TopicRegistry.Revision) or 0) + 1
 

@@ -206,7 +206,11 @@ def _extract_npc_record(actor_id: str, cold: dict[str, Any], hot: dict[str, Any]
     traits = [str(t) for t in traits_raw] if isinstance(traits_raw, list) else [
         str(k) for k, v in traits_raw.items() if v
     ] if isinstance(traits_raw, dict) else []
-    gender = str(identity.get("gender") or ("female" if survivor.get("female") else "male"))
+    gender = str(
+        identity.get("gender")
+        or survivor.get("gender")
+        or ("female" if (identity.get("isFemale") or survivor.get("female") or survivor.get("isFemale")) else "male")
+    )
     return {
         "id": actor_id,
         "name": display_name,

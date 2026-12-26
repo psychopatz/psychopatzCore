@@ -291,6 +291,17 @@ function Internal.ParseInner(normalized, symbols, parseOpts)
     local participants = parseOpts.groupParticipants
     local allowFuzzy = parseOpts.enableFuzzy ~= false
 
+    -- Never misread possession/trade stock queries ("got any bandages?",
+    -- "do you have food?", "buy seafood") as imperative verb frames.
+    local t1, t2, t3 = tokens[1], tokens[2], tokens[3]
+    if (t1 == "got" and (t2 == "any" or t2 == "some" or t2 == "a"))
+        or (t1 == "have" and (t2 == "any" or t2 == "some" or t2 == "a"))
+        or (t1 == "do" and t2 == "you" and (t3 == "have" or t3 == "sell" or t3 == "buy"))
+        or t1 == "buy" or t1 == "buying" or t1 == "sell" or t1 == "selling"
+    then
+        return nil, false
+    end
+
     local frameID, frame, verbEndIdx, usedFuzzy = nil, nil, 0, false
     local maxScan = math.min(#tokens, 3)
     for i = 1, maxScan do

@@ -218,7 +218,35 @@ local function readNamePool(value)
     return #output > 0 and output or nil
 end
 
+local cachedRichCatalog = nil
+
+local function resolveRichFallbackCatalog()
+    if type(cachedRichCatalog) == "table" then return cachedRichCatalog end
+    local okNick, nickCat = pcall(require, "PsychopatzCore/Actors/PsychopatzActorNicknameCatalog")
+    local okSur, surnames = pcall(require, "PsychopatzCore/Actors/Definitions/Surnames")
+    local fem = (okNick and type(nickCat) == "table" and type(nickCat.GetFirstNames) == "function")
+        and nickCat.GetFirstNames("female") or nil
+    local mal = (okNick and type(nickCat) == "table" and type(nickCat.GetFirstNames) == "function")
+        and nickCat.GetFirstNames("male") or nil
+    local sur = (okSur and type(surnames) == "table" and #surnames > 0) and surnames or nil
+    if type(fem) == "table" and #fem > 0
+        and type(mal) == "table" and #mal > 0
+        and type(sur) == "table" and #sur > 0
+    then
+        cachedRichCatalog = {
+            femaleFirst = fem,
+            maleFirst = mal,
+            surnames = sur,
+            source = "psychopatz_core_catalog",
+        }
+        return cachedRichCatalog
+    end
+    return nil
+end
+
 function Content.DefaultNameCatalog()
+    local rich = resolveRichFallbackCatalog()
+    if rich then return rich end
     return {
         femaleFirst = DEFAULT_FEMALE,
         maleFirst = DEFAULT_MALE,

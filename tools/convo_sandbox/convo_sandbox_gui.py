@@ -349,7 +349,7 @@ class ConvoSandboxGUI:
         choices_hdr.pack(fill="x", padx=8, pady=(0, 2))
         tk.Label(choices_hdr, text="LIVE LANDING & CHOICES", bg=PANEL, fg=MUTED, font=("Sans", 7, "bold")).pack(side="left")
         self.choices_src_var = tk.StringVar(value="")
-        tk.Label(choices_hdr, textvariable=self.choices_src_var, bg=PANEL, fg=MUTED, font=("Monospace", 7)).pack(side="right")
+        tk.Label(choices_hdr, textvariable=self.choices_src_var, bg=PANEL, fg=MUTED, font=("Monospace", 7), anchor="e").pack(side="right", padx=(8, 0))
         self.live_choices_frame = tk.Frame(center, bg=PANEL)
         self.live_choices_frame.pack(fill="x", padx=8, pady=(0, 4))
 
@@ -1194,8 +1194,15 @@ class ConvoSandboxGUI:
             return
         for child in self.live_choices_frame.winfo_children():
             child.destroy()
-        sources = sorted({str(c.get("source") or "") for c in self.live_choices if c.get("source")})
-        self.choices_src_var.set(" · ".join(sources[:3]))
+        def _short_src(s: str) -> str:
+            return (
+                s.replace("PNC.DialogueSuggestions", "Suggestions")
+                .replace("TopicRegistry:DynamicTrading", "DT")
+                .replace("TopicRegistry:ProjectHoomans", "PH")
+                .replace("DialogueStories:", "Story:")
+            )
+        sources = sorted({_short_src(str(c.get("source") or "")) for c in self.live_choices if c.get("source")})
+        self.choices_src_var.set(" · ".join(sources[:4]))
         if not self.live_choices:
             tk.Label(self.live_choices_frame, text="(no active choices)", bg=PANEL, fg=MUTED, font=("Sans", 8, "italic")).pack(anchor="w")
             return

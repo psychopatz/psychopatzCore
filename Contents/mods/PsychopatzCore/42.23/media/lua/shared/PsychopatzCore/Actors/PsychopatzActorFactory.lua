@@ -1,6 +1,14 @@
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Persona = require "PsychopatzCore/Actors/PsychopatzActorPersona"
 local Knowledge = require "PsychopatzCore/Actors/PsychopatzActorKnowledge"
+local cachedActorNames = false
+local function getActorNames()
+    if cachedActorNames == false then
+        local ok, loaded = pcall(require, "PsychopatzCore/Actors/PsychopatzActorNames")
+        cachedActorNames = (ok and type(loaded) == "table") and loaded or nil
+    end
+    return cachedActorNames
+end
 
 local Factory = {}
 local Internal = {}
@@ -142,27 +150,79 @@ local function resolveSuppliedGender(spec, supplied, survivor, seed)
     return Util.pick(GENDERS, seed, 23)
 end
 
+local function generateActorName(seed, gender, archID, explicitFirst, explicitLast, usedNames)
+    local isFemale = (gender == "female")
+    local maxAttempts = type(usedNames) == "table" and 8 or 1
+    local chosenFirst, chosenLast
+    for attempt = 1, maxAttempts do
+        local attemptSeed = attempt == 1 and seed or (tostring(seed) .. ":uniq:" .. tostring(attempt))
+        local full
+        local ActorNames = getActorNames()
+        if ActorNames and type(ActorNames.Generate) == "function" then
+            full = ActorNames.Generate(attemptSeed, isFemale, archID or "core.actor", {
+                namespace = "psychopatz.actor.name",
+                firstName = explicitFirst,
+                surname = explicitLast,
+            })
+        end
+        local fn = explicitFirst or (type(full) == "string" and string.match(full, "^(%S+)"))
+            or Util.pick(FORENAMES, attemptSeed, 17)
+        local sn = explicitLast or (type(full) == "string" and string.match(full, "%s+(%S+)%s*$"))
+            or Util.pick(SURNAMES, attemptSeed, 19)
+        chosenFirst, chosenLast = fn, sn
+        local key = string.lower(tostring(fn) .. " " .. tostring(sn))
+        if type(usedNames) ~= "table" or not usedNames[key] then
+            if type(usedNames) == "table" then usedNames[key] = true end
+            return fn, sn
+        end
+    end
+    if type(usedNames) == "table" and chosenFirst and chosenLast then
+        usedNames[string.lower(tostring(chosenFirst) .. " " .. tostring(chosenLast))] = true
+    end
+    return chosenFirst, chosenLast
+end
+
 local function normalizeIdentity(spec, seed)
     local supplied = type(spec.identity) == "table" and spec.identity or {}
     local survivor = type(supplied.survivor) == "table" and supplied.survivor or {}
-    local forename = Util.text(survivor.forename, Util.pick(FORENAMES, seed, 17))
-    local surname = Util.text(survivor.surname, Util.pick(SURNAMES, seed, 19))
     local gender = resolveSuppliedGender(spec, supplied, survivor, seed)
+    local archID = Util.text(supplied.archetypeID, Util.text(spec.archetypeID, "core.actor"))
+    local explicitDisplay = Util.text(supplied.displayName, nil)
+    local explicitFirst = Util.text(survivor.forename, nil)
+    local explicitLast = Util.text(survivor.surname, nil)
+    if explicitDisplay and not explicitFirst then
+        explicitFirst = string.match(explicitDisplay, "^(%S+)")
+    end
+    if explicitDisplay and not explicitLast then
+        explicitLast = string.match(explicitDisplay, "%s+(%S+)%s*$")
+    end
+    local usedNames = type(spec.usedNames) == "table" and spec.usedNames
+        or (type(spec.groupUsed) == "table" and type(spec.groupUsed.names) == "table" and spec.groupUsed.names)
+        or nil
+    local forename, surname
+    if explicitFirst and explicitLast then
+        forename, surname = explicitFirst, explicitLast
+        if type(usedNames) == "table" then
+            usedNames[string.lower(forename .. " " .. surname)] = true
+        end
+    else
+        forename, surname = generateActorName(seed, gender, archID, explicitFirst, explicitLast, usedNames)
+    end
     local identity = {
         schemaVersion = 1,
         identitySeed = seed,
-        archetypeID = Util.text(supplied.archetypeID,
-            Util.text(spec.archetypeID, "core.actor")),
-        displayName = Util.text(supplied.displayName,
-            forename .. " " .. surname),
+        archetypeID = archID,
+        displayName = explicitDisplay or (forename .. " " .. surname),
         familyId = Util.text(supplied.familyId, Util.text(spec.familyId, nil)),
         age = tonumber(supplied.age or spec.age),
         generatorVersion = Factory.GENERATOR_VERSION,
         gender = gender,
+        isFemale = (gender == "female"),
         survivor = {
             forename = forename,
             surname = surname,
             gender = gender,
+            female = (gender == "female"),
             skinTexture = survivor.skinTexture,
             hairModel = survivor.hairModel,
             beardModel = survivor.beardModel,

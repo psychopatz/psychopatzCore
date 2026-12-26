@@ -34,7 +34,7 @@ Internal.AllowedSpecKeys = {
     schemaVersion = true, id = true, owner = true, intent = true, speechAct = true,
     topic = true, subject = true, factClass = true, priority = true, branch = true,
     lane = true, sceneLock = true, concept = true, conceptKind = true, patternID = true,
-    utterances = true, keywords = true, suggest = true, choice = true, roles = true,
+    utterances = true, prefixUtterances = true, keywords = true, suggest = true, choice = true, roles = true,
     modes = true, capabilities = true, patternCapabilities = true, gates = true, when = true,
     onBlocked = true, handler = true, pool = true, storyID = true, fallback = true,
     nodes = true, entryNode = true,

@@ -158,6 +158,35 @@ T.suite("social_conversation.convo_perspective_and_nlu_regression", function()
         end
         T.truthy(foundBackout, "story_backout utility choice present")
     end)
+
+    T.test("actor_factory_generates_unique_rich_gendered_names_without_6x6_duplicates", function()
+        T.addPackagePaths()
+        local Factory = require("PsychopatzCore/Actors/PsychopatzActorFactory")
+        local used = {}
+        local seen = {}
+        local females, males = 0, 0
+        for i = 1, 100 do
+            local actor = Factory.Generate({
+                actorId = "n_uniq_" .. tostring(i),
+                identitySeed = "9912345:n_uniq_" .. tostring(i),
+                usedNames = used,
+            })
+            T.truthy(type(actor) == "table" and type(actor.identity) == "table", "actor generated")
+            local dn = tostring(actor.identity.displayName or "")
+            T.truthy(dn ~= "", "non-empty displayName")
+            T.falsy(seen[dn], "duplicate name generated: " .. dn)
+            seen[dn] = true
+            if actor.identity.gender == "female" then
+                females = females + 1
+                T.equal(actor.identity.survivor.female, true, "female flag mirrors gender")
+            else
+                males = males + 1
+                T.equal(actor.identity.survivor.female, false, "male flag mirrors gender")
+            end
+        end
+        T.truthy(females >= 30 and males >= 30,
+            string.format("expected balanced gender distribution, got female=%d male=%d", females, males))
+    end)
 end)
 
 T.finish("social_conversation.convo_perspective_and_nlu_regression")

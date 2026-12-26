@@ -243,5 +243,39 @@
       }
     ],
     "expectPool": "topic:destination"
+  },
+  {
+    "name": "trader_specific_buying_selling_and_no_debate_buttons",
+    "sets": {
+      "npc.isTrader": true,
+      "npc.role": "trader",
+      "npc.archetypeID": "drifter",
+      "npc.approval": 0
+    },
+    "turns": [
+      { "open": true },
+      {
+        "say": "What are you buying?",
+        "expectBranch": "BUYING_POLICY_RECEIVED",
+        "expectChoicesRemoved": ["generated.accept", "generated.agree", "generated.disagree"]
+      },
+      {
+        "say": "will you buy a seafood?",
+        "expectBranch": "BUYING_POLICY_RECEIVED",
+        "forbidBranch": "ASK_CLARIFICATION"
+      },
+      {
+        "say": "i ment i have 6 cod fish",
+        "expectBranch": "BUYING_POLICY_RECEIVED",
+        "forbidBranch": "ASK_CLARIFICATION"
+      },
+      {
+        "say": "got any bandages?",
+        "expectBranch": "STOCK_QUERY_RECEIVED",
+        "forbidBranch": "ASK_CLARIFICATION"
+      }
+    ],
+    "expectBranch": "STOCK_QUERY_RECEIVED",
+    "expectNotContains": ["follow that", "Say that again"]
   }
 ]
