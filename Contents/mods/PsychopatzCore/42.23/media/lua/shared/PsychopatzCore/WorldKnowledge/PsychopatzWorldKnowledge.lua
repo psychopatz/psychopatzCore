@@ -149,12 +149,6 @@ function WKG.RecordSpatialHordeIntel(spec)
     local count = math.max(1, math.floor(tonumber(spec.count) or 12))
     local nowH = tonumber(spec.worldAgeHours) or currentWorldAgeHours() or 0
     local ttlH = math.max(1, tonumber(spec.ttlHours) or 12)
-    local slug = string.lower(string.gsub(locLabel, "[^%w]+", "_"))
-    slug = string.gsub(slug, "^_+", "")
-    slug = string.gsub(slug, "_+$", "")
-    if slug == "" then slug = "area" end
-    if #slug > 40 then slug = string.sub(slug, 1, 40) end
-    local factID = "fact:spatial_horde:" .. slug
     local cleanLoc = locLabel
     local lowerLoc = string.lower(cleanLoc)
     local prefixes = { "inside ", "in ", "outside ", "near ", "by ", "at ", "on " }
@@ -165,6 +159,12 @@ function WKG.RecordSpatialHordeIntel(spec)
             break
         end
     end
+    local slug = string.lower(string.gsub(cleanLoc, "[^%w]+", "_"))
+    slug = string.gsub(slug, "^_+", "")
+    slug = string.gsub(slug, "_+$", "")
+    if slug == "" then slug = "area" end
+    if #slug > 40 then slug = string.sub(slug, 1, 40) end
+    local factID = "fact:spatial_horde:" .. slug
     local detail = "Word is there are at least " .. tostring(count)
         .. " deadheads packed around " .. cleanLoc .. ". Steer clear unless you're loaded for bear."
     return WKG.Publish({
@@ -185,6 +185,65 @@ function WKG.RecordSpatialHordeIntel(spec)
             timeLabel = "earlier today",
             detail = detail,
             count = count,
+        },
+    }, { now = nowH })
+end
+
+-- Deduplicated publisher when a named POI/building is cleared of threats.
+-- Automatically expires any stale horde fact at that same POI slug so traders
+-- and companions stop warning about a horde you already wiped out.
+function WKG.RecordSpatialPoiCleared(spec)
+    if type(spec) ~= "table" then return nil, "invalid_spec" end
+    local locLabel = tostring(spec.locationLabel or spec.location or "")
+    locLabel = string.gsub(locLabel, "^%s+", "")
+    locLabel = string.gsub(locLabel, "%s+$", "")
+    if locLabel == "" then return nil, "location_required" end
+    local nowH = tonumber(spec.worldAgeHours) or currentWorldAgeHours() or 0
+    local ttlH = math.max(1, tonumber(spec.ttlHours) or 24)
+    local cleanLoc = locLabel
+    local lowerLoc = string.lower(cleanLoc)
+    local prefixes = { "inside ", "in ", "outside ", "near ", "by ", "at ", "on " }
+    for i = 1, #prefixes do
+        local p = prefixes[i]
+        if string.sub(lowerLoc, 1, #p) == p then
+            cleanLoc = string.sub(cleanLoc, #p + 1)
+            break
+        end
+    end
+    local slug = string.lower(string.gsub(cleanLoc, "[^%w]+", "_"))
+    slug = string.gsub(slug, "^_+", "")
+    slug = string.gsub(slug, "_+$", "")
+    if slug == "" then slug = "area" end
+    if #slug > 40 then slug = string.sub(slug, 1, 40) end
+
+    -- Expire any stale horde warning at the exact same POI slug.
+    local staleHordeID = "fact:spatial_horde:" .. slug
+    if type(WKG.LedgerState) == "table" and type(WKG.LedgerState.facts) == "table" then
+        local stale = WKG.LedgerState.facts[staleHordeID]
+        if type(stale) == "table" then
+            stale.expiresAt = nowH
+        end
+    end
+
+    local factID = "fact:spatial_poi_cleared:" .. slug
+    local detail = "Folks already swept through " .. cleanLoc .. " and cleared the dead out - probably picked pretty clean by now."
+    return WKG.Publish({
+        factID = factID,
+        kind = "spatial_poi_cleared",
+        producer = tostring(spec.producer or "spatial_callout"),
+        provenance = tostring(spec.provenance or "witnessed"),
+        retention = "ephemeral",
+        occurredAt = nowH,
+        observedAt = nowH,
+        expiresAt = nowH + ttlH,
+        severity = 0.72,
+        subject = { id = "cleared_" .. slug, kind = "area_status", name = "someone clearing out " .. cleanLoc },
+        location = { id = "loc_" .. slug, kind = "poi", name = cleanLoc },
+        payload = {
+            subjectLabel = "someone clearing out " .. cleanLoc,
+            locationLabel = cleanLoc,
+            timeLabel = "earlier today",
+            detail = detail,
         },
     }, { now = nowH })
 end

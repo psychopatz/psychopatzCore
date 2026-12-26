@@ -188,7 +188,99 @@ T.suite("social_conversation.convo_hooks_and_perf", function()
         -- Expired after 12-hour TTL
         local expiredRecent = WKG.GetRecentTopics(8, { now = 25 })
         T.equal(#expiredRecent, 0, "WorldKnowledge horde intel expires cleanly after TTL")
+
+        -- 6. Cleared POI supersedes stale horde fact at the same slug
+        WKG.RecordSpatialHordeIntel({ locationLabel = "inside the GigaMart", count = 20, worldAgeHours = 10, ttlHours = 12 })
+        WKG.RecordSpatialPoiCleared({ locationLabel = "inside the GigaMart", worldAgeHours = 11, ttlHours = 24 })
+        local afterClear = WKG.GetRecentTopics(8, { now = 12 })
+        T.equal(#afterClear, 1, "clearing GigaMart expires stale horde and leaves 1 cleared-POI fact")
+        T.equal(afterClear[1].topic, "spatial_poi_cleared")
+        T.truthy(string.find(afterClear[1].subjectLabel, "GigaMart", 1, true) ~= nil)
         WKG.Reset()
+    end)
+
+    T.test("witness_reactions_milestones_strain_and_secret_bite_intertwined", function()
+        T.addPackagePaths({
+            { "PsychopatzCore", "common" },
+            { "PsychopatzCore", "shared" },
+        })
+        local Consequences = require("PsychopatzCore/Actors/PsychopatzSocialConsequences")
+        local Atmosphere = require("PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere")
+        local Hooks = require("PsychopatzCore/ConvoEngine/PsychopatzConvoHooks")
+        local Inquiry = require("PsychopatzCore/Actors/PsychopatzSocialInquiry")
+
+        -- 1. Live in-the-moment witness reaction (brother stands nearby during threat & aid)
+        local target = {
+            actorId = "npc_marcus",
+            displayName = "Marcus Cole",
+            social = {
+                relationships = {
+                    ["player:p1"] = { approval = 10, respect = 5, familiarity = 8, state = "neutral" },
+                },
+            },
+        }
+        local brother = {
+            actorId = "npc_eli",
+            displayName = "Eli Cole",
+            social = {
+                relationships = {
+                    ["npc_marcus"] = {
+                        approval = 80,
+                        bond = { class = "family", kind = "brother" },
+                    },
+                },
+            },
+        }
+        local resAid = Consequences.ApplyAndRipple(target, "player:p1", "medical_aid", {
+            roster = { brother },
+            nearbyActorIDs = { npc_eli = true },
+        })
+        -- Check live witness reaction
+        T.truthy(type(resAid.witnessReaction) == "table", "nearby brother chimes in on medical_aid")
+        T.truthy(string.find(resAid.witnessReaction.text, "my brother", 1, true) ~= nil,
+            "witness reaction uses kin noun: " .. tostring(resAid.witnessReaction.text))
+        -- Check earned turning-point milestone (neutral -> friendly) in RAM-only runtime
+        T.equal(resAid.milestone and resAid.milestone.kind, "became_friendly")
+        T.truthy(type(target.runtime and target.runtime.pendingMilestone) == "table")
+        local msHooks = Hooks.Select(target, { playerKey = "player:p1" })
+        T.equal(msHooks[1] and msHooks[1].kind, "relationship_milestone")
+
+        -- Threat triggers negative witness reaction too
+        local resThreat = Consequences.ApplyAndRipple(target, "player:p1", "threat", {
+            applyToTarget = false,
+            roster = { brother },
+            nearbyActorIDs = { npc_eli = true },
+        })
+        T.truthy(resThreat.witnessReaction and resThreat.witnessReaction.polarity == "negative")
+        T.truthy(string.find(resThreat.witnessReaction.text, "back off my brother", 1, true) ~= nil,
+            "negative witness reaction warns player: " .. tostring(resThreat.witnessReaction.text))
+
+        -- 2. Physical strain spillover + secret-bite tension in ConvoAtmosphere & ConvoHooks
+        local freezingCtx = { cold = true, indoors = false }
+        Atmosphere.ApplyToDialogueContext(freezingCtx, {}, nil, { actorId = "npc_cold" })
+        T.equal(freezingCtx.physicalStrain, "freezing")
+        local strainHooks = Hooks.Select({ actorId = "npc_cold" }, freezingCtx)
+        T.equal(strainHooks[1] and strainHooks[1].kind, "physical_strain")
+
+        local bittenNpc = {
+            actorId = "npc_bitten",
+            displayName = "Clara Vance",
+            health = { bitten = true },
+        }
+        local biteHooks = Hooks.Select(bittenNpc, {})
+        T.equal(biteHooks[1] and biteHooks[1].kind, "infection_tension")
+        T.truthy(string.find(biteHooks[1].line, "bite", 1, true) ~= nil)
+
+        -- 3. Peer asked about bitten teammate whispers suspicion in SocialInquiry
+        local opRes = Inquiry.Evaluate({ actorId = "npc_eli", displayName = "Eli Cole" }, {
+            aspect = "opinion",
+            targetActorID = "npc_bitten",
+            roster = { bittenNpc },
+            relationship = { familiarity = 20, approval = 15 },
+        })
+        T.truthy(opRes.allowed == true)
+        T.truthy(string.find(opRes.responseText, "hiding a bandage", 1, true) ~= nil,
+            "SocialInquiry opinion includes visible infection suspicion whisper: " .. tostring(opRes.responseText))
     end)
 
     T.test("convo_hooks_1000_selections_within_performance_budget", function()

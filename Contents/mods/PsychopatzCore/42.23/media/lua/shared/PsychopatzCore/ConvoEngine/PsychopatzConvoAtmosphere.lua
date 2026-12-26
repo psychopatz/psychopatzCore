@@ -153,7 +153,60 @@ function Atmosphere.TickTurn(patience, actor, context, options)
     }
 end
 
-function Atmosphere.ApplyToDialogueContext(ctx, worldState, patience)
+-- Derives physical/environmental strain spillover from existing state (0 bytes saved).
+function Atmosphere.ResolvePhysicalStrain(actor, context)
+    context = type(context) == "table" and context or {}
+    actor = type(actor) == "table" and actor or {}
+    local needs = type(actor.needs) == "table" and actor.needs or (type(context.needs) == "table" and context.needs or {})
+    local mood = normLower(tostring(context.mood or actor.mood or ""))
+
+    if mood == "panicked" then
+        return { strain = "panicked", toneMod = "urgent", leadCue = "Keep your voice down - my nerves are completely shot right now." }
+    end
+    if context.freezing == true or (context.cold == true and context.indoors ~= true)
+        or (tonumber(context.temperatureC) ~= nil and tonumber(context.temperatureC) <= 0 and context.indoors ~= true)
+    then
+        return { strain = "freezing", toneMod = "clipped", leadCue = "Make it quick - I'm freezing out here." }
+    end
+    if context.soaked == true or (context.raining == true and context.indoors ~= true) then
+        return { strain = "soaked", toneMod = "clipped", leadCue = "Soaked to the bone out here - let's keep this short." }
+    end
+    if context.exhausted == true or context.tired == true or (tonumber(needs.fatigue) or 0) >= 0.75 then
+        return { strain = "exhausted", toneMod = "clipped", leadCue = "Can barely keep my eyes open - what do you need?" }
+    end
+    if context.starving == true or (tonumber(needs.hunger) or 0) >= 0.75 then
+        return { strain = "starving", toneMod = "clipped", leadCue = "Stomach's eating itself - hope you've got something good." }
+    end
+    return { strain = nil, toneMod = nil, leadCue = nil }
+end
+
+-- Detects infection/bite/fever tension from existing actor health state (0 bytes saved).
+function Atmosphere.ResolveInfectionTension(actor, context)
+    context = type(context) == "table" and context or {}
+    actor = type(actor) == "table" and actor or {}
+    local health = type(actor.health) == "table" and actor.health or {}
+    local body = type(health.body) == "table" and health.body or {}
+    local phys = type(health.physiology) == "table" and health.physiology or {}
+
+    local bitten = context.bitten == true or health.bitten == true or body.hasBite == true
+        or tostring(context.woundType or body.worstWoundType or "") == "bite"
+    if bitten then
+        return { kind = "secret_bite", severity = 3 }
+    end
+    local fever = context.feverish == true or health.feverish == true
+        or tostring(phys.feverBand or "") == "feverish"
+        or tostring(phys.feverBand or "") == "high_fever"
+    if fever then
+        return { kind = "fever_scare", severity = 2 }
+    end
+    local dirty = context.dirtyBandage == true or health.dirtyBandage == true or body.hasDirtyBandage == true
+    if dirty then
+        return { kind = "dirty_wound", severity = 1 }
+    end
+    return nil
+end
+
+function Atmosphere.ApplyToDialogueContext(ctx, worldState, patience, actor)
     if type(ctx) ~= "table" then return nil end
     local era = Atmosphere.ClassifyWorldEra(worldState or ctx)
     if ctx.worldEra == nil or ctx.worldEra == "" then
@@ -163,6 +216,14 @@ function Atmosphere.ApplyToDialogueContext(ctx, worldState, patience)
         ctx.patienceLevel = Atmosphere.PatienceLevel(patience)
     elseif ctx.patienceLevel == nil then
         ctx.patienceLevel = "high"
+    end
+    local strainInfo = Atmosphere.ResolvePhysicalStrain(actor, ctx)
+    if strainInfo and strainInfo.strain and ctx.physicalStrain == nil then
+        ctx.physicalStrain = strainInfo.strain
+    end
+    local infInfo = Atmosphere.ResolveInfectionTension(actor, ctx)
+    if infInfo and infInfo.kind and ctx.infectionTension == nil then
+        ctx.infectionTension = infInfo.kind
     end
     return era
 end

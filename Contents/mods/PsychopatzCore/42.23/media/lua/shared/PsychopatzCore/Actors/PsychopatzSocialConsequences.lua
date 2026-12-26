@@ -82,6 +82,54 @@ local function clamp(n, lo, hi)
     return n
 end
 
+function Consequences.ClassifyTier(approval, familiarity)
+    local app = tonumber(approval) or 0
+    local fam = tonumber(familiarity) or 0
+    if app <= -35 then return "hostile" end
+    if app <= -12 then return "wary" end
+    if app >= 45 and fam >= 25 then return "trusted" end
+    if app >= 15 and fam >= 10 then return "friendly" end
+    return "neutral"
+end
+
+local function detectMilestone(beforeTier, afterTier, delta)
+    if beforeTier == afterTier or type(delta) ~= "table" then return nil end
+    if (delta.approval or 0) <= 0 then return nil end
+    if (beforeTier == "hostile" or beforeTier == "wary")
+        and (afterTier == "neutral" or afterTier == "friendly" or afterTier == "trusted")
+    then
+        return {
+            kind = "reconciled",
+            fromTier = beforeTier,
+            toTier = afterTier,
+            line = "Alright... guess I judged you wrong earlier. We're square.",
+            detail = "You stepped up when you didn't have to. I'm willing to put the bad blood behind us.",
+            followUp = "Glad we're square.",
+        }
+    end
+    if afterTier == "trusted" and beforeTier ~= "trusted" then
+        return {
+            kind = "became_trusted",
+            fromTier = beforeTier,
+            toTier = afterTier,
+            line = "If things go sideways out here, you're the one I want watching my back.",
+            detail = "Hard to find folks you can actually count on anymore. You've earned my trust.",
+            followUp = "You can count on me.",
+        }
+    end
+    if afterTier == "friendly" and beforeTier == "neutral" then
+        return {
+            kind = "became_friendly",
+            fromTier = beforeTier,
+            toTier = afterTier,
+            line = "You know, I wasn't sure about you at first - glad you're on our side.",
+            detail = "Out here most strangers mean trouble. Nice to know you're one of the good ones.",
+            followUp = "Glad we're on the same page.",
+        }
+    end
+    return nil
+end
+
 local function firstNameOf(actor)
     if type(actor) ~= "table" then return nil end
     local id = type(actor.identity) == "table" and actor.identity or {}
@@ -90,6 +138,83 @@ local function firstNameOf(actor)
     local first = string.match(raw, "^%s*(%S+)")
     if not first or string.lower(first) == "stranger" then return nil end
     return first
+end
+
+local function lookupPeerRelationshipToTarget(peerActor, targetActorID)
+    if type(peerActor) ~= "table" or not targetActorID or targetActorID == "" then return nil end
+    if type(peerActor.social) ~= "table" and type(peerActor.relationships) ~= "table"
+        and type(peerActor.actor) == "table"
+    then
+        peerActor = peerActor.actor
+    end
+    local rels = type(peerActor.social) == "table" and peerActor.social.relationships or peerActor.relationships
+    if type(rels) ~= "table" then return nil end
+    return rels[targetActorID] or rels["npc:" .. targetActorID] or rels["actor:" .. targetActorID]
+end
+
+local function isInNearbySet(actorID, nearbyActorIDs)
+    if not actorID or actorID == "" or type(nearbyActorIDs) ~= "table" then return false end
+    if nearbyActorIDs[actorID] == true then return true end
+    for i = 1, #nearbyActorIDs do
+        if tostring(nearbyActorIDs[i] or "") == actorID then return true end
+    end
+    return false
+end
+
+-- Builds a 1-line live witness reaction when a bonded/squad peer is physically nearby
+-- during a major positive or negative social event (0 OnTick, 0 save bloat).
+function Consequences.BuildWitnessReaction(targetActor, eventID, candidates, nearbyActorIDs)
+    if type(nearbyActorIDs) ~= "table" or type(candidates) ~= "table" or #candidates == 0 then
+        return nil
+    end
+    local key = string.lower(tostring(eventID or ""))
+    local isNeg = (key == "threat" or key == "assault" or key == "insult" or key == "ripoff" or key == "lie_caught")
+    local isPos = (key == "saved" or key == "medical_aid" or key == "gift_major" or key == "generous_trade" or key == "gift")
+    if not isNeg and not isPos then return nil end
+
+    local Bonds = getSocialBonds()
+    local targetID = type(targetActor) == "table" and tostring(targetActor.actorId or targetActor.actorID or targetActor.id or "") or ""
+    local targetFirst = firstNameOf(targetActor) or "them"
+
+    for i = 1, #candidates do
+        local c = candidates[i]
+        local pid = tostring((type(c) == "table" and (c.peerActorID or c.actorID)) or "")
+        if pid ~= "" and isInNearbySet(pid, nearbyActorIDs) then
+            local peerActor = type(c) == "table" and c.actor or nil
+            local rel = lookupPeerRelationshipToTarget(peerActor, targetID)
+            local refLabel = targetFirst
+            if type(rel) == "table" and type(rel.bond) == "table" and Bonds and type(Bonds.Describe) == "function" then
+                local desc = Bonds.Describe(rel.bond, targetActor, rel)
+                if type(desc) == "table" and type(desc.kinNoun) == "string" and desc.kinNoun ~= ""
+                    and string.lower(desc.kinNoun) ~= string.lower(targetFirst)
+                then
+                    refLabel = desc.kinNoun
+                elseif rel.bond.class == "family" and type(rel.bond.kind) == "string" and rel.bond.kind ~= "" then
+                    refLabel = "my " .. string.lower(rel.bond.kind)
+                end
+            end
+            local text = nil
+            if key == "threat" or key == "assault" then
+                text = "Hey - back off " .. refLabel .. " or we're done talking."
+            elseif key == "ripoff" or key == "lie_caught" then
+                text = "Don't try pulling a fast one on " .. refLabel .. " - I'm watching."
+            elseif key == "insult" then
+                text = "Easy - watch how you talk to " .. refLabel .. "."
+            elseif key == "saved" or key == "medical_aid" then
+                text = "Appreciate you looking out for " .. refLabel .. " - won't forget that."
+            else
+                text = "That's decent of you - " .. refLabel .. " really needed that."
+            end
+            return {
+                speakerActorID = pid,
+                speakerName = tostring((type(c) == "table" and (c.peerName or c.name)) or "Survivor"),
+                eventID = key,
+                polarity = isPos and "positive" or "negative",
+                text = text,
+            }
+        end
+    end
+    return nil
 end
 
 -- Computes personality-modulated { approval, respect, familiarity, ripple } for an event.
@@ -198,13 +323,6 @@ local function recordBoundedRumor(peerActor, playerKey, rumor)
     end
 end
 
-local function lookupPeerRelationshipToTarget(peerActor, targetActorID)
-    if type(peerActor) ~= "table" or not targetActorID or targetActorID == "" then return nil end
-    local rels = type(peerActor.social) == "table" and peerActor.social.relationships or peerActor.relationships
-    if type(rels) ~= "table" then return nil end
-    return rels[targetActorID] or rels["npc:" .. targetActorID] or rels["actor:" .. targetActorID]
-end
-
 -- Applies a social consequence to targetActor and, ONLY for major events
 -- (|approval| >= 8 or ripple=true), propagates a bounded secondhand impression
 -- to at most MAX_RIPPLE_PEERS (4) direct peers via SocialBonds.GetRippleScale.
@@ -214,17 +332,26 @@ function Consequences.ApplyAndRipple(targetActor, playerKey, eventID, options, e
     local delta = Consequences.ComputeDelta(targetActor, eventID, options)
     local rippled = {}
 
+    local milestone = nil
     if type(targetActor) == "table" and options.applyToTarget ~= false then
         local rel = ensureSocialRel(targetActor, playerKey)
         if rel then
+            local beforeTier = Consequences.ClassifyTier(rel.approval, rel.familiarity)
             rel.approval = clamp((tonumber(rel.approval) or 0) + delta.approval, -100, 100)
             rel.respect = clamp((tonumber(rel.respect) or 0) + delta.respect, -100, 100)
             rel.familiarity = clamp((tonumber(rel.familiarity) or 0) + delta.familiarity, 0, 100)
+            local afterTier = Consequences.ClassifyTier(rel.approval, rel.familiarity)
+            milestone = detectMilestone(beforeTier, afterTier, delta)
+            if milestone then
+                milestone.playerKey = playerKey
+                targetActor.runtime = type(targetActor.runtime) == "table" and targetActor.runtime or {}
+                targetActor.runtime.pendingMilestone = milestone
+            end
         end
     end
 
     if not delta.ripple or math.abs(delta.approval) < Consequences.RIPPLE_MIN_ABS_APPROVAL then
-        return { delta = delta, rippled = rippled }
+        return { delta = delta, rippled = rippled, milestone = milestone }
     end
 
     local Inquiry = getSocialInquiry()
@@ -275,6 +402,7 @@ function Consequences.ApplyAndRipple(targetActor, playerKey, eventID, options, e
                     rippled[#rippled + 1] = {
                         peerActorID = peerEntry.actorID,
                         peerName = peerEntry.name,
+                        actor = peerActor,
                         approvalDelta = peerApp,
                         respectDelta = peerResp,
                         scale = scale,
@@ -285,7 +413,12 @@ function Consequences.ApplyAndRipple(targetActor, playerKey, eventID, options, e
         end
     end
 
-    return { delta = delta, rippled = rippled }
+    local witnessReaction = nil
+    if type(options.nearbyActorIDs) == "table" then
+        witnessReaction = Consequences.BuildWitnessReaction(targetActor, delta.eventID, rippled, options.nearbyActorIDs)
+    end
+
+    return { delta = delta, rippled = rippled, milestone = milestone, witnessReaction = witnessReaction }
 end
 
 -- Returns a grounded secondhand rumor struct for `peerActor` regarding `playerKey`

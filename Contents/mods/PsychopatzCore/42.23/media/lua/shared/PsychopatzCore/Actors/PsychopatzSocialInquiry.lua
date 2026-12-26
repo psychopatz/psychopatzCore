@@ -994,6 +994,16 @@ local function evaluateOpinion(speakerActor, peer, speakerRel, speakerID)
             status = "suspected",
         },
     }
+    -- Visible infection/dirty-bandage suspicion whisper (0 bytes persisted).
+    local atm = PsychopatzCore and PsychopatzCore.ConvoEngine
+        and PsychopatzCore.ConvoEngine.ConvoAtmosphere or nil
+    if atm and type(atm.ResolveInfectionTension) == "function" and type(peer.actor) == "table" then
+        local inf = atm.ResolveInfectionTension(peer.actor, nil)
+        if type(inf) == "table" and inf.kind then
+            text = text .. " Keep this between us, though - " .. p.subj .. "'s been looking pale and hiding a bandage lately."
+            extraFacts["health.suspected_infection"] = { value = inf.kind, status = "suspected" }
+        end
+    end
     return text, sanitizePeerSummaries({ peer }), { buildPeerReferral(peer, speakerRel, bond, extraFacts) }
 end
 
@@ -1220,17 +1230,26 @@ end
 function Inquiry.TryNearbyInterjection(speakerActor, targetPeer, eventKind, nearbyActorIDs, salt)
     if type(nearbyActorIDs) ~= "table" then return nil end
     local kind = lowerTrim(eventKind or "")
-    if kind == "threat" then
+    if kind == "threat" or kind == "assault" or kind == "insult" or kind == "ripoff"
+        or kind == "saved" or kind == "medical_aid" or kind == "gift" or kind == "gift_major"
+    then
         local peers = Inquiry.ResolvePeers(speakerActor, { maxPeers = 3 })
-        local speakerFirst = extractNames(speakerActor) or "them"
-        for i = 1, #peers do
-            local p = peers[i]
-            if isActorInNearbySet(p.actorID, nearbyActorIDs) then
-                local idx = (stableHash(tostring(salt or p.actorID) .. ":thr") % 2) + 1
-                local line = (idx == 1)
-                    and ("Hey - step back from " .. speakerFirst .. ".")
-                    or ("Easy there. Don't push " .. speakerFirst .. ".")
-                return { speakerActorID = p.actorID, speakerName = p.name, text = line }
+        local sc = PsychopatzCore and PsychopatzCore.SocialConsequences or nil
+        if sc and type(sc.BuildWitnessReaction) == "function" and #peers > 0 then
+            local wit = sc.BuildWitnessReaction(speakerActor, kind, peers, nearbyActorIDs)
+            if wit then return wit end
+        end
+        if kind == "threat" then
+            local speakerFirst = extractNames(speakerActor) or "them"
+            for i = 1, #peers do
+                local p = peers[i]
+                if isActorInNearbySet(p.actorID, nearbyActorIDs) then
+                    local idx = (stableHash(tostring(salt or p.actorID) .. ":thr") % 2) + 1
+                    local line = (idx == 1)
+                        and ("Hey - step back from " .. speakerFirst .. ".")
+                        or ("Easy there. Don't push " .. speakerFirst .. ".")
+                    return { speakerActorID = p.actorID, speakerName = p.name, text = line }
+                end
             end
         end
         return nil

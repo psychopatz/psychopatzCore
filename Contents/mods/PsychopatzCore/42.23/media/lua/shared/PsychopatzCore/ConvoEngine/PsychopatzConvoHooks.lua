@@ -375,6 +375,85 @@ local function collectSpatialThreatHooks(actor, context, options, out)
     end
 end
 
+local function collectMilestoneHooks(actor, playerKey, out)
+    local ms = type(actor) == "table" and type(actor.runtime) == "table" and actor.runtime.pendingMilestone or nil
+    if type(ms) ~= "table" or type(ms.line) ~= "string" or ms.line == "" then return end
+    local target = tostring(ms.playerKey or "")
+    local alt = string.gsub(tostring(playerKey or ""), "^player:", "")
+    if target ~= "" and target ~= playerKey and target ~= alt then return end
+    out[#out + 1] = {
+        id = "milestone:" .. tostring(ms.kind or "tier"),
+        kind = "relationship_milestone",
+        milestoneKind = ms.kind,
+        priority = 96,
+        subjectLabel = "our standing",
+        line = ms.line,
+        detail = tostring(ms.detail or ms.line),
+        followUpLabel = tostring(ms.followUp or "Glad we're on the same page."),
+        followUpUtterance = tostring(ms.followUp or "Glad we're on the same page."),
+        timeLabel = "just now",
+        locationLabel = "right here",
+    }
+end
+
+local function collectInfectionTensionHooks(actor, context, out)
+    if type(context) == "table" and context.hostile == true then return end
+    local atm = PsychopatzCore and PsychopatzCore.ConvoEngine
+        and PsychopatzCore.ConvoEngine.ConvoAtmosphere or nil
+    if not atm or type(atm.ResolveInfectionTension) ~= "function" then return end
+    local inf = atm.ResolveInfectionTension(actor, context)
+    if type(inf) ~= "table" then return end
+    if inf.kind == "secret_bite" then
+        out[#out + 1] = {
+            id = "tension:secret_bite",
+            kind = "infection_tension",
+            priority = 95,
+            subjectLabel = "that bite",
+            line = "Look... keep your voice down. Caught a bad bite back there. Don't tell the others yet, alright?",
+            detail = "Got me right through the sleeve. I know what a bite means - just need a minute to think straight.",
+            followUpLabel = "Let me take a look at it.",
+            followUpUtterance = "Let me take a look at it.",
+            timeLabel = "just earlier",
+            locationLabel = "right here",
+        }
+    elseif inf.kind == "fever_scare" then
+        out[#out + 1] = {
+            id = "tension:fever_scare",
+            kind = "infection_tension",
+            priority = 91,
+            subjectLabel = "this fever",
+            line = "Don't tell the rest of the group, but I've been burning up since that scratch. Hoping it's just a regular infection.",
+            detail = "Wrapped it best I could, just feels hot as hell. Keep an eye on me if I start slipping.",
+            followUpLabel = "Have you cleaned and dressed it?",
+            followUpUtterance = "Have you cleaned and dressed it?",
+            timeLabel = "since earlier",
+            locationLabel = "right here",
+        }
+    end
+end
+
+local function collectPhysicalStrainHooks(actor, context, out)
+    if type(context) == "table" and context.hostile == true then return end
+    local atm = PsychopatzCore and PsychopatzCore.ConvoEngine
+        and PsychopatzCore.ConvoEngine.ConvoAtmosphere or nil
+    if not atm or type(atm.ResolvePhysicalStrain) ~= "function" then return end
+    local st = atm.ResolvePhysicalStrain(actor, context)
+    if type(st) ~= "table" or not st.strain or not st.leadCue then return end
+    if st.strain == "panicked" then return end
+    out[#out + 1] = {
+        id = "strain:" .. tostring(st.strain),
+        kind = "physical_strain",
+        priority = 83,
+        subjectLabel = tostring(st.strain),
+        line = st.leadCue,
+        detail = "Been pushing hard out here and it's catching up fast. Could really use shelter and a breather.",
+        followUpLabel = "Let's get you squared away.",
+        followUpUtterance = "Let's get you squared away.",
+        timeLabel = "right now",
+        locationLabel = "out here",
+    }
+end
+
 -- Selects up to Hooks.MAX_HOOKS (2) most salient read-only hooks for this conversation.
 -- NEVER mutates actor or world state (0 bytes persisted).
 function Hooks.Select(actor, context, options)
@@ -384,12 +463,15 @@ function Hooks.Select(actor, context, options)
     local candidates = {}
 
     collectSpatialThreatHooks(actor, context, options, candidates)
+    collectMilestoneHooks(actor, playerKey, candidates)
+    collectInfectionTensionHooks(actor, context, candidates)
     collectMemoryHooks(actor, playerKey, candidates)
     collectPromiseHooks(actor, playerKey, candidates)
     collectRumorHooks(actor, playerKey, candidates)
     collectGriefHooks(actor, candidates)
     collectWorldHooks(context, candidates)
     collectPersonalStateHooks(actor, context, candidates)
+    collectPhysicalStrainHooks(actor, context, candidates)
 
     if #candidates == 0 then return {} end
     PC_Util.sort(candidates, compareHooks)
