@@ -302,7 +302,7 @@ class ConvoSandboxGUI:
         self.npc_list.pack(side="left", fill="both", expand=True)
         lsb.pack(side="right", fill="y")
         self.npc_list.bind("<<ListboxSelect>>", self._on_npc_select)
-        body.add(left, minsize=250, width=290)
+        body.add(left, minsize=280, width=325)
 
         # Center Pane: Chat
         center = tk.Frame(body, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
@@ -1153,10 +1153,29 @@ class ConvoSandboxGUI:
             or needle in str(n.get("archetypeID") or "").lower()
             or needle in str(n.get("role") or "").lower()
         ]
+        ARCH_LABELS = {
+            "guard.sidearm": "sidearm",
+            "guard.shotgun": "shotgun",
+            "guard.rifle": "rifle",
+            "arms_dealer": "arms",
+            "quartermaster": "qmaster",
+            "provisioner": "supply",
+            "scavenger": "scav",
+            "general": "",
+            "survivor": "",
+        }
         for n in self.filtered_npcs:
-            name = str(n.get("name") or n["id"])[:20]
-            arch = str(n.get("archetypeID") or "gen")[:9]
-            self.npc_list.insert("end", f"{name:20s} {arch}")
+            name = str(n.get("name") or n["id"])[:18]
+            role = str(n.get("role") or "survivor").strip().lower()
+            raw_arch = str(n.get("archetypeID") or "").strip().lower()
+            arch_short = ARCH_LABELS.get(raw_arch, raw_arch.split(".")[-1][:10])
+            if role in ("survivor", "general", "") and arch_short:
+                tag = arch_short
+            elif arch_short and arch_short != role and not role.startswith(arch_short):
+                tag = f"{role}/{arch_short}"
+            else:
+                tag = role or "survivor"
+            self.npc_list.insert("end", f"{name:18s} {tag}")
 
     def _on_npc_select(self, _event: Any) -> None:
         sel = self.npc_list.curselection()

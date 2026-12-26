@@ -1021,6 +1021,11 @@ local function buildRuntimeContext(npc, overrides, sess)
         or ((stance == "positive") and "friendly" or ((stance == "negative") and "unfriendly" or "neutral"))
     ctx.identityState = (sess and sess.identityKnown == true) and "known" or "unknown"
     ctx.identityNameKnown = (sess and sess.identityKnown == true)
+    ctx.identityKnown = ctx.identityNameKnown
+    ctx.knowsName = ctx.identityNameKnown
+    ctx.semanticContextState = (sess and sess.state) or nil
+    ctx.pendingIdentityExchange = (sess and sess.state and sess.state.pendingIdentityExchange) or nil
+    ctx.activeHubID = (sess and sess.activeHubID) or nil
     ctx.isFirstMeet = not (sess and sess.identityKnown == true) and (tonumber(bond.familiarity) or 0) < 5
     ctx.hostilityCount = (sess and sess.hostilityCount) or 0
     ctx.insultCount = (sess and sess.insultCount) or 0
@@ -1182,7 +1187,167 @@ local function buildLiveChoices(npc, sess)
         return choices
     end
 
-    -- 3. Trader topics from TopicRegistry (owner = "DynamicTrading").
+    -- 2b. Pending Identity Exchange takes exclusive focus (matches live game
+    --     StaticProvider_Identity: [Truth] / [Bluff] / [Refuse] + Back to topics).
+    if not profile.isHostile and ctx.pendingIdentityExchange and not ctx.identityNameKnown
+        and DialogueSuggestions and type(DialogueSuggestions.Build) == "function"
+    then
+        local okId, projId = pcall(DialogueSuggestions.Build, sess.lastResult or {}, ctx, sess.lastMessages or {})
+        local idList = okId and type(projId) == "table"
+            and ((type(projId.visible) == "table" and #projId.visible > 0) and projId.visible or (projId.candidates or {}))
+            or {}
+        for i = 1, #idList do
+            local c = idList[i]
+            local ext = type(c) == "table" and type(c.frame) == "table" and type(c.frame.extensions) == "table"
+                and c.frame.extensions or nil
+            if type(c) == "table" and c.enabled ~= false and ext and ext.identityChoice ~= nil then
+                local disp = type(c.display) == "table" and c.display or {}
+                local cKind = tostring(c.kind or disp.kind or "identity_reply")
+                local rawLbl = disp.label or disp.labelFallback or ""
+                local utt = tostring(disp.utterance or disp.utteranceFallback or rawLbl or "")
+                local lbl = pickSpokenDisplay(rawLbl, utt, cKind)
+                if lbl ~= "" then
+                    push({
+                        id = tostring(c.id or ("id_opt_" .. i)),
+                        kind = "identity_reply",
+                        label = lbl,
+                        utterance = utt,
+                        frame = c.frame,
+                        source = "PNC.IdentityExchange",
+                        variant = (ext.identityChoice == "refuse") and "muted" or "default",
+                    })
+                end
+            end
+        end
+        if #choices == 0 then
+            local pFirst = tostring(ctx.playerFirstName or "Survivor")
+            push({
+                id = "identity.claim.truth",
+                kind = "identity_reply",
+                label = "[Truth] I'm " .. pFirst .. ".",
+                utterance = "I'm " .. pFirst .. ".",
+                frame = { extensions = { identityChoice = "truth", identityClaimMode = "truth" } },
+                source = "PNC.IdentityExchange",
+                variant = "default",
+            })
+            push({
+                id = "identity.claim.bluff",
+                kind = "identity_reply",
+                label = "[Bluff] Call me Jack.",
+                utterance = "Call me Jack.",
+                frame = { extensions = { identityChoice = "bluff", identityClaimMode = "alias" } },
+                source = "PNC.IdentityExchange",
+                variant = "default",
+            })
+            push({
+                id = "identity.claim.refuse",
+                kind = "identity_reply",
+                label = "[Refuse] Doesn't matter who I am.",
+                utterance = "Doesn't matter who I am.",
+                frame = { extensions = { identityChoice = "refuse" } },
+                source = "PNC.IdentityExchange",
+                variant = "muted",
+            })
+        end
+        push({
+            id = "hub_back",
+            kind = "ui_utility",
+            label = "Back to topics",
+            source = "PNC.IdentityExchange",
+            variant = "muted",
+        })
+        return choices
+    end
+
+    -- 2c. Active "Tell me about yourself." sub-hub (nickname/surname/faction/backstory).
+    if not profile.isHostile and sess.activeHubID == "about_you" then
+        push({ id = "question.identity_nickname", kind = "utterance", label = "What do people call you?", utterance = "What do people call you?", source = "AboutYouHub", variant = "default" })
+        push({ id = "question.identity_surname", kind = "utterance", label = "What's your surname?", utterance = "What's your surname?", source = "AboutYouHub", variant = "default" })
+        push({ id = "question.identity_faction", kind = "utterance", label = "Who are you with?", utterance = "Who are you with?", source = "AboutYouHub", variant = "default" })
+        push({ id = "ask_backstory", kind = "utterance", label = "Where are you from?", utterance = "Where are you from?", source = "AboutYouHub", variant = "default" })
+        push({ id = "hub_back", kind = "ui_utility", label = "Back to topics", source = "AboutYouHub", variant = "muted" })
+        return choices
+    end
+
+    -- =========================================================================
+    -- 3-Band Deterministic Root Bar Layout (prevents turn-to-turn jumping):
+    --   Band 1: Immediate turn reactions (max 2) + discovered peer follow-ups
+    --   Band 2: Stable core topics (Trader topics / What's up? / Identity or
+    --           Tell me about yourself / Who else is with you? / Companion cmds)
+    --   Band 3: Trust/role-gated DialogueStories + always-last Farewell
+    -- =========================================================================
+
+    local ABOUT_YOU_FACETS = {
+        ["question.identity_nickname"] = true,
+        ["question.identity_surname"] = true,
+        ["question.identity_faction"] = true,
+    }
+    local CORE_ROOT_IDS = {
+        ["question.whats_up"] = true,
+        ["question.identity"] = true,
+        ["hub.about_you"] = true,
+        ["about_you"] = true,
+    }
+
+    -- Band 1a: Discovered-peer social inquiry follow-up chips.
+    local coreSocialInq = PsychopatzCore and PsychopatzCore.ConvoEngine
+        and PsychopatzCore.ConvoEngine.CoreSocialInquiry or nil
+    if not profile.isHostile and coreSocialInq and type(coreSocialInq.BuildFollowUpChoices) == "function" then
+        local peerChoices = coreSocialInq.BuildFollowUpChoices(ctx)
+        for i = 1, #peerChoices do
+            local pc = peerChoices[i]
+            local pcKind = tostring(pc.kind or "topic")
+            push({
+                id = tostring(pc.id or ("peer_inquiry:" .. i)),
+                kind = pcKind,
+                topicID = pc.topicID,
+                label = tostring(pc.label or pc.text or pc.utterance or ""),
+                utterance = pc.utterance,
+                source = "CoreSocialInquiry",
+                variant = pcKind == "ui_utility" and "muted" or "chip",
+            })
+        end
+    end
+
+    -- Band 1b: Up to 2 context-specific turn reactions from PNC.DialogueSuggestions
+    -- (never leaking AboutYou facets onto root and never evicting Band 2 core topics).
+    local hasWhatsUpInSuggestions = false
+    if not profile.isHostile and DialogueSuggestions and type(DialogueSuggestions.Build) == "function" then
+        local okS, proj = pcall(DialogueSuggestions.Build, sess.lastResult or {}, ctx, sess.lastMessages or {})
+        if okS and type(proj) == "table" then
+            local list = (type(proj.visible) == "table" and #proj.visible > 0) and proj.visible or (proj.candidates or {})
+            local reactionCount = 0
+            for i = 1, #list do
+                local c = list[i]
+                if type(c) == "table" and c.enabled ~= false then
+                    local cid = tostring(c.id or ("sug_" .. i))
+                    if cid == "question.whats_up" then hasWhatsUpInSuggestions = true end
+                    if not ABOUT_YOU_FACETS[cid] and not CORE_ROOT_IDS[cid] and reactionCount < 2 then
+                        local disp = type(c.display) == "table" and c.display or {}
+                        local cKind = tostring(c.kind or disp.kind or "suggestion")
+                        local rawLbl = disp.label or disp.labelFallback or ""
+                        local utt = tostring(disp.utterance or disp.utteranceFallback or rawLbl or "")
+                        local lbl = pickSpokenDisplay(rawLbl, utt, cKind)
+                        if lbl == "" then lbl = cid end
+                        if lbl ~= "" then
+                            push({
+                                id = cid,
+                                kind = cKind,
+                                label = lbl,
+                                utterance = utt,
+                                frame = c.frame,
+                                source = "PNC.DialogueSuggestions",
+                                variant = "default",
+                            })
+                            reactionCount = reactionCount + 1
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- Band 2a: Trader topics from TopicRegistry (owner = "DynamicTrading").
     if not profile.isHostile and profile.isTrader and TopicRegistry and type(TopicRegistry.BuildChoices) == "function" then
         local okTC, tChoices = pcall(TopicRegistry.BuildChoices, "DynamicTrading", ctx)
         if okTC and type(tChoices) == "table" then
@@ -1205,86 +1370,76 @@ local function buildLiveChoices(npc, sess)
         end
     end
 
-    -- 3b. Discovered-peer social inquiry follow-up chips (Tell me about <Name> / What's <Name> like? etc.)
-    local coreSocialInq = PsychopatzCore and PsychopatzCore.ConvoEngine
-        and PsychopatzCore.ConvoEngine.CoreSocialInquiry or nil
-    if not profile.isHostile and coreSocialInq and type(coreSocialInq.BuildFollowUpChoices) == "function" then
-        local peerChoices = coreSocialInq.BuildFollowUpChoices(ctx)
-        for i = 1, #peerChoices do
-            local pc = peerChoices[i]
-            local pcKind = tostring(pc.kind or "topic")
+    -- Band 2b: Stable non-hostile core check-in & About You hub entry.
+    if not profile.isHostile and not profile.isTrader then
+        if hasWhatsUpInSuggestions or true then
             push({
-                id = tostring(pc.id or ("peer_inquiry:" .. i)),
-                kind = pcKind,
-                topicID = pc.topicID,
-                label = tostring(pc.label or pc.text or pc.utterance or ""),
-                utterance = pc.utterance,
-                source = "CoreSocialInquiry",
-                variant = pcKind == "ui_utility" and "muted" or "chip",
+                id = "question.whats_up",
+                kind = "suggestion",
+                label = "What's up?",
+                utterance = "What's up?",
+                source = "PNC.DialogueSuggestions",
+                variant = "default",
+            })
+        end
+        if ctx.identityNameKnown == true then
+            push({
+                id = "hub.about_you",
+                kind = "hub_open",
+                label = "Tell me about yourself.",
+                utterance = "Tell me about yourself.",
+                source = "AboutYouHub",
+                variant = "default",
             })
         end
     end
 
-    -- 4. Live PNC DialogueSuggestions (landing shortcuts, active offers, follow-up frontier).
-    if not profile.isHostile and DialogueSuggestions and type(DialogueSuggestions.Build) == "function" then
-        local okS, proj = pcall(DialogueSuggestions.Build, sess.lastResult or {}, ctx, sess.lastMessages or {})
-        if okS and type(proj) == "table" then
-            local list = (type(proj.visible) == "table" and #proj.visible > 0) and proj.visible or (proj.candidates or {})
-            for i = 1, math.min(4, #list) do
-                local c = list[i]
-                if type(c) == "table" and c.enabled ~= false then
-                    local disp = type(c.display) == "table" and c.display or {}
-                    local cKind = tostring(c.kind or disp.kind or "suggestion")
-                    local rawLbl = disp.label or disp.labelFallback or ""
-                    local utt = tostring(disp.utterance or disp.utteranceFallback or rawLbl or "")
-                    local lbl = pickSpokenDisplay(rawLbl, utt, cKind)
-                    if lbl == "" then lbl = tostring(c.id or "") end
-                    if lbl ~= "" then
-                        push({
-                            id = tostring(c.id or ("sug_" .. i)),
-                            kind = cKind,
-                            label = lbl,
-                            utterance = utt,
-                            frame = c.frame,
-                            source = "PNC.DialogueSuggestions",
-                            variant = "default",
-                        })
-                    end
-                end
-            end
-        end
-    end
-
-    -- 5. Single-source-of-truth ProjectHoomans root choices from TopicRegistry (owner = "ProjectHoomans"):
-    --    hostile ceasefire/de-escalation, identity/backstory, DialogueStories, companion orders, and dynamic farewell.
+    -- Band 2c & Band 3: Single-source-of-truth ProjectHoomans root choices
+    -- (hostile ceasefire/de-escalation, Who are you?, Who else is with you?,
+    -- companion orders, trust-gated DialogueStories, and always-last Farewell).
     if TopicRegistry and type(TopicRegistry.BuildChoices) == "function" then
         ctx.phraseSalt = "fw:" .. tostring(npc.id) .. ":" .. tostring(sess.turnCount or 0)
         local okPH, phChoices = pcall(TopicRegistry.BuildChoices, "ProjectHoomans", ctx)
         if okPH and type(phChoices) == "table" then
+            local storyRows = {}
+            local farewellRows = {}
             for i = 1, #phChoices do
                 local rc = phChoices[i]
-                local rcKind = tostring(rc.kind or (rc.isFarewell and "farewell") or (rc.storyID and "story_open") or ((rc.log == false) and "ui_utility") or "utterance")
-                local rawLbl = tostring(
-                    rc.label
-                    or (type(rc.text) == "table" and (rc.text.text or rc.text.fallback))
-                    or rc.text
-                    or rc.utterance
-                    or rc.id
-                    or ""
-                )
-                local utt = tostring(rc.utterance or rawLbl)
-                local lbl = pickSpokenDisplay(rawLbl, utt, rcKind)
-                push({
-                    id = tostring(rc.id or rc.topicID or ("ph_" .. i)),
-                    kind = rcKind,
-                    topicID = rc.topicID,
-                    storyID = rc.storyID,
-                    label = lbl,
-                    utterance = utt,
-                    source = "TopicRegistry:ProjectHoomans",
-                    variant = tostring(rc.variant or (rc.isFarewell and "danger") or (rc.storyID and "story") or "default"),
-                })
+                local rcID = tostring(rc.id or rc.topicID or ("ph_" .. i))
+                -- "Where are you from?" lives inside the About You hub when name is known.
+                if rcID ~= "ask_backstory" then
+                    local rcKind = tostring(rc.kind or (rc.isFarewell and "farewell") or (rc.storyID and "story_open") or ((rc.log == false) and "ui_utility") or "utterance")
+                    local rawLbl = tostring(
+                        rc.label
+                        or (type(rc.text) == "table" and (rc.text.text or rc.text.fallback))
+                        or rc.text
+                        or rc.utterance
+                        or rc.id
+                        or ""
+                    )
+                    local utt = tostring(rc.utterance or rawLbl)
+                    local lbl = pickSpokenDisplay(rawLbl, utt, rcKind)
+                    local row = {
+                        id = rcID,
+                        kind = rcKind,
+                        topicID = rc.topicID,
+                        storyID = rc.storyID,
+                        label = lbl,
+                        utterance = utt,
+                        source = "TopicRegistry:ProjectHoomans",
+                        variant = tostring(rc.variant or (rc.isFarewell and "danger") or (rc.storyID and "story") or "default"),
+                    }
+                    if rcKind == "farewell" or rc.isFarewell then
+                        farewellRows[#farewellRows + 1] = row
+                    elseif rcKind == "story_open" or rc.storyID then
+                        storyRows[#storyRows + 1] = row
+                    else
+                        push(row)
+                    end
+                end
             end
+            for i = 1, #storyRows do push(storyRows[i]) end
+            for i = 1, #farewellRows do push(farewellRows[i]) end
         end
     end
     return choices
@@ -1345,11 +1500,17 @@ local function applySocialConsequences(npc, sess, bond, branch, ir)
             addDelta(2, 1, 1)
         end
     elseif branch == "QUESTION_RECEIVED" and ir and ir.subject == "IDENTITY" then
-        if computeStance(npc, bond) ~= "negative" then
-            sess.identityKnown = true
-            addDelta(0, 0, 2)
+        -- Asking "Who are you?" when name is unknown initiates an identity exchange
+        -- ("Tell me your name first and I'll give you mine.") rather than instantly
+        -- revealing the NPC's name; identityKnown flips only after the exchange resolves.
+        if sess.identityKnown ~= true then
+            if sess.state and not sess.state.pendingIdentityExchange then
+                sess.state.pendingIdentityExchange = { kind = "PLAYER_NAME", requestedAt = sess.turnCount or 1 }
+            end
+            addDelta(0, 0, 1)
         end
     elseif branch == "IDENTITY_CLAIM_RECEIVED" then
+        if sess.state then sess.state.pendingIdentityExchange = nil end
         sess.identityKnown = true
         addDelta(1, 0, 3)
     end
@@ -1875,14 +2036,85 @@ local function clickChoice(npc, choice, wantExplain)
     if kind == "farewell" or choice.id == "goodbye" then
         return endSession(npc)
     end
-    if kind == "story_cancel" or choice.id == "story_cancel" then
+    if kind == "story_cancel" or choice.id == "story_cancel"
+        or choice.id == "hub_back" or choice.id == "core.social_inquiry.back"
+    then
         activeStoriesByNPC[npc.id] = nil
+        sess.activeHubID = nil
+        sess.activeInquiryPeer = nil
+        if sess.state then sess.state.pendingIdentityExchange = nil end
         return {
             npcId = npc.id,
             npcName = npc.name or npc.id,
             systemNote = "Returned to conversation topics.",
             choices = buildLiveChoices(npc, sess),
             npc = compactNPCState(npc),
+        }
+    end
+    if kind == "hub_open" or choice.id == "hub.about_you" then
+        sess.activeHubID = "about_you"
+        local ctx, _, bond, stance, profile = buildRuntimeContext(npc, nil, sess)
+        local hubReply = (stance == "negative" or profile.role == "bandit")
+            and "Keep it quick - what do you want to know?"
+            or "Sure. What do you want to know?"
+        return {
+            npcId = npc.id,
+            npcName = npc.name or npc.id,
+            playerSay = choice.utterance or choice.label,
+            reply = hubReply,
+            choices = buildLiveChoices(npc, sess),
+            npc = compactNPCState(npc),
+            trace = {
+                intent = "NAVIGATE",
+                branch = "ABOUT_YOU_HUB_OPENED",
+                route = profile.route,
+                chosenPool = "hub.about_you",
+                source = "AboutYouHub",
+                stance = stance,
+                mood = ctx.mood,
+                approval = tonumber(bond.approval) or 0,
+                respect = tonumber(bond.respect) or 0,
+            },
+        }
+    end
+    if kind == "identity_reply" or (type(choice.frame) == "table" and type(choice.frame.extensions) == "table" and choice.frame.extensions.identityChoice) then
+        local ext = (type(choice.frame) == "table" and type(choice.frame.extensions) == "table") and choice.frame.extensions or {}
+        local idChoice = tostring(ext.identityChoice or "")
+        local ctx, _, bond, stance, profile = buildRuntimeContext(npc, nil, sess)
+        if sess.state then sess.state.pendingIdentityExchange = nil end
+        local first = tostring(npc.name or npc.id):match("^(%S+)") or tostring(npc.name or "Stranger")
+        local replyText
+        if idChoice == "refuse" or tostring(choice.id or ""):find("refuse", 1, true) then
+            replyText = "Fair enough. Keep your name to yourself then - I'll keep mine."
+        else
+            sess.identityKnown = true
+            bond.familiarity = math.min(100, (tonumber(bond.familiarity) or 0) + 3)
+            if profile.role == "bandit" then
+                replyText = "Name's " .. first .. ". Keep your hands where I can see them and we'll get along."
+            elseif stance == "positive" then
+                replyText = "Good to meet you. I'm " .. first .. "."
+            else
+                replyText = "Name's " .. first .. ". Good to put a face to a name."
+            end
+        end
+        return {
+            npcId = npc.id,
+            npcName = npc.name or npc.id,
+            playerSay = choice.utterance or choice.label,
+            reply = replyText,
+            choices = buildLiveChoices(npc, sess),
+            npc = compactNPCState(npc),
+            trace = {
+                intent = (idChoice == "refuse") and "REFUSE" or "INFORM",
+                branch = (idChoice == "refuse") and "IDENTITY_REFUSED" or "IDENTITY_CLAIM_RECEIVED",
+                route = profile.route,
+                chosenPool = "core.identity.exchange",
+                source = "PNC.IdentityExchange",
+                stance = stance,
+                mood = ctx.mood,
+                approval = tonumber(bond.approval) or 0,
+                respect = tonumber(bond.respect) or 0,
+            },
         }
     end
     if type(choice.frame) == "table"
