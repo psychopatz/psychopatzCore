@@ -37,11 +37,14 @@ function Role.attach(ActorMap)
     end
 
     local function drawRoute(map, marker)
-        if not marker or not (marker.selected or marker.tracked
-            or Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled())
-        then return end
+        if not marker then return end
         local journey = marker.entry and marker.entry.journey or nil
         local route = journey and journey.route or marker.entry and marker.entry.route or nil
+        local isRendezvous = (type(journey) == "table" and (journey.purpose == "rendezvous" or journey.isRendezvous == true))
+            or (type(route) == "table" and route.isRendezvous == true)
+        if not (marker.selected or marker.tracked or isRendezvous
+            or Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled())
+        then return end
         local points = route and route.points or nil
         if type(points) ~= "table" and type(route) == "table" then points = route end
         if type(points) ~= "table" or #points < 2 or not map.javaObject or not map.javaObject.DrawLine then
