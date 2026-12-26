@@ -38,6 +38,7 @@
       "tests/domains/radio_os/radio_os_core_test.lua"
     ],
     "social_conversation": [
+      "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
@@ -235,6 +236,7 @@
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "Dialogue": [
+      "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
@@ -497,6 +499,9 @@
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "PsychopatzActorPersonality": [
+      "tests/domains/social_conversation/actor_personality_and_footprint_test.lua"
     ],
     "PsychopatzActorPresentation": [
       "tests/domains/actors/actor_services_providers_core_test.lua",
@@ -1289,6 +1294,7 @@
       "tests/domains/inventory/inventory_framework_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
@@ -2581,6 +2587,13 @@
         "end": 2969
       }
     ],
+    "personality_1000_lookups_within_performance_budget": [
+      {
+        "file": "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
+        "start": 74,
+        "end": 90
+      }
+    ],
     "phase5_distance_culling_register_variants_stealth_signal_and_metrics": [
       {
         "file": "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
@@ -3580,6 +3593,13 @@
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
         "start": 1767,
         "end": 1986
+      }
+    ],
+    "zero_bloat_derivation_sparse_overrides_role_nudges_and_lru_cap": [
+      {
+        "file": "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
+        "start": 5,
+        "end": 72
       }
     ],
     "zombie_kill_detector_client": [

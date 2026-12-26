@@ -114,7 +114,7 @@ for _, extra in ipairs({
     "eventType", "commandID", "commandOutcome", "interjectionKind", "kind",
     "route", "reasonClass", "rejectReason", "giftDisposition", "giftVariant",
     "epistemicProvenance", "firsthand", "alreadyDisclosed", "repeated",
-    "didTrade", "refused", "truthful", "voiceRegister", "hostile",
+    "didTrade", "refused", "truthful", "voiceRegister", "verbosity", "hostile",
     "needType", "emotionType", "stateSitting", "stateSleeping", "stateWorking",
     "busy", "hostilityCount", "insultCount", "hasMate", "hasBondedGroupKin",
     "hasPendingRequest", "hasPlayerName", "revealName",

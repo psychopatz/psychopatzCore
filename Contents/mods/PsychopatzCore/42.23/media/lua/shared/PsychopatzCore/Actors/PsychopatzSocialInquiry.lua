@@ -314,40 +314,24 @@ local function formatKinNoun(kinNoun, fallback)
     return "my " .. kinNoun
 end
 
+local function getActorPersonality()
+    local p = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
+    if type(p) == "table" and type(p.Resolve) == "function" then return p end
+    local ok, mod = pcall(require, "PsychopatzCore/Actors/PsychopatzActorPersonality")
+    return (ok and type(mod) == "table") and mod or nil
+end
+
 local function extractPersonality(actor)
     if type(actor) ~= "table" then return {} end
-    local src = actor.personality
-        or (type(actor.persona) == "table" and actor.persona.personality)
-        or (type(actor.stats) == "table" and actor.stats.personality)
-        or (type(actor.profile) == "table" and actor.profile.personality)
-        or nil
-    local hasExplicit = false
-    if type(src) == "table" then
-        for i = 1, #AXIS_ORDER do
-            if tonumber(src[AXIS_ORDER[i]]) ~= nil then
-                hasExplicit = true
-                break
-            end
+    local pers = getActorPersonality()
+    if pers and type(pers.Resolve) == "function" then
+        local prof = pers.Resolve(actor)
+        if type(prof) == "table" and type(prof.axes) == "table" then
+            return prof.axes
         end
     end
     local out = {}
-    if hasExplicit then
-        for i = 1, #AXIS_ORDER do
-            local axis = AXIS_ORDER[i]
-            local v = tonumber(src[axis])
-            if v == nil then v = 50 end
-            out[axis] = math.max(0, math.min(100, v))
-        end
-        return out
-    end
-    -- Deterministic seeded fallback for abstract/unmaterialized actors (DT_STANDALONE
-    -- & SurvivorWorld) so every peer still has a stable, distinct 2-axis personality.
-    local seed = tostring(actor.identitySeed or actor.actorId or actor.actorID or actor.id or actor.name or "actor")
-    for i = 1, #AXIS_ORDER do
-        local axis = AXIS_ORDER[i]
-        local roll = stableHash(seed .. ":pers:" .. axis) % 71 -- 0..70 -> 15..85
-        out[axis] = 15 + roll
-    end
+    for i = 1, #AXIS_ORDER do out[AXIS_ORDER[i]] = 50 end
     return out
 end
 

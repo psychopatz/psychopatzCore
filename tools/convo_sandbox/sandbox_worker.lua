@@ -144,6 +144,7 @@ local function clearLoadedModules()
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete",
         "PsychopatzCore/Actors/PsychopatzSocialBonds",
         "PsychopatzCore/Actors/PsychopatzDisclosureTraits",
+        "PsychopatzCore/Actors/PsychopatzActorPersonality",
         "PsychopatzCore/Actors/PsychopatzSocialInquiry",
         "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry",
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory",
@@ -349,6 +350,7 @@ local function loadAllPacks(isReload)
     pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoTopics")
     pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoStockQA")
     pcall(require, "PsychopatzCore/Actors/PsychopatzDisclosureTraits")
+    pcall(require, "PsychopatzCore/Actors/PsychopatzActorPersonality")
     pcall(require, "PsychopatzCore/Actors/PsychopatzSocialInquiry")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_inquiry")
     pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
@@ -1012,6 +1014,10 @@ local function buildRuntimeContext(npc, overrides, sess)
     ctx.traderID = profile.isTrader and tostring(npc.traderID or npc.id) or nil
     ctx.actorID = npc.id
     ctx.speakerActor = npc
+    local ActorPers = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
+    if ActorPers and type(ActorPers.ApplyToDialogueContext) == "function" then
+        ActorPers.ApplyToDialogueContext(ctx, npc, { mood = ctx.mood })
+    end
     ctx.socialInquiryEnv = { actorsByID = state.npcs or {} }
     if sess then
         local WM = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
