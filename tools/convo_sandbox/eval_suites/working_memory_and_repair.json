@@ -1,0 +1,118 @@
+{
+  "owner": "PsychopatzCore",
+  "description": "Phase A multi-turn working memory, peer pronoun anaphora, trader repair carryover, and partial-intent recovery with 0% OOD false positives.",
+  "cases": [
+    {
+      "name": "wm_peer_pronoun_anaphora_personality",
+      "owner": "PsychopatzCore",
+      "category": "working_memory",
+      "sets": {
+        "bond.familiarity": 25,
+        "bond.approval": 20
+      },
+      "setupTurns": [
+        "Who else is with you?",
+        "Tell me about Hollis."
+      ],
+      "text": "what does he handle?",
+      "expectBranch": "SOCIAL_INQUIRY_ROLE"
+    },
+    {
+      "name": "wm_peer_pronoun_anaphora_opinion",
+      "owner": "PsychopatzCore",
+      "category": "working_memory",
+      "sets": {
+        "bond.familiarity": 25,
+        "bond.approval": 20
+      },
+      "setupTurns": [
+        "Who else is with you?",
+        "Tell me about Hollis."
+      ],
+      "text": "do you trust him?",
+      "expectBranch": "SOCIAL_INQUIRY_OPINION"
+    },
+    {
+      "name": "wm_peer_carryover_what_about_second_peer",
+      "owner": "PsychopatzCore",
+      "category": "working_memory",
+      "sets": {
+        "bond.familiarity": 25,
+        "bond.approval": 20
+      },
+      "setupTurns": [
+        "Who else is with you?"
+      ],
+      "text": "what about Una?",
+      "expectBranch": "SOCIAL_INQUIRY_PERSONALITY"
+    },
+    {
+      "name": "wm_trader_buying_carryover_bandages",
+      "owner": "DynamicTrading",
+      "category": "working_memory",
+      "sets": {
+        "npc.isTrader": true,
+        "npc.role": "trader",
+        "npc.archetypeID": "drifter"
+      },
+      "setupTurns": [
+        "What are you buying?"
+      ],
+      "text": "what about bandages?",
+      "expectBranch": "BUYING_POLICY_RECEIVED"
+    },
+    {
+      "name": "wm_trader_stock_carryover_ammo",
+      "owner": "DynamicTrading",
+      "category": "working_memory",
+      "sets": {
+        "npc.isTrader": true,
+        "npc.role": "trader",
+        "npc.archetypeID": "drifter"
+      },
+      "setupTurns": [
+        "got any meds?"
+      ],
+      "text": "no, ammo",
+      "expectBranch": "STOCK_QUERY_RECEIVED"
+    },
+    {
+      "name": "wm_partial_recovery_mad_at_me",
+      "owner": "ProjectHoomans",
+      "category": "working_memory",
+      "sets": {
+        "bond.approval": -25,
+        "bond.familiarity": 20
+      },
+      "text": "why are you mad at me?",
+      "expectBranch": "RELATIONSHIP_STATUS_RECEIVED"
+    },
+    {
+      "name": "wm_partial_recovery_trader_bare_item",
+      "owner": "DynamicTrading",
+      "category": "working_memory",
+      "sets": {
+        "npc.isTrader": true,
+        "npc.role": "trader",
+        "npc.archetypeID": "drifter"
+      },
+      "text": "bandages?",
+      "expectBranch": "TRADER_ITEM_CLARIFY"
+    },
+    {
+      "name": "wm_ood_gibberish_still_rejected_after_context",
+      "owner": "PsychopatzCore",
+      "category": "ood",
+      "sets": {
+        "npc.isTrader": true,
+        "npc.role": "trader",
+        "npc.archetypeID": "drifter"
+      },
+      "setupTurns": [
+        "What are you buying?"
+      ],
+      "text": "blargle flumpity snorf",
+      "expectNoMatch": true
+    }
+  ]
+}

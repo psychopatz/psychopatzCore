@@ -42,6 +42,7 @@
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+      "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
@@ -618,6 +619,9 @@
     "PsychopatzConvoInspector": [
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
     ],
+    "PsychopatzConvoWorkingMemory": [
+      "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua"
+    ],
     "PsychopatzCore": [
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua"
     ],
@@ -919,6 +923,7 @@
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua"
     ],
     "PsychopatzSocialInquiry": [
+      "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "PsychopatzSocialNLU": [
@@ -1288,6 +1293,7 @@
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+      "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
@@ -1684,6 +1690,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
         "start": 266,
         "end": 406
+      }
+    ],
+    "bounded_ring_buffer_clear_anaphora_carryover_and_partial_recovery": [
+      {
+        "file": "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
+        "start": 10,
+        "end": 100
       }
     ],
     "bridge": [
@@ -2999,7 +3012,7 @@
       {
         "file": "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
         "start": 65,
-        "end": 183
+        "end": 189
       }
     ],
     "social_lifecycle_semantic_projection": [
@@ -3511,6 +3524,13 @@
         "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
         "start": 217,
         "end": 260
+      }
+    ],
+    "working_memory_1000_iterations_within_performance_budget": [
+      {
+        "file": "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
+        "start": 102,
+        "end": 127
       }
     ],
     "world_event_scale_soak": [

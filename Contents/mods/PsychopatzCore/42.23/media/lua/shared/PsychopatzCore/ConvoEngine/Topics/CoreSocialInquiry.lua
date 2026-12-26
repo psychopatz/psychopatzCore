@@ -26,6 +26,13 @@ local function getKnowledgeClient()
     return PsychopatzCore and PsychopatzCore.ActorKnowledgeClient or nil
 end
 
+local function getWorkingMemory()
+    local nlu = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU or nil
+    if nlu and type(nlu.WorkingMemory) == "table" then return nlu.WorkingMemory end
+    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
+    return (ok and type(mod) == "table") and mod or nil
+end
+
 local function trim(s)
     if type(s) ~= "string" then return "" end
     local out = string.gsub(s, "^%s+", "")
@@ -46,8 +53,7 @@ local SELF_STOPWORDS = {
     ["your past"] = true,
     ["your life"] = true,
     ["your story"] = true,
-    ["your crew"] = false,
-    it = true,
+    ["tell me about it"] = true,
 }
 
 local function mergePeersIntoContext(ctx, peers, activePeer)
@@ -73,6 +79,18 @@ local function mergePeersIntoContext(ctx, peers, activePeer)
     end
     if type(activePeer) == "table" and activePeer.actorID then
         ctx.activeInquiryPeer = activePeer
+    end
+    local wm = ctx.workingMemory
+    local WM = wm and getWorkingMemory() or nil
+    if WM and type(WM.RecordTurn) == "function" then
+        local refPeer = activePeer or (type(peers) == "table" and #peers == 1 and peers[1]) or nil
+        if type(refPeer) == "table" and refPeer.actorID and refPeer.name then
+            WM.RecordTurn(wm, {
+                topic = "social_inquiry",
+                peerID = refPeer.actorID,
+                peerName = refPeer.name,
+            })
+        end
     end
 end
 
@@ -283,6 +301,18 @@ end
 function CoreSocialInquiry.TryDispatch(ctx, ir)
     local raw = type(ir) == "table" and (ir.rawText or ir.normalizedText) or ""
     if raw == "" then return nil end
+    local WM = getWorkingMemory()
+    if WM and type(WM.PreResolve) == "function" then
+        local pre = WM.PreResolve(type(ctx) == "table" and ctx.workingMemory or nil, raw, ctx)
+        if type(pre) == "table" and (pre.kind == "anaphora_peer" or pre.kind == "carryover_peer")
+            and pre.aspect and pre.targetActorID
+        then
+            return CoreSocialInquiry.Execute(ctx, pre.aspect, {
+                targetActorID = pre.targetActorID,
+                queryText = pre.rewrittenText or raw,
+            })
+        end
+    end
     local aspect, peer = detectAspectAndPeer(ctx, raw)
     if not aspect or not peer then return nil end
     return CoreSocialInquiry.Execute(ctx, aspect, {

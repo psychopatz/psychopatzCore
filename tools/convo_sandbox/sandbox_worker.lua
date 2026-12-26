@@ -146,6 +146,7 @@ local function clearLoadedModules()
         "PsychopatzCore/Actors/PsychopatzDisclosureTraits",
         "PsychopatzCore/Actors/PsychopatzSocialInquiry",
         "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry",
+        "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory",
         "PsychopatzCore/Dialogue/Social/social_inquiry",
         "PsychopatzCore/Conversation/PsychopatzConversationSocialLines",
         "DTCommon/Conversation/Pack",
@@ -350,6 +351,7 @@ local function loadAllPacks(isReload)
     pcall(require, "PsychopatzCore/Actors/PsychopatzDisclosureTraits")
     pcall(require, "PsychopatzCore/Actors/PsychopatzSocialInquiry")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_inquiry")
+    pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
     pcall(require, "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry")
     pcall(require, "DTCommon/Conversation/DTCommon_SocialInquiryAdapter")
     pcall(require, "PNC/ConvoEngine/Social/PNC_SocialInquiryAdapter")
@@ -1012,6 +1014,11 @@ local function buildRuntimeContext(npc, overrides, sess)
     ctx.speakerActor = npc
     ctx.socialInquiryEnv = { actorsByID = state.npcs or {} }
     if sess then
+        local WM = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
+        if WM and type(sess.workingMemory) ~= "table" and type(WM.New) == "function" then
+            sess.workingMemory = WM.New()
+        end
+        ctx.workingMemory = sess.workingMemory
         ctx.discoveredPeers = sess.discoveredPeers
         ctx.activeInquiryPeer = sess.activeInquiryPeer
     end
@@ -1822,8 +1829,17 @@ local function selectReply(npc, text, wantExplain, opts)
     }
 
     local routerRes = nil
+    local WM = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
+    local preResolved = nil
+    local effectiveText = tostring(text or "")
+    if WM and type(WM.PreResolve) == "function" and effectiveText ~= "" then
+        preResolved = WM.PreResolve(sess.workingMemory, effectiveText, ctx)
+        if type(preResolved) == "table" and type(preResolved.rewrittenText) == "string" and preResolved.rewrittenText ~= "" then
+            effectiveText = preResolved.rewrittenText
+        end
+    end
     if sess.router and type(sess.router.Process) == "function" then
-        local normInput = tostring(text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+        local normInput = effectiveText:lower():gsub("^%s+", ""):gsub("%s+$", "")
         if normInput ~= "" then
             sess.askCounts = sess.askCounts or {}
             local prior = tonumber(sess.askCounts[normInput]) or 0
@@ -1832,7 +1848,7 @@ local function selectReply(npc, text, wantExplain, opts)
                 ctx.askCount = prior + 1
             end
         end
-        local okR, res = pcall(sess.router.Process, sess.router, tostring(text or ""), ctx, routerOpts)
+        local okR, res = pcall(sess.router.Process, sess.router, effectiveText, ctx, routerOpts)
         if okR and type(res) == "table" then routerRes = res end
     end
     local ir = routerRes and routerRes.ir or nil
@@ -1866,10 +1882,10 @@ local function selectReply(npc, text, wantExplain, opts)
         local isTopicPattern = type(parsed and parsed.patternID) == "string" and parsed.patternID:find("^pattern%.topic%.") ~= nil
         local hasPeerContext = (type(sess.discoveredPeers) == "table" and #sess.discoveredPeers > 0)
             or (type(sess.activeInquiryPeer) == "table")
-        local shouldTryTopic = profile.isTrader or isTopicPattern or (opts.topicID ~= nil) or hasPeerContext
+        local shouldTryTopic = profile.isTrader or isTopicPattern or (opts.topicID ~= nil) or hasPeerContext or (preResolved ~= nil)
         if shouldTryTopic then
             local topicIR = deepCopy(ir)
-            if not topicIR.rawText then topicIR.rawText = rawText end
+            if not topicIR.rawText then topicIR.rawText = effectiveText end
             if opts.topicID and not topicIR.topic then topicIR.topic = opts.topicID end
             local okTD, tRes = pcall(TopicRegistry.Dispatch, topicIR, ctx, {})
             if okTD and type(tRes) == "table" and type(tRes.text) == "string" and tRes.text ~= "" then
@@ -1896,6 +1912,42 @@ local function selectReply(npc, text, wantExplain, opts)
                 end
             end
         end
+    end
+
+    -- Graceful partial-intent recovery (ONLY when main pipeline landed on ASK_CLARIFICATION).
+    if branch == "ASK_CLARIFICATION" and WM and type(WM.RecoverPartial) == "function" then
+        local rec = WM.RecoverPartial(sess.workingMemory, tostring(text or ""), ctx)
+        if type(rec) == "table" and type(rec.text) == "string" and rec.text ~= "" then
+            replyText = rec.text
+            branch = tostring(rec.branch or branch)
+            chosenPool = "working_memory:" .. tostring(rec.kind or "partial")
+            variantID = rec.kind
+            source = "WorkingMemory.RecoverPartial"
+            if type(ctx.activeInquiryPeer) == "table" then
+                sess.activeInquiryPeer = ctx.activeInquiryPeer
+            end
+            if type(routerRes) == "table" and type(routerRes.decision) == "table" then
+                routerRes.decision.branch = branch
+            end
+            if type(parsed) == "table" then
+                if rec.intent then parsed.intent = rec.intent end
+                if rec.subject then parsed.subject = rec.subject end
+                if (tonumber(parsed.confidence) or 0) <= 0 then parsed.confidence = 0.72 end
+            end
+        end
+    end
+
+    -- Record compact turn metadata into 4-turn RAM-only working memory.
+    if WM and type(WM.RecordTurn) == "function" and type(sess.workingMemory) == "table" then
+        local recPeer = ctx.activeInquiryPeer or (type(ctx.discoveredPeers) == "table" and #ctx.discoveredPeers == 1 and ctx.discoveredPeers[1]) or nil
+        WM.RecordTurn(sess.workingMemory, {
+            intent = parsed and parsed.intent or (ir and ir.intent),
+            branch = branch,
+            topic = (ir and ir.topic) or opts.topicID or (preResolved and preResolved.topic),
+            peerID = recPeer and recPeer.actorID or (preResolved and preResolved.targetActorID),
+            peerName = recPeer and recPeer.name or (preResolved and preResolved.peerName),
+            item = preResolved and preResolved.item or nil,
+        })
     end
 
     -- Apply real social consequences (PNC_SocialEventDefinitions) & re-check escalation cutoff.
@@ -2019,6 +2071,10 @@ local function endSession(npc, opts)
     sess.open = false
     sess.closedReason = "farewell"
     activeStoriesByNPC[npc.id] = nil
+    local WM = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
+    if WM and type(WM.Clear) == "function" and type(sess.workingMemory) == "table" then
+        WM.Clear(sess.workingMemory)
+    end
     local choices = buildLiveChoices(npc, sess)
     return {
         npcId = npc.id,

@@ -1,0 +1,461 @@
+-- Bounded, RAM-only Conversational Working Memory & Free-Text Repair Primitive.
+-- Performance & footprint contract:
+--   * 0 bytes persisted to ModData / ModStorage (ephemeral per-session RAM only).
+--   * Fixed 4-turn scalar ring buffer (no actor/world table clones).
+--   * Zero OnTick polling; runs strictly on player submit.
+--   * Partial-intent recovery runs ONLY on main parser miss (0 fast-path overhead).
+-- Shared by PsychopatzCore, ProjectHoomans, and DynamicTrading (DT_STANDALONE + DT_EXPANDED).
+-- Kahlua2-safe Lua 5.1 (zero bare table.sort, zero next(), zero goto).
+
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
+
+local WM = PsychopatzCore.ConvoEngine.NLU.WorkingMemory or {}
+PsychopatzCore.ConvoEngine.NLU.WorkingMemory = WM
+PsychopatzCore.ConvoEngine.WorkingMemory = WM
+
+WM.VERSION = 1
+WM.MAX_TURNS = 4
+WM.MAX_FIELD_LEN = 64
+
+local CARRYOVER_PREFIXES = {
+    "i meant ",
+    "meant ",
+    "no, ",
+    "no ",
+    "actually, ",
+    "actually ",
+    "what about ",
+    "how about ",
+    "and ",
+    "also ",
+    "maybe ",
+}
+
+local TRADE_ITEM_KEYWORDS = {
+    food = "food",
+    canned = "canned food",
+    soup = "soup",
+    fish = "fish",
+    seafood = "seafood",
+    cod = "cod fish",
+    meat = "meat",
+    water = "water",
+    drink = "drinks",
+    soda = "soda",
+    coffee = "coffee",
+    ammo = "ammo",
+    bullets = "ammo",
+    shells = "shotgun shells",
+    gun = "firearms",
+    guns = "firearms",
+    weapon = "weapons",
+    weapons = "weapons",
+    rifle = "rifles",
+    pistol = "pistols",
+    meds = "medical supplies",
+    medicine = "medical supplies",
+    bandage = "bandages",
+    bandages = "bandages",
+    antibiotics = "medical supplies",
+    firstaid = "medical supplies",
+    tools = "tools",
+    hammer = "tools",
+    axe = "tools",
+    crowbar = "tools",
+    nails = "building supplies",
+    gas = "fuel",
+    fuel = "fuel",
+    gasoline = "fuel",
+    battery = "batteries",
+    batteries = "batteries",
+    book = "books",
+    books = "books",
+    magazine = "magazines",
+    cigarettes = "cigarettes",
+    smokes = "cigarettes",
+    clothes = "clothing",
+    jacket = "clothing",
+    bag = "bags",
+    backpack = "bags",
+    seeds = "seeds",
+}
+
+local RELATIONAL_PATTERNS = {
+    { needle = "mad at me", kind = "hostile_check" },
+    { needle = "angry at me", kind = "hostile_check" },
+    { needle = "angry with me", kind = "hostile_check" },
+    { needle = "pissed at me", kind = "hostile_check" },
+    { needle = "hate me", kind = "hostile_check" },
+    { needle = "do you trust me", kind = "trust_check" },
+    { needle = "you trust me", kind = "trust_check" },
+    { needle = "do you like me", kind = "trust_check" },
+    { needle = "are we good", kind = "trust_check" },
+    { needle = "we good", kind = "trust_check" },
+    { needle = "we cool", kind = "trust_check" },
+}
+
+local function cleanScalar(value, maxLen)
+    if value == nil then return nil end
+    local s = tostring(value)
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    if s == "" then return nil end
+    local lim = maxLen or WM.MAX_FIELD_LEN
+    if #s > lim then s = string.sub(s, 1, lim) end
+    return s
+end
+
+local function normText(raw)
+    if type(raw) ~= "string" then return "" end
+    local s = string.lower(raw)
+    s = string.gsub(s, "[^%w%s',%-]", " ")
+    s = string.gsub(s, "%s+", " ")
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    return s
+end
+
+local function normNoPunct(raw)
+    local s = normText(raw)
+    s = string.gsub(s, "[,]", "")
+    s = string.gsub(s, "%s+", " ")
+    return s
+end
+
+local function getSocialInquiry()
+    local mod = PsychopatzCore and PsychopatzCore.SocialInquiry or nil
+    if type(mod) == "table" then return mod end
+    return nil
+end
+
+function WM.New()
+    return {
+        turns = {},
+        lastPeerID = nil,
+        lastPeerName = nil,
+        lastItem = nil,
+        lastPlace = nil,
+        lastTopic = nil,
+        lastBranch = nil,
+        lastIntent = nil,
+        lastHookTopic = nil,
+    }
+end
+
+function WM.Clear(wm)
+    if type(wm) ~= "table" then return end
+    wm.turns = {}
+    wm.lastPeerID = nil
+    wm.lastPeerName = nil
+    wm.lastItem = nil
+    wm.lastPlace = nil
+    wm.lastTopic = nil
+    wm.lastBranch = nil
+    wm.lastIntent = nil
+    wm.lastHookTopic = nil
+end
+
+function WM.RecordTurn(wm, info)
+    if type(wm) ~= "table" or type(info) ~= "table" then return end
+    local topic = cleanScalar(info.topic, 48)
+    local branch = cleanScalar(info.branch, 48)
+    local intent = cleanScalar(info.intent, 32)
+    local peerID = cleanScalar(info.peerID, 64)
+    local peerName = cleanScalar(info.peerName, 48)
+    local item = cleanScalar(info.item, 48)
+    local place = cleanScalar(info.place, 64)
+    local hookTopic = cleanScalar(info.hookTopic, 48)
+
+    if peerID and peerName then
+        wm.lastPeerID = peerID
+        wm.lastPeerName = peerName
+    end
+    if item then wm.lastItem = item end
+    if place then wm.lastPlace = place end
+    if topic then wm.lastTopic = topic end
+    if branch then wm.lastBranch = branch end
+    if intent then wm.lastIntent = intent end
+    if hookTopic then wm.lastHookTopic = hookTopic end
+
+    local turns = wm.turns
+    if type(turns) ~= "table" then
+        turns = {}
+        wm.turns = turns
+    end
+    turns[#turns + 1] = {
+        intent = intent,
+        branch = branch,
+        topic = topic,
+        peerID = peerID,
+        peerName = peerName,
+        item = item,
+        place = place,
+    }
+    while #turns > WM.MAX_TURNS do
+        table.remove(turns, 1)
+    end
+end
+
+local function activePeerFrom(wm, ctx)
+    if type(ctx) == "table" and type(ctx.activeInquiryPeer) == "table"
+        and ctx.activeInquiryPeer.name and ctx.activeInquiryPeer.name ~= ""
+    then
+        return ctx.activeInquiryPeer
+    end
+    if type(wm) == "table" and wm.lastPeerID and wm.lastPeerName then
+        return { actorID = wm.lastPeerID, name = wm.lastPeerName }
+    end
+    if type(ctx) == "table" and type(ctx.discoveredPeers) == "table" and #ctx.discoveredPeers == 1 then
+        local only = ctx.discoveredPeers[1]
+        if type(only) == "table" and only.name and only.name ~= "" then
+            return only
+        end
+    end
+    return nil
+end
+
+local function hasPeerPronoun(norm)
+    local padded = " " .. norm .. " "
+    return string.find(padded, " he ", 1, true) ~= nil
+        or string.find(padded, " him ", 1, true) ~= nil
+        or string.find(padded, " his ", 1, true) ~= nil
+        or string.find(padded, " she ", 1, true) ~= nil
+        or string.find(padded, " her ", 1, true) ~= nil
+        or string.find(padded, " he's ", 1, true) ~= nil
+        or string.find(padded, " she's ", 1, true) ~= nil
+        or string.find(padded, " they ", 1, true) ~= nil
+        or string.find(padded, " them ", 1, true) ~= nil
+end
+
+local function stripCarryoverPrefix(norm)
+    for i = 1, #CARRYOVER_PREFIXES do
+        local p = CARRYOVER_PREFIXES[i]
+        if string.sub(norm, 1, #p) == p then
+            local rest = cleanScalar(string.sub(norm, #p + 1), 64)
+            if rest and #rest >= 2 then
+                return rest, p
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function findTradeItemKeyword(norm)
+    for tok in string.gmatch(norm, "[%a]+") do
+        local label = TRADE_ITEM_KEYWORDS[tok]
+        if label then return label, tok end
+    end
+    return nil, nil
+end
+
+local function matchKnownPeer(norm, ctx)
+    if type(ctx) ~= "table" then return nil end
+    local Inquiry = getSocialInquiry()
+    if not Inquiry or type(Inquiry.MatchPeerByName) ~= "function" then return nil end
+    local peers = ctx.discoveredPeers
+    if type(peers) == "table" and #peers > 0 then
+        local m = Inquiry.MatchPeerByName(peers, norm)
+        if m then return m end
+    end
+    if type(ctx.speakerActor) == "table" and type(Inquiry.ResolvePeers) == "function" then
+        local resolved = Inquiry.ResolvePeers(ctx.speakerActor, {}, ctx.socialInquiryEnv)
+        if type(resolved) == "table" and #resolved > 0 then
+            return Inquiry.MatchPeerByName(resolved, norm)
+        end
+    end
+    return nil
+end
+
+-- Pre-resolves third-person peer anaphora ("what's he like?", "where is she?")
+-- and repair/carryover utterances ("i meant 6 cod fish", "what about ammo?",
+-- "what about Una?") against the bounded 4-turn working memory.
+-- Returns nil immediately when no contextual resolution applies (zero churn).
+function WM.PreResolve(wm, rawText, ctx)
+    local norm = normText(rawText)
+    if norm == "" then return nil end
+    local plain = normNoPunct(rawText)
+
+    -- 1. Third-person peer pronoun anaphora ("what's he like?", "where is she?",
+    --    "what does he do?", "do you trust him?", "tell me about her").
+    local activePeer = activePeerFrom(wm, ctx)
+    if activePeer and hasPeerPronoun(plain) then
+        local pname = tostring(activePeer.name)
+        if string.find(plain, "like", 1, true)
+            or string.find(plain, "tell me about", 1, true)
+            or string.find(plain, "what about", 1, true)
+        then
+            return {
+                kind = "anaphora_peer",
+                aspect = "personality",
+                targetActorID = activePeer.actorID,
+                peerName = pname,
+                rewrittenText = "What's " .. pname .. " like?",
+            }
+        end
+        if string.find(plain, "where", 1, true) then
+            return {
+                kind = "anaphora_peer",
+                aspect = "whereabouts",
+                targetActorID = activePeer.actorID,
+                peerName = pname,
+                rewrittenText = "Where is " .. pname .. " right now?",
+            }
+        end
+        if string.find(plain, "trust", 1, true)
+            or string.find(plain, "get along", 1, true)
+            or string.find(plain, "think of", 1, true)
+            or string.find(plain, "opinion", 1, true)
+        then
+            return {
+                kind = "anaphora_peer",
+                aspect = "opinion",
+                targetActorID = activePeer.actorID,
+                peerName = pname,
+                rewrittenText = "How do you get along with " .. pname .. "?",
+            }
+        end
+        if string.find(plain, "handle", 1, true)
+            or string.find(plain, " job", 1, true)
+            or string.find(plain, " role", 1, true)
+            or string.find(plain, " do", 1, true)
+        then
+            return {
+                kind = "anaphora_peer",
+                aspect = "role",
+                targetActorID = activePeer.actorID,
+                peerName = pname,
+                rewrittenText = "What does " .. pname .. " handle?",
+            }
+        end
+    end
+
+    -- 2. Conversational repair & carryover prefixes ("i meant...", "no, ...", "what about...").
+    local rest = stripCarryoverPrefix(norm)
+    if rest then
+        -- 2a. Peer carryover ("what about Una?", "no, Hollis")
+        local mentionedPeer = matchKnownPeer(rest, ctx)
+        if mentionedPeer then
+            return {
+                kind = "carryover_peer",
+                aspect = "personality",
+                targetActorID = mentionedPeer.actorID,
+                peerName = mentionedPeer.name,
+                rewrittenText = "Tell me about " .. tostring(mentionedPeer.name) .. ".",
+            }
+        end
+
+        -- 2b. Trader buying/stock carryover ("what about bandages?", "i meant 6 cod fish", "no, ammo")
+        local lastBranch = type(wm) == "table" and tostring(wm.lastBranch or "") or ""
+        local lastTopic = type(wm) == "table" and tostring(wm.lastTopic or "") or ""
+        local isTrader = type(ctx) == "table" and (ctx.isTrader == true
+            or string.lower(tostring(ctx.role or "")) == "trader"
+            or string.lower(tostring(ctx.role or "")) == "merchant")
+        local itemLabel = findTradeItemKeyword(rest)
+        if isTrader and itemLabel then
+            if lastBranch == "BUYING_POLICY_RECEIVED" or lastTopic == "buying_policy" then
+                return {
+                    kind = "carryover_buying",
+                    topic = "buying_policy",
+                    item = itemLabel,
+                    rewrittenText = "will you buy " .. rest .. "?",
+                }
+            elseif lastBranch == "STOCK_QUERY_RECEIVED" or lastTopic == "stock_query" then
+                return {
+                    kind = "carryover_stock",
+                    topic = "stock_query",
+                    item = itemLabel,
+                    rewrittenText = "got any " .. rest .. "?",
+                }
+            else
+                return {
+                    kind = "carryover_stock",
+                    topic = "stock_query",
+                    item = itemLabel,
+                    rewrittenText = "got any " .. rest .. "?",
+                }
+            end
+        end
+    end
+
+    return nil
+end
+
+-- Graceful partial-intent recovery: invoked ONLY when the main NLU + TopicRegistry
+-- returned ASK_CLARIFICATION (0 cost on normal fast-path parses).
+-- Strict OOD guard: pure gibberish always returns nil (0% false positives).
+function WM.RecoverPartial(wm, rawText, ctx)
+    local plain = normNoPunct(rawText)
+    if plain == "" then return nil end
+
+    -- 1. Direct relational question ("why are you mad at me?", "do you trust me?", "are we good?")
+    for i = 1, #RELATIONAL_PATTERNS do
+        local p = RELATIONAL_PATTERNS[i]
+        if string.find(plain, p.needle, 1, true) ~= nil then
+            local rel = type(ctx) == "table" and type(ctx.relationship) == "table" and ctx.relationship or {}
+            local app = tonumber(ctx and ctx.approval) or tonumber(rel.approval) or 0
+            local stance = string.lower(tostring((ctx and ctx.stance) or ""))
+            local hostile = (ctx and ctx.hostile == true) or stance == "hostile"
+            local reply
+            if hostile or app <= -20 then
+                reply = "You gave me plenty of reason not to trust you. Keep your distance."
+            elseif app < 0 or stance == "negative" then
+                reply = "We're not exactly on great terms right now. Give it some time and watch your tone."
+            elseif app >= 25 or stance == "positive" or stance == "friendly" then
+                reply = "We're solid. You've earned my trust out here - no hard feelings at all."
+            else
+                reply = "No hard feelings - I just don't know you well enough yet to let my guard down."
+            end
+            return {
+                kind = "partial_relational",
+                intent = "QUESTION",
+                subject = "RELATIONSHIP_STATUS",
+                branch = "RELATIONSHIP_STATUS_RECEIVED",
+                text = reply,
+                suppressDebate = true,
+            }
+        end
+    end
+
+    -- 2. Mentioned a known/discovered peer name directly (e.g., player typed "Hollis" or "how's Marcus?")
+    local peer = matchKnownPeer(plain, ctx)
+    if peer then
+        if type(ctx) == "table" then
+            ctx.activeInquiryPeer = peer
+        end
+        return {
+            kind = "partial_peer",
+            intent = "QUESTION",
+            subject = "SOCIAL_INQUIRY",
+            branch = "SOCIAL_INQUIRY_HINT",
+            peer = peer,
+            text = "You asking about " .. tostring(peer.name)
+                .. "? Ask what they're like, what they handle, or how we get along.",
+            suppressDebate = true,
+        }
+    end
+
+    -- 3. Trader conversation mentioning a recognizable supply item ("got ammo?", "seafood?", "bandages")
+    local isTrader = type(ctx) == "table" and (ctx.isTrader == true
+        or string.lower(tostring(ctx.role or "")) == "trader"
+        or string.lower(tostring(ctx.role or "")) == "merchant")
+    if isTrader then
+        local itemLabel = findTradeItemKeyword(plain)
+        if itemLabel then
+            return {
+                kind = "partial_trader_item",
+                intent = "QUESTION",
+                subject = "TRADE_ITEM",
+                branch = "TRADER_ITEM_CLARIFY",
+                item = itemLabel,
+                text = "Looking to buy " .. itemLabel .. " from my pack, or trying to offload some?",
+                suppressDebate = true,
+            }
+        end
+    end
+
+    return nil
+end
+
+return WM

@@ -10,6 +10,8 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
 local DialogueState = PsychopatzCore.ConvoEngine.DialogueState
     or require "PsychopatzCore/ConvoEngine/DialogueState"
+local WorkingMemory = (PsychopatzCore.ConvoEngine.NLU and PsychopatzCore.ConvoEngine.NLU.WorkingMemory)
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory"
 
 local Memory = PsychopatzCore.ConvoEngine.ConvoSessionMemory or {}
 PsychopatzCore.ConvoEngine.ConvoSessionMemory = Memory
@@ -50,6 +52,7 @@ function Memory.NewWorking(spec)
         stancesByActor = {},
         suspended = nil, -- 1-deep Facade pivot stack: { storyID, nodeID, topic, subject }
         turnHistory = {},
+        workingMemory = WorkingMemory.New(),
     }
 end
 
@@ -98,6 +101,17 @@ function Memory.RecordTurn(working, turn)
     }
     while #hist > 12 do
         table.remove(hist, 1)
+    end
+    if type(working.workingMemory) == "table" then
+        WorkingMemory.RecordTurn(working.workingMemory, {
+            intent = turn.intent,
+            branch = turn.branch,
+            topic = turn.topic,
+            peerID = turn.peerID or turn.targetID,
+            peerName = turn.peerName,
+            item = turn.item,
+            place = turn.location,
+        })
     end
 end
 
