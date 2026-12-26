@@ -84,7 +84,7 @@ function Window:startAutoScan(options)
         Signals.EmitRadioNoise(self.context, "scan")
     end
     if Signals and Signals.DrainBattery then
-        Signals.DrainBattery(self.context, 0.006)
+        Signals.DrainBattery(self.context, 0.002)
     end
     self:emitRadioFlavor("scan", nil, 400)
     return true
@@ -206,7 +206,6 @@ function Window:stepAutoScan()
                     self:enforceBrokenState(true)
                     return false
                 end
-                self:showToast("STATIC WEAR", 1200)
             end
         end
         local burstChance = (Signals and Signals.BurstLockChance and Signals.BurstLockChance(lvl)) or 0.5

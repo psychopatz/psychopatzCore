@@ -154,7 +154,7 @@ end
 function Signals.GetBaseScanWearChance()
     local vars = SandboxVars and SandboxVars.PsychopatzCore or nil
     local raw = vars and tonumber(vars.RadioScanWearChance) or nil
-    if raw == nil then raw = 3.0 end
+    if raw == nil then raw = 0.4 end
     return clamp(raw, 0, 50)
 end
 

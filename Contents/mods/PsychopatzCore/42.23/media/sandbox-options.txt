@@ -3,7 +3,7 @@ VERSION = 1,
 option PsychopatzCore.RadioScanWearChance
 {
     type = double,
-    default = 3.0,
+    default = 0.4,
     min = 0.0,
     max = 50.0,
     page = PsychopatzCore,

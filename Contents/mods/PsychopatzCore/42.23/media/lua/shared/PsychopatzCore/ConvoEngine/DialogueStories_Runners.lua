@@ -165,7 +165,7 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
                         end
                     else
                         local nextUI = buildSessionChoices(step.choices)
-                        if #(session.queue or {}) == 0 then
+                        if #(session.queue or {}) == 0 and type(session.setChoices) == "function" then
                             session:setChoices(nextUI)
                         else
                             session.pendingChoices = nextUI
@@ -195,7 +195,7 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
         end
     end
     local rootUI = buildSessionChoices(opened.choices)
-    if #(session.queue or {}) == 0 then
+    if #(session.queue or {}) == 0 and type(session.setChoices) == "function" then
         session:setChoices(rootUI)
     else
         session.pendingChoices = rootUI
