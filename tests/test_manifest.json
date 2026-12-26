@@ -49,6 +49,7 @@
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
+      "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
@@ -623,7 +624,8 @@
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
     "PsychopatzConvoHooks": [
-      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua"
+      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
+      "tests/domains/social_conversation/social_consequences_and_ripple_test.lua"
     ],
     "PsychopatzConvoInspector": [
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
@@ -922,7 +924,11 @@
     ],
     "PsychopatzSocialBonds": [
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
+      "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
+    ],
+    "PsychopatzSocialConsequences": [
+      "tests/domains/social_conversation/social_consequences_and_ripple_test.lua"
     ],
     "PsychopatzSocialFlavorClient": [
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
@@ -1309,6 +1315,7 @@
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
+      "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
@@ -2606,6 +2613,13 @@
         "end": 90
       }
     ],
+    "personality_modulated_deltas_and_bounded_4_peer_reputation_ripple": [
+      {
+        "file": "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
+        "start": 5,
+        "end": 98
+      }
+    ],
     "phase5_distance_culling_register_variants_stealth_signal_and_metrics": [
       {
         "file": "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
@@ -3010,6 +3024,13 @@
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
         "start": 1006,
         "end": 1287
+      }
+    ],
+    "social_consequences_1000_compute_deltas_within_performance_budget": [
+      {
+        "file": "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
+        "start": 100,
+        "end": 115
       }
     ],
     "social_extension": [

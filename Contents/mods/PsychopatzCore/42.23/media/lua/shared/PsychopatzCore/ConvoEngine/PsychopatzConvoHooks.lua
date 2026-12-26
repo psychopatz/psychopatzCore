@@ -225,6 +225,29 @@ local function collectWorldHooks(context, out)
     if best then out[#out + 1] = best end
 end
 
+local function collectRumorHooks(actor, playerKey, out)
+    local sc = PsychopatzCore and PsychopatzCore.SocialConsequences or nil
+    if not sc or type(sc.FormatRumorLine) ~= "function" then return end
+    local line, rumor = sc.FormatRumorLine(actor, playerKey)
+    if type(line) ~= "string" or line == "" or type(rumor) ~= "table" then return end
+    local fromName = tostring(rumor.fromName or "one of ours")
+    local isPos = rumor.polarity == "positive"
+    out[#out + 1] = {
+        id = "rumor:" .. tostring(rumor.fromActorID or fromName),
+        kind = "reputation_rumor",
+        priority = isPos and 84 or 91,
+        subjectLabel = fromName,
+        line = line,
+        detail = isPos
+            and (fromName .. " said you came through when it mattered. That carries weight with us.")
+            or (fromName .. " told us to keep an eye on you after what happened."),
+        followUpLabel = isPos and ("Good to hear " .. fromName .. " spoke well of me.") or ("What did " .. fromName .. " tell you?"),
+        followUpUtterance = isPos and ("Good to hear " .. fromName .. " spoke well of me.") or ("What did " .. fromName .. " tell you?"),
+        timeLabel = "recently",
+        locationLabel = "around here",
+    }
+end
+
 local function collectPersonalStateHooks(actor, context, out)
     local injured = (type(context) == "table" and context.injured == true)
         or (type(actor) == "table" and actor.injured == true)
@@ -254,6 +277,7 @@ function Hooks.Select(actor, context, options)
     local candidates = {}
 
     collectMemoryHooks(actor, playerKey, candidates)
+    collectRumorHooks(actor, playerKey, candidates)
     collectGriefHooks(actor, candidates)
     collectWorldHooks(context, candidates)
     collectPersonalStateHooks(actor, context, candidates)

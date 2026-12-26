@@ -146,6 +146,7 @@ local function clearLoadedModules()
         "PsychopatzCore/Actors/PsychopatzDisclosureTraits",
         "PsychopatzCore/Actors/PsychopatzActorPersonality",
         "PsychopatzCore/Actors/PsychopatzSocialInquiry",
+        "PsychopatzCore/Actors/PsychopatzSocialConsequences",
         "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry",
         "PsychopatzCore/ConvoEngine/PsychopatzConvoHooks",
         "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory",
@@ -353,6 +354,7 @@ local function loadAllPacks(isReload)
     pcall(require, "PsychopatzCore/Actors/PsychopatzDisclosureTraits")
     pcall(require, "PsychopatzCore/Actors/PsychopatzActorPersonality")
     pcall(require, "PsychopatzCore/Actors/PsychopatzSocialInquiry")
+    pcall(require, "PsychopatzCore/Actors/PsychopatzSocialConsequences")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_inquiry")
     pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoHooks")
     pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
@@ -1493,15 +1495,22 @@ local function applySocialConsequences(npc, sess, bond, branch, ir)
         deltas = { approval = app or 0, respect = resp or 0, familiarity = fam or 0 }
     end
 
+    local SocialConseq = PsychopatzCore and PsychopatzCore.SocialConsequences or nil
+    local function scaledEvent(evID, fallbackApp, fallbackResp, fallbackFam)
+        if SocialConseq and type(SocialConseq.ComputeDelta) == "function" then
+            local d = SocialConseq.ComputeDelta(npc, evID, {
+                approval = fallbackApp, respect = fallbackResp, familiarity = fallbackFam,
+            })
+            if type(d) == "table" then
+                return d.approval, d.respect, d.familiarity
+            end
+        end
+        return fallbackApp, fallbackResp, fallbackFam
+    end
+
     if branch == "HOSTILE_REMARK_RECEIVED" then
-        local defKey = (speechAct == "INSULT") and "player_dialogue_insult" or "player_dialogue_hostile_remark"
-        local def = SocialEventDefs and SocialEventDefs[defKey]
-        local tm = def and def.targetMemory or nil
-        addDelta(
-            (tm and tonumber(tm.approvalEffect)) or (speechAct == "INSULT" and -4 or -2),
-            (tm and tonumber(tm.respectEffect)) or (speechAct == "INSULT" and -3 or -2),
-            (tm and tonumber(tm.familiarityGain)) or 1
-        )
+        local a, r, f = scaledEvent("insult", speechAct == "INSULT" and -4 or -2, speechAct == "INSULT" and -3 or -2, 1)
+        addDelta(a, r, f)
         sess.hostilityCount = (sess.hostilityCount or 0) + 1
         if speechAct == "INSULT" then sess.insultCount = (sess.insultCount or 0) + 1 end
         if sess.hostilityCount >= 3 or (tonumber(bond.approval) or 0) <= -35 then
@@ -1510,13 +1519,8 @@ local function applySocialConsequences(npc, sess, bond, branch, ir)
             npc.mood = "annoyed"
         end
     elseif branch == "THREAT_RECEIVED" then
-        local def = SocialEventDefs and SocialEventDefs.player_dialogue_threat
-        local tm = def and def.targetMemory or nil
-        addDelta(
-            (tm and tonumber(tm.approvalEffect)) or -8,
-            (tm and tonumber(tm.respectEffect)) or -8,
-            (tm and tonumber(tm.familiarityGain)) or 1
-        )
+        local a, r, f = scaledEvent("threat", -10, -8, 1)
+        addDelta(a, r, f)
         sess.hostilityCount = (sess.hostilityCount or 0) + 2
         if sess.hostilityCount >= 2 or (tonumber(bond.approval) or 0) <= -20 then
             npc.hostile = true
@@ -1525,15 +1529,18 @@ local function applySocialConsequences(npc, sess, bond, branch, ir)
             npc.mood = "annoyed"
         end
     elseif branch == "COMPLIMENT_RECEIVED" then
-        addDelta(3, 1, 1)
+        local a, r, f = scaledEvent("compliment", 3, 1, 1)
+        addDelta(a, r, f)
     elseif branch == "SOCIAL_ACKNOWLEDGED" then
         if speechAct == "APOLOGIZE" then
-            addDelta(4, 2, 1)
+            local a, r, f = scaledEvent("apology", 4, 2, 1)
+            addDelta(a, r, f)
             sess.hostilityCount = math.max(0, (sess.hostilityCount or 0) - 1)
             if npc.mood == "fed_up" then npc.mood = "annoyed"
             elseif npc.mood == "annoyed" and sess.hostilityCount == 0 then npc.mood = "calm" end
         elseif speechAct == "THANK" then
-            addDelta(2, 1, 1)
+            local a, r, f = scaledEvent("thank", 2, 1, 1)
+            addDelta(a, r, f)
         end
     elseif branch == "QUESTION_RECEIVED" and ir and ir.subject == "IDENTITY" then
         -- Asking "Who are you?" when name is unknown initiates an identity exchange
