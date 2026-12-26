@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "owner": "ProjectHoomans",
+  "description": "Held-out ProjectHoomans companion orders, minimal pairs, negation, slang/typos, medical concern, and authority edge cases.",
+  "cases": [
+    {
+      "name": "ph_follow_companion",
+      "category": "command",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "come with me",
+      "expectIntent": "REQUEST",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "ph_follow_typo",
+      "category": "typo_slang",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "folllow me",
+      "expectIntent": "REQUEST",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "ph_stay_companion",
+      "category": "command",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "wait right here",
+      "expectIntent": "REQUEST",
+      "expectAction": "STAY"
+    },
+    {
+      "name": "ph_minimal_pair_dont_shoot",
+      "category": "minimal_pair",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "dont shoot!",
+      "expectIntent": "REQUEST",
+      "expectAction": "HOLD_FIRE",
+      "forbidAction": "STAY"
+    },
+    {
+      "name": "ph_minimal_pair_hold_fire",
+      "category": "minimal_pair",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "hold your fire!",
+      "expectIntent": "REQUEST",
+      "expectAction": "HOLD_FIRE",
+      "forbidAction": "STAY"
+    },
+    {
+      "name": "ph_negation_dont_follow",
+      "category": "negation",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "don't follow me",
+      "expectIntent": "REQUEST",
+      "expectAction": "STAY",
+      "forbidAction": "FOLLOW"
+    },
+    {
+      "name": "ph_non_companion_order_blocked",
+      "category": "authority",
+      "sets": { "npc.isCompanion": false, "npc.role": "survivor", "bond.approval": 0 },
+      "text": "stay here",
+      "forbidBranch": "COMMAND_ACCEPTED"
+    },
+    {
+      "name": "ph_casual_injury_concern",
+      "category": "typo_slang",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion", "npc.injured": true },
+      "text": "you look kinda hurt",
+      "expectIntent": "QUESTION",
+      "expectBranch": "QUESTION_RECEIVED"
+    },
+    {
+      "name": "ph_casual_hurt_short",
+      "category": "typo_slang",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion", "npc.injured": true },
+      "text": "u hurt?",
+      "expectIntent": "QUESTION",
+      "expectBranch": "QUESTION_RECEIVED"
+    },
+    {
+      "name": "ph_needs_check_casual",
+      "category": "typo_slang",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "need any food or water?",
+      "expectIntent": "QUESTION",
+      "expectBranch": "QUESTION_RECEIVED"
+    },
+    {
+      "name": "ph_guard_perimeter",
+      "category": "command",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "watch my back",
+      "expectIntent": "REQUEST",
+      "expectAction": "GUARD"
+    },
+    {
+      "name": "ph_return_to_base",
+      "category": "command",
+      "sets": { "npc.isCompanion": true, "npc.role": "companion" },
+      "text": "head back to base",
+      "expectIntent": "REQUEST",
+      "expectAction": "CAMP"
+    }
+  ]
+}

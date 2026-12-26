@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "owner": "PsychopatzCore",
+  "description": "Held-out Core social, identity, elliptical follow-up, and OOD gibberish evaluation cases.",
+  "cases": [
+    {
+      "name": "core_greet_casual",
+      "category": "social",
+      "text": "hey there",
+      "expectIntent": "GREET",
+      "expectBranch": "GREET_ACKNOWLEDGED"
+    },
+    {
+      "name": "core_farewell_casual",
+      "category": "social",
+      "text": "gotta run, stay safe",
+      "expectIntent": "FAREWELL",
+      "expectBranch": "FAREWELL_ACKNOWLEDGED"
+    },
+    {
+      "name": "core_apologize",
+      "category": "social",
+      "text": "hey sorry about that",
+      "expectIntent": "APOLOGIZE",
+      "expectBranch": "SOCIAL_ACKNOWLEDGED"
+    },
+    {
+      "name": "core_thank",
+      "category": "social",
+      "text": "appreciate it, thanks",
+      "expectIntent": "THANK",
+      "expectBranch": "SOCIAL_ACKNOWLEDGED"
+    },
+    {
+      "name": "core_insult",
+      "category": "social",
+      "text": "you're an idiot",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "core_threat",
+      "category": "social",
+      "text": "i'll shoot you if you move",
+      "expectBranch": "THREAT_RECEIVED"
+    },
+    {
+      "name": "core_identity_who_casual",
+      "category": "identity",
+      "text": "yo whats your name",
+      "expectIntent": "QUESTION",
+      "expectSubject": "IDENTITY"
+    },
+    {
+      "name": "core_minimal_pair_who_vs_how",
+      "category": "minimal_pair",
+      "text": "how are you holding up",
+      "expectIntent": "QUESTION",
+      "expectSubject": "WELLBEING"
+    },
+    {
+      "name": "core_followup_wait_why",
+      "category": "followup",
+      "setupTurns": ["what's up?"],
+      "text": "wait why?",
+      "expectIntent": "QUESTION",
+      "forbidAction": "STAY"
+    },
+    {
+      "name": "core_followup_bare_where",
+      "category": "followup",
+      "setupTurns": ["any gossip?"],
+      "text": "where?",
+      "expectIntent": "QUESTION"
+    },
+    {
+      "name": "core_ood_gibberish_1",
+      "category": "ood",
+      "text": "purple elephant saxophone",
+      "expectNoMatch": true
+    },
+    {
+      "name": "core_ood_gibberish_2",
+      "category": "ood",
+      "text": "quantum banana carburetor",
+      "expectNoMatch": true
+    },
+    {
+      "name": "core_ood_gibberish_3",
+      "category": "ood",
+      "text": "asdf qwerty zxcv",
+      "expectNoMatch": true
+    }
+  ]
+}

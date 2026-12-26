@@ -21,6 +21,14 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from save_loader import list_saves, load_save_snapshot  # noqa: E402
+from ui_perspective_audit import audit_live_choices, run_static_ui_audit  # noqa: E402
+from nlu_eval import format_nlu_eval_text, run_nlu_eval  # noqa: E402
+from transcript_crawler import (  # noqa: E402
+    check_turn_invariants,
+    format_context_card,
+    run_affordance_audit,
+    run_ui_crawl,
+)
 
 
 class SandboxClient:
@@ -223,7 +231,17 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--list-fields", action="store_true", help="list all auto-discovered dynamic when.* schema fields & tokens")
     parser.add_argument("--audit-pool", help="audit one Dialogue pool for empty/duplicate lines, unknown when.* keys, missing fallback")
     parser.add_argument("--audit-all", action="store_true", help="audit all auto-discovered Dialogue pools")
-    parser.add_argument("--strict", action="store_true", help="exit non-zero when --audit-all/--audit-pool finds issues")
+    parser.add_argument("--audit-ui", action="store_true", help="audit static 1st-person perspective & [Tag] contract across UI/Story choice sources")
+    parser.add_argument("--audit-affordances", action="store_true", help="audit post-turn button coherence across speech acts")
+    parser.add_argument("--eval-nlu", nargs="?", const="", default=None, help="run held-out NLU evaluation suite(s) + confusion matrix (optional JSON file/dir)")
+    parser.add_argument("--crawl-ui", action="store_true", help="crawl persona x surface landing/hub/story UI and emit Context-Card transcript pack")
+    parser.add_argument("--out-dir", help="directory to write Markdown + JSONL transcript packs for --crawl-ui (keep outside media/)")
+    parser.add_argument("--repo", default="all", help="filter audit/eval/crawl scope: core|hoomans|dt|all (default: all)")
+    parser.add_argument("--surface", default="all", help="filter surface: full|inline|radio|all (default: all)")
+    parser.add_argument("--persona", default="all", help="filter crawl persona preset ID or 'all'")
+    parser.add_argument("--suite", default="all", help="filter --eval-nlu category or suite stem (default: all)")
+    parser.add_argument("--audit-context", action="store_true", help="attach/print grounded situation + selection + next-choice Context Card")
+    parser.add_argument("--strict", action="store_true", help="exit non-zero when --audit-all/--audit-pool/--audit-ui/--audit-affordances/--eval-nlu/--crawl-ui finds issues")
     parser.add_argument("--run-scenarios", help="run saved scenario JSON file or directory")
     parser.add_argument("--sweep", help="synthesize when.* contexts to check hit vs shadowed variants in a pool")
     parser.add_argument("--list-stories", action="store_true", help="list auto-discovered DialogueStories")
@@ -272,6 +290,23 @@ def main(argv: Optional[list[str]] = None) -> int:
                 print(f"{s.save_name:24s}  {s.world_uuid}  shards={s.shard_count:3d}  dir={s.save_dir or '-'}")
         return 0
 
+    if args.audit_ui:
+        rep = run_static_ui_audit(WORKSHOP, args.repo)
+        if args.json:
+            print(json.dumps(rep))
+        else:
+            print(
+                f"UI Perspective Audit (repo={args.repo}, files={rep['scannedFiles']}): "
+                f"findings={rep['findingCount']} | byOwner={rep['byOwner']} | byCode={rep['byCode']}"
+            )
+            for row in rep["topFiles"][:12]:
+                print(f"  {row['count']:3d}  {row['file']}")
+            if rep["findings"]:
+                print("Sample findings:")
+                for f in rep["findings"][:20]:
+                    print(f"  [{f['owner']}] {f['source']} ({f['code']}): {f['text']!r}")
+        return 1 if (args.strict and rep["findingCount"] > 0) else 0
+
     if args.run_scenarios:
         target = Path(args.run_scenarios)
         files = [target] if target.is_file() else sorted(target.glob("*.json")) if target.is_dir() else []
@@ -305,7 +340,65 @@ def main(argv: Optional[list[str]] = None) -> int:
                     got_pool = None
                     got_var = None
                     got_intent = None
-                    if sc.get("story"):
+                    last_rr: dict[str, Any] = {}
+                    prev_replies: list[str] = []
+                    prev_choice_ids: set[str] = set()
+                    if isinstance(sc.get("turns"), list):
+                        last_choices_sc: list[dict[str, Any]] = []
+                        for tidx, turn in enumerate(sc["turns"]):
+                            tstep = turn if isinstance(turn, dict) else {"say": str(turn)}
+                            if tstep.get("set"):
+                                for sp, sv2 in tstep["set"].items():
+                                    vs = "true" if sv2 is True else "false" if sv2 is False else str(sv2)
+                                    sc_cli.send({"cmd": "SET", "npcId": npc["id"], "path": sp, "value": vs})
+                            if tstep.get("open"):
+                                last_rr = sc_cli.send({"cmd": "OPEN_SESSION", "npcId": npc["id"], "auditContext": True}).get("result") or {}
+                            elif tstep.get("end"):
+                                last_rr = sc_cli.send({"cmd": "END_SESSION", "npcId": npc["id"]}).get("result") or {}
+                            elif tstep.get("click") is not None:
+                                pick = str(tstep["click"])
+                                chosen = None
+                                if pick.isdigit() and 0 <= int(pick) - 1 < len(last_choices_sc):
+                                    chosen = last_choices_sc[int(pick) - 1]
+                                else:
+                                    for ch in last_choices_sc:
+                                        if str(ch.get("id") or "") == pick or pick.lower() in str(ch.get("label") or "").lower():
+                                            chosen = ch
+                                            break
+                                if chosen is None:
+                                    errs.append(f"turn[{tidx}] choice not found: {pick}")
+                                    break
+                                last_rr = sc_cli.send({"cmd": "CLICK_CHOICE", "npcId": npc["id"], "choice": chosen, "auditContext": True}).get("result") or {}
+                            else:
+                                last_rr = sc_cli.send({"cmd": "SAY", "npcId": npc["id"], "text": str(tstep.get("say") or ""), "auditContext": True}).get("result") or {}
+                            last_choices_sc = last_rr.get("choices") or []
+                            tr = last_rr.get("trace") or {}
+                            reply_text = str(last_rr.get("reply") or "")
+                            got_pool = tr.get("chosenPool")
+                            got_var = tr.get("variant")
+                            got_intent = (tr.get("parse") or {}).get("intent") or tr.get("intent")
+                            if tstep.get("expectNoRepeatReply") and reply_text in prev_replies:
+                                errs.append(f"turn[{tidx}] repeated reply {reply_text!r}")
+                            if tstep.get("expectNotFallback") and ((last_rr.get("auditContext") or {}).get("selection") or {}).get("isFallback"):
+                                errs.append(f"turn[{tidx}] hit fallback variant {got_var!r}")
+                            if tstep.get("expectBondTarget"):
+                                bkey = str(((last_rr.get("auditContext") or {}).get("situation") or {}).get("bondTargetKey") or "")
+                                if not bkey.startswith(str(tstep["expectBondTarget"])):
+                                    errs.append(f"turn[{tidx}] bondTargetKey={bkey!r} !~ {tstep['expectBondTarget']!r}")
+                            if tstep.get("expectNoThirdPersonChoices"):
+                                ui_iss = [u for u in audit_live_choices(last_choices_sc, cname) if u["code"] != "label_utterance_mismatch"]
+                                if ui_iss:
+                                    errs.append(f"turn[{tidx}] 3rd-person choice(s): {[u['label'] for u in ui_iss[:3]]}")
+                            cur_ids = {str(c.get("id") or "") for c in last_choices_sc}
+                            for rem in (tstep.get("expectChoicesRemoved") or []):
+                                if str(rem) in cur_ids:
+                                    errs.append(f"turn[{tidx}] choice {rem!r} still present")
+                            for add in (tstep.get("expectChoicesAdded") or []):
+                                if str(add) not in cur_ids:
+                                    errs.append(f"turn[{tidx}] expected choice {add!r} missing")
+                            prev_replies.append(reply_text)
+                            prev_choice_ids = cur_ids
+                    elif sc.get("story"):
                         op = sc_cli.send({"cmd": "STORY_OPEN", "npcId": npc["id"], "storyID": sc["story"]}).get("story") or {}
                         reply_text = str(op.get("opening") or "")
                         got_var = op.get("variantID")
@@ -328,7 +421,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                         tr = rr.get("trace") or {}
                         reply_text, got_pool, got_var, got_intent = str(rr.get("reply") or ""), tr.get("chosenPool"), tr.get("variant"), tr.get("intent")
                     else:
-                        rr = sc_cli.send({"cmd": "SAY", "npcId": npc["id"], "text": str(sc.get("say") or "")}).get("result") or {}
+                        rr = sc_cli.send({"cmd": "SAY", "npcId": npc["id"], "text": str(sc.get("say") or ""), "auditContext": True}).get("result") or {}
+                        last_rr = rr
                         tr = rr.get("trace") or {}
                         reply_text, got_pool, got_var, got_intent = str(rr.get("reply") or ""), tr.get("chosenPool"), tr.get("variant"), (tr.get("parse") or {}).get("intent") or tr.get("intent")
                     if sc.get("expectPool") and got_pool != sc["expectPool"]:
@@ -337,6 +431,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                         errs.append(f"variant={got_var!r} != {sc['expectVariant']!r}")
                     if sc.get("expectIntent") and got_intent != sc["expectIntent"]:
                         errs.append(f"intent={got_intent!r} != {sc['expectIntent']!r}")
+                    if sc.get("expectNoThirdPersonChoices") and last_rr:
+                        ui_iss = [u for u in audit_live_choices(last_rr.get("choices") or [], cname) if u["code"] != "label_utterance_mismatch"]
+                        if ui_iss:
+                            errs.append(f"3rd-person choice(s): {[u['label'] for u in ui_iss[:3]]}")
                     for needle in (sc.get("expectContains") or []):
                         if str(needle) not in reply_text:
                             errs.append(f"missing {needle!r} in {reply_text!r}")
@@ -430,14 +528,60 @@ def main(argv: Optional[list[str]] = None) -> int:
                         print(f"  {p}")
             return 0
         if args.list_stories:
-            stories = client.send({"cmd": "LIST_STORIES"}).get("stories") or []
+            stories = client.send({"cmd": "LIST_STORIES", "owner": args.repo}).get("stories") or []
             if args.json:
                 print(json.dumps({"count": len(stories), "stories": stories}))
             else:
-                print(f"DialogueStories ({len(stories)}):")
+                print(f"DialogueStories ({len(stories)}, repo={args.repo}):")
                 for s in stories:
-                    print(f"  {s['id']:36s} choices={s.get('choiceCount', 0):2d}  open={s.get('openingPoolID') or '-'}")
+                    print(f"  [{s.get('owner', '?'):14s}] {s['id']:36s} choices={s.get('choiceCount', 0):2d}  open={s.get('openingPoolID') or '-'}")
             return 0
+        if args.eval_nlu is not None:
+            rep = run_nlu_eval(
+                client,
+                active_npc["id"],
+                HERE / "eval_suites",
+                explicit_path=args.eval_nlu or None,
+                repo_filter=args.repo,
+                suite_filter=args.suite,
+            )
+            if args.json:
+                print(json.dumps(rep))
+            else:
+                print(format_nlu_eval_text(rep))
+            return 1 if (args.strict and rep["failed"] > 0) else 0
+        if args.audit_affordances:
+            rep = run_affordance_audit(client, active_npc["id"], repo_filter=args.repo)
+            if args.json:
+                print(json.dumps(rep))
+            else:
+                print(f"Affordance Audit (repo={args.repo}): {rep['passed']}/{rep['total']} passed, {rep['failed']} failed")
+                for p in rep["probes"]:
+                    tag = "PASS" if p["ok"] else "FAIL"
+                    print(f"  [{tag}] {p['id']:28s} ({p['owner']}) branch={p['branch']}" + (f" | {'; '.join(p['errors'])}" if p["errors"] else ""))
+            return 1 if (args.strict and rep["failed"] > 0) else 0
+        if args.crawl_ui:
+            rep = run_ui_crawl(
+                client,
+                active_npc["id"],
+                repo_filter=args.repo,
+                surface_filter=args.surface,
+                persona_filter=args.persona,
+                out_dir=Path(args.out_dir) if args.out_dir else None,
+            )
+            if args.json:
+                print(json.dumps(rep))
+            else:
+                print(
+                    f"UI Crawl (repo={args.repo}, surface={args.surface}, persona={args.persona}): "
+                    f"turns={rep['turnsCrawled']} (stories={rep['storiesCrawled']}), "
+                    f"errors={rep['errorCount']}, warnings={rep['warningCount']}"
+                )
+                for k, v in rep["flagCounts"].items():
+                    print(f"  {k:38s} {v}")
+                for wf in rep["writtenFiles"]:
+                    print(f"  wrote: {wf}")
+            return 1 if (args.strict and rep["errorCount"] > 0) else 0
         if args.story:
             res = client.send({"cmd": "STORY_OPEN", "npcId": active_npc["id"], "storyID": args.story})
             st = res.get("story") or {}
@@ -461,7 +605,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                         print(f"  {ch['index']}. {ch['id']} — {ch['label']}")
             return 0
         if args.audit_all or args.audit_pool:
-            res = client.send({"cmd": "AUDIT_POOL", "poolID": args.audit_pool or ""})
+            res = client.send({"cmd": "AUDIT_POOL", "poolID": args.audit_pool or "", "owner": args.repo})
             audit = res.get("audit") or {}
             if args.json:
                 print(json.dumps(audit))
@@ -470,7 +614,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 for f in audit.get("findings") or []:
                     print(f"  - {f.get('kind')} var={f.get('variant', '-')} { {k: v for k, v in f.items() if k not in ('kind', 'variant')} or '' }")
             else:
-                print(f"Audit ALL ({audit.get('poolCount', 0)} pools): flagged={audit.get('flaggedPools', 0)}, findings={audit.get('totalFindings', 0)}, info={audit.get('totalInfo', 0)}")
+                print(f"Audit ALL (repo={args.repo}, {audit.get('poolCount', 0)} pools): flagged={audit.get('flaggedPools', 0)}, findings={audit.get('totalFindings', 0)}, info={audit.get('totalInfo', 0)}")
                 for k, cnt in sorted((audit.get("byKind") or {}).items()):
                     print(f"  {k:24s} {cnt}")
                 for item in (audit.get("topFlagged") or [])[:10]:
@@ -569,11 +713,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.open or args.click or args.end or args.say:
             last_choices: list[dict[str, Any]] = []
             if args.open:
-                res = client.send({"cmd": "OPEN_SESSION", "npcId": active_npc["id"], "overrides": overrides or None})
+                res = client.send({"cmd": "OPEN_SESSION", "npcId": active_npc["id"], "overrides": overrides or None, "auditContext": args.audit_context})
                 r = res["result"]
                 last_choices = r.get("choices") or []
                 if args.json:
                     print(json.dumps(r))
+                elif args.audit_context:
+                    print(format_context_card(r, flags=check_turn_invariants(r, "open")))
                 else:
                     print(f"[OPEN route={r.get('route')}]")
                     print(_format_reply(r, not args.no_trace, args.explain))
@@ -582,11 +728,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                         for idx, ch in enumerate(last_choices, 1):
                             print(f"    {idx}. [{ch.get('kind')}] {ch.get('id')} — {ch.get('label')} ({ch.get('source')})")
             for utterance in args.say:
-                res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": utterance, "explain": args.explain, "overrides": overrides or None})
+                res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": utterance, "explain": args.explain, "overrides": overrides or None, "auditContext": args.audit_context})
                 r = res["result"]
                 last_choices = r.get("choices") or []
                 if args.json:
                     print(json.dumps(r))
+                elif args.audit_context:
+                    print(format_context_card(r, flags=check_turn_invariants(r, f"say:{utterance}")))
                 else:
                     print(_format_reply(r, not args.no_trace, args.explain))
             for pick in args.click:
@@ -604,11 +752,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                             break
                 if chosen is None:
                     raise RuntimeError(f"choice not found: {pick}")
-                res = client.send({"cmd": "CLICK_CHOICE", "npcId": active_npc["id"], "choice": chosen, "explain": args.explain})
+                res = client.send({"cmd": "CLICK_CHOICE", "npcId": active_npc["id"], "choice": chosen, "explain": args.explain, "auditContext": args.audit_context})
                 r = res["result"]
                 last_choices = r.get("choices") or []
                 if args.json:
                     print(json.dumps(r))
+                elif args.audit_context:
+                    print(format_context_card(r, chosen.get("label"), flags=check_turn_invariants(r, f"click:{chosen.get('id')}")))
                 else:
                     print(_format_reply(r, not args.no_trace, args.explain))
                     if last_choices:

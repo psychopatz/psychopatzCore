@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "owner": "DynamicTrading",
+  "description": "Held-out DynamicTrading trader topic, radio summon, whereabouts, market rumor, and in-person-vs-radio edge cases.",
+  "cases": [
+    {
+      "name": "dt_ask_stock_casual",
+      "category": "trader",
+      "sets": { "npc.isTrader": true, "npc.role": "trader" },
+      "text": "what do you got for sale?",
+      "expectIntent": "QUESTION"
+    },
+    {
+      "name": "dt_ask_destination",
+      "category": "trader",
+      "sets": { "npc.isTrader": true, "npc.role": "trader" },
+      "text": "where are you heading next?",
+      "expectIntent": "QUESTION"
+    },
+    {
+      "name": "dt_ask_origin",
+      "category": "trader",
+      "sets": { "npc.isTrader": true, "npc.role": "trader" },
+      "text": "where did you come from?",
+      "expectIntent": "QUESTION"
+    },
+    {
+      "name": "dt_radio_summon",
+      "category": "radio",
+      "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "radio", "ctx.surface": "radio" },
+      "text": "can you head my way?",
+      "expectIntent": "REQUEST"
+    },
+    {
+      "name": "dt_in_person_summon_blocked",
+      "category": "radio",
+      "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "in_person", "ctx.surface": "full" },
+      "text": "can you head my way?",
+      "expectBranch": "SUMMON_ALREADY_NEARBY"
+    },
+    {
+      "name": "dt_ask_companion_guard",
+      "category": "trader",
+      "sets": { "npc.isTrader": true, "npc.role": "trader" },
+      "text": "who else is with you?",
+      "expectIntent": "QUESTION"
+    },
+    {
+      "name": "dt_ask_occupation",
+      "category": "trader",
+      "sets": { "npc.isTrader": true, "npc.role": "trader" },
+      "text": "what do you do?",
+      "expectIntent": "QUESTION"
+    },
+    {
+      "name": "dt_slang_barter_browse",
+      "category": "typo_slang",
+      "sets": { "npc.isTrader": true, "npc.role": "trader" },
+      "text": "got any meds or ammo?",
+      "expectIntent": "QUESTION"
+    }
+  ]
+}

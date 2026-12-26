@@ -390,19 +390,70 @@ local sessionsByNPC = {}
 local historyByNPC = {}
 local turnByNPC = {}
 
+local function isPlayerTargetKey(k)
+    local s = tostring(k or "")
+    return s:sub(1, 7) == "player:"
+end
+
+local function countNpcOnlyBonds(npc)
+    local rels = type(npc and npc.relationships) == "table" and npc.relationships or {}
+    local n = 0
+    for k, v in pairs(rels) do
+        if type(v) == "table" and not isPlayerTargetKey(k) then
+            n = n + 1
+        end
+    end
+    return n
+end
+
 local function primaryBond(npc)
     local rels = type(npc.relationships) == "table" and npc.relationships or {}
     local p = state.player or {}
     local keys = {}
+    if p.accountKey and p.uuid then
+        keys[#keys + 1] = "player:" .. tostring(p.accountKey) .. ":" .. tostring(p.uuid)
+    end
     if p.uuid then keys[#keys + 1] = "player:char:" .. tostring(p.uuid) end
     if p.username then keys[#keys + 1] = "player:user:" .. tostring(p.username) end
+    keys[#keys + 1] = "player:local"
+    keys[#keys + 1] = "player:sandbox"
     for i = 1, #keys do
         if type(rels[keys[i]]) == "table" then return rels[keys[i]], keys[i] end
     end
+    -- Strictly restrict fallback to player:* keys; NEVER bleed npc:* family/friend bonds into player speech.
+    local playerKeys = {}
     for k, v in pairs(rels) do
-        if type(v) == "table" then return v, k end
+        if type(v) == "table" and isPlayerTargetKey(k) then
+            playerKeys[#playerKeys + 1] = tostring(k)
+        end
     end
-    return { approval = 0, respect = 0, familiarity = 0 }, "player:sandbox"
+    if #playerKeys > 0 then
+        table.sort(playerKeys, function(a, b) return a < b end)
+        return rels[playerKeys[1]], playerKeys[1]
+    end
+    return { approval = 0, respect = 0, familiarity = 0, targetKey = "player:sandbox" }, "player:sandbox"
+end
+
+local function normalizeOwnerFilter(raw)
+    if raw == nil then return nil end
+    local s = tostring(raw):lower():match("^%s*(.-)%s*$")
+    if s == "" or s == "all" or s == "*" then return nil end
+    if s == "core" or s == "psychopatzcore" then return "PsychopatzCore" end
+    if s == "hoomans" or s == "ph" or s == "projecthoomans" then return "ProjectHoomans" end
+    if s == "dt" or s == "dtcommon" or s == "dynamictrading" then return "DynamicTrading" end
+    return tostring(raw)
+end
+
+local function poolOwner(poolID)
+    local pool = Dialogue and Dialogue._pools and Dialogue._pools[poolID] or nil
+    local vars = pool and pool.variants or nil
+    if type(vars) == "table" and type(vars[1]) == "table" and vars[1].owner then
+        return tostring(vars[1].owner)
+    end
+    local pid = tostring(poolID or "")
+    if pid:sub(1, 3) == "dt." then return "DynamicTrading" end
+    if pid:sub(1, 6) == "actor." or pid:sub(1, 7) == "social." then return "PsychopatzCore" end
+    return "ProjectHoomans"
 end
 
 local function computeStance(npc, bond)
@@ -823,10 +874,15 @@ local function classifyRoleProfile(npc, ctx, bond, sess)
         route = "trader_conversation"
     end
     local caps = { "hoomans.social" }
+    local isRadio = (tostring(ctx and ctx.channel or "") == "radio") or (tostring(ctx and ctx.surface or "") == "radio")
     if isTrader then
         caps[#caps + 1] = "dt.trade"
         caps[#caps + 1] = "trade"
-        caps[#caps + 1] = "physicalTrade"
+        if not isRadio then
+            caps[#caps + 1] = "physicalTrade"
+        else
+            caps[#caps + 1] = "remoteSummon"
+        end
     end
     if isCompanion or isColonist then
         caps[#caps + 1] = "companion.orders"
@@ -903,13 +959,21 @@ local function buildRuntimeContext(npc, overrides, sess)
     ctx.playerName = playerName
     ctx.playerFirstName = playerFirst
     ctx.playerAddressName = playerFirst
-    ctx.channel = ctx.channel or "in_person"
+    ctx.surface = ctx.surface or ((ctx.channel == "radio") and "radio" or "full")
+    ctx.channel = (ctx.surface == "radio") and "radio" or (ctx.channel or "in_person")
     ctx.conversationMode = (ctx.channel == "radio") and "radio" or "physical"
     ctx.mode = ctx.conversationMode
+    ctx.nearbyLive = (ctx.nearbyLive == true or ctx.channelNearbyLive == true)
     ctx.hostile = profile.isHostile
     ctx.isTrader = profile.isTrader
     ctx.isCompanion = profile.isCompanion
     ctx.isColonist = profile.isColonist
+    ctx.actorAuthority = {
+        eligible = profile.isCompanion == true,
+        companion = profile.isCompanion == true,
+        owned = profile.isCompanion == true,
+        status = (profile.isCompanion == true) and "commandable" or "not_commandable",
+    }
     ctx.traderID = profile.isTrader and tostring(npc.traderID or npc.id) or nil
     ctx.actorID = npc.id
     ctx.capabilities = profile.capabilities
@@ -1198,9 +1262,102 @@ local function applySocialConsequences(npc, sess, bond, branch, ir)
     return deltas
 end
 
+local function buildAuditContext(npc, ctx, tokens, bond, bondKey, profile, chosenPool, variantID, choices)
+    local tier, isFallback, matchedWhen = nil, false, nil
+    local topRejected = {}
+    if chosenPool and Dialogue and Dialogue._pools and Dialogue._pools[chosenPool] then
+        local pool = Dialogue._pools[chosenPool]
+        local vars = (pool.sortedAll and #pool.sortedAll > 0) and pool.sortedAll or (pool.variants or {})
+        for i = 1, #vars do
+            local v = vars[i]
+            if v.id == variantID then
+                tier = v.tier or "normal"
+                local emptyWhen = (type(v.when) ~= "table") or (next(v.when) == nil)
+                isFallback = (tier == "fallback" or emptyWhen)
+                matchedWhen = v.when
+                break
+            end
+        end
+        if type(Dialogue.Explain) == "function" then
+            local okEx, ex = pcall(Dialogue.Explain, chosenPool, ctx, tokens)
+            if okEx and type(ex) == "table" and type(ex.rejected) == "table" then
+                for i = 1, math.min(3, #ex.rejected) do
+                    local r = ex.rejected[i]
+                    topRejected[#topRejected + 1] = {
+                        id = r.id,
+                        tier = r.tier,
+                        autoScore = r.autoScore,
+                        reason = r.reason,
+                    }
+                end
+            end
+        end
+    end
+    local nextChoices = {}
+    for i = 1, #(choices or {}) do
+        local c = choices[i]
+        nextChoices[#nextChoices + 1] = {
+            id = c.id,
+            kind = c.kind,
+            source = c.source,
+            label = c.label,
+            utterance = c.utterance,
+            enabled = c.enabled ~= false,
+        }
+    end
+    return {
+        situation = {
+            npcId = npc.id,
+            npcName = npc.name or npc.id,
+            role = profile.role,
+            archetype = profile.archetype,
+            mood = ctx.mood or npc.mood or "calm",
+            injured = ctx.injured == true,
+            traits = npc.traits or {},
+            stance = ctx.stance or "neutral",
+            approval = tonumber(bond and bond.approval) or 0,
+            respect = tonumber(bond and bond.respect) or 0,
+            familiarity = tonumber(bond and bond.familiarity) or 0,
+            bondTargetKey = tostring(bondKey or (bond and bond.targetKey) or "player:sandbox"),
+            bondKind = ctx.relBond,
+            bondClass = ctx.bondClass,
+            isolatedNpcBondCount = countNpcOnlyBonds(npc),
+            knowsName = ctx.identityNameKnown == true,
+            channel = ctx.channel or "in_person",
+            surface = ctx.surface or "full",
+            nearbyLive = ctx.nearbyLive == true,
+            isCompanion = profile.isCompanion == true,
+            isTrader = profile.isTrader == true,
+            isHostile = profile.isHostile == true,
+            isColonist = profile.isColonist == true,
+            world = {
+                weather = ctx.weather,
+                timeOfDay = ctx.timeOfDay,
+                isNight = ctx.isNightOrDusk == true,
+                nearbyZombies = ctx.nearbyZombies or 0,
+                hordePhase = ctx.hordePhase,
+                groupSize = ctx.groupSize or 1,
+                powerOn = ctx.powerOn ~= false,
+                waterOn = ctx.waterOn ~= false,
+            },
+        },
+        selection = {
+            chosenPool = chosenPool,
+            owner = chosenPool and poolOwner(chosenPool) or nil,
+            variant = variantID,
+            tier = tier,
+            isFallback = isFallback,
+            matchedWhen = matchedWhen,
+            topRejected = topRejected,
+        },
+        nextChoices = nextChoices,
+    }
+end
+
 local function openSession(npc, opts)
     local sess = getOrCreateSession(npc, true)
     local ctx, tokens, bond, stance, profile = buildRuntimeContext(npc, opts and opts.overrides or nil, sess)
+    local _, bondKey = primaryBond(npc)
     local actor = {
         id = npc.id,
         name = npc.name or npc.id,
@@ -1244,6 +1401,9 @@ local function openSession(npc, opts)
     sess.lastMessages = { { speaker = "npc", text = replyText, poolID = poolID } }
     sess.lastReply = replyText
     local choices = buildLiveChoices(npc, sess)
+    local auditCtx = (opts and opts.auditContext == true)
+        and buildAuditContext(npc, ctx, tokens, bond, bondKey, profile, poolID, variantID, choices)
+        or nil
     return {
         npcId = npc.id,
         npcName = npc.name or npc.id,
@@ -1253,6 +1413,7 @@ local function openSession(npc, opts)
         open = true,
         choices = choices,
         npc = compactNPCState(npc),
+        auditContext = auditCtx,
         trace = {
             intent = "OPEN_CONVERSATION",
             branch = "CONVERSATION_OPENED",
@@ -1507,6 +1668,10 @@ local function selectReply(npc, text, wantExplain, opts)
 
     local newStance = computeStance(npc, bond)
     local choices = buildLiveChoices(npc, sess)
+    local _, bondKey = primaryBond(npc)
+    local auditCtx = (opts.auditContext == true or wantExplain == true)
+        and buildAuditContext(npc, ctx, tokens, bond, bondKey, profile, chosenPool, variantID, choices)
+        or nil
 
     return {
         npcId = npc.id,
@@ -1519,6 +1684,7 @@ local function selectReply(npc, text, wantExplain, opts)
         openedStoryID = openedStoryID,
         choices = choices,
         npc = compactNPCState(npc),
+        auditContext = auditCtx,
         trace = {
             intent = parsed and (parsed.speechAct or parsed.intent) or branch,
             branch = branch,
@@ -1709,8 +1875,12 @@ local function clickChoice(npc, choice, wantExplain)
 
     -- Default: topic / suggestion / utterance -> submit directly through live SAY pipeline!
     local utterance = tostring(choice.utterance or choice.label or "")
-    local res = selectReply(npc, utterance, wantExplain, { topicID = choice.topicID })
+    local res = selectReply(npc, utterance, wantExplain, {
+        topicID = choice.topicID,
+        auditContext = (wantExplain == true) or (choice.auditContext == true),
+    })
     res.playerSay = utterance
+    res.buttonLabel = choice.label
     return res
 end
 
@@ -2156,9 +2326,14 @@ local function auditPool(poolID)
     }
 end
 
-local function auditAllPools()
+local function auditAllPools(ownerFilter)
+    local normOwner = normalizeOwnerFilter(ownerFilter)
     local ids = {}
-    for pid in pairs((Dialogue and Dialogue._pools) or {}) do ids[#ids + 1] = pid end
+    for pid in pairs((Dialogue and Dialogue._pools) or {}) do
+        if not normOwner or poolOwner(pid) == normOwner then
+            ids[#ids + 1] = pid
+        end
+    end
     table.sort(ids, function(a, b) return tostring(a) < tostring(b) end)
     local byKind, flagged = {}, {}
     local totalFindings, totalInfo = 0, 0
@@ -2167,13 +2342,14 @@ local function auditAllPools()
         totalInfo = totalInfo + (r.infoCount or 0)
         if r.findingCount and r.findingCount > 0 then
             totalFindings = totalFindings + r.findingCount
-            flagged[#flagged + 1] = { poolID = pid, findingCount = r.findingCount, findings = r.findings }
+            flagged[#flagged + 1] = { poolID = pid, owner = poolOwner(pid), findingCount = r.findingCount, findings = r.findings }
             for _, f in ipairs(r.findings) do
                 byKind[f.kind] = (byKind[f.kind] or 0) + 1
             end
         end
     end
     return {
+        ownerFilter = normOwner,
         poolCount = #ids,
         flaggedPools = #flagged,
         totalFindings = totalFindings,
@@ -2208,10 +2384,16 @@ local function serializeStoryChoices(choices)
     return out
 end
 
-local function listStories()
+local function listStories(ownerFilter)
+    local normOwner = normalizeOwnerFilter(ownerFilter)
     local ids = {}
     if Stories and type(Stories._stories) == "table" then
-        for id in pairs(Stories._stories) do ids[#ids + 1] = tostring(id) end
+        for id, s in pairs(Stories._stories) do
+            local ow = tostring((s and s.owner) or "unknown")
+            if not normOwner or ow == normOwner then
+                ids[#ids + 1] = tostring(id)
+            end
+        end
     end
     table.sort(ids, function(a, b) return a < b end)
     local out = {}
@@ -2219,6 +2401,7 @@ local function listStories()
         local s = Stories._stories[id]
         out[#out + 1] = {
             id = id,
+            owner = s and s.owner or "unknown",
             title = s and s.title or id,
             openingPoolID = s and s.openingPoolID or nil,
             choiceCount = (s and type(s.choices) == "table") and #s.choices or 0,
@@ -2292,7 +2475,7 @@ chooseStoryOption = function(npc, choiceIDOrIndex)
 end
 
 compactNPCState = function(npc)
-    local bond = primaryBond(npc)
+    local bond, bondKey = primaryBond(npc)
     local ctx = buildContext(npc)
     local sess = sessionsByNPC[npc.id]
     local profile = classifyRoleProfile(npc, ctx, bond, sess)
@@ -2316,6 +2499,8 @@ compactNPCState = function(npc)
         injured = npc.injured == true,
         traits = npc.traits or {},
         bond = bond,
+        bondTargetKey = bondKey,
+        isolatedNpcBondCount = countNpcOnlyBonds(npc),
         needs = npc.needs or {},
         turns = turnByNPC[npc.id] or 0,
         sessionOpen = sess and sess.open ~= false or false,
@@ -2394,7 +2579,7 @@ for line in io.stdin:lines() do
             if not npc then
                 respond({ ok = false, error = "npc_not_found" })
             else
-                respond({ ok = true, result = openSession(npc, { overrides = req.overrides }) })
+                respond({ ok = true, result = openSession(npc, { overrides = req.overrides, auditContext = req.auditContext == true }) })
             end
         elseif cmd == "GET_CHOICES" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
@@ -2409,7 +2594,9 @@ for line in io.stdin:lines() do
             if not npc then
                 respond({ ok = false, error = "npc_not_found" })
             else
-                local res, err = clickChoice(npc, req.choice or req, req.explain == true)
+                local ch = req.choice or req
+                if type(ch) == "table" and req.auditContext == true then ch.auditContext = true end
+                local res, err = clickChoice(npc, ch, req.explain == true)
                 if res then respond({ ok = true, result = res }) else respond({ ok = false, error = err or "click_failed" }) end
             end
         elseif cmd == "END_SESSION" then
@@ -2431,6 +2618,7 @@ for line in io.stdin:lines() do
                     eventType = req.eventType,
                     overrides = req.overrides,
                     strictPool = req.strictPool == true,
+                    auditContext = req.auditContext == true,
                 }
                 local label = req.label or req.eventType or req.poolID or "event"
                 respond({ ok = true, result = selectReply(npc, "[" .. tostring(label) .. "]", req.explain == true, opts) })
@@ -2442,10 +2630,29 @@ for line in io.stdin:lines() do
             if req.poolID and req.poolID ~= "" then
                 respond({ ok = true, audit = auditPool(tostring(req.poolID)) })
             else
-                respond({ ok = true, audit = auditAllPools() })
+                respond({ ok = true, audit = auditAllPools(req.owner) })
             end
         elseif cmd == "LIST_STORIES" then
-            respond({ ok = true, stories = listStories() })
+            respond({ ok = true, stories = listStories(req.owner) })
+        elseif cmd == "EVAL_NLU" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                if req.reset ~= false then
+                    openSession(npc, { overrides = req.overrides })
+                end
+                if type(req.setupTurns) == "table" then
+                    for i = 1, #req.setupTurns do
+                        selectReply(npc, tostring(req.setupTurns[i]), false, { overrides = req.overrides })
+                    end
+                end
+                local res = selectReply(npc, tostring(req.text or ""), req.explain == true, {
+                    overrides = req.overrides,
+                    auditContext = req.auditContext ~= false,
+                })
+                respond({ ok = true, result = res })
+            end
         elseif cmd == "STORY_OPEN" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             if not npc then
@@ -2473,6 +2680,7 @@ for line in io.stdin:lines() do
                 local opts = {
                     poolID = req.poolID,
                     overrides = req.overrides,
+                    auditContext = req.auditContext == true,
                 }
                 respond({ ok = true, result = selectReply(npc, req.text or "", req.explain == true, opts) })
             end
