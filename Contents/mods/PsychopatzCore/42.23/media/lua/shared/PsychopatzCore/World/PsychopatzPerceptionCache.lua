@@ -389,7 +389,9 @@ function Cache.GetThreatSnapshot(player, options)
     local dangerRadius = math.max(1, tonumber(options and options.dangerRadius) or Cache.DEFAULT_DANGER_RADIUS)
     local panicRadius = math.max(0.5, tonumber(options and options.panicRadius) or Cache.DEFAULT_PANIC_RADIUS)
     local blindspotRadius = math.max(panicRadius, tonumber(options and options.blindspotRadius) or Cache.DEFAULT_BLINDSPOT_RADIUS)
-    local wallBypassRadius = math.max(panicRadius, tonumber(options and options.wallBypassRadius) or Cache.DEFAULT_INDOOR_WALL_BYPASS_RADIUS)
+    local wallBypassRadius = (options and options.wallBypassRadius ~= nil)
+        and math.max(0, tonumber(options.wallBypassRadius) or 0)
+        or math.max(panicRadius, Cache.DEFAULT_INDOOR_WALL_BYPASS_RADIUS)
     local queryRadius = math.max(ambientRadius, dangerRadius)
     local ttl = tonumber(options and options.ttlMs) or Cache.DEFAULT_THREAT_TTL_MS
     local force = options and options.force == true

@@ -155,19 +155,27 @@ end
 
 function Guard.RegisterGuardedSurface(id, handler)
     id = tostring(id or "")
-    if id == "" or type(handler) ~= "table" or type(handler.isOpen) ~= "function"
-        or type(handler.close) ~= "function"
-    then
+    local isOpenFn = type(handler) == "table"
+        and (type(handler.isOpen) == "function" and handler.isOpen
+            or (type(handler.isActive) == "function" and handler.isActive or nil))
+        or nil
+    local closeFn = type(handler) == "table"
+        and (type(handler.close) == "function" and handler.close
+            or (type(handler.closeImmediate) == "function" and handler.closeImmediate or nil))
+        or nil
+    if id == "" or not isOpenFn or not closeFn then
         return false
     end
     Guard._surfaces[id] = {
         id = id,
         priority = tonumber(handler.priority) or 50,
-        isOpen = handler.isOpen,
+        isOpen = isOpenFn,
         getContext = type(handler.getContext) == "function" and handler.getContext or nil,
+        getPanicRadius = type(handler.getPanicRadius) == "function" and handler.getPanicRadius or nil,
+        wallBypassRadius = handler.wallBypassRadius ~= nil and tonumber(handler.wallBypassRadius) or nil,
         warn = type(handler.warn) == "function" and handler.warn or nil,
         abortWarn = type(handler.abortWarn) == "function" and handler.abortWarn or nil,
-        close = handler.close,
+        close = closeFn,
     }
     rebuildSurfaceOrder()
     return true
@@ -220,6 +228,8 @@ local function collectOpenSurfaces()
         guardThreats = true,
         allRadio = true,
         hasAnyContext = false,
+        panicRadiusOverride = nil,
+        wallBypassRadius = nil,
     }
     for i = 1, #Guard._surfaceOrder do
         local surf = Guard._surfaces[Guard._surfaceOrder[i]]
@@ -227,6 +237,20 @@ local function collectOpenSurfaces()
             local ok, open = pcall(surf.isOpen)
             if ok and open == true then
                 openList[#openList + 1] = surf
+                if surf.getPanicRadius then
+                    local okR, r = pcall(surf.getPanicRadius)
+                    if okR and tonumber(r) then
+                        local rv = tonumber(r)
+                        if mergedCtx.panicRadiusOverride == nil or rv > mergedCtx.panicRadiusOverride then
+                            mergedCtx.panicRadiusOverride = rv
+                        end
+                    end
+                end
+                if surf.wallBypassRadius ~= nil then
+                    if mergedCtx.wallBypassRadius == nil or surf.wallBypassRadius < mergedCtx.wallBypassRadius then
+                        mergedCtx.wallBypassRadius = surf.wallBypassRadius
+                    end
+                end
                 if surf.getContext then
                     local okC, ctx = pcall(surf.getContext)
                     if okC and type(ctx) == "table" then
@@ -365,11 +389,12 @@ function Guard.Update(nowOverride, forcePoll)
     end
     st.lastPollAtMs = t
 
-    local dangerRadius = Guard.GetDangerRadius()
-    local panicRadius = Guard.GetPanicRadius()
+    local panicRadius = math.max(Guard.GetPanicRadius(), tonumber(ctx.panicRadiusOverride) or 0)
+    local dangerRadius = math.max(Guard.GetDangerRadius(), panicRadius)
     local snap = PerceptionCache.GetThreatSnapshot(ctx.player, {
         dangerRadius = dangerRadius,
         panicRadius = panicRadius,
+        wallBypassRadius = ctx.wallBypassRadius,
         speakerNPC = ctx.speakerNPC,
         speakerID = ctx.speakerID,
         speakerRecord = ctx.speakerRecord,

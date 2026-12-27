@@ -389,7 +389,25 @@ def export_to_project_hoomans(
     loaded_a = _load_clip_arg(clip_a, clip_a_name, cfg)
     loaded_b = _load_clip_arg(clip_b, clip_b_name or f"{clip_a_name}_Partner", cfg) if clip_b is not None else None
 
-    anims_dir = common_media / "anims_X" / "Bob" / subfolder.strip("/")
+    core_common = common_media
+    ph_common = common_media
+    if mode_l == "unified_expression":
+        # Resolve Core & PH roots cleanly before planning clips, whether mod_root is
+        # PsychopatzCore or ProjectHoomans, so shared solo .x clips always land in PC_Social.
+        resolved_root = Path(mod_root).expanduser().resolve()
+        if (resolved_root / "Contents" / "mods" / "PsychopatzCore").is_dir():
+            core_common = resolved_root / "Contents" / "mods" / "PsychopatzCore" / "common" / "media"
+            ph_common = resolved_root.parent / "ProjectHoomans" / "Contents" / "mods" / "ProjectHoomans" / "common" / "media"
+        else:
+            ph_common = common_media
+            sibling_core = resolved_root.parent / "psychopatzCore" / "Contents" / "mods" / "PsychopatzCore" / "common" / "media"
+            if not sibling_core.is_dir():
+                sibling_core = resolved_root.parent / "PsychopatzCore" / "Contents" / "mods" / "PsychopatzCore" / "common" / "media"
+            core_common = sibling_core if sibling_core.is_dir() else common_media
+        anims_dir = core_common / "anims_X" / "Bob" / "PC_Social"
+    else:
+        anims_dir = common_media / "anims_X" / "Bob" / subfolder.strip("/")
+
     _plan_x_clip(loaded_a, anims_dir / f"{loaded_a.name}.x")
     if loaded_b is not None:
         _plan_x_clip(loaded_b, anims_dir / f"{loaded_b.name}.x")
@@ -452,15 +470,17 @@ def export_to_project_hoomans(
     elif mode_l == "animation_scene":
         bump_name = xml_prefix or loaded_a.name
         node_name = bump_name if bump_name.startswith("PNC_") else f"PNC_{bump_name}"
+        is_loop = bool(looped) if looped is not None else False
         xml_text = build_animset_xml(
             node_name=node_name,
             anim_name=loaded_a.name,
             conditions=[
                 {"name": "BumpType", "type": "STRING", "value": bump_name},
             ],
-            looped=bool(looped) if looped is not None else False,
+            looped=is_loop,
             priority=priority,
             blend_time=0.15,
+            events=None if is_loop else [{"name": "SetVariable", "time": "End", "param": "BumpAnimFinished=true"}],
         )
         xml_path = common_media / "AnimSets" / "zombie" / "bumped" / f"{node_name}.xml"
         _plan_text(xml_path, xml_text, "animset_xml")
@@ -556,17 +576,6 @@ def export_to_project_hoomans(
         dur_ms = int(round(loaded_a.duration_sec * 1000.0)) or 2200
         anim_id = blueprint_id or f"social.{p_state}"
 
-        # Resolve Core & PH roots cleanly whether mod_root is PsychopatzCore or ProjectHoomans
-        core_root = Path(mod_root).expanduser().resolve()
-        if (core_root / "Contents" / "mods" / "PsychopatzCore").is_dir():
-            core_common = core_root / "Contents" / "mods" / "PsychopatzCore" / "common" / "media"
-            ph_common = core_root.parent / "ProjectHoomans" / "Contents" / "mods" / "ProjectHoomans" / "common" / "media"
-        else:
-            ph_common = common_media
-            core_common = core_root.parent / "psychopatzCore" / "Contents" / "mods" / "PsychopatzCore" / "common" / "media"
-            if not core_common.is_dir():
-                core_common = common_media
-
         portrait_xml = build_animset_xml(
             node_name=portrait_node,
             anim_name=loaded_a.name,
@@ -597,6 +606,7 @@ def export_to_project_hoomans(
             speed_scale="1.00",
             deferred_bone_axis="Y",
             early_transition_out=not is_loop,
+            events=None if is_loop else [{"name": "SetVariable", "time": "End", "param": "BumpAnimFinished=true"}],
         )
         _plan_text(ph_common / "AnimSets" / "zombie" / "bumped" / f"{bump_node}.xml", live_xml, "live_xml")
 

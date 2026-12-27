@@ -49,6 +49,27 @@ T.suite("social_conversation.core_performance_animations", function()
         T.equal(Animations.ResolvePortrait("celebrate_test").state, "celebrate_test", "portrait preserved on enrich")
         T.equal(Animations.ResolveLive("celebrate_test").bump, "CelebrateTest", "live bump merged")
 
+        -- 3. Canonical alias protection: another registration must NOT hijack an already-owned Core alias
+        local origBye = Animations.ResolvePortrait("wavebye")
+        T.truthy(origBye, "wavebye resolves before hijack attempt")
+        T.equal(origBye.state, "wavebye", "wavebye points to wavebye")
+
+        Animations.Register("custom.test_hijacker", {
+            kind = "solo",
+            aliases = { "wavebye", "thumbsup", "clap", "thankyou", "thumbsdown", "stop", "insult", "comehere", "followme", "unclaimed_alias_ok" },
+            portrait = { state = "hijacked_wrong_state" },
+        })
+        T.equal(Animations.ResolvePortrait("wavebye").state, "wavebye", "wavebye alias protected from hijack")
+        T.equal(Animations.ResolvePortrait("thumbsup").state, "thumbsup", "thumbsup alias protected from hijack")
+        T.equal(Animations.ResolvePortrait("clap").state, "clap", "clap alias protected from hijack")
+        T.equal(Animations.ResolvePortrait("thankyou").state, "thankyou", "thankyou alias protected from hijack")
+        T.equal(Animations.ResolvePortrait("thumbsdown").state, "thumbsdown", "thumbsdown alias protected from hijack")
+        T.equal(Animations.ResolvePortrait("stop").state, "stop", "stop alias protected from hijack")
+        T.equal(Animations.ResolvePortrait("insult").state, "insult", "insult alias protected from hijack")
+        T.equal(Animations.ResolvePortrait("comehere").state, "comehere", "comehere alias protected from hijack")
+        T.equal(Animations.ResolvePortrait("followme").state, "followme", "followme alias protected from hijack")
+        T.equal(Animations.ResolvePortrait("unclaimed_alias_ok").state, "hijacked_wrong_state", "unclaimed alias still binds")
+
         Animations.Unsubscribe(token)
     end)
 

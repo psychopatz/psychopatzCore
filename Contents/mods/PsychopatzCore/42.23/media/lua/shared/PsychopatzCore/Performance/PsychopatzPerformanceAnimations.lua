@@ -114,7 +114,11 @@ function Animations.Register(id, spec)
     Animations._entries[key] = entry
     Animations._aliases[key] = key
     for i = 1, #entry.aliases do
-        Animations._aliases[entry.aliases[i]] = key
+        local alias = entry.aliases[i]
+        local owner = Animations._aliases[alias]
+        if owner == nil or owner == key or Animations._entries[owner] == nil then
+            Animations._aliases[alias] = key
+        end
     end
     if entry.portrait and entry.portrait.state then
         local ps = normalizeKey(entry.portrait.state)

@@ -225,8 +225,12 @@ class TestPzAnimStudio(unittest.TestCase):
             xml_entry = [f for f in res_p["files"] if f["kind"] == "animset_xml"][0]
 
             # Verify unified_expression dry-run emits Core Portrait XML + PH Live XML + self-registering Lua
+            # AND writes shared solo .x clips into PsychopatzCore/common/media/anims_X/Bob/PC_Social/
+            # even when mod_root points to ProjectHoomans, with BumpAnimFinished=true on non-looped live XML.
+            ph_root = Path(td) / "ProjectHoomans"
+            (ph_root / "Contents" / "mods" / "ProjectHoomans" / "common" / "media").mkdir(parents=True)
             res_uni = export_to_project_hoomans(
-                mod_root=core_root,
+                mod_root=ph_root,
                 mode="unified_expression",
                 clip_a="Bob_Idle",
                 clip_a_name="PNC_TestUnifiedCry",
@@ -240,6 +244,11 @@ class TestPzAnimStudio(unittest.TestCase):
             self.assertIn("portrait_xml", kinds)
             self.assertIn("live_xml", kinds)
             self.assertIn("lua_expression", kinds)
+            x_entry = [f for f in res_uni["files"] if f["kind"] == "x_clip"][0]
+            self.assertIn("PsychopatzCore/common/media/anims_X/Bob/PC_Social/PNC_TestUnifiedCry.x", x_entry["path"])
+            live_entry = [f for f in res_uni["files"] if f["kind"] == "live_xml"][0]
+            self.assertIn("BumpAnimFinished=true", live_entry["diff_preview"])
+            self.assertIn("SetVariable", live_entry["diff_preview"])
 
             # Verify the 4 shared Cry .x clips live in psychopatzCore/common/media/anims_X/Bob/PC_Social/
             core_cry_dir = Path("/home/psychopatz/Zomboid/Workshop/psychopatzCore/Contents/mods/PsychopatzCore/common/media/anims_X/Bob/PC_Social")
