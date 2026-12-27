@@ -417,8 +417,11 @@ function ISPsychopatzTradeWindow:refreshInventory(force)
         if self.bagCycleButton.setTitle then self.bagCycleButton:setTitle(bagLabel) end
     end
 
-    -- Hydrate authoritative haggle session status from snapshot if provided
+    -- Hydrate authoritative haggle session status & live social mood from snapshot
     local snap = endpoint.snapshot
+    if type(snap) == "table" and I.Sidebar and type(I.Sidebar.HydrateFromSnapshot) == "function" then
+        I.Sidebar.HydrateFromSnapshot(self, snap)
+    end
     if type(snap) == "table" and type(snap.haggle) == "table" then
         self.haggleState = {
             patience = tonumber(snap.haggle.patience) or 3,

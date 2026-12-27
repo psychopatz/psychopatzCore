@@ -29,6 +29,46 @@ Dialogue.RegisterOverlay("TL", {
     env_rain = {
         "Malakas ang ulan - mahirap marinig ang yabag.",
     },
+    apologize_unforgivable = {
+        "Pinatay mo ang isa sa amin. Walang salitang makakaayos niyan.",
+        "Huwag ka nang magsayang ng laway. Hindi mabubura ng sorry ang dugong iyan.",
+    },
+    apologize_no_grievance = {
+        "Para saan? Ayos naman tayo.",
+        "Wala ka namang ginawa - hindi mo kailangang humingi ng tawad.",
+    },
+    apologize_mismatch = {
+        "Hindi sapat ang simpleng sorry pagkatapos ng ginawa mo.",
+        "Akala mo ba sapat na ang basta sorry para doon? Pag-isipan mo ulit.",
+    },
+    apologize_needs_gift = {
+        "Mura lang ang salita pagkatapos niyan. Patunayan mo - magdala ka ng pambawi o gumawa ng tama.",
+        "Narinig kita, pero hindi sapat ang salita. Ipakita mo sa gawa o kapaki-pakinabang na gamit.",
+    },
+    apologize_assault = {
+        "Sige... itago mo ang kamay at baril mo mula ngayon.",
+        "Sinaktan mo ako minsan - huwag nang maulit. Magpatuloy na tayo.",
+    },
+    apologize_threat = {
+        "Nakakamatay ang matapang na salita rito. Mabuting kumalma ka - ayos na tayo.",
+        "Sige, kalimutan na ang banta. Maging maayos ka na mula ngayon.",
+    },
+    apologize_profanity = {
+        "Sige - pagod lahat ng tao rito. Ayusin mo lang ang tono mo sa susunod at ayos na tayo.",
+        "Kalimutan na ang masasamang salita. Magsimula tayo nang maayos.",
+    },
+    apologize_time_waster = {
+        "Huwag mo na lang akong papuntahin nang walang saysay sa susunod. Quits na tayo.",
+        "Sige - mahalaga ang oras dito, kaya siguraduhin mo sa susunod.",
+    },
+    apologize_ripoff = {
+        "Patas na usapan ang nagpapanatiling buhay sa tao. Maging tapat ka sa susunod at ayos na tayo.",
+        "Sige, kalimutan na ang maling bilihan na iyon. Magpakatotoo ka na sa susunod.",
+    },
+    apologize_betrayal = {
+        "Mahirap ibalik ang tiwala kapag nasira - huwag mo na akong lokohin ulit.",
+        "Sige. Manipis pa ang tiwala ko sa'yo, pero makikinig ako.",
+    },
     apologize_radio = { "Sige, kalimutan na natin. Ano ang kailangan mo?" },
     apologize_default = { "Sige, ayos na. Magpatuloy na tayo." },
     complain_radio = { "Oo nga. Mahirap talaga sa lahat ng linya." },
@@ -37,6 +77,14 @@ Dialogue.RegisterOverlay("TL", {
     self_default = { "Lahat tayo nagkakamali dito." },
     compliment_radio = { "Salamat. Nakakagaan marinig ng maayos sa linya." },
     compliment_default = { "Salamat, na-appreciate ko iyan." },
+    gift_unforgivable = {
+        "Itago mo iyan. Hindi mo mabibili ang buhay ng isa sa amin.",
+        "Ilalis mo iyan sa harap ko. Walang gamit na makakapagpatawad sa ginawa mo.",
+    },
+    gift_spoiled_backfire = {
+        "Nagbibiro ka ba? Bibigyan mo ako ng bulok na basura?",
+        "Itago mo iyang sirang gamit mo - pambabastos iyan.",
+    },
     gift_radio = { "Hindi maipapasa ang gamit sa radyo - itabi mo hanggang magkita tayo." },
     gift_default = { "Salamat - malaking tulong ito." },
     hostile_radio_fed_up = { "Sige. Humanap ka ng ibang channel. *click*" },
