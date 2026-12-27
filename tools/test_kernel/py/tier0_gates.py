@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .b42_contract_extractor import read_baseline_manifest
 from .b42_signature_guard import DEFAULT_JAVA_ROOT, validate_signatures
+from .kahlua_load_order_guard import audit_kahlua_load_order
 from .cross_mod_contract_audit import (
     BAD_UI_GLYPHS,
     GLYPH_ALLOWLIST,
@@ -612,6 +613,51 @@ def check_dialogue_quality(
     return GateResult("dialogue_quality", proc.returncode == 0, summary, details)
 
 
+def check_kahlua_load_order(
+    repo_root: Path,
+    core_repo: Path,
+    target_files: list[Path] | None = None,
+) -> GateResult:
+    """Enforce PZ Build 42 Kahlua2 boot-order safety on changed Lua files (and report full-repo counts)."""
+    if not (repo_root / "Contents/mods").is_dir():
+        return GateResult("kahlua_load_order", True, "no Contents/mods directory")
+    # When running targeted/changed checks, fail on any hazard in target_files.
+    # On full-suite runs, check git-changed files so new/edited code can never
+    # introduce a Kahlua2 load-order crash (while existing legacy debt is surfaced
+    # via `kahlua_load_order_guard.py <repo>`).
+    effective_targets = target_files
+    if effective_targets is None:
+        try:
+            proc = subprocess.run(
+                ["git", "status", "--porcelain"],
+                cwd=str(repo_root),
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if proc.returncode == 0:
+                changed: list[Path] = []
+                for ln in proc.stdout.splitlines():
+                    if len(ln) >= 4:
+                        rel = ln[3:].strip().split(" -> ")[-1]
+                        if rel.endswith(".lua") and rel.startswith("Contents/mods/"):
+                            p = (repo_root / rel).resolve()
+                            if p.is_file():
+                                changed.append(p)
+                effective_targets = changed
+        except Exception:
+            effective_targets = []
+    if not effective_targets:
+        return GateResult("kahlua_load_order", True, "PASS 0 changed mod Lua files")
+    hazards = audit_kahlua_load_order(repo_root, core_repo=core_repo, target_files=effective_targets)
+    return GateResult(
+        "kahlua_load_order",
+        len(hazards) == 0,
+        f"PASS {len(effective_targets)} changed Lua file(s)" if not hazards else f"FAIL {len(hazards)} Kahlua2 load-order hazard(s)",
+        tuple(hazards[:20]),
+    )
+
+
 def run_tier0_gates(
     repo_root: Path,
     core_repo: Path,
@@ -631,6 +677,7 @@ def run_tier0_gates(
     results.append(check_ascii_ui_glyphs(repo_root, target_files=changed_files))
     results.append(check_split_system_traps(repo_root, target_files=changed_files))
     results.append(check_mod_isolation(repo_root, target_files=changed_files))
+    results.append(check_kahlua_load_order(repo_root, core_repo, target_files=changed_files))
     results.append(check_pz_verify(repo_root, target_files=changed_files))
     results.append(check_contract_matrix(repo_root, core_repo, env, lua_bin=lua_bin))
     results.append(check_dialogue_quality(repo_root, core_repo, env, lua_bin=lua_bin))

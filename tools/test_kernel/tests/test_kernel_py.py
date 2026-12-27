@@ -285,6 +285,70 @@ class TestKernelPythonSuite(unittest.TestCase):
             self.assertTrue(any("javaCalls.perTick" in m for m in msgs))
             self.assertTrue(any("wire.bytesPerTick" in m for m in msgs))
 
+    def test_kahlua_load_order_guard_catches_alpha_and_common_first_hazards(self) -> None:
+        from tools.test_kernel.py.kahlua_load_order_guard import audit_kahlua_load_order
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            # 1. Alphabetical client hazard: Hub loads before Surfaces without require
+            ctx_dir = repo / "Contents/mods/TestMod/42.23/media/lua/client/PNC/UI/Context"
+            ctx_dir.mkdir(parents=True)
+            hub = ctx_dir / "PNC_ContextHub.lua"
+            surf = ctx_dir / "PNC_ContextSurfaces.lua"
+            hub.write_text(
+                "PNC = PNC or {}\n"
+                "local Selection = PNC.NPCSelection\n"
+                "function PNC.Build() return Selection.CollectNearbyNPCs() end\n",
+                encoding="utf-8",
+            )
+            surf.write_text(
+                "PNC = PNC or {}\n"
+                "PNC.NPCSelection = PNC.NPCSelection or {}\n"
+                "function PNC.NPCSelection.CollectNearbyNPCs() return {} end\n",
+                encoding="utf-8",
+            )
+
+            # 2. common/ loads BEFORE 42.23/ hazard
+            common_dir = repo / "Contents/mods/TestMod/common/media/lua/shared/PsychopatzCore/Definitions"
+            ver_dir = repo / "Contents/mods/TestMod/42.23/media/lua/shared/PsychopatzCore/Performance"
+            common_dir.mkdir(parents=True)
+            ver_dir.mkdir(parents=True)
+            gestures = common_dir / "CoreGestures.lua"
+            registry = ver_dir / "PsychopatzPerformanceAnimations.lua"
+            gestures.write_text(
+                "local Animations = PsychopatzCore.Performance.Animations\n"
+                "Animations.Register('wavehi', {})\n",
+                encoding="utf-8",
+            )
+            registry.write_text(
+                "PsychopatzCore = PsychopatzCore or {}\n"
+                "PsychopatzCore.Performance = PsychopatzCore.Performance or {}\n"
+                "PsychopatzCore.Performance.Animations = {}\n"
+                "function PsychopatzCore.Performance.Animations.Register() end\n",
+                encoding="utf-8",
+            )
+
+            hits = audit_kahlua_load_order(repo)
+            self.assertTrue(any("PNC_ContextHub.lua" in h and "PNC.NPCSelection" in h for h in hits), hits)
+            self.assertTrue(any("CoreGestures.lua" in h and "PsychopatzCore.Performance.Animations" in h for h in hits), hits)
+
+            # Adding explicit `require` resolves both cleanly
+            hub.write_text(
+                'require "PNC/UI/Context/PNC_ContextSurfaces"\n'
+                "PNC = PNC or {}\n"
+                "local Selection = PNC.NPCSelection\n"
+                "function PNC.Build() return Selection.CollectNearbyNPCs() end\n",
+                encoding="utf-8",
+            )
+            gestures.write_text(
+                'require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"\n'
+                "local Animations = PsychopatzCore.Performance.Animations\n"
+                "Animations.Register('wavehi', {})\n",
+                encoding="utf-8",
+            )
+            hits_after = audit_kahlua_load_order(repo)
+            self.assertEqual(hits_after, [], f"Expected 0 hazards after adding require, got: {hits_after}")
+
 
 if __name__ == "__main__":
     unittest.main()
