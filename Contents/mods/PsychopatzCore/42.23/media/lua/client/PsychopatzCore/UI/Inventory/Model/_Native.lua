@@ -49,16 +49,70 @@ local function resolveScriptItem(fullType)
     return nil
 end
 
-local function resolveScriptTexture(scriptItem)
+local function isPlaceholderTexture(texture)
+    if not texture then return true end
+    local name = safeCall(texture, "getName", nil)
+    if type(name) ~= "string" or name == "" then return false end
+    local clean = string.lower(name)
+    clean = string.gsub(clean, "\\", "/")
+    clean = string.gsub(clean, "^.*/", "")
+    clean = string.gsub(clean, "%.png$", "")
+    return clean == "question_on"
+        or clean == "question_highlight"
+        or clean == "questionmark"
+        or clean == "question_mark"
+end
+
+local function imageResolver()
+    local ui = PsychopatzCore and PsychopatzCore.UI or nil
+    if ui and type(ui.ImageResolver) == "table" then
+        return ui.ImageResolver
+    end
+    local ok, mod = pcall(require, "PsychopatzCore/UI/Components/PsychopatzImageResolver")
+    if ok and type(mod) == "table" then return mod end
+    return nil
+end
+
+local function resolveScriptTexture(scriptItem, fullType)
     if not scriptItem then return nil end
     local tex = safeCall(scriptItem, "getNormalTexture", nil)
-    if tex then return tex end
+    if tex and not isPlaceholderTexture(tex) then return tex end
+
+    -- Furniture / Moveable items keep Question_On as normalTexture and store
+    -- their real art on worldObjectSprite (or via Moveable.ReadFromWorldSprite).
+    local worldSprite = safeCall(scriptItem, "getWorldObjectSprite", nil)
+    if type(worldSprite) == "string" and worldSprite ~= "" and type(getTexture) == "function" then
+        local spriteMgr = IsoSpriteManager and IsoSpriteManager.instance or nil
+        local spr = spriteMgr and safeCall(spriteMgr, "getSprite", nil, worldSprite) or nil
+        if not spr and spriteMgr and spriteMgr.namedMap then
+            spr = safeCall(spriteMgr.namedMap, "get", nil, worldSprite)
+        end
+        if spr and safeCall(spr, "getSpriteGrid", nil) ~= nil then
+            local okFp, fpTex = pcall(getTexture, "Item_Flatpack")
+            if okFp and fpTex and not isPlaceholderTexture(fpTex) then return fpTex end
+        end
+        local okSpr, sprTex = pcall(getTexture, worldSprite)
+        if okSpr and sprTex and not isPlaceholderTexture(sprTex) then
+            local split = safeCall(sprTex, "splitIcon", nil)
+            if split and not isPlaceholderTexture(split) then return split end
+            return sprTex
+        end
+    end
+
+    local resolver = imageResolver()
+    if resolver and type(resolver.ResolveItemTexture) == "function" and fullType and fullType ~= "" then
+        local okRes, resolved = pcall(resolver.ResolveItemTexture, fullType)
+        if okRes and resolved and not isPlaceholderTexture(resolved) then
+            return resolved
+        end
+    end
+
     local icon = safeCall(scriptItem, "getIcon", nil)
     if type(icon) == "string" and icon ~= "" and type(getTexture) == "function" then
         local ok, iconTex = pcall(getTexture, "Item_" .. icon)
-        if ok and iconTex then return iconTex end
+        if ok and iconTex and not isPlaceholderTexture(iconTex) then return iconTex end
         local okRaw, rawTex = pcall(getTexture, icon)
-        if okRaw and rawTex then return rawTex end
+        if okRaw and rawTex and not isPlaceholderTexture(rawTex) then return rawTex end
     end
     return nil
 end
@@ -67,7 +121,10 @@ local function probe(fullType)
     fullType = tostring(fullType or "")
     if PROBE_CACHE[fullType] then return PROBE_CACHE[fullType] end
     local scriptItem = resolveScriptItem(fullType)
+    local fallbackPlaceholderTex = nil
     if scriptItem then
+        local resolvedTex = resolveScriptTexture(scriptItem, fullType)
+        fallbackPlaceholderTex = safeCall(scriptItem, "getNormalTexture", nil)
         local result = {
             fullType = fullType,
             name = tostring(safeCall(scriptItem, "getDisplayName", fullType)),
@@ -75,17 +132,19 @@ local function probe(fullType)
                 safeCall(scriptItem, "getDisplayCategory", nil)
                 or safeCall(scriptItem, "getCategory", "Item")
             ),
-            texture = resolveScriptTexture(scriptItem),
+            texture = resolvedTex,
             weight = tonumber(
                 safeCall(scriptItem, "getActualWeight", nil)
                 or safeCall(scriptItem, "getWeight", 0)
             ) or 0,
             conditionMax = tonumber(safeCall(scriptItem, "getConditionMax", nil)),
         }
-        if result.texture or result.name ~= fullType then
+        if result.texture ~= nil then
             PROBE_CACHE[fullType] = result
             return result
         end
+        -- No usable texture from script alone (e.g., Moveable furniture whose
+        -- icon requires ReadFromWorldSprite); fall through to instanceItem once.
     end
     local creator = Model._itemCreator
     local item = creator and creator(fullType) or nil
@@ -100,19 +159,32 @@ local function probe(fullType)
     if type(item) == "table" and not item.getDisplayName and item[1] then
         item = item[1]
     end
+    local instanceTex = safeCall(item, "getTex", nil)
+    if isPlaceholderTexture(instanceTex) then
+        instanceTex = nil
+    end
     local result = {
         fullType = fullType,
-        name = tostring(safeCall(item, "getDisplayName", fullType)),
-        category = tostring(
-            safeCall(item, "getDisplayCategory", nil)
-            or safeCall(item, "getCategory", "Item")
+        name = tostring(
+            (item and safeCall(item, "getDisplayName", nil))
+            or (scriptItem and safeCall(scriptItem, "getDisplayName", nil))
+            or fullType
         ),
-        texture = safeCall(item, "getTex", nil),
+        category = tostring(
+            (item and (safeCall(item, "getDisplayCategory", nil) or safeCall(item, "getCategory", nil)))
+            or (scriptItem and (safeCall(scriptItem, "getDisplayCategory", nil) or safeCall(scriptItem, "getCategory", nil)))
+            or "Item"
+        ),
+        texture = instanceTex or fallbackPlaceholderTex,
         weight = tonumber(
-            safeCall(item, "getActualWeight", nil)
-            or safeCall(item, "getWeight", 0)
+            (item and (safeCall(item, "getActualWeight", nil) or safeCall(item, "getWeight", nil)))
+            or (scriptItem and (safeCall(scriptItem, "getActualWeight", nil) or safeCall(scriptItem, "getWeight", nil)))
+            or 0
         ) or 0,
-        conditionMax = tonumber(safeCall(item, "getConditionMax", nil)),
+        conditionMax = tonumber(
+            (item and safeCall(item, "getConditionMax", nil))
+            or (scriptItem and safeCall(scriptItem, "getConditionMax", nil))
+        ),
     }
     PROBE_CACHE[fullType] = result
     return result

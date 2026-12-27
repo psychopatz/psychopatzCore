@@ -143,12 +143,41 @@ local function getScriptItem(fullType)
     return nil
 end
 
+local function resolveWorldSpriteTexture(scriptItem)
+    if not scriptItem then return nil end
+    local worldSprite = safeCall(scriptItem, "getWorldObjectSprite")
+    if type(worldSprite) ~= "string" or worldSprite == "" then return nil end
+
+    -- Mirror vanilla Moveable.ReadFromWorldSprite: multi-tile furniture uses
+    -- Item_Flatpack; single-tile furniture uses the world sprite's splitIcon().
+    local spriteMgr = IsoSpriteManager and IsoSpriteManager.instance or nil
+    local spr = spriteMgr and safeCall(spriteMgr, "getSprite", worldSprite) or nil
+    if not spr and spriteMgr and spriteMgr.namedMap then
+        spr = safeCall(spriteMgr.namedMap, "get", worldSprite)
+    end
+    if spr and safeCall(spr, "getSpriteGrid") ~= nil then
+        local flatpack = textureFromPath("Item_Flatpack")
+        if flatpack then return flatpack end
+    end
+
+    local sprTex = textureFromPath(worldSprite)
+    if sprTex then
+        local split = safeCall(sprTex, "splitIcon")
+        if isUsableTexture(split) then return split end
+        return sprTex
+    end
+    return nil
+end
+
 local function resolveScriptItemTexture(fullType)
     local scriptItem = getScriptItem(fullType)
     if not scriptItem then return nil end
 
     local texture = coerceTexture(safeCall(scriptItem, "getNormalTexture"))
         or coerceTexture(safeCall(scriptItem, "getIconTexture"))
+    if texture then return texture end
+
+    texture = resolveWorldSpriteTexture(scriptItem)
     if texture then return texture end
 
     local icons = {}

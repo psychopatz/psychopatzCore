@@ -539,6 +539,7 @@ function Presentation.NewSelection()
         selectedActorID = nil,
         highlightedActorID = nil,
         trackedActorID = nil,
+        trackedActorIDs = {},
         revision = 0,
     }
 end
@@ -563,7 +564,55 @@ function Presentation.HighlightActor(state, actorID)
 end
 
 function Presentation.TrackActor(state, actorID)
-    return updateSelection(state, "trackedActorID", actorID)
+    state = type(state) == "table" and state or Presentation.NewSelection()
+    state.trackedActorIDs = type(state.trackedActorIDs) == "table" and state.trackedActorIDs or {}
+    local key = (actorID ~= nil and tostring(actorID) ~= "") and tostring(actorID) or nil
+    if not key then
+        if state.trackedActorID == nil and #state.trackedActorIDs == 0 then
+            return state, "unchanged"
+        end
+        state.trackedActorID = nil
+        state.trackedActorIDs = {}
+        state.revision = math.max(0, tonumber(state.revision) or 0) + 1
+        return state, "changed"
+    end
+    local exists = false
+    for i = 1, #state.trackedActorIDs do
+        if state.trackedActorIDs[i] == key then exists = true; break end
+    end
+    if not exists then
+        state.trackedActorIDs[#state.trackedActorIDs + 1] = key
+    end
+    state.trackedActorID = key
+    state.revision = math.max(0, tonumber(state.revision) or 0) + 1
+    return state, "changed"
+end
+
+function Presentation.AddTrackedActor(state, actorID)
+    return Presentation.TrackActor(state, actorID)
+end
+
+function Presentation.RemoveTrackedActor(state, actorID)
+    state = type(state) == "table" and state or Presentation.NewSelection()
+    state.trackedActorIDs = type(state.trackedActorIDs) == "table" and state.trackedActorIDs or {}
+    local key = tostring(actorID or "")
+    if key == "" then return state, "unchanged" end
+    local removed = false
+    for i = #state.trackedActorIDs, 1, -1 do
+        if state.trackedActorIDs[i] == key then
+            table.remove(state.trackedActorIDs, i)
+            removed = true
+        end
+    end
+    if state.trackedActorID == key then
+        state.trackedActorID = state.trackedActorIDs[#state.trackedActorIDs] or nil
+        removed = true
+    end
+    if removed then
+        state.revision = math.max(0, tonumber(state.revision) or 0) + 1
+        return state, "changed"
+    end
+    return state, "unchanged"
 end
 
 function Presentation.ResolveActor(entries, actorID)

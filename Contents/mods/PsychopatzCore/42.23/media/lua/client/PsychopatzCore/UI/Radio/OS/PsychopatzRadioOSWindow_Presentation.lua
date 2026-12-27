@@ -471,6 +471,10 @@ function Window:putAway(reason, options)
     if activeInline and activeInline.isRadio and inline.Close then
         inline.Close("radio_hidden")
     end
+    if self.presentationState == "hidden" or self.presentationState == "hiding" then
+        self.putAwayReason = reason or self.putAwayReason
+        return true
+    end
     options = type(options) == "table" and options or {}
     local _, screenHeight = Geometry.GetScreenSize()
     local targetY = Geometry.HiddenY(screenHeight,

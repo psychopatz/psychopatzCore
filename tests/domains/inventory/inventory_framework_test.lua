@@ -1897,6 +1897,67 @@ T.suite("inventory.inventory_framework", function()
         T.falsy(win:changeTradeQuantity(blockedRow, 1), "refused row rejects increment")
         T.equal(blockedRow.selectedQuantity, 0, "refused row stays at 0")
 
+        -- Moveable / Furniture icon probe must ignore Question_On placeholder
+        -- and resolve the real worldObjectSprite (splitIcon / Item_Flatpack).
+        local savedGetSM = _G.getScriptManager
+        local savedGetTex = _G.getTexture
+        local savedIsoSM = _G.IsoSpriteManager
+        local questionTex = { getName = function() return "media/inventory/Question_On.png" end }
+        local splitSpeakerTex = { getName = function() return "appliances_radio_01_14_Icon" end }
+        local speakerWorldTex = {
+            getName = function() return "appliances_radio_01_14" end,
+            splitIcon = function() return splitSpeakerTex end,
+        }
+        local flatpackTex = { getName = function() return "Item_Flatpack" end }
+        _G.getTexture = function(name)
+            if name == "appliances_radio_01_14" then return speakerWorldTex end
+            if name == "Item_Flatpack" then return flatpackTex end
+            return nil
+        end
+        _G.IsoSpriteManager = {
+            instance = {
+                getSprite = function(_, sp)
+                    if sp == "furniture_bed_01_0" then
+                        return { getSpriteGrid = function() return { count = 2 } end }
+                    end
+                    return { getSpriteGrid = function() return nil end }
+                end,
+            },
+        }
+        _G.getScriptManager = function()
+            return {
+                FindItem = function(_, ft)
+                    if ft == "Base.Mov_SpeakerBlack" then
+                        return {
+                            getDisplayName = function() return "Black Speaker Cabinet" end,
+                            getDisplayCategory = function() return "Furniture" end,
+                            getNormalTexture = function() return questionTex end,
+                            getWorldObjectSprite = function() return "appliances_radio_01_14" end,
+                            getActualWeight = function() return 4.0 end,
+                        }
+                    elseif ft == "Base.Mov_BigBed" then
+                        return {
+                            getDisplayName = function() return "Double Bed" end,
+                            getDisplayCategory = function() return "Furniture" end,
+                            getNormalTexture = function() return questionTex end,
+                            getWorldObjectSprite = function() return "furniture_bed_01_0" end,
+                            getActualWeight = function() return 15.0 end,
+                        }
+                    end
+                    return nil
+                end,
+            }
+        end
+        package.loaded["PsychopatzCore/UI/Inventory/Model/_Native"] = nil
+        require "PsychopatzCore/UI/Inventory/Model/_Native"
+        local speakerProbe = PsychopatzCore.UI.InventoryModel.Probe("Base.Mov_SpeakerBlack")
+        T.equal(speakerProbe.texture, splitSpeakerTex, "single-tile furniture resolves splitIcon instead of Question_On")
+        local bedProbe = PsychopatzCore.UI.InventoryModel.Probe("Base.Mov_BigBed")
+        T.equal(bedProbe.texture, flatpackTex, "multi-tile furniture resolves Item_Flatpack instead of Question_On")
+        _G.getScriptManager = savedGetSM
+        _G.getTexture = savedGetTex
+        _G.IsoSpriteManager = savedIsoSM
+
         _G.PsychopatzCore = savedUI
         _G.ISPsychopatzTradeWindow = savedWindow
         _G.ISScrollingListBox = savedISScrollingListBox

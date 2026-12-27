@@ -8,6 +8,7 @@ local DebugMenu = require "PsychopatzCore/UI/Map/PsychopatzMapDebugMenu"
 local MarkerDiagnostics = require
     "PsychopatzCore/UI/Map/PsychopatzMapMarkerDiagnostics"
 local MarkerDiagnosticsWindow
+local TrackingHub
 local ActorMap
 local CorridorMap
 local Hub = require "PsychopatzCore/UI/PsychopatzDebugHubRegistry"
@@ -15,6 +16,26 @@ local Client = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldClient"
 local Presence = require
     "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldPresence"
+local okTrack, MapTracking = pcall(require, "PsychopatzCore/World/PsychopatzMapTracking")
+if not okTrack or type(MapTracking) ~= "table" then MapTracking = nil end
+
+local function getTrackingHub()
+    if TrackingHub then return TrackingHub end
+    local ok, mod = pcall(require, "PsychopatzCore/UI/Map/PsychopatzMapTrackingHub_UI")
+    if ok and type(mod) == "table" then TrackingHub = mod end
+    return TrackingHub
+end
+
+local function trackedCount()
+    if MapTracking and type(MapTracking.Count) == "function" then
+        return MapTracking.Count()
+    end
+    local selection = Client and Client.Selection
+    if selection and selection.trackedActorID and tostring(selection.trackedActorID) ~= "" then
+        return 1
+    end
+    return 0
+end
 
 local function tr(key, fallback)
     local translation = PsychopatzCore and PsychopatzCore.Translation
@@ -292,6 +313,34 @@ registerDebug(
 )
 
 if Host and Host.Tools and Host.Tools.Register then
+    Host.Tools.Register("PsychopatzCore:tracking_hub", {
+        order = 35,
+        field = "psychopatzTrackingHubButton",
+        width = 112,
+        visible = function()
+            return trackedCount() > 0 or selectedActorID() ~= nil
+        end,
+        title = function()
+            local count = trackedCount()
+            if count > 0 then
+                return tr("UI_PsychopatzMapTracking_Button", "Tracked")
+                    .. " (" .. tostring(count) .. ")"
+            end
+            return tr("UI_PsychopatzMapTracking_Button", "Tracked")
+        end,
+        tooltip = function()
+            return tr("UI_PsychopatzMapTracking_Help",
+                "Open the Tracked Targets hub to inspect, focus, or clear tracked traders, survivors, and pins.")
+        end,
+        onActivate = function(map)
+            local hubUI = getTrackingHub()
+            if not hubUI or type(hubUI.Toggle) ~= "function" then
+                return false, "tracking_hub_unavailable"
+            end
+            return hubUI.Toggle(map)
+        end,
+    })
+
     Host.Tools.Register("PsychopatzCore:track_selected", {
         order = 40,
         field = "psychopatzTrackSelectedButton",
@@ -300,28 +349,55 @@ if Host and Host.Tools and Host.Tools.Register then
             return selectedActorID() ~= nil or trackedActorID() ~= nil
         end,
         title = function()
-            return trackedActorID() ~= nil
-                and tr("UI_PsychopatzMapTools_TrackingStop_Title",
+            local sel = selectedActorID()
+            local isSelTracked = sel ~= nil and (
+                (Client and type(Client.IsTracked) == "function" and Client.IsTracked(sel) == true)
+                or trackedActorID() == sel
+            )
+            if isSelTracked or (sel == nil and trackedActorID() ~= nil) then
+                return tr("UI_PsychopatzMapTools_TrackingStop_Title",
                     "Stop tracking survivor")
-                or tr("UI_PsychopatzMapTools_TrackingStart_Title",
-                    "Track selected survivor")
+            end
+            return tr("UI_PsychopatzMapTools_TrackingStart_Title",
+                "Track selected survivor")
         end,
         tooltip = function()
-            return trackedActorID() ~= nil
-                and tr("UI_PsychopatzMapTools_TrackingStop_Help",
+            local sel = selectedActorID()
+            local isSelTracked = sel ~= nil and (
+                (Client and type(Client.IsTracked) == "function" and Client.IsTracked(sel) == true)
+                or trackedActorID() == sel
+            )
+            if isSelTracked or (sel == nil and trackedActorID() ~= nil) then
+                return tr("UI_PsychopatzMapTools_TrackingStop_Help",
                     "Clear the current Core survivor tracking target.")
-                or tr("UI_PsychopatzMapTools_TrackingStart_Help",
-                    "Track the selected Core survivor actor.")
+            end
+            return tr("UI_PsychopatzMapTools_TrackingStart_Help",
+                "Track the selected Core survivor actor.")
         end,
         onActivate = function()
+            local sel = selectedActorID()
+            if sel then
+                if Client and type(Client.ToggleTracked) == "function" then
+                    Client.ToggleTracked(sel, { pinnedBy = "manual" })
+                    return true
+                end
+                local current = trackedActorID()
+                if Client and type(Client.SetTracked) == "function" then
+                    local nextTarget = nil
+                    if current ~= sel then nextTarget = sel end
+                    return Client.SetTracked(nextTarget) ~= nil
+                end
+                return false, "core_tracking_unavailable"
+            end
             local current = trackedActorID()
-            local target
-            if not current then target = selectedActorID() end
-            if not current and not target then return false end
+            if not current then return false end
+            if Client and type(Client.RemoveTracked) == "function" then
+                return Client.RemoveTracked(current) ~= nil
+            end
             if not Client or type(Client.SetTracked) ~= "function" then
                 return false, "core_tracking_unavailable"
             end
-            return Client.SetTracked(target) ~= nil
+            return Client.SetTracked(nil) ~= nil
         end,
     })
 
@@ -332,6 +408,33 @@ local function closeMapToolsMenu()
         Menu.instance:close()
     end
 end
+
+Menu.Register("PsychopatzCore:tracking_hub", {
+    order = 25,
+    visible = true,
+    enabled = true,
+    title = function()
+        local count = trackedCount()
+        return count > 0
+            and (tr("UI_PsychopatzMapTracking_Title", "Tracked Targets") .. " (" .. tostring(count) .. ")")
+            or tr("UI_PsychopatzMapTracking_Title", "Tracked Targets")
+    end,
+    tooltip = function()
+        return tr("UI_PsychopatzMapTracking_Help",
+            "Open the Tracked Targets hub to inspect, focus, or clear tracked traders, survivors, and pins.")
+    end,
+    onActivate = function(map)
+        closeMapToolsMenu()
+        local hubUI = getTrackingHub()
+        if not hubUI or type(hubUI.Open) ~= "function" then return false end
+        return hubUI.Open(map) ~= nil
+    end,
+    onMapClose = function()
+        if TrackingHub and type(TrackingHub.Close) == "function" then
+            TrackingHub.Close()
+        end
+    end,
+})
 
 Menu.Register("PsychopatzCore:map_debug", {
     order = 40,

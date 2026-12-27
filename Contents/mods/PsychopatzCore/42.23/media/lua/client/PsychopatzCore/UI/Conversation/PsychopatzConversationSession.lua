@@ -92,6 +92,7 @@ function Session.New(view, spec)
         queue = {},
         busy = false,
         lastNpcMessageAt = nil,
+        _afterResponseQueue = {},
     }
     setmetatable(self, { __index = Session })
     return self
@@ -228,6 +229,17 @@ function Session:append(speaker, payload, metadata)
         end
     end
     return message
+end
+
+function Session:queueAfterResponse(fn)
+    if type(fn) ~= "function" then return false end
+    if not self.busy and #(self.queue or {}) == 0 and self.pendingNext == nil and self.pendingClose ~= true then
+        pcall(fn, self)
+        return true
+    end
+    self._afterResponseQueue = self._afterResponseQueue or {}
+    self._afterResponseQueue[#self._afterResponseQueue + 1] = fn
+    return true
 end
 
 function Session:hasPendingMessages()
@@ -413,6 +425,8 @@ function Session:setChoices(choices)
                 close = choice.close,
                 closeReason = choice.closeReason,
                 action = choice.action or choice.onSelect,
+                afterResponse = choice.afterResponse,
+                variant = choice.variant,
                 onHighlightChanged = choice.onHighlightChanged,
                 log = choice.log ~= false,
                 enabled = evaluate(choice.enabled, self.context, choice, self) ~= false,
@@ -500,6 +514,7 @@ function Session:selectChoice(choice)
     if response then self:queueMessage("npc", response) end
     self.pendingChoiceHadResponse = response ~= nil
     self.pendingSuppressNextPrompt = choice.suppressNextPrompt == true
+    self.pendingAfterResponse = choice.afterResponse or (choice.source and choice.source.afterResponse)
     self.pendingNext = evaluate(choice.next, self.context, choice.source, self)
     self.pendingClose = evaluate(choice.close, self.context, choice.source, self) == true
     self.pendingCloseReason = evaluate(
@@ -525,6 +540,50 @@ function Session:finishPending()
         return
     end
     self.pendingCloseReason = nil
+    local afterFn = self.pendingAfterResponse
+    self.pendingAfterResponse = nil
+    local queuedAfter = self._afterResponseQueue
+    local hasQueuedAfter = type(queuedAfter) == "table" and #queuedAfter > 0
+    if hasQueuedAfter then
+        self._afterResponseQueue = {}
+    end
+    if type(afterFn) == "function" or hasQueuedAfter then
+        local savedNext = self.pendingNext
+        local savedHadResp = self.pendingChoiceHadResponse
+        local savedSuppress = self.pendingSuppressNextPrompt
+        local savedChoices = self.pendingChoices
+        self.pendingNext = nil
+        self.pendingChoiceHadResponse = nil
+        self.pendingSuppressNextPrompt = nil
+        self.pendingChoices = nil
+        if type(afterFn) == "function" then
+            local okAfter, transitioned = pcall(afterFn, self.context, self)
+            if okAfter and transitioned == true then
+                refreshExtensionInputControls(self)
+                return
+            end
+        end
+        if hasQueuedAfter then
+            for i = 1, #queuedAfter do
+                local fn = queuedAfter[i]
+                if type(fn) == "function" then
+                    local okQ, transitioned = pcall(fn, self)
+                    if okQ and transitioned == true then
+                        refreshExtensionInputControls(self)
+                        return
+                    end
+                end
+            end
+        end
+        if self.pendingNext == nil then
+            self.pendingNext = savedNext
+            self.pendingChoiceHadResponse = savedHadResp
+            self.pendingSuppressNextPrompt = savedSuppress
+        end
+        if self.pendingChoices == nil then
+            self.pendingChoices = savedChoices
+        end
+    end
     if self.pendingNext then
         local nextID = self.pendingNext
         local hadResponse = self.pendingChoiceHadResponse == true

@@ -306,10 +306,34 @@ local function installHotbarGuard()
     local vanillaHotbarAttachItem = ISHotbar.attachItem
     function ISHotbar:attachItem(item, slot, slotIndex, slotDef, doAnim)
         if doAnim == false and isWalkieItem(item) then
-            -- ISHotbar:update() reaches this path while repairing the native
-            -- attachment map. Do not call the Java setter from this repair
-            -- path; discard the stale metadata and let the user reattach the
-            -- inventory item through the normal timed action.
+            local chr = self and self.chr or nil
+            if chr and chr.getAttachedItems then
+                local targetSlot = slot
+                if slotDef and slotDef.name == "Back"
+                    and self.replacements
+                    and item.getAttachmentType
+                    and self.replacements[item:getAttachmentType()]
+                then
+                    targetSlot = self.replacements[item:getAttachmentType()]
+                end
+                if not targetSlot or targetSlot == "null" then
+                    if self.removeItem then self:removeItem(item, false) end
+                    return
+                end
+                safeSetAttachedItem(chr, targetSlot, item)
+                if item.setAttachedSlot then item:setAttachedSlot(slotIndex) end
+                if item.setAttachedSlotType and slotDef then
+                    item:setAttachedSlotType(slotDef.type)
+                end
+                if item.setAttachedToModel then item:setAttachedToModel(targetSlot) end
+                if self.reloadIcons then self:reloadIcons() end
+                if not RuntimeRole.IsServer()
+                    and chr.isLocalPlayer and chr:isLocalPlayer()
+                then
+                    deferClothingUpdate(chr)
+                end
+                return
+            end
             discardStaleHotbarWalkie(self, item)
             return
         end

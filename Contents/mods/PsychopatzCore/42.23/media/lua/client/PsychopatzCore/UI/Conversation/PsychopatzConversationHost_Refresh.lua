@@ -66,7 +66,7 @@ function Host:refreshSpec(newSpec)
         if speakerChanged then
             social = loadSocialLines()
             self.session.pausedActors = self.session.pausedActors or {}
-            if social and prevNpcID ~= "" then
+            if social and prevNpcID ~= "" and spec.suppressPauseSwitch ~= true then
                 local sayLine, ackLine = social.ResolvePauseSwitch(prevCtx, prevNpcID .. "->" .. nextNpcID)
                 if sayLine and type(self.session.append) == "function" then
                     safeCall("Conversation.Host.pauseSay", self.session.append, self.session, "player", sayLine)
@@ -99,6 +99,8 @@ function Host:refreshSpec(newSpec)
             self.session.pendingCloseReason = nil
             self.session.pendingChoiceHadResponse = nil
             self.session.pendingSuppressNextPrompt = nil
+            self.session.pendingAfterResponse = nil
+            self.session._afterResponseQueue = {}
             if type(self.session.clearChoices) == "function" then
                 self.session:clearChoices("speaker_switch")
             end
@@ -106,13 +108,13 @@ function Host:refreshSpec(newSpec)
                 self.historyPart:setTyping(nil)
             end
             local messages = self.session:loadHistory()
-            if social and self.session.pausedActors[nextNpcID] == true then
+            if social and self.session.pausedActors[nextNpcID] == true and spec.suppressPauseSwitch ~= true then
                 self.session.pausedActors[nextNpcID] = nil
                 local resumeLine = social.ResolveResume(spec.context or {}, nextNpcID)
                 if resumeLine and type(self.session.queueMessage) == "function" then
                     self.session:queueMessage("npc", resumeLine)
                 end
-            elseif type(messages) == "table" and #messages == 0 and node then
+            elseif (spec.forcePickupGreeting == true or (type(messages) == "table" and #messages == 0)) and node then
                 local greeting = node.npc or node.message
                 if type(greeting) == "function" then
                     local ok, evaluated = safeCall("Conversation.Host.greeting", greeting, self.session.context, self.session)

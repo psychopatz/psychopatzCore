@@ -6,9 +6,10 @@ function Internal.renderChoice(part, index, contentAlpha, accent, headerHeight)
         local choice = part.choices[index]
         local layout = part.choiceLayout[index]
         if not choice or not layout then return end
+        local variant = choice.variant or (type(choice.source) == "table" and choice.source.variant) or nil
         local isFarewell = choice.semanticRole == "farewell"
             or choice.isFarewell == true
-            or choice.variant == "danger"
+            or variant == "danger"
             or tostring(choice.id or "") == "goodbye"
             or (type(choice.frame) == "table" and (
                 choice.frame.intent == "FAREWELL"
@@ -16,6 +17,8 @@ function Internal.renderChoice(part, index, contentAlpha, accent, headerHeight)
             ))
         if isFarewell then
             accent = { r = 0.88, g = 0.24, b = 0.24 }
+        elseif variant == "warning" or variant == "special" then
+            accent = { r = 0.92, g = 0.74, b = 0.18 }
         end
         local y = layout.y - (part.maximumScroll - (part.scrollOffset or 0))
         local enabled = choice.enabled ~= false

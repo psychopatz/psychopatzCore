@@ -233,6 +233,46 @@ T.suite("world_survivors.actor_interaction_rendezvous_and_radio_bridge", functio
         })
         T.falsy(compBusy.accepted and compBusy.reason ~= "WORK_ORDER_IN_PROGRESS", "busy companion refuses cleanly")
 
+        -- 6. Negative approval (< 0) declines outright when willingness is enforced,
+        --    but Sandbox toggle (enforceWillingness = false) allows any available trader
+        local badNeg = Rendezvous.EvaluateSummon({
+            actorID = "tr_neg", playerKey = "p1", nowHours = 90,
+            distance = 150, relationship = { approval = -5, respect = 0 },
+        })
+        T.falsy(badNeg.accepted, "negative approval (< 0) declines summon")
+        T.equal(badNeg.reason, "negative_approval", "negative_approval reason reported")
+
+        local okSandboxBypass = Rendezvous.EvaluateSummon({
+            actorID = "tr_neg", playerKey = "p1", nowHours = 90,
+            distance = 150, relationship = { approval = -20, respect = -10 },
+            enforceWillingness = false,
+        })
+        T.truthy(okSandboxBypass.accepted, "enforceWillingness=false bypasses negative approval refusal")
+        T.equal(okSandboxBypass.reason, "sandbox_always_accept", "sandbox_always_accept reason")
+
+        -- 7. Generous fulfillment (>= 2x quota, min $100) sets details.generous = true
+        Rendezvous.StartContract({
+            actorID = "tr_gen", targetID = "trader_gen", playerKey = "p1",
+            nowHours = 100, detourDistance = 300, minExpectedValue = 60,
+        })
+        Rendezvous.MarkArrived("tr_gen", 102)
+        local _, genStatus, genDetails = Rendezvous.RecordProgress("tr_gen", 140, 103)
+        T.equal(genStatus, "fulfilled", "generous trade fulfills contract")
+        T.equal(genDetails and genDetails.generous, true, "generous flag set when >= 2x quota")
+
+        -- 8. Partial trade shortfall (> $0 but < quota) does NOT add a time-waster strike/lockout
+        Rendezvous.StartContract({
+            actorID = "tr_part", targetID = "trader_part", playerKey = "p1",
+            nowHours = 110, detourDistance = 300, minExpectedValue = 80,
+        })
+        Rendezvous.MarkArrived("tr_part", 112)
+        local _, partProg = Rendezvous.RecordProgress("tr_part", 30, 113)
+        T.equal(partProg, "partial", "partial trade reports partial status")
+        Rendezvous.FinalizeAfterMeeting("tr_part", 114)
+        local repPart = Rendezvous.GetReputation("tr_part", "p1")
+        T.equal(repPart.timeWasterCount, 0, "partial trade shortfall avoids time-waster strike")
+        T.equal(repPart.summonBlockedUntil, 0, "partial trade shortfall avoids 24h lockout")
+
         Rendezvous.ResetForTests()
     end)
 

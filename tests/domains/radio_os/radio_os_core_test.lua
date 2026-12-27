@@ -794,6 +794,41 @@ T.suite("radio_os.radio_os_core", function()
         ISAttachItemHotbar.animEvent(ordinaryAction, "attachConnect", nil)
         assert(vanillaCalls == 1, "non-walkie actions must remain vanilla")
 
+        -- Real character with getAttachedItems preserves holstered walkie safely without vanilla attachItem
+        local attachedSlots = {}
+        local reloadCount = 0
+        local realHotbar = {
+            chr = {
+                getAttachedItems = function()
+                    return {
+                        getItem = function(_, s) return attachedSlots[s] end,
+                        setItem = function(_, s, it) attachedSlots[s] = it end,
+                    }
+                end,
+                resetEquippedHandsModels = function() end,
+                isLocalPlayer = function() return false end,
+            },
+            reloadIcons = function() reloadCount = reloadCount + 1 end,
+        }
+        local holsteredWalkie = {
+            attachedSlot = 2,
+            attachedSlotType = "Walkie Belt Left",
+            attachedToModel = "SmallBeltLeft",
+            getAttachmentType = function() return "Walkie" end,
+            setAttachedSlot = function(self, value) self.attachedSlot = value end,
+            setAttachedSlotType = function(self, value) self.attachedSlotType = value end,
+            setAttachedToModel = function(self, value) self.attachedToModel = value end,
+        }
+        ISHotbar.attachItem(realHotbar, holsteredWalkie, "SmallBeltLeft", 2,
+            { type = "Walkie Belt Left" }, false)
+        assert(hotbarVanillaCalls == 0,
+            "live walkie hotbar repair must not call vanilla attachItem")
+        assert(attachedSlots["SmallBeltLeft"] == holsteredWalkie,
+            "live walkie hotbar repair must keep walkie attached on belt")
+        assert(holsteredWalkie.attachedSlot == 2,
+            "live walkie hotbar repair must preserve attachedSlot")
+        assert(reloadCount == 1, "live walkie hotbar repair must reload hotbar icons")
+
         print("psychopatz_walkie_hotbar_guard_smoke: ok")
     end)
 

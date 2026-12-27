@@ -374,6 +374,7 @@ function MsgInput:syncQuickReplies(rows, enabled)
             or row.isFarewell == true
             or row.variant == "danger"
             or id == "goodbye"
+        local isSpecial = (not isFarewell) and (row.variant == "warning" or row.variant == "special")
         local button = self.quickReplyButtons[i]
         if not button then
             button = UI.CreateButton(self, {
@@ -383,7 +384,7 @@ function MsgInput:syncQuickReplies(rows, enabled)
                 onclick = function()
                     self:onQuickReplyPressed(button._quickReplyID)
                 end,
-                variant = isFarewell and "danger" or "quiet",
+                variant = isFarewell and "danger" or (isSpecial and "warning" or "quiet"),
                 width = math.max(80, (self.width or 280) - 20),
             })
             self.quickReplyButtons[i] = button
@@ -398,6 +399,7 @@ function MsgInput:syncQuickReplies(rows, enabled)
             button.tooltip = tip
         end
         local desiredVariant = isFarewell and "danger"
+            or isSpecial and "warning"
             or (row.variant == "primary" or row.variant == "positive") and "primary"
             or "quiet"
         if button.psychopatzVariant ~= desiredVariant and UI and UI.SetButtonVariant then
@@ -407,8 +409,17 @@ function MsgInput:syncQuickReplies(rows, enabled)
             button.backgroundColor = { r = 0.24, g = 0.05, b = 0.05, a = 0.90 }
             button.backgroundColorMouseOver = { r = 0.45, g = 0.09, b = 0.09, a = 0.96 }
             button.borderColor = { r = 0.88, g = 0.24, b = 0.24, a = 0.88 }
+            button.backgroundColorEnabled = { r = 0.24, g = 0.05, b = 0.05, a = 0.90 }
+            button.borderColorEnabled = { r = 0.88, g = 0.24, b = 0.24, a = 0.88 }
+        elseif isSpecial then
+            button.backgroundColor = { r = 0.24, g = 0.18, b = 0.04, a = 0.90 }
+            button.backgroundColorMouseOver = { r = 0.42, g = 0.31, b = 0.07, a = 0.96 }
+            button.borderColor = { r = 0.92, g = 0.74, b = 0.18, a = 0.92 }
+            button.backgroundColorEnabled = { r = 0.24, g = 0.18, b = 0.04, a = 0.90 }
+            button.borderColorEnabled = { r = 0.92, g = 0.74, b = 0.18, a = 0.92 }
+            button.textColor = { r = 0.98, g = 0.88, b = 0.45, a = 1.0 }
         elseif UI and UI.SetButtonVariant then
-            -- Clear any stale farewell colors when a pooled button slot is reused
+            -- Clear any stale farewell/special colors when a pooled button slot is reused
             button.backgroundColor = nil
             button.backgroundColorMouseOver = nil
             button.borderColor = nil

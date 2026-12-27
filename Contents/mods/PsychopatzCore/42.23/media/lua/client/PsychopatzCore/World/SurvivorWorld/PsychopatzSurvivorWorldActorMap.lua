@@ -3,6 +3,7 @@
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Client = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldClient"
+local MapTracking = require "PsychopatzCore/World/PsychopatzMapTracking"
 local Hover = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldMapHover"
 local Host = require "PsychopatzCore/UI/Map/PsychopatzMapHost"
 local HOVER_OWNER = "PsychopatzCore:SurvivorWorldActors"
@@ -203,10 +204,16 @@ function ActorMap.BuildMarkers()
     if Client.RequestActorsIfDue then Client.RequestActorsIfDue(ActorMap.NetworkRefreshMs) end
     local selection = Client.Selection or {}
     local selected = selection.selectedActorID and tostring(selection.selectedActorID) or nil
+    local trackingRev = MapTracking and type(MapTracking.GetRevision) == "function"
+        and MapTracking.GetRevision() or 0
+    local focusedID = MapTracking and type(MapTracking.GetFocus) == "function"
+        and MapTracking.GetFocus() or nil
     local trackedObj = Client.GetTracked and Client.GetTracked() or nil
     local tracked = trackedObj and tostring(trackedObj.actorID or "") or nil
     local entries, now, cache = projectedEntries(), I.nowMs(), ActorMap.MarkerCache
-    if cache and cache.entries == entries and cache.selected == selected and cache.tracked == tracked
+    if cache and cache.entries == entries and cache.selected == selected
+        and cache.tracked == tracked and cache.trackingRev == trackingRev
+        and cache.focusedID == focusedID
         and now ~= nil and cache.at ~= nil and now >= cache.at
         and now - cache.at < math.max(0, tonumber(ActorMap.RefreshMs) or 500)
     then return cache.markers end
@@ -221,7 +228,11 @@ function ActorMap.BuildMarkers()
             local style = decorate(entry, decorators)
             if style.visible ~= false then
                 local actorID = tostring(entry.actorID or entry.id or entry.npcId or "")
-                local isSelected, isTracked = selected == actorID, tracked == actorID
+                local isSelected = selected == actorID
+                local isTracked = (Client.IsTracked and Client.IsTracked(actorID) == true)
+                    or (MapTracking and MapTracking.IsPinned and MapTracking.IsPinned(actorID) == true)
+                    or (tracked == actorID)
+                local isFocused = isTracked and focusedID == actorID
                 markers[#markers + 1] = {
                     actorID = actorID, entry = entry, position = position,
                     label = style.label,
@@ -231,13 +242,17 @@ function ActorMap.BuildMarkers()
                     showLabel = style.showLabel == true,
                     size = isTracked and math.max(style.size, 13)
                         or isSelected and math.max(style.size, 12) or style.size,
-                    selected = isSelected, tracked = isTracked,
+                    selected = isSelected, tracked = isTracked, focused = isFocused,
                 }
             end
         end
     end
     PC_Util.sort(markers, compareByActorID)
-    ActorMap.MarkerCache = { entries = entries, selected = selected, tracked = tracked, at = now, markers = markers }
+    ActorMap.MarkerCache = {
+        entries = entries, selected = selected, tracked = tracked,
+        trackingRev = trackingRev, focusedID = focusedID,
+        at = now, markers = markers,
+    }
     return markers
 end
 
@@ -317,12 +332,21 @@ Host.Contexts.Register("PsychopatzCore:SurvivorWorldActors", {
     augment = function(_, context, x, y)
         local hit = ActorMap.FindMarkerAt(x, y, 3)
         if not hit or not context or not context.addOption then return false end
-        local tracked = Client.GetTracked and Client.GetTracked() or nil
-        local alreadyTracked = (tracked and tostring(tracked.actorID or "") or "") == hit.actorID
+        local alreadyTracked = (Client.IsTracked and Client.IsTracked(hit.actorID) == true)
+            or ((Client.GetTracked and Client.GetTracked() and tostring(Client.GetTracked().actorID or "") or "") == hit.actorID)
+        local label = tostring(hit.marker.label or "Stranger")
         context:addOption(
-            alreadyTracked and "Stop tracking survivor" or ("Track " .. tostring(hit.marker.label)),
+            alreadyTracked and ("Stop tracking " .. label) or ("Track " .. label),
             nil,
-            function() if Client.SetTracked then Client.SetTracked(alreadyTracked and nil or hit.actorID) end end
+            function()
+                if Client.ToggleTracked then
+                    Client.ToggleTracked(hit.actorID, { pinnedBy = "manual" })
+                elseif Client.SetTracked then
+                    local nextTarget = nil
+                    if not alreadyTracked then nextTarget = hit.actorID end
+                    Client.SetTracked(nextTarget)
+                end
+            end
         )
         return true
     end,

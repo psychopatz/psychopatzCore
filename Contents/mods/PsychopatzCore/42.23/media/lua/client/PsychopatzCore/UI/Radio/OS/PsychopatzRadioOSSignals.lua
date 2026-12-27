@@ -294,29 +294,26 @@ function Signals.QualityLabel(bars, conditionRatio)
     return "CLEAR"
 end
 
+-- Delegates radio zombie noise directly to Project Zomboid's native
+-- DeviceData volume, indoor-room attenuation, headphone mute, and soundCounter
+-- throttling rather than injecting custom addSound pings.
 function Signals.EmitRadioNoise(context, kind)
-    if type(addSound) ~= "function" then return false end
-    local player = context and context.player
+    if kind == "scan" then return false end
     local data = context and context.deviceData
-    if not player or not data then return false end
+    if not data then return false end
     if safeCall(data, "getIsTurnedOn") == false then return false end
-    if safeCall(data, "getMicIsMuted") == true and kind ~= "scan" then return false end
+    if safeCall(data, "getMicIsMuted") == true then return false end
     if safeCall(data, "getHeadphoneType") ~= nil then
         local hp = tonumber(safeCall(data, "getHeadphoneType")) or -1
         if hp >= 0 then return false end
     end
-    local vol = clamp(tonumber(safeCall(data, "getDeviceVolume")) or 0.5, 0, 1)
+    local vol = clamp(tonumber(safeCall(data, "getDeviceVolume")) or 0, 0, 1)
     if vol <= 0.01 then return false end
-    local baseRadius = (kind == "scan" and 6) or (kind == "hail" and 12) or (kind == "transmit" and 9) or 10
-    if safeCall(data, "getIsPortable") == false then baseRadius = baseRadius + 4 end
-    local radius = math.max(3, math.floor(baseRadius * (0.4 + 0.8 * vol) + 0.5))
-    local soundVol = math.max(4, math.floor(radius * 1.2 + 0.5))
-    local x = tonumber(safeCall(player, "getX"))
-    local y = tonumber(safeCall(player, "getY"))
-    local z = tonumber(safeCall(player, "getZ")) or 0
-    if x == nil or y == nil then return false end
-    pcall(addSound, player, math.floor(x), math.floor(y), math.floor(z), radius, soundVol)
-    return true
+    if type(data.doReceiveSignal) == "function" then
+        local ok = pcall(data.doReceiveSignal, data, 0)
+        return ok == true
+    end
+    return false
 end
 
 function Signals.DrainBattery(context, amount)

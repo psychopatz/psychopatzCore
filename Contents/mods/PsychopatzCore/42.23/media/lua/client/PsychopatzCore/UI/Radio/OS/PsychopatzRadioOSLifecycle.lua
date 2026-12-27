@@ -185,6 +185,8 @@ function Lifecycle.ReconcilePlayer(player)
         if previousWindow
             and (previousWindow.owner == "auto"
                 or previousWindow.autoManaged == true)
+            and previousWindow.presentationState ~= "hidden"
+            and previousWindow.presentationState ~= "hiding"
             and previousWindow.putAway
         then
             previousWindow:putAway("unequipped", { animate = true })

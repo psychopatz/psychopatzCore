@@ -67,6 +67,7 @@
     ],
     "ui_preview_map": [
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
+      "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua",
       "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua"
     ],
@@ -484,7 +485,8 @@
     "PsychopatzActorKnowledgeClient": [
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
-      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua"
+      "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
+      "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua"
     ],
     "PsychopatzActorKnowledgeServer": [
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
@@ -800,6 +802,9 @@
     "PsychopatzMapToolsMenu": [
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
     ],
+    "PsychopatzMapTracking": [
+      "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua"
+    ],
     "PsychopatzMarkdown": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
     ],
@@ -880,7 +885,8 @@
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
     ],
     "PsychopatzRadioOSSignals": [
-      "tests/domains/radio_os/radio_os_core_test.lua"
+      "tests/domains/radio_os/radio_os_core_test.lua",
+      "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua"
     ],
     "PsychopatzRadioOSWindow": [
       "tests/domains/radio_os/radio_os_core_test.lua",
@@ -1358,6 +1364,7 @@
       "tests/domains/social_conversation/voice_profile_registry_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua",
+      "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua",
       "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
@@ -1643,7 +1650,7 @@
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
         "start": 132,
-        "end": 237
+        "end": 277
       }
     ],
     "actor_runtime_store": [
@@ -2244,8 +2251,8 @@
     "ephemeral_radio_signals_publish_scan_option_a_intercept_and_ttl_expire": [
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
-        "start": 292,
-        "end": 396
+        "start": 332,
+        "end": 436
       }
     ],
     "epistemic_reference_prevents_name_bleed_and_emits_option_a_pronouns": [
@@ -2519,6 +2526,13 @@
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
         "start": 865,
         "end": 1004
+      }
+    ],
+    "map_tracking_multi_pin_focus_knowledge_and_future_quest_pins": [
+      {
+        "file": "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua",
+        "start": 10,
+        "end": 97
       }
     ],
     "maps_unlimited_archetypes_into_five_voice_registers_and_supports_1_entry_extension": [
@@ -2864,6 +2878,13 @@
         "end": 835
       }
     ],
+    "radio_noise_delegates_to_vanilla_device_data_volume": [
+      {
+        "file": "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua",
+        "start": 99,
+        "end": 155
+      }
+    ],
     "radio_os_action": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
@@ -2874,8 +2895,8 @@
     "radio_os_actor_bridge_registers_signals_contacts_and_enforces_range": [
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
-        "start": 239,
-        "end": 290
+        "start": 279,
+        "end": 330
       }
     ],
     "radio_os_diagnostics": [

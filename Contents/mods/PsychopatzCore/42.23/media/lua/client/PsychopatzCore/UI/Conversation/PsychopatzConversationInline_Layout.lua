@@ -91,7 +91,6 @@ end
 local function isFarewellChoice(id, choice, src)
     return src.semanticRole == "farewell"
         or src.isFarewell == true
-        or src.variant == "danger"
         or choice.close == true
         or tostring(id or "") == "goodbye"
 end

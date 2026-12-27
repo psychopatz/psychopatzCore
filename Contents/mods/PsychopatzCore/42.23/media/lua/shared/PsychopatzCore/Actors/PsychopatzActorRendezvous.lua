@@ -162,6 +162,16 @@ function Rendezvous.EvaluateSummon(spec)
         end
     end
 
+    if spec.enforceWillingness == false then
+        return {
+            accepted = true,
+            reason = "sandbox_always_accept",
+            approval = approval,
+            respect = respect,
+            distance = distance,
+        }
+    end
+
     local rep = Rendezvous.GetReputation(actorID, playerKey)
     if rep.summonBlockedUntil > nowHours then
         return {
@@ -190,6 +200,18 @@ function Rendezvous.EvaluateSummon(spec)
         return {
             accepted = true,
             reason = "companion_obeyed",
+            approval = approval,
+            respect = respect,
+            distance = distance,
+        }
+    end
+
+    -- Negative approval (< 0) straight-up declines a detour request so players
+    -- must mend fences first when willingness gating is enabled.
+    if approval < 0 then
+        return {
+            accepted = false,
+            reason = (approval <= -35) and "hostile" or "negative_approval",
             approval = approval,
             respect = respect,
             distance = distance,
@@ -405,7 +427,10 @@ function Rendezvous.RecordProgress(actorOrTargetID, grossValue, nowHours, opts)
     contract.fulfilledValue = math.max(0, finite(contract.fulfilledValue, 0))
         + math.max(0, finite(grossValue, 0))
     if contract.fulfilledValue >= contract.minExpectedValue then
+        local minReq = math.max(0, finite(contract.minExpectedValue, 0))
+        local generous = minReq > 0 and contract.fulfilledValue >= math.max(100, minReq * 2)
         contract.state = "fulfilled"
+        contract.generous = generous
         contract.resolvedAtHours = finite(nowHours, contract.startedAtHours)
         local rep = ensureReputation(contract.actorID, contract.playerKey)
         rep.fulfilledCount = (tonumber(rep.fulfilledCount) or 0) + 1
@@ -413,10 +438,21 @@ function Rendezvous.RecordProgress(actorOrTargetID, grossValue, nowHours, opts)
         rep.summonBlockedUntil = 0
         rep.lastOutcomeAt = contract.resolvedAtHours
         Rendezvous._contracts[contract.actorID] = nil
-        emitOutcome("fulfilled", contract, opts)
-        return contract, "fulfilled"
+        local details = {}
+        if type(opts) == "table" then
+            for k, v in pairs(opts) do details[k] = v end
+        end
+        details.generous = generous
+        details.fulfilledValue = contract.fulfilledValue
+        details.minExpectedValue = minReq
+        emitOutcome("fulfilled", contract, details)
+        return contract, "fulfilled", details
     end
-    return contract, "partial"
+    return contract, "partial", {
+        fulfilledValue = contract.fulfilledValue,
+        minExpectedValue = math.max(0, finite(contract.minExpectedValue, 0)),
+        remaining = math.max(0, math.floor(finite(contract.minExpectedValue, 0) - contract.fulfilledValue)),
+    }
 end
 
 -- Polite early cancel while EN ROUTE: avoids time-waster strike & lockout!
@@ -446,18 +482,26 @@ function Rendezvous.ResolveWasted(actorOrTargetID, nowHours, opts)
     nowHours = finite(nowHours, contract.waitUntilHours or contract.startedAtHours)
     local reason = (type(opts) == "table" and opts.reason)
         or (contract.playerMet and "insufficient_trade" or "no_show")
+    local fulfilledVal = math.max(0, finite(contract.fulfilledValue, 0))
+    local isPartial = (reason == "insufficient_trade" and fulfilledVal > 0)
     contract.state = "wasted"
     contract.wastedReason = tostring(reason)
+    contract.partialShortfall = isPartial
     contract.resolvedAtHours = nowHours
 
     local rep = ensureReputation(contract.actorID, contract.playerKey)
-    rep.timeWasterCount = (tonumber(rep.timeWasterCount) or 0) + 1
-    rep.summonBlockedUntil = nowHours + (Rendezvous.STRIKE_COOLDOWN_HOURS * rep.timeWasterCount)
+    if not isPartial then
+        rep.timeWasterCount = (tonumber(rep.timeWasterCount) or 0) + 1
+        rep.summonBlockedUntil = nowHours + (Rendezvous.STRIKE_COOLDOWN_HOURS * rep.timeWasterCount)
+    end
     rep.lastOutcomeAt = nowHours
 
     Rendezvous._contracts[contract.actorID] = nil
     emitOutcome("wasted", contract, {
         reason = contract.wastedReason,
+        partial = isPartial,
+        fulfilledValue = fulfilledVal,
+        minExpectedValue = math.max(0, finite(contract.minExpectedValue, 0)),
         timeWasterCount = rep.timeWasterCount,
         summonBlockedUntil = rep.summonBlockedUntil,
     })

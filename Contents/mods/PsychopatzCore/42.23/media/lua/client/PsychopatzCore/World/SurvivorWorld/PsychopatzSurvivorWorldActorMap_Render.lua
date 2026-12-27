@@ -66,7 +66,7 @@ function Role.attach(ActorMap)
         end
     end
 
-    local function drawDot(map, marker, sx, sy)
+    local function drawDot(map, marker, sx, sy, frameMs)
         local size, half, color = marker.size, marker.size / 2, marker.color
         if ActorMap.DotTexture and map.drawTextureScaledAspect then
             map:drawTextureScaledAspect(ActorMap.DotTexture, sx - half, sy - half, size, size,
@@ -76,6 +76,13 @@ function Role.attach(ActorMap)
         end
         if map.drawRectBorder then
             map:drawRectBorder(sx - half - 1, sy - half - 1, size + 2, size + 2, 0.95, 0.05, 0.05, 0.05)
+            if marker.focused == true then
+                local t = tonumber(frameMs) or 0
+                local pulse = 0.5 + 0.5 * math.sin((t % 1800) / 1800 * math.pi * 2)
+                local ring = half + 4 + math.floor(pulse * 5)
+                map:drawRectBorder(sx - ring, sy - ring, ring * 2, ring * 2,
+                    0.55 + 0.40 * pulse, color.r, color.g, color.b)
+            end
         end
 
         local icon = marker.icon or marker.banner
@@ -160,7 +167,7 @@ function Role.attach(ActorMap)
                     and sy <= (tonumber(map.height) or 0) + marker.size
                 then
                     drawRoute(map, marker)
-                    drawDot(map, marker, sx, sy)
+                    drawDot(map, marker, sx, sy, frameMs)
                     ActorMap.LastMarkers[marker.actorID] = {
                         actorID = marker.actorID, marker = marker,
                         x = sx, y = sy, radius = half + 4,

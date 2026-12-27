@@ -5,6 +5,7 @@ local ProjectionClient = require "PsychopatzCore/Actors/PsychopatzActorProjectio
 local ActorNames = require "PsychopatzCore/Actors/PsychopatzActorNames"
 local Presentation = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldPresentation"
 local Presence = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldPresence"
+local MapTracking = require "PsychopatzCore/World/PsychopatzMapTracking"
 
 PsychopatzCore.SurvivorWorldClient = PsychopatzCore.SurvivorWorldClient or {}
 local Client = PsychopatzCore.SurvivorWorldClient
@@ -194,13 +195,96 @@ function Client.SetHighlighted(actorID)
     return Client.Selection
 end
 
-function Client.SetTracked(actorID)
-    Client.Selection = Presentation.TrackActor(Client.Selection, actorID)
+local function syncTrackingToSelection()
+    Client.Selection = type(Client.Selection) == "table" and Client.Selection or Presentation.NewSelection()
+    local ids = MapTracking.ListIDs({ kind = "actor" })
+    Client.Selection.trackedActorIDs = ids
+    local focusPin = MapTracking.GetFocusedPin()
+    if focusPin and focusPin.kind == "actor" then
+        Client.Selection.trackedActorID = focusPin.actorID or focusPin.id
+    else
+        Client.Selection.trackedActorID = ids[#ids] or nil
+    end
+    Client.Selection.revision = (tonumber(Client.Selection.revision) or 0) + 1
     return Client.Selection
 end
 
+function Client.AddTracked(actorID, options)
+    local key = tostring(actorID or "")
+    if key == "" then return Client.Selection end
+    local opts = type(options) == "table" and options or {}
+    MapTracking.Pin({
+        id = key,
+        kind = "actor",
+        actorID = key,
+        category = opts.category or "survivor",
+        pinnedBy = opts.pinnedBy or "manual",
+        label = opts.label,
+        subtitle = opts.subtitle,
+        status = opts.status,
+        color = opts.color,
+        frequencyKhz = opts.frequencyKhz,
+        meta = opts.meta,
+    })
+    return syncTrackingToSelection()
+end
+
+function Client.RemoveTracked(actorID, options)
+    local key = tostring(actorID or "")
+    if key == "" then return Client.Selection end
+    MapTracking.Unpin(key, options)
+    return syncTrackingToSelection()
+end
+
+function Client.ToggleTracked(actorID, options)
+    local key = tostring(actorID or "")
+    if key == "" then return false, Client.Selection end
+    if MapTracking.IsPinned(key) then
+        MapTracking.Unpin(key)
+        return false, syncTrackingToSelection()
+    end
+    Client.AddTracked(key, options)
+    return true, Client.Selection
+end
+
+function Client.IsTracked(actorID)
+    local key = tostring(actorID or "")
+    if key == "" then return false end
+    return MapTracking.IsPinned(key)
+end
+
+function Client.ClearTracked(filter)
+    if type(filter) == "table" then
+        MapTracking.Clear(filter)
+    else
+        MapTracking.Clear({ kind = "actor" })
+    end
+    return syncTrackingToSelection()
+end
+
+function Client.ListTracked()
+    local ids = MapTracking.ListIDs({ kind = "actor" })
+    local out = {}
+    for i = 1, #ids do
+        local entry = Client.GetActor(ids[i])
+        if entry and (entry.sourceID == nil or entry.sourceID == Client.SOURCE_ID) then
+            out[#out + 1] = entry
+        end
+    end
+    return out
+end
+
+function Client.SetTracked(actorID, options)
+    if actorID == nil or tostring(actorID) == "" then
+        return Client.ClearTracked()
+    end
+    return Client.AddTracked(actorID, options)
+end
+
 function Client.GetTracked()
-    local id = Client.Selection and Client.Selection.trackedActorID
+    local focusPin = MapTracking.GetFocusedPin()
+    local id = (focusPin and focusPin.kind == "actor" and (focusPin.actorID or focusPin.id))
+        or (Client.Selection and Client.Selection.trackedActorID)
     if id == nil or tostring(id) == "" then return nil end
     local entry = Client.GetActor(id)
     if entry and (entry.sourceID == nil or entry.sourceID == Client.SOURCE_ID) then return entry end
