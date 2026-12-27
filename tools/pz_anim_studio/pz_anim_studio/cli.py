@@ -51,6 +51,8 @@ def main(argv: list[str] | None = None) -> int:
     p_ren.add_argument("--offset", nargs=3, type=float, default=[0.0, 0.0, 0.0])
     p_ren.add_argument("--yaw", type=float, default=0.0)
     p_ren.add_argument("--frames", type=int, default=6)
+    p_ren.add_argument("--views", default=None, help="Comma-separated camera views (e.g. portrait,front,side or iso,front,side).")
+    p_ren.add_argument("--view", default=None, help="Single camera view shorthand (e.g. portrait).")
     p_ren.add_argument("-o", "--output", required=True)
 
     p_ver = sub.add_parser("verify", help="Verify mod animations via pz_anim_verify + .x math audit.")
@@ -132,10 +134,16 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "render":
         ca = parse_x_file(resolve_clip_path(args.clip, cfg=cfg))
         cb = parse_x_file(resolve_clip_path(args.pair, cfg=cfg)) if args.pair else None
+        views = None
+        if args.views:
+            views = [v.strip() for v in args.views.split(",") if v.strip()]
+        elif args.view:
+            views = [args.view.strip()]
         out = render_contact_sheet(
             ca,
             output_path=Path(args.output),
             frame_count=args.frames,
+            views=views,
             pair_clip=cb,
             pair_offset=(args.offset[0], args.offset[1], args.offset[2]),
             pair_yaw_deg=args.yaw,

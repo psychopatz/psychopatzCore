@@ -128,15 +128,36 @@ function Window:getScreenVariant()
     return self.screenVariant or "subtle"
 end
 
+local RESTING_MOOD_STATE_BY_FAMILY = {
+    positive = "idle_positive",
+    vulnerable = "idle_vulnerable",
+    aversive = "idle_aversive",
+    baseline = "idle_calm",
+}
+
+function Window:setRestingMood(family)
+    local key = string.lower(tostring(family or "baseline"))
+    local desired = RESTING_MOOD_STATE_BY_FAMILY[key] or "idle_calm"
+    local resolved = Animations and Animations.ResolvePortrait
+        and Animations.ResolvePortrait(desired) or nil
+    local nextIdle = (resolved and resolved.state) or "idle"
+    self.restingIdleState = nextIdle
+    if self.portraitAnimationEnabled == true and not self.weaponPoseActive then
+        self:refreshAnimationState()
+    end
+    return nextIdle
+end
+
 function Window:refreshAnimationState(current)
     local now = tonumber(current)
         or (getTimeInMillis and getTimeInMillis() or 0)
-    local state = "idle"
+    local resting = self.restingIdleState or "idle"
+    local state = resting
     if self.portraitAnimationEnabled ~= true or self.weaponPoseActive then return end
     if self.portraitAnimationUntil
         and now < self.portraitAnimationUntil
     then
-        state = self.portraitAnimationState or "idle"
+        state = self.portraitAnimationState or resting
     elseif self.speechAnimationUntil and now < self.speechAnimationUntil then
         state = "speech"
     end
@@ -202,23 +223,18 @@ function Window:pulseSpeech(text, explicitGesture)
     local raw = tostring(text or "")
     local gesture = type(explicitGesture) == "string" and explicitGesture ~= "" and explicitGesture or nil
     if not gesture then
-        local lowered = string.lower(raw)
-        -- Fallback talking gesture when no semantic cue was supplied.
-        if string.find(lowered, "bye", 1, true) or string.find(lowered, "stay safe", 1, true)
-            or string.find(lowered, "take care", 1, true) or string.find(lowered, "safe travels", 1, true)
-        then
-            gesture = "wavebye"
-        elseif string.find(lowered, "sure", 1, true) or string.find(lowered, "good to meet", 1, true)
-            or string.find(lowered, "glad", 1, true) or string.find(lowered, "happy", 1, true)
-        then
-            gesture = "thumbsup"
-        elseif string.find(lowered, "no ", 1, true) or string.find(lowered, "sorry", 1, true)
-            or string.find(lowered, "can't", 1, true) or string.find(lowered, "don't", 1, true)
-        then
-            gesture = "shrug"
+        -- Semantic fallback: pick a non-repeating conversational beat from emotion.calm
+        -- rather than scanning English keywords.
+        local picked = Animations and Animations.PickVariant
+            and Animations.PickVariant("emotion.calm", {
+                actorID = tostring(self.targetKey or "portrait"),
+                intensity = "mild",
+                requirePortrait = true,
+            }) or nil
+        if picked and picked.id then
+            gesture = picked.id
         else
-            local pool = { "yes", "shrug", "thumbsup", "wavehi" }
-            gesture = pool[(#raw % #pool) + 1]
+            gesture = "yes"
         end
     end
     if self.weaponPoseActive then
@@ -266,10 +282,11 @@ function Window:setWalking(walking, durationMs)
     else
         self.walkingActive = false
         if self.portraitAnimationState == "walk" then
+            local resting = self.restingIdleState or "idle"
             self.portraitAnimationState = nil
             self.portraitAnimationUntil = nil
-            self.animationAppliedState = "idle"
-            self:applyAnimationVariables("idle")
+            self.animationAppliedState = resting
+            self:applyAnimationVariables(resting)
         end
     end
     return true
@@ -309,6 +326,7 @@ function Window:setTarget(character, spec, force)
     self.speechAnimationUntil = nil
     self.portraitAnimationUntil = nil
     self.portraitAnimationState = nil
+    self.restingIdleState = nil
     self.animationAppliedState = nil
     local model = self:ensureModelView()
     if not model then return false end

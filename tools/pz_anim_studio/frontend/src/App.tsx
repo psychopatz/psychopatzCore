@@ -663,6 +663,7 @@ export default function App() {
           <button onClick={() => triggerCamera('back')}>Back</button>
           <button onClick={() => triggerCamera('top')}>Top</button>
           <button onClick={() => triggerCamera('closeup')}>Close-Up</button>
+          <button onClick={() => triggerCamera('portrait')} title="1:1 Portrait Crop (Y 0.62-0.99)">Portrait (1:1)</button>
           <button onClick={() => triggerCamera('reset')} title="Reset Camera [R]">Reset</button>
         </div>
 

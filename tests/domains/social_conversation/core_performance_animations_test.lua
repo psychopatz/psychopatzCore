@@ -163,6 +163,142 @@ T.suite("social_conversation.core_performance_animations", function()
         Pipeline.Reset()
         Playback.Reset()
     end)
+
+    T.test("canonical_12_feelings_variant_pools_anti_repeat_and_resting_mood_idles", function()
+        T.addPackagePaths()
+        local Feeling = require("PsychopatzCore/Actors/PsychopatzFeeling")
+        local Animations = require("PsychopatzCore/Performance/PsychopatzPerformanceAnimations")
+        require("PsychopatzCore/Definitions/Animations/CoreGestures")
+        require("PsychopatzCore/Definitions/Animations/CoreEmotions")
+        local Pipeline = require("PsychopatzCore/Performance/PsychopatzPerformancePipeline")
+        local Playback = require("PsychopatzCore/Voice/PsychopatzVoicePlayback")
+        Pipeline.Reset()
+        Playback.Reset()
+        Animations.ResetHistory()
+
+        -- 1. All 12 canonical feelings have >= 4 distinct portrait-AND-live variations
+        T.equal(#Feeling.CANONICAL, 12, "12 canonical feelings exist")
+        for i = 1, #Feeling.CANONICAL do
+            local fname = Feeling.CANONICAL[i]
+            local pool = Animations.GetPool("emotion." .. fname)
+            T.truthy(#pool >= 4, "emotion." .. fname .. " has >= 4 variations (got " .. tostring(#pool) .. ")")
+            local seenStates = {}
+            local seenBumps = {}
+            local hasMild, hasMod, hasStrong = false, false, false
+            for j = 1, #pool do
+                local e = pool[j]
+                T.truthy(e.portrait and e.portrait.state, e.id .. " has portrait.state")
+                T.truthy(e.live and e.live.bump and e.live.sceneId, e.id .. " has live.bump & sceneId")
+                T.falsy(seenStates[e.portrait.state], "unique portrait state in emotion." .. fname)
+                T.falsy(seenBumps[e.live.bump], "unique live bump in emotion." .. fname)
+                seenStates[e.portrait.state] = true
+                seenBumps[e.live.bump] = true
+                if e.intensity == "mild" then hasMild = true end
+                if e.intensity == "moderate" then hasMod = true end
+                if e.intensity == "strong" then hasStrong = true end
+            end
+            T.truthy(hasMild and hasMod and hasStrong, "emotion." .. fname .. " covers mild/moderate/strong")
+        end
+
+        -- 2. All 4 looped feeling-family resting idles registered
+        local idleIds = { "idle_positive", "idle_vulnerable", "idle_aversive", "idle_calm" }
+        for i = 1, #idleIds do
+            local r = Animations.ResolvePortrait(idleIds[i])
+            T.truthy(r, idleIds[i] .. " resolves")
+            T.equal(r.looped, true, idleIds[i] .. " is looped")
+        end
+
+        -- 3. PickVariant respects intensity AND never repeats previous 2 turns for same actor
+        Animations.ResetHistory()
+        local firstStrong = Animations.PickVariant("emotion.angry", {
+            actorID = "actor-lru-1",
+            intensity = "strong",
+            requirePortrait = true,
+            requireLive = true,
+        })
+        T.truthy(firstStrong, "strong pick succeeded")
+        T.equal(firstStrong.intensity, "strong", "first strong pick matches strong intensity")
+
+        local prev1, prev2 = firstStrong.id, nil
+        for turn = 2, 10 do
+            local p = Animations.PickVariant("emotion.angry", {
+                actorID = "actor-lru-1",
+                intensity = "moderate",
+                requirePortrait = true,
+                requireLive = true,
+            })
+            T.truthy(p, "turn " .. tostring(turn) .. " pick succeeded")
+            T.truthy(p.id ~= prev1, "turn " .. tostring(turn) .. " did not repeat previous turn")
+            if prev2 then
+                T.truthy(p.id ~= prev2, "turn " .. tostring(turn) .. " did not repeat turn-2")
+            end
+            prev2 = prev1
+            prev1 = p.id
+        end
+
+        -- 4. Pipeline automatically drives BOTH Portrait and Live-Body from feeling + feelingIntensity
+        --    and updates portrait:setRestingMood(family) cleanly.
+        _G.ISUI3DModel = _G.ISUI3DModel or { derive = function(_, n) return { Type = n } end }
+        _G.ISPanel = _G.ISPanel or { derive = function(_, n) return { Type = n } end }
+        package.loaded["ISUI/ISUI3DModel"] = package.loaded["ISUI/ISUI3DModel"] or _G.ISUI3DModel
+        package.loaded["ISUI/ISPanel"] = package.loaded["ISUI/ISPanel"] or _G.ISPanel
+        _G.PsychopatzCore = _G.PsychopatzCore or {}
+        _G.PsychopatzCore.UI = _G.PsychopatzCore.UI or {}
+        _G.PsychopatzPortraitPanel = _G.PsychopatzPortraitPanel or {}
+        require("PsychopatzCore/UI/Components/PsychopatzPortraitPanel_View")
+
+        local appliedVars = {}
+        local fakePortrait = setmetatable({
+            portraitAnimationEnabled = true,
+            modelView = {
+                javaObject = {},
+                setVariable = function(_, k, v) appliedVars[k] = v end,
+                setState = function(_, s) appliedVars._state = s end,
+            },
+        }, { __index = _G.PsychopatzPortraitPanel })
+
+        local liveCalls = {}
+        Pipeline.RegisterBodySink("test_feeling_sync", {
+            priority = 96,
+            supportsRemoteCommand = true,
+            resolveBody = function() return nil end,
+            performBody = function(actorID, _, cue)
+                liveCalls[#liveCalls + 1] = { actorID = actorID, bodyAnim = cue.bodyAnim }
+                return true
+            end,
+        })
+
+        Animations.ResetHistory()
+        local res = Pipeline.HandleConversationMessage({
+            conversationID = "conv-feel-1",
+            messageID = "msg-feel-1",
+            speaker = "npc",
+            speakerKind = "npc",
+            speakerID = "npc-feel-1",
+            text = "You have got to be kidding me.",
+            performance = { feeling = "disgust", feelingIntensity = "strong" },
+        }, {
+            now = 1000,
+            view = {
+                spec = { context = { actorConversationContext = { feeling = "disgust", feelingIntensity = "strong" } } },
+                portraitPart = { portrait = fakePortrait },
+            },
+        })
+
+        T.equal(res.playedAnim, true, "feeling-driven message played animation")
+        T.equal(res.pickedVariant, "emotion.disgust.v4", "strong disgust picked v4")
+        T.equal(#liveCalls, 1, "live body sink received feeling variation")
+        T.equal(liveCalls[1].bodyAnim, res.pickedVariant, "live body and portrait played exact same variation")
+        T.equal(fakePortrait.restingIdleState, "idle_aversive", "portrait resting mood set to idle_aversive")
+
+        -- After animation expires, refreshAnimationState settles to resting idle_aversive (not blank idle)
+        fakePortrait:refreshAnimationState(9999999999999)
+        T.equal(appliedVars.PNCPortraitState, "idle_aversive", "expired animation settles into idle_aversive")
+
+        Pipeline.UnregisterBodySink("test_feeling_sync")
+        Pipeline.Reset()
+        Playback.Reset()
+    end)
 end)
 
 T.finish()

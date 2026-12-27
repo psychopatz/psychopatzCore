@@ -859,6 +859,26 @@ Frame Time: 0.0333333
             self.assertTrue(res["jassimp"]["ok"], f"Jassimp failed on GLB-retargeted .x: {res['jassimp']}")
             self.assertEqual(res["analysis"]["hemisphere_flips"], 0)
 
+    def test_render_portrait_crop_view_produces_valid_png(self) -> None:
+        clip = parse_x_file(resolve_clip_path("Bob_Idle", cfg=self.cfg))
+        with tempfile.TemporaryDirectory() as td:
+            out_png = Path(td) / "portrait_sheet.png"
+            saved = render_contact_sheet(
+                clip,
+                output_path=out_png,
+                frame_count=4,
+                views=["portrait"],
+                cell_size=180,
+            )
+            self.assertTrue(saved.is_file())
+            data = saved.read_bytes()
+            self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+            # Verify IHDR width (4 * 180 = 720) and height (30 + 180 = 210)
+            import struct
+            w, h = struct.unpack("!II", data[16:24])
+            self.assertEqual(w, 720)
+            self.assertEqual(h, 210)
+
 
 if __name__ == "__main__":
     unittest.main()

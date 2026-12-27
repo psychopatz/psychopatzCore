@@ -757,7 +757,8 @@
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PsychopatzFeeling": [
-      "tests/domains/actors/feeling_primitive_test.lua"
+      "tests/domains/actors/feeling_primitive_test.lua",
+      "tests/domains/social_conversation/core_performance_animations_test.lua"
     ],
     "PsychopatzGiftOffer": [
       "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua"
@@ -1921,6 +1922,13 @@
         "end": 61
       }
     ],
+    "canonical_12_feelings_variant_pools_anti_repeat_and_resting_mood_idles": [
+      {
+        "file": "tests/domains/social_conversation/core_performance_animations_test.lua",
+        "start": 167,
+        "end": 301
+      }
+    ],
     "capability_contract": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -2932,8 +2940,8 @@
     "portrait_panel_dynamic_lookup_and_mp_remote_sink": [
       {
         "file": "tests/domains/social_conversation/core_performance_animations_test.lua",
-        "start": 55,
-        "end": 144
+        "start": 76,
+        "end": 165
       }
     ],
     "portrait_vs_body_sink_priority_and_tts_arbitration": [
@@ -3206,7 +3214,7 @@
       {
         "file": "tests/domains/social_conversation/core_performance_animations_test.lua",
         "start": 4,
-        "end": 53
+        "end": 74
       }
     ],
     "semantic_autocomplete": [

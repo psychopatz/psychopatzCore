@@ -19,6 +19,7 @@ PsychopatzCore.Performance = PsychopatzCore.Performance or {}
 
 local Channel = PsychopatzCore.Conversation and PsychopatzCore.Conversation.Channel
 local Performance = PsychopatzCore.Performance
+local Animations = Performance.Animations
 local Voice = PsychopatzCore.Voice
 local Profile = Voice.Profile
 local Catalog = Voice.Catalog
@@ -270,6 +271,35 @@ local function extractActorContext(message, opts)
         })
     end
 
+    local actorConvoCtx = viewCtx and type(viewCtx.actorConversationContext) == "table"
+        and viewCtx.actorConversationContext or nil
+    local rawFeeling = opts.feeling or perf.feeling or prov.feeling
+        or (actorConvoCtx and actorConvoCtx.feeling)
+        or (viewCtx and viewCtx.feeling)
+    local feeling = nil
+    if type(rawFeeling) == "string" and trim(rawFeeling) ~= "" then
+        feeling = string.lower(trim(rawFeeling))
+    end
+    local rawIntensity = opts.feelingIntensity or perf.feelingIntensity or prov.feelingIntensity
+        or (actorConvoCtx and actorConvoCtx.feelingIntensity)
+        or (viewCtx and viewCtx.feelingIntensity)
+    local feelingIntensity = nil
+    if type(rawIntensity) == "string" and trim(rawIntensity) ~= "" then
+        feelingIntensity = string.lower(trim(rawIntensity))
+    end
+    local rawFamily = opts.feelingFamily or perf.feelingFamily or prov.feelingFamily
+        or (actorConvoCtx and actorConvoCtx.feelingFamily)
+        or (viewCtx and viewCtx.feelingFamily)
+    local feelingFamily = nil
+    if type(rawFamily) == "string" and trim(rawFamily) ~= "" then
+        feelingFamily = string.lower(trim(rawFamily))
+    elseif feeling then
+        local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+        if Feeling and type(Feeling.FamilyOf) == "function" then
+            feelingFamily = Feeling.FamilyOf(feeling)
+        end
+    end
+
     return {
         actorID = actorID,
         id = actorID,
@@ -278,6 +308,9 @@ local function extractActorContext(message, opts)
         voiceRegister = register,
         voiceProfile = opts.voiceProfile or perf.voiceProfile
             or (portraitSpec and portraitSpec.voiceProfile),
+        feeling = feeling,
+        feelingIntensity = feelingIntensity,
+        feelingFamily = feelingFamily,
         channelMedium = normalizedMedium,
         channel = resolvedChannel,
         signalQuality = signalQuality,
@@ -357,13 +390,52 @@ function Pipeline.HandleConversationMessage(message, opts)
     local portraitAnim = (cue and cue.portraitAnim) or message.portraitAnimation
     local durationMs = cue and cue.durationMs
 
-    -- 1. Portrait / SquadStage animation (semantic cue first; text fallback only if absent).
+    -- Automatic feeling-driven variant pool fallback (priority 3: after explicit inline & Cues).
+    -- Picks ONE concrete variation ID and passes it to BOTH Portrait and Live-Body sink in lockstep.
+    if (not portraitAnim or portraitAnim == "")
+        and ctx.feeling and ctx.feeling ~= ""
+        and Animations and type(Animations.PickVariant) == "function"
+    then
+        local picked = Animations.PickVariant("emotion." .. ctx.feeling, {
+            actorID = ctx.actorID,
+            intensity = ctx.feelingIntensity,
+            requirePortrait = true,
+        })
+        if picked then
+            portraitAnim = picked.id
+            durationMs = durationMs or picked.durationMs
+            cue = cue or {}
+            cue.portraitAnim = picked.id
+            if not cue.bodyAnim or cue.bodyAnim == "" then
+                cue.bodyAnim = picked.id
+                cue.anim = picked.id
+            end
+            cue.durationMs = durationMs or 2200
+            cue.animDurationMs = cue.durationMs
+            if (not cue.voiceEvent or cue.voiceEvent == "") and picked.voiceEvent then
+                cue.voiceEvent = picked.voiceEvent
+                cue.voice = picked.voiceEvent
+            end
+            result.cue = cue
+            result.pickedVariant = picked.id
+        end
+    end
+
+    -- 1. Portrait / SquadStage animation (semantic cue first; feeling pool second; calm fallback if absent).
     --    Any active secondary surface (e.g. TradeWindow) attached to the same host
     --    registers itself as `host.activePortraitPart` (or `view.activePortraitPart`)
     --    while open, keeping ONE single animation path with zero UI coupling.
     local overridePortraitPart = (view and view.host and view.host.activePortraitPart)
         or (view and view.activePortraitPart)
         or nil
+    local activePortraitPart = (overridePortraitPart and overridePortraitPart.portrait) and overridePortraitPart
+        or (view and view.portraitPart and view.portraitPart.portrait) and view.portraitPart
+        or nil
+    if activePortraitPart and activePortraitPart.portrait and ctx.feelingFamily
+        and type(activePortraitPart.portrait.setRestingMood) == "function"
+    then
+        pcall(activePortraitPart.portrait.setRestingMood, activePortraitPart.portrait, ctx.feelingFamily)
+    end
     if overridePortraitPart and overridePortraitPart.portrait then
         if animatePortraitPart(overridePortraitPart, text, portraitAnim, durationMs) then
             result.playedAnim = true

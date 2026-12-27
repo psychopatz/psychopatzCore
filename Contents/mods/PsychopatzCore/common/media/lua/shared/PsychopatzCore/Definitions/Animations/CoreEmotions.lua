@@ -49,4 +49,9 @@ Animations.Register("social.cry_kneel_collapse", {
     portrait = { state = "cry_kneel", looped = true },
 })
 
+require "PsychopatzCore/Definitions/Animations/CoreEmotions_Positive"
+require "PsychopatzCore/Definitions/Animations/CoreEmotions_Vulnerable"
+require "PsychopatzCore/Definitions/Animations/CoreEmotions_Aversive"
+require "PsychopatzCore/Definitions/Animations/CoreEmotions_Baseline"
+
 return true

@@ -218,6 +218,7 @@ function updateSkeletonVisual(
 export const Viewport3D: React.FC<Viewport3DProps> = (props) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [boneLabels, setBoneLabels] = useState<{ name: string; x: number; y: number }[]>([]);
+  const [portraitGuideOn, setPortraitGuideOn] = useState(false);
   const [gizmoAxes, setGizmoAxes] = useState<{ x: [number, number]; y: [number, number]; z: [number, number] }>({
     x: [22, 0],
     y: [0, -22],
@@ -652,11 +653,24 @@ export const Viewport3D: React.FC<Viewport3DProps> = (props) => {
       case 'closeup':
         ctrl.target.set(midX, 0.80, midZ);
         cam.position.set(midX + 0.72, 0.92, midZ + 0.42);
+        setPortraitGuideOn(false);
+        break;
+      case 'portrait':
+        ctrl.target.set(0, 0.80, 0);
+        cam.position.set(0, 0.80, -0.78);
+        setPortraitGuideOn(true);
         break;
       case 'frame':
         ctrl.target.set(midX, 0.55, midZ);
         cam.position.set(midX + 1.4, 1.15, midZ + 1.4);
+        setPortraitGuideOn(false);
         break;
+      default:
+        setPortraitGuideOn(false);
+        break;
+    }
+    if (props.cameraPresetReq.preset !== 'portrait') {
+      setPortraitGuideOn(false);
     }
     cam.up.set(0, 1, 0);
     ctrl.update();
@@ -856,6 +870,38 @@ export const Viewport3D: React.FC<Viewport3DProps> = (props) => {
               {props.walkInPreview && props.currentTime < props.walkInSec ? ' · WALKING IN...' : ''}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Subtle 1:1 Portrait Crop Frame Guide (active when Portrait preset is selected) */}
+      {portraitGuideOn && (
+        <div
+          style={{
+            position: 'absolute',
+            left: '50%',
+            top: '50%',
+            width: 'min(74%, 74vh)',
+            aspectRatio: '1 / 1',
+            transform: 'translate(-50%, -50%)',
+            border: '1.5px dashed rgba(78, 198, 255, 0.65)',
+            boxShadow: '0 0 0 9999px rgba(10, 14, 22, 0.32)',
+            pointerEvents: 'none',
+            zIndex: 4,
+          }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              top: 6,
+              left: 8,
+              fontSize: 10,
+              fontWeight: 600,
+              color: 'rgba(130, 215, 255, 0.85)',
+              letterSpacing: '0.04em',
+            }}
+          >
+            1:1 PORTRAIT CROP (Y 0.62–0.99)
+          </div>
         </div>
       )}
 

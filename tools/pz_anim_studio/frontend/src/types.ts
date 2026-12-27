@@ -1,7 +1,7 @@
 export type BodyType = 'male' | 'female' | 'none';
 export type ActorKey = 'actor_a' | 'actor_b';
 export type GizmoMode = 'select' | 'rotate' | 'ik' | 'place_b';
-export type CameraPreset = 'iso' | 'front' | 'side' | 'back' | 'top' | 'closeup' | 'reset' | 'frame';
+export type CameraPreset = 'iso' | 'front' | 'side' | 'back' | 'top' | 'closeup' | 'portrait' | 'reset' | 'frame';
 export type IkLimb = 'left_arm' | 'right_arm' | 'left_leg' | 'right_leg' | 'head_look_at';
 
 export interface BodyMeshPayload {

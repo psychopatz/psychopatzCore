@@ -170,6 +170,9 @@ class Canvas:
 def _camera_basis(view: str) -> tuple[Vec3, Vec3, Vec3]:
     """Return (right, up, forward_to_cam) orthonormal basis for orthographic projection."""
     v = view.lower()
+    if v == "portrait":
+        # Looking from -Z (character's forward/face) toward origin: screen-right is +X (character's left)
+        return ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0))
     if v == "front":
         # Looking from +Z toward origin: screen-right is -X (character's right)
         return ((-1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
@@ -225,17 +228,24 @@ def _render_cell(
     canvas.draw_line(x0, y0, x0, y0 + ch - 1, (44, 52, 66), 1.0)
 
     right, up, fwd = _camera_basis(view)
-    # Center around Y=0.52 (mid-body)
-    center: Vec3 = (0.0, 0.50, 0.0)
-    if len(poses) > 1:
+    is_portrait = view.lower() == "portrait"
+    # Center around Y=0.80 for tight chest-up portrait crop (Y in [0.60, 1.02]), else Y=0.50 mid-body
+    center: Vec3 = (0.0, 0.80, 0.0) if is_portrait else (0.0, 0.50, 0.0)
+    if len(poses) > 1 and not is_portrait:
         # Frame midpoint between both actors' pelvises
         p0 = poses[0].positions.get("Bip01_Pelvis", (0.0, 0.5, 0.0))
         p1 = poses[1].positions.get("Bip01_Pelvis", (0.0, 0.5, 0.0))
         center = ((p0[0] + p1[0]) * 0.5, max(0.45, (p0[1] + p1[1]) * 0.5), (p0[2] + p1[2]) * 0.5)
 
-    scale = min(cw, ch) * (0.64 if len(poses) == 1 else 0.50)
-    cx = x0 + cw * 0.5
-    cy = y0 + ch * 0.54
+    if is_portrait:
+        # Frame Y in [0.58, 1.02] (0.44m vertical span) with a subtle 1:1 crop guide around [0.62, 0.99]
+        scale = min(cw, ch) / 0.44
+        cx = x0 + cw * 0.5
+        cy = y0 + ch * 0.50
+    else:
+        scale = min(cw, ch) * (0.64 if len(poses) == 1 else 0.50)
+        cx = x0 + cw * 0.5
+        cy = y0 + ch * 0.54
 
     def project(p: Vec3) -> tuple[float, float, float]:
         rel = v_sub(p, center)
@@ -244,26 +254,37 @@ def _render_cell(
         depth = v_dot(rel, fwd)
         return sx, sy, depth
 
-    # Ground tile grid at Y = 0
-    grid_col: RGB = (44, 54, 70)
-    for g in (-0.6, -0.3, 0.0, 0.3, 0.6):
-        ax, ay, _ = project((g, 0.0, -0.6))
-        bx, by, _ = project((g, 0.0, 0.6))
-        canvas.draw_line(ax, ay, bx, by, grid_col, 1.0, 0.65)
-        ax, ay, _ = project((-0.6, 0.0, g))
-        bx, by, _ = project((0.6, 0.0, g))
-        canvas.draw_line(ax, ay, bx, by, grid_col, 1.0, 0.65)
+    if not is_portrait:
+        # Ground tile grid at Y = 0
+        grid_col: RGB = (44, 54, 70)
+        for g in (-0.6, -0.3, 0.0, 0.3, 0.6):
+            ax, ay, _ = project((g, 0.0, -0.6))
+            bx, by, _ = project((g, 0.0, 0.6))
+            canvas.draw_line(ax, ay, bx, by, grid_col, 1.0, 0.65)
+            ax, ay, _ = project((-0.6, 0.0, g))
+            bx, by, _ = project((0.6, 0.0, g))
+            canvas.draw_line(ax, ay, bx, by, grid_col, 1.0, 0.65)
 
-    # Forward (+Z) arrow on ground
-    o0x, o0y, _ = project((0.0, 0.002, 0.0))
-    o1x, o1y, _ = project((0.0, 0.002, 0.42))
-    canvas.draw_line(o0x, o0y, o1x, o1y, (95, 195, 130), 2.0, 0.85)
+        # Forward (+Z) arrow on ground
+        o0x, o0y, _ = project((0.0, 0.002, 0.0))
+        o1x, o1y, _ = project((0.0, 0.002, 0.42))
+        canvas.draw_line(o0x, o0y, o1x, o1y, (95, 195, 130), 2.0, 0.85)
 
-    # Ground drop shadows under pelvises
-    for pose in poses:
-        pel = pose.positions.get("Bip01_Pelvis", (0.0, 0.5, 0.0))
-        shx, shy, _ = project((pel[0], 0.0, pel[2]))
-        canvas.draw_circle(shx, shy, scale * 0.14, (10, 13, 18), 0.55)
+        # Ground drop shadows under pelvises
+        for pose in poses:
+            pel = pose.positions.get("Bip01_Pelvis", (0.0, 0.5, 0.0))
+            shx, shy, _ = project((pel[0], 0.0, pel[2]))
+            canvas.draw_circle(shx, shy, scale * 0.14, (10, 13, 18), 0.55)
+    else:
+        # Subtle chest/head reference lines (Y=0.62 bottom crop, Y=0.99 top crop) & 1:1 portrait border
+        pad_px = max(6, int(min(cw, ch) * 0.045))
+        bx0, by0 = x0 + pad_px, y0 + pad_px
+        bx1, by1 = x0 + cw - pad_px, y0 + ch - pad_px
+        frame_col: RGB = (68, 124, 148)
+        canvas.draw_line(bx0, by0, bx1, by0, frame_col, 1.0, 0.55)
+        canvas.draw_line(bx1, by0, bx1, by1, frame_col, 1.0, 0.55)
+        canvas.draw_line(bx1, by1, bx0, by1, frame_col, 1.0, 0.55)
+        canvas.draw_line(bx0, by1, bx0, by0, frame_col, 1.0, 0.55)
 
     # Collect depth-sorted draw primitives (limbs + joints)
     draw_list: list[tuple[float, str, tuple]] = []
