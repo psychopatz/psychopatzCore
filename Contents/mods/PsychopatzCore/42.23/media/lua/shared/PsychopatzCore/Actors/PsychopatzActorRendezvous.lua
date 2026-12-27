@@ -522,6 +522,7 @@ function Rendezvous.StartContract(spec)
         runnerUp = type(spec.runnerUp) == "table" and spec.runnerUp or nil,
         pendingOutbid = nil,
         playerMet = false,
+        approachNotified = false,
         arrivalNotified = false,
     }
     Rendezvous._contracts[actorID] = contract

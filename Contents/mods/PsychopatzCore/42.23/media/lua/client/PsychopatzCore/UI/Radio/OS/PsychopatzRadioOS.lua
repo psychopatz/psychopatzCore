@@ -109,4 +109,7 @@ if not bridgeLoaded then
         .. tostring(bridgeReason))
 end
 
+pcall(require, "PsychopatzCore/Radio/PsychopatzRadioIncomingCall")
+pcall(require, "PsychopatzCore/UI/Radio/OS/PsychopatzRadioIncomingToast_UI")
+
 return OS

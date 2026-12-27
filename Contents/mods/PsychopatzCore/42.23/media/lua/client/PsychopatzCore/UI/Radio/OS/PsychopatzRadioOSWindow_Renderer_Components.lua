@@ -27,6 +27,10 @@ end
 function Window:hasActiveAnimations()
     local now = getTimeInMillis and tonumber(getTimeInMillis()) or nil
     if self._powerAnim or self._scanState then return true end
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    if incoming and type(incoming.IsRinging) == "function" and incoming.IsRinging() then
+        return true
+    end
     if self._switchAnim then
         local started = tonumber(self._switchAnim.startMs) or 0
         local duration = math.max(1, tonumber(self._switchAnim.durationMs) or 130)
@@ -104,6 +108,11 @@ function Window:componentState(component)
         end
         if string.find(lower, "rx", 1, true) then
             if not (self.context and self.context.powered) then return "off" end
+            local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+            if incoming and type(incoming.IsRinging) == "function" and incoming.IsRinging() then
+                local t = (getTimeInMillis and tonumber(getTimeInMillis())) or 0
+                return (math.floor(t / 260) % 2) == 0 and "on" or "off"
+            end
             if self._scanState then
                 local rem = tonumber(self._scanState.burstRemaining or self._scanState.homingSteps) or 0
                 return (rem % 2) == 0 and "on" or "off"

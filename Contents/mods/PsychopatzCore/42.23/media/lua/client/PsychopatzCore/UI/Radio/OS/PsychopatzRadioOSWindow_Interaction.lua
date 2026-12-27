@@ -9,6 +9,22 @@ local Text = require
 local Window = OS.Window
 
 function Window:hitScreenAction(x, y)
+    -- Always allow direct clicking on the Radio LCD's [ ANSWER ] / [ IGNORE ]
+    -- buttons when an incoming NPC call is ringing so players can accept immediately.
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    if incoming and type(incoming.IsRinging) == "function" and incoming.IsRinging() then
+        local btns = self._incomingButtons
+            or (self.incomingCallButtonRects and self:incomingCallButtonRects(self._headerLayout))
+        if type(btns) == "table" then
+            if self:isInside(btns.answer, x, y) then
+                return { kind = "incoming_answer" }
+            end
+            if self:isInside(btns.ignore, x, y) then
+                return { kind = "incoming_ignore" }
+            end
+        end
+        return nil
+    end
     -- 1993 radios are operated exclusively through physical hardware controls.
     -- Direct LCD touch input is opt-in (reserved for future PDA devices).
     if self.touchscreen ~= true then return nil end
@@ -41,7 +57,21 @@ end
 
 function Window:activateScreenAction(action)
     if type(action) ~= "table" then return false end
-    if action.kind == "home" then
+    if action.kind == "incoming_answer" then
+        local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+        if incoming and type(incoming.Answer) == "function" then
+            return incoming.Answer() == true
+        end
+        return false
+    elseif action.kind == "incoming_ignore" then
+        local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+        if incoming and type(incoming.Decline) == "function" then
+            incoming.Decline(nil, "ignored")
+            if self.showToast then self:showToast("CALL IGNORED", 1400) end
+            return true
+        end
+        return false
+    elseif action.kind == "home" then
         self.homeIndex = tonumber(action.index) or self.homeIndex
         return self:openSelectedApp()
     elseif action.kind == "freq_up" then

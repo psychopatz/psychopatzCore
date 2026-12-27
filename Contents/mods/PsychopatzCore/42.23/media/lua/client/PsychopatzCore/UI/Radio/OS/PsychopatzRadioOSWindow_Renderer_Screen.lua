@@ -270,10 +270,112 @@ function Window:drawPowerTransition()
     return t < 0.45
 end
 
+function Window:incomingCallButtonRects(header)
+    local metrics = header and header.metrics or self:screenMetrics()
+    local screen = metrics.screen
+    local footerY = header and header.footerY or (screen.y + screen.h - metrics.padY - metrics.footerHeight)
+    local btnH = math.max(metrics.fontHeight + 4, 15)
+    local btnY = math.max(header and (header.contentY + metrics.lineHeight + 4) or (metrics.y + 20),
+        footerY - btnH - 6)
+    local gap = 4
+    local totalW = math.max(40, metrics.width - 4)
+    local halfW = math.max(18, math.floor((totalW - gap) * 0.5))
+    local leftX = metrics.x + 2
+    local rightX = leftX + halfW + gap
+    local rightW = math.max(18, totalW - halfW - gap)
+    return {
+        answer = { x = leftX, y = btnY, w = halfW, h = btnH },
+        ignore = { x = rightX, y = btnY, w = rightW, h = btnH },
+    }
+end
+
+function Window:drawIncomingCallScreen(call)
+    local header = self:drawScreenHeader("INCOMING CALL", nil)
+    local metrics = header.metrics
+    local color = self:screenColors()
+    local muted = { r = color.r * 0.72, g = color.g * 0.72, b = color.b * 0.72, a = 1 }
+    local t = (getTimeInMillis and tonumber(getTimeInMillis())) or 0
+    local pulse = 0.5 + 0.5 * math.sin((t % 700) / 700 * math.pi * 2)
+    local y = header.contentY + 1
+    local freqStr = (tonumber(call.freqKhz) or 0) > 0
+        and string.format("%.1f MHz", tonumber(call.freqKhz) / 1000) or "RADIO"
+
+    local buttons = self:incomingCallButtonRects(header)
+    self._incomingButtons = buttons
+    local sel = (tonumber(self._incomingActionIndex) or 1) == 2 and 2 or 1
+    self._incomingActionIndex = sel
+
+    -- Caller name + frequency / subtitle cleanly above the ANSWER / IGNORE pills
+    self:drawTextClipped(string.upper(tostring(call.callerLabel or "UNKNOWN")),
+        metrics.x + 2, y, math.max(1, metrics.width - 4), color, nil, 1)
+    local subY = y + metrics.lineHeight
+    if (subY + metrics.fontHeight) <= (buttons.answer.y - 2) then
+        local infoLine = freqStr .. (call.subtitle and ("  " .. tostring(call.subtitle)) or "")
+        self:drawTextClipped(string.upper(infoLine), metrics.x + 2, subY, math.max(1, metrics.width - 4), muted, nil, 1)
+    end
+
+    -- Interactive clickable + hardware-selectable [ ANSWER ] and [ IGNORE ] pills on the Radio LCD
+    local hoverKind = type(self._hoverScreenAction) == "table" and self._hoverScreenAction.kind or nil
+    local ansRect, ignRect = buttons.answer, buttons.ignore
+    local ansActive = (sel == 1) or (hoverKind == "incoming_answer")
+    local ignActive = (sel == 2) or (hoverKind == "incoming_ignore")
+
+    if self.drawRect then
+        self:drawRect(ansRect.x, ansRect.y, ansRect.w, ansRect.h,
+            ansActive and (0.36 + 0.16 * pulse) or 0.14, color.r * 0.45, color.g * 0.85, color.b * 0.45)
+        self:drawRect(ignRect.x, ignRect.y, ignRect.w, ignRect.h,
+            ignActive and 0.36 or 0.12, color.r * 0.50, color.g * 0.25, color.b * 0.25)
+    end
+    if self.drawRectBorder then
+        self:drawRectBorder(ansRect.x, ansRect.y, ansRect.w, ansRect.h,
+            ansActive and (0.65 + 0.35 * pulse) or 0.45, color.r, color.g, color.b)
+        self:drawRectBorder(ignRect.x, ignRect.y, ignRect.w, ignRect.h,
+            ignActive and 0.92 or 0.35, color.r, color.g, color.b)
+    end
+    local ansLabel = ansRect.w >= 56 and "ANSWER" or "ANS"
+    local ignLabel = ignRect.w >= 56 and "IGNORE" or "IGN"
+    local ansW = math.min(ansRect.w - 4, self:textWidth(ansLabel))
+    local ignW = math.min(ignRect.w - 4, self:textWidth(ignLabel))
+    local ansTy = ansRect.y + math.max(0, math.floor((ansRect.h - metrics.fontHeight) / 2))
+    local ignTy = ignRect.y + math.max(0, math.floor((ignRect.h - metrics.fontHeight) / 2))
+    self:drawTextClipped(ansLabel, ansRect.x + math.floor((ansRect.w - ansW) / 2), ansTy,
+        math.max(1, ansRect.w - 4), ansActive and color or muted)
+    self:drawTextClipped(ignLabel, ignRect.x + math.floor((ignRect.w - ignW) / 2), ignTy,
+        math.max(1, ignRect.w - 4), ignActive and color or muted)
+
+    -- Countdown progress bar directly beneath the pills
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    local frac = incoming and type(incoming.GetRemainingFraction) == "function"
+        and incoming.GetRemainingFraction(t) or 0.5
+    local barY = ansRect.y + ansRect.h + 2
+    if self.drawRect and (barY + 2) <= header.footerY then
+        self:drawRect(metrics.x + 2, barY, math.max(1, metrics.width - 4), 2, 0.25, color.r, color.g, color.b)
+        self:drawRect(metrics.x + 2, barY, math.max(1, math.floor((metrics.width - 4) * frac)), 2, 0.95, color.r, color.g, color.b)
+    end
+
+    local footerY = metrics.screen.y + metrics.screen.h - metrics.padY - metrics.footerHeight
+    if metrics.footerHeight > 0 then
+        if self.drawRect then
+            self:drawRect(metrics.x, footerY, metrics.width, 1, 0.45, color.r, color.g, color.b)
+        end
+        local leftHint = (sel == 2) and "OK: IGNORE" or "OK: ANSWER"
+        local rightHint = "CLR: IGNORE"
+        local rw = self:textWidth(rightHint)
+        self:drawTextClipped(leftHint, metrics.x, footerY + 3, math.max(1, metrics.width - rw - 6), color)
+        self:drawText(rightHint, metrics.x + metrics.width - rw, footerY + 3, color.r * 0.75, color.g * 0.75, color.b * 0.75, 0.9, self:screenFont())
+    end
+end
+
 function Window:drawScreenContent()
     if self:drawPowerTransition() then return end
     if not (self.context and self.context.powered) then
         self:drawUnlitLCD(0.52)
+        return
+    end
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    local ringingCall = incoming and type(incoming.GetActive) == "function" and incoming.GetActive() or nil
+    if ringingCall then
+        self:drawIncomingCallScreen(ringingCall)
         return
     end
     if self.page == "home" then self:drawHome()

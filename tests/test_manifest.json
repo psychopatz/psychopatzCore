@@ -76,6 +76,7 @@
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
       "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
+      "tests/domains/world_survivors/radio_incoming_call_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -388,7 +389,8 @@
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PC_RadioDeviceState": [
-      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
+      "tests/domains/world_survivors/radio_incoming_call_test.lua"
     ],
     "PC_Registry": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -416,7 +418,8 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
-      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+      "tests/domains/world_survivors/radio_incoming_call_test.lua"
     ],
     "PC_Util": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -715,10 +718,12 @@
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
     "PsychopatzEventMarkerHandler": [
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PsychopatzFactionBannerRenderer": [
-      "tests/domains/actors/actor_services_providers_extended_test.lua"
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
     ],
     "PsychopatzFactionBanners": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
@@ -803,6 +808,9 @@
     "PsychopatzMapDebugMenu": [
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
     ],
+    "PsychopatzMapDisplaySettings": [
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
+    ],
     "PsychopatzMapHost": [
       "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
@@ -816,6 +824,9 @@
     "PsychopatzMapTracking": [
       "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua",
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
+    ],
+    "PsychopatzMapTrackingHub_UI": [
       "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
     ],
     "PsychopatzMapTrackingNavigator": [
@@ -886,6 +897,12 @@
     ],
     "PsychopatzRadioEphemeralSignals": [
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
+    ],
+    "PsychopatzRadioIncomingCall": [
+      "tests/domains/world_survivors/radio_incoming_call_test.lua"
+    ],
+    "PsychopatzRadioIncomingToast_UI": [
+      "tests/domains/world_survivors/radio_incoming_call_test.lua"
     ],
     "PsychopatzRadioOSActorBridge": [
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
@@ -1051,10 +1068,12 @@
     "PsychopatzSurvivorWorldClient": [
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
     "PsychopatzSurvivorWorldCorridorGraph": [
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
@@ -1098,6 +1117,7 @@
       "tests/domains/world_survivors/survivor_world_core_test.lua"
     ],
     "PsychopatzSurvivorWorldRoutePlanner": [
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
@@ -1392,6 +1412,7 @@
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
       "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
+      "tests/domains/world_survivors/radio_incoming_call_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -2523,35 +2544,35 @@
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
         "start": 281,
-        "end": 457
+        "end": 453
       }
     ],
     "map_host": [
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
-        "start": 459,
-        "end": 612
+        "start": 455,
+        "end": 608
       }
     ],
     "map_marker_diagnostics": [
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
-        "start": 614,
-        "end": 662
+        "start": 610,
+        "end": 658
       }
     ],
     "map_place_debug_context": [
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
-        "start": 664,
-        "end": 863
+        "start": 660,
+        "end": 859
       }
     ],
     "map_tools_menu": [
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
-        "start": 865,
-        "end": 1004
+        "start": 861,
+        "end": 1000
       }
     ],
     "map_tracking_multi_pin_focus_knowledge_and_future_quest_pins": [
@@ -2778,11 +2799,18 @@
         "end": 1253
       }
     ],
+    "pluggable_incoming_call_rf_gate_ham_relay_priority_dedupe_timeout_and_answer": [
+      {
+        "file": "tests/domains/world_survivors/radio_incoming_call_test.lua",
+        "start": 61,
+        "end": 215
+      }
+    ],
     "portrait": [
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
-        "start": 1006,
-        "end": 1649
+        "start": 1002,
+        "end": 1645
       }
     ],
     "portrait_vs_body_sink_priority_and_tts_arbitration": [
@@ -2915,7 +2943,7 @@
       {
         "file": "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
         "start": 58,
-        "end": 172
+        "end": 426
       }
     ],
     "radio_os_action": [
@@ -3370,7 +3398,7 @@
       {
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
         "start": 1255,
-        "end": 1577
+        "end": 1586
       }
     ],
     "survivor_world_bootstrap": [
@@ -3628,8 +3656,8 @@
     "ui_factory": [
       {
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
-        "start": 1579,
-        "end": 1765
+        "start": 1588,
+        "end": 1774
       }
     ],
     "ui_theme": [
@@ -3656,8 +3684,8 @@
     "unified_clothing_unique_and_banner_parity": [
       {
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
-        "start": 1988,
-        "end": 2250
+        "start": 1997,
+        "end": 2259
       }
     ],
     "unified_runtime_readiness": [
@@ -3789,8 +3817,8 @@
     "world_metadata_extractor": [
       {
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
-        "start": 1767,
-        "end": 1986
+        "start": 1776,
+        "end": 1995
       }
     ],
     "zero_bloat_derivation_sparse_overrides_role_nudges_and_lru_cap": [

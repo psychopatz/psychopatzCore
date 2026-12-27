@@ -51,10 +51,10 @@ end
 
 function Panel:createChildren()
     ISCollapsableWindow.createChildren(self)
-    local top = self:titleBarHeight() + 146
+    local top = self:titleBarHeight() + 166
     local btnH = 24
-    local pad = 10
-    local listH = math.max(120, self.height - top - btnH - pad * 2)
+    local pad = 8
+    local listH = math.max(110, self.height - top - (btnH * 2) - pad * 3)
 
     self.listBox = ISScrollingListBox:new(pad, top, self.width - pad * 2, listH)
     self.listBox:initialise()
@@ -86,31 +86,57 @@ function Panel:createChildren()
     end
     self:addChild(self.listBox)
 
-    local btnY = self.height - btnH - pad
+    -- Row 1: Signal & Durability Debug Controls
+    local row1Y = self.height - (btnH * 2) - pad * 2
     local btnW = math.floor((self.width - pad * 7) / 6)
-    self.btnTune = ISButton:new(pad, btnY, btnW, btnH, "Tune Selected", self, Panel.onTuneSelected)
+    self.btnTune = ISButton:new(pad, row1Y, btnW, btnH, "Tune Selected", self, Panel.onTuneSelected)
     self.btnTune:initialise()
     self:addChild(self.btnTune)
 
-    self.btnHail = ISButton:new(pad * 2 + btnW, btnY, btnW, btnH, "Hail / Intercept", self, Panel.onHailSelected)
+    self.btnHail = ISButton:new(pad * 2 + btnW, row1Y, btnW, btnH, "Hail / Intercept", self, Panel.onHailSelected)
     self.btnHail:initialise()
     self:addChild(self.btnHail)
 
-    self.btnWear = ISButton:new(pad * 3 + btnW * 2, btnY, btnW, btnH, "Test Wear (-1)", self, Panel.onTestWear)
+    self.btnWear = ISButton:new(pad * 3 + btnW * 2, row1Y, btnW, btnH, "Test Wear (-1)", self, Panel.onTestWear)
     self.btnWear:initialise()
     self:addChild(self.btnWear)
 
-    self.btnRepair = ISButton:new(pad * 4 + btnW * 3, btnY, btnW, btnH, "Repair (+1)", self, Panel.onTestRepair)
+    self.btnRepair = ISButton:new(pad * 4 + btnW * 3, row1Y, btnW, btnH, "Repair (+1)", self, Panel.onTestRepair)
     self.btnRepair:initialise()
     self:addChild(self.btnRepair)
 
-    self.btnRefresh = ISButton:new(pad * 5 + btnW * 4, btnY, btnW, btnH, "Refresh", self, Panel.refreshData)
+    self.btnRefresh = ISButton:new(pad * 5 + btnW * 4, row1Y, btnW, btnH, "Refresh", self, Panel.refreshData)
     self.btnRefresh:initialise()
     self:addChild(self.btnRefresh)
 
-    self.btnClear = ISButton:new(pad * 6 + btnW * 5, btnY, btnW, btnH, "Clear Discovered", self, Panel.onClearDiscovered)
+    self.btnClear = ISButton:new(pad * 6 + btnW * 5, row1Y, btnW, btnH, "Clear Discovered", self, Panel.onClearDiscovered)
     self.btnClear:initialise()
     self:addChild(self.btnClear)
+
+    -- Row 2: Incoming NPC Radio Call / Alarm Debug Controls (works even when walkie is holstered/in bag!)
+    local row2Y = self.height - btnH - pad
+    local callBtnW = math.floor((self.width - pad * 5) / 4)
+    self.btnRingSelected = ISButton:new(pad, row2Y, callBtnW, btnH, "Ring Selected (Test)", self, Panel.onRingSelected)
+    self.btnRingSelected:initialise()
+    self.btnRingSelected.backgroundColor = { r = 0.08, g = 0.28, b = 0.34, a = 0.95 }
+    self.btnRingSelected.borderColor = { r = 0.25, g = 0.85, b = 0.96, a = 0.95 }
+    self:addChild(self.btnRingSelected)
+
+    self.btnRingArrived = ISButton:new(pad * 2 + callBtnW, row2Y, callBtnW, btnH, "Ring RV Arrived", self, Panel.onRingTraderArrived)
+    self.btnRingArrived:initialise()
+    self.btnRingArrived.backgroundColor = { r = 0.16, g = 0.26, b = 0.12, a = 0.95 }
+    self.btnRingArrived.borderColor = { r = 0.55, g = 0.92, b = 0.42, a = 0.95 }
+    self:addChild(self.btnRingArrived)
+
+    self.btnAnswerRing = ISButton:new(pad * 3 + callBtnW * 2, row2Y, callBtnW, btnH, "Answer Active Ring", self, Panel.onAnswerActiveRing)
+    self.btnAnswerRing:initialise()
+    self:addChild(self.btnAnswerRing)
+
+    self.btnStopRing = ISButton:new(pad * 4 + callBtnW * 3, row2Y, callBtnW, btnH, "Stop / Ignore Ring", self, Panel.onStopActiveRing)
+    self.btnStopRing:initialise()
+    self.btnStopRing.backgroundColor = { r = 0.26, g = 0.08, b = 0.08, a = 0.94 }
+    self.btnStopRing.borderColor = { r = 0.85, g = 0.32, b = 0.32, a = 0.90 }
+    self:addChild(self.btnStopRing)
 
     self:refreshData()
 end
@@ -125,6 +151,28 @@ function Panel:activeContext()
         self.radioWindow = openWin
         return openWin, openWin.context
     end
+    -- Fallback so Signal Debug can inspect & test-ring holstered/inventory/bag radios when Radio OS is closed!
+    local player = (type(getSpecificPlayer) == "function" and getSpecificPlayer(0))
+        or (type(getPlayer) == "function" and getPlayer()) or nil
+    local rds = PsychopatzCore and PsychopatzCore.RadioDeviceState or nil
+    if player and rds then
+        local dev = (type(rds.FindActivePlayerDevice) == "function" and rds.FindActivePlayerDevice(player))
+            or (type(rds.FindAudiblePlayerDevice) == "function" and rds.FindAudiblePlayerDevice(player))
+            or (type(rds.FindPlayerDevice) == "function" and rds.FindPlayerDevice(player))
+            or nil
+        if dev then
+            local data = type(rds.GetDeviceData) == "function" and rds.GetDeviceData(dev) or nil
+            return nil, {
+                player = player,
+                device = dev,
+                deviceData = data,
+                fullType = safeCall(dev, "getFullType") or "Radio",
+                powered = data and safeCall(data, "getIsTurnedOn") == true or false,
+                active = rds.IsActive and rds.IsActive(dev, true) == true or false,
+                audible = rds.IsAudible and rds.IsAudible(dev, true) == true or false,
+            }
+        end
+    end
     return nil, nil
 end
 
@@ -134,18 +182,19 @@ function Panel:refreshData()
     self.listBox:clear()
     self._summaryLines = {}
     if not ctx or not Signals then
-        self._summaryLines[1] = "No active Radio OS window."
+        self._summaryLines[1] = "No radio found (equip, holster, carry in bag, or stand by a HAM radio)."
         return
     end
-    local info = win.readRadioTelemetry and win:readRadioTelemetry() or {}
+    local info = (win and win.readRadioTelemetry and win:readRadioTelemetry())
+        or { freq = safeCall(ctx.deviceData, "getChannel") or 88000 }
     local allSignals, effRange, lvl = Signals.QueryAll(ctx)
     local providers = Signals.ListProviders and Signals.ListProviders() or {}
     local modNames = {}
     for _, p in ipairs(providers) do
         modNames[#modNames + 1] = tostring(p.ownerModID or p.id)
     end
-    local scanPhase = win._scanState and string.upper(tostring(win._scanState.phase or "swirl")) or "IDLE"
-    local burstRem = win._scanState and tonumber(win._scanState.burstRemaining) or nil
+    local scanPhase = (win and win._scanState) and string.upper(tostring(win._scanState.phase or "swirl")) or "IDLE"
+    local burstRem = (win and win._scanState) and tonumber(win._scanState.burstRemaining) or nil
     local baseRange = tonumber(safeCall(ctx.deviceData, "getTransmitRange")) or 0
     local burstChance = Signals.BurstLockChance and Signals.BurstLockChance(lvl) or 0
     local fringeChance = Signals.FringeLockChance and Signals.FringeLockChance(lvl) or 0
@@ -193,7 +242,7 @@ function Panel:refreshData()
         #providers,
         #modNames > 0 and table.concat(modNames, ", ") or "none"
     )
-    local last = win._lastScanDebug
+    local last = win and win._lastScanDebug or nil
     local rollLine
     if last then
         if last.roll ~= nil then
@@ -231,7 +280,7 @@ function Panel:refreshData()
         lvl,
         durInfo and string.format("%d/%d (%.0f%% %s)", durInfo.current, durInfo.max, durInfo.ratio * 100, tostring(durInfo.kind)) or "n/a"
     )
-    local wdbg = self._lastDurDebug or win._lastWearDebug
+    local wdbg = self._lastDurDebug or (win and win._lastWearDebug or nil)
     if type(wdbg) == "table" then
         if wdbg.rollPct ~= nil then
             self._summaryLines[6] = string.format(
@@ -258,6 +307,34 @@ function Panel:refreshData()
         end
     else
         self._summaryLines[6] = "Durability: (click Test Wear (-1) / Repair (+1) or run SCAN to inspect wear math)"
+    end
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    local rds = PsychopatzCore and PsychopatzCore.RadioDeviceState or nil
+    local place = (rds and type(rds.DescribeDevicePlacement) == "function" and ctx.player and ctx.device)
+        and string.upper(tostring(rds.DescribeDevicePlacement(ctx.player, ctx.device))) or "UNKNOWN"
+    local volPct = math.floor((tonumber(safeCall(ctx.deviceData, "getDeviceVolume")) or 0) * 100 + 0.5)
+    local isOn = safeCall(ctx.deviceData, "getIsTurnedOn") == true
+    local activeRing = incoming and type(incoming.GetActive) == "function" and incoming.GetActive() or nil
+    if activeRing then
+        local remFrac = incoming.GetRemainingFraction and incoming.GetRemainingFraction() or 0
+        local remSec = math.max(0, math.floor(remFrac * (tonumber(activeRing.ringDurationSec) or 25) + 0.5))
+        self._summaryLines[7] = string.format(
+            "Incoming Call: RINGING %s [%s] (%ds left, ring #%d) | Radio: [%s %s %d%%]",
+            tostring(activeRing.callerLabel or "?"),
+            tostring(activeRing.callType or "?"),
+            remSec,
+            tonumber(activeRing._ringCount) or 1,
+            place, isOn and "ON" or "OFF", volPct
+        )
+    else
+        local missedCount = incoming and type(incoming.ListMissed) == "function" and #(incoming.ListMissed() or {}) or 0
+        self._summaryLines[7] = string.format(
+            "Incoming Call: IDLE (Missed: %d)%s | Radio: [%s %s Vol:%d%%]%s",
+            missedCount,
+            self._lastRingStatus and (" | Last: " .. tostring(self._lastRingStatus)) or "",
+            place, isOn and "ON" or "OFF", volPct,
+            (not win) and " (Radio UI Closed)" or ""
+        )
     end
     local player = ctx.player
     for _, sig in ipairs(allSignals) do
@@ -390,6 +467,129 @@ function Panel:onTestRepair()
     self:applyDebugDurability(1)
 end
 
+function Panel:dispatchDebugIncomingCall(forceCallType, extraMeta)
+    local _, ctx = self:activeContext()
+    local player = (ctx and ctx.player)
+        or (type(getSpecificPlayer) == "function" and getSpecificPlayer(0))
+        or (type(getPlayer) == "function" and getPlayer()) or nil
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall
+        or (pcall(require, "PsychopatzCore/Radio/PsychopatzRadioIncomingCall")
+            and PsychopatzCore.RadioIncomingCall)
+    if not incoming or type(incoming.DispatchToPlayer) ~= "function" or not player then
+        self._lastRingStatus = "unavailable"
+        self:refreshData()
+        return false
+    end
+
+    local item = self.listBox.items[self.listBox.selected]
+    local sig = item and item.item or nil
+    -- If triggering a trader arrived call and the selected row isn't a trader, find the first trader row
+    if forceCallType == "dt.rendezvous_arrived" and (not sig or tostring(sig.category or "") ~= "trader") then
+        for i = 1, #(self.listBox.items or {}) do
+            local cand = self.listBox.items[i] and self.listBox.items[i].item or nil
+            if cand and tostring(cand.category or "") == "trader" then
+                sig = cand
+                break
+            end
+        end
+    end
+
+    local callType = forceCallType
+    local targetID, actorID, callerLabel, freqKhz, pos
+    local px = type(player.getX) == "function" and tonumber(player:getX()) or 0
+    local py = type(player.getY) == "function" and tonumber(player:getY()) or 0
+
+    if sig then
+        freqKhz = tonumber(sig.freqKhz) or 98400
+        callerLabel = tostring(sig.title or sig.id or "Radio Caller")
+        local rawID = tostring(sig.id or "")
+        local stripped = string.match(rawID, ":([^:]+)$") or rawID
+        targetID = stripped
+        actorID = stripped
+        if tostring(sig.category or "") == "trader" and DTCommon and DTCommon.TraderService
+            and type(DTCommon.TraderService.GetRecord) == "function"
+        then
+            local rec = DTCommon.TraderService.GetRecord(stripped)
+            if rec and rec.ca and rec.ca.actorID then
+                actorID = tostring(rec.ca.actorID)
+            end
+            callType = callType or "dt.rendezvous_approaching"
+        elseif tostring(sig.category or "") == "companion" then
+            callType = callType or "pnc.companion_sos"
+        else
+            callType = callType or "core.debug_incoming_call"
+        end
+        pos = (tonumber(sig.x) and tonumber(sig.y))
+            and { x = tonumber(sig.x), y = tonumber(sig.y), z = 0 }
+            or { x = px + 80, y = py + 80, z = 0 }
+    else
+        callType = "core.debug_incoming_call"
+        targetID = "debug:radio_caller"
+        actorID = "debug:radio_caller"
+        callerLabel = "Debug Dispatch"
+        freqKhz = tonumber(safeCall(ctx and ctx.deviceData, "getChannel")) or 98400
+        pos = { x = px + 50, y = py + 50, z = 0 }
+    end
+
+    if not incoming.GetCallType(callType) then
+        callType = "core.debug_incoming_call"
+    end
+
+    local meta = { traderID = targetID, distance = 135, minQuota = 85 }
+    if type(extraMeta) == "table" then
+        for k, v in pairs(extraMeta) do meta[k] = v end
+    end
+    local stamp = tostring(getTimeInMillis and tonumber(getTimeInMillis()) or 0)
+    local ok, idOrReason = incoming.DispatchToPlayer(player, {
+        callType = callType,
+        dedupeKey = "debug:" .. callType .. ":" .. stamp,
+        bypassCooldown = true,
+        actorID = actorID,
+        targetID = targetID,
+        callerLabel = callerLabel,
+        subtitle = (callType == "dt.rendezvous_arrived") and "AT RENDEZVOUS"
+            or ((callType == "dt.rendezvous_approaching") and "~135m OUT" or "DEBUG TEST CALL"),
+        freqKhz = freqKhz,
+        callerPos = pos,
+        meta = meta,
+    })
+    local Transport = PsychopatzCore and PsychopatzCore.Transport or nil
+    if Transport and type(Transport.FlushLoopback) == "function" then
+        Transport.FlushLoopback()
+    end
+    self._lastRingStatus = (ok and incoming.IsRinging())
+        and ("RINGING (" .. tostring(callType) .. ")")
+        or ("BLOCKED (" .. tostring(idOrReason or "radio_off_or_oor") .. ")")
+    self:refreshData()
+    return ok == true
+end
+
+function Panel:onRingSelected()
+    self:dispatchDebugIncomingCall(nil, { distance = 135 })
+end
+
+function Panel:onRingTraderArrived()
+    self:dispatchDebugIncomingCall("dt.rendezvous_arrived", { arrived = true, minQuota = 90 })
+end
+
+function Panel:onAnswerActiveRing()
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    if incoming and type(incoming.Answer) == "function" then
+        local ok = incoming.Answer()
+        self._lastRingStatus = ok and "ANSWERED" or "NO ACTIVE RING"
+    end
+    self:refreshData()
+end
+
+function Panel:onStopActiveRing()
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    if incoming and type(incoming.Decline) == "function" then
+        local ok = incoming.Decline(nil, "debug_stopped")
+        self._lastRingStatus = ok and "STOPPED" or "NO ACTIVE RING"
+    end
+    self:refreshData()
+end
+
 function Panel:onClearDiscovered()
     local _, ctx = self:activeContext()
     local player = ctx and ctx.player or nil
@@ -433,7 +633,7 @@ function SignalDebug.Open(radioWindow)
         existing:bringToTop()
         return existing
     end
-    local w, h = 760, 490
+    local w, h = 760, 536
     local sw = getCore and getCore():getScreenWidth() or 1280
     local sh = getCore and getCore():getScreenHeight() or 720
     local panel = Panel:new(math.floor((sw - w) / 2), math.floor((sh - h) / 2), w, h, radioWindow)

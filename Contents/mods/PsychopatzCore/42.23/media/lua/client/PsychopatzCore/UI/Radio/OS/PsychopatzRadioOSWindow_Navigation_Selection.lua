@@ -34,6 +34,12 @@ function Window:currentFaceplateFocus()
 end
 
 function Window:moveSelection(delta)
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    if incoming and type(incoming.IsRinging) == "function" and incoming.IsRinging() then
+        local cur = (tonumber(self._incomingActionIndex) or 1) == 2 and 2 or 1
+        self._incomingActionIndex = ((cur - 1 + (tonumber(delta) or 1)) % 2) + 1
+        return
+    end
     if self.page == "home" then
         if self._faceplateEditing == "freq" then
             self:tuneFrequency((tonumber(delta) or 0) * FREQ_STEP_KHZ)
@@ -259,6 +265,17 @@ function Window:activateSettingsAction(action)
 end
 
 function Window:select()
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    if incoming and type(incoming.IsRinging) == "function" and incoming.IsRinging() then
+        if (tonumber(self._incomingActionIndex) or 1) == 2 then
+            incoming.Decline(nil, "ignored")
+            self._incomingActionIndex = 1
+            self:showToast("CALL IGNORED", 1400)
+            return true
+        end
+        self._incomingActionIndex = 1
+        return incoming.Answer() == true
+    end
     if self.page == "home" then
         if self._faceplateEditing then
             self._faceplateEditing = nil
@@ -354,6 +371,12 @@ function Window:selectLogEntry()
 end
 
 function Window:back()
+    local incoming = PsychopatzCore and PsychopatzCore.RadioIncomingCall or nil
+    if incoming and type(incoming.IsRinging) == "function" and incoming.IsRinging() then
+        incoming.Decline(nil, "ignored")
+        self:showToast("CALL IGNORED", 1400)
+        return true
+    end
     if self._scanState then
         self:cancelAutoScan("SCAN CANCELLED")
         return true

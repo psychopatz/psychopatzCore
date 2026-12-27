@@ -69,6 +69,39 @@ local function isRadioItem(item)
         and data.getIsTwoWay and data:getIsTwoWay() or false
 end
 
+local function collectContainerRadios(container, addFn, depth)
+    if not container or (depth or 0) > 2 then return end
+    local invItems = type(container.getItems) == "function" and container:getItems() or nil
+    if invItems and type(invItems.size) == "function" and type(invItems.get) == "function" then
+        local count = tonumber(invItems:size()) or 0
+        for index = 0, count - 1 do
+            local item = invItems:get(index)
+            if item then
+                addFn(item)
+                if (depth or 0) < 2 and type(item.getInventory) == "function" then
+                    local okSub, subInv = pcall(item.getInventory, item)
+                    if okSub and subInv and subInv ~= container then
+                        collectContainerRadios(subInv, addFn, (depth or 0) + 1)
+                    end
+                end
+            end
+        end
+    elseif type(invItems) == "table" then
+        for index = 1, #invItems do
+            local item = invItems[index]
+            if item then
+                addFn(item)
+                if (depth or 0) < 2 and type(item.getInventory) == "function" then
+                    local okSub, subInv = pcall(item.getInventory, item)
+                    if okSub and subInv and subInv ~= container then
+                        collectContainerRadios(subInv, addFn, (depth or 0) + 1)
+                    end
+                end
+            end
+        end
+    end
+end
+
 function RadioDeviceState.GetPlayerDevices(player)
     local output, seen = {}, {}
     local function add(item)
@@ -95,18 +128,50 @@ function RadioDeviceState.GetPlayerDevices(player)
     end
     local inventory = player and type(player.getInventory) == "function"
         and player:getInventory() or nil
-    local invItems = inventory and type(inventory.getItems) == "function"
-        and inventory:getItems() or nil
-    if invItems and type(invItems.size) == "function" and type(invItems.get) == "function" then
-        for index = 0, invItems:size() - 1 do
-            add(invItems:get(index))
-        end
-    elseif type(invItems) == "table" then
-        for index = 1, #invItems do
-            add(invItems[index])
-        end
+    if inventory then
+        collectContainerRadios(inventory, add, 0)
     end
     return output
+end
+
+-- Returns a human-readable placement tag ("held" | "belt" | "inventory" | "bag" | "ham")
+-- so incoming call alarms and debug panels can show where the ringing radio is located.
+function RadioDeviceState.DescribeDevicePlacement(player, device)
+    if not device then return "none" end
+    if RadioDeviceState.IsStationaryHam and RadioDeviceState.IsStationaryHam(device) then
+        return "ham"
+    end
+    if not player then return "inventory" end
+    if (player.getPrimaryHandItem and player:getPrimaryHandItem() == device)
+        or (player.getSecondaryHandItem and player:getSecondaryHandItem() == device)
+    then
+        return "held"
+    end
+    local attached = player.getAttachedItems and player:getAttachedItems() or nil
+    if attached and type(attached.size) == "function" and type(attached.get) == "function" then
+        for i = 0, attached:size() - 1 do
+            local att = attached:get(i)
+            if att and type(att.getItem) == "function" and att:getItem() == device then
+                return "belt"
+            end
+        end
+    end
+    local inv = type(player.getInventory) == "function" and player:getInventory() or nil
+    if inv and type(inv.getItems) == "function" then
+        local items = inv:getItems()
+        if items and type(items.size) == "function" and type(items.get) == "function" then
+            for i = 0, items:size() - 1 do
+                if items:get(i) == device then return "inventory" end
+            end
+            return "bag"
+        elseif type(items) == "table" then
+            for i = 1, #items do
+                if items[i] == device then return "inventory" end
+            end
+            return "bag"
+        end
+    end
+    return "inventory"
 end
 
 local STATIONARY_RADIO_RADIUS = 4
@@ -444,15 +509,27 @@ function RadioDeviceState.GetActiveBaseRepeater(player, targetX, targetY)
 end
 
 -- Unified radio link check:
---   1. Player MUST have an active powered radio ON (handheld or nearby HAM) — zero battery cheese.
+--   1. Player MUST have an active powered radio ON (handheld/holstered/inventory/bag or nearby HAM).
+--      When `opts.allowMutedMic == true` (for receiving incoming call alarms), any turned-on,
+--      powered, audible radio suffices even if the microphone is muted.
 --   2. Succeeds directly if target is within handheld EffectiveRange, OR via a powered Base HAM Repeater.
-function RadioDeviceState.ResolveRadioLink(player, targetX, targetY, device, trackingLevel)
+function RadioDeviceState.ResolveRadioLink(player, targetX, targetY, device, trackingLevel, opts)
+    opts = type(opts) == "table" and opts or nil
+    local allowMutedMic = opts and opts.allowMutedMic == true
     local activeDev = device or RadioDeviceState.FindActivePlayerDevice(player)
+    if not activeDev and allowMutedMic then
+        activeDev = RadioDeviceState.FindAudiblePlayerDevice(player)
+    end
     if not activeDev then
         local anyDev = RadioDeviceState.FindPlayerDevice(player)
         local reason = "no_radio"
         if anyDev then
-            local _, valErr = RadioDeviceState.Validate(anyDev, true)
+            local _, valErr
+            if allowMutedMic then
+                _, valErr = validateAudible(anyDev, true)
+            else
+                _, valErr = RadioDeviceState.Validate(anyDev, true)
+            end
             reason = valErr or "turned_off"
         end
         return {

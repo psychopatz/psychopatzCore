@@ -188,3 +188,37 @@ Gossip.RegisterTemplate({
 - **Domain extensions:** `Actors.Archetypes:Extend(id, { extensions = { ["yourmod.domain"] = { ... } } })` and `SurvivorWorld.FactionProfiles.Extend(id, { extensions = { ... } })`.
 - **Built-in extensions:** `pnc.role` (`ProjectHoomans` AI/jobs), `dt.trade` (`DynamicTrading` stock/buy/budgets).
 - **Compact entity IDs (`Generation.EntityID`):** `fc_` (faction), `cm_` (community), `gr_` (group), `lc_` (location), `n_` (actor), `tr_` (trader).
+
+---
+
+## 9. Plug-and-Play Incoming NPC Radio Calls (`PsychopatzCore.RadioIncomingCall`)
+Any mod can ring a player's active walkie-talkie or nearby Base HAM (with automatic RF/battery/repeater discipline, headphone-aware zombie noise, Radio OS LCD ringing, non-blocking toast, and missed-call logging) in two calls:
+
+```lua
+local Incoming = require "PsychopatzCore/Radio/PsychopatzRadioIncomingCall"
+
+-- 1. Register your call type once on client load:
+Incoming.RegisterCallType("mymod.bounty_tip", {
+    priority = 65, -- SOS (100) > Rendezvous (70-75) > Routine (40-55)
+    ringDurationSec = 25,
+    requireRFLink = true, -- radio OFF / dead / OOR silently logs a Missed Call
+    resolveCallerLabel = function(call, player) return call.callerLabel end,
+    buildConversation = function(call, player, ctx)
+        -- Return a PsychopatzCore.Conversation.OpenInline spec table, or open your convo directly & return true
+        return true
+    end,
+})
+
+-- 2. Trigger from server authority (SP loopback & MP identical):
+Incoming.DispatchToPlayer(playerOrUsername, {
+    callType = "mymod.bounty_tip",
+    dedupeKey = "mymod:bounty:" .. tostring(bountyID),
+    actorID = fixerActorID,
+    targetID = fixerID,
+    callerLabel = "Fixer",
+    subtitle = "NEW BOUNTY LEAD",
+    freqKhz = 103400,
+    callerPos = { x = fixerX, y = fixerY, z = 0 },
+    meta = { bountyID = bountyID },
+})
+```
