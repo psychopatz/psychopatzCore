@@ -1,5 +1,9 @@
 {
     "Sandbox_PsychopatzCore": "Psychopatz Core",
     "Sandbox_PsychopatzCore.RadioScanWearChance": "Tsansa ng Pagkasira sa Radio Scan (pct)",
-    "Sandbox_PsychopatzCore.RadioScanWearChance_tooltip": "Pangunahing porsiyento ng tsansa bawat Radio OS auto-scan burst na bumaba ng 1 ang kondisyon ng radyo. Nababawasan ng Maintenance (5 pct bawat level) at Tracking (2 pct bawat level). Ilagay sa 0 para i-off."
+    "Sandbox_PsychopatzCore.RadioScanWearChance_tooltip": "Pangunahing porsiyento ng tsansa bawat Radio OS auto-scan burst na bumaba ng 1 ang kondisyon ng radyo. Nababawasan ng Maintenance (5 pct bawat level) at Tracking (2 pct bawat level). Ilagay sa 0 para i-off.",
+    "Sandbox_PsychopatzCore.RadioTrackingDurationHours": "Tagal ng Radio Tracking (Oras)",
+    "Sandbox_PsychopatzCore.RadioTrackingDurationHours_tooltip": "Ilang in-game na oras mananatili sa World Map ang radio track ng mga trader o contact matapos magtanong ng lokasyon. Ilagay sa 0 para permanente. May 1.75x bonus kapag tumawag gamit ang HAM radio.",
+    "Sandbox_PsychopatzCore.MapVisualProximityRadius": "Layo ng Visual Awareness sa Mapa (Tiles)",
+    "Sandbox_PsychopatzCore.MapVisualProximityRadius_tooltip": "Layo sa tiles mula sa player kung saan makikita sa World Map ang mga kalapit na NPC at trader na hindi naka-track. Ang malalayong NPC ay makikita lamang kapag naka-track at naka-on ang radyo. Ilagay sa 0 para tracked-only."
 }

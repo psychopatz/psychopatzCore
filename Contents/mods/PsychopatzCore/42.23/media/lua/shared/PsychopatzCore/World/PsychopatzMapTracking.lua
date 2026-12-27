@@ -26,12 +26,56 @@ Tracking._listeners = Tracking._listeners or {}
 
 local DEFAULT_PIN_COLORS = {
     trader = { r = 0.95, g = 0.78, b = 0.22, a = 1.0 },
-    survivor = { r = 0.45, g = 1.00, b = 0.55, a = 1.0 },
+    colonist = { r = 0.30, g = 0.96, b = 0.58, a = 1.0 },
     companion = { r = 0.35, g = 0.88, b = 1.00, a = 1.0 },
+    survivor = { r = 0.45, g = 1.00, b = 0.55, a = 1.0 },
+    base = { r = 0.32, g = 0.78, b = 1.00, a = 1.0 },
     quest = { r = 0.98, g = 0.62, b = 0.20, a = 1.0 },
     objective = { r = 0.98, g = 0.62, b = 0.20, a = 1.0 },
     waypoint = { r = 0.65, g = 0.85, b = 1.00, a = 1.0 },
 }
+
+Tracking.DEFAULT_RADIO_DURATION_HOURS = 2.0
+Tracking.HAM_DURATION_MULT = 1.75
+Tracking.DEFAULT_VISUAL_PROXIMITY_RADIUS = 55
+
+function Tracking.GetRadioTrackingDurationHours(isHam)
+    local vars = SandboxVars and SandboxVars.PsychopatzCore or nil
+    local raw = vars and tonumber(vars.RadioTrackingDurationHours) or nil
+    local hours = (raw ~= nil) and math.max(0, raw) or Tracking.DEFAULT_RADIO_DURATION_HOURS
+    if hours <= 0 then
+        return nil -- 0 = Permanent tracking
+    end
+    if isHam == true then
+        return hours * Tracking.HAM_DURATION_MULT
+    end
+    return hours
+end
+
+function Tracking.GetVisualProximityRadius()
+    local vars = SandboxVars and SandboxVars.PsychopatzCore or nil
+    local raw = vars and tonumber(vars.MapVisualProximityRadius) or nil
+    if raw ~= nil then
+        return math.max(0, math.floor(raw))
+    end
+    return Tracking.DEFAULT_VISUAL_PROXIMITY_RADIUS
+end
+
+function Tracking.RequiresRadio(pin)
+    if type(pin) ~= "table" then return false end
+    if pin.meta and pin.meta.requiresRadio == false then return false end
+    local cat = string.lower(tostring(pin.category or ""))
+    if cat == "base" or cat == "waypoint" or cat == "quest" or cat == "objective" then
+        return false
+    end
+    return pin.kind == "actor" or cat == "trader" or cat == "survivor" or cat == "colonist" or cat == "companion"
+end
+
+function Tracking.IsAutoManaged(pin)
+    if type(pin) ~= "table" then return false end
+    local pb = tostring(pin.pinnedBy or "")
+    return pb == "auto_colonist" or pb == "auto_base"
+end
 
 local DIRECTION_ABBR = {
     SAME_AREA = "HERE",
@@ -398,7 +442,8 @@ function Tracking.Clear(filter)
     for i = #Tracking._order, 1, -1 do
         local id = Tracking._order[i]
         local pin = Tracking._pins[id]
-        if pin and matchesFilter(pin, filter) then
+        local skipAuto = filter.preserveAuto == true and Tracking.IsAutoManaged(pin)
+        if pin and not skipAuto and matchesFilter(pin, filter) then
             Tracking._pins[id] = nil
             table.remove(Tracking._order, i)
             if Tracking._focusID == id then Tracking._focusID = nil end
@@ -412,6 +457,21 @@ function Tracking.Clear(filter)
         notifyChange("cleared", nil)
     end
     return removed
+end
+
+function Tracking.RefreshExpiry(pinID, durationHours, nowHours)
+    local pin = Tracking.GetPin(pinID)
+    if not pin or Tracking.IsAutoManaged(pin) then return false end
+    local dur = tonumber(durationHours)
+    if dur == nil or dur <= 0 then
+        pin.expiresAtHours = nil
+        notifyChange("updated", pin.id)
+        return true
+    end
+    local nowH = tonumber(nowHours) or currentWorldAgeHours() or 0
+    pin.expiresAtHours = nowH + dur
+    notifyChange("updated", pin.id)
+    return true
 end
 
 local function knowledgeGatedActorLabel(actorID)
@@ -552,15 +612,58 @@ function Tracking.ResolvePin(pin, context)
     resolved.bearing = bearing
     resolved.distBand = distBand
     resolved.distance = dist
+    resolved.expiresAtHours = pin.expiresAtHours
+    resolved.isAutoManaged = Tracking.IsAutoManaged(pin)
+    resolved.requiresRadio = Tracking.RequiresRadio(pin)
+    local nowH = currentWorldAgeHours()
+    if pin.expiresAtHours ~= nil and nowH ~= nil then
+        resolved.remainingHours = math.max(0, pin.expiresAtHours - nowH)
+    else
+        resolved.remainingHours = nil
+    end
     return resolved
+end
+
+function Tracking.IsPinVisibleByRadio(pin, resolved, context)
+    if not Tracking.RequiresRadio(pin) then return true, "non_radio" end
+    context = type(context) == "table" and context or {}
+    if context.ignoreRadioGate == true then return true, "bypassed" end
+    local rds = PsychopatzCore and PsychopatzCore.RadioDeviceState or nil
+    if not rds or type(rds.ResolveRadioLink) ~= "function" then
+        return true, "no_radio_state"
+    end
+    local p = context.player
+        or (type(getSpecificPlayer) == "function" and getSpecificPlayer(0))
+        or (type(getPlayer) == "function" and getPlayer())
+        or nil
+    if not p then return true, "no_player" end
+    local link = rds.ResolveRadioLink(p, resolved and resolved.x or pin.x, resolved and resolved.y or pin.y)
+    if not link or link.active ~= true then
+        return false, link and link.reason or "radio_off"
+    end
+    if link.inRange ~= true then
+        return false, "out_of_range"
+    end
+    return true, link.viaRepeater and "via_repeater" or "direct"
 end
 
 function Tracking.ResolveAll(filter, context)
     local pins = Tracking.ListPins(filter)
+    context = type(context) == "table" and context or {}
+    local enforceRadio = context.enforceRadio == true
     local out = {}
     for i = 1, #pins do
         local row = Tracking.ResolvePin(pins[i], context)
-        if row then out[#out + 1] = row end
+        if row then
+            if enforceRadio then
+                local vis, reason = Tracking.IsPinVisibleByRadio(pins[i], row, context)
+                row.radioVisible = vis
+                row.radioReason = reason
+                if vis then out[#out + 1] = row end
+            else
+                out[#out + 1] = row
+            end
+        end
     end
     return out
 end

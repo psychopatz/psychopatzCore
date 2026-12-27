@@ -130,6 +130,13 @@ function Window:saveCurrentFrequency()
         self:showToast("NO VALID SIGNAL", 1600)
         return false
     end
+    if type(sig.onSaveCheck) == "function" then
+        local okChk, allowed, denyMsg = pcall(sig.onSaveCheck, self.context, sig)
+        if okChk and allowed == false then
+            self:showToast(tostring(denyMsg or "EARN TRUST FIRST"), 2200)
+            return false
+        end
+    end
     local player = self.context and self.context.player
     local label = Signals.PublicLabel(player, sig)
     local ok, status, count, cap = Signals.SaveMemorySlot(self.context, info.freq, {

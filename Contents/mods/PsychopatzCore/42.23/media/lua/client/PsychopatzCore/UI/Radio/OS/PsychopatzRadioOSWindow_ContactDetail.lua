@@ -28,6 +28,16 @@ function Window:contactDetailActions(entry)
             id = "core:tune_contact",
             label = tr("UI_PsychopatzCore_Radio_Tune", "Tune"),
         }
+        local Signals = OS and OS.Signals or nil
+        local hasSlot = entry.isMemory == true
+            or (Signals and type(Signals.FindMemorySlot) == "function"
+                and Signals.FindMemorySlot(self.context, entry.freqKhz) ~= nil)
+        if hasSlot then
+            out[#out + 1] = {
+                id = "core:delete_memory",
+                label = tr("UI_PsychopatzCore_Radio_Del", "Del"),
+            }
+        end
     end
     return out
 end

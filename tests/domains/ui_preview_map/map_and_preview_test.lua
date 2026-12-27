@@ -399,8 +399,10 @@ T.suite("ui_preview_map.map_and_preview", function()
         assert(not presenceOverride.available(),
             "presence override must stay gated when its Core setting is disabled")
         debug("marker_diagnostics")
-        assert(toolbar["PsychopatzCore:track_selected"],
-            "Core actor tracking was not registered as a toolbar tool")
+        assert(toolbar["PsychopatzCore:tracking_hub"],
+            "Core Tracked Targets hub was not registered as a toolbar tool")
+        assert(toolbar["PsychopatzCore:track_selected"] == nil,
+            "legacy manual 'Track selected survivor' button must be removed from toolbar")
         assert(not toolbar["PsychopatzCore:debug"],
             "Core Debug button still leaked into the map toolbar")
         local debugMenu = assert(mapMenuEntries["PsychopatzCore:map_debug"],
@@ -419,15 +421,9 @@ T.suite("ui_preview_map.map_and_preview", function()
         assert(actions[2].action == "debug_reset",
             "Core discovery reset action changed")
 
-        local tracking = toolbar["PsychopatzCore:track_selected"]
-        tracking.onActivate()
-        assert(Client.Selection.trackedActorID == "actor:selected",
-            "Core tracking button did not track selected actor")
-        assert(tracking.title() == "Stop tracking survivor",
-            "Core tracking title did not reflect active tracking")
-        tracking.onActivate()
-        assert(Client.Selection.trackedActorID == nil,
-            "Core tracking button did not clear active tracking")
+        local hubTool = toolbar["PsychopatzCore:tracking_hub"]
+        assert(type(hubTool.title) == "function",
+            "Core tracking hub button must expose dynamic title")
 
         local inspectionTool = debug("actor_debug_presentation")
         assert(inspectionTool.available(), "authorized Debug Hub tool hidden")

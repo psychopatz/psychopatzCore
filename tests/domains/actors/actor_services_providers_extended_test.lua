@@ -1317,6 +1317,9 @@ T.suite("actors.actor_services_providers_extended", function()
                 if tracked == actors[2].actorID then return actors[2] end
                 return nil
             end,
+            IsDebugPresentationEnabled = function()
+                return debugPresentation == true
+            end,
         }
         package.preload[
             "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldClient"
@@ -1377,6 +1380,12 @@ T.suite("actors.actor_services_providers_extended", function()
 
         local ActorMap = require
             "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldActorMap"
+
+        -- Normal gameplay enforces strict Map Fog-of-War (distant untracked actors hidden)
+        assert(#ActorMap.BuildMarkers() == 0,
+            "untracked distant actors must stay hidden in normal map mode")
+        debugPresentation = true
+        ActorMap.InvalidateCache()
 
         local decorations = 0
         local markers = ActorMap.BuildMarkers()

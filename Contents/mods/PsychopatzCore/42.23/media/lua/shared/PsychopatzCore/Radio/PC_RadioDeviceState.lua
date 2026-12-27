@@ -110,6 +110,115 @@ function RadioDeviceState.GetPlayerDevices(player)
 end
 
 local STATIONARY_RADIO_RADIUS = 4
+RadioDeviceState._repeaters = RadioDeviceState._repeaters or {}
+RadioDeviceState.MAX_REPEATERS = 8
+
+local function safeCallMethod(obj, method, ...)
+    if obj == nil or type(obj[method]) ~= "function" then return nil end
+    local ok, val = pcall(obj[method], obj, ...)
+    return ok and val or nil
+end
+
+function RadioDeviceState.IsStationaryHam(device)
+    if not device then return false end
+    local data = getDeviceData(device)
+    if data and type(data.getIsTwoWay) == "function" and data:getIsTwoWay() == true
+        and type(data.getIsPortable) == "function" and data:getIsPortable() == false
+    then
+        return true
+    end
+    local ft = tostring(safeCallMethod(device, "getFullType") or "")
+    if ft ~= "" and string.find(ft, "HamRadio", 1, true) ~= nil then
+        return true
+    end
+    return false
+end
+
+function RadioDeviceState.RegisterBaseRepeater(device, x, y, z)
+    if not device then return nil end
+    local data = getDeviceData(device)
+    if not data or not RadioDeviceState.IsActive(data, true) then return nil end
+    if not RadioDeviceState.IsStationaryHam(device) then return nil end
+    local rx = tonumber(x) or tonumber(safeCallMethod(device, "getX"))
+    local ry = tonumber(y) or tonumber(safeCallMethod(device, "getY"))
+    local rz = tonumber(z) or tonumber(safeCallMethod(device, "getZ")) or 0
+    if not rx or not ry then return nil end
+    local key = string.format("%d:%d:%d", math.floor(rx), math.floor(ry), math.floor(rz))
+    local range = tonumber(safeCallMethod(data, "getTransmitRange")) or 7500
+    if range < 1500 then range = 1500 end
+    local entry = {
+        key = key,
+        x = rx,
+        y = ry,
+        z = rz,
+        range = range,
+        device = device,
+    }
+    RadioDeviceState._repeaters[key] = entry
+    -- Cap bounded repeater table
+    local count, oldestKey = 0, nil
+    for k in pairs(RadioDeviceState._repeaters) do
+        count = count + 1
+        if not oldestKey and k ~= key then oldestKey = k end
+    end
+    if count > RadioDeviceState.MAX_REPEATERS and oldestKey then
+        RadioDeviceState._repeaters[oldestKey] = nil
+    end
+    return entry
+end
+
+function RadioDeviceState.ClearRepeaters()
+    RadioDeviceState._repeaters = {}
+end
+
+local function isRepeaterPowered(rep)
+    if type(rep) ~= "table" then return false end
+    local cell = type(getCell) == "function" and getCell() or nil
+    if cell and type(cell.getGridSquare) == "function" then
+        local okSq, sq = pcall(cell.getGridSquare, cell, math.floor(rep.x), math.floor(rep.y), math.floor(rep.z or 0))
+        if okSq and sq and type(sq.getObjects) == "function" then
+            -- Chunk is loaded: verify the HAM radio is actually still there, ON, and powered!
+            local objs = sq:getObjects()
+            local foundActive = false
+            if objs and type(objs.size) == "function" and type(objs.get) == "function" then
+                for i = 0, objs:size() - 1 do
+                    local obj = objs:get(i)
+                    if obj and type(obj.getDeviceData) == "function" then
+                        local data = obj:getDeviceData()
+                        if data and RadioDeviceState.IsActive(data, true) and RadioDeviceState.IsStationaryHam(obj) then
+                            rep.range = math.max(1500, tonumber(safeCallMethod(data, "getTransmitRange")) or rep.range)
+                            foundActive = true
+                            break
+                        end
+                    end
+                end
+            end
+            return foundActive
+        end
+    end
+    -- Chunk unloaded: keep repeater active if we have no loaded proof of power loss
+    if rep.device then
+        local data = getDeviceData(rep.device)
+        if data and type(data.getIsTurnedOn) == "function" then
+            local okOn, isOn = pcall(data.getIsTurnedOn, data)
+            if okOn and isOn == false then return false end
+        end
+        if data and type(data.getPower) == "function" then
+            local okP, pwr = pcall(data.getPower, data)
+            if okP and tonumber(pwr) ~= nil and tonumber(pwr) <= 0 then return false end
+        end
+    end
+    return true
+end
+
+function RadioDeviceState.FindNearbyStationaryHam(player)
+    local dev = RadioDeviceState.FindNearbyStationaryDevice
+        and RadioDeviceState.FindNearbyStationaryDevice(player, true) or nil
+    if dev and RadioDeviceState.IsStationaryHam(dev) then
+        return dev
+    end
+    return nil
+end
 
 local function findNearbyStationaryDevice(player, requireUnmuted)
     if not player or type(player.getSquare) ~= "function" then return nil end
@@ -138,6 +247,9 @@ local function findNearbyStationaryDevice(player, requireUnmuted)
                                 and RadioDeviceState.IsActive(data, true)
                                 or (not requireUnmuted and RadioDeviceState.IsAudible(data, true)))
                             then
+                                if RadioDeviceState.IsStationaryHam(obj) then
+                                    RadioDeviceState.RegisterBaseRepeater(obj, px + dx, py + dy, pz)
+                                end
                                 return obj
                             end
                         end
@@ -148,6 +260,8 @@ local function findNearbyStationaryDevice(player, requireUnmuted)
     end
     return nil
 end
+
+RadioDeviceState.FindNearbyStationaryDevice = findNearbyStationaryDevice
 
 -- The immersive Radio OS must only react to an item physically held by the
 -- player.  GetPlayerDevices intentionally includes attached and equipped
@@ -202,12 +316,6 @@ end
 
 local DEFAULT_BASE_RANGE = 1500
 
-local function safeCallMethod(obj, method, ...)
-    if obj == nil or type(obj[method]) ~= "function" then return nil end
-    local ok, val = pcall(obj[method], obj, ...)
-    return ok and val or nil
-end
-
 local function clamp01(v)
     v = tonumber(v) or 1.0
     if v < 0 then return 0 end
@@ -250,18 +358,140 @@ function RadioDeviceState.EffectiveRange(device, player, trackingLevel)
     return baseRange * condMult * skillMult
 end
 
-function RadioDeviceState.IsWithinEffectiveRange(player, targetX, targetY, device, trackingLevel)
+function RadioDeviceState.GetActiveBaseRepeater(player, targetX, targetY)
+    if not player then return nil end
+    local px = tonumber(safeCallMethod(player, "getX"))
+    local py = tonumber(safeCallMethod(player, "getY"))
+    if not px or not py then return nil end
     local tx, ty = tonumber(targetX), tonumber(targetY)
-    if not tx or not ty then return true, 0, DEFAULT_BASE_RANGE end
+    local best, bestRange = nil, 0
+    local deadKeys = {}
+    for k, rep in pairs(RadioDeviceState._repeaters) do
+        if not isRepeaterPowered(rep) then
+            deadKeys[#deadKeys + 1] = k
+        else
+            local dxP, dyP = rep.x - px, rep.y - py
+            local distP = math.sqrt(dxP * dxP + dyP * dyP)
+            local repRange = tonumber(rep.range) or 7500
+            if distP <= repRange then
+                local targetOk = true
+                if tx and ty then
+                    local dxT, dyT = tx - rep.x, ty - rep.y
+                    targetOk = math.sqrt(dxT * dxT + dyT * dyT) <= repRange
+                end
+                if targetOk and repRange > bestRange then
+                    best = rep
+                    bestRange = repRange
+                end
+            end
+        end
+    end
+    for i = 1, #deadKeys do
+        RadioDeviceState._repeaters[deadKeys[i]] = nil
+    end
+    return best
+end
+
+-- Unified radio link check:
+--   1. Player MUST have an active powered radio ON (handheld or nearby HAM) — zero battery cheese.
+--   2. Succeeds directly if target is within handheld EffectiveRange, OR via a powered Base HAM Repeater.
+function RadioDeviceState.ResolveRadioLink(player, targetX, targetY, device, trackingLevel)
+    local activeDev = device or RadioDeviceState.FindActivePlayerDevice(player)
+    if not activeDev then
+        local anyDev = RadioDeviceState.FindPlayerDevice(player)
+        local reason = "no_radio"
+        if anyDev then
+            local _, valErr = RadioDeviceState.Validate(anyDev, true)
+            reason = valErr or "turned_off"
+        end
+        return {
+            active = false,
+            inRange = false,
+            viaRepeater = false,
+            isHam = false,
+            reason = reason,
+            distance = math.huge,
+            effectiveRange = 0,
+        }
+    end
+    local isHam = RadioDeviceState.IsStationaryHam(activeDev)
+    local effRange = RadioDeviceState.EffectiveRange(activeDev, player, trackingLevel)
+    local tx, ty = tonumber(targetX), tonumber(targetY)
+    if not tx or not ty then
+        return {
+            active = true,
+            inRange = true,
+            viaRepeater = false,
+            isHam = isHam,
+            device = activeDev,
+            distance = 0,
+            effectiveRange = effRange,
+        }
+    end
     local px = player and tonumber(safeCallMethod(player, "getX")) or nil
     local py = player and tonumber(safeCallMethod(player, "getY")) or nil
-    if not px or not py then return true, 0, DEFAULT_BASE_RANGE end
-    local activeDev = device or RadioDeviceState.FindActivePlayerDevice(player)
-    if not activeDev then return false, math.huge, 0 end
-    local effRange = RadioDeviceState.EffectiveRange(activeDev, player, trackingLevel)
+    if not px or not py then
+        return {
+            active = true,
+            inRange = true,
+            viaRepeater = false,
+            isHam = isHam,
+            device = activeDev,
+            distance = 0,
+            effectiveRange = effRange,
+        }
+    end
     local dx, dy = tx - px, ty - py
     local dist = math.sqrt(dx * dx + dy * dy)
-    return dist <= effRange, dist, effRange
+    if dist <= effRange then
+        return {
+            active = true,
+            inRange = true,
+            viaRepeater = false,
+            isHam = isHam,
+            device = activeDev,
+            distance = dist,
+            effectiveRange = effRange,
+        }
+    end
+    local rep = RadioDeviceState.GetActiveBaseRepeater(player, tx, ty)
+    if rep then
+        return {
+            active = true,
+            inRange = true,
+            viaRepeater = true,
+            isHam = true,
+            device = activeDev,
+            repeater = rep,
+            distance = dist,
+            effectiveRange = math.max(effRange, tonumber(rep.range) or effRange),
+        }
+    end
+    return {
+        active = true,
+        inRange = false,
+        viaRepeater = false,
+        isHam = isHam,
+        device = activeDev,
+        reason = "out_of_range",
+        distance = dist,
+        effectiveRange = effRange,
+    }
+end
+
+function RadioDeviceState.IsWithinEffectiveRange(player, targetX, targetY, device, trackingLevel)
+    local link = RadioDeviceState.ResolveRadioLink(player, targetX, targetY, device, trackingLevel)
+    return link.active == true and link.inRange == true, link.distance, link.effectiveRange, link.viaRepeater == true
+end
+
+if Events and not RadioDeviceState._repeaterResetInstalled then
+    RadioDeviceState._repeaterResetInstalled = true
+    if Events.OnMainMenuEnter and type(Events.OnMainMenuEnter.Add) == "function" then
+        Events.OnMainMenuEnter.Add(RadioDeviceState.ClearRepeaters)
+    end
+    if Events.OnResetLua and type(Events.OnResetLua.Add) == "function" then
+        Events.OnResetLua.Add(RadioDeviceState.ClearRepeaters)
+    end
 end
 
 return RadioDeviceState

@@ -158,20 +158,36 @@ function Signals.GetBaseScanWearChance()
     return clamp(raw, 0, 50)
 end
 
-function Signals.EffectiveScanWearChance(trackingLevel, maintenanceLevel, baseChancePct)
+function Signals.IsHamContext(context)
+    if type(context) ~= "table" then return false end
+    local rds = PsychopatzCore and PsychopatzCore.RadioDeviceState or nil
+    if rds and type(rds.IsStationaryHam) == "function" then
+        if rds.IsStationaryHam(context.device or context.deviceData) then
+            return true
+        end
+    end
+    local skinID = context.skin and tostring(context.skin.id or "") or ""
+    if string.find(skinID, "ham", 1, true) ~= nil then return true end
+    local ft = tostring(context.fullType or "")
+    return string.find(ft, "HamRadio", 1, true) ~= nil
+end
+
+function Signals.EffectiveScanWearChance(trackingLevel, maintenanceLevel, baseChancePct, isHam)
     local tLvl = clamp(math.floor(tonumber(trackingLevel) or 0), 0, 10)
     local mLvl = clamp(math.floor(tonumber(maintenanceLevel) or 0), 0, 10)
     local basePct = baseChancePct ~= nil and clamp(tonumber(baseChancePct) or 0, 0, 50)
         or Signals.GetBaseScanWearChance()
     local maintMult = 1.0 - 0.05 * mLvl
     local trackMult = 1.0 - 0.02 * tLvl
-    local effectivePct = clamp(basePct * maintMult * trackMult, 0, 100)
+    local hamMult = (isHam == true) and 0.50 or 1.0
+    local effectivePct = clamp(basePct * maintMult * trackMult * hamMult, 0, 100)
     return effectivePct, basePct, maintMult, trackMult
 end
 
-function Signals.ScanStepMs(trackingLevel)
+function Signals.ScanStepMs(trackingLevel, isHam)
     local lvl = clamp(math.floor(tonumber(trackingLevel) or 0), 0, 10)
-    return math.max(50, 220 - 17 * lvl)
+    local base = math.max(50, 220 - 17 * lvl)
+    return (isHam == true) and math.max(40, math.floor(base * 0.75)) or base
 end
 
 function Signals.ScanMaxSteps(trackingLevel)
@@ -179,14 +195,16 @@ function Signals.ScanMaxSteps(trackingLevel)
     return math.max(8, 26 - 2 * lvl)
 end
 
-function Signals.FringeLockChance(trackingLevel)
+function Signals.FringeLockChance(trackingLevel, isHam)
     local lvl = clamp(math.floor(tonumber(trackingLevel) or 0), 0, 10)
-    return math.min(1.0, 0.55 + 0.05 * lvl)
+    local bonus = (isHam == true) and 0.15 or 0.0
+    return math.min(1.0, 0.55 + 0.05 * lvl + bonus)
 end
 
-function Signals.BurstLockChance(trackingLevel)
+function Signals.BurstLockChance(trackingLevel, isHam)
     local lvl = clamp(math.floor(tonumber(trackingLevel) or 0), 0, 10)
-    return math.min(0.95, 0.14 + 0.08 * lvl)
+    local bonus = (isHam == true) and 0.15 or 0.0
+    return math.min(0.95, 0.14 + 0.08 * lvl + bonus)
 end
 
 function Signals.SwirlStepMs(trackingLevel)
@@ -339,8 +357,9 @@ function Signals.ApplyScanWear(context, opts)
     local player = context and context.player or nil
     local tLvl = opts.trackingLevel ~= nil and opts.trackingLevel or Signals.GetTrackingLevel(player)
     local mLvl = opts.maintenanceLevel ~= nil and opts.maintenanceLevel or Signals.GetMaintenanceLevel(player)
+    local isHam = opts.isHam ~= nil and (opts.isHam == true) or Signals.IsHamContext(context)
     local effPct, basePct, maintMult, trackMult = Signals.EffectiveScanWearChance(
-        tLvl, mLvl, opts.baseChancePct
+        tLvl, mLvl, opts.baseChancePct, isHam
     )
     if effPct <= 0 then
         return false, "disabled", { effectivePct = 0, basePct = basePct, maintMult = maintMult, trackMult = trackMult }

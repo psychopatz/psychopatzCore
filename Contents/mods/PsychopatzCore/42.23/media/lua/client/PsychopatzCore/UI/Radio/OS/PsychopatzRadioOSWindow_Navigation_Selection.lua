@@ -141,6 +141,17 @@ function Window:invokeSelectedContact()
         self:setPage("home")
         return true
     end
+    if action.id == "core:delete_memory" and tonumber(entry.freqKhz) then
+        local Signals = OS and OS.Signals or nil
+        if Signals and type(Signals.DeleteMemorySlot) == "function" then
+            Signals.DeleteMemorySlot(self.context, tonumber(entry.freqKhz))
+            self:showToast("SLOT FREED", 1600)
+            if self.ensureContacts then self:ensureContacts(true) end
+            self:setPage("contacts")
+            return true
+        end
+        return false
+    end
     if tonumber(entry.freqKhz) and tonumber(entry.freqKhz) > 0 then
         self:tuneToFrequency(tonumber(entry.freqKhz))
     end
@@ -155,7 +166,32 @@ end
 
 function Window:activateSettingsAction(action)
     local id = type(action) == "table" and action.id or action
-    if id == "logs" then
+    if id == "squad_checkin" then
+        if type(OS.TriggerSquadCheckIn) == "function" then
+            local count, msg = OS.TriggerSquadCheckIn(self.context, self)
+            self:showToast(msg or string.format("CHECK-IN: %d", count or 0), 2400)
+            return true
+        end
+        self:showToast("NO SQUAD ONLINE", 1800)
+        return false
+    elseif id == "sync_ham" then
+        local Signals = OS and OS.Signals or nil
+        local rds = PsychopatzCore and PsychopatzCore.RadioDeviceState or nil
+        local player = self.context and self.context.player
+        local curDev = self.context and self.context.device
+        if Signals and type(Signals.SyncDeviceMemories) == "function" and rds and player and curDev then
+            local isHam = Signals.IsHamContext and Signals.IsHamContext(self.context) == true
+            local peerDev = isHam and rds.FindPlayerDevice(player) or rds.FindNearbyStationaryHam(player)
+            if peerDev and peerDev ~= curDev then
+                local addCur, addPeer = Signals.SyncDeviceMemories(curDev, peerDev, self.context, nil)
+                if self.ensureContacts then self:ensureContacts(true) end
+                self:showToast(string.format("SYNCED +%d / +%d", addCur or 0, addPeer or 0), 2200)
+                return true
+            end
+        end
+        self:showToast("NO HAM NEARBY", 1800)
+        return false
+    elseif id == "logs" then
         self.logsIndex = 1
         self:setPage("logs")
         return true

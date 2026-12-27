@@ -210,47 +210,77 @@ function ActorMap.BuildMarkers()
         and MapTracking.GetFocus() or nil
     local trackedObj = Client.GetTracked and Client.GetTracked() or nil
     local tracked = trackedObj and tostring(trackedObj.actorID or "") or nil
+    local debugAll = Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled() == true
     local entries, now, cache = projectedEntries(), I.nowMs(), ActorMap.MarkerCache
     if cache and cache.entries == entries and cache.selected == selected
         and cache.tracked == tracked and cache.trackingRev == trackingRev
-        and cache.focusedID == focusedID
+        and cache.focusedID == focusedID and cache.debugAll == debugAll
         and now ~= nil and cache.at ~= nil and now >= cache.at
         and now - cache.at < math.max(0, tonumber(ActorMap.RefreshMs) or 500)
     then return cache.markers end
 
     local markers, decorators = {}, decoratorList()
+    local proxRadius = MapTracking and type(MapTracking.GetVisualProximityRadius) == "function"
+        and MapTracking.GetVisualProximityRadius() or 55
+    local proxRadiusSq = proxRadius * proxRadius
+    local player = (type(getSpecificPlayer) == "function" and getSpecificPlayer(0))
+        or (type(getPlayer) == "function" and getPlayer()) or nil
+    local px = player and type(player.getX) == "function" and tonumber(player:getX()) or nil
+    local py = player and type(player.getY) == "function" and tonumber(player:getY()) or nil
+
     for _, entry in ipairs(entries) do
         local position = entry and entry.position or nil
         if not position and entry and tonumber(entry.x) and tonumber(entry.y) then
             position = { x = tonumber(entry.x), y = tonumber(entry.y), z = tonumber(entry.z) or 0 }
         end
         if position and tonumber(position.x) and tonumber(position.y) then
-            local style = decorate(entry, decorators)
-            if style.visible ~= false then
-                local actorID = tostring(entry.actorID or entry.id or entry.npcId or "")
-                local isSelected = selected == actorID
-                local isTracked = (Client.IsTracked and Client.IsTracked(actorID) == true)
-                    or (MapTracking and MapTracking.IsPinned and MapTracking.IsPinned(actorID) == true)
-                    or (tracked == actorID)
-                local isFocused = isTracked and focusedID == actorID
-                markers[#markers + 1] = {
-                    actorID = actorID, entry = entry, position = position,
-                    label = style.label,
-                    color = isTracked and TRACKED_COLOR or isSelected and SELECTED_COLOR or style.color,
-                    icon = style.icon, banner = style.banner, badge = style.badge,
-                    subtitle = style.subtitle, hoverMetadata = style.hoverMetadata,
-                    showLabel = style.showLabel == true,
-                    size = isTracked and math.max(style.size, 13)
-                        or isSelected and math.max(style.size, 12) or style.size,
-                    selected = isSelected, tracked = isTracked, focused = isFocused,
-                }
+            local actorID = tostring(entry.actorID or entry.id or entry.npcId or "")
+            local pin = (MapTracking and MapTracking.GetPin and MapTracking.GetPin(actorID)) or nil
+            local isTrackedRaw = (pin ~= nil)
+                or (Client.IsTracked and Client.IsTracked(actorID) == true)
+                or (tracked == actorID)
+            local isTrackedVisible = false
+            if isTrackedRaw then
+                if pin and MapTracking and type(MapTracking.IsPinVisibleByRadio) == "function" then
+                    isTrackedVisible = MapTracking.IsPinVisibleByRadio(pin, { x = tonumber(position.x), y = tonumber(position.y) }, { player = player }) == true
+                else
+                    isTrackedVisible = true
+                end
+            end
+            local inLocalProximity = false
+            if proxRadius > 0 and px and py then
+                local dx = tonumber(position.x) - px
+                local dy = tonumber(position.y) - py
+                inLocalProximity = (dx * dx + dy * dy) <= proxRadiusSq
+            end
+
+            -- Strict Map Fog-of-War: in normal gameplay, hide distant untracked
+            -- actors (and hide radio-tracked pins when radio is OFF / OOR!).
+            if debugAll or isTrackedVisible or inLocalProximity then
+                local style = decorate(entry, decorators)
+                if style.visible ~= false then
+                    local isSelected = selected == actorID
+                    local isTracked = isTrackedVisible
+                    local isFocused = isTracked and focusedID == actorID
+                    markers[#markers + 1] = {
+                        actorID = actorID, entry = entry, position = position,
+                        label = style.label,
+                        color = isTracked and TRACKED_COLOR or isSelected and SELECTED_COLOR or style.color,
+                        icon = style.icon, banner = style.banner, badge = style.badge,
+                        subtitle = style.subtitle, hoverMetadata = style.hoverMetadata,
+                        showLabel = style.showLabel == true,
+                        size = isTracked and math.max(style.size, 13)
+                            or isSelected and math.max(style.size, 12) or style.size,
+                        selected = isSelected, tracked = isTracked, focused = isFocused,
+                    }
+                end
             end
         end
     end
     PC_Util.sort(markers, compareByActorID)
     ActorMap.MarkerCache = {
         entries = entries, selected = selected, tracked = tracked,
-        trackingRev = trackingRev, focusedID = focusedID,
+        trackingRev = trackingRev, focusedID = focusedID, debugAll = debugAll,
         at = now, markers = markers,
     }
     return markers
@@ -328,8 +358,15 @@ Host.Events.Register("PsychopatzCore:SurvivorWorldActors", {
 
 Host.Contexts.Register("PsychopatzCore:SurvivorWorldActors", {
     order = 60,
-    available = function(_, x, y) return ActorMap.FindMarkerAt(x, y, 3) ~= nil end,
+    available = function(_, x, y)
+        return Client.IsDebugPresentationEnabled
+            and Client.IsDebugPresentationEnabled() == true
+            and ActorMap.FindMarkerAt(x, y, 3) ~= nil
+    end,
     augment = function(_, context, x, y)
+        if not (Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled() == true) then
+            return false
+        end
         local hit = ActorMap.FindMarkerAt(x, y, 3)
         if not hit or not context or not context.addOption then return false end
         local alreadyTracked = (Client.IsTracked and Client.IsTracked(hit.actorID) == true)

@@ -10,6 +10,7 @@ pcall(require, "ISUI/ISButton")
 
 local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Tracking = require "PsychopatzCore/World/PsychopatzMapTracking"
+local Navigator = require "PsychopatzCore/UI/Map/PsychopatzMapTrackingNavigator"
 local Client = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldClient"
 local Host = require "PsychopatzCore/UI/Map/PsychopatzMapHost"
 
@@ -17,7 +18,7 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.MapTrackingHub = PsychopatzCore.MapTrackingHub or {}
 local Hub = PsychopatzCore.MapTrackingHub
 
-local DEFAULT_WIDTH = 340
+local DEFAULT_WIDTH = 388
 local MAX_VISIBLE_ROWS = 7
 local ROW_HEIGHT = 44
 local HEADER_HEIGHT = 64
@@ -25,8 +26,10 @@ local FOOTER_HEIGHT = 46
 
 local CATEGORY_LABELS = {
     all = "ALL",
+    colonist = "COLONISTS",
+    base = "BASE",
     trader = "TRADERS",
-    survivor = "SURVIVORS",
+    survivor = "CONTACTS",
     companion = "SQUAD",
     quest = "QUESTS",
     objective = "OBJECTIVES",
@@ -78,6 +81,24 @@ local function formatFreqText(khz)
     return string.format("%.1f MHz", n / 1000.0)
 end
 
+local function formatRemainingText(row)
+    if row.expiresAtHours == nil then
+        if row.isAutoManaged == true and row.category == "colonist" then
+            return "LIVE"
+        end
+        return nil
+    end
+    local rem = tonumber(row.remainingHours)
+    if rem == nil then return nil end
+    local totalMins = math.max(1, math.floor(rem * 60 + 0.5))
+    local hrs = math.floor(totalMins / 60)
+    local mins = totalMins % 60
+    if hrs > 0 then
+        return string.format("%dh %02dm", hrs, mins)
+    end
+    return string.format("%dm", mins)
+end
+
 local function buildSubtitleLine(row)
     local parts = {}
     if row.status and tostring(row.status) ~= "" then
@@ -96,6 +117,8 @@ local function buildSubtitleLine(row)
     elseif row.subtitle and tostring(row.subtitle) ~= "" then
         parts[#parts + 1] = tostring(row.subtitle)
     end
+    local remText = formatRemainingText(row)
+    if remText then parts[#parts + 1] = remText end
     return table.concat(parts, " | ")
 end
 
@@ -117,22 +140,14 @@ end
 function Window:createChildren()
     if ISPanel and ISPanel.createChildren then ISPanel.createChildren(self) end
     self.filterButtons = {}
+    self.rowLocateButtons = {}
     self.rowFocusButtons = {}
     self.rowRemoveButtons = {}
 
     if ISButton and type(ISButton.new) == "function" then
-        self.trackSelectedButton = ISButton:new(
-            10, 0, 118, 26,
-            tr("UI_PsychopatzMapTracking_TrackSelected", "Track Selected"),
-            self, Window.onTrackSelected
-        )
-        self.trackSelectedButton:initialise()
-        self.trackSelectedButton:instantiate()
-        self:addChild(self.trackSelectedButton)
-
         self.clearAllButton = ISButton:new(
-            134, 0, 92, 26,
-            tr("UI_PsychopatzMapTracking_ClearAll", "Clear All"),
+            10, 0, 108, 26,
+            tr("UI_PsychopatzMapTracking_ClearAll", "Clear Timed"),
             self, Window.onClearAll
         )
         self.clearAllButton:initialise()
@@ -152,23 +167,17 @@ function Window:createChildren()
     self:refreshData(true)
 end
 
-function Window:onTrackSelected()
-    local sel = Client and Client.Selection and Client.Selection.selectedActorID or nil
-    if not sel or tostring(sel) == "" then return false end
-    if Client and type(Client.AddTracked) == "function" then
-        Client.AddTracked(sel, { pinnedBy = "manual" })
-    else
-        Tracking.Pin(sel, { kind = "actor", pinnedBy = "manual" })
-    end
-    self:refreshData(true)
-    return true
-end
-
 function Window:onClearAll()
     if self.activeCategory and self.activeCategory ~= "all" then
-        Tracking.Clear({ category = self.activeCategory })
+        Tracking.Clear({ category = self.activeCategory, preserveAuto = true })
     else
-        Tracking.Clear()
+        Tracking.Clear({ preserveAuto = true })
+    end
+    if Navigator and type(Navigator.GetActivePinID) == "function" then
+        local activeID = Navigator.GetActivePinID()
+        if activeID and not Tracking.IsPinned(activeID) then
+            Navigator.StopNavigation("cleared", true)
+        end
     end
     self:refreshData(true)
     return true
@@ -186,6 +195,15 @@ function Window:onFilterClicked(button)
     return true
 end
 
+function Window:onRowLocateClicked(button)
+    local row = button and button._trackingRow or nil
+    if not row or not Navigator or type(Navigator.ToggleNavigate) ~= "function" then return false end
+    Navigator.ToggleNavigate(row.id)
+    focusPinOnMap(self.map, row)
+    self:refreshData(true)
+    return true
+end
+
 function Window:onRowFocusClicked(button)
     local row = button and button._trackingRow or nil
     if not row then return false end
@@ -197,6 +215,9 @@ end
 function Window:onRowRemoveClicked(button)
     local pinID = button and button._pinID or nil
     if not pinID then return false end
+    if Navigator and type(Navigator.IsNavigating) == "function" and Navigator.IsNavigating(pinID) then
+        Navigator.StopNavigation("removed", true)
+    end
     if Client and type(Client.RemoveTracked) == "function" then
         Client.RemoveTracked(pinID)
     else
@@ -217,7 +238,8 @@ function Window:refreshData(force)
     self._lastRev = rev
     self._lastRefreshAt = now
 
-    local allRows = Tracking.ResolveAll(nil, {})
+    local debugAll = Client and Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled() == true
+    local allRows = Tracking.ResolveAll(nil, { enforceRadio = not debugAll })
     local catsMap = { all = true }
     local cats = { "all" }
     local extras = {}
@@ -286,23 +308,51 @@ function Window:syncControls()
         end
     end
 
-    -- Per-row Focus + Untrack buttons
+    -- Per-row Locate (Arrow) + Focus + Untrack buttons
     local showCount = math.min(MAX_VISIBLE_ROWS, #(self.rows or {}))
     local y = HEADER_HEIGHT
+    local clearableCount = 0
     for i = 1, showCount do
         local row = self.rows[i]
+        if row.isAutoManaged ~= true then clearableCount = clearableCount + 1 end
+        local isNav = Navigator and type(Navigator.IsNavigating) == "function" and Navigator.IsNavigating(row.id) == true
+        local hasCoords = tonumber(row.x) ~= nil and tonumber(row.y) ~= nil
+
+        local locBtn = self.rowLocateButtons[i]
+        if not locBtn then
+            locBtn = ISButton:new(self.width - 154, y + 9, 54, 24, "Locate", self, Window.onRowLocateClicked)
+            locBtn:initialise()
+            locBtn:instantiate()
+            self:addChild(locBtn)
+            self.rowLocateButtons[i] = locBtn
+        end
+        locBtn._trackingRow = row
+        local locLabel = isNav and "Stop" or "Locate"
+        if locBtn.setTitle then locBtn:setTitle(locLabel) else locBtn.title = locLabel end
+        if locBtn.setX then locBtn:setX(self.width - 154) end
+        if locBtn.setY then locBtn:setY(y + 9) end
+        if locBtn.setEnable then locBtn:setEnable(hasCoords) end
+        if isNav then
+            locBtn.backgroundColor = { r = 0.14, g = 0.42, b = 0.24, a = 0.95 }
+            locBtn.borderColor = { r = 0.40, g = 0.95, b = 0.56, a = 0.95 }
+        else
+            locBtn.backgroundColor = { r = 0.10, g = 0.14, b = 0.18, a = 0.92 }
+            locBtn.borderColor = { r = 0.36, g = 0.65, b = 0.86, a = 0.85 }
+        end
+        if locBtn.setVisible then locBtn:setVisible(true) else locBtn.visible = true end
+
         local focusBtn = self.rowFocusButtons[i]
         if not focusBtn then
-            focusBtn = ISButton:new(self.width - 96, y + 9, 56, 24, "Focus", self, Window.onRowFocusClicked)
+            focusBtn = ISButton:new(self.width - 94, y + 9, 54, 24, "Focus", self, Window.onRowFocusClicked)
             focusBtn:initialise()
             focusBtn:instantiate()
             self:addChild(focusBtn)
             self.rowFocusButtons[i] = focusBtn
         end
         focusBtn._trackingRow = row
-        if focusBtn.setX then focusBtn:setX(self.width - 96) end
+        if focusBtn.setX then focusBtn:setX(self.width - 94) end
         if focusBtn.setY then focusBtn:setY(y + 9) end
-        if focusBtn.setEnable then focusBtn:setEnable(tonumber(row.x) ~= nil and tonumber(row.y) ~= nil) end
+        if focusBtn.setEnable then focusBtn:setEnable(hasCoords) end
         if focusBtn.setVisible then focusBtn:setVisible(true) else focusBtn.visible = true end
 
         local remBtn = self.rowRemoveButtons[i]
@@ -319,13 +369,16 @@ function Window:syncControls()
         remBtn._pinID = row.id
         if remBtn.setX then remBtn:setX(self.width - 34) end
         if remBtn.setY then remBtn:setY(y + 9) end
-        if remBtn.setVisible then remBtn:setVisible(true) else remBtn.visible = true end
+        local showRem = row.isAutoManaged ~= true
+        if remBtn.setVisible then remBtn:setVisible(showRem) else remBtn.visible = showRem end
 
         y = y + ROW_HEIGHT
     end
     for i = showCount + 1, #(self.rowFocusButtons or {}) do
+        local lb = self.rowLocateButtons[i]
         local fb = self.rowFocusButtons[i]
         local rb = self.rowRemoveButtons[i]
+        if lb then if lb.setVisible then lb:setVisible(false) else lb.visible = false end end
         if fb then if fb.setVisible then fb:setVisible(false) else fb.visible = false end end
         if rb then if rb.setVisible then rb:setVisible(false) else rb.visible = false end end
     end
@@ -335,15 +388,9 @@ function Window:syncControls()
     if self.setHeight then self:setHeight(totalH) else self.height = totalH end
 
     local footerY = totalH - 36
-    local sel = Client and Client.Selection and Client.Selection.selectedActorID or nil
-    local canTrackSel = sel ~= nil and tostring(sel) ~= "" and not Tracking.IsPinned(sel)
-    if self.trackSelectedButton then
-        if self.trackSelectedButton.setY then self.trackSelectedButton:setY(footerY) end
-        if self.trackSelectedButton.setEnable then self.trackSelectedButton:setEnable(canTrackSel) end
-    end
     if self.clearAllButton then
         if self.clearAllButton.setY then self.clearAllButton:setY(footerY) end
-        if self.clearAllButton.setEnable then self.clearAllButton:setEnable((#(self.rows or {})) > 0) end
+        if self.clearAllButton.setEnable then self.clearAllButton:setEnable(clearableCount > 0) end
     end
     if self.closeButton then
         if self.closeButton.setY then self.closeButton:setY(footerY) end
@@ -352,7 +399,7 @@ end
 
 function Window:onMouseDown(x, y)
     local showCount = math.min(MAX_VISIBLE_ROWS, #(self.rows or {}))
-    if y >= HEADER_HEIGHT and y < (HEADER_HEIGHT + showCount * ROW_HEIGHT) and x < (self.width - 100) then
+    if y >= HEADER_HEIGHT and y < (HEADER_HEIGHT + showCount * ROW_HEIGHT) and x < (self.width - 158) then
         local idx = math.floor((y - HEADER_HEIGHT) / ROW_HEIGHT) + 1
         local row = self.rows and self.rows[idx] or nil
         if row then
@@ -379,7 +426,7 @@ function Window:prerender()
     local y = HEADER_HEIGHT
     if showCount == 0 then
         self:drawText(
-            tr("UI_PsychopatzMapTracking_Empty", "No tracked targets yet. Right-click a map dot or hail a trader."),
+            tr("UI_PsychopatzMapTracking_Empty", "No active tracks. Power on a radio or call a contact."),
             12, y + 12, 0.68, 0.74, 0.80, 1.0, UIFont.Small
         )
         return

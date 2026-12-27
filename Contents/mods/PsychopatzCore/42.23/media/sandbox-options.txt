@@ -47,3 +47,23 @@ option PsychopatzCore.ModdedNPCLoadoutMixPercent
     page = PsychopatzCore,
     translation = PsychopatzCore.ModdedNPCLoadoutMixPercent,
 }
+
+option PsychopatzCore.RadioTrackingDurationHours
+{
+    type = double,
+    default = 2.0,
+    min = 0.0,
+    max = 168.0,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.RadioTrackingDurationHours,
+}
+
+option PsychopatzCore.MapVisualProximityRadius
+{
+    type = integer,
+    default = 55,
+    min = 0,
+    max = 150,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.MapVisualProximityRadius,
+}

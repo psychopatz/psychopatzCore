@@ -318,7 +318,7 @@ if Host and Host.Tools and Host.Tools.Register then
         field = "psychopatzTrackingHubButton",
         width = 112,
         visible = function()
-            return trackedCount() > 0 or selectedActorID() ~= nil
+            return trackedCount() > 0 or (Client and Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled() == true)
         end,
         title = function()
             local count = trackedCount()
@@ -330,7 +330,7 @@ if Host and Host.Tools and Host.Tools.Register then
         end,
         tooltip = function()
             return tr("UI_PsychopatzMapTracking_Help",
-                "Open the Tracked Targets hub to inspect, focus, or clear tracked traders, survivors, and pins.")
+                "Open the Tracked Targets hub to inspect, locate, or focus tracked colonists, traders, base, and contacts.")
         end,
         onActivate = function(map)
             local hubUI = getTrackingHub()
@@ -338,66 +338,6 @@ if Host and Host.Tools and Host.Tools.Register then
                 return false, "tracking_hub_unavailable"
             end
             return hubUI.Toggle(map)
-        end,
-    })
-
-    Host.Tools.Register("PsychopatzCore:track_selected", {
-        order = 40,
-        field = "psychopatzTrackSelectedButton",
-        width = 120,
-        visible = function()
-            return selectedActorID() ~= nil or trackedActorID() ~= nil
-        end,
-        title = function()
-            local sel = selectedActorID()
-            local isSelTracked = sel ~= nil and (
-                (Client and type(Client.IsTracked) == "function" and Client.IsTracked(sel) == true)
-                or trackedActorID() == sel
-            )
-            if isSelTracked or (sel == nil and trackedActorID() ~= nil) then
-                return tr("UI_PsychopatzMapTools_TrackingStop_Title",
-                    "Stop tracking survivor")
-            end
-            return tr("UI_PsychopatzMapTools_TrackingStart_Title",
-                "Track selected survivor")
-        end,
-        tooltip = function()
-            local sel = selectedActorID()
-            local isSelTracked = sel ~= nil and (
-                (Client and type(Client.IsTracked) == "function" and Client.IsTracked(sel) == true)
-                or trackedActorID() == sel
-            )
-            if isSelTracked or (sel == nil and trackedActorID() ~= nil) then
-                return tr("UI_PsychopatzMapTools_TrackingStop_Help",
-                    "Clear the current Core survivor tracking target.")
-            end
-            return tr("UI_PsychopatzMapTools_TrackingStart_Help",
-                "Track the selected Core survivor actor.")
-        end,
-        onActivate = function()
-            local sel = selectedActorID()
-            if sel then
-                if Client and type(Client.ToggleTracked) == "function" then
-                    Client.ToggleTracked(sel, { pinnedBy = "manual" })
-                    return true
-                end
-                local current = trackedActorID()
-                if Client and type(Client.SetTracked) == "function" then
-                    local nextTarget = nil
-                    if current ~= sel then nextTarget = sel end
-                    return Client.SetTracked(nextTarget) ~= nil
-                end
-                return false, "core_tracking_unavailable"
-            end
-            local current = trackedActorID()
-            if not current then return false end
-            if Client and type(Client.RemoveTracked) == "function" then
-                return Client.RemoveTracked(current) ~= nil
-            end
-            if not Client or type(Client.SetTracked) ~= "function" then
-                return false, "core_tracking_unavailable"
-            end
-            return Client.SetTracked(nil) ~= nil
         end,
     })
 

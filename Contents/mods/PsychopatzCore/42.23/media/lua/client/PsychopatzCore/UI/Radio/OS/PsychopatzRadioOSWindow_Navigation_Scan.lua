@@ -55,9 +55,12 @@ function Window:startAutoScan(options)
     end
     local info = self:readRadioTelemetry()
     if not info.data then return false end
+    local isHam = Signals.IsHamContext and Signals.IsHamContext(self.context) == true
     local lvl = Signals.GetTrackingLevel(self.context and self.context.player)
     local swirlMs = Signals.SwirlStepMs(lvl)
+    if isHam then swirlMs = math.max(24, math.floor(swirlMs * 0.75)) end
     local pauseMs = Signals.ListenPauseMs(lvl)
+    if isHam then pauseMs = math.max(45, math.floor(pauseMs * 0.75)) end
     local now = getTimeInMillis and tonumber(getTimeInMillis()) or 0
     local firstDir = (randInt(0, 1) == 1) and 1 or -1
     local firstBurst = randInt(4, 8)
@@ -208,7 +211,8 @@ function Window:stepAutoScan()
                 end
             end
         end
-        local burstChance = (Signals and Signals.BurstLockChance and Signals.BurstLockChance(lvl)) or 0.5
+        local isHam = Signals and Signals.IsHamContext and Signals.IsHamContext(self.context) == true
+        local burstChance = (Signals and Signals.BurstLockChance and Signals.BurstLockChance(lvl, isHam)) or 0.5
         local roll = randFloat()
         if found and roll <= burstChance then
             local overshootChance = (lvl < 5) and 0.55 or 0

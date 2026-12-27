@@ -1,5 +1,9 @@
 {
     "Sandbox_PsychopatzCore": "Psychopatz Core",
     "Sandbox_PsychopatzCore.RadioScanWearChance": "Radio Scan Wear Chance (pct)",
-    "Sandbox_PsychopatzCore.RadioScanWearChance_tooltip": "Base percent chance per Radio OS auto-scan burst to degrade the radio device condition by 1. Reduced by Maintenance (5 pct per level) and Tracking (2 pct per level). Set to 0 to disable scan wear."
+    "Sandbox_PsychopatzCore.RadioScanWearChance_tooltip": "Base percent chance per Radio OS auto-scan burst to degrade the radio device condition by 1. Reduced by Maintenance (5 pct per level) and Tracking (2 pct per level). Set to 0 to disable scan wear.",
+    "Sandbox_PsychopatzCore.RadioTrackingDurationHours": "Radio Tracking Duration (Hours)",
+    "Sandbox_PsychopatzCore.RadioTrackingDurationHours_tooltip": "How many in-game hours non-colonist radio tracks (traders, survivor contacts) stay visible on the World Map after a location call. Set to 0 for permanent tracking. Calling from a stationary HAM radio grants 1.75x duration.",
+    "Sandbox_PsychopatzCore.MapVisualProximityRadius": "Map Visual Awareness Radius (Tiles)",
+    "Sandbox_PsychopatzCore.MapVisualProximityRadius_tooltip": "Radius in tiles around the player where nearby un-tracked NPCs and traders appear on the World Map. Distant NPCs only appear while radio-tracked with a powered radio. Set to 0 for tracked-only."
 }

@@ -96,16 +96,16 @@ function Signals.RecordDiscovery(player, signal)
 end
 
 local MEMORY_CAPACITY_BY_ID = {
-    walkie_1 = 4,
-    walkie_makeshift = 4,
-    walkie_2 = 6,
-    walkie_3 = 8,
-    walkie_4 = 8,
-    ham_makeshift = 8,
-    walkie_5 = 12,
-    manpack = 12,
-    ham_1 = 16,
-    ham_2 = 20,
+    walkie_1 = 8,
+    walkie_makeshift = 8,
+    walkie_2 = 12,
+    walkie_3 = 16,
+    walkie_4 = 16,
+    ham_makeshift = 16,
+    walkie_5 = 24,
+    manpack = 24,
+    ham_1 = 32,
+    ham_2 = 40,
 }
 
 function Signals.MemoryCapacity(context)
@@ -114,13 +114,17 @@ function Signals.MemoryCapacity(context)
         return MEMORY_CAPACITY_BY_ID[skinID]
     end
     local fullType = context and tostring(context.fullType or "") or ""
-    if string.find(fullType, "HamRadio2", 1, true) then return 20 end
-    if string.find(fullType, "HamRadio1", 1, true) then return 16 end
-    if string.find(fullType, "HamRadio", 1, true) then return 8 end
+    if string.find(fullType, "HamRadio2", 1, true) then return 40 end
+    if string.find(fullType, "HamRadio1", 1, true) then return 32 end
+    if string.find(fullType, "HamRadio", 1, true) then return 16 end
     if string.find(fullType, "WalkieTalkie5", 1, true) or string.find(fullType, "ManPack", 1, true) then
-        return 12
+        return 24
     end
-    return 6
+    if string.find(fullType, "WalkieTalkie4", 1, true) or string.find(fullType, "WalkieTalkie3", 1, true) then
+        return 16
+    end
+    if string.find(fullType, "WalkieTalkie2", 1, true) then return 12 end
+    return 8
 end
 
 local function deviceMemoryStore(device)
@@ -198,6 +202,68 @@ function Signals.DeleteMemorySlot(context, freqKhz)
         end
     end
     return false
+end
+
+function Signals.IsContactEarned(player, signalID)
+    if not player or not validID(signalID) then return false end
+    local modData = safeCall(player, "getModData")
+    local map = type(modData) == "table" and modData.pcRadioEarnedContacts or nil
+    return type(map) == "table" and map[signalID] == true
+end
+
+function Signals.MarkContactEarned(player, signalID)
+    if not player or not validID(signalID) then return false end
+    local modData = safeCall(player, "getModData")
+    if type(modData) ~= "table" then return false end
+    if type(modData.pcRadioEarnedContacts) ~= "table" then
+        modData.pcRadioEarnedContacts = {}
+    end
+    modData.pcRadioEarnedContacts[signalID] = true
+    return true
+end
+
+function Signals.HasSavedContact(context, signalID, freqKhz)
+    local slots = Signals.ListMemorySlots(context)
+    local freq = math.floor(tonumber(freqKhz) or 0)
+    for i = 1, #slots do
+        local slot = slots[i]
+        if validID(signalID) and tostring(slot.signalID or "") == signalID then
+            return true
+        end
+        if freq > 0 and math.abs((tonumber(slot.freqKhz) or 0) - freq) < 50 then
+            return true
+        end
+    end
+    return false
+end
+
+-- 1-click bidirectional frequency book sync between a stationary HAM and handheld walkie.
+function Signals.SyncDeviceMemories(devA, devB, ctxA, ctxB)
+    if not devA or not devB or devA == devB then return 0, 0 end
+    local cA = type(ctxA) == "table" and ctxA or { device = devA, fullType = tostring(safeCall(devA, "getFullType") or "") }
+    local cB = type(ctxB) == "table" and ctxB or { device = devB, fullType = tostring(safeCall(devB, "getFullType") or "") }
+    local slotsA = Signals.ListMemorySlots(cA)
+    local slotsB = Signals.ListMemorySlots(cB)
+    local addedToB, addedToA = 0, 0
+    for i = 1, #slotsA do
+        local s = slotsA[i]
+        if not Signals.FindMemorySlot(cB, s.freqKhz) then
+            local ok, st = Signals.SaveMemorySlot(cB, s.freqKhz, {
+                label = s.label, signalID = s.signalID, providerID = s.providerID,
+            })
+            if ok and st == "saved" then addedToB = addedToB + 1 end
+        end
+    end
+    for i = 1, #slotsB do
+        local s = slotsB[i]
+        if not Signals.FindMemorySlot(cA, s.freqKhz) then
+            local ok, st = Signals.SaveMemorySlot(cA, s.freqKhz, {
+                label = s.label, signalID = s.signalID, providerID = s.providerID,
+            })
+            if ok and st == "saved" then addedToA = addedToA + 1 end
+        end
+    end
+    return addedToA, addedToB
 end
 
 function Signals.IsIdentified(player, signal)

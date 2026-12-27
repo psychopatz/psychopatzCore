@@ -130,6 +130,15 @@ local function evaluateSignalMeta(context, x, y, isGlobal)
 end
 
 local function defaultHail(spec, entry, freqKhz, sigMeta, context)
+    local MapTracking = PsychopatzCore and PsychopatzCore.MapTracking or nil
+    local actorKey = tostring(entry.actorID or entry.id or "")
+    if actorKey ~= "" and MapTracking and type(MapTracking.IsPinned) == "function"
+        and MapTracking.IsPinned(actorKey) and type(MapTracking.RefreshExpiry) == "function"
+    then
+        local Signals = OS and OS.Signals or nil
+        local isHam = Signals and type(Signals.IsHamContext) == "function" and Signals.IsHamContext(context) == true
+        MapTracking.RefreshExpiry(actorKey, MapTracking.GetRadioTrackingDurationHours(isHam))
+    end
     if type(spec.onHail) == "function" then
         return spec.onHail(entry, freqKhz, sigMeta, context)
     end
@@ -150,6 +159,36 @@ local function defaultHail(spec, entry, freqKhz, sigMeta, context)
         signalInfo = sigMeta,
         options = entry.interactionOptions,
     })
+end
+
+Bridge._squadCheckInHandlers = Bridge._squadCheckInHandlers or {}
+
+function OS.RegisterSquadCheckInHandler(id, fn)
+    if not validID(id) or type(fn) ~= "function" then return false end
+    Bridge._squadCheckInHandlers[id] = fn
+    return true
+end
+
+function OS.HasSquadCheckInHandler()
+    for _, fn in pairs(Bridge._squadCheckInHandlers) do
+        if type(fn) == "function" then return true end
+    end
+    return false
+end
+
+function OS.TriggerSquadCheckIn(context, window)
+    local total = 0
+    local lastMsg = nil
+    for _, fn in pairs(Bridge._squadCheckInHandlers) do
+        if type(fn) == "function" then
+            local ok, count, msg = pcall(fn, context, window)
+            if ok then
+                total = total + (tonumber(count) or 0)
+                if type(msg) == "string" and msg ~= "" then lastMsg = msg end
+            end
+        end
+    end
+    return total, lastMsg
 end
 
 function OS.RegisterActorChannelSource(id, spec)
@@ -208,6 +247,7 @@ function OS.RegisterActorChannelSource(id, spec)
                             global = isGlobal,
                             identified = entry.identified == true,
                             canSave = entry.canSave ~= false,
+                            onSaveCheck = entry.onSaveCheck or spec.onSaveCheck,
                             onLock = entry.onLock or spec.onLock,
                             onContact = function(ctx, _win, sig)
                                 return defaultHail(spec, entry, freqKhz, sig, ctx)

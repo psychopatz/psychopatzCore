@@ -442,7 +442,35 @@ function Window:drawSettings()
 end
 
 function Window:settingsActions()
-    return SETTINGS_ACTIONS
+    local list = {}
+    local player = self.context and self.context.player
+    local Signals = OS and OS.Signals or nil
+    local rds = PsychopatzCore and PsychopatzCore.RadioDeviceState or nil
+    local isHam = Signals and type(Signals.IsHamContext) == "function" and Signals.IsHamContext(self.context) == true
+    if isHam and type(OS.HasSquadCheckInHandler) == "function" and OS.HasSquadCheckInHandler() then
+        list[#list + 1] = {
+            id = "squad_checkin", icon = "icon_radio_call",
+            key = "UI_PsychopatzCore_Radio_SquadCheckIn", fallback = "Squad Check-In",
+        }
+    end
+    local canSync = false
+    if player and rds then
+        if isHam and type(rds.FindPlayerDevice) == "function" and rds.FindPlayerDevice(player) ~= nil then
+            canSync = true
+        elseif (not isHam) and type(rds.FindNearbyStationaryHam) == "function" and rds.FindNearbyStationaryHam(player) ~= nil then
+            canSync = true
+        end
+    end
+    if canSync then
+        list[#list + 1] = {
+            id = "sync_ham", icon = "icon_logs",
+            key = "UI_PsychopatzCore_Radio_SyncHam", fallback = "Sync HAM Book",
+        }
+    end
+    for i = 1, #SETTINGS_ACTIONS do
+        list[#list + 1] = SETTINGS_ACTIONS[i]
+    end
+    return list
 end
 
 function Window:settingsRowAt(x, y)

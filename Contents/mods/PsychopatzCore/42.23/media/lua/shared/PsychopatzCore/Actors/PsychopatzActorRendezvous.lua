@@ -19,6 +19,7 @@ PsychopatzCore.ActorRendezvous = Rendezvous
 
 Rendezvous.SCHEMA_VERSION = 1
 Rendezvous.REQUIREMENT_ID = "rendezvous_summon"
+Rendezvous.CONTACT_REQUIREMENT_ID = "radio_contact_exchange"
 Rendezvous.MAX_ACTIVE_CONTRACTS = 32
 Rendezvous.MAX_REPUTATION_ENTRIES = 128
 Rendezvous.DEFAULT_WAIT_HOURS = 3.0
@@ -85,10 +86,79 @@ function Rendezvous.RegisterRequirements()
             threshold = 0,
             minimumApproval = -35,
         })
+        Graph.RegisterRequirement(Rendezvous.CONTACT_REQUIREMENT_ID, {
+            id = Rendezvous.CONTACT_REQUIREMENT_ID,
+            label = "Share Radio Frequency",
+            description = "Willingness to share personal radio frequency as a saved contact.",
+            approvalWeight = 0.60,
+            respectWeight = 0.40,
+            threshold = 5,
+            minimumApproval = 0,
+        })
         Rendezvous._reqsRegistered = true
         return true
     end
     return false
+end
+
+-- Relationship-gated radio contact exchange evaluator (prevents contact hoarding
+-- from hostile or completely unacquainted strangers; shared across DT and PH).
+function Rendezvous.EvaluateContactExchange(spec)
+    Rendezvous.RegisterRequirements()
+    spec = type(spec) == "table" and spec or {}
+    local rel = type(spec.relationship) == "table" and spec.relationship or {}
+    local approval = finite(rel.approval, 0)
+    local respect = finite(rel.respect, 0)
+    local familiarity = math.max(0, finite(rel.familiarity, 0))
+    local trades = math.max(0, math.floor(finite(spec.completedTrades, 0)))
+
+    if spec.isOwnedCompanion == true then
+        return { accepted = true, reason = "owned_companion", approval = approval, respect = respect }
+    end
+    if approval < 0 then
+        return {
+            accepted = false,
+            reason = (approval <= -25) and "hostile" or "negative_approval",
+            approval = approval,
+            respect = respect,
+        }
+    end
+    local modifiers = {}
+    if familiarity >= 10 then
+        modifiers[#modifiers + 1] = { id = "familiarity", label = "Familiarity", value = math.min(15, math.floor(familiarity * 0.5)) }
+    end
+    if trades > 0 then
+        modifiers[#modifiers + 1] = { id = "trade_history", label = "Prior business", value = math.min(18, trades * 8) }
+    end
+    if spec.nameKnown == true then
+        modifiers[#modifiers + 1] = { id = "introduced", label = "Introduced", value = 4 }
+    end
+    if tonumber(spec.extraBonus) and tonumber(spec.extraBonus) ~= 0 then
+        modifiers[#modifiers + 1] = {
+            id = "trait_modifier",
+            label = tostring(spec.extraBonusLabel or "Temperament"),
+            value = tonumber(spec.extraBonus),
+        }
+    end
+    local eval = Graph.Evaluate(approval, respect, Rendezvous.CONTACT_REQUIREMENT_ID, {
+        modifiers = modifiers,
+    })
+    if eval.insideSuccessRegion then
+        return {
+            accepted = true,
+            reason = "accepted",
+            score = eval.finalScore,
+            threshold = eval.threshold,
+            graphEval = eval,
+        }
+    end
+    return {
+        accepted = false,
+        reason = "low_trust",
+        score = eval.finalScore,
+        threshold = eval.threshold,
+        graphEval = eval,
+    }
 end
 
 function Rendezvous.GetReputation(actorID, playerKey)

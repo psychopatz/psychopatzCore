@@ -74,6 +74,7 @@
     ],
     "world_survivors": [
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
@@ -386,6 +387,9 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
+    "PC_RadioDeviceState": [
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
+    ],
     "PC_Registry": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
@@ -534,7 +538,8 @@
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PsychopatzActorRendezvous": [
-      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
     ],
     "PsychopatzActorRuntimeStore": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -809,7 +814,12 @@
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
     ],
     "PsychopatzMapTracking": [
-      "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua"
+      "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua",
+      "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
+    ],
+    "PsychopatzMapTrackingNavigator": [
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
     ],
     "PsychopatzMarkdown": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
@@ -892,7 +902,8 @@
     ],
     "PsychopatzRadioOSSignals": [
       "tests/domains/radio_os/radio_os_core_test.lua",
-      "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua"
+      "tests/domains/ui_preview_map/map_tracking_and_radio_noise_test.lua",
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
     ],
     "PsychopatzRadioOSWindow": [
       "tests/domains/radio_os/radio_os_core_test.lua",
@@ -1379,6 +1390,7 @@
       "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
+      "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
@@ -1664,7 +1676,7 @@
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
         "start": 132,
-        "end": 316
+        "end": 383
       }
     ],
     "actor_runtime_store": [
@@ -2265,8 +2277,8 @@
     "ephemeral_radio_signals_publish_scan_option_a_intercept_and_ttl_expire": [
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
-        "start": 371,
-        "end": 475
+        "start": 438,
+        "end": 542
       }
     ],
     "epistemic_reference_prevents_name_bleed_and_emits_option_a_pronouns": [
@@ -2899,6 +2911,13 @@
         "end": 155
       }
     ],
+    "radio_off_hide_ham_repeater_memory_sync_contact_gate_and_navigator": [
+      {
+        "file": "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
+        "start": 58,
+        "end": 172
+      }
+    ],
     "radio_os_action": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
@@ -2909,8 +2928,8 @@
     "radio_os_actor_bridge_registers_signals_contacts_and_enforces_range": [
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
-        "start": 318,
-        "end": 369
+        "start": 385,
+        "end": 436
       }
     ],
     "radio_os_diagnostics": [
