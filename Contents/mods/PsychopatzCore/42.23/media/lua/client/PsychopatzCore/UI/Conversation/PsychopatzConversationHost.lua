@@ -408,6 +408,9 @@ function Host:close(reason)
     if self.closed then return false end
     self.closed = true
     self.closeReason = reason or self.closeReason or "host_closed"
+    if self.session and type(self.session.resolveAbandon) == "function" then
+        self.session:resolveAbandon(self.closeReason)
+    end
     if type(self._unsubscribeKnowledge) == "function" then
         self._unsubscribeKnowledge()
         self._unsubscribeKnowledge = nil

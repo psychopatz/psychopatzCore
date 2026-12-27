@@ -1193,6 +1193,37 @@ local function buildLiveChoices(npc, sess)
         return l
     end
 
+    -- 0. Active Core SurfaceStack branch on session takes exclusive focus (1:1 with live UI).
+    if type(sess.activeBranch) == "table" and type(sess.activeBranch.choices) == "table" then
+        local br = sess.activeBranch
+        for i, bc in ipairs(br.choices) do
+            if type(bc) == "table" then
+                local lbl = tostring(bc.label or bc.text or bc.id or ("Option " .. i))
+                push({
+                    id = tostring(bc.id or ("branch_opt_" .. i)),
+                    kind = tostring(bc.kind or "action"),
+                    band = "exclusive_branch",
+                    label = lbl,
+                    utterance = tostring(bc.utterance or lbl),
+                    source = "SurfaceStack:" .. tostring(br.id or "branch"),
+                    variant = bc.variant or "default",
+                })
+            end
+        end
+        if br.allowBack ~= false and br.mandatory ~= true then
+            push({
+                id = tostring(br.backID or "branch_backout"),
+                kind = br.backLog == true and "action" or "ui_utility",
+                band = "exclusive_branch",
+                isBackout = true,
+                label = tostring(br.backLabel or "Back to topics"),
+                source = "SurfaceStack",
+                variant = "muted",
+            })
+        end
+        return choices
+    end
+
     -- 1. Active DialogueStories branch choices take exclusive focus (matching live UI).
     local activeStory = activeStoriesByNPC[npc.id]
     if activeStory and type(activeStory.choices) == "table" and #activeStory.choices > 0 then
@@ -1214,14 +1245,17 @@ local function buildLiveChoices(npc, sess)
                 variant = "story",
             })
         end
-        push({
-            id = "story_cancel",
-            kind = "ui_utility",
-            band = "exclusive_story",
-            label = "Back to topics",
-            source = "DialogueStories",
-            variant = "muted",
-        })
+        if activeStory.mandatory ~= true and activeStory.allowBack ~= false then
+            push({
+                id = "story_cancel",
+                kind = "ui_utility",
+                band = "exclusive_story",
+                isBackout = true,
+                label = tostring(activeStory.backLabel or "Back to topics"),
+                source = "DialogueStories",
+                variant = "muted",
+            })
+        end
         return choices
     end
 
@@ -1679,6 +1713,10 @@ local function buildAuditContext(npc, ctx, tokens, bond, bondKey, profile, chose
             topRejected = topRejected,
         },
         nextChoices = nextChoices,
+        choiceDiagnostics = (opts and opts.auditContext == true and TopicRegistry
+            and type(TopicRegistry.ExplainChoices) == "function")
+            and TopicRegistry.ExplainChoices("ProjectHoomans", ctx, { liveComposer = false })
+            or nil,
     }
 end
 

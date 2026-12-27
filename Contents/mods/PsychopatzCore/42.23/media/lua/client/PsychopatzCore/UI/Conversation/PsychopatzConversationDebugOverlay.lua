@@ -165,6 +165,19 @@ function PsychopatzConversationDebugOverlay:buildLines()
             tostring(choiceState and choiceState.source or "-"),
             tostring(choiceState and choiceState.revision or "-")
         ),
+        (function()
+            local s = session and type(session.getSurfaceSummary) == "function"
+                and session:getSurfaceSummary() or nil
+            if not s then return "surface=unknown" end
+            return string.format(
+                "surface=%s branch=%s depth=%d back=%s mandatory=%s",
+                tostring(s.mode or "root"),
+                tostring(s.branchID or "-"),
+                tonumber(s.depth) or 0,
+                s.allowBack and "Y" or "N",
+                s.mandatory and "Y" or "N"
+            )
+        end)(),
         string.format(
             "semantic projection=%s groups=%d current=%s rows=%s",
             semantic and "Y" or "N",

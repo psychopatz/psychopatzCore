@@ -90,6 +90,9 @@ function Host:refreshSpec(newSpec)
         local node = nodeID and spec.nodes and spec.nodes[nodeID] or nil
 
         if speakerChanged then
+            if type(self.session.resolveAbandon) == "function" then
+                self.session:resolveAbandon("speaker_switch")
+            end
             self.session.actorConversationService = nil
             self.session.queue = {}
             self.session.busy = false
@@ -128,7 +131,13 @@ function Host:refreshSpec(newSpec)
             end
         end
 
-        if node then
+        local branchActive = (not speakerChanged)
+            and type(self.session.isExclusiveBranchActive) == "function"
+            and self.session:isExclusiveBranchActive() == true
+        local activeBranch = branchActive
+            and type(self.session.getActiveBranch) == "function"
+            and self.session:getActiveBranch() or nil
+        if node and not (branchActive and (activeBranch == nil or activeBranch.preserveOnRefresh ~= false)) then
             self:applyNodeChoices(node)
         end
     end
@@ -164,7 +173,10 @@ function Host:flushDirty()
             end
         end
     end
-    if self.session and self.session.currentNode then
+    if self.session and self.session.currentNode
+        and not (type(self.session.isExclusiveBranchActive) == "function"
+            and self.session:isExclusiveBranchActive() == true)
+    then
         self:applyNodeChoices(self.session.currentNode)
     end
     emitEvent(self, "spec_refreshed", self)

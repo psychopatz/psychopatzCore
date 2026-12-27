@@ -104,6 +104,8 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
         return ch.label or ch.id
     end
 
+    local useSurfaceStack = type(session.pushBranch) == "function"
+
     local function buildSessionChoices(storyChoices)
         local uiChoices = {}
         for i = 1, #(storyChoices or {}) do
@@ -173,6 +175,8 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
                         if step.action == "walk_away" then
                             session.pendingClose = true
                             session.pendingCloseReason = "story_walk_away"
+                        elseif useSurfaceStack and type(session.popBranch) == "function" then
+                            session:popBranch({ reason = "story_complete", returnNode = returnNode })
                         else
                             session.pendingNext = returnNode
                             session.pendingSuppressPrompt = true
@@ -182,7 +186,9 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
                         end
                     else
                         local nextUI = buildSessionChoices(step.choices)
-                        if #(session.queue or {}) == 0 and type(session.setChoices) == "function" then
+                        if useSurfaceStack and type(session.updateBranchChoices) == "function" then
+                            session:updateBranchChoices(nextUI)
+                        elseif #(session.queue or {}) == 0 and type(session.setChoices) == "function" then
                             session:setChoices(nextUI)
                         else
                             session.pendingChoices = nextUI
@@ -191,11 +197,11 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
                 end,
             }
         end
-        if opts.allowBackout == true then
+        if opts.allowBackout == true and opts.mandatory ~= true and not useSurfaceStack then
             uiChoices[#uiChoices + 1] = {
                 id = "story_backout",
                 kind = "ui_utility",
-                text = "Back to topics",
+                text = opts.backLabel or "Back to topics",
                 isBackout = true,
                 log = false,
                 next = returnNode,
@@ -213,7 +219,22 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
         end
     end
     local rootUI = buildSessionChoices(opened.choices)
-    if #(session.queue or {}) == 0 and type(session.setChoices) == "function" then
+    if useSurfaceStack then
+        session:pushBranch({
+            id = "story:" .. tostring(storyID),
+            kind = "story",
+            owner = tostring(opts.owner or "DialogueStories"),
+            choices = rootUI,
+            returnNode = returnNode,
+            allowBack = opts.allowBackout == true and opts.mandatory ~= true,
+            mandatory = opts.mandatory == true,
+            defaultChoiceID = opts.defaultChoiceID,
+            onAbandon = opts.onAbandon,
+            backLabel = opts.backLabel,
+            onExit = opts.onExit,
+            allowSemanticOverlay = false,
+        })
+    elseif #(session.queue or {}) == 0 and type(session.setChoices) == "function" then
         session:setChoices(rootUI)
     else
         session.pendingChoices = rootUI

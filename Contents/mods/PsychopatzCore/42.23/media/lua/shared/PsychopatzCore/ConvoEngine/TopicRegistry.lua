@@ -34,10 +34,20 @@ Internal.AllowedSpecKeys = {
     schemaVersion = true, id = true, owner = true, intent = true, speechAct = true,
     topic = true, subject = true, factClass = true, priority = true, branch = true,
     lane = true, sceneLock = true, concept = true, conceptKind = true, patternID = true,
-    utterances = true, prefixUtterances = true, keywords = true, suggest = true, choice = true, roles = true,
-    modes = true, capabilities = true, patternCapabilities = true, gates = true, when = true,
+    utterances = true, prefixUtterances = true, keywords = true, suggest = true, choice = true,
+    roles = true, excludeRoles = true, modes = true, capabilities = true, patternCapabilities = true,
+    gates = true, when = true,
     onBlocked = true, handler = true, pool = true, storyID = true, fallback = true,
-    nodes = true, entryNode = true, choiceRepeat = true, knowledgeFacet = true,
+    nodes = true, entryNode = true, choiceRepeat = true, knowledgeFacet = true, band = true,
+}
+
+TopicRegistry.BAND_ORDER = {
+    urgent = 10,
+    identity = 15,
+    social = 20,
+    action = 30,
+    utility = 40,
+    farewell = 50,
 }
 
 TopicRegistry.Topics = TopicRegistry.Topics or {}
@@ -197,16 +207,72 @@ end
 
 local resolveConvoPool = Internal.ResolveConvoPool
 
+local function resolveContextRoles(ctx)
+    local active = {}
+    if type(ctx) ~= "table" then return active end
+    local function addRole(v)
+        local s = string.lower(tostring(v or ""))
+        if s ~= "" then active[s] = true end
+    end
+    addRole(ctx.traderRole)
+    addRole(ctx.role)
+    addRole(ctx.roleID)
+    addRole(ctx.npcType)
+    if ctx.hostile == true or (type(ctx.audiences) == "table" and ctx.audiences.hostile == true) then
+        active.hostile = true
+    end
+    if ctx.isTrader == true or active.trader == true then
+        active.trader = true
+    end
+    local rec = type(ctx.npcRecord) == "table" and ctx.npcRecord or nil
+    if ctx.isCompanion == true or ctx.isColonist == true or ctx.recruited == true
+        or (rec and (rec.recruited == true or rec.colonist == true or rec.isCompanion == true))
+    then
+        active.colonist = true
+        active.companion = true
+    end
+    if type(ctx.audiences) == "table" then
+        for k, v in pairs(ctx.audiences) do
+            if v == true then addRole(k) end
+        end
+    end
+    return active
+end
+
+local function resolveContextMode(ctx)
+    if type(ctx) ~= "table" then return "in_person" end
+    local raw = string.lower(tostring(ctx.conversationMode or ctx.mode or ctx.channel or ""))
+    if raw ~= "" then return raw end
+    if ctx.isRadio == true or ctx.radio == true then return "radio" end
+    return "in_person"
+end
+
 function Internal.EvaluateTopicAccess(record, ctx, options)
     ctx = type(ctx) == "table" and ctx or {}
-    if record.roles then
-        local role = string.lower(tostring(ctx.traderRole or ctx.role or ""))
-        if not record.roles[role] then
-            return false, "role_blocked"
+    if record.roles or record.excludeRoles then
+        local activeRoles = resolveContextRoles(ctx)
+        if record.roles then
+            local matched = false
+            for wantRole, _ in pairs(record.roles) do
+                if activeRoles[wantRole] == true then
+                    matched = true
+                    break
+                end
+            end
+            if not matched then
+                return false, "role_blocked"
+            end
+        end
+        if record.excludeRoles then
+            for blockedRole, _ in pairs(record.excludeRoles) do
+                if activeRoles[blockedRole] == true then
+                    return false, "role_excluded"
+                end
+            end
         end
     end
     if record.modes then
-        local mode = string.lower(tostring(ctx.conversationMode or ctx.mode or ""))
+        local mode = resolveContextMode(ctx)
         if not record.modes[mode] then
             return false, "mode_blocked"
         end

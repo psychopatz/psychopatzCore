@@ -484,6 +484,9 @@ function PsychopatzConversationView:close(reason, opts)
     if self.editMode then self:toggleEditMode() end
     if type(reason) ~= "string" then reason = nil end
     self.closeReason = reason or self.closeReason or "closed"
+    if self.session and type(self.session.resolveAbandon) == "function" then
+        self.session:resolveAbandon(self.closeReason)
+    end
     local immediate = (self.closeReason == "danger") or (type(opts) == "table" and opts.immediate == true)
     local playedFarewell = false
     if (self.closeReason == "close_button" or self.closeReason == "escape")

@@ -220,6 +220,7 @@ function TopicRegistry.Register(spec)
         suggestPhrase = suggestPhrase,
         choice = choiceSpec,
         roles = normalizeSet(spec.roles),
+        excludeRoles = normalizeSet(spec.excludeRoles),
         modes = normalizeSet(spec.modes),
         capabilities = normalizeSet(spec.capabilities),
         gates = type(spec.gates) == "table" and spec.gates or nil,
@@ -233,6 +234,7 @@ function TopicRegistry.Register(spec)
         entryNode = cleanString(spec.entryNode),
         choiceRepeat = type(spec.choiceRepeat) == "table" and spec.choiceRepeat or nil,
         knowledgeFacet = cleanString(spec.knowledgeFacet),
+        band = cleanString(spec.band) or (choiceSpec and cleanString(choiceSpec.band)) or nil,
     }
 
     TopicRegistry.Topics[id] = record
