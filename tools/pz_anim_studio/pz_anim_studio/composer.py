@@ -628,6 +628,20 @@ def create_keyframe_clip(
                 pole_hint=pole,
             )
 
+        for rot in kf.get("post_rotations") or []:
+            bone = str(rot["bone"])
+            q_d = q_from_euler_deg(
+                pitch_deg=float(rot.get("pitch_deg", 0.0)),
+                yaw_deg=float(rot.get("yaw_deg", 0.0)),
+                roll_deg=float(rot.get("roll_deg", 0.0)),
+            )
+            space = str(rot.get("space", "local")).lower()
+            if space == "local" and bone in frame_trs:
+                tl, ql, sl = frame_trs[bone]
+                frame_trs[bone] = (tl, q_norm(q_mul(ql, q_d)), sl)
+            else:
+                _apply_world_bone_rotation(template, frame_trs, bone, q_d)
+
         resolved_kfs.append((t_sec, easing_name, frame_trs))
 
     # If single keyframe, hold it for 1.0s
