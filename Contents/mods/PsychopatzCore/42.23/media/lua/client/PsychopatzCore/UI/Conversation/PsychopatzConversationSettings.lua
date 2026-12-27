@@ -60,7 +60,9 @@ Settings.defaults = Settings.defaults or {
     historySafetyLimit = 512,
     closeConversationOnDanger = true,
     maximumConversationDistance = 5.5,
-    conversationDangerRadius = 8.0,
+    conversationDangerRadius = 10.0,
+    conversationDangerWarnSec = 3.0,
+    conversationDangerPanicRadius = 3.5,
 }
 
 Settings.store = Settings.store or PsychopatzCore.Settings.Open("Conversation", {

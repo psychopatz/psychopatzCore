@@ -471,13 +471,20 @@ end
 function PsychopatzConversationView:render()
     ISPanel.render(self)
     self:renderBannerOverlay()
+    if not self.suspended then
+        local dg = PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.DangerGuard or nil
+        if dg and type(dg.RenderAlertBanner) == "function" then
+            dg.RenderAlertBanner(self)
+        end
+    end
 end
 
-function PsychopatzConversationView:close(reason)
+function PsychopatzConversationView:close(reason, opts)
     if self.closing then return end
     if self.editMode then self:toggleEditMode() end
     if type(reason) ~= "string" then reason = nil end
     self.closeReason = reason or self.closeReason or "closed"
+    local immediate = (self.closeReason == "danger") or (type(opts) == "table" and opts.immediate == true)
     local playedFarewell = false
     if (self.closeReason == "close_button" or self.closeReason == "escape")
         and self.session and self.squadStage
@@ -514,6 +521,10 @@ function PsychopatzConversationView:close(reason)
     end
     Lifecycle.Finish(self, self.closeReason)
     self.closing = true
+    if immediate then
+        self:destroy()
+        return
+    end
     Animator.StartClosing(self.animator)
 end
 
@@ -604,5 +615,70 @@ end
 
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationView_Parts"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationView_Controls"
+
+local okDG, DangerGuard = pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzConversationDangerGuard")
+if okDG and type(DangerGuard) == "table" and type(DangerGuard.RegisterGuardedSurface) == "function" then
+    DangerGuard.RegisterGuardedSurface("psychopatzcore:conversation_view", {
+        priority = 50,
+        isOpen = function()
+            local v = Conversation and Conversation.instance or nil
+            return v ~= nil and v.closing ~= true
+        end,
+        getContext = function()
+            local v = Conversation and Conversation.instance or nil
+            if not v or v.closing == true then return nil end
+            local spec = v.spec or {}
+            local ctx = spec.context or {}
+            local entry = ctx.entry or {}
+            local isRadio = tostring(spec.mode or "") == "radio"
+                or tostring(spec.surfaceProfile or "") == "radio"
+                or (type(spec.channel) == "table" and spec.channel.isRemote == true)
+                or tostring(ctx.channel or "") == "radio"
+            return {
+                player = ctx.player or currentPlayer(),
+                speakerNPC = spec.character or entry.zombie,
+                speakerID = spec.npcID or entry.id,
+                speakerName = ctx.npcName or spec.npcName or spec.publicName,
+                speakerRecord = entry.record,
+                allowHostileParley = ctx.allowHostileParley == true,
+                guardThreats = ctx.guardThreats ~= false,
+                isRadio = isRadio,
+            }
+        end,
+        warn = function(info)
+            local v = Conversation and Conversation.instance or nil
+            if not v or v.closing == true then return end
+            if v.squadStage and type(v.squadStage.applyAlertStance) == "function" then
+                pcall(v.squadStage.applyAlertStance, v.squadStage, true)
+            end
+            if not v.suspended and v.session and info and info.text then
+                local meta = {
+                    portraitAnimation = "shrug",
+                    source = { eventType = "conversation_safety" },
+                    performance = { branch = "DANGER_WARNING" },
+                }
+                if type(v.session.append) == "function" then
+                    pcall(v.session.append, v.session, "npc", { text = info.text, fallback = info.text }, meta)
+                end
+            end
+        end,
+        abortWarn = function(info)
+            local v = Conversation and Conversation.instance or nil
+            if not v or v.closing == true then return end
+            if v.squadStage and type(v.squadStage.applyAlertStance) == "function" then
+                pcall(v.squadStage.applyAlertStance, v.squadStage, false)
+            end
+            if not v.suspended and v.session and info and info.text and type(v.session.append) == "function" then
+                pcall(v.session.append, v.session, "npc", { text = info.text, fallback = info.text })
+            end
+        end,
+        close = function(reason, opts)
+            local v = Conversation and Conversation.instance or nil
+            if v and v.closing ~= true then
+                v:close(reason or "danger", opts or { immediate = true })
+            end
+        end,
+    })
+end
 
 return PsychopatzConversationView

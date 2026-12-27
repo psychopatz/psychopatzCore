@@ -195,11 +195,13 @@ local function resolveActorTable(actorID)
     return { actorID = actorID }
 end
 
-local function selectReactionText(act, channel, result, args, seed, resolvedFeeling)
+local function selectReactionText(act, channel, result, args, seed, resolvedFeeling, extraFlags)
+    extraFlags = type(extraFlags) == "table" and extraFlags or nil
     local hostility = tonumber(result and result.hostilityCount) or 0
     local threshold = tonumber(act.escalationThreshold) or 0
-    local fedUp = threshold > 0 and hostility >= threshold
-    local annoyed = threshold > 0 and hostility >= math.max(1, threshold - 1) and not fedUp
+    local fedUp = (extraFlags and extraFlags.fedUp == true) or (threshold > 0 and hostility >= threshold)
+    local aggro = extraFlags and extraFlags.aggro == true or false
+    local annoyed = (not fedUp) and (not aggro) and threshold > 0 and hostility >= math.max(1, threshold - 1)
 
     local ctx = {
         npcID = tostring(args.actorID or ""),
@@ -216,15 +218,23 @@ local function selectReactionText(act, channel, result, args, seed, resolvedFeel
     local text = nil
     if Dialogue and type(Dialogue.HasPool) == "function" and Dialogue.HasPool(poolID) then
         local dlgCtx = {
-            actorID = seed,
+            -- Keep actorID anchored on the real speaker (NOT per-request seed!)
+            -- so Dialogue.Select's per-speaker LRU anti-repeat history actually works.
+            actorID = tostring(args.actorID or "npc"),
             roleID = ctx.actorRole,
+            role = ctx.actorRole,
             voiceRegister = ctx.actorVoiceRegister,
             channelMedium = channel.medium,
+            channel = channel.medium,
             signalQuality = channel.signalQuality,
             stance = (ctx.relationshipTier == "hostile" or ctx.relationshipTier == "wary") and "negative"
                 or ((ctx.relationshipTier == "friendly" or ctx.relationshipTier == "trusted" or ctx.relationshipTier == "ally") and "positive" or "neutral"),
             fed_up = fedUp == true,
             annoyed = annoyed == true,
+            hostile = aggro == true or ctx.relationshipTier == "hostile",
+            hostilityCount = hostility,
+            insultCount = hostility,
+            topic = aggro and "aggro" or nil,
             traits = args and args.traits or nil,
         }
         if type(resolvedFeeling) == "table" then
@@ -240,7 +250,7 @@ local function selectReactionText(act, channel, result, args, seed, resolvedFeel
         local fb = FALLBACK_REPLIES[act.id]
         if fb then
             local key = channel.isRemote and "radio" or "in_person"
-            if fedUp and fb[key .. "_fed_up"] then
+            if (fedUp or aggro) and fb[key .. "_fed_up"] then
                 text = fb[key .. "_fed_up"]
             else
                 text = fb[key]
@@ -371,7 +381,7 @@ function Server.HandleSocialAct(player, args)
         worldAgeHours = nowHours,
     }, { worldAgeHours = nowHours })
 
-    local seed = tostring(args.requestID or actorID) .. ":" .. tostring(act.id)
+    local seed = tostring(args.requestID or actorID) .. ":" .. tostring(act.id) .. ":" .. tostring(preHostility)
     local replyText, fedUp, annoyed = selectReactionText(act, channel, res, args, seed, resolvedFeeling)
     local escalationExit = fedUp and Channel.GetEscalationExit(channel) or nil
 
@@ -379,6 +389,7 @@ function Server.HandleSocialAct(player, args)
         requestID = args.requestID,
         actorID = actorID,
         sourceActorID = args.sourceActorID,
+        player = player,
         targetKey = targetKey,
         actID = act.id,
         valence = act.valence,
@@ -400,7 +411,45 @@ function Server.HandleSocialAct(player, args)
         feelingSource = resolvedFeeling and resolvedFeeling.source or "baseline",
         feelingReasons = resolvedFeeling and resolvedFeeling.reasons or nil,
     }
-    SocialActRegistry.EmitApplied(event)
+    local hookOutcomes = SocialActRegistry.EmitApplied(event)
+    local aggro = false
+    local escalationAction = fedUp and "walk_away" or nil
+    for i = 1, #(hookOutcomes or {}) do
+        local ho = hookOutcomes[i]
+        if type(ho) == "table" then
+            if ho.aggro == true or ho.escalationAction == "aggro" then
+                aggro = true
+                escalationAction = "aggro"
+                fedUp = true
+            elseif ho.fedUp == true and not escalationAction then
+                fedUp = true
+                escalationAction = tostring(ho.escalationAction or "walk_away")
+            end
+        end
+    end
+    if aggro then
+        escalationExit = "social_aggro"
+        event.aggro = true
+        event.fedUp = true
+        event.shouldClose = true
+        event.escalationExit = escalationExit
+        event.escalationAction = "aggro"
+        replyText = selectReactionText(act, channel, res, args, seed .. ":aggro", resolvedFeeling, {
+            fedUp = true,
+            aggro = true,
+        })
+    elseif fedUp and not event.fedUp then
+        escalationExit = escalationExit or Channel.GetEscalationExit(channel)
+        event.fedUp = true
+        event.shouldClose = true
+        event.escalationExit = escalationExit
+        event.escalationAction = escalationAction or "walk_away"
+        replyText = selectReactionText(act, channel, res, args, seed .. ":fedup", resolvedFeeling, {
+            fedUp = true,
+        })
+    else
+        event.escalationAction = escalationAction
+    end
 
     local snap = buildSnapshotFor(actorID, targetKey, fallbackKeys)
     sendResult(player, Server.COMMAND_SOCIAL_RESULT, {
@@ -423,7 +472,9 @@ function Server.HandleSocialAct(player, args)
         hostilityCount = res.hostilityCount,
         fedUp = fedUp,
         annoyed = annoyed,
-        shouldClose = fedUp == true,
+        aggro = aggro,
+        escalationAction = escalationAction,
+        shouldClose = (fedUp == true or aggro == true),
         escalationExit = escalationExit,
         responseText = replyText,
         feeling = event.feeling,

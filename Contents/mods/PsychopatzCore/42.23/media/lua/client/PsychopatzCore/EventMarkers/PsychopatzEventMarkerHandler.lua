@@ -23,7 +23,10 @@ function Handler.set(markerID, icon, duration, posX, posY, color, desc, opts)
         Handler.markers[markerID] = marker
     end
     if marker then
-        marker.textureIcon = icon and getTexture("media/ui/EventMarkers/" .. icon) or nil
+        if marker._iconName ~= icon then
+            marker._iconName = icon
+            marker.textureIcon = icon and getTexture("media/ui/EventMarkers/" .. icon) or nil
+        end
         marker:setDuration(duration)
         if color then marker.markerColor = color end
         if desc ~= nil then marker.desc = desc end

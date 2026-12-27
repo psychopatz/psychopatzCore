@@ -107,14 +107,16 @@ function Marker:formatDistance(tiles)
     return string.format("%.0fkm", meters / 1000)
 end
 
-local function colorBlend(color, underLayer, fade)
-    local faded = { r = color.r * fade, g = color.g * fade, b = color.b * fade, a = fade }
-    local alpha = 1 - (1 - faded.a) * (1 - underLayer.a)
-    return {
-        r = faded.r * faded.r / alpha + underLayer.r * underLayer.a * (1 - faded.a) / alpha,
-        g = faded.g * faded.g / alpha + underLayer.g * underLayer.a * (1 - faded.a) / alpha,
-        b = faded.b * faded.b / alpha + underLayer.b * underLayer.a * (1 - faded.a) / alpha,
-    }
+local function colorBlendRGB(color, underR, underG, underB, underA, fade)
+    local fr = color.r * fade
+    local fg = color.g * fade
+    local fb = color.b * fade
+    local alpha = 1 - (1 - fade) * (1 - underA)
+    local underWeight = underA * (1 - fade)
+    return
+        (fr * fr + underR * underWeight) / alpha,
+        (fg * fg + underG * underWeight) / alpha,
+        (fb * fb + underB * underWeight) / alpha
 end
 
 local function resolvePortraitPanelClass()
@@ -204,7 +206,7 @@ function Marker:prerender()
     local centerY = self.height / 2
     local radius = math.max(1, tonumber(self.radius) or Marker.maxRange)
     local fade = 0.2 + (0.8 * (1 - (self.distanceToPoint / radius)))
-    local color = colorBlend(self.markerColor, { r = 0.22, g = 0.22, b = 0.22, a = 1 }, fade)
+    local cr, cg, cb = colorBlendRGB(self.markerColor, 0.22, 0.22, 0.22, 1, fade)
     local hasPortrait = self.portraitPanel ~= nil and self._portraitSig ~= nil
         and (self.portraitPanel.visible ~= false)
     -- Draw filled circular base in prerender() so child PortraitPanel renders
@@ -215,9 +217,9 @@ function Marker:prerender()
         centerX - Marker.iconSize / 2,
         centerY - Marker.iconSize / 2,
         1,
-        color.r * bgScale,
-        color.g * bgScale,
-        color.b * bgScale
+        cr * bgScale,
+        cg * bgScale,
+        cb * bgScale
     )
 end
 
@@ -289,6 +291,7 @@ function Marker:new(markerID, icon, duration, posX, posY, player, screenX, scree
     o.texturePointMedium = getTexture("media/ui/EventMarkers/eventMarker_medium.png")
     o.texturePointFar = getTexture("media/ui/EventMarkers/eventMarker_far.png")
     o.textureBG = getTexture("media/ui/EventMarkers/eventMarkerBase.png")
+    o._iconName = icon
     o.textureIcon = icon and getTexture("media/ui/EventMarkers/" .. icon) or nil
     o.desc = desc
     o:initialise()

@@ -9,16 +9,16 @@ local Internal = Stage.Internal
 local nowMillis = Internal.nowMillis
 
 local function detectNearbyZombieThreat(radius)
-    local envSvc = PsychopatzCore and PsychopatzCore.Environment or nil
-    if not envSvc then
-        local ok, loaded = pcall(require, "PsychopatzCore/World/PsychopatzEnvironment")
-        if ok and type(loaded) == "table" then envSvc = loaded end
+    local pCache = PsychopatzCore and PsychopatzCore.PerceptionCache or nil
+    if not pCache then
+        local ok, loaded = pcall(require, "PsychopatzCore/World/PsychopatzPerceptionCache")
+        if ok and type(loaded) == "table" then pCache = loaded end
     end
-    if envSvc and type(envSvc.GetNearbyThreat) == "function" then
-        return envSvc.GetNearbyThreat(nil, {
-            radius = radius or Stage.THREAT_RADIUS,
-            maxScan = Stage.MAX_ZOMBIE_SCAN,
+    if pCache and type(pCache.GetThreatSnapshot) == "function" then
+        local snap = pCache.GetThreatSnapshot(nil, {
+            ambientRadius = radius or Stage.THREAT_RADIUS,
         })
+        return snap.hasAny == true, snap.nearestAnyDist
     end
     return false, nil
 end

@@ -75,6 +75,7 @@
     "world_survivors": [
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
       "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
+      "tests/domains/world_survivors/perception_cache_and_danger_guard_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/radio_incoming_call_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
@@ -632,6 +633,9 @@
     "PsychopatzConversationChat_Renderer": [
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua"
     ],
+    "PsychopatzConversationDangerGuard": [
+      "tests/domains/world_survivors/perception_cache_and_danger_guard_test.lua"
+    ],
     "PsychopatzConversationHost": [
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
@@ -715,7 +719,8 @@
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "PsychopatzEnvironment": [
-      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
+      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
+      "tests/domains/world_survivors/perception_cache_and_danger_guard_test.lua"
     ],
     "PsychopatzEventMarkerHandler": [
       "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
@@ -853,6 +858,9 @@
     ],
     "PsychopatzPZWorldEventAdapter": [
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
+    ],
+    "PsychopatzPerceptionCache": [
+      "tests/domains/world_survivors/perception_cache_and_danger_guard_test.lua"
     ],
     "PsychopatzPerformanceCues": [
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
@@ -1411,6 +1419,7 @@
       "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
       "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
+      "tests/domains/world_survivors/perception_cache_and_danger_guard_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/radio_incoming_call_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
@@ -2802,8 +2811,8 @@
     "pluggable_incoming_call_rf_gate_ham_relay_priority_dedupe_timeout_and_answer": [
       {
         "file": "tests/domains/world_survivors/radio_incoming_call_test.lua",
-        "start": 61,
-        "end": 215
+        "start": 65,
+        "end": 273
       }
     ],
     "portrait": [
@@ -3161,6 +3170,13 @@
         "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
         "start": 63,
         "end": 130
+      }
+    ],
+    "shared_cache_wall_filter_3s_warning_abort_atomic_teardown_and_panic": [
+      {
+        "file": "tests/domains/world_survivors/perception_cache_and_danger_guard_test.lua",
+        "start": 48,
+        "end": 202
       }
     ],
     "shocking_event_bus": [
@@ -3608,7 +3624,7 @@
       {
         "file": "tests/domains/inventory/inventory_framework_test.lua",
         "start": 1778,
-        "end": 2095
+        "end": 2146
       }
     ],
     "trait_recovery": [

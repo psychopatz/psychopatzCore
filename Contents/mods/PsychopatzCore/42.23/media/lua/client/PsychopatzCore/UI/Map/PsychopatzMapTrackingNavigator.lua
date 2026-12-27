@@ -19,11 +19,13 @@ PsychopatzCore.MapTrackingNavigator = Nav
 
 Nav.MARKER_ID = "pc_map_tracking_nav"
 Nav.REFRESH_MS = 300
+Nav.RADIO_LINK_CHECK_MS = 1500
 Nav.ARRIVAL_DISTANCE = 12
 Nav.MARKER_DURATION = 86400
 
 Nav._activePinID = Nav._activePinID or nil
 Nav._lastUpdateMs = tonumber(Nav._lastUpdateMs) or 0
+Nav._lastRadioCheckMs = tonumber(Nav._lastRadioCheckMs) or 0
 Nav._tickRegistered = Nav._tickRegistered == true
 
 local CATEGORY_ICONS = {
@@ -104,6 +106,7 @@ function Nav.StopNavigation(reason, silent)
     local wasActive = Nav._activePinID ~= nil
     Nav._activePinID = nil
     Nav._lastUpdateMs = 0
+    Nav._lastRadioCheckMs = 0
     removeMarker()
     if reason ~= "reset" and MapTracking and type(MapTracking.SetPersistedNavPin) == "function" then
         MapTracking.SetPersistedNavPin(nil)
@@ -147,18 +150,26 @@ function Nav.Update(force)
         return false
     end
 
-    -- Enforce radio link discipline on radio-tracked targets
+    -- Enforce radio link discipline on radio-tracked targets (throttled so
+    -- inventory/bag and nearby-HAM scans do not run every 300ms while walking).
     if MapTracking.RequiresRadio(pin) then
-        local rds = PsychopatzCore and PsychopatzCore.RadioDeviceState or nil
-        if rds and type(rds.ResolveRadioLink) == "function" then
-            local link = rds.ResolveRadioLink(player, resolved.x, resolved.y)
-            if not link or link.active ~= true then
-                Nav.StopNavigation(link and link.reason or "turned_off")
-                return false
-            end
-            if link.inRange ~= true then
-                Nav.StopNavigation("out_of_range")
-                return false
+        local radioCheckDue = force == true
+            or t <= 0
+            or Nav._lastRadioCheckMs <= 0
+            or (t - Nav._lastRadioCheckMs) >= Nav.RADIO_LINK_CHECK_MS
+        if radioCheckDue then
+            Nav._lastRadioCheckMs = t
+            local rds = PsychopatzCore and PsychopatzCore.RadioDeviceState or nil
+            if rds and type(rds.ResolveRadioLink) == "function" then
+                local link = rds.ResolveRadioLink(player, resolved.x, resolved.y)
+                if not link or link.active ~= true then
+                    Nav.StopNavigation(link and link.reason or "turned_off")
+                    return false
+                end
+                if link.inRange ~= true then
+                    Nav.StopNavigation("out_of_range")
+                    return false
+                end
             end
         end
     end
@@ -195,6 +206,7 @@ function Nav.NavigateTo(pinID)
     if not pin then return false, "pin_not_found" end
     Nav._activePinID = pinID
     Nav._lastUpdateMs = 0
+    Nav._lastRadioCheckMs = 0
     MapTracking.SetFocus(pinID)
     if type(MapTracking.SetPersistedNavPin) == "function" then
         MapTracking.SetPersistedNavPin(pinID)
@@ -211,6 +223,7 @@ function Nav.RestorePersisted(player)
     if MapTracking.GetPin(savedID) then
         Nav._activePinID = savedID
         Nav._lastUpdateMs = 0
+        Nav._lastRadioCheckMs = 0
         Nav.Update(true)
         return true
     end

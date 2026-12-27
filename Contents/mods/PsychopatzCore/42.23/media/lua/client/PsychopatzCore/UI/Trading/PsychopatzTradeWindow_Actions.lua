@@ -611,7 +611,47 @@ function ISPsychopatzTradeWindow:onTradeCatalogControl(row, key, control)
     return false
 end
 
+function ISPsychopatzTradeWindow:finishSocialEscalationClose(reason)
+    local convo = PsychopatzCore and PsychopatzCore.Conversation or nil
+    local view = convo and convo.instance or nil
+    self:close({ suppressResume = true, immediate = true, reason = reason or "social_escalation" })
+    if view and view.closing ~= true and type(view.close) == "function" then
+        view:close(reason or "social_escalation", { immediate = true })
+    end
+    return true
+end
+
+function ISPsychopatzTradeWindow:onSocialEscalationClose(args)
+    args = type(args) == "table" and args or {}
+    local isAggro = args.aggro == true or args.escalationAction == "aggro"
+    local reason = args.escalationExit or (isAggro and "social_aggro" or "social_escalation")
+    if isAggro then
+        -- Immediate 0ms teardown on aggro so the player can draw a weapon & defend!
+        local p = (getSpecificPlayer and getSpecificPlayer(0)) or (getPlayer and getPlayer()) or nil
+        if p and type(p.Say) == "function" and type(args.responseText) == "string" and args.responseText ~= "" then
+            pcall(p.Say, p, "[" .. tostring(self.npcDisplayName or "Trader") .. ": " .. args.responseText .. "]")
+        end
+        return self:finishSocialEscalationClose(reason)
+    end
+    -- Tier 3 Cut-Off: lock controls & show final line cleanly for 2.0s, then atomic teardown
+    self._socialCloseReason = reason
+    self._socialCloseLine = tostring(args.responseText or "Trade's over - pack's closed.")
+    self._socialCloseAtMs = nowMs() + 2000
+    self.statusText = "Trader cut you off - closing..."
+    self.tradeStatusKind = "failure"
+    self.haggleBarOpen = false
+    if self.tradeAcceptButton and self.tradeAcceptButton.setEnable then self.tradeAcceptButton:setEnable(false) end
+    if self.haggleToggleButton and self.haggleToggleButton.setEnable then self.haggleToggleButton:setEnable(false) end
+    if self.tradeResetButton and self.tradeResetButton.setEnable then self.tradeResetButton:setEnable(false) end
+    if I.Sidebar and type(I.Sidebar.SyncChatFromHost) == "function" then
+        I.Sidebar.SyncChatFromHost(self, true)
+    end
+    self.tradePresentationDirty = true
+    return true
+end
+
 function ISPsychopatzTradeWindow:onTradeChatSubmit(rawText, entryWidget)
+    if self._socialCloseAtMs ~= nil then return false end
     local entry = entryWidget or self.chatEntry
     local raw = rawText
     if raw == nil and entry and type(entry.getText) == "function" then

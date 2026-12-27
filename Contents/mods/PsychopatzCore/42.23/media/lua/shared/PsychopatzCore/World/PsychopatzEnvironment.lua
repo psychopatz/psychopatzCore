@@ -436,10 +436,30 @@ end
 function Environment.GetNearbyThreat(actorOrPlayer, options)
     options = type(options) == "table" and options or nil
     local radius = tonumber(options and options.radius) or Environment.DEFAULT_THREAT_RADIUS
-    local maxScan = math.max(1, math.floor(tonumber(options and options.maxScan) or Environment.MAX_ZOMBIE_SCAN))
     local filter = options and options.filter or nil
     local force = options and options.force == true or false
     local ttl = tonumber(options and options.ttlMs) or Environment.THREAT_TTL_MS
+
+    -- Delegate unfiltered queries directly to Core's single shared PerceptionCache
+    -- so SquadStage, DangerGuard, and ambient UI share ONE zero-alloc threat scan.
+    if filter == nil then
+        local pCache = PsychopatzCore and PsychopatzCore.PerceptionCache or nil
+        if not pCache then
+            local okP, loadedP = pcall(require, "PsychopatzCore/World/PsychopatzPerceptionCache")
+            if okP and type(loadedP) == "table" then pCache = loadedP end
+        end
+        if pCache and type(pCache.GetThreatSnapshot) == "function" then
+            local snap = pCache.GetThreatSnapshot(actorOrPlayer, {
+                ambientRadius = radius,
+                dangerRadius = math.min(radius, pCache.DEFAULT_DANGER_RADIUS or 10.0),
+                ttlMs = ttl,
+                force = force,
+            })
+            return snap.hasAny == true, snap.nearestAnyDist, tonumber(snap.scanned) or 0
+        end
+    end
+
+    local maxScan = math.max(1, math.floor(tonumber(options and options.maxScan) or Environment.MAX_ZOMBIE_SCAN))
     local useCache = (filter == nil and actorOrPlayer == nil and not force)
     local now = nowMillis()
 

@@ -7,6 +7,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationHost"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationView"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSession"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationInline"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationDangerGuard"
 
 local Conversation = PsychopatzCore.Conversation
 

@@ -700,7 +700,7 @@ function ISPsychopatzTradeWindow:markTradeInventoryDirty()
     return true
 end
 
-function ISPsychopatzTradeWindow:close()
+function ISPsychopatzTradeWindow:close(opts)
     local onClose = self._onCloseCallback
     self._onCloseCallback = nil
     if I.Sidebar and type(I.Sidebar.UnbindTarget) == "function" then
@@ -711,7 +711,7 @@ function ISPsychopatzTradeWindow:close()
     if Options and Options.UnregisterTarget then Options.UnregisterTarget(OPACITY_TARGET_ID) end
     TradeWindow.instance = nil
     UI.Window.close(self)
-    if type(onClose) == "function" then pcall(onClose, self.tradeSessionStats) end
+    if type(onClose) == "function" then pcall(onClose, self.tradeSessionStats, opts) end
 end
 
 function ISPsychopatzTradeWindow:new(x, y, width, height, options)
@@ -799,5 +799,73 @@ function TradeWindow.Close()
 end
 
 require "PsychopatzCore/UI/Trading/PsychopatzTradeWindow_Presentation"
+
+local okDG, DangerGuard = pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzConversationDangerGuard")
+if okDG and type(DangerGuard) == "table" and type(DangerGuard.RegisterGuardedSurface) == "function" then
+    DangerGuard.RegisterGuardedSurface("psychopatzcore:trade_window", {
+        priority = 100,
+        isOpen = function()
+            local win = TradeWindow and TradeWindow.instance or nil
+            return win ~= nil and (not win.getIsVisible or win:getIsVisible() ~= false)
+        end,
+        getContext = function()
+            local win = TradeWindow and TradeWindow.instance or nil
+            if not win then return nil end
+            local host = win.conversationHost
+            local spec = host and host.spec or nil
+            local ctx = spec and spec.context or {}
+            local entry = ctx.entry or {}
+            return {
+                player = ctx.player or (getSpecificPlayer and getSpecificPlayer(0)) or (getPlayer and getPlayer()) or nil,
+                speakerNPC = spec and spec.character or entry.zombie,
+                speakerID = win.npcId or (spec and spec.npcID),
+                speakerName = win.npcDisplayName or (spec and spec.npcName) or "Trader",
+                speakerRecord = entry.record,
+                guardThreats = ctx.guardThreats ~= false,
+                isRadio = false,
+                isTradeWindow = true,
+            }
+        end,
+        warn = function(info)
+            local win = TradeWindow and TradeWindow.instance or nil
+            if not win or not info then return end
+            win.statusText = tostring(info.text or "Watch out - threat approaching!")
+            win.tradeStatusKind = "failure"
+            win.tradePresentationDirty = true
+            local host = win.conversationHost
+            if host and host.session and type(host.session.append) == "function" and info.text then
+                pcall(host.session.append, host.session, "npc", { text = info.text, fallback = info.text }, {
+                    portraitAnimation = "shrug",
+                    source = { eventType = "conversation_safety" },
+                })
+            end
+            if I.Sidebar and type(I.Sidebar.PerformReaction) == "function" then
+                I.Sidebar.PerformReaction(win, "shrug", tostring(info.text or "Watch out!"), 2200)
+            end
+        end,
+        abortWarn = function(info)
+            local win = TradeWindow and TradeWindow.instance or nil
+            if not win then return end
+            win.statusText = tostring((info and info.text) or "Threat cleared.")
+            win.tradeStatusKind = "success"
+            win.tradePresentationDirty = true
+            local host = win.conversationHost
+            if host and host.session and type(host.session.append) == "function" and info and info.text then
+                pcall(host.session.append, host.session, "npc", { text = info.text, fallback = info.text })
+            end
+        end,
+        close = function(_reason, opts)
+            local win = TradeWindow and TradeWindow.instance or nil
+            if win and type(win.close) == "function" then
+                local closeOpts = { suppressResume = true, immediate = true }
+                if type(opts) == "table" then
+                    for k, v in pairs(opts) do closeOpts[k] = v end
+                    closeOpts.suppressResume = true
+                end
+                win:close(closeOpts)
+            end
+        end,
+    })
+end
 
 return TradeWindow

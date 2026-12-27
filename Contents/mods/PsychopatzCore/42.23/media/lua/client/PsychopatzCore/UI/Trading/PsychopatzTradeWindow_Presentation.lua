@@ -341,6 +341,23 @@ function ISPsychopatzTradeWindow:render()
             wind = 0.24,
         })
     end
+    local dg = PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.DangerGuard or nil
+    if dg and type(dg.RenderAlertBanner) == "function" then
+        dg.RenderAlertBanner(self)
+    end
+    if self._socialCloseAtMs and self.drawRect then
+        local w = tonumber(self.width) or 400
+        local topY = (type(self.titleBarHeight) == "function" and tonumber(self:titleBarHeight())) or 18
+        local barW = math.max(160, w - 20)
+        self:drawRect(10, topY + 2, barW, 24, 0.92, 0.34, 0.06, 0.06)
+        if self.drawRectBorder then
+            self:drawRectBorder(10, topY + 2, barW, 24, 0.95, 0.96, 0.34, 0.28)
+        end
+        if self.drawTextCentre then
+            self:drawTextCentre("TRADER CUT YOU OFF - PACKING UP...", 10 + barW / 2, topY + 6,
+                1.0, 0.94, 0.88, 1.0, UIFont and UIFont.Small or nil)
+        end
+    end
 end
 
 return ISPsychopatzTradeWindow

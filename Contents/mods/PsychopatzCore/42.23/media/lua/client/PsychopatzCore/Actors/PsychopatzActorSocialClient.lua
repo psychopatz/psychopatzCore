@@ -177,7 +177,13 @@ function Client.ApplyResult(args)
             hostilityCount = tonumber(args.hostilityCount) or (prev and tonumber(prev.hostilityCount) or 0),
             fedUp = isSnapshot and (prev and prev.fedUp == true or false) or (args.fedUp == true),
             annoyed = isSnapshot and (prev and prev.annoyed == true or false) or (args.annoyed == true),
+            aggro = isSnapshot and (prev and prev.aggro == true or false) or (args.aggro == true),
+            escalationAction = args.escalationAction or (prev and prev.escalationAction or nil),
             escalationExit = args.escalationExit or (prev and prev.escalationExit or nil),
+            feeling = args.feeling or (prev and prev.feeling or nil),
+            feelingFamily = args.feelingFamily or (prev and prev.feelingFamily or nil),
+            feelingIntensity = args.feelingIntensity or (prev and prev.feelingIntensity or nil),
+            secondaryFeeling = args.secondaryFeeling or (prev and prev.secondaryFeeling or nil),
         }
         if not isSnapshot then
             local diary = Client.Diary[actorID]
@@ -216,9 +222,23 @@ function Client.ApplyResult(args)
                     host.session:append("npc", { text = args.responseText, fallback = args.responseText })
                 end
             end
-            if args.shouldClose == true and host.session then
-                host.session.pendingClose = true
-                host.session.pendingCloseReason = args.escalationExit or "social_escalation"
+            local tradeWinAPI = PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.TradeWindow or nil
+            local tradeWin = tradeWinAPI and tradeWinAPI.instance or nil
+            local tradeOpenForHost = tradeWin ~= nil
+                and (not tradeWin.getIsVisible or tradeWin:getIsVisible() ~= false)
+                and (tradeWin.conversationHost == host
+                    or (actorID ~= "" and tostring(tradeWin.npcId or "") == actorID))
+            if args.shouldClose == true or args.aggro == true then
+                if tradeOpenForHost and type(tradeWin.onSocialEscalationClose) == "function" then
+                    -- Let TradeWindow coordinate a clean 2s read beat (or 0ms aggro teardown)
+                    -- without triggering a suspended ConversationView fade over the trade UI!
+                    tradeWin:onSocialEscalationClose(args)
+                elseif args.aggro == true and conv and conv.instance and type(conv.instance.close) == "function" then
+                    conv.instance:close("social_aggro", { immediate = true })
+                elseif host.session then
+                    host.session.pendingClose = true
+                    host.session.pendingCloseReason = args.escalationExit or "social_escalation"
+                end
             end
             if type(host.markDirty) == "function" then
                 host:markDirty(actorID)

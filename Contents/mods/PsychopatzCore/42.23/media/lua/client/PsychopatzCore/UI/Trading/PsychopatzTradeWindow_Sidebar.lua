@@ -186,11 +186,88 @@ end
 
 function Sidebar.UnbindTarget(win)
     if not win then return end
+    if type(win._unsubSocialClient) == "function" then
+        pcall(win._unsubSocialClient)
+        win._unsubSocialClient = nil
+    end
     local prevHost = win._boundPortraitHost
     if prevHost and prevHost.activePortraitPart == win.portraitPart then
         prevHost.activePortraitPart = nil
     end
     win._boundPortraitHost = nil
+end
+
+local function matchesTradeActor(win, args)
+    if not win or type(args) ~= "table" then return false end
+    local aid = tostring(args.actorID or "")
+    local sid = tostring(args.sourceActorID or "")
+    if aid == "" and sid == "" then return false end
+    local winID = tostring(win.npcId or "")
+    local hostID = win.conversationHost and win.conversationHost.spec
+        and tostring(win.conversationHost.spec.npcID or "") or ""
+    return (winID ~= "" and (aid == winID or sid == winID))
+        or (hostID ~= "" and (aid == hostID or sid == hostID))
+end
+
+local function applyLiveSocialState(win, args)
+    if not win or type(args) ~= "table" then return end
+    win._liveSocialState = {
+        feeling = args.feeling,
+        feelingFamily = args.feelingFamily,
+        feelingIntensity = args.feelingIntensity,
+        secondaryFeeling = args.secondaryFeeling,
+        approval = tonumber(args.approval),
+        respect = tonumber(args.respect),
+        hostilityCount = tonumber(args.hostilityCount) or 0,
+        annoyed = args.annoyed == true,
+        fedUp = args.fedUp == true,
+        aggro = args.aggro == true,
+        escalationAction = args.escalationAction,
+        lastActID = args.actID,
+    }
+    -- Sync live mood into haggle state & portrait reaction
+    local actID = string.upper(tostring(args.actID or ""))
+    local isNegative = (actID == "INSULT" or actID == "HOSTILE_REMARK" or actID == "MOCK" or actID == "THREATEN")
+    if isNegative and type(win.haggleState) == "table" then
+        if args.fedUp == true or args.aggro == true then
+            win.haggleState.patience = 0
+            win.haggleState.lockedOut = true
+            win.haggleBarOpen = false
+        else
+            local curP = tonumber(win.haggleState.patience) or 3
+            win.haggleState.patience = math.max(0, curP - 1)
+            if win.haggleState.patience <= 0 then
+                win.haggleState.lockedOut = true
+                win.haggleBarOpen = false
+            end
+        end
+        if type(win.syncHaggleControls) == "function" then
+            win:syncHaggleControls()
+        end
+    end
+    if args.isSnapshot ~= true then
+        local anim = nil
+        if args.aggro == true or args.fedUp == true or args.feeling == "angry" then
+            anim = "thumbsdown"
+        elseif isNegative or args.annoyed == true or args.feelingFamily == "aversive" then
+            anim = "no"
+        elseif args.feeling == "afraid" then
+            anim = "shrug"
+        elseif args.feelingFamily == "positive" then
+            anim = "thumbsup"
+        end
+        if anim then
+            Sidebar.PerformReaction(win, anim, tostring(args.responseText or ""), 1900)
+        end
+        -- Request fresh snapshot so live price surcharges / lockouts appear immediately!
+        if win.transferEndpoint and type(win.transferEndpoint.requestSnapshot) == "function"
+            and args.shouldClose ~= true and args.aggro ~= true
+        then
+            win.tradeInventoryDirty = true
+            pcall(win.transferEndpoint.requestSnapshot, win.transferEndpoint)
+        end
+    end
+    win.tradePresentationDirty = true
 end
 
 function Sidebar.BindTarget(win, options)
@@ -200,6 +277,42 @@ function Sidebar.BindTarget(win, options)
     win.archetypeSubtitle = options.archetypeLabel
     win._lastChatMsgCount = -1
     win._lastChatTyping = nil
+    win._liveSocialState = nil
+    win._socialCloseAtMs = nil
+    win._socialCloseReason = nil
+    win._socialCloseLine = nil
+
+    local socialClient = PsychopatzCore and PsychopatzCore.ActorSocialClient or nil
+    if socialClient then
+        local initID = tostring(win.npcId or (win.conversationHost and win.conversationHost.spec and win.conversationHost.spec.npcID) or "")
+        if initID ~= "" and type(socialClient.GetState) == "function" then
+            local existing = socialClient.GetState(initID)
+            if type(existing) == "table" then
+                applyLiveSocialState(win, {
+                    isSnapshot = true,
+                    feeling = existing.feeling,
+                    feelingFamily = existing.feelingFamily,
+                    feelingIntensity = existing.feelingIntensity,
+                    secondaryFeeling = existing.secondaryFeeling,
+                    approval = existing.approval,
+                    respect = existing.respect,
+                    hostilityCount = existing.hostilityCount,
+                    annoyed = existing.annoyed,
+                    fedUp = existing.fedUp,
+                    aggro = existing.aggro,
+                    escalationAction = existing.escalationAction,
+                    actID = existing.lastActID,
+                })
+            end
+        end
+        if type(socialClient.Subscribe) == "function" then
+            win._unsubSocialClient = socialClient.Subscribe(function(args)
+                if matchesTradeActor(win, args) then
+                    applyLiveSocialState(win, args)
+                end
+            end)
+        end
+    end
 
     local bridge = syncOwnerBridge(win)
 
@@ -293,6 +406,19 @@ function Sidebar.TickHost(win)
         end
         syncOwnerBridge(win)
         Sidebar.SyncChatFromHost(win, false)
+    end
+    -- Clean 2.0s social cut-off countdown inside TradeWindow -> atomic close
+    if win and win._socialCloseAtMs then
+        local now = I.nowMs and I.nowMs() or 0
+        if now == 0 or now >= win._socialCloseAtMs then
+            local reason = win._socialCloseReason or "social_escalation"
+            win._socialCloseAtMs = nil
+            win._socialCloseReason = nil
+            win._socialCloseLine = nil
+            if type(win.finishSocialEscalationClose) == "function" then
+                win:finishSocialEscalationClose(reason)
+            end
+        end
     end
 end
 
@@ -388,6 +514,58 @@ function Sidebar.Layout(win, x, topY, width, bottomY)
     Sidebar.ReflowChatAndInput(win)
 end
 
+local function resolveUnifiedMoodDisplay(win)
+    local ls = type(win._liveSocialState) == "table" and win._liveSocialState or nil
+    local hs = type(win.haggleState) == "table" and win.haggleState or nil
+    local activeDisc = hs and tonumber(hs.activeDiscount) or 0
+
+    -- 1. Escalated social hostility / cutoff always takes top visual priority
+    if ls then
+        if ls.aggro == true then
+            return "Hostile!", 0.98, 0.24, 0.24
+        elseif ls.fedUp == true then
+            return "Fed Up", 0.94, 0.36, 0.34
+        elseif ls.feeling == "angry" or ls.annoyed == true then
+            return "Angry", 0.96, 0.48, 0.26
+        elseif ls.feeling == "afraid" then
+            return "Afraid", 0.96, 0.72, 0.30
+        elseif ls.feeling == "annoyed" or (tonumber(ls.hostilityCount) or 0) >= 1 then
+            return "Annoyed", 0.96, 0.70, 0.28
+        elseif ls.feeling == "suspicious" or ls.feeling == "bitter" or ls.feeling == "disgusted" then
+            return "Wary", 0.92, 0.72, 0.36
+        end
+    end
+
+    -- 2. Locked haggle deal badge
+    if activeDisc > 0 then
+        return string.format("Deal: -%d%%", math.floor(activeDisc * 100 + 0.5)), 0.44, 0.94, 0.58
+    end
+
+    -- 3. Positive live Core feeling
+    if ls and (ls.feelingFamily == "positive" or ls.feeling == "happy"
+        or ls.feeling == "grateful" or ls.feeling == "flirty" or ls.feeling == "proud")
+    then
+        local label = (ls.feeling == "grateful" and "Grateful")
+            or (ls.feeling == "flirty" and "Charmed")
+            or "Warm"
+        return label, 0.46, 0.94, 0.62
+    end
+
+    -- 4. Default haggle demeanor fallback
+    if hs then
+        local p = math.max(0, tonumber(hs.patience) or 0)
+        local mp = math.max(1, tonumber(hs.maxPatience) or 3)
+        local locked = hs.lockedOut == true or p <= 0
+        if locked then return "Fed Up", 0.90, 0.44, 0.42 end
+        if p == 1 then return "Guarded", 0.96, 0.74, 0.30 end
+        if p < mp then return "Firm", 0.86, 0.84, 0.64 end
+        if type(hs.demeanorLabel) == "string" and hs.demeanorLabel ~= "" then
+            return hs.demeanorLabel, 0.72, 0.84, 0.88
+        end
+    end
+    return "Receptive", 0.72, 0.84, 0.88
+end
+
 function Sidebar.Draw(win, cache)
     local x = win.sidebarStatsX or 140
     local y = win.sidebarStatsY or 32
@@ -456,35 +634,13 @@ function Sidebar.Draw(win, cache)
         overCap and 0.98 or 0.78, overCap and 0.38 or 0.84, overCap and 0.38 or 0.88, 1, statFont)
     rowY = rowY + statH + rowGap
 
-    -- Optional Quota or Diegetic Negotiation Demeanor summary
+    -- Optional Quota or Unified Live Social / Negotiation Mood summary
     if cache and cache.quotaText and cache.quotaText ~= "" then
         local qr, qg, qb = 0.98, 0.80, 0.34
         if cache.quotaMet then qr, qg, qb = 0.44, 0.94, 0.56 end
         win:drawText(ellipsize(cache.quotaText, availW, statFont), padX, rowY, qr, qg, qb, 1, statFont)
-    elseif win.haggleHandler and win.haggleState then
-        local hs = win.haggleState
-        local p = math.max(0, tonumber(hs.patience) or 0)
-        local mp = math.max(1, tonumber(hs.maxPatience) or 3)
-        local locked = hs.lockedOut == true or p <= 0
-        local activeDisc = tonumber(hs.activeDiscount) or 0
-        local mood = hs.demeanorLabel
-        if not mood or mood == "" then
-            if activeDisc > 0 then
-                mood = string.format("Deal: -%d%%", math.floor(activeDisc * 100 + 0.5))
-            elseif locked then
-                mood = "Fed Up"
-            elseif p == 1 then
-                mood = "Guarded"
-            elseif p < mp then
-                mood = "Firm"
-            else
-                mood = "Receptive"
-            end
-        end
-        local mr, mg, mb = 0.72, 0.84, 0.88
-        if activeDisc > 0 then mr, mg, mb = 0.44, 0.94, 0.58
-        elseif locked then mr, mg, mb = 0.90, 0.44, 0.42
-        elseif p == 1 then mr, mg, mb = 0.96, 0.74, 0.30 end
+    elseif win.haggleHandler or win._liveSocialState then
+        local mood, mr, mg, mb = resolveUnifiedMoodDisplay(win)
         win:drawText("Mood", padX, rowY, 0.66, 0.74, 0.80, 1, statFont)
         win:drawTextRight(mood, rightX, rowY, mr, mg, mb, 1, statFont)
     end
