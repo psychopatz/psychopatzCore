@@ -200,7 +200,7 @@ function SocialNLU.Register(force)
     for _, act in ipairs({
         "INSULT", "HOSTILE_REMARK", "THREATEN", "SELF_REFLECTION",
         "COMPLIMENT", "COMPLAIN", "APOLOGIZE", "THANK", "FAREWELL",
-        "FLIRT", "COMFORT", "JOKE", "BRAG", "MOCK", "CONFESS",
+        "FLIRT", "COMFORT", "JOKE", "BRAG", "MOCK", "CONFESS", "OFFER",
     }) do
         registerSpeechAct(act)
     end
@@ -416,6 +416,138 @@ function SocialNLU.Register(force)
         { kind = "concept", id = "APOLOGIZE" },
         { kind = "concept", id = "DEESCALATE_TAIL" },
     }, "APOLOGIZE", "mild", "positive", 0.96, 115, true)
+
+    -- Offense-specific spoken apologies emitting extensions.apologyTopic
+    local function registerApologyTopic(id, tailWords, topic)
+        local m = {
+            { kind = "concept", id = "APOLOGIZE" },
+            { kind = "literal", value = "for", optional = true },
+            { kind = "literal", value = "about", optional = true },
+            { kind = "literal", value = "that", optional = true },
+        }
+        for i = 1, #tailWords do
+            m[#m + 1] = { kind = "literal", value = tailWords[i] }
+        end
+        m[#m + 1] = { kind = "any_phrase", minTokens = 1, maxTokens = 5, allowVerbForms = true, optional = true }
+        local em = directedEmit("APOLOGIZE", "mild", "positive", true)
+        em.extensions = { apologyTopic = topic }
+        em.slots = { apologyTopic = { type = "TEXT", value = topic } }
+        registerPattern("core.social.apologize_topic_" .. id, m, em, 0.97, 122)
+    end
+    registerApologyTopic("hit_you", { "i", "hit", "you" }, "assault")
+    registerApologyTopic("shooting_you", { "shooting", "you" }, "assault")
+    registerApologyTopic("shot_you", { "i", "shot", "you" }, "assault")
+    registerApologyTopic("hurt_you", { "i", "hurt", "you" }, "assault")
+    registerApologyTopic("my_mouth", { "my", "mouth" }, "profanity")
+    registerApologyTopic("snapped", { "i", "snapped" }, "profanity")
+    registerApologyTopic("insulted", { "i", "insulted", "you" }, "profanity")
+    registerApologyTopic("threatened", { "i", "threatened", "you" }, "threat")
+    registerApologyTopic("threatening", { "threatening", "you" }, "threat")
+    registerApologyTopic("wasting_time", { "wasting", "your", "time" }, "time_waster")
+    registerApologyTopic("wasted_time", { "i", "wasted", "your", "time" }, "time_waster")
+    registerApologyTopic("ripped_off", { "ripping", "you", "off" }, "ripoff")
+    registerApologyTopic("abandoned", { "i", "abandoned", "you" }, "betrayal")
+
+    -- Portable spoken gift offers (explicit item & generic selection)
+    local function giftEmit(mode, isPeace)
+        return {
+            intent = "OFFER",
+            speechAct = "OFFER",
+            action = "GIFT",
+            subject = "ITEM",
+            object = mode == "explicit" and {
+                text = "$capture.item.text",
+                value = "$capture.item.text",
+                quantity = "$capture.qty.text",
+            } or nil,
+            extensions = {
+                giftOffer = {
+                    mode = mode,
+                    channel = "semantic",
+                    isPeaceOffering = isPeace == true,
+                },
+            },
+        }
+    end
+    local itemCap = { kind = "any_phrase", capture = "item", minTokens = 1, maxTokens = 5, allowVerbForms = false }
+    local optQty = { kind = "literal", value = "some", optional = true }
+    local optA = { kind = "literal", value = "a", optional = true }
+    local optAn = { kind = "literal", value = "an", optional = true }
+    local optThis = { kind = "literal", value = "this", optional = true }
+    local optThese = { kind = "literal", value = "these", optional = true }
+
+    local optForYou = {
+        { kind = "literal", value = "for" },
+        { kind = "literal", value = "you" },
+    }
+    local function registerGiftWithOptionalForYou(id, prefixTokens, pri)
+        local mBase = {}
+        local mForYou = {}
+        for i = 1, #prefixTokens do
+            mBase[#mBase + 1] = prefixTokens[i]
+            mForYou[#mForYou + 1] = prefixTokens[i]
+        end
+        mBase[#mBase + 1] = itemCap
+        mForYou[#mForYou + 1] = itemCap
+        mForYou[#mForYou + 1] = optForYou[1]
+        mForYou[#mForYou + 1] = optForYou[2]
+        registerPattern(id .. "_for_you", mForYou, giftEmit("explicit", false), 0.97, pri + 2)
+        registerPattern(id, mBase, giftEmit("explicit", false), 0.96, pri)
+    end
+
+    registerGiftWithOptionalForYou("core.social.gift_here_have", {
+        { kind = "literal", value = "here" },
+        { kind = "literal", value = "have" },
+        optQty, optA, optAn, optThis, optThese,
+    }, 134)
+    registerGiftWithOptionalForYou("core.social.gift_heres", {
+        { kind = "literal", value = "here's" },
+        optQty, optA, optAn, optThis,
+    }, 134)
+    registerGiftWithOptionalForYou("core.social.gift_heres_plain", {
+        { kind = "literal", value = "heres" },
+        optQty, optA, optAn, optThis,
+    }, 133)
+    registerGiftWithOptionalForYou("core.social.gift_here_is", {
+        { kind = "literal", value = "here" },
+        { kind = "literal", value = "is" },
+        optQty, optA, optAn, optThis,
+    }, 134)
+    registerPattern("core.social.gift_take_this_peace", {
+        { kind = "literal", value = "take" },
+        { kind = "literal", value = "this" },
+        itemCap,
+        { kind = "literal", value = "as" },
+        { kind = "literal", value = "a", optional = true },
+        { kind = "literal", value = "peace" },
+        { kind = "literal", value = "offering" },
+    }, giftEmit("explicit", true), 0.98, 138)
+    registerGiftWithOptionalForYou("core.social.gift_take_this", {
+        { kind = "literal", value = "take" },
+        { kind = "literal", value = "this" },
+    }, 132)
+    registerGiftWithOptionalForYou("core.social.gift_have_some", {
+        { kind = "literal", value = "have" },
+        { kind = "literal", value = "some" },
+    }, 131)
+    registerPattern("core.social.gift_selection_have_gift", {
+        { kind = "literal", value = "i" },
+        { kind = "literal", value = "have" },
+        { kind = "literal", value = "a", optional = true },
+        { kind = "literal", value = "gift" },
+        { kind = "literal", value = "for", optional = true },
+        { kind = "literal", value = "you", optional = true },
+    }, giftEmit("selection", false), 0.97, 136)
+    registerPattern("core.social.gift_selection_peace_offering", {
+        { kind = "literal", value = "i", optional = true },
+        { kind = "literal", value = "have", optional = true },
+        { kind = "literal", value = "take", optional = true },
+        { kind = "literal", value = "a", optional = true },
+        { kind = "literal", value = "peace" },
+        { kind = "literal", value = "offering" },
+        { kind = "literal", value = "for", optional = true },
+        { kind = "literal", value = "you", optional = true },
+    }, giftEmit("selection", true), 0.97, 137)
     local optLead = { kind = "any_phrase", minTokens = 1, maxTokens = 5, allowVerbForms = true, optional = true }
     registerDirectedPattern("core.social.thank", { "@THANK" }, "THANK", "mild", "positive", 0.95, 110, true)
     registerDirectedPattern("core.social.flirt", { optLead, "@FLIRT_PHRASE" }, "FLIRT", "moderate", "positive", 0.95, 130, true)

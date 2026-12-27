@@ -88,53 +88,17 @@ function Autocomplete.ListSources()
     return out
 end
 
-local inventoryCache = {
-    at = -99999,
-    items = {},
-}
-
-local function nowMs()
-    if type(getTimeInMillis) == "function" then return tonumber(getTimeInMillis()) or 0 end
-    if type(getTimestampMs) == "function" then return tonumber(getTimestampMs()) or 0 end
-    return 0
-end
+local ItemMatcher = require "PsychopatzCore/Inventory/PsychopatzInventoryItemMatcher"
 
 local function collectLiveInventoryItems(player)
-    local now = nowMs()
-    if now > 0 and (now - inventoryCache.at) < Autocomplete.INVENTORY_CACHE_MS
-        and #inventoryCache.items > 0
-    then
-        return inventoryCache.items
-    end
     local p = player or (type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil)
-    if not p or type(p.getInventory) ~= "function" then return {} end
-    local okInv, inv = pcall(p.getInventory, p)
-    if not okInv or not inv or type(inv.getItems) ~= "function" then return {} end
-    local okItems, list = pcall(inv.getItems, inv)
-    if not okItems or not list or type(list.size) ~= "function" then return {} end
+    if not p then return {} end
+    local groups = ItemMatcher.ListEligible(p, { limit = Autocomplete.MAX_INVENTORY_ITEMS })
     local out = {}
-    local seen = {}
-    local size = math.min(tonumber(list:size()) or 0, 200)
-    for i = 0, size - 1 do
-        local item = list:get(i)
-        if item then
-            local name = (type(item.getDisplayName) == "function" and item:getDisplayName())
-                or (type(item.getName) == "function" and item:getName())
-                or nil
-            if type(name) == "string" then
-                name = trim(name)
-                local key = string.lower(name)
-                if name ~= "" and not seen[key] then
-                    seen[key] = true
-                    out[#out + 1] = name
-                    if #out >= Autocomplete.MAX_INVENTORY_ITEMS then break end
-                end
-            end
-        end
+    for i = 1, #groups do
+        local g = groups[i]
+        out[#out + 1] = g.displayName
     end
-    PC_Util.sort(out)
-    inventoryCache.at = now
-    inventoryCache.items = out
     return out
 end
 
@@ -171,8 +135,7 @@ end
 
 function Autocomplete.ResetCache()
     if Internal.ResetIndex then Internal.ResetIndex() end
-    inventoryCache.at = -99999
-    inventoryCache.items = {}
+    ItemMatcher.ResetCache()
     return true
 end
 

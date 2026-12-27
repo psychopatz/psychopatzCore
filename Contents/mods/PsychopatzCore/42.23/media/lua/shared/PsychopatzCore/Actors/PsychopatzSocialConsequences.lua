@@ -19,6 +19,14 @@ if type(rawget(PsychopatzCore, "Actors")) == "table" then
 end
 
 Consequences.VERSION = 1
+Consequences.IRRITATED = -8
+Consequences.CUTOFF = -20
+Consequences.ENEMY = -35
+Consequences.THRESHOLDS = {
+    IRRITATED = Consequences.IRRITATED,
+    CUTOFF = Consequences.CUTOFF,
+    ENEMY = Consequences.ENEMY,
+}
 Consequences.RIPPLE_MIN_ABS_APPROVAL = 8
 Consequences.MAX_RIPPLE_PEERS = 4
 Consequences.MAX_RUMORS_PER_ACTOR = 3
@@ -82,10 +90,20 @@ local function clamp(n, lo, hi)
     return n
 end
 
+function Consequences.ResolveStandingTier(approval, fedUp)
+    local app = tonumber(approval) or 0
+    if app <= Consequences.ENEMY then return "enemy" end
+    if fedUp == true or app <= Consequences.CUTOFF then return "cutoff" end
+    if app <= Consequences.IRRITATED then return "irritated" end
+    if app >= 45 then return "trusted" end
+    if app >= 15 then return "friendly" end
+    return "neutral"
+end
+
 function Consequences.ClassifyTier(approval, familiarity)
     local app = tonumber(approval) or 0
     local fam = tonumber(familiarity) or 0
-    if app <= -35 then return "hostile" end
+    if app <= Consequences.ENEMY then return "hostile" end
     if app <= -12 then return "wary" end
     if app >= 45 and fam >= 25 then return "trusted" end
     if app >= 15 and fam >= 10 then return "friendly" end

@@ -20,6 +20,8 @@ local DisplayState = require
     "PsychopatzCore/Inventory/PsychopatzInventoryDisplayState"
 local ContainerSync = require
     "PsychopatzCore/Inventory/PsychopatzContainerSync"
+local ItemMatcher = require
+    "PsychopatzCore/Inventory/PsychopatzInventoryItemMatcher"
 
 Inventory.SCHEMA_VERSION = 1
 Inventory.ItemTypeRegistry = Types
@@ -32,6 +34,7 @@ Inventory.PortableItemState = Portable
 Inventory.ItemStateDefaults = ItemStateDefaults
 Inventory.DisplayState = DisplayState
 Inventory.ContainerSync = ContainerSync
+Inventory.ItemMatcher = ItemMatcher
 Inventory.MaterialTransaction = MaterialTransaction
 Inventory.Constants = Constants
 

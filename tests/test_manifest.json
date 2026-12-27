@@ -57,6 +57,7 @@
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/social_promises_and_bluff_test.lua",
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua",
@@ -558,6 +559,7 @@
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
     ],
     "PsychopatzActorSocialServer": [
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua",
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
@@ -742,6 +744,9 @@
     "PsychopatzFeeling": [
       "tests/domains/actors/feeling_primitive_test.lua"
     ],
+    "PsychopatzGiftOffer": [
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua"
+    ],
     "PsychopatzGossip": [
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua"
     ],
@@ -759,6 +764,9 @@
     ],
     "PsychopatzInventoryDisplayState": [
       "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzInventoryItemMatcher": [
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua"
     ],
     "PsychopatzInventoryModel": [
       "tests/domains/inventory/inventory_framework_test.lua"
@@ -951,6 +959,7 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
@@ -993,6 +1002,9 @@
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
+    "PsychopatzSocialApology": [
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua"
+    ],
     "PsychopatzSocialBonds": [
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
@@ -1000,7 +1012,8 @@
     ],
     "PsychopatzSocialConsequences": [
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
-      "tests/domains/social_conversation/social_consequences_and_ripple_test.lua"
+      "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua"
     ],
     "PsychopatzSocialFlavorClient": [
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
@@ -1016,6 +1029,7 @@
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "PsychopatzSocialNLU": [
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
     "PsychopatzSocialPolicy": [
@@ -1152,6 +1166,9 @@
     ],
     "PsychopatzTradeWindow": [
       "tests/domains/inventory/inventory_framework_test.lua"
+    ],
+    "PsychopatzTradeWindow_Sidebar": [
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua"
     ],
     "PsychopatzTravel": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
@@ -1408,6 +1425,7 @@
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/social_promises_and_bluff_test.lua",
+      "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua",
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
@@ -1728,6 +1746,13 @@
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
         "start": 502,
         "end": 619
+      }
+    ],
+    "actor_social_server_gift_handler_exact_item_and_radio_block": [
+      {
+        "file": "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
+        "start": 204,
+        "end": 264
       }
     ],
     "actor_spatial_and_extension_query": [
@@ -2374,6 +2399,13 @@
         "end": 667
       }
     ],
+    "gift_offer_classify_and_compound_apology_gift": [
+      {
+        "file": "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
+        "start": 110,
+        "end": 133
+      }
+    ],
     "grid_region": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -2470,6 +2502,13 @@
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
         "start": 2162,
         "end": 2230
+      }
+    ],
+    "item_matcher_b42_fluids_nested_bags_and_fuzzy_autocorrect": [
+      {
+        "file": "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
+        "start": 75,
+        "end": 108
       }
     ],
     "item_type_ledger": [
@@ -3200,6 +3239,13 @@
         "end": 767
       }
     ],
+    "social_apology_grievance_outcomes_and_unforgivable_guard": [
+      {
+        "file": "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
+        "start": 135,
+        "end": 202
+      }
+    ],
     "social_autonomy_seam": [
       {
         "file": "tests/domains/social_conversation/social_memory_continuity_test.lua",
@@ -3625,6 +3671,13 @@
         "file": "tests/domains/inventory/inventory_framework_test.lua",
         "start": 1778,
         "end": 2146
+      }
+    ],
+    "trade_window_sidebar_hydrates_frame1_mood_from_snapshot": [
+      {
+        "file": "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
+        "start": 266,
+        "end": 292
       }
     ],
     "trait_recovery": [

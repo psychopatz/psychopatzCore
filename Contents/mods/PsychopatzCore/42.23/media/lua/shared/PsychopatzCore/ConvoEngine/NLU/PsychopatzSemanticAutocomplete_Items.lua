@@ -7,11 +7,18 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
+local ItemMatcher = require "PsychopatzCore/Inventory/PsychopatzInventoryItemMatcher"
 local Semantics = PsychopatzCore.ConvoEngine.NLU
 local Autocomplete = Semantics.Autocomplete
 if not Autocomplete or type(Autocomplete.RegisterSource) ~= "function" then
     return
 end
+
+local PLAYER_ITEM_STEMS = {
+    "here have", "here, have", "take this", "give you",
+    "have some", "peace offering", "do you buy", "want my",
+    "here is", "here's", "heres", "have this", "sell you",
+}
 
 local CATEGORY_TERMS = {
     "food", "medical", "meds", "bandages", "antibiotics",
@@ -162,4 +169,39 @@ local function suggestMarketSenseItems(ctx)
     end
 end
 
+local function matchesPlayerItemStem(lowerTrimmed)
+    local cleaned = string.gsub(lowerTrimmed, "'", "")
+    for i = 1, #PLAYER_ITEM_STEMS do
+        if string.find(cleaned, PLAYER_ITEM_STEMS[i], 1, true) ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
+local function suggestPlayerInventoryItems(ctx)
+    if type(ctx) ~= "table" then return end
+    local lowerTrimmed = tostring(ctx.lowerTrimmed or "")
+    local focus = ctx.itemFocus or "either"
+    local active = focus == "player" or matchesPlayerItemStem(lowerTrimmed)
+    if not active then return end
+
+    local opts = type(ctx.options) == "table" and ctx.options or {}
+    local player = opts.player or (type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil)
+    if not player then return end
+
+    local lastWord = tostring(ctx.lastWord or "")
+    local head = tostring(ctx.headBeforeWord or "")
+    local propose = ctx.propose
+    if type(propose) ~= "function" then return end
+
+    local suggestions = ItemMatcher.SuggestCompletions(player, lastWord, { limit = 6 })
+    for i = 1, #suggestions do
+        local s = suggestions[i]
+        local boost = s.kind == "autocorrect" and 0.18 or 0.22
+        propose(s.label, head .. s.completion, s.kind, boost)
+    end
+end
+
+Autocomplete.RegisterSource("core.player_inventory_items", suggestPlayerInventoryItems, 85)
 Autocomplete.RegisterSource("core.marketsense_items", suggestMarketSenseItems, 40)

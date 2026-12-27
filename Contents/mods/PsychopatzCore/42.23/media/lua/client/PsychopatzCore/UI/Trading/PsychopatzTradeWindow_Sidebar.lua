@@ -270,6 +270,31 @@ local function applyLiveSocialState(win, args)
     win.tradePresentationDirty = true
 end
 
+function Sidebar.HydrateFromSnapshot(win, snapshot)
+    if not win or type(snapshot) ~= "table" then return false end
+    local src = (type(snapshot.social) == "table" and snapshot.social)
+        or (type(snapshot.demeanor) == "table" and snapshot.demeanor)
+        or nil
+    if type(src) ~= "table" then return false end
+    local cur = type(win._liveSocialState) == "table" and win._liveSocialState or {}
+    win._liveSocialState = {
+        feeling = src.feeling or cur.feeling,
+        feelingFamily = src.feelingFamily or cur.feelingFamily,
+        feelingIntensity = src.feelingIntensity or cur.feelingIntensity,
+        secondaryFeeling = src.secondaryFeeling or cur.secondaryFeeling,
+        approval = tonumber(src.approval) ~= nil and tonumber(src.approval) or cur.approval,
+        respect = tonumber(src.respect) ~= nil and tonumber(src.respect) or cur.respect,
+        hostilityCount = tonumber(src.hostilityCount) ~= nil and tonumber(src.hostilityCount) or (cur.hostilityCount or 0),
+        annoyed = src.annoyed == true,
+        fedUp = src.fedUp == true,
+        aggro = src.aggro == true,
+        escalationAction = src.escalationAction or cur.escalationAction,
+        lastActID = cur.lastActID,
+    }
+    win.tradePresentationDirty = true
+    return true
+end
+
 function Sidebar.BindTarget(win, options)
     options = type(options) == "table" and options or {}
     Sidebar.UnbindTarget(win)
@@ -312,6 +337,14 @@ function Sidebar.BindTarget(win, options)
                 end
             end)
         end
+    end
+
+    -- Hydrate frame-1 Mood from snapshot.social / snapshot.demeanor when available
+    local initSnap = options.snapshot
+        or (win.transferEndpoint and win.transferEndpoint.snapshot)
+        or nil
+    if type(initSnap) == "table" and not win._liveSocialState then
+        Sidebar.HydrateFromSnapshot(win, initSnap)
     end
 
     local bridge = syncOwnerBridge(win)

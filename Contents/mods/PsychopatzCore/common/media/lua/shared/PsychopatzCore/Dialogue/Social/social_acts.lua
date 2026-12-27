@@ -10,6 +10,96 @@ Dialogue.Define({
     pools = {
         ["social.act.apologize"] = {
             {
+                id = "apologize_unforgivable",
+                tier = "override",
+                when = { topic = "apology_unforgivable" },
+                lines = {
+                    "You killed one of mine. There is nothing you can say to fix that.",
+                    "Save your breath. Blood like that doesn't wash off with a sorry.",
+                },
+            },
+            {
+                id = "apologize_no_grievance",
+                tier = "override",
+                when = { topic = "apology_no_grievance" },
+                lines = {
+                    "For what? We're fine.",
+                    "You didn't do anything - no need to apologize.",
+                },
+            },
+            {
+                id = "apologize_mismatch",
+                tier = "override",
+                when = { topic = "apology_mismatch" },
+                lines = {
+                    "A quick sorry isn't going to cut it after what you pulled.",
+                    "You think a casual my bad covers that? Think again.",
+                },
+            },
+            {
+                id = "apologize_needs_gift",
+                tier = "override",
+                when = { topic = "apology_needs_gift" },
+                lines = {
+                    "Words are cheap after that. Show me you mean it - bring a peace offering or do right by us.",
+                    "I hear you, but talk alone won't square us. Prove it with actions or something useful.",
+                },
+            },
+            {
+                id = "apologize_assault",
+                tier = "override",
+                when = { topic = "apology_assault" },
+                lines = {
+                    "Alright... keep your hands and your muzzle to yourself from now on.",
+                    "You hit me once - don't let there be a second time. We'll move on.",
+                },
+            },
+            {
+                id = "apologize_threat",
+                tier = "override",
+                when = { topic = "apology_threat" },
+                lines = {
+                    "Big talk gets people killed out here. Glad you cooled off - we're square.",
+                    "Alright, forget the threats. Keep it civil from here on out.",
+                },
+            },
+            {
+                id = "apologize_profanity",
+                tier = "override",
+                when = { topic = "apology_profanity" },
+                lines = {
+                    "Fair enough - nerves are frayed everywhere. Watch the tone next time and we're good.",
+                    "Alright, forget the mouthing off. Let's start fresh.",
+                },
+            },
+            {
+                id = "apologize_time_waster",
+                tier = "override",
+                when = { topic = "apology_time_waster" },
+                lines = {
+                    "Just don't drag me out here for nothing next time. We're square.",
+                    "Alright - time is daylight out here, so mean business next time.",
+                },
+            },
+            {
+                id = "apologize_ripoff",
+                tier = "override",
+                when = { topic = "apology_ripoff" },
+                lines = {
+                    "Fair deals keep folks alive. Play it straight from here and we're fine.",
+                    "Alright, we'll call that deal settled. Keep it honest next time.",
+                },
+            },
+            {
+                id = "apologize_betrayal",
+                tier = "override",
+                when = { topic = "apology_betrayal" },
+                lines = {
+                    "Trust is hard to rebuild once you crack it - don't burn me again.",
+                    "Alright. You're on thin ice, but I'll hear you out.",
+                },
+            },
+            {
                 id = "apologize_feeling_guilty",
                 when = { feeling = "guilty" },
                 lines = {
@@ -178,6 +268,24 @@ Dialogue.Define({
         },
 
         ["social.act.gift"] = {
+            {
+                id = "gift_unforgivable",
+                tier = "override",
+                when = { topic = "gift_unforgivable" },
+                lines = {
+                    "Keep your stuff. You can't buy your way out of killing one of mine.",
+                    "Get that out of my face. Nothing you hand me makes us even.",
+                },
+            },
+            {
+                id = "gift_spoiled_backfire",
+                tier = "override",
+                when = { topic = "gift_spoiled_backfire" },
+                lines = {
+                    "Are you kidding me? Trying to pawn off garbage on me?",
+                    "Keep that spoiled junk to yourself - that's an insult.",
+                },
+            },
             {
                 id = "gift_radio",
                 when = { channel = "radio" },

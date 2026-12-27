@@ -119,6 +119,9 @@ function Client.SubmitSocialAct(actorID, actID, options)
         signalQuality = options.signalQuality,
         actorRole = options.actorRole,
         voiceRegister = options.voiceRegister,
+        apologyTopic = options.apologyTopic,
+        rawText = options.rawText,
+        fedUp = options.fedUp,
     }
     return dispatchToServer(Client.COMMAND_SOCIAL_ACT, args, "HandleSocialAct")
 end
@@ -126,18 +129,25 @@ end
 function Client.SubmitGiftOffer(actorID, itemType, options)
     actorID = tostring(actorID or "")
     itemType = tostring(itemType or "")
-    if actorID == "" or itemType == "" then return false, "invalid_gift_offer" end
     options = type(options) == "table" and options or {}
+    if actorID == "" or (itemType == "" and options.itemID == nil) then
+        return false, "invalid_gift_offer"
+    end
     local args = {
         requestID = options.requestID or nextRequestID("core_gift"),
         actorID = actorID,
         sourceActorID = options.sourceActorID,
         itemType = itemType,
+        itemID = options.itemID,
+        quantity = options.quantity,
+        isPeaceOffering = options.isPeaceOffering == true,
+        apologyTopic = options.apologyTopic,
         mode = options.mode or options.medium or "in_person",
         medium = options.medium or options.mode or "in_person",
         signalQuality = options.signalQuality,
         actorRole = options.actorRole,
         actorProfile = options.actorProfile,
+        fedUp = options.fedUp,
     }
     return dispatchToServer(Client.COMMAND_GIFT_OFFER, args, "HandleGiftOffer")
 end
@@ -178,6 +188,9 @@ function Client.ApplyResult(args)
             fedUp = isSnapshot and (prev and prev.fedUp == true or false) or (args.fedUp == true),
             annoyed = isSnapshot and (prev and prev.annoyed == true or false) or (args.annoyed == true),
             aggro = isSnapshot and (prev and prev.aggro == true or false) or (args.aggro == true),
+            reconciled = args.reconciled == true,
+            apologyOutcome = args.apologyOutcome,
+            topGrievance = args.topGrievance,
             escalationAction = args.escalationAction or (prev and prev.escalationAction or nil),
             escalationExit = args.escalationExit or (prev and prev.escalationExit or nil),
             feeling = args.feeling or (prev and prev.feeling or nil),
@@ -238,6 +251,26 @@ function Client.ApplyResult(args)
                 elseif host.session then
                     host.session.pendingClose = true
                     host.session.pendingCloseReason = args.escalationExit or "social_escalation"
+                end
+            end
+            if args.reconciled == true then
+                local view = conv and conv.instance or nil
+                local stage = (view and view.squadStage) or host.squadStage or nil
+                if stage then
+                    if type(stage.applyAlertStance) == "function" then
+                        pcall(stage.applyAlertStance, stage, false)
+                    end
+                    if type(stage.slots) == "table" then
+                        for i = 1, #stage.slots do
+                            local slot = stage.slots[i]
+                            if type(slot) == "table" then
+                                slot.previewWeaponStance = false
+                                if slot.panel and type(slot.panel.setWeaponPreviewAttacking) == "function" then
+                                    pcall(slot.panel.setWeaponPreviewAttacking, slot.panel, false)
+                                end
+                            end
+                        end
+                    end
                 end
             end
             if type(host.markDirty) == "function" then
