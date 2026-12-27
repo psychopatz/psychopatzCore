@@ -1,43 +1,37 @@
 # PZ Anim Studio
 
-Zero-dependency **Project Zomboid Build 42 Animation MCP Server & Isometric Workbench** built for AI-assisted and human-in-the-loop authoring of DirectX ASCII `.x` animations (`xof 0303txt 0032`) and `AnimSets/*.xml` state definitions.
+Three.js 3D **Project Zomboid Build 42 Animation Studio, MCP Server & Mod Exporter** located in `psychopatzCore/tools/pz_anim_studio`. Built for AI-assisted and human-in-the-loop authoring of DirectX ASCII `.x` animations (`xof 0303txt 0032`), `AnimSets/*.xml` nodes, ProjectHoomans Puppet Opera / Animation Scenes, and PsychopatzCore Portraits.
+
+> **For AI Agents / Future LLMs:** Read [LLM_GUIDE.md](LLM_GUIDE.md) first for exact PZ Build 42 coordinate conventions (`-Z` forward, `1.5×` world-to-model coupling scale), zero-clipping IK rules, native Jassimp requirements, and the mandatory verification checklist.
 
 ## Features
 
-- **Exact PZ Build 42 `.x` Core (`xformat.py` + `math3d.py`):** Reads and writes vanilla `Bob_*.x` and mod `.x` files with automatic DirectX row-major/conjugate-quaternion conversion, quaternion hemisphere continuity enforcement, and filename-to-`AnimationSet` sync.
-- **High-Level AI Authoring (`composer.py`):**
-  - `compose_clip`: Bone-masked splicing/layering (`upper_body`, `lower_body`, `left_arm`, `right_arm`, `legs`, `torso`, `head`, `props`), trimming, speed scaling, exact sagittal L<->R mirroring, seamless loop closing, `zero_root_xy`, pelvis offsets, and automatic foot grounding.
-  - `apply_pose_edits`: World/local Euler bone deltas with time envelopes, **analytical 2-bone limb IK** (`left_arm`, `right_arm`, `left_leg`, `right_leg`), head `look_at`, and procedural secondary motion (`breath`, `sway`, `bob`).
-  - `create_keyframe_clip`: Author brand-new `.x` clips from a declarative JSON keyframe storyboard.
-- **Spatial & 2-Actor Diagnostics (`skeleton.py`):** Loop seam errors, pelvis drift, hemisphere flip checks, active bone rankings, and 2-actor contact/clipping analysis.
-- **Offline Visual Eyes (`renderer.py` + `workbench.py`):**
-  - Headless pure-Python multi-view PNG contact sheets (PZ 45° Isometric + Front + Side) for 1 or 2 actors.
-  - Local offline HTML5 Canvas 3D Workbench (`localhost:8765`) with live playback, scrubbing, orbit camera, and 2-actor offset/yaw controls.
-- **Build 42 XML Scaffolder & Verifier (`scaffolder.py`):** Generates validated `AnimSets/{player,zombie}/<state>/*.xml` nodes (with upper-body `m_SubStateBoneWeights` presets) and runs `pz_anim_verify.py` + `.x` math sanity audits.
+- **Three.js 3D Web Studio (`frontend/` + `workbench.py`):**
+  - Real `THREE.SkinnedMesh` (`MaleBody.x` / `FemaleBody.x`) with **In-Game PZ Skin Textures** (`MaleBody01.png`, `FemaleBody01.png`, zombie skins), hardware depth buffer, orbit/pan/zoom, camera presets (`PZ Iso`, `Front`, `Side`, `Back`, `Top`, `Close-Up`), and `TransformControls` (`Rotate [E]`, `IK [G]`, `Place B [P]`).
+  - **Unified Multi-Mod Animations Library:** Dynamically indexes `.x` clips and XML-only `AnimSets` across all Workshop mods and vanilla PZ with **Newest / Oldest / A → Z** sorting, relative age tags, and one-click `↻` disk refresh.
+  - **Live Puppet Opera Parity & 2-Actor Playback:** Reads live `PNC.Choreography.Blueprints` directly from ProjectHoomans Lua, auto-pairs complementary roles with exact `1.5×` PZ tile coupling, and includes Walk-In Approach preview.
+  - **Dual-Actor Dope-Sheet Timeline:** Lockstep scrubbing, Undo/Redo, Onion-Skinning, Mirror L↔R, Seamless Loop, Ground Feet, and live bidirectional `LIVE SYNC` with MCP edits.
+- **Exact PZ Build 42 `.x` Core (`xformat.py` + `math3d.py` + `pz_engine_validator.py`):**
+  - Exact FK round-trip (`< 1e-4`), quaternion hemisphere continuity, Jassimp-compliant `Mesh` + `XSkinMeshHeader` + `SkinWeights`, and native `libjassimp64.so` validation against PZ's own JVM.
+- **High-Level AI Authoring (`composer.py` + `drafts.py`):**
+  - `create_keyframe_clip`, `compose_clip`, `apply_pose_edits`, analytical 2-bone limb IK, head `look_at`, procedural secondary motion, and 2-actor contact/clearance diagnostics.
+- **Mod Exporter (`exporters/project_hoomans.py`):**
+  - Exports directly to `ProjectHoomans` (`puppet_opera`, `animation_scene`, `upper_action`, `animation_pack`) and `PsychopatzCore` (`portrait`).
 
 ## Quick Usage
 
 ```bash
-# Start the interactive 3D Skinned Workbench & open browser (auto-syncs AI MCP edits)
+# Start the interactive 3D Web Studio (auto-builds frontend if needed)
 ./run.sh
 
-# Pre-load a pair of animations right away
-./run.sh --clip PNC_CarryIdle --pair PNC_Carried
+# Pre-load a 2-actor pair right away
+./run.sh --clip PNC_KissInitiator --pair PNC_KissPartner
 
-# Run full test suite
+# Run full test suite (including native PZ Jassimp validation)
 ./run.sh test
 
 # Run as stdio MCP server (used by FolderPass)
 ./run.sh mcp
-
-# Search available vanilla + Workshop clips
-./run.sh list Carry
-
-# Inspect a clip
-./run.sh inspect PNC_CarryIdle
-
-# Render a 2-actor multi-view PNG contact sheet
-./run.sh render PNC_CarryIdle --pair PNC_Carried -o /tmp/carry_preview.png
 
 # Verify a mod's animation chain
 ./run.sh verify /home/psychopatz/Zomboid/Workshop/ProjectHoomans
@@ -45,11 +39,11 @@ Zero-dependency **Project Zomboid Build 42 Animation MCP Server & Isometric Work
 
 ## FolderPass MCP Registration
 
-Configured in `folderpass-mcp/workspaces.json`:
+Configured in `/home/psychopatz/Desktop/Apps/folderpass-mcp/workspaces.json`:
 
 ```json
 "pz-anim-studio": {
-  "command": "/home/psychopatz/Desktop/Projects/pz-anim-studio/bin/pz-anim-studio",
+  "command": "/home/psychopatz/Zomboid/Workshop/psychopatzCore/tools/pz_anim_studio/bin/pz-anim-studio",
   "args": ["mcp"]
 }
 ```
