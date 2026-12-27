@@ -542,8 +542,97 @@ def export_to_project_hoomans(
         xml_path = common_media / "AnimSets" / "zombie" / "idle" / f"{node_name}.xml"
         _plan_text(xml_path, xml_text, "animset_xml")
 
+    elif mode_l == "unified_expression":
+        # Emits a self-registering solo expression bundle:
+        # 1. Core Portrait AnimSet XML (zombie/idle/PNC_Portrait<Pascal>.xml)
+        # 2. ProjectHoomans Live Bumped AnimSet XML (zombie/bumped/PNC_Anim_<Bump>.xml)
+        # 3. Drop-in self-registering Lua file calling PsychopatzCore.Performance.Animations.Register(...)
+        p_state = (portrait_state or style or loaded_a.name).strip()
+        pascal = "".join(part.capitalize() for part in p_state.replace("-", "_").split("_") if part)
+        portrait_node = f"PNC_Portrait{pascal}"
+        bump_name = xml_prefix or pascal
+        bump_node = bump_name if bump_name.startswith("PNC_Anim_") else f"PNC_Anim_{bump_name}"
+        is_loop = bool(looped) if looped is not None else False
+        dur_ms = int(round(loaded_a.duration_sec * 1000.0)) or 2200
+        anim_id = blueprint_id or f"social.{p_state}"
+
+        # Resolve Core & PH roots cleanly whether mod_root is PsychopatzCore or ProjectHoomans
+        core_root = Path(mod_root).expanduser().resolve()
+        if (core_root / "Contents" / "mods" / "PsychopatzCore").is_dir():
+            core_common = core_root / "Contents" / "mods" / "PsychopatzCore" / "common" / "media"
+            ph_common = core_root.parent / "ProjectHoomans" / "Contents" / "mods" / "ProjectHoomans" / "common" / "media"
+        else:
+            ph_common = common_media
+            core_common = core_root.parent / "psychopatzCore" / "Contents" / "mods" / "PsychopatzCore" / "common" / "media"
+            if not core_common.is_dir():
+                core_common = common_media
+
+        portrait_xml = build_animset_xml(
+            node_name=portrait_node,
+            anim_name=loaded_a.name,
+            conditions=[
+                {"name": "PNCPortrait", "type": "BOOL", "value": True},
+                {"name": "bMoving", "type": "BOOL", "value": False},
+                {"name": "PNCPortraitState", "type": "STRING", "value": p_state},
+            ],
+            looped=is_loop,
+            priority=priority,
+            blend_time=0.20,
+            speed_scale="1.00",
+            deferred_bone_axis="Y",
+            early_transition_out=not is_loop,
+        )
+        _plan_text(core_common / "AnimSets" / "zombie" / "idle" / f"{portrait_node}.xml", portrait_xml, "portrait_xml")
+
+        live_xml = build_animset_xml(
+            node_name=bump_node,
+            anim_name=loaded_a.name,
+            conditions=[
+                {"name": "PNCActor", "type": "BOOL", "value": True},
+                {"name": "BumpType", "type": "STRING", "value": f"PNC_{bump_name}"},
+            ],
+            looped=is_loop,
+            priority=priority,
+            blend_time=0.25,
+            speed_scale="1.00",
+            deferred_bone_axis="Y",
+            early_transition_out=not is_loop,
+        )
+        _plan_text(ph_common / "AnimSets" / "zombie" / "bumped" / f"{bump_node}.xml", live_xml, "live_xml")
+
+        if write_lua:
+            lua_reg = (
+                "-- Auto-exported self-registering expression bundle by pz-anim-studio.\n"
+                'local Animations = require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"\n'
+                'if not Animations or type(Animations.Register) ~= "function" then return false end\n\n'
+                f"Animations.Register({_lua_str(anim_id)}, {{\n"
+                '    kind = "solo",\n'
+                f"    label = {_lua_str(label or loaded_a.name)},\n"
+                f"    description = {_lua_str(description or f'Unified expression ({loaded_a.name}).')},\n"
+                f"    aliases = {{ {_lua_str(p_state)} }},\n"
+                f"    durationMs = {dur_ms},\n"
+                "    portrait = {\n"
+                f"        state = {_lua_str(p_state)},\n"
+                f"        looped = {'true' if is_loop else 'false'},\n"
+                "    },\n"
+                "    live = {\n"
+                f"        bump = {_lua_str(bump_name)},\n"
+                f"        sceneId = {_lua_str(anim_id)},\n"
+                '        category = "social",\n'
+                f"        durationMs = {dur_ms},\n"
+                "        priority = 35,\n"
+                f"        repeatMode = {_lua_str('loop' if is_loop else 'once')},\n"
+                f"        blocking = {'true' if is_loop else 'false'},\n"
+                f"        keepManagedUseless = {'true' if is_loop else 'false'},\n"
+                "    },\n"
+                "})\n\n"
+                "return true\n"
+            )
+            stem = lua_filename or f"{pascal}.lua"
+            _plan_text(core_common / "lua" / "shared" / "PsychopatzCore" / "Definitions" / "Animations" / stem, lua_reg, "lua_expression")
+
     else:
-        raise ValueError(f"Unsupported export mode '{mode}'. Expected puppet_opera, animation_scene, upper_action, animation_pack, or portrait.")
+        raise ValueError(f"Unsupported export mode '{mode}'. Expected puppet_opera, animation_scene, upper_action, animation_pack, portrait, or unified_expression.")
 
     if not dry_run and written_clips:
         record_active_clip(

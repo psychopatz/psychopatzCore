@@ -351,7 +351,7 @@ TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "mod_root": {"type": "string", "default": "/home/psychopatz/Zomboid/Workshop/ProjectHoomans"},
-                "mode": {"type": "string", "enum": ["puppet_opera", "animation_scene", "upper_action", "animation_pack", "portrait"], "default": "puppet_opera"},
+                "mode": {"type": "string", "enum": ["puppet_opera", "animation_scene", "upper_action", "animation_pack", "portrait", "unified_expression"], "default": "puppet_opera"},
                 "clip_a": {"type": "string", "description": "Source clip name or path for Actor A."},
                 "clip_a_name": {"type": "string", "description": "Exported stem name for Actor A (without .x)."},
                 "clip_b": {"type": "string", "description": "Optional source clip name or path for Actor B."},

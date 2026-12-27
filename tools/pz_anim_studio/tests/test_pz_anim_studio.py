@@ -223,6 +223,28 @@ class TestPzAnimStudio(unittest.TestCase):
             self.assertTrue(res_p["ok"])
             self.assertEqual(res_p["files_count"], 2)
             xml_entry = [f for f in res_p["files"] if f["kind"] == "animset_xml"][0]
+
+            # Verify unified_expression dry-run emits Core Portrait XML + PH Live XML + self-registering Lua
+            res_uni = export_to_project_hoomans(
+                mod_root=core_root,
+                mode="unified_expression",
+                clip_a="Bob_Idle",
+                clip_a_name="PNC_TestUnifiedCry",
+                portrait_state="test_cry",
+                xml_prefix="TestCry",
+                dry_run=True,
+                cfg=self.cfg,
+            )
+            self.assertTrue(res_uni["ok"])
+            kinds = {f["kind"] for f in res_uni["files"]}
+            self.assertIn("portrait_xml", kinds)
+            self.assertIn("live_xml", kinds)
+            self.assertIn("lua_expression", kinds)
+
+            # Verify the 4 shared Cry .x clips live in psychopatzCore/common/media/anims_X/Bob/PC_Social/
+            core_cry_dir = Path("/home/psychopatz/Zomboid/Workshop/psychopatzCore/Contents/mods/PsychopatzCore/common/media/anims_X/Bob/PC_Social")
+            for fname in ("PNC_CryStandingQuiet.x", "PNC_CryStandingSob.x", "PNC_CryCrouchHuddle.x", "PNC_CryKneelCollapse.x"):
+                self.assertTrue((core_cry_dir / fname).is_file(), f"Missing shared Core clip: {fname}")
             self.assertIn("PsychopatzCore/common/media/AnimSets/zombie/idle/PNC_PortraitWink.xml", xml_entry["path"])
             self.assertIn("PNCPortraitState", xml_entry["diff_preview"])
             self.assertIn("wink", xml_entry["diff_preview"])

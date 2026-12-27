@@ -9,6 +9,7 @@ require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
 require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
 require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
 require "PsychopatzCore/Voice/PsychopatzVoicePlayback"
+require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"
 require "PsychopatzCore/Performance/PsychopatzPerformanceCues"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -115,6 +116,39 @@ local function resolveLiveBody(actorID, ctx)
         end
     end
     return nil, nil
+end
+
+local function findRemoteBodySink()
+    for i = 1, #BODY_SINK_ORDER do
+        local sink = BODY_SINKS[BODY_SINK_ORDER[i]]
+        if sink and sink.supportsRemoteCommand == true and type(sink.performBody) == "function" then
+            return sink
+        end
+    end
+    return nil
+end
+
+local function extractEventID(message)
+    if type(message) ~= "table" then return "" end
+    local value = message.messageID
+    if value == nil or tostring(value) == "" then
+        local convID = tostring(message.conversationID or "")
+        if convID ~= "" or message.sequence ~= nil then
+            value = convID .. ":" .. tostring(message.sequence or 0)
+        end
+    end
+    return tostring(value or "")
+end
+
+local function extractConversationToken(message, viewCtx)
+    local src = type(message and message.source) == "table" and message.source or nil
+    local token = src and (src.conversationToken or src.conversation_token) or nil
+    if token == nil or tostring(token) == "" then
+        local state = type(viewCtx) == "table" and viewCtx.conversationLifecycleState or nil
+        token = state and state.token or nil
+    end
+    if token == nil or tostring(token) == "" then return nil end
+    return tostring(token)
 end
 
 local function hasPhysicalContact(ctx)
@@ -249,6 +283,8 @@ local function extractActorContext(message, opts)
         sneaking = opts.sneaking == true or perf.sneaking == true,
         nearbyZombieDanger = opts.nearbyZombieDanger == true or perf.nearbyZombieDanger == true,
         surfaceID = trim(opts.surfaceID or (message and message.conversationID) or "portrait_default"),
+        eventID = trim(opts.eventID or extractEventID(message)),
+        conversationToken = opts.conversationToken or extractConversationToken(message, viewCtx),
         body = opts.body,
         view = view,
         message = message,
@@ -259,10 +295,11 @@ local function resolveCueFromMessage(message, opts, ctx)
     local perf = type(message and message.performance) == "table" and message.performance or {}
     local prov = type(message and message.provenance) == "table" and message.provenance or {}
     local src = type(message and message.source) == "table" and message.source or {}
+    local pres = type(message and message.presentationState) == "table" and message.presentationState or {}
     local cue = Cues.ResolveCue({
         voiceEvent = perf.voiceEvent or perf.voice or (opts and opts.voiceEvent),
-        bodyAnim = perf.bodyAnim or perf.anim,
-        portraitAnim = (message and message.portraitAnimation) or perf.portraitAnim,
+        bodyAnim = perf.bodyAnim or perf.anim or (message and message.liveAnimation) or pres.liveAnimation or (message and message.portraitAnimation) or pres.portraitAnimation,
+        portraitAnim = (message and message.portraitAnimation) or pres.portraitAnimation or perf.portraitAnim or (message and message.liveAnimation) or pres.liveAnimation,
         choreographyEvent = perf.choreographyEvent or (opts and opts.choreographyEvent),
         choreographyContext = perf.choreographyContext or (opts and opts.choreographyContext),
         requiresPhysicalContact = perf.requiresPhysicalContact,
@@ -338,15 +375,19 @@ function Pipeline.HandleConversationMessage(message, opts)
         end
     end
 
-    -- 2. Live 3D body / paired choreography sink (PH / DTLive) when actor is materialized in world.
+    -- 2. Live 3D body / paired choreography sink (PH / DTLive) when actor is materialized in world,
+    --    or Dedicated MP client-only remote command sink when physicalContact is granted.
     local body, sink = resolveLiveBody(ctx.actorID, ctx)
     local handledChoreo = dispatchChoreography(ctx.actorID, body, cue, ctx, sink)
     if handledChoreo then
         result.playedChoreography = true
         result.playedAnim = true
-    elseif body and sink and type(sink.performBody) == "function" and cue and hasPhysicalContact(ctx) then
-        local okAnim, animRan = pcall(sink.performBody, ctx.actorID, body, cue, ctx)
-        if okAnim and animRan ~= false then result.playedAnim = true end
+    elseif cue and hasPhysicalContact(ctx) then
+        local targetSink = (body and sink and type(sink.performBody) == "function") and sink or findRemoteBodySink()
+        if targetSink and type(targetSink.performBody) == "function" then
+            local okAnim, animRan = pcall(targetSink.performBody, ctx.actorID, body, cue, ctx)
+            if okAnim and animRan ~= false then result.playedAnim = true end
+        end
     end
 
     -- 3. Voice playback with stealth auto-downgrade and automatic TTS arbitration.

@@ -16,7 +16,7 @@ interface ExportDrawerProps {
 }
 
 type ModPreset = 'project_hoomans' | 'psychopatz_core' | 'custom';
-type ExportMode = 'puppet_opera' | 'portrait' | 'animation_scene' | 'upper_action' | 'animation_pack';
+type ExportMode = 'puppet_opera' | 'portrait' | 'unified_expression' | 'animation_scene' | 'upper_action' | 'animation_pack';
 
 const MOD_ROOTS: Record<Exclude<ModPreset, 'custom'>, string> = {
   project_hoomans: '/home/psychopatz/Zomboid/Workshop/ProjectHoomans',
@@ -78,7 +78,7 @@ export const ExportDrawer: React.FC<ExportDrawerProps> = (props) => {
         clip_b_name: mode === 'portrait' ? undefined : (props.clipBName || undefined),
         subfolder,
         style,
-        portrait_state: mode === 'portrait' ? portraitState : undefined,
+        portrait_state: (mode === 'portrait' || mode === 'unified_expression') ? portraitState : undefined,
         role_a: roleA,
         role_b: roleB,
         phase,
@@ -154,6 +154,7 @@ export const ExportDrawer: React.FC<ExportDrawerProps> = (props) => {
                 <select value={mode} onChange={(e) => setMode(e.target.value as ExportMode)}>
                   <option value="puppet_opera">Puppet Opera (Paired / Multi-Actor)</option>
                   <option value="portrait">Portrait Panel (PNCPortraitState)</option>
+                  <option value="unified_expression">Unified Expression (Core Portrait + PH Live + Auto-Register Lua)</option>
                   <option value="animation_scene">Animation Studio (Single-NPC Scene)</option>
                   <option value="upper_action">Upper-Body Masked Overlay</option>
                   <option value="animation_pack">Animation Pack Module</option>

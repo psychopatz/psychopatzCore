@@ -3,6 +3,7 @@ local Layout = UI.Layout
 local Descriptor = require
     "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Descriptor"
 local Equipment = require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Equipment"
+local Animations = require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"
 local Window = PsychopatzPortraitPanel
 
 local function normalizeScreenVariant(value)
@@ -173,9 +174,14 @@ function Window:playWeaponEmote(emoteName, durationMs)
     if self.weaponStance == "aim" or self.weaponStance == "ranged" or self.weaponStance == "melee" then
         return false
     end
-    local key = string.lower(tostring(emoteName or ""))
-    key = string.gsub(key, "^[%w_]+%.", "")
-    local map = WEAPON_EMOTE_MAP[key]
+    local resolved = Animations and Animations.ResolvePortrait
+        and Animations.ResolvePortrait(emoteName) or nil
+    local map = resolved and resolved.weaponEmote or nil
+    if not map then
+        local key = string.lower(tostring(emoteName or ""))
+        key = string.gsub(key, "^[%w_]+%.", "")
+        map = WEAPON_EMOTE_MAP[key]
+    end
     if not map then return false end
     local clip = map[weapon] or map.default
     local current = getTimeInMillis and getTimeInMillis() or 0
@@ -267,45 +273,16 @@ function Window:setWalking(walking, durationMs)
     return true
 end
 
-local PORTRAIT_ANIM_STATES = {
-    ["greeting.wavehi"]   = "wavehi",
-    wavehi                = "wavehi",
-    ["greeting.wavebye"]  = "wavebye",
-    wavebye               = "wavebye",
-    ["reaction.thumbsup"] = "thumbsup",
-    thumbsup              = "thumbsup",
-    ["reaction.thumbsdown"] = "thumbsdown",
-    thumbsdown            = "thumbsdown",
-    ["reaction.shrug"]    = "shrug",
-    shrug                 = "shrug",
-    ["reaction.yes"]      = "yes",
-    yes                   = "yes",
-    ["reaction.no"]       = "no",
-    no                    = "no",
-    ["idle.yawn"]         = "yawn",
-    yawn                  = "yawn",
-    ["movement.walk"]     = "walk",
-    walk                  = "walk",
-    salute                = "salute",
-    clap                  = "clap",
-    insult                = "insult",
-    surrender             = "surrender",
-    stop                  = "stop",
-    freeze                = "freeze",
-    thankyou              = "thankyou",
-    followme              = "followme",
-    comehere              = "comehere",
-}
-
 function Window:playAnimation(animationID, durationMs)
-    local animation = string.lower(tostring(animationID or ""))
     if self.portraitAnimationEnabled ~= true then return false end
-    local state = PORTRAIT_ANIM_STATES[animation]
+    local resolved = Animations and Animations.ResolvePortrait
+        and Animations.ResolvePortrait(animationID) or nil
+    local state = resolved and resolved.state or nil
     if not state then return false end
     local current = getTimeInMillis and getTimeInMillis() or 0
     self.portraitAnimationState = state
     self.portraitAnimationUntil = current
-        + math.max(400, tonumber(durationMs) or 2200)
+        + math.max(400, tonumber(durationMs) or (resolved and resolved.durationMs) or 2200)
     self:refreshAnimationState(current)
     return true
 end

@@ -49,6 +49,7 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
+      "tests/domains/social_conversation/core_performance_animations_test.lua",
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
@@ -100,6 +101,7 @@
     "tools/profiler/tests/test_profiler_core.py",
     "tools/profiler/tests/test_profiler_tk_hierarchy.py",
     "tools/profiler/tests/test_profiler_ui.py",
+    "tools/pz_anim_studio/tests/test_pz_anim_studio.py",
     "tools/steam_uploader_gui/tests/test_backend.py",
     "tools/steam_uploader_gui/tests/test_bbcode.py",
     "tools/steam_uploader_gui/tests/test_cli.py",
@@ -628,6 +630,7 @@
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
     "PsychopatzConversationChannel": [
+      "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua",
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua"
@@ -870,10 +873,14 @@
     "PsychopatzPerceptionCache": [
       "tests/domains/world_survivors/perception_cache_and_danger_guard_test.lua"
     ],
+    "PsychopatzPerformanceAnimations": [
+      "tests/domains/social_conversation/core_performance_animations_test.lua"
+    ],
     "PsychopatzPerformanceCues": [
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
     ],
     "PsychopatzPerformancePipeline": [
+      "tests/domains/social_conversation/core_performance_animations_test.lua",
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
     ],
     "PsychopatzPlaceDebugContext": [
@@ -891,6 +898,9 @@
     "PsychopatzPortraitPanel_Descriptor": [
       "tests/domains/actors/actor_services_providers_extended_test.lua",
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "PsychopatzPortraitPanel_View": [
+      "tests/domains/social_conversation/core_performance_animations_test.lua"
     ],
     "PsychopatzProfiler": [
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
@@ -1187,6 +1197,7 @@
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
     ],
     "PsychopatzVoicePlayback": [
+      "tests/domains/social_conversation/core_performance_animations_test.lua",
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
     ],
     "PsychopatzVoiceProfile": [
@@ -1417,6 +1428,7 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
+      "tests/domains/social_conversation/core_performance_animations_test.lua",
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
@@ -2812,6 +2824,13 @@
         "end": 348
       }
     ],
+    "physical_contact_channel_gating_and_choreography_fallback": [
+      {
+        "file": "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
+        "start": 350,
+        "end": 502
+      }
+    ],
     "place_debug_context": [
       {
         "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -2859,6 +2878,13 @@
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
         "start": 1002,
         "end": 1645
+      }
+    ],
+    "portrait_panel_dynamic_lookup_and_mp_remote_sink": [
+      {
+        "file": "tests/domains/social_conversation/core_performance_animations_test.lua",
+        "start": 53,
+        "end": 136
       }
     ],
     "portrait_vs_body_sink_priority_and_tts_arbitration": [
@@ -3118,6 +3144,13 @@
         "file": "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
         "start": 208,
         "end": 292
+      }
+    ],
+    "self_registering_registry_aliases_and_subscriber_replay": [
+      {
+        "file": "tests/domains/social_conversation/core_performance_animations_test.lua",
+        "start": 4,
+        "end": 51
       }
     ],
     "semantic_autocomplete": [
