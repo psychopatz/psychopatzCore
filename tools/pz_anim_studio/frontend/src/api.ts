@@ -7,6 +7,8 @@ import type {
   DraftPreviewResponse,
   DraftState,
   ExportResponse,
+  ImportConvertResult,
+  ImportInspectResult,
   LiveSessionStatus,
   PairFrameMetrics,
   PuppetOperaCoupling,
@@ -153,5 +155,13 @@ export const api = {
 
   exportProjectHoomans(payload: Record<string, unknown>): Promise<ExportResponse> {
     return postJson('/api/export/project_hoomans', payload);
+  },
+
+  importInspect(payload: Record<string, unknown>): Promise<ImportInspectResult> {
+    return postJson('/api/import/inspect', payload);
+  },
+
+  importConvert(payload: Record<string, unknown>): Promise<ImportConvertResult> {
+    return postJson('/api/import/convert', payload);
   },
 };

@@ -13,6 +13,7 @@ import webbrowser
 from .config import discover_config, resolve_clip_path
 from .mcp_server import run_stdio_mcp
 from .renderer import render_contact_sheet
+from .retarget import inspect_3d_animation, retarget_to_pz_clip
 from .scaffolder import verify_mod_animations
 from .skeleton import inspect_clip, list_available_clips
 from .workbench import create_workbench_server
@@ -56,6 +57,24 @@ def main(argv: list[str] | None = None) -> int:
     p_ver.add_argument("mod_root")
     p_ver.add_argument("--tests", action="store_true")
     p_ver.add_argument("--console", action="store_true")
+
+    p_imp = sub.add_parser("import", help="Import & auto-retarget .fbx/.glb/.gltf/.bvh into PZ Build 42 .x.")
+    p_imp.add_argument("source", help="Path to source 3D animation (.fbx, .glb, .gltf, .bvh, .dae).")
+    p_imp.add_argument("-o", "--output", default=None, help="Output .x file path.")
+    p_imp.add_argument("--name", default=None, help="Clip / AnimationSet name.")
+    p_imp.add_argument("--take", type=int, default=0, help="Animation take index (default: 0).")
+    p_imp.add_argument("--rig", default="auto", choices=["auto", "mixamo", "unity_vrm", "unreal", "bvh_cmu", "pz_bip01"])
+    p_imp.add_argument("--up", default="auto", help="Source up axis (auto, Y, Z).")
+    p_imp.add_argument("--forward", default="auto", help="Source forward axis (auto, +Z, -Z, +X, -X).")
+    p_imp.add_argument("--arm-roll", type=float, default=0.0, help="Arm rest-pose roll calibration in degrees.")
+    p_imp.add_argument("--in-place", action="store_true", default=False, help="Zero travelling XY root motion.")
+    p_imp.add_argument("--ground-feet", action="store_true", default=False, help="Pin lowest foot to Y=0.065.")
+    p_imp.add_argument("--loop", action="store_true", default=False, help="Make seamless loop.")
+    p_imp.add_argument("--mirror", action="store_true", default=False, help="Mirror left <-> right.")
+    p_imp.add_argument("--speed", type=float, default=1.0, help="Playback speed multiplier.")
+    p_imp.add_argument("--fps", type=float, default=30.0, help="Output sample FPS.")
+    p_imp.add_argument("--inspect", action="store_true", help="Inspect takes/rig/axes only (do not write .x).")
+    p_imp.add_argument("--no-jassimp", action="store_true", help="Skip native PZ Jassimp validation.")
 
     args = parser.parse_args(argv)
     cmd = args.cmd or "mcp"
@@ -123,6 +142,39 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"Rendered: {out}")
         return 0
+
+    if cmd == "import":
+        if args.inspect:
+            res = inspect_3d_animation(
+                path=args.source,
+                take_index=args.take,
+                rig_profile=args.rig,
+                source_up=args.up,
+                source_forward=args.forward,
+                cfg=cfg,
+            )
+            print(json.dumps(res, indent=2))
+            return 0
+        res = retarget_to_pz_clip(
+            source_path=args.source,
+            clip_name=args.name,
+            take_index=args.take,
+            rig_profile=args.rig,
+            source_up=args.up,
+            source_forward=args.forward,
+            arm_rest_roll_deg=args.arm_roll,
+            in_place=args.in_place,
+            ground_feet=args.ground_feet,
+            make_loop=args.loop,
+            mirror=args.mirror,
+            speed_scale=args.speed,
+            fps=args.fps,
+            output_path=args.output,
+            validate_jassimp=not args.no_jassimp,
+            cfg=cfg,
+        )
+        print(json.dumps(res, indent=2))
+        return 0 if (res.get("ok") and (args.no_jassimp or (res.get("jassimp") or {}).get("ok"))) else 1
 
     if cmd == "verify":
         res = verify_mod_animations(args.mod_root, run_tests=args.tests, check_console=args.console, cfg=cfg)

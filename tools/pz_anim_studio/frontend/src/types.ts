@@ -205,3 +205,60 @@ export interface ExportResponse {
   files_count: number;
   files: ExportFileEntry[];
 }
+
+export interface ImportTakeInfo {
+  index: number;
+  name: string;
+  duration_sec: number;
+  fps: number;
+  channel_count: number;
+}
+
+export interface ImportInspectResult {
+  ok: boolean;
+  source_path: string;
+  name: string;
+  format: string;
+  duration_sec: number;
+  fps: number;
+  take_index: number;
+  takes: ImportTakeInfo[];
+  detected_rig: string;
+  mapped_count: number;
+  total_core_pz_bones: number;
+  mapped_bones: Record<string, string>;
+  unmapped_animated_source_bones: string[];
+  missing_pz_bones: string[];
+  source_bones: string[];
+  detected_axes: {
+    up: string;
+    left: string;
+    forward: string;
+    source_hips_height: number;
+  };
+}
+
+export interface ImportConvertResult {
+  ok: boolean;
+  clip_name: string;
+  output_path: string;
+  source_path: string;
+  format: string;
+  duration_sec: number;
+  fps: number;
+  frame_count: number;
+  detected_rig: string;
+  mapped_count: number;
+  total_core_pz_bones: number;
+  mapped_bones: Record<string, string>;
+  missing_pz_bones: string[];
+  detected_axes: {
+    up: string;
+    left: string;
+    forward: string;
+    source_hips_height: number;
+    applied_scale: number;
+  };
+  jassimp?: { ok: boolean; error?: string };
+  clip_payload?: ClipPayload;
+}

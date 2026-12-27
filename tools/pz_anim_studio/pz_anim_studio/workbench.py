@@ -11,10 +11,12 @@ REST endpoints for:
 
 from __future__ import annotations
 
+import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import threading
@@ -32,7 +34,30 @@ from .drafts import (
 )
 from .exporters.project_hoomans import export_to_project_hoomans
 from .mesh import load_body_mesh
+from .retarget import inspect_3d_animation, retarget_to_pz_clip
 from .session import read_live_session, record_active_clip
+
+
+def _resolve_import_source_path(body: dict[str, Any], cfg: StudioConfig) -> Path:
+    """Resolve either a local source_path or a base64-uploaded 3D file cached under preview_dir/imports/uploads."""
+    if body.get("file_base64"):
+        raw_name = str(body.get("filename") or "uploaded.bvh")
+        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(raw_name).name).strip("_") or "uploaded.bvh"
+        up_dir = cfg.preview_dir / "imports" / "uploads"
+        up_dir.mkdir(parents=True, exist_ok=True)
+        dest = up_dir / safe_name
+        raw_b64 = str(body["file_base64"])
+        if "," in raw_b64 and raw_b64.startswith("data:"):
+            raw_b64 = raw_b64.split(",", 1)[1]
+        dest.write_bytes(base64.b64decode(raw_b64))
+        return dest
+    src = str(body.get("source_path") or "").strip()
+    if not src:
+        raise ValueError("Provide either 'source_path' or 'file_base64' + 'filename'")
+    p = Path(src).expanduser().resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"Source 3D file not found: {p}")
+    return p
 from .skeleton import (
     compute_world_pose,
     get_skeleton_reference,
@@ -837,6 +862,52 @@ def create_workbench_server(
                         dry_run=bool(body.get("dry_run", True)),
                         cfg=cfg,
                     )
+                    self._send_json(res)
+                    return
+
+                if p == "/api/import/inspect":
+                    src_path = _resolve_import_source_path(body, cfg)
+                    res = inspect_3d_animation(
+                        path=src_path,
+                        take_index=int(body.get("take_index") or 0),
+                        rig_profile=str(body.get("rig_profile") or "auto"),
+                        source_up=str(body.get("source_up") or "auto"),
+                        source_forward=str(body.get("source_forward") or "auto"),
+                        bone_map_overrides=body.get("bone_map_overrides"),
+                        cfg=cfg,
+                    )
+                    self._send_json(res)
+                    return
+
+                if p == "/api/import/convert":
+                    src_path = _resolve_import_source_path(body, cfg)
+                    res = retarget_to_pz_clip(
+                        source_path=src_path,
+                        clip_name=body.get("clip_name"),
+                        take_index=int(body.get("take_index") or 0),
+                        rig_profile=str(body.get("rig_profile") or "auto"),
+                        source_up=str(body.get("source_up") or "auto"),
+                        source_forward=str(body.get("source_forward") or "auto"),
+                        arm_rest_roll_deg=float(body.get("arm_rest_roll_deg") or 0.0),
+                        root_scale=float(body["root_scale"]) if body.get("root_scale") not in (None, "", "auto") else None,
+                        in_place=bool(body.get("in_place", True)),
+                        ground_feet=bool(body.get("ground_feet", True)),
+                        make_loop=bool(body.get("make_loop", False)),
+                        loop_blend_fraction=float(body.get("loop_blend_fraction") or 0.12),
+                        trim_start_sec=float(body.get("trim_start_sec") or 0.0),
+                        trim_end_sec=float(body["trim_end_sec"]) if body.get("trim_end_sec") not in (None, "") else None,
+                        speed_scale=float(body.get("speed_scale") or 1.0),
+                        fps=float(body.get("fps") or 30.0),
+                        mirror=bool(body.get("mirror", False)),
+                        root_yaw_deg=float(body.get("root_yaw_deg") or 0.0),
+                        bone_map_overrides=body.get("bone_map_overrides"),
+                        output_path=body.get("output_path"),
+                        validate_jassimp=bool(body.get("validate_jassimp", True)),
+                        cfg=cfg,
+                    )
+                    out_p = res["output_path"]
+                    record_active_clip(out_p, note=f"Imported 3D ({res['detected_rig']})", cfg=cfg)
+                    res["clip_payload"] = _build_sampled_clip_payload(out_p, cfg)
                     self._send_json(res)
                     return
 

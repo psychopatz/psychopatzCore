@@ -14,6 +14,7 @@ from .composer import apply_pose_edits, compose_clip, create_keyframe_clip
 from .config import StudioConfig, discover_config, resolve_clip_path
 from .exporters.project_hoomans import export_to_project_hoomans
 from .renderer import render_contact_sheet
+from .retarget import inspect_3d_animation, retarget_to_pz_clip
 from .scaffolder import (
     UPPER_BODY_MASK_PRESETS,
     build_animset_xml,
@@ -381,6 +382,43 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "import_3d_animation",
+        "description": (
+            "Import and auto-retarget a 3D humanoid animation (.fbx, .glb, .gltf, .bvh, .dae) onto Project Zomboid "
+            "Build 42 Bip01 (.x) using aligned world-space delta retargeting, automatic Mixamo/Unity/UE/BVH rig "
+            "detection, optional in-place / ground-feet / seamless-loop dance post-processing, and native PZ Jassimp validation."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source_path": {"type": "string", "description": "Path to .fbx, .glb, .gltf, .bvh, or .dae animation file."},
+                "inspect_only": {"type": "boolean", "default": False, "description": "If true, inspect takes/rig/axes without writing .x."},
+                "output_path": {"type": "string", "description": "Optional destination .x path (defaults to ~/.cache/pz-anim-studio/imports/<stem>.x)."},
+                "clip_name": {"type": "string", "description": "Optional exported AnimationSet name / stem."},
+                "take_index": {"type": "integer", "default": 0},
+                "rig_profile": {"type": "string", "enum": ["auto", "mixamo", "unity_vrm", "unreal", "bvh_cmu", "pz_bip01"], "default": "auto"},
+                "source_up": {"type": "string", "enum": ["auto", "Y", "Z", "+Y", "-Y", "+Z", "-Z"], "default": "auto"},
+                "source_forward": {"type": "string", "enum": ["auto", "+Z", "-Z", "+X", "-X"], "default": "auto"},
+                "arm_rest_roll_deg": {"type": "number", "default": 0.0},
+                "root_scale": {"type": "number", "description": "Optional manual root translation scale override (auto-normalized by hips height if omitted)."},
+                "in_place": {"type": "boolean", "default": True},
+                "ground_feet": {"type": "boolean", "default": True},
+                "make_loop": {"type": "boolean", "default": False},
+                "loop_blend_fraction": {"type": "number", "default": 0.12},
+                "trim_start_sec": {"type": "number", "default": 0.0},
+                "trim_end_sec": {"type": "number"},
+                "speed_scale": {"type": "number", "default": 1.0},
+                "fps": {"type": "number", "default": 30.0},
+                "mirror": {"type": "boolean", "default": False},
+                "root_yaw_deg": {"type": "number", "default": 0.0},
+                "bone_map_overrides": {"type": "object", "additionalProperties": {"type": "string"}},
+                "render_preview": {"type": "boolean", "default": False},
+                "validate_jassimp": {"type": "boolean", "default": True},
+            },
+            "required": ["source_path"],
+        },
+    },
+    {
         "name": "verify_mod_animations",
         "description": (
             "Run pz_anim_verify.py plus .x math sanity checks (AnimationSet header match, hemisphere flips, "
@@ -623,6 +661,49 @@ class PzAnimStudioServer:
                 dry_run=bool(args.get("dry_run", False)),
                 cfg=self.cfg,
             )
+
+        if name == "import_3d_animation":
+            if bool(args.get("inspect_only", False)):
+                return inspect_3d_animation(
+                    path=str(args["source_path"]),
+                    take_index=int(args.get("take_index") or 0),
+                    rig_profile=str(args.get("rig_profile") or "auto"),
+                    source_up=str(args.get("source_up") or "auto"),
+                    source_forward=str(args.get("source_forward") or "auto"),
+                    bone_map_overrides=args.get("bone_map_overrides"),
+                    cfg=self.cfg,
+                )
+            res = retarget_to_pz_clip(
+                source_path=str(args["source_path"]),
+                clip_name=args.get("clip_name"),
+                take_index=int(args.get("take_index") or 0),
+                rig_profile=str(args.get("rig_profile") or "auto"),
+                source_up=str(args.get("source_up") or "auto"),
+                source_forward=str(args.get("source_forward") or "auto"),
+                arm_rest_roll_deg=float(args.get("arm_rest_roll_deg") or 0.0),
+                root_scale=float(args["root_scale"]) if args.get("root_scale") is not None else None,
+                in_place=bool(args.get("in_place", True)),
+                ground_feet=bool(args.get("ground_feet", True)),
+                make_loop=bool(args.get("make_loop", False)),
+                loop_blend_fraction=float(args.get("loop_blend_fraction") or 0.12),
+                trim_start_sec=float(args.get("trim_start_sec") or 0.0),
+                trim_end_sec=float(args["trim_end_sec"]) if args.get("trim_end_sec") is not None else None,
+                speed_scale=float(args.get("speed_scale") or 1.0),
+                fps=float(args.get("fps") or 30.0),
+                mirror=bool(args.get("mirror", False)),
+                root_yaw_deg=float(args.get("root_yaw_deg") or 0.0),
+                bone_map_overrides=args.get("bone_map_overrides"),
+                output_path=args.get("output_path"),
+                validate_jassimp=bool(args.get("validate_jassimp", True)),
+                cfg=self.cfg,
+            )
+            record_active_clip(res["output_path"], note=f"MCP import ({res['detected_rig']})", cfg=self.cfg)
+            if bool(args.get("render_preview", False)):
+                clip_obj = parse_x_file(res["output_path"])
+                preview_png = self.cfg.preview_dir / f"{clip_obj.name}_import_preview.png"
+                render_contact_sheet(clip_obj, output_path=preview_png, frame_count=6)
+                res["preview_png"] = str(preview_png)
+            return res
 
         if name == "verify_mod_animations":
             return verify_mod_animations(

@@ -85,7 +85,9 @@ def _make_rest_clip(name: str, duration_sec: float = 1.0, fps: float = DEFAULT_F
     return tpl
 
 
-def _load_source_clip(ref: str, cfg: StudioConfig | None = None, mod_root: str | None = None) -> XClip:
+def _load_source_clip(ref: str | XClip, cfg: StudioConfig | None = None, mod_root: str | None = None) -> XClip:
+    if isinstance(ref, XClip):
+        return ref.clone()
     if ref.strip().lower() in ("rest", "tpose", "bind", "canonical"):
         return _make_rest_clip("Rest", duration_sec=1.0, fps=DEFAULT_FPS, cfg=cfg)
     return parse_x_file(resolve_clip_path(ref, cfg=cfg, mod_root=mod_root))

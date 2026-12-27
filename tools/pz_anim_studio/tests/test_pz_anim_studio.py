@@ -440,6 +440,7 @@ class TestPzAnimStudio(unittest.TestCase):
             self.assertIn("render_preview", tool_names)
             self.assertIn("scaffold_animset_xml", tool_names)
             self.assertIn("export_to_project_hoomans", tool_names)
+            self.assertIn("import_3d_animation", tool_names)
 
             call_res = rpc(3, "tools/call", {"name": "get_skeleton_reference", "arguments": {}})
             self.assertFalse(call_res["result"]["isError"])
@@ -454,6 +455,378 @@ class TestPzAnimStudio(unittest.TestCase):
                 proc.stderr.close()
             proc.terminate()
             proc.wait(timeout=3)
+
+    @staticmethod
+    def _build_mixamo_dance_bvh() -> str:
+        """Deterministic Mixamo-style centimeter-scale dance BVH (+Z facing, hip sway, arm raises, knee bounce)."""
+        import math as _m
+        header = """HIERARCHY
+ROOT mixamorig:Hips
+{
+  OFFSET 0.0 95.0 0.0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT mixamorig:Spine
+  {
+    OFFSET 0.0 12.0 0.0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT mixamorig:Spine1
+    {
+      OFFSET 0.0 14.0 0.0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      JOINT mixamorig:Neck
+      {
+        OFFSET 0.0 16.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT mixamorig:Head
+        {
+          OFFSET 0.0 10.0 0.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          End Site
+          {
+            OFFSET 0.0 18.0 0.0
+          }
+        }
+      }
+      JOINT mixamorig:LeftShoulder
+      {
+        OFFSET 8.0 12.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT mixamorig:LeftArm
+        {
+          OFFSET 12.0 0.0 0.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          JOINT mixamorig:LeftForeArm
+          {
+            OFFSET 0.0 -26.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+            JOINT mixamorig:LeftHand
+            {
+              OFFSET 0.0 -24.0 0.0
+              CHANNELS 3 Zrotation Xrotation Yrotation
+              End Site
+              {
+                OFFSET 0.0 -10.0 0.0
+              }
+            }
+          }
+        }
+      }
+      JOINT mixamorig:RightShoulder
+      {
+        OFFSET -8.0 12.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT mixamorig:RightArm
+        {
+          OFFSET -12.0 0.0 0.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          JOINT mixamorig:RightForeArm
+          {
+            OFFSET 0.0 -26.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+            JOINT mixamorig:RightHand
+            {
+              OFFSET 0.0 -24.0 0.0
+              CHANNELS 3 Zrotation Xrotation Yrotation
+              End Site
+              {
+                OFFSET 0.0 -10.0 0.0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  JOINT mixamorig:LeftUpLeg
+  {
+    OFFSET 10.0 -5.0 0.0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT mixamorig:LeftLeg
+    {
+      OFFSET 0.0 -42.0 0.0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      JOINT mixamorig:LeftFoot
+      {
+        OFFSET 0.0 -40.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT mixamorig:LeftToeBase
+        {
+          OFFSET 0.0 -8.0 14.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          End Site
+          {
+            OFFSET 0.0 0.0 6.0
+          }
+        }
+      }
+    }
+  }
+  JOINT mixamorig:RightUpLeg
+  {
+    OFFSET -10.0 -5.0 0.0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT mixamorig:RightLeg
+    {
+      OFFSET 0.0 -42.0 0.0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      JOINT mixamorig:RightFoot
+      {
+        OFFSET 0.0 -40.0 0.0
+        CHANNELS 3 Zrotation Xrotation Yrotation
+        JOINT mixamorig:RightToeBase
+        {
+          OFFSET 0.0 -8.0 14.0
+          CHANNELS 3 Zrotation Xrotation Yrotation
+          End Site
+          {
+            OFFSET 0.0 0.0 6.0
+          }
+        }
+      }
+    }
+  }
+}
+MOTION
+Frames: 46
+Frame Time: 0.0333333
+"""
+        rows = []
+        # 21 joints: Hips(6), Spine(3), Spine1(3), Neck(3), Head(3),
+        # LSh(3), LArm(3), LFore(3), LHand(3), RSh(3), RArm(3), RFore(3), RHand(3),
+        # LUpLeg(3), LLeg(3), LFoot(3), LToe(3), RUpLeg(3), RLeg(3), RFoot(3), RToe(3)
+        for fi in range(46):
+            ph = 2.0 * _m.pi * (fi / 45.0)
+            sway_x = 6.0 * _m.sin(ph)
+            bounce_y = -4.0 * abs(_m.sin(ph))
+            drift_z = 25.0 * (fi / 45.0)  # intentional travelling drift to test in_place!
+            hip_yaw = 10.0 * _m.sin(ph)
+            l_arm_z = 25.0 + 35.0 * _m.sin(ph)
+            r_arm_z = -25.0 + 35.0 * _m.sin(ph)
+            l_arm_x = -25.0 - 20.0 * _m.cos(ph)
+            r_arm_x = -25.0 + 20.0 * _m.cos(ph)
+            l_fore_x = -35.0 - 15.0 * _m.sin(ph)
+            r_fore_x = -35.0 + 15.0 * _m.sin(ph)
+            knee = 14.0 * abs(_m.sin(ph))
+            vals = [
+                sway_x, bounce_y, drift_z, 0.0, 0.0, hip_yaw,  # Hips
+                4.0 * _m.sin(ph), 0.0, 0.0,                    # Spine
+                5.0 * _m.sin(ph), 0.0, -hip_yaw * 0.5,         # Spine1
+                0.0, 0.0, 0.0,                                 # Neck
+                0.0, 5.0 * _m.sin(2 * ph), -hip_yaw * 0.4,     # Head
+                0.0, 0.0, 0.0,                                 # LShoulder
+                l_arm_z, l_arm_x, 0.0,                         # LArm
+                0.0, l_fore_x, 0.0,                            # LForeArm
+                0.0, 0.0, 0.0,                                 # LHand
+                0.0, 0.0, 0.0,                                 # RShoulder
+                r_arm_z, r_arm_x, 0.0,                         # RArm
+                0.0, r_fore_x, 0.0,                            # RForeArm
+                0.0, 0.0, 0.0,                                 # RHand
+                0.0, -knee, 0.0,                               # LUpLeg
+                0.0, knee * 1.8, 0.0,                          # LLeg
+                0.0, -knee * 0.8, 0.0,                         # LFoot
+                0.0, 0.0, 0.0,                                 # LToe
+                0.0, -knee, 0.0,                               # RUpLeg
+                0.0, knee * 1.8, 0.0,                          # RLeg
+                0.0, -knee * 0.8, 0.0,                         # RFoot
+                0.0, 0.0, 0.0,                                 # RToe
+            ]
+            rows.append(" ".join(f"{v:.4f}" for v in vals))
+        return header + "\n".join(rows) + "\n"
+
+    @staticmethod
+    def _build_mixamo_glb_bytes() -> bytes:
+        """Minimal valid binary glTF 2.0 (.glb) with Mixamo humanoid hierarchy and animated arms/hips."""
+        import struct as _st
+        import math as _m
+
+        times = [0.0, 0.5, 1.0]
+        # Quaternions in glTF are (x, y, z, w)
+        q_id = (0.0, 0.0, 0.0, 1.0)
+        q_l_up = (0.0, 0.0, _m.sin(_m.radians(35.0)), _m.cos(_m.radians(35.0)))
+        q_r_up = (0.0, 0.0, _m.sin(_m.radians(-35.0)), _m.cos(_m.radians(-35.0)))
+        hips_pos = [(0.0, 0.95, 0.0), (0.04, 0.91, 0.0), (0.0, 0.95, 0.0)]
+
+        buf = bytearray()
+        def _pack_floats(floats: list[float]) -> tuple[int, int]:
+            off = len(buf)
+            for f in floats:
+                buf.extend(_st.pack("<f", f))
+            while len(buf) % 4 != 0:
+                buf.append(0)
+            return off, len(floats) * 4
+
+        t_off, t_len = _pack_floats(times)
+        p_off, p_len = _pack_floats([c for p in hips_pos for c in p])
+        ql_off, ql_len = _pack_floats([c for q in (q_id, q_l_up, q_id) for c in q])
+        qr_off, qr_len = _pack_floats([c for q in (q_id, q_r_up, q_id) for c in q])
+
+        gltf = {
+            "asset": {"version": "2.0", "generator": "pz_anim_studio_test"},
+            "scene": 0,
+            "scenes": [{"nodes": [0]}],
+            "nodes": [
+                {"name": "mixamorig:Hips", "translation": [0.0, 0.95, 0.0], "children": [1, 7, 11]},
+                {"name": "mixamorig:Spine", "translation": [0.0, 0.12, 0.0], "children": [2]},
+                {"name": "mixamorig:Spine1", "translation": [0.0, 0.14, 0.0], "children": [3, 5, 6]},
+                {"name": "mixamorig:Neck", "translation": [0.0, 0.16, 0.0], "children": [4]},
+                {"name": "mixamorig:Head", "translation": [0.0, 0.10, 0.0]},
+                {"name": "mixamorig:LeftArm", "translation": [0.18, 0.12, 0.0]},
+                {"name": "mixamorig:RightArm", "translation": [-0.18, 0.12, 0.0]},
+                {"name": "mixamorig:LeftUpLeg", "translation": [0.10, -0.05, 0.0], "children": [8]},
+                {"name": "mixamorig:LeftLeg", "translation": [0.0, -0.42, 0.0], "children": [9]},
+                {"name": "mixamorig:LeftFoot", "translation": [0.0, -0.40, 0.0], "children": [10]},
+                {"name": "mixamorig:LeftToeBase", "translation": [0.0, -0.08, 0.14]},
+                {"name": "mixamorig:RightUpLeg", "translation": [-0.10, -0.05, 0.0], "children": [12]},
+                {"name": "mixamorig:RightLeg", "translation": [0.0, -0.42, 0.0], "children": [13]},
+                {"name": "mixamorig:RightFoot", "translation": [0.0, -0.40, 0.0], "children": [14]},
+                {"name": "mixamorig:RightToeBase", "translation": [0.0, -0.08, 0.14]},
+            ],
+            "buffers": [{"byteLength": len(buf)}],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": t_off, "byteLength": t_len},
+                {"buffer": 0, "byteOffset": p_off, "byteLength": p_len},
+                {"buffer": 0, "byteOffset": ql_off, "byteLength": ql_len},
+                {"buffer": 0, "byteOffset": qr_off, "byteLength": qr_len},
+            ],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 3, "type": "SCALAR", "min": [0.0], "max": [1.0]},
+                {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3"},
+                {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4"},
+                {"bufferView": 3, "componentType": 5126, "count": 3, "type": "VEC4"},
+            ],
+            "animations": [
+                {
+                    "name": "MixamoWaveGlb",
+                    "samplers": [
+                        {"input": 0, "output": 1, "interpolation": "LINEAR"},
+                        {"input": 0, "output": 2, "interpolation": "LINEAR"},
+                        {"input": 0, "output": 3, "interpolation": "LINEAR"},
+                    ],
+                    "channels": [
+                        {"sampler": 0, "target": {"node": 0, "path": "translation"}},
+                        {"sampler": 1, "target": {"node": 5, "path": "rotation"}},
+                        {"sampler": 2, "target": {"node": 6, "path": "rotation"}},
+                    ],
+                }
+            ],
+        }
+        json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+        while len(json_bytes) % 4 != 0:
+            json_bytes += b" "
+        while len(buf) % 4 != 0:
+            buf.append(0)
+        total_len = 12 + 8 + len(json_bytes) + 8 + len(buf)
+        out = bytearray()
+        out.extend(_st.pack("<III", 0x46546C67, 2, total_len))
+        out.extend(_st.pack("<II", len(json_bytes), 0x4E4F534A))
+        out.extend(json_bytes)
+        out.extend(_st.pack("<II", len(buf), 0x004E4942))
+        out.extend(buf)
+        return bytes(out)
+
+    def test_bvh_mixamo_dance_retarget_and_http_import(self) -> None:
+        import base64 as _b64
+        from pz_anim_studio.retarget import inspect_3d_animation, retarget_to_pz_clip
+
+        with tempfile.TemporaryDirectory() as td:
+            bvh_path = Path(td) / "MixamoDance.bvh"
+            bvh_path.write_text(self._build_mixamo_dance_bvh(), encoding="utf-8")
+
+            insp = inspect_3d_animation(bvh_path, cfg=self.cfg)
+            self.assertEqual(insp["detected_rig"], "mixamo")
+            self.assertGreaterEqual(insp["mapped_count"], 18)
+            self.assertEqual(insp["detected_axes"]["up"], "+Y")
+            self.assertEqual(insp["detected_axes"]["forward"], "+Z")
+
+            out_x = Path(td) / "PNC_TestMixamoDance.x"
+            res = retarget_to_pz_clip(
+                source_path=bvh_path,
+                output_path=out_x,
+                in_place=True,
+                ground_feet=True,
+                make_loop=True,
+                fps=30.0,
+                validate_jassimp=True,
+                cfg=self.cfg,
+            )
+            self.assertTrue(res["ok"])
+            self.assertTrue(out_x.is_file())
+            self.assertTrue(res["jassimp"]["ok"], f"Jassimp failed: {res['jassimp']}")
+            self.assertEqual(res["analysis"]["hemisphere_flips"], 0)
+            self.assertLess(res["analysis"]["loop_seam_max_deg"], 2.5)
+
+            clip = parse_x_file(out_x)
+            for u in (0.0, 0.25, 0.5, 0.75, 1.0):
+                wp = compute_world_pose(clip, u * clip.max_tick)
+                py = wp.positions["Bip01_Pelvis"][1]
+                self.assertGreaterEqual(py, 0.40)
+                self.assertLessEqual(py, 0.62)
+                min_foot = min(wp.positions["Bip01_L_Foot"][1], wp.positions["Bip01_R_Foot"][1])
+                self.assertAlmostEqual(min_foot, 0.065, delta=0.03)
+
+            # Verify HTTP /api/import/inspect and /api/import/convert with base64 upload
+            mgr = WorkbenchManager(cfg=self.cfg)
+            info = mgr.start(host="127.0.0.1", port=0)
+            try:
+                url = info["url"]
+                b64_data = _b64.b64encode(bvh_path.read_bytes()).decode("ascii")
+                req_i = Request(
+                    f"{url}/api/import/inspect",
+                    data=json.dumps({"filename": "MixamoDance.bvh", "file_base64": b64_data}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(req_i) as resp:
+                    r_i = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(r_i["detected_rig"], "mixamo")
+
+                req_c = Request(
+                    f"{url}/api/import/convert",
+                    data=json.dumps({
+                        "source_path": r_i["source_path"],
+                        "clip_name": "PNC_HttpDance",
+                        "output_path": str(Path(td) / "PNC_HttpDance.x"),
+                        "in_place": True,
+                        "ground_feet": True,
+                        "make_loop": True,
+                        "validate_jassimp": True,
+                    }).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(req_c) as resp:
+                    r_c = json.loads(resp.read().decode("utf-8"))
+                    self.assertTrue(r_c["ok"])
+                    self.assertTrue(r_c["jassimp"]["ok"])
+                    self.assertIn("clip_payload", r_c)
+            finally:
+                mgr.stop()
+
+    def test_glb_jassimp_retarget_end_to_end(self) -> None:
+        from pz_anim_studio.retarget import inspect_3d_animation, retarget_to_pz_clip
+
+        with tempfile.TemporaryDirectory() as td:
+            glb_path = Path(td) / "MixamoWave.glb"
+            glb_path.write_bytes(self._build_mixamo_glb_bytes())
+
+            insp = inspect_3d_animation(glb_path, cfg=self.cfg)
+            self.assertEqual(insp["format"], "glb")
+            self.assertEqual(insp["detected_rig"], "mixamo")
+            self.assertGreaterEqual(insp["mapped_count"], 14)
+
+            out_x = Path(td) / "PNC_GlbWave.x"
+            res = retarget_to_pz_clip(
+                source_path=glb_path,
+                output_path=out_x,
+                in_place=True,
+                ground_feet=True,
+                make_loop=True,
+                validate_jassimp=True,
+                cfg=self.cfg,
+            )
+            self.assertTrue(res["ok"])
+            self.assertTrue(res["jassimp"]["ok"], f"Jassimp failed on GLB-retargeted .x: {res['jassimp']}")
+            self.assertEqual(res["analysis"]["hemisphere_flips"], 0)
 
 
 if __name__ == "__main__":

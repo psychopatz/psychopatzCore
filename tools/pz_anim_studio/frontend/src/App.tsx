@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { ExportDrawer } from './ExportDrawer';
+import { ImportDrawer } from './ImportDrawer';
 import { Timeline } from './Timeline';
 import type {
   ActorKey,
@@ -155,6 +156,7 @@ export default function App() {
 
   const [statusNote, setStatusNote] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [savePathA, setSavePathA] = useState('');
   const [savePathB, setSavePathB] = useState('');
 
@@ -673,6 +675,9 @@ export default function App() {
           >
             {liveSyncOn ? 'LIVE SYNC: ON' : 'LIVE SYNC: PAUSED'}
           </span>
+          <button className="primary" onClick={() => setImportOpen(true)} title="Import & Auto-Retarget .fbx / .glb / .bvh">
+            Import 3D
+          </button>
           <button className="good" onClick={() => setExportOpen(true)}>
             Export to Mod (PH / Core)
           </button>
@@ -1212,6 +1217,23 @@ export default function App() {
         onUndo={handleUndo}
         onRedo={handleRedo}
         onUtility={handleUtility}
+      />
+
+      <ImportDrawer
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImportedPreview={(payload, outputPath, clipName) => {
+          setClipA(payload);
+          setClipB(null);
+          setClipInputA(outputPath);
+          setClipInputB('');
+          setCurrentTime(0);
+          setIsPlaying(true);
+          setLoopPlay(true);
+          setStatusNote(`Imported & playing ${clipName} (PZ Bip01)`);
+          setCatalogRefreshNonce((n) => n + 1);
+        }}
+        onOpenExport={() => setExportOpen(true)}
       />
 
       {/* PROJECTHOOMANS EXPORT DRAWER */}
