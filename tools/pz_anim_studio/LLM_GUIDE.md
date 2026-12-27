@@ -79,9 +79,32 @@ Prefer grounding custom animations on real vanilla Build 42 base clips so legs, 
 ### C. Portrait Animations (PsychopatzCore)
 - Export target `psychopatzCore` via `mode="portrait"` using `PNCPortrait` / `PNCPortraitState` AnimSet conditions.
 
+### D. Conversation ↔ Live-Body & Puppet Opera Bridge
+- **Channel Gating (`PsychopatzConversationChannel.lua`):** `in_person` grants `physicalContact = true`; `radio` sets `physicalContact = false`. Never allow 2-actor physical acts or live-body world gestures over radio.
+- **Core Performance Contract (`PsychopatzPerformanceCues.lua` / `PsychopatzPerformancePipeline.lua`):** Cues may carry `choreographyEvent` (+ optional `choreographyContext`). `Pipeline` invokes `sink.performChoreography(actorID, body, cue, ctx)` only when `Channel.HasCapability(channel, "physicalContact") == true`, gracefully falling back to solo `performBody` or portrait + voice if declined or on radio.
+- **ProjectHoomans Bridge (`PNC_Choreography_ConversationBridge.lua`):** Single authority called by both `PNC_NPCVoice` (`performChoreography`) and `Input_Actions_Social` (`SOCIAL_HUG` / `SOCIAL_KISS` from `SocialProvider.lua`). Picks affinity-appropriate variants via `TriggerRegistry.PickBest`, hides the conversation window while the 2-actor act plays, and restores it via `PNC_Choreography_Client_Transport` on `COMPLETED`/`ABORTED`.
+- **Studio Exporter `convo_hook`:** `export_to_project_hoomans` returns a `convo_hook` snippet for `puppet_opera` and `animation_scene` modes with the exact `TriggerRegistry` / `PNC_PresentationAnimations` registration key.
+
 ---
 
-## 5. Mandatory Verification Workflow (Before Finishing Any Animation)
+## 5. Importing & Auto-Retargeting 3D Animations (`.fbx`, `.glb`/`.gltf`, `.bvh`, `.dae`)
+
+`pz_anim_studio` converts standard humanoid animations into PZ Build 42 `.x` **without Blender** or pip dependencies:
+- **Decoders (`pz_anim_studio/importers/`):**
+  - `bvh_reader.py` — Pure-Python `.bvh` decoder (arbitrary `CHANNELS` Euler order, `OFFSET`, `End Site`).
+  - `jassimp_reader.py` — Cached `PzJassimpExtract.java` runner against PZ's `jre64/bin/java` + `projectzomboid.jar` + `natives/libjassimp64.so` for `.fbx`, `.glb`, `.gltf`, `.dae` (multi-take aware).
+- **World-Space Retargeting (`pz_anim_studio/retarget.py`):**
+  - Auto-strips prefixes (`mixamorig:`, `Armature|`, `Character1_`, `ValveBiped.`, etc.) and detects `mixamo`, `unity_vrm`, `unreal`, `bvh_cmu`, or `pz_bip01` (with `bone_map_overrides` support and 5-finger → `Finger0`/`Finger1` collapse).
+  - Builds orthogonal basis matrix $M$ mapping `(src_left, src_up, src_forward)` → PZ `(+X, +Y, -Z)` and conjugates world deltas via $R_{\Delta,\text{pz}}(t) = M \cdot (R_{\text{src}}(t) R_{\text{src,rest}}^T) \cdot M^T$ (always $\det = +1$, preserving left-arm abduction and yaw across right-handed Mixamo/glTF/BVH and left-handed PZ rigs).
+  - Scales root displacement by `0.505 / src_hips_y` and chains `composer.py` post-processing (`in_place`, `ground_feet`, `make_loop`, `mirror`, `arm_rest_roll_deg`) + native PZ Jassimp validation.
+- **Entrypoints:**
+  - **Web UI:** Click **Import 3D** in the top toolbar (`ImportDrawer.tsx`, drag-and-drop or local path, **Dance Loop Preset**, instant preview, one-click **Export to ProjectHoomans →**).
+  - **MCP:** `import_3d_animation` (supports `inspect_only=true`, full retarget, `render_preview`, `validate_jassimp`).
+  - **CLI:** `./run.sh import <file.fbx|file.glb|file.bvh> -o out.x --in-place --ground-feet --loop` (or `--inspect`).
+
+---
+
+## 6. Mandatory Verification Workflow (Before Finishing Any Animation)
 
 Run **all 5 checks** after authoring or modifying animations:
 
@@ -104,7 +127,7 @@ Run **all 5 checks** after authoring or modifying animations:
    python3 /home/psychopatz/.agents/skills/pz-verify/scripts/pz_verify.py \
      --file /path/to/EditedFile.lua --kahlua --severity ERROR
    ```
-4. **Studio Test Suite** (`14/14` passing):
+4. **Studio Test Suite** (`16/16` passing):
    ```bash
    /home/psychopatz/Zomboid/Workshop/psychopatzCore/tools/pz_anim_studio/run.sh test
    ```
@@ -119,12 +142,14 @@ Run **all 5 checks** after authoring or modifying animations:
 
 ---
 
-## 6. Studio Architecture Quick Map
+## 7. Studio Architecture Quick Map
 
+- `pz_anim_studio/importers/` — `bvh_reader.py` (pure-Python `.bvh`) & `jassimp_reader.py` (native PZ `libjassimp64.so` extractor for `.fbx`/`.glb`/`.gltf`/`.dae`).
+- `pz_anim_studio/retarget.py` — Auto-rig detector (`mixamo`/`unity_vrm`/`unreal`/`bvh_cmu`/`pz_bip01`) and world-space delta retargeter onto `Bip01`.
 - `pz_anim_studio/xformat.py` — Exact DirectX `.x` parser/serializer (+ Jassimp dummy `Mesh`/`SkinWeights`).
 - `pz_anim_studio/composer.py` — `create_keyframe_clip`, `compose_clip`, `apply_pose_edits`, analytical 2-bone IK.
 - `pz_anim_studio/drafts.py` — In-memory Dual-Actor drafts, Undo/Redo, live metrics, `1.5×` PZ coupling conversion.
-- `pz_anim_studio/workbench.py` — HTTP server, live Lua blueprint parity, newest-first multi-mod catalog (`/api/catalog`), cached sampled frames, body textures (`/api/body_texture`).
-- `pz_anim_studio/exporters/project_hoomans.py` — Exporters for Puppet Opera, Animation Scenes, Upper-Body Actions, Packs, and PsychopatzCore Portraits.
+- `pz_anim_studio/workbench.py` — HTTP server, live Lua blueprint parity, newest-first multi-mod catalog (`/api/catalog`), `/api/import/{inspect,convert}`, cached sampled frames, body textures (`/api/body_texture`).
+- `pz_anim_studio/exporters/project_hoomans.py` — Exporters for Puppet Opera, Animation Scenes, Upper-Body Actions, Packs, and PsychopatzCore Portraits (with `convo_hook` hints).
 - `pz_anim_studio/pz_engine_validator.py` — Decompiled PZ Java XML schema checker + native `libjassimp64.so` `.x` validator.
-- `frontend/src/{App,Viewport3D,Timeline,ExportDrawer,skinning,api,types}.tsx|ts` — Vite + React + TypeScript + Three.js 3D Web Studio (`npm run build` outputs to `frontend/dist/`).
+- `frontend/src/{App,Viewport3D,Timeline,ExportDrawer,ImportDrawer,skinning,api,types}.tsx|ts` — Vite + React + TypeScript + Three.js 3D Web Studio (`npm run build` outputs to `frontend/dist/`).

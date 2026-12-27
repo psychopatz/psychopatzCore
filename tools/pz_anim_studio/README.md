@@ -15,8 +15,11 @@ Three.js 3D **Project Zomboid Build 42 Animation Studio, MCP Server & Mod Export
   - Exact FK round-trip (`< 1e-4`), quaternion hemisphere continuity, Jassimp-compliant `Mesh` + `XSkinMeshHeader` + `SkinWeights`, and native `libjassimp64.so` validation against PZ's own JVM.
 - **High-Level AI Authoring (`composer.py` + `drafts.py`):**
   - `create_keyframe_clip`, `compose_clip`, `apply_pose_edits`, analytical 2-bone limb IK, head `look_at`, procedural secondary motion, and 2-actor contact/clearance diagnostics.
+- **3D Animation Import & Auto-Retargeting (`importers/` + `retarget.py` + `ImportDrawer.tsx`):**
+  - Drag-and-drop **Mixamo `.fbx`**, **`.glb`/`.gltf`**, **`.bvh`**, or **`.dae`** files directly in the Web UI (zero Blender needed; uses PZ's native `libjassimp64.so` + pure-Python BVH decoder).
+  - Auto-detects Mixamo, Unity/VRM, Unreal UE4/UE5, BVH/CMU, and PZ `Bip01` rigs, aligns axes via orthogonal world-space delta retargeting, normalizes pelvis height, includes a 1-click **Dance Loop Preset** (`In-Place`, `Ground Feet`, `Seamless Loop`, `30 FPS`), validates with native PZ Jassimp, and hands off straight to the Export Drawer.
 - **Mod Exporter (`exporters/project_hoomans.py`):**
-  - Exports directly to `ProjectHoomans` (`puppet_opera`, `animation_scene`, `upper_action`, `animation_pack`) and `PsychopatzCore` (`portrait`).
+  - Exports directly to `ProjectHoomans` (`puppet_opera`, `animation_scene`, `upper_action`, `animation_pack`) and `PsychopatzCore` (`portrait`) with `convo_hook` hints for the in-person Conversation ↔ Live-Body / Puppet Opera bridge.
 
 ## Quick Usage
 
@@ -32,6 +35,12 @@ Three.js 3D **Project Zomboid Build 42 Animation Studio, MCP Server & Mod Export
 
 # Run as stdio MCP server (used by FolderPass)
 ./run.sh mcp
+
+# Import & auto-retarget a Mixamo .fbx / .glb / .bvh into PZ .x
+./run.sh import ~/Downloads/SalsaDance.fbx -o PNC_DanceSalsa.x --in-place --ground-feet --loop
+
+# Inspect takes, detected rig, and axes of a 3D animation without converting
+./run.sh import ~/Downloads/SalsaDance.fbx --inspect
 
 # Verify a mod's animation chain
 ./run.sh verify /home/psychopatz/Zomboid/Workshop/ProjectHoomans
