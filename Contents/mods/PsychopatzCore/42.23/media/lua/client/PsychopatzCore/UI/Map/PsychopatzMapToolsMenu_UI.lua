@@ -92,6 +92,20 @@ function PsychopatzMapToolsWindow:syncButtons()
         local title = tostring(Menu.Resolve(entry, "title", entry.id))
         if button.setTitle then button:setTitle(title)
         else button.title = title end
+        local isToggleOn = Menu.Resolve(entry, "isActive", nil)
+        if isToggleOn == nil then
+            if string.find(title, ": ON", 1, true) ~= nil then isToggleOn = true
+            elseif string.find(title, ": OFF", 1, true) ~= nil then isToggleOn = false end
+        end
+        if isToggleOn == true then
+            button.backgroundColor = { r = 0.08, g = 0.24, b = 0.30, a = 0.94 }
+            button.backgroundColorMouseOver = { r = 0.12, g = 0.34, b = 0.42, a = 0.98 }
+            button.borderColor = { r = 0.28, g = 0.84, b = 0.96, a = 0.95 }
+        elseif isToggleOn == false then
+            button.backgroundColor = { r = 0.07, g = 0.08, b = 0.10, a = 0.90 }
+            button.backgroundColorMouseOver = { r = 0.13, g = 0.15, b = 0.19, a = 0.95 }
+            button.borderColor = { r = 0.32, g = 0.36, b = 0.42, a = 0.78 }
+        end
         local enabled = Menu.Resolve(entry, "enabled", true) ~= false
         if button.setEnable then button:setEnable(enabled)
         else button.enable = enabled end

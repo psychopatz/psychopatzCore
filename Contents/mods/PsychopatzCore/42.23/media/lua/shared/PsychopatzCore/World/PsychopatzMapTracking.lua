@@ -23,16 +23,22 @@ Tracking._revision = tonumber(Tracking._revision) or 0
 Tracking._providers = Tracking._providers or {}
 Tracking._providerOrder = Tracking._providerOrder or {}
 Tracking._listeners = Tracking._listeners or {}
+Tracking._hydratedPlayer = Tracking._hydratedPlayer or nil
+Tracking._hydrating = false
+Tracking._persistedNavPinID = Tracking._persistedNavPinID or nil
+Tracking.MODDATA_KEY = "pcMapTracking"
 
 local DEFAULT_PIN_COLORS = {
     trader = { r = 0.95, g = 0.78, b = 0.22, a = 1.0 },
     colonist = { r = 0.30, g = 0.96, b = 0.58, a = 1.0 },
     companion = { r = 0.35, g = 0.88, b = 1.00, a = 1.0 },
     survivor = { r = 0.45, g = 1.00, b = 0.55, a = 1.0 },
+    settlement = { r = 0.36, g = 0.80, b = 1.00, a = 1.0 },
     base = { r = 0.32, g = 0.78, b = 1.00, a = 1.0 },
+    place = { r = 0.82, g = 0.68, b = 0.98, a = 1.0 },
     quest = { r = 0.98, g = 0.62, b = 0.20, a = 1.0 },
     objective = { r = 0.98, g = 0.62, b = 0.20, a = 1.0 },
-    waypoint = { r = 0.65, g = 0.85, b = 1.00, a = 1.0 },
+    waypoint = { r = 0.82, g = 0.68, b = 0.98, a = 1.0 },
 }
 
 Tracking.DEFAULT_RADIO_DURATION_HOURS = 2.0
@@ -65,7 +71,9 @@ function Tracking.RequiresRadio(pin)
     if type(pin) ~= "table" then return false end
     if pin.meta and pin.meta.requiresRadio == false then return false end
     local cat = string.lower(tostring(pin.category or ""))
-    if cat == "base" or cat == "waypoint" or cat == "quest" or cat == "objective" then
+    if cat == "base" or cat == "settlement" or cat == "place"
+        or cat == "waypoint" or cat == "quest" or cat == "objective"
+    then
         return false
     end
     return pin.kind == "actor" or cat == "trader" or cat == "survivor" or cat == "colonist" or cat == "companion"
@@ -75,6 +83,7 @@ function Tracking.IsAutoManaged(pin)
     if type(pin) ~= "table" then return false end
     local pb = tostring(pin.pinnedBy or "")
     return pb == "auto_colonist" or pb == "auto_base"
+        or pb == "auto_settlement" or pb == "auto_place"
 end
 
 local DIRECTION_ABBR = {
@@ -250,7 +259,148 @@ local function currentWorldAgeHours()
     return nil
 end
 
+local function localPlayer(override)
+    if override then return override end
+    if type(getSpecificPlayer) == "function" then
+        local p = getSpecificPlayer(0)
+        if p then return p end
+    end
+    if type(getPlayer) == "function" then return getPlayer() end
+    return nil
+end
+
+local function playerModData(player)
+    local p = localPlayer(player)
+    if not p or type(p.getModData) ~= "function" then return nil, nil end
+    local ok, md = pcall(p.getModData, p)
+    if ok and type(md) == "table" then return md, p end
+    return nil, p
+end
+
+local function serializePin(pin)
+    if type(pin) ~= "table" or not pin.id then return nil end
+    local out = {
+        id = tostring(pin.id),
+        kind = tostring(pin.kind or "actor"),
+        actorID = pin.actorID and tostring(pin.actorID) or nil,
+        category = tostring(pin.category or "survivor"),
+        label = pin.label and tostring(pin.label) or nil,
+        subtitle = pin.subtitle and tostring(pin.subtitle) or nil,
+        status = pin.status and tostring(pin.status) or nil,
+        x = tonumber(pin.x),
+        y = tonumber(pin.y),
+        z = tonumber(pin.z) or 0,
+        frequencyKhz = tonumber(pin.frequencyKhz),
+        pinnedBy = tostring(pin.pinnedBy or "manual"),
+        expiresAtHours = tonumber(pin.expiresAtHours),
+    }
+    if type(pin.color) == "table" then
+        out.color = {
+            r = tonumber(pin.color.r) or 0.45,
+            g = tonumber(pin.color.g) or 1.0,
+            b = tonumber(pin.color.b) or 0.55,
+            a = tonumber(pin.color.a) or 1.0,
+        }
+    end
+    if type(pin.meta) == "table" then
+        local m = {}
+        for k, v in pairs(pin.meta) do
+            if type(v) == "string" or type(v) == "number" or type(v) == "boolean" then
+                m[k] = v
+            end
+        end
+        out.meta = m
+    end
+    return out
+end
+
+function Tracking.SaveToPlayer(player)
+    if Tracking._hydrating == true then return false end
+    local md = playerModData(player)
+    if not md then return false end
+    local nowH = currentWorldAgeHours()
+    local savedPins = {}
+    for i = 1, #Tracking._order do
+        local pin = Tracking._pins[Tracking._order[i]]
+        if pin and not Tracking.IsAutoManaged(pin) then
+            local expired = pin.expiresAtHours ~= nil and nowH ~= nil and nowH > 0 and nowH >= pin.expiresAtHours
+                and pin.pinnedBy ~= "manual"
+            if not expired then
+                local copy = serializePin(pin)
+                if copy then savedPins[#savedPins + 1] = copy end
+            end
+        end
+    end
+    md[Tracking.MODDATA_KEY] = {
+        v = Tracking.SCHEMA_VERSION,
+        focusID = Tracking._focusID,
+        navPinID = Tracking._persistedNavPinID,
+        pins = savedPins,
+    }
+    return true
+end
+
+function Tracking.HydrateFromPlayer(player, force)
+    local md, p = playerModData(player)
+    if not md or not p then return 0 end
+    if force ~= true and Tracking._hydratedPlayer == p then return 0 end
+    Tracking._hydratedPlayer = p
+    local store = md[Tracking.MODDATA_KEY]
+    if type(store) ~= "table" or type(store.pins) ~= "table" then return 0 end
+
+    Tracking._hydrating = true
+    local restored = 0
+    local nowH = currentWorldAgeHours()
+    for i = 1, #store.pins do
+        local raw = store.pins[i]
+        if type(raw) == "table" and raw.id then
+            local exp = tonumber(raw.expiresAtHours)
+            local expired = exp ~= nil and nowH ~= nil and nowH > 0 and nowH >= exp
+                and tostring(raw.pinnedBy or "") ~= "manual"
+            if not expired and not Tracking._pins[tostring(raw.id)] then
+                local pin = normalizePinSpec(raw)
+                if pin then
+                    Tracking._pins[pin.id] = pin
+                    Tracking._order[#Tracking._order + 1] = pin.id
+                    restored = restored + 1
+                end
+            end
+        end
+    end
+    if store.focusID and Tracking._pins[tostring(store.focusID)] then
+        Tracking._focusID = tostring(store.focusID)
+    end
+    if store.navPinID and tostring(store.navPinID) ~= "" then
+        Tracking._persistedNavPinID = tostring(store.navPinID)
+    end
+    Tracking._hydrating = false
+    if restored > 0 then
+        notifyChange("hydrated", nil)
+    end
+    return restored
+end
+
+function Tracking.SetPersistedNavPin(pinID, player)
+    Tracking._persistedNavPinID = (pinID and tostring(pinID) ~= "") and tostring(pinID) or nil
+    Tracking.SaveToPlayer(player)
+    return true
+end
+
+function Tracking.GetPersistedNavPin(player)
+    Tracking.HydrateFromPlayer(player, false)
+    return Tracking._persistedNavPinID
+end
+
+local function ensureHydrated(player)
+    if Tracking._hydrating == true then return end
+    local p = localPlayer(player)
+    if p and Tracking._hydratedPlayer ~= p then
+        Tracking.HydrateFromPlayer(p, false)
+    end
+end
+
 function Tracking.PruneExpired(nowHours)
+    ensureHydrated()
     local nowH = tonumber(nowHours) or currentWorldAgeHours()
     if nowH == nil or nowH <= 0 then return 0 end
     local removed = 0
@@ -270,12 +420,14 @@ function Tracking.PruneExpired(nowHours)
         if Tracking._focusID == nil then
             Tracking._focusID = Tracking._order[#Tracking._order] or nil
         end
+        Tracking.SaveToPlayer()
         notifyChange("expired", nil)
     end
     return removed
 end
 
 function Tracking.Pin(specOrID, options)
+    ensureHydrated()
     local pin = normalizePinSpec(specOrID, options)
     if not pin then return nil, "pin_id_required" end
 
@@ -288,6 +440,7 @@ function Tracking.Pin(specOrID, options)
         end
         existing.pinnedBy = nextPinnedBy
         Tracking._focusID = pin.id
+        Tracking.SaveToPlayer()
         notifyChange("updated", pin.id)
         return existing, "updated"
     end
@@ -305,11 +458,13 @@ function Tracking.Pin(specOrID, options)
     Tracking._pins[pin.id] = pin
     Tracking._order[#Tracking._order + 1] = pin.id
     Tracking._focusID = pin.id
+    Tracking.SaveToPlayer()
     notifyChange("pinned", pin.id)
     return pin, "pinned"
 end
 
 function Tracking.Unpin(pinID, options)
+    ensureHydrated()
     local id = trim(pinID)
     if id == "" then return false, "pin_id_required" end
     local existing = Tracking._pins[id]
@@ -323,6 +478,7 @@ function Tracking.Unpin(pinID, options)
     if Tracking._focusID == id then
         Tracking._focusID = Tracking._order[#Tracking._order] or nil
     end
+    Tracking.SaveToPlayer()
     notifyChange("unpinned", id)
     return true, "unpinned"
 end
@@ -407,6 +563,7 @@ function Tracking.ListPins(filter)
 end
 
 function Tracking.ListIDs(filter)
+    Tracking.PruneExpired()
     local out = {}
     for i = 1, #Tracking._order do
         local pin = Tracking._pins[Tracking._order[i]]
@@ -418,6 +575,7 @@ function Tracking.ListIDs(filter)
 end
 
 function Tracking.Count(filter)
+    Tracking.PruneExpired()
     local n = 0
     for i = 1, #Tracking._order do
         local pin = Tracking._pins[Tracking._order[i]]
@@ -435,6 +593,7 @@ function Tracking.Clear(filter)
         Tracking._pins = {}
         Tracking._order = {}
         Tracking._focusID = nil
+        Tracking.SaveToPlayer()
         notifyChange("cleared", nil)
         return removed
     end
@@ -454,6 +613,7 @@ function Tracking.Clear(filter)
         if Tracking._focusID == nil then
             Tracking._focusID = Tracking._order[#Tracking._order] or nil
         end
+        Tracking.SaveToPlayer()
         notifyChange("cleared", nil)
     end
     return removed
@@ -465,11 +625,13 @@ function Tracking.RefreshExpiry(pinID, durationHours, nowHours)
     local dur = tonumber(durationHours)
     if dur == nil or dur <= 0 then
         pin.expiresAtHours = nil
+        Tracking.SaveToPlayer()
         notifyChange("updated", pin.id)
         return true
     end
     local nowH = tonumber(nowHours) or currentWorldAgeHours() or 0
     pin.expiresAtHours = nowH + dur
+    Tracking.SaveToPlayer()
     notifyChange("updated", pin.id)
     return true
 end
@@ -549,12 +711,18 @@ function Tracking.ResolvePin(pin, context)
     context = type(context) == "table" and context or {}
     local swClient = PsychopatzCore and PsychopatzCore.SurvivorWorldClient or nil
     local actorEntry = nil
+    local nowH = currentWorldAgeHours()
     if pin.kind == "actor" and pin.actorID and swClient and type(swClient.GetActor) == "function" then
         local okA, a = pcall(swClient.GetActor, pin.actorID)
         if okA and type(a) == "table" then actorEntry = a end
     end
 
-    local pos = actorEntry and actorEntry.position or nil
+    local pos = nil
+    if actorEntry and swClient and type(swClient.GetProjectedActorPosition) == "function" then
+        local okP, projPos = pcall(swClient.GetProjectedActorPosition, actorEntry, nowH)
+        if okP and type(projPos) == "table" then pos = projPos end
+    end
+    pos = pos or (actorEntry and actorEntry.position or nil)
     local x = tonumber(pos and pos.x) or tonumber(pin.x)
     local y = tonumber(pos and pos.y) or tonumber(pin.y)
     local z = tonumber(pos and pos.z) or tonumber(pin.z) or 0
@@ -603,6 +771,12 @@ function Tracking.ResolvePin(pin, context)
                 if type(patch.color) == "table" then
                     resolved.color = copyColor(patch.color, resolved.color)
                 end
+                if type(patch.portraitSpec) == "table" then
+                    resolved.portraitSpec = patch.portraitSpec
+                end
+                if patch.presence ~= nil then
+                    resolved.presence = tostring(patch.presence)
+                end
             end
         end
     end
@@ -615,7 +789,6 @@ function Tracking.ResolvePin(pin, context)
     resolved.expiresAtHours = pin.expiresAtHours
     resolved.isAutoManaged = Tracking.IsAutoManaged(pin)
     resolved.requiresRadio = Tracking.RequiresRadio(pin)
-    local nowH = currentWorldAgeHours()
     if pin.expiresAtHours ~= nil and nowH ~= nil then
         resolved.remainingHours = math.max(0, pin.expiresAtHours - nowH)
     else
@@ -647,6 +820,44 @@ function Tracking.IsPinVisibleByRadio(pin, resolved, context)
     return true, link.viaRepeater and "via_repeater" or "direct"
 end
 
+-- Resolves a renderable PortraitPanel spec for entity (actor) pins using
+-- registered Core Hover providers or SurvivorWorldClient.GetPortraitSpec.
+-- Returns nil cleanly for non-entity pins (settlements, places, waypoints).
+function Tracking.ResolvePortraitSpec(pin, resolved)
+    if type(pin) ~= "table" and type(resolved) ~= "table" then return nil end
+    local kind = tostring((resolved and resolved.kind) or (pin and pin.kind) or "")
+    if kind ~= "actor" then return nil end
+    if type(resolved) == "table" and type(resolved.portraitSpec) == "table" then
+        return resolved.portraitSpec
+    end
+    local meta = (resolved and resolved.meta) or (pin and pin.meta)
+    if type(meta) == "table" and type(meta.portraitSpec) == "table" then
+        return meta.portraitSpec
+    end
+    local entry = resolved and resolved.actorEntry or nil
+    local actorID = tostring((resolved and resolved.actorID) or (pin and pin.actorID) or (pin and pin.id) or "")
+    local swClient = PsychopatzCore and PsychopatzCore.SurvivorWorldClient or nil
+    if not entry and actorID ~= "" and swClient and type(swClient.GetActor) == "function" then
+        local okA, a = pcall(swClient.GetActor, actorID)
+        if okA and type(a) == "table" then entry = a end
+    end
+    if type(entry) ~= "table" then return nil end
+    local hover = PsychopatzCore and PsychopatzCore.SurvivorWorldMapHover or nil
+    if hover and type(hover.Providers) == "table" then
+        local provID = tostring(entry.knowledgeProvider or entry.hoverProvider or entry.provider or "")
+        local adapter = provID ~= "" and hover.Providers[provID] or nil
+        if adapter and type(adapter.getPortraitSpec) == "function" then
+            local okP, spec = pcall(adapter.getPortraitSpec, entry)
+            if okP and type(spec) == "table" then return spec end
+        end
+    end
+    if swClient and type(swClient.GetPortraitSpec) == "function" then
+        local okS, spec = pcall(swClient.GetPortraitSpec, entry)
+        if okS and type(spec) == "table" then return spec end
+    end
+    return nil
+end
+
 function Tracking.ResolveAll(filter, context)
     local pins = Tracking.ListPins(filter)
     context = type(context) == "table" and context or {}
@@ -673,11 +884,28 @@ function Tracking.ResetForTests()
     Tracking._order = {}
     Tracking._focusID = nil
     Tracking._revision = 0
+    Tracking._hydratedPlayer = nil
+    Tracking._hydrating = false
+    Tracking._persistedNavPinID = nil
     return true
 end
 
 local function resetSession()
-    Tracking.Clear()
+    -- Reset RAM cache only (do NOT wipe persisted player:getModData() on quit!)
+    Tracking._pins = {}
+    Tracking._order = {}
+    Tracking._focusID = nil
+    Tracking._hydratedPlayer = nil
+    Tracking._hydrating = false
+    Tracking._persistedNavPinID = nil
+    notifyChange("cleared", nil)
+end
+
+local function hydrateSession(playerIndex, playerObj)
+    local p = playerObj or localPlayer()
+    if p then
+        Tracking.HydrateFromPlayer(p, false)
+    end
 end
 
 if Events and not Tracking._resetHooksInstalled then
@@ -687,6 +915,12 @@ if Events and not Tracking._resetHooksInstalled then
     end
     if Events.OnResetLua and type(Events.OnResetLua.Add) == "function" then
         Events.OnResetLua.Add(resetSession)
+    end
+    if Events.OnGameStart and type(Events.OnGameStart.Add) == "function" then
+        Events.OnGameStart.Add(function() hydrateSession() end)
+    end
+    if Events.OnCreatePlayer and type(Events.OnCreatePlayer.Add) == "function" then
+        Events.OnCreatePlayer.Add(hydrateSession)
     end
 end
 

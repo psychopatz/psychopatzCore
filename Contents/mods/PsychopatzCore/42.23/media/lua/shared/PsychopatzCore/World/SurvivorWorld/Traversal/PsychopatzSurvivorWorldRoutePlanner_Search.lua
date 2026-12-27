@@ -81,14 +81,47 @@ function Role.attach(Planner)
     function I.collectCombinedGraph(origin, destination, options)
         local sx1, sy1 = CorridorGraph.SectorCoords(origin.x, origin.y)
         local sx2, sy2 = CorridorGraph.SectorCoords(destination.x, destination.y)
-        local sectors, sectorCount = {}, 0
-        for sx = math.min(sx1, sx2), math.max(sx1, sx2) do
-            for sy = math.min(sy1, sy2), math.max(sy1, sy2) do
-                if sectorCount >= Planner.MAX_SECTORS_PER_ROUTE then break end
-                sectors[#sectors + 1] = CorridorGraph.EnsureSector(sx, sy, options)
-                sectorCount = sectorCount + 1
+        local sectors, seenSec, sectorCount = {}, {}, 0
+        local maxSec = Planner.MAX_SECTORS_PER_ROUTE or 24
+
+        local function pushSector(sx, sy)
+            if sectorCount >= maxSec then return end
+            local k = tostring(sx) .. ":" .. tostring(sy)
+            if seenSec[k] then return end
+            seenSec[k] = true
+            sectors[#sectors + 1] = CorridorGraph.EnsureSector(sx, sy, options)
+            sectorCount = sectorCount + 1
+        end
+
+        -- Always guarantee origin and destination sectors are extracted first
+        -- (prevents long diagonal trips from filling the sector cap before reaching the goal).
+        pushSector(sx1, sy1)
+        pushSector(sx2, sy2)
+
+        -- Walk corridor sectors along the line between origin and destination
+        local dSx, dSy = sx2 - sx1, sy2 - sy1
+        local steps = math.max(math.abs(dSx), math.abs(dSy))
+        if steps > 0 then
+            for step = 0, steps do
+                local t = step / steps
+                local cx = math.floor(sx1 + dSx * t + 0.5)
+                local cy = math.floor(sy1 + dSy * t + 0.5)
+                pushSector(cx, cy)
             end
-            if sectorCount >= Planner.MAX_SECTORS_PER_ROUTE then break end
+            -- Add 1-sector perpendicular corridor padding around the centerline
+            for step = 0, steps do
+                if sectorCount >= maxSec then break end
+                local t = step / steps
+                local cx = math.floor(sx1 + dSx * t + 0.5)
+                local cy = math.floor(sy1 + dSy * t + 0.5)
+                if math.abs(dSx) >= math.abs(dSy) then
+                    pushSector(cx, cy - 1)
+                    pushSector(cx, cy + 1)
+                else
+                    pushSector(cx - 1, cy)
+                    pushSector(cx + 1, cy)
+                end
+            end
         end
 
         local nodes, nodesByID, adj, waterZones = {}, {}, {}, {}

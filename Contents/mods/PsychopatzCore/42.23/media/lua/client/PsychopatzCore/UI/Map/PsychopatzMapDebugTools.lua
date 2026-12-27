@@ -316,21 +316,27 @@ if Host and Host.Tools and Host.Tools.Register then
     Host.Tools.Register("PsychopatzCore:tracking_hub", {
         order = 35,
         field = "psychopatzTrackingHubButton",
-        width = 112,
+        width = 118,
         visible = function()
-            return trackedCount() > 0 or (Client and Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled() == true)
+            local hubUI = getTrackingHub()
+            local pinned = hubUI and type(hubUI.IsPinnedOpen) == "function" and hubUI.IsPinnedOpen() == true
+            return trackedCount() > 0 or pinned
+                or (Client and Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled() == true)
         end,
         title = function()
             local count = trackedCount()
-            if count > 0 then
-                return tr("UI_PsychopatzMapTracking_Button", "Tracked")
-                    .. " (" .. tostring(count) .. ")"
+            local base = count > 0
+                and (tr("UI_PsychopatzMapTracking_Button", "Tracked") .. " (" .. tostring(count) .. ")")
+                or tr("UI_PsychopatzMapTracking_Button", "Tracked")
+            local hubUI = getTrackingHub()
+            if hubUI and hubUI.instance ~= nil then
+                return base .. " *"
             end
-            return tr("UI_PsychopatzMapTracking_Button", "Tracked")
+            return base
         end,
         tooltip = function()
             return tr("UI_PsychopatzMapTracking_Help",
-                "Open the Tracked Targets hub to inspect, locate, or focus tracked colonists, traders, base, and contacts.")
+                "Toggle the Tracked Targets panel (stays open across map opens) to locate colonists, traders, settlements, and places.")
         end,
         onActivate = function(map)
             local hubUI = getTrackingHub()
@@ -338,6 +344,18 @@ if Host and Host.Tools and Host.Tools.Register then
                 return false, "tracking_hub_unavailable"
             end
             return hubUI.Toggle(map)
+        end,
+        onMapOpen = function(map)
+            local hubUI = getTrackingHub()
+            if hubUI and type(hubUI.OnMapOpen) == "function" then
+                hubUI.OnMapOpen(map)
+            end
+        end,
+        onMapClose = function()
+            local hubUI = getTrackingHub()
+            if hubUI and type(hubUI.HideForMapClose) == "function" then
+                hubUI.HideForMapClose()
+            end
         end,
     })
 
@@ -370,8 +388,8 @@ Menu.Register("PsychopatzCore:tracking_hub", {
         return hubUI.Open(map) ~= nil
     end,
     onMapClose = function()
-        if TrackingHub and type(TrackingHub.Close) == "function" then
-            TrackingHub.Close()
+        if TrackingHub and type(TrackingHub.HideForMapClose) == "function" then
+            TrackingHub.HideForMapClose()
         end
     end,
 })

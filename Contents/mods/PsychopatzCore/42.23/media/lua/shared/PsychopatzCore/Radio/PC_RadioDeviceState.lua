@@ -134,7 +134,52 @@ function RadioDeviceState.IsStationaryHam(device)
     return false
 end
 
-function RadioDeviceState.RegisterBaseRepeater(device, x, y, z)
+local function saveRepeatersToPlayer(player)
+    local p = player
+        or (type(getSpecificPlayer) == "function" and getSpecificPlayer(0))
+        or (type(getPlayer) == "function" and getPlayer()) or nil
+    if not p or type(p.getModData) ~= "function" then return end
+    local ok, md = pcall(p.getModData, p)
+    if not ok or type(md) ~= "table" then return end
+    local list = {}
+    for _, rep in pairs(RadioDeviceState._repeaters) do
+        if type(rep) == "table" and tonumber(rep.x) and tonumber(rep.y) then
+            list[#list + 1] = {
+                key = tostring(rep.key),
+                x = tonumber(rep.x),
+                y = tonumber(rep.y),
+                z = tonumber(rep.z) or 0,
+                range = tonumber(rep.range) or 7500,
+            }
+        end
+    end
+    md.pcBaseHamRepeaters = list
+end
+
+local function hydrateRepeatersFromPlayer(player)
+    if not player or RadioDeviceState._hydratedRepeatersPlayer == player then return end
+    RadioDeviceState._hydratedRepeatersPlayer = player
+    if type(player.getModData) ~= "function" then return end
+    local ok, md = pcall(player.getModData, player)
+    if not ok or type(md) ~= "table" or type(md.pcBaseHamRepeaters) ~= "table" then return end
+    for i = 1, #md.pcBaseHamRepeaters do
+        local raw = md.pcBaseHamRepeaters[i]
+        if type(raw) == "table" and tonumber(raw.x) and tonumber(raw.y) then
+            local key = tostring(raw.key or string.format("%d:%d:%d", math.floor(raw.x), math.floor(raw.y), math.floor(raw.z or 0)))
+            if not RadioDeviceState._repeaters[key] then
+                RadioDeviceState._repeaters[key] = {
+                    key = key,
+                    x = tonumber(raw.x),
+                    y = tonumber(raw.y),
+                    z = tonumber(raw.z) or 0,
+                    range = math.max(1500, tonumber(raw.range) or 7500),
+                }
+            end
+        end
+    end
+end
+
+function RadioDeviceState.RegisterBaseRepeater(device, x, y, z, player)
     if not device then return nil end
     local data = getDeviceData(device)
     if not data or not RadioDeviceState.IsActive(data, true) then return nil end
@@ -164,11 +209,13 @@ function RadioDeviceState.RegisterBaseRepeater(device, x, y, z)
     if count > RadioDeviceState.MAX_REPEATERS and oldestKey then
         RadioDeviceState._repeaters[oldestKey] = nil
     end
+    saveRepeatersToPlayer(player)
     return entry
 end
 
 function RadioDeviceState.ClearRepeaters()
     RadioDeviceState._repeaters = {}
+    RadioDeviceState._hydratedRepeatersPlayer = nil
 end
 
 local function isRepeaterPowered(rep)
@@ -360,6 +407,7 @@ end
 
 function RadioDeviceState.GetActiveBaseRepeater(player, targetX, targetY)
     if not player then return nil end
+    hydrateRepeatersFromPlayer(player)
     local px = tonumber(safeCallMethod(player, "getX"))
     local py = tonumber(safeCallMethod(player, "getY"))
     if not px or not py then return nil end
@@ -386,8 +434,11 @@ function RadioDeviceState.GetActiveBaseRepeater(player, targetX, targetY)
             end
         end
     end
-    for i = 1, #deadKeys do
-        RadioDeviceState._repeaters[deadKeys[i]] = nil
+    if #deadKeys > 0 then
+        for i = 1, #deadKeys do
+            RadioDeviceState._repeaters[deadKeys[i]] = nil
+        end
+        saveRepeatersToPlayer(player)
     end
     return best
 end

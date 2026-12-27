@@ -117,15 +117,115 @@ local function colorBlend(color, underLayer, fade)
     }
 end
 
-function Marker:render()
+local function resolvePortraitPanelClass()
+    local ui = PsychopatzCore and PsychopatzCore.UI or nil
+    if ui and type(ui.PortraitPanel) == "table" and type(ui.PortraitPanel.new) == "function" then
+        return ui.PortraitPanel
+    end
+    local ok, loaded = pcall(require, "PsychopatzCore/UI/Components/PsychopatzPortraitPanel")
+    if ok and type(loaded) == "table" and type(loaded.new) == "function" then
+        return loaded
+    end
+    return nil
+end
+
+function Marker:setPortraitSpec(spec, sig)
+    if type(spec) ~= "table" then
+        self._portraitSig = nil
+        if self.portraitPanel then
+            if type(self.portraitPanel.setVisible) == "function" then
+                self.portraitPanel:setVisible(false)
+            else
+                self.portraitPanel.visible = false
+            end
+        end
+        return false
+    end
+    local nextSig = tostring(sig or tostring(spec.actorID or spec.identitySeed or spec.name or "entity"))
+    if self._portraitSig == nextSig and self.portraitPanel then
+        if type(self.portraitPanel.setVisible) == "function" then
+            self.portraitPanel:setVisible(true)
+        else
+            self.portraitPanel.visible = true
+        end
+        return true
+    end
+    local PortraitPanel = resolvePortraitPanelClass()
+    if not PortraitPanel then return false end
+    if not self.portraitPanel then
+        local size = 34
+        local px = math.floor((self.width - size) / 2)
+        local py = math.floor((self.height - size) / 2)
+        local panel = PortraitPanel:new(px, py, size, size, {
+            zoom = 18,
+            xOffset = 0,
+            yOffset = -0.85,
+            direction = IsoDirections and IsoDirections.S,
+            animSetName = false,
+            stateName = "idle",
+            animate = false,
+            faceOnly = true,
+            includeCurrentClothing = true,
+            clothingMode = "current",
+            showBackground = false,
+            showBorder = false,
+            screenVariant = "none",
+            padding = 0,
+        })
+        panel.bConsumeMouseEvents = false
+        if panel.initialise then panel:initialise() end
+        if panel.instantiate then panel:instantiate() end
+        if panel.modelView then panel.modelView.bConsumeMouseEvents = false end
+        if self.addChild then self:addChild(panel) end
+        self.portraitPanel = panel
+    end
+    if type(self.portraitPanel.setTarget) == "function" then
+        local ok = pcall(self.portraitPanel.setTarget, self.portraitPanel, nil, spec, true)
+        if ok then
+            self._portraitSig = nextSig
+            if type(self.portraitPanel.setVisible) == "function" then
+                self.portraitPanel:setVisible(true)
+            else
+                self.portraitPanel.visible = true
+            end
+            return true
+        end
+    end
+    return false
+end
+
+function Marker:prerender()
     if not self.visible or self.duration <= 0 then return end
+    if self.posX and self.posY and self.player and IsoUtils and type(IsoUtils.DistanceTo) == "function" then
+        self.distanceToPoint = IsoUtils.DistanceTo(self.posX, self.posY, self.player:getX(), self.player:getY())
+    end
     self:setAngleFromPoint(self.posX, self.posY)
     local centerX = self.width / 2
     local centerY = self.height / 2
     local radius = math.max(1, tonumber(self.radius) or Marker.maxRange)
     local fade = 0.2 + (0.8 * (1 - (self.distanceToPoint / radius)))
     local color = colorBlend(self.markerColor, { r = 0.22, g = 0.22, b = 0.22, a = 1 }, fade)
-    self:drawTexture(self.textureBG, centerX - Marker.iconSize / 2, centerY - Marker.iconSize / 2, 1, color.r, color.g, color.b)
+    local hasPortrait = self.portraitPanel ~= nil and self._portraitSig ~= nil
+        and (self.portraitPanel.visible ~= false)
+    -- Draw filled circular base in prerender() so child PortraitPanel renders
+    -- cleanly ON TOP of it instead of being covered by an 85%-opaque yellow disc.
+    local bgScale = hasPortrait and 0.62 or 1.0
+    self:drawTexture(
+        self.textureBG,
+        centerX - Marker.iconSize / 2,
+        centerY - Marker.iconSize / 2,
+        1,
+        color.r * bgScale,
+        color.g * bgScale,
+        color.b * bgScale
+    )
+end
+
+function Marker:render()
+    if not self.visible or self.duration <= 0 then return end
+    local centerX = self.width / 2
+    local centerY = self.height / 2
+    local radius = math.max(1, tonumber(self.radius) or Marker.maxRange)
     if self.desc then self:drawTextCentre(self.desc, centerX, centerY + 25, 1, 1, 1, 1, UIFont.Small) end
     local distanceY = self.desc and centerY + 38 or centerY + 25
     self:drawTextCentre(self:formatDistance(self.distanceToPoint), centerX, distanceY, 0.8, 0.8, 0.8, 1, UIFont.Small)
@@ -141,8 +241,11 @@ function Marker:render()
     else
         pointTexture = self.texturePointFar
     end
+    -- Hollow outer compass ring + directional pointer draws cleanly around the portrait
     self:DrawTextureAngle(pointTexture, centerX, centerY, self.angle)
-    if self.textureIcon then
+    local hasPortrait = self.portraitPanel ~= nil and self._portraitSig ~= nil
+        and (self.portraitPanel.visible ~= false)
+    if (not hasPortrait) and self.textureIcon then
         self:drawTexture(self.textureIcon, centerX - Marker.iconSize / 2, centerY - Marker.iconSize / 2, 1, 1, 1, 1)
     end
     ISUIElement.render(self)
@@ -150,7 +253,6 @@ end
 
 function Marker:setEnabled(value) self.enabled = value end
 function Marker:getEnabled() return self.enabled end
-function Marker:prerender() end
 function Marker:refresh()
     self.opacity = 0
     self.opacityGain = 2

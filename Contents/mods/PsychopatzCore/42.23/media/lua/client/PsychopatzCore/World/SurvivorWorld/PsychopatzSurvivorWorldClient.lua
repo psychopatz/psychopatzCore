@@ -132,6 +132,23 @@ end
 function Client.InvalidateActorPresentationCache() Client.ActorPresentationCache = nil; return true end
 function Client.GetActor(actorID) return ProjectionClient.Get(actorID) end
 
+function Client.GetProjectedActorPosition(actorOrID, nowHours)
+    local entry = type(actorOrID) == "table" and actorOrID or Client.GetActor(actorOrID)
+    if type(entry) ~= "table" then return nil end
+    local hour = tonumber(nowHours)
+    if hour == nil then
+        local time = getGameTime and getGameTime() or nil
+        hour = time and time.getWorldAgeHours and tonumber(time:getWorldAgeHours()) or nil
+    end
+    if hour and Presentation and type(Presentation.ProjectActorPosition) == "function" then
+        local proj = Presentation.ProjectActorPosition(entry, hour)
+        if type(proj) == "table" and tonumber(proj.x) ~= nil and tonumber(proj.y) ~= nil then
+            return proj
+        end
+    end
+    return type(entry.position) == "table" and entry.position or nil
+end
+
 do local _m = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldClient_Knowledge"; _m.attach(Client) end
 
 function Client.RequestDiscovery()

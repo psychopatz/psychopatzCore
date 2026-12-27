@@ -302,4 +302,139 @@ function Renderer.DrawBanner(target, banner, x, y, width, height, options)
     return true, { x = x - 6, y = y - 2, w = flagW + 12, h = flagH + 6 }
 end
 
+local MYSTERY_BANNER = {
+    schemaVersion = 1,
+    backgroundColorID = "gray",
+    layers = {
+        { symbolID = "Question", colorID = "white", scale = 0.78, offsetX = 0, offsetY = 0 },
+    },
+}
+
+local PLAYER_FALLBACK_BANNER = {
+    schemaVersion = 1,
+    backgroundColorID = "green",
+    layers = {
+        { symbolID = "House", colorID = "white", scale = 0.78, offsetX = 0, offsetY = 0 },
+    },
+}
+
+local NEUTRAL_FALLBACK_BANNER = {
+    schemaVersion = 1,
+    backgroundColorID = "blue",
+    layers = {
+        { symbolID = "House", colorID = "white", scale = 0.78, offsetX = 0, offsetY = 0 },
+    },
+}
+
+function Renderer.MysteryBanner()
+    return MYSTERY_BANNER
+end
+
+function Renderer.SettlementFallbackBanner(isPlayer)
+    return isPlayer == true and PLAYER_FALLBACK_BANNER or NEUTRAL_FALLBACK_BANNER
+end
+
+local function drawMapCircle(map, cx, cy, radius, thickness, r, g, b, a, segments)
+    if not map or not map.javaObject or not map.javaObject.DrawLine then return false end
+    local count = segments or 32
+    local step = (math.pi * 2) / count
+    local prevX = cx + radius
+    local prevY = cy
+    for i = 1, count do
+        local ang = step * i
+        local nx = cx + math.cos(ang) * radius
+        local ny = cy + math.sin(ang) * radius
+        map.javaObject:DrawLine(nil, prevX, prevY, nx, ny, thickness or 1, r, g, b, a)
+        prevX, prevY = nx, ny
+    end
+    return true
+end
+
+local function measureSmallText(str)
+    local mgr = type(getTextManager) == "function" and getTextManager() or nil
+    if mgr and type(mgr.MeasureStringX) == "function" and UIFont and UIFont.Small then
+        local ok, w = pcall(mgr.MeasureStringX, mgr, UIFont.Small, tostring(str or ""))
+        if ok and tonumber(w) then return tonumber(w) end
+    end
+    return #(tostring(str or "")) * 6.5
+end
+
+-- Unified World Map settlement marker renderer shared across PsychopatzCore,
+-- DynamicTrading, and ProjectHoomans (zero split settlement rendering).
+-- Draws a subtle territory circle (if requested), dark circular anchor plate,
+-- centered hanging swallowtail faction (or '?' mystery) banner, and crisp dark
+-- pill nameplate below the banner tails.
+function Renderer.DrawMapSettlementMarker(map, uiX, uiY, spec)
+    if not map or tonumber(uiX) == nil or tonumber(uiY) == nil then return false end
+    spec = type(spec) == "table" and spec or {}
+    local cx, cy = tonumber(uiX), tonumber(uiY)
+    local hovered = spec.hovered == true
+    local alpha = tonumber(spec.alpha) or 1.0
+    local col = type(spec.color) == "table" and spec.color or { r = 0.36, g = 0.80, b = 1.00 }
+    local r = tonumber(col.r) or 0.36
+    local g = tonumber(col.g) or 0.80
+    local b = tonumber(col.b) or 1.00
+
+    -- 1. Optional circular territory outline (when worldCoords + radiusTiles provided)
+    local radiusTiles = tonumber(spec.territoryRadius)
+    if radiusTiles and radiusTiles > 0 and map.mapAPI and tonumber(spec.worldX) and tonumber(spec.worldY) then
+        local ex = map.mapAPI:worldToUIX(tonumber(spec.worldX) + radiusTiles, tonumber(spec.worldY))
+        local ey = map.mapAPI:worldToUIY(tonumber(spec.worldX) + radiusTiles, tonumber(spec.worldY))
+        local ringR = math.sqrt((ex - cx) * (ex - cx) + (ey - cy) * (ey - cy))
+        ringR = max(14, min(260, ringR))
+        drawMapCircle(map, cx, cy, ringR, hovered and 1.5 or 1, r, g, b, hovered and 0.72 or 0.48, 32)
+    end
+
+    -- 2. Subtle dark circular anchor medallion behind the banner center
+    local dotTex = getTexture and getTexture("media/ui/circle.png") or nil
+    local plateR = hovered and 18 or 15
+    if dotTex and map.drawTextureScaledAspect then
+        map:drawTextureScaledAspect(dotTex, cx - plateR, cy - plateR, plateR * 2, plateR * 2,
+            alpha * 0.72, 0.04, 0.05, 0.07)
+    end
+    drawMapCircle(map, cx, cy, plateR, 1, r, g, b, alpha * (hovered and 0.90 or 0.55), 24)
+
+    -- 3. Centered hanging swallowtail banner (real faction banner OR '?' mystery banner)
+    local isUnknown = spec.unknown == true
+    local banner = (type(spec.banner) == "table" and spec.banner)
+        or (isUnknown and MYSTERY_BANNER or Renderer.SettlementFallbackBanner(spec.isPlayer == true))
+    local bw = hovered and 24 or 20
+    local bh = hovered and 32 or 26
+    local bx = floor(cx - bw * 0.5)
+    local by = floor(cy - bh * 0.5)
+    Renderer.DrawBanner(map, banner, bx, by, bw, bh, {
+        alpha = alpha,
+        accentColor = isUnknown and { r = 0.62, g = 0.72, b = 0.86 } or { r = r, g = g, b = b },
+        fallbackGlyph = spec.fallbackGlyph or (isUnknown and "?" or "H"),
+        useBannerBackground = true,
+        wind = hovered and 0.40 or 0.20,
+    })
+
+    -- 4. Crisp dark nameplate pill below the banner tails (zero text clashes!)
+    local label = type(spec.label) == "string" and spec.label ~= "" and spec.label or nil
+    local subtitle = type(spec.subtitle) == "string" and spec.subtitle ~= "" and spec.subtitle or nil
+    if label then
+        local textW = max(measureSmallText(label), subtitle and measureSmallText(subtitle) or 0)
+        local pillW = max(56, floor(textW) + 14)
+        local pillH = subtitle and 30 or 18
+        local pillX = floor(cx - pillW * 0.5)
+        local pillY = floor(cy + bh * 0.5 + 6)
+        if map.drawRect then
+            map:drawRect(pillX, pillY, pillW, pillH, alpha * 0.84, 0.04, 0.05, 0.07)
+            map:drawRect(pillX, pillY, pillW, 2, alpha * 0.90, r, g, b)
+        end
+        if map.drawRectBorder then
+            map:drawRectBorder(pillX, pillY, pillW, pillH, alpha * 0.65, r * 0.75, g * 0.75, b * 0.75)
+        end
+        if map.drawTextCentre then
+            local font = UIFont and UIFont.Small or nil
+            map:drawTextCentre(label, cx, pillY + 3, 0.96, 0.98, 1.0, alpha, font)
+            if subtitle then
+                map:drawTextCentre(subtitle, cx, pillY + 16, r, g, b, alpha * 0.92, font)
+            end
+        end
+    end
+    return true
+end
+
 return Renderer

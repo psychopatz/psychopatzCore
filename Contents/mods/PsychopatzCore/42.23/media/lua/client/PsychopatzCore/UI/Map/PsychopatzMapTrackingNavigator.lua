@@ -10,7 +10,7 @@
 --     grounded signal-lost cue so players immediately feel battery discipline).
 -- Kahlua2-safe Lua 5.1.
 
-require "PsychopatzCore/EventMarkers/PsychopatzEventMarkerHandler"
+pcall(require, "PsychopatzCore/EventMarkers/PsychopatzEventMarkerHandler")
 local MapTracking = require "PsychopatzCore/World/PsychopatzMapTracking"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -27,14 +27,16 @@ Nav._lastUpdateMs = tonumber(Nav._lastUpdateMs) or 0
 Nav._tickRegistered = Nav._tickRegistered == true
 
 local CATEGORY_ICONS = {
+    settlement = "tent.png",
     base = "tent.png",
-    colonist = "survivor.png",
-    companion = "survivor.png",
-    trader = "trader.png",
-    survivor = "survivor.png",
-    quest = "objective.png",
-    objective = "objective.png",
-    waypoint = "pin.png",
+    place = "roadblock.png",
+    waypoint = "roadblock.png",
+    colonist = "crew.png",
+    companion = "crew.png",
+    trader = "loot.png",
+    survivor = "friend.png",
+    quest = "defend.png",
+    objective = "defend.png",
 }
 
 local function nowMs()
@@ -103,6 +105,9 @@ function Nav.StopNavigation(reason, silent)
     Nav._activePinID = nil
     Nav._lastUpdateMs = 0
     removeMarker()
+    if reason ~= "reset" and MapTracking and type(MapTracking.SetPersistedNavPin) == "function" then
+        MapTracking.SetPersistedNavPin(nil)
+    end
     if wasActive and silent ~= true and reason then
         emitSignalLostCue(reason)
     end
@@ -124,6 +129,15 @@ function Nav.Update(force)
     if not pin then
         Nav.StopNavigation("expired")
         return false
+    end
+
+    -- Keep server-authoritative SurvivorWorld actor projections fresh while
+    -- navigating in-world with the World Map closed.
+    if pin.kind == "actor" then
+        local swClient = PsychopatzCore and PsychopatzCore.SurvivorWorldClient or nil
+        if swClient and type(swClient.RequestActorsIfDue) == "function" then
+            pcall(swClient.RequestActorsIfDue, 1500)
+        end
     end
 
     local player = currentPlayer()
@@ -160,11 +174,17 @@ function Nav.Update(force)
     local setFn = markers and (markers.Set or markers.set) or nil
     if type(setFn) ~= "function" then return false end
     local icon = (pin.meta and pin.meta.markerIcon)
-        or CATEGORY_ICONS[tostring(resolved.category or "waypoint")]
-        or "pin.png"
+        or CATEGORY_ICONS[tostring(resolved.category or "place")]
+        or "roadblock.png"
     local color = resolved.color or { r = 0.45, g = 1.0, b = 0.55 }
     local label = tostring(resolved.label or pinID)
-    setFn(Nav.MARKER_ID, icon, Nav.MARKER_DURATION, resolved.x, resolved.y, color, label)
+    local portraitSpec = (type(MapTracking.ResolvePortraitSpec) == "function")
+        and MapTracking.ResolvePortraitSpec(pin, resolved) or nil
+    local portraitSig = portraitSpec and (tostring(resolved.actorID or pinID) .. ":" .. tostring(resolved.actorEntry and resolved.actorEntry.revision or 0)) or nil
+    setFn(Nav.MARKER_ID, icon, Nav.MARKER_DURATION, resolved.x, resolved.y, color, label, {
+        portraitSpec = portraitSpec,
+        portraitSig = portraitSig,
+    })
     return true
 end
 
@@ -176,8 +196,25 @@ function Nav.NavigateTo(pinID)
     Nav._activePinID = pinID
     Nav._lastUpdateMs = 0
     MapTracking.SetFocus(pinID)
+    if type(MapTracking.SetPersistedNavPin) == "function" then
+        MapTracking.SetPersistedNavPin(pinID)
+    end
     local ok = Nav.Update(true)
     return ok, ok and "navigating" or "navigation_blocked"
+end
+
+function Nav.RestorePersisted(player)
+    if Nav._activePinID ~= nil then return true end
+    if not MapTracking or type(MapTracking.GetPersistedNavPin) ~= "function" then return false end
+    local savedID = MapTracking.GetPersistedNavPin(player)
+    if not savedID or savedID == "" then return false end
+    if MapTracking.GetPin(savedID) then
+        Nav._activePinID = savedID
+        Nav._lastUpdateMs = 0
+        Nav.Update(true)
+        return true
+    end
+    return false
 end
 
 function Nav.ToggleNavigate(pinID)
@@ -213,6 +250,12 @@ if not Nav._tickRegistered then
     end
     if Events and Events.OnResetLua and type(Events.OnResetLua.Add) == "function" then
         Events.OnResetLua.Add(onResetSession)
+    end
+    if Events and Events.OnGameStart and type(Events.OnGameStart.Add) == "function" then
+        Events.OnGameStart.Add(function() Nav.RestorePersisted() end)
+    end
+    if Events and Events.OnCreatePlayer and type(Events.OnCreatePlayer.Add) == "function" then
+        Events.OnCreatePlayer.Add(function(_, p) Nav.RestorePersisted(p) end)
     end
 end
 

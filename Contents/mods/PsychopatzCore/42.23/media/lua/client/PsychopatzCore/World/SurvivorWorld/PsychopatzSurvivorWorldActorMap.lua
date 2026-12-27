@@ -211,10 +211,16 @@ function ActorMap.BuildMarkers()
     local trackedObj = Client.GetTracked and Client.GetTracked() or nil
     local tracked = trackedObj and tostring(trackedObj.actorID or "") or nil
     local debugAll = Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled() == true
+    local displayMod = PsychopatzCore and PsychopatzCore.MapDisplaySettings or nil
+    local displayRev = displayMod and type(displayMod.GetRevision) == "function"
+        and displayMod.GetRevision() or 0
+    local namesGlobal = displayMod and type(displayMod.AreNamesVisible) == "function"
+        and displayMod.AreNamesVisible() == true or false
     local entries, now, cache = projectedEntries(), I.nowMs(), ActorMap.MarkerCache
     if cache and cache.entries == entries and cache.selected == selected
         and cache.tracked == tracked and cache.trackingRev == trackingRev
         and cache.focusedID == focusedID and cache.debugAll == debugAll
+        and cache.displayRev == displayRev
         and now ~= nil and cache.at ~= nil and now >= cache.at
         and now - cache.at < math.max(0, tonumber(ActorMap.RefreshMs) or 500)
     then return cache.markers end
@@ -262,14 +268,17 @@ function ActorMap.BuildMarkers()
                     local isSelected = selected == actorID
                     local isTracked = isTrackedVisible
                     local isFocused = isTracked and focusedID == actorID
+                    -- Preserve the actor's true role color (Gold Trader, Emerald Colonist,
+                    -- Sky Contact, Crimson Hostile) instead of turning every tracked actor
+                    -- green; radio tracking is signified by the distinct Radio Cyan ring.
                     markers[#markers + 1] = {
                         actorID = actorID, entry = entry, position = position,
                         label = style.label,
-                        color = isTracked and TRACKED_COLOR or isSelected and SELECTED_COLOR or style.color,
+                        color = isSelected and SELECTED_COLOR or style.color,
                         icon = style.icon, banner = style.banner, badge = style.badge,
                         subtitle = style.subtitle, hoverMetadata = style.hoverMetadata,
-                        showLabel = style.showLabel == true,
-                        size = isTracked and math.max(style.size, 13)
+                        showLabel = style.showLabel == true or namesGlobal == true,
+                        size = isTracked and math.max(style.size, 12)
                             or isSelected and math.max(style.size, 12) or style.size,
                         selected = isSelected, tracked = isTracked, focused = isFocused,
                     }
@@ -281,7 +290,7 @@ function ActorMap.BuildMarkers()
     ActorMap.MarkerCache = {
         entries = entries, selected = selected, tracked = tracked,
         trackingRev = trackingRev, focusedID = focusedID, debugAll = debugAll,
-        at = now, markers = markers,
+        displayRev = displayRev, at = now, markers = markers,
     }
     return markers
 end

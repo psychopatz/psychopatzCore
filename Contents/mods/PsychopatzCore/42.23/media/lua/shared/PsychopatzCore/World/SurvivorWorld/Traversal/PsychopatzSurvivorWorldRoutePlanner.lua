@@ -6,10 +6,10 @@ local ScavengeLedger = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSur
 
 local Planner = {}
 
-Planner.SNAP_RADIUS = 160
-Planner.MAX_SECTORS_PER_ROUTE = 9
-Planner.MAX_EXPANSIONS = 96
-Planner.MAX_WAYPOINTS = 12
+Planner.SNAP_RADIUS = 180
+Planner.MAX_SECTORS_PER_ROUTE = 24
+Planner.MAX_EXPANSIONS = 220
+Planner.MAX_WAYPOINTS = 14
 Planner.MIN_CORRIDOR_DISTANCE = 24
 Planner.MAX_ROUTE_CACHE = 64
 Planner.MAX_COLD_PLANS_PER_TICK = 4

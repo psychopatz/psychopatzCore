@@ -129,6 +129,9 @@ function Store.Load()
     local discData = StoreManager.loadShard(Store.STORE_ID, "discovery", nil, function(r)
         return r:readValue()
     end)
+    local rvData = StoreManager.loadShard(Store.STORE_ID, "rendezvous", nil, function(r)
+        return r:readValue()
+    end)
 
     local world = {
         worldSeed = staticData.worldSeed,
@@ -150,6 +153,16 @@ function Store.Load()
         local repaired = Store.SanitizeLoadedRegistry(registry)
         if type(dynData.scavengeLedger) == "table" then
             ScavengeLedger.RestoreSnapshot(dynData.scavengeLedger)
+        end
+        if type(rvData) == "table" then
+            local rv = PsychopatzCore and PsychopatzCore.ActorRendezvous or nil
+            if not rv then
+                local okRV, loadedRV = pcall(require, "PsychopatzCore/Actors/PsychopatzActorRendezvous")
+                if okRV and type(loadedRV) == "table" then rv = loadedRV end
+            end
+            if rv and type(rv.ImportState) == "function" then
+                pcall(rv.ImportState, rvData)
+            end
         end
         Store.Loaded = true
         Store.Dirty = repaired > 0
@@ -199,6 +212,16 @@ function Store.Save()
         sw:beginSection(1, 0):writeValue(w.discovery)
     end, skipOpts)
     if not okP then return false, errP end
+
+    local rv = PsychopatzCore and PsychopatzCore.ActorRendezvous or nil
+    if rv and type(rv.ExportState) == "function" then
+        local rvSnap = rv.ExportState()
+        if type(rvSnap) == "table" then
+            StoreManager.commitShard(Store.STORE_ID, "rendezvous", nil, function(sw)
+                sw:beginSection(1, 0):writeValue(rvSnap)
+            end, skipOpts)
+        end
+    end
 
     Store.Dirty = false
     Store.Loaded = true

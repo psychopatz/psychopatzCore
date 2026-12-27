@@ -417,6 +417,14 @@ function Tools.EnsureButtons(map)
     return true
 end
 
+function Tools.Open(map)
+    for _, definition in ipairs(listTools()) do
+        if type(definition.onMapOpen) == "function" then
+            pcall(definition.onMapOpen, map)
+        end
+    end
+end
+
 function Tools.Close()
     for _, definition in ipairs(listTools()) do
         if type(definition.onMapClose) == "function" then
@@ -458,6 +466,8 @@ if ISWorldMap and not ISWorldMap._psychopatzCoreMapHostPatched then
     function ISWorldMap:createChildren()
         if originalCreateChildren then originalCreateChildren(self) end
         Tools.EnsureButtons(self)
+        Tools.Open(self)
+        MapEvents.Dispatch("onOpen", self)
     end
 
     function ISWorldMap:prerender()

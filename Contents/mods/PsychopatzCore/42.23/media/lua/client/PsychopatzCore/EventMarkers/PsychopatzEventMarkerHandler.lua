@@ -9,7 +9,7 @@ Handler.markers = Handler.markers or {}
 -- Legacy alias retained for existing Dynamic Trading callers.
 EventMarkerHandler = Handler
 
-function Handler.set(markerID, icon, duration, posX, posY, color, desc)
+function Handler.set(markerID, icon, duration, posX, posY, color, desc, opts)
     markerID = tostring(markerID or "")
     duration = tonumber(duration) or 0
     if markerID == "" then return nil end
@@ -27,6 +27,13 @@ function Handler.set(markerID, icon, duration, posX, posY, color, desc)
         marker:setDuration(duration)
         if color then marker.markerColor = color end
         if desc ~= nil then marker.desc = desc end
+        if type(marker.setPortraitSpec) == "function" then
+            if type(opts) == "table" and type(opts.portraitSpec) == "table" then
+                marker:setPortraitSpec(opts.portraitSpec, opts.portraitSig)
+            else
+                marker:setPortraitSpec(nil)
+            end
+        end
         marker:update(posX, posY)
     end
     return marker
@@ -36,6 +43,9 @@ function Handler.remove(markerID)
     markerID = tostring(markerID or "")
     local marker = Handler.markers[markerID]
     if not marker then return false end
+    if type(marker.setPortraitSpec) == "function" then
+        marker:setPortraitSpec(nil)
+    end
     marker:setDuration(0)
     marker:setVisible(false)
     marker:removeFromUIManager()

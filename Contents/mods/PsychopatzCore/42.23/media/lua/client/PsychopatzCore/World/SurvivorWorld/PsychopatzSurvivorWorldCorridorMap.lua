@@ -40,18 +40,64 @@ function CorridorMap.SetResourcesEnabled(enabled)
     return CorridorMap.ResourcesEnabled
 end
 
+local function canUseDebug()
+    if Client and type(Client.CanUseDebugPresentation) == "function" then
+        return Client.CanUseDebugPresentation() == true
+    end
+    if Client and type(Client.IsDebugPresentationEnabled) == "function" then
+        return Client.IsDebugPresentationEnabled() == true
+    end
+    return false
+end
+
 local function isDebugVisible()
-    return CorridorMap.Enabled == true
-        and Client
-        and type(Client.IsDebugPresentationEnabled) == "function"
-        and Client.IsDebugPresentationEnabled() == true
+    return CorridorMap.Enabled == true and canUseDebug()
 end
 
 local function isResourcesVisible()
-    return CorridorMap.ResourcesEnabled == true
-        and Client
-        and type(Client.IsDebugPresentationEnabled) == "function"
-        and Client.IsDebugPresentationEnabled() == true
+    return CorridorMap.ResourcesEnabled == true and canUseDebug()
+end
+
+CorridorMap._lastEnsureAtMs = tonumber(CorridorMap._lastEnsureAtMs) or 0
+CorridorMap._lastEnsureSector = CorridorMap._lastEnsureSector or nil
+
+local function nowMs()
+    if type(getTimestampMs) == "function" then
+        local v = tonumber(getTimestampMs())
+        if v then return v end
+    end
+    if type(getTimeInMillis) == "function" then
+        local v = tonumber(getTimeInMillis())
+        if v then return v end
+    end
+    return 0
+end
+
+local function ensureViewportSectors()
+    if type(CorridorGraph.EnsureSector) ~= "function" or type(CorridorGraph.SectorCoords) ~= "function" then
+        return
+    end
+    local p = (type(getSpecificPlayer) == "function" and getSpecificPlayer(0))
+        or (type(getPlayer) == "function" and getPlayer()) or nil
+    if not p or type(p.getX) ~= "function" or type(p.getY) ~= "function" then return end
+    local okX, px = pcall(p.getX, p)
+    local okY, py = pcall(p.getY, p)
+    if not (okX and okY and tonumber(px) and tonumber(py)) then return end
+    local sx, sy = CorridorGraph.SectorCoords(tonumber(px), tonumber(py))
+    local secKey = tostring(sx) .. ":" .. tostring(sy)
+    local t = nowMs()
+    if CorridorMap._lastEnsureSector == secKey and t > 0 and CorridorMap._lastEnsureAtMs > 0
+        and (t - CorridorMap._lastEnsureAtMs) < 1500
+    then
+        return
+    end
+    CorridorMap._lastEnsureSector = secKey
+    CorridorMap._lastEnsureAtMs = t
+    for dx = -2, 2 do
+        for dy = -2, 2 do
+            pcall(CorridorGraph.EnsureSector, sx + dx, sy + dy)
+        end
+    end
 end
 
 function CorridorMap.ListDiagnostics()
@@ -97,6 +143,7 @@ function CorridorMap.Render(map)
     if not isDebugVisible() or not map or not map.mapAPI then
         return
     end
+    ensureViewportSectors()
     local snapshot = CorridorGraph.GetDebugSnapshot()
     if type(snapshot) ~= "table" then return end
     local width = tonumber(map.width) or 0
@@ -114,6 +161,30 @@ function CorridorMap.Render(map)
                 or (x2 >= -32 and x2 <= width + 32 and y2 >= -32 and y2 <= height + 32)
             then
                 map.javaObject:DrawLine(nil, x1, y1, x2, y2, 1, 0.25, 0.85, 0.95, 0.45)
+            end
+        end
+        -- Also visualize inter-sector bridge connections so the road corridor web is continuous
+        local allNodes = snapshot.nodes or {}
+        local bridgeMaxSq = (CorridorGraph.MAX_EDGE_DISTANCE or 190) * (CorridorGraph.MAX_EDGE_DISTANCE or 190)
+        local cap = math.min(#allNodes, 240)
+        for i = 1, cap do
+            local a = allNodes[i]
+            for j = i + 1, cap do
+                local b = allNodes[j]
+                if a.sectorKey ~= b.sectorKey then
+                    local dx, dy = b.x - a.x, b.y - a.y
+                    if (dx * dx + dy * dy) <= bridgeMaxSq then
+                        local x1 = map.mapAPI:worldToUIX(a.x, a.y)
+                        local y1 = map.mapAPI:worldToUIY(a.x, a.y)
+                        local x2 = map.mapAPI:worldToUIX(b.x, b.y)
+                        local y2 = map.mapAPI:worldToUIY(b.x, b.y)
+                        if (x1 >= -32 and x1 <= width + 32 and y1 >= -32 and y1 <= height + 32)
+                            or (x2 >= -32 and x2 <= width + 32 and y2 >= -32 and y2 <= height + 32)
+                        then
+                            map.javaObject:DrawLine(nil, x1, y1, x2, y2, 1, 0.42, 0.95, 0.80, 0.35)
+                        end
+                    end
+                end
             end
         end
     end
@@ -186,6 +257,7 @@ function CorridorMap.RenderBuildingResources(map)
     if not isResourcesVisible() or not map or not map.mapAPI then
         return
     end
+    ensureViewportSectors()
     local snapshot = CorridorGraph.GetDebugSnapshot()
     if type(snapshot) ~= "table" then return end
     local width = tonumber(map.width) or 0
