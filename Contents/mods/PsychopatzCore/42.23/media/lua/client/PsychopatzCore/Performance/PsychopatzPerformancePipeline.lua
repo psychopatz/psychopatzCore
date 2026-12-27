@@ -4,6 +4,8 @@
 -- (PsychopatzVoiceGateway / PBrainZ) in one place.
 -- Kahlua2-safe Lua 5.1.
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
 require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
 require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
 require "PsychopatzCore/Voice/PsychopatzVoicePlayback"
@@ -12,6 +14,7 @@ require "PsychopatzCore/Performance/PsychopatzPerformanceCues"
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.Performance = PsychopatzCore.Performance or {}
 
+local Channel = PsychopatzCore.Conversation and PsychopatzCore.Conversation.Channel
 local Performance = PsychopatzCore.Performance
 local Voice = PsychopatzCore.Voice
 local Profile = Voice.Profile
@@ -54,11 +57,19 @@ local function trim(value)
     return s
 end
 
+local function compareBodySinks(a, b)
+    local pa = BODY_SINKS[a] and BODY_SINKS[a].priority or 0
+    local pb = BODY_SINKS[b] and BODY_SINKS[b].priority or 0
+    if pa ~= pb then return pa > pb end
+    return a < b
+end
+
 -- Register a mod-specific live-body adapter (e.g., ProjectHoomans).
 -- handler = {
 --   priority = 50,
 --   resolveBody = function(actorID, ctx) return IsoGameCharacter or nil end,
 --   performBody = function(actorID, body, cue, ctx) return handledAnimBool end,
+--   performChoreography = function(actorID, body, cue, ctx) return handledChoreoBool end,
 -- }
 function Pipeline.RegisterBodySink(sinkID, handler)
     sinkID = trim(sinkID)
@@ -71,12 +82,7 @@ function Pipeline.RegisterBodySink(sinkID, handler)
         if BODY_SINK_ORDER[i] == sinkID then found = true; break end
     end
     if not found then BODY_SINK_ORDER[#BODY_SINK_ORDER + 1] = sinkID end
-    table.sort(BODY_SINK_ORDER, function(a, b)
-        local pa = BODY_SINKS[a] and BODY_SINKS[a].priority or 0
-        local pb = BODY_SINKS[b] and BODY_SINKS[b].priority or 0
-        if pa ~= pb then return pa > pb end
-        return a < b
-    end)
+    PC_Util.sort(BODY_SINK_ORDER, compareBodySinks)
     return true, sinkID
 end
 
@@ -91,7 +97,15 @@ function Pipeline.UnregisterBodySink(sinkID)
 end
 
 local function resolveLiveBody(actorID, ctx)
-    if type(ctx) == "table" and ctx.body then return ctx.body, nil end
+    if type(ctx) == "table" and ctx.body then
+        for i = 1, #BODY_SINK_ORDER do
+            local sink = BODY_SINKS[BODY_SINK_ORDER[i]]
+            if sink and (type(sink.performBody) == "function" or type(sink.performChoreography) == "function") then
+                return ctx.body, sink
+            end
+        end
+        return ctx.body, nil
+    end
     if actorID == "" then return nil, nil end
     for i = 1, #BODY_SINK_ORDER do
         local sink = BODY_SINKS[BODY_SINK_ORDER[i]]
@@ -101,6 +115,37 @@ local function resolveLiveBody(actorID, ctx)
         end
     end
     return nil, nil
+end
+
+local function hasPhysicalContact(ctx)
+    if type(ctx) ~= "table" then return false end
+    if Channel and type(Channel.HasCapability) == "function" then
+        local ch = ctx.channel or Channel.Resolve(ctx.channelMedium or "in_person")
+        return Channel.HasCapability(ch, "physicalContact") == true
+    end
+    local medium = string.lower(tostring(ctx.channelMedium or "in_person"))
+    return medium ~= "radio" and medium ~= "walkie"
+end
+
+local function dispatchChoreography(actorID, body, cue, ctx, preferredSink)
+    if not cue or not cue.choreographyEvent or cue.choreographyEvent == "" then
+        return false
+    end
+    if not hasPhysicalContact(ctx) then
+        return false
+    end
+    if preferredSink and type(preferredSink.performChoreography) == "function" then
+        local ok, handled = pcall(preferredSink.performChoreography, actorID, body, cue, ctx)
+        if ok and handled == true then return true end
+    end
+    for i = 1, #BODY_SINK_ORDER do
+        local sink = BODY_SINKS[BODY_SINK_ORDER[i]]
+        if sink and sink ~= preferredSink and type(sink.performChoreography) == "function" then
+            local ok, handled = pcall(sink.performChoreography, actorID, body, cue, ctx)
+            if ok and handled == true then return true end
+        end
+    end
+    return false
 end
 
 local function ttsWillHandle(message)
@@ -179,6 +224,16 @@ local function extractActorContext(message, opts)
         or (type(signalInfo) == "table" and tonumber(signalInfo.quality))
         or nil
 
+    local normalizedMedium = string.lower(tostring(channelMedium or "in_person"))
+    local resolvedChannel = nil
+    if Channel and type(Channel.Resolve) == "function" then
+        resolvedChannel = Channel.Resolve({
+            channel = opts.channel or perf.channel or (spec and spec.channel) or (viewCtx and viewCtx.channel),
+            medium = normalizedMedium,
+            context = viewCtx,
+        })
+    end
+
     return {
         actorID = actorID,
         id = actorID,
@@ -187,7 +242,8 @@ local function extractActorContext(message, opts)
         voiceRegister = register,
         voiceProfile = opts.voiceProfile or perf.voiceProfile
             or (portraitSpec and portraitSpec.voiceProfile),
-        channelMedium = string.lower(tostring(channelMedium or "in_person")),
+        channelMedium = normalizedMedium,
+        channel = resolvedChannel,
         signalQuality = signalQuality,
         muffled = opts.muffled == true or perf.muffled == true,
         sneaking = opts.sneaking == true or perf.sneaking == true,
@@ -195,6 +251,7 @@ local function extractActorContext(message, opts)
         surfaceID = trim(opts.surfaceID or (message and message.conversationID) or "portrait_default"),
         body = opts.body,
         view = view,
+        message = message,
     }
 end
 
@@ -206,6 +263,9 @@ local function resolveCueFromMessage(message, opts, ctx)
         voiceEvent = perf.voiceEvent or perf.voice or (opts and opts.voiceEvent),
         bodyAnim = perf.bodyAnim or perf.anim,
         portraitAnim = (message and message.portraitAnimation) or perf.portraitAnim,
+        choreographyEvent = perf.choreographyEvent or (opts and opts.choreographyEvent),
+        choreographyContext = perf.choreographyContext or (opts and opts.choreographyContext),
+        requiresPhysicalContact = perf.requiresPhysicalContact,
         role = perf.role or prov.role or src.role,
         poolID = perf.poolID or prov.poolID or src.poolID,
         branch = perf.branch or prov.branch or src.branch,
@@ -248,6 +308,7 @@ function Pipeline.HandleConversationMessage(message, opts)
         cue = cue,
         playedVoice = false,
         playedAnim = false,
+        playedChoreography = false,
         voiceSink = nil,
         suppressedByTTS = false,
     }
@@ -277,11 +338,15 @@ function Pipeline.HandleConversationMessage(message, opts)
         end
     end
 
-    -- 2. Live 3D body animation sink (PH / DTLive) when actor is materialized in world.
+    -- 2. Live 3D body / paired choreography sink (PH / DTLive) when actor is materialized in world.
     local body, sink = resolveLiveBody(ctx.actorID, ctx)
-    if body and sink and type(sink.performBody) == "function" and cue then
-        local okAnim = pcall(sink.performBody, ctx.actorID, body, cue, ctx)
-        if okAnim then result.playedAnim = true end
+    local handledChoreo = dispatchChoreography(ctx.actorID, body, cue, ctx, sink)
+    if handledChoreo then
+        result.playedChoreography = true
+        result.playedAnim = true
+    elseif body and sink and type(sink.performBody) == "function" and cue and hasPhysicalContact(ctx) then
+        local okAnim, animRan = pcall(sink.performBody, ctx.actorID, body, cue, ctx)
+        if okAnim and animRan ~= false then result.playedAnim = true end
     end
 
     -- 3. Voice playback with stealth auto-downgrade and automatic TTS arbitration.
@@ -391,9 +456,18 @@ function Pipeline.Perform(actorCtx, cueOrEvent, opts)
         end
     end
 
-    if body and sink and type(sink.performBody) == "function" and cue.bodyAnim then
-        local okAnim = pcall(sink.performBody, actorID, body, cue, opts)
-        if okAnim then played = true end
+    local perfCtx = {
+        actorID = actorID,
+        channelMedium = opts.channelMedium or actorCtx.channelMedium or (opts.isRadio == true and "radio" or "in_person"),
+        channel = opts.channel or actorCtx.channel,
+        body = body,
+        view = opts.view,
+    }
+    if dispatchChoreography(actorID, body, cue, perfCtx, sink) then
+        played = true
+    elseif body and sink and type(sink.performBody) == "function" and cue.bodyAnim and hasPhysicalContact(perfCtx) then
+        local okAnim, animRan = pcall(sink.performBody, actorID, body, cue, opts)
+        if okAnim and animRan ~= false then played = true end
     end
     return played, cue
 end

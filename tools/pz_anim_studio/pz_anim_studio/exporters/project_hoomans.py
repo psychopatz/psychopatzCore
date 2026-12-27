@@ -555,12 +555,32 @@ def export_to_project_hoomans(
             cfg=cfg,
         )
 
+    convo_hook: dict[str, Any] | None = None
+    if mode_l == "puppet_opera":
+        convo_hook = {
+            "kind": "puppet_opera",
+            "trigger_event": style,
+            "blueprint_id": blueprint_id or f"social.{style}",
+            "cue_snippet": f'performance = {{ choreographyEvent = "{style}" }}',
+            "trigger_registry_hint": f'Add "{style}" to VALID_EVENTS in PNC_Choreography_TriggerRegistry.lua',
+        }
+    elif mode_l == "animation_scene":
+        bump_key = xml_prefix or loaded_a.name
+        convo_hook = {
+            "kind": "animation_scene",
+            "scene_id": blueprint_id or f"social.{style}",
+            "bump": bump_key,
+            "cue_snippet": f'performance = {{ bodyAnim = "{style}" }}',
+            "presentation_hint": f'Register "{style}" -> bump="{bump_key}" in PNC_PresentationAnimations.lua',
+        }
+
     return {
         "ok": True,
         "dry_run": dry_run,
         "mode": mode_l,
         "mod_root": str(Path(mod_root).expanduser().resolve()),
         "coupling": coupling,
+        "convo_hook": convo_hook,
         "files_count": len(planned_files),
         "files": planned_files,
     }

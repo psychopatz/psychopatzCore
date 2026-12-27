@@ -136,6 +136,11 @@ local REGISTER_ACT_OVERRIDES = {
 
 local function normalizeCue(raw)
     if type(raw) ~= "table" then return nil end
+    local choreoEvent = raw.choreographyEvent
+    if choreoEvent ~= nil then
+        choreoEvent = tostring(choreoEvent)
+        if choreoEvent == "" then choreoEvent = nil end
+    end
     return {
         voiceEvent = raw.voiceEvent or raw.voice,
         voice = raw.voiceEvent or raw.voice,
@@ -144,6 +149,9 @@ local function normalizeCue(raw)
         anim = raw.bodyAnim or raw.anim,
         portraitAnim = raw.portraitAnim or raw.bodyAnim or raw.anim,
         playerEmote = raw.playerEmote or raw.bodyAnim or raw.anim,
+        choreographyEvent = choreoEvent,
+        choreographyContext = type(raw.choreographyContext) == "table" and raw.choreographyContext or nil,
+        requiresPhysicalContact = raw.requiresPhysicalContact == true or (choreoEvent ~= nil),
         durationMs = tonumber(raw.durationMs or raw.animDurationMs) or 2200,
         animDurationMs = tonumber(raw.durationMs or raw.animDurationMs) or 2200,
         allowInCombat = raw.allowInCombat == true,
@@ -163,6 +171,7 @@ function Cues.ResolveCue(spec)
     -- Explicit inline cue override wins immediately.
     if spec.voiceEvent ~= nil or spec.voice ~= nil
         or spec.portraitAnim ~= nil or spec.bodyAnim ~= nil or spec.anim ~= nil
+        or spec.choreographyEvent ~= nil
     then
         return normalizeCue(spec)
     end

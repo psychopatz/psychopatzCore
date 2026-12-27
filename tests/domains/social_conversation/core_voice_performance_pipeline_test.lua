@@ -346,6 +346,160 @@ T.suite("social_conversation.core_voice_performance_pipeline", function()
         _G.getSpecificPlayer = origGetSpecificPlayer
         _G.getSoundManager = origGetSoundManager
     end)
+
+    T.test("physical_contact_channel_gating_and_choreography_fallback", function()
+        T.addPackagePaths()
+        local Channel = require("PsychopatzCore/Conversation/PsychopatzConversationChannel")
+        local Cues = require("PsychopatzCore/Performance/PsychopatzPerformanceCues")
+        local Playback = require("PsychopatzCore/Voice/PsychopatzVoicePlayback")
+        local Pipeline = require("PsychopatzCore/Performance/PsychopatzPerformancePipeline")
+
+        Playback.Reset()
+        Pipeline.Reset()
+
+        -- 1. Channel capability contract
+        local inPerson = Channel.Resolve("in_person")
+        local radio = Channel.Resolve("radio")
+        T.equal(Channel.HasCapability(inPerson, "physicalContact"), true, "in_person grants physicalContact")
+        T.equal(Channel.HasCapability(radio, "physicalContact"), false, "radio denies physicalContact")
+
+        -- 2. Cue resolution preserves choreographyEvent & requiresPhysicalContact
+        local kissCue = Cues.ResolveCue({
+            choreographyEvent = "social_kiss",
+            choreographyContext = { affinity = 70 },
+            bodyAnim = "wavehi",
+            portraitAnim = "wavehi",
+            voiceEvent = "mood.relief",
+        })
+        T.equal(kissCue.choreographyEvent, "social_kiss", "choreographyEvent preserved")
+        T.equal(kissCue.requiresPhysicalContact, true, "requiresPhysicalContact inferred true")
+        T.equal(kissCue.choreographyContext.affinity, 70, "choreographyContext preserved")
+
+        local freeEmitter = makeFakeEmitter()
+        local origGetWorld = _G.getWorld
+        local origGetSpecificPlayer = _G.getSpecificPlayer
+        local origGetSoundManager = _G.getSoundManager
+
+        _G.getWorld = function() return { getFreeEmitter = function() return freeEmitter end } end
+        _G.getSpecificPlayer = function()
+            return {
+                getX = function() return 0 end,
+                getY = function() return 0 end,
+                getZ = function() return 0 end,
+                HasTrait = function() return false end,
+            }
+        end
+        _G.getSoundManager = function()
+            return { playUISound = function() return 1 end }
+        end
+
+        local liveBody = makeFakeBody(true, "ph-partner-1")
+        local choreoCalls = {}
+        local bodyCalls = {}
+        local portraitCalls = {}
+        local allowChoreo = true
+
+        Pipeline.RegisterBodySink("test_choreo_sink", {
+            priority = 90,
+            resolveBody = function(id)
+                if id == "ph-partner-1" then return liveBody end
+                return nil
+            end,
+            performChoreography = function(id, _, cue)
+                choreoCalls[#choreoCalls + 1] = { id = id, event = cue.choreographyEvent }
+                return allowChoreo
+            end,
+            performBody = function(id, _, cue)
+                bodyCalls[#bodyCalls + 1] = { id = id, anim = cue.bodyAnim }
+                return true
+            end,
+        })
+
+        local fakeView = {
+            spec = {
+                portrait = { actorID = "ph-partner-1", isFemale = true },
+                context = { actorID = "ph-partner-1" },
+            },
+            portraitPart = {
+                portrait = {
+                    pulseSpeech = function(_, text, gesture)
+                        portraitCalls[#portraitCalls + 1] = { text = text, gesture = gesture }
+                    end,
+                },
+            },
+        }
+
+        -- 3. in_person invokes performChoreography and skips redundant solo performBody
+        local resInPerson = Pipeline.HandleConversationMessage({
+            conversationID = "conv-kiss-1",
+            speaker = "npc",
+            speakerKind = "npc",
+            speakerID = "ph-partner-1",
+            text = "Come here.",
+            performance = {
+                choreographyEvent = "social_kiss",
+                bodyAnim = "wavehi",
+                portraitAnim = "wavehi",
+                voiceEvent = "mood.relief",
+                channelMedium = "in_person",
+            },
+        }, { view = fakeView, now = 1000 })
+        T.equal(resInPerson.playedChoreography, true, "in_person invokes performChoreography")
+        T.equal(resInPerson.playedAnim, true, "in_person marks playedAnim true")
+        T.equal(#choreoCalls, 1, "performChoreography called once")
+        T.equal(choreoCalls[1].event, "social_kiss", "choreographyEvent forwarded")
+        T.equal(#bodyCalls, 0, "solo performBody skipped when choreography handled it")
+
+        -- 4. radio skips BOTH performChoreography and solo performBody; portrait + voice still run
+        local resRadio = Pipeline.HandleConversationMessage({
+            conversationID = "conv-kiss-radio",
+            speaker = "npc",
+            speakerKind = "npc",
+            speakerID = "ph-partner-1",
+            text = "Wish you were here.",
+            performance = {
+                choreographyEvent = "social_kiss",
+                bodyAnim = "wavehi",
+                portraitAnim = "wavehi",
+                voiceEvent = "mood.relief",
+                channelMedium = "radio",
+            },
+        }, { view = fakeView, now = 5000 })
+        T.equal(resRadio.playedChoreography, false, "radio never invokes performChoreography")
+        T.equal(resRadio.playedVoice, true, "radio still plays portrait voice")
+        T.equal(resRadio.voiceSink, "portrait", "radio routes voice to portrait sink")
+        T.equal(#choreoCalls, 1, "performChoreography not called on radio")
+        T.equal(#bodyCalls, 0, "solo performBody not called on radio")
+        T.truthy(#portraitCalls >= 2, "portrait still animates on radio")
+
+        -- 5. in_person when performChoreography declines (e.g. busy/combat) falls back to solo performBody
+        allowChoreo = false
+        local resDeclined = Pipeline.HandleConversationMessage({
+            conversationID = "conv-kiss-2",
+            speaker = "npc",
+            speakerKind = "npc",
+            speakerID = "ph-partner-1",
+            text = "Not right now.",
+            performance = {
+                choreographyEvent = "social_hug",
+                bodyAnim = "shrug",
+                portraitAnim = "shrug",
+                voiceEvent = "mood.sigh",
+                channelMedium = "in_person",
+            },
+        }, { view = fakeView, now = 9000 })
+        T.equal(resDeclined.playedChoreography, false, "declined choreography sets playedChoreography false")
+        T.equal(resDeclined.playedAnim, true, "fallback solo performBody still animates")
+        T.equal(#bodyCalls, 1, "solo performBody called as graceful fallback")
+        T.equal(bodyCalls[1].anim, "shrug", "fallback bodyAnim matches cue")
+
+        Pipeline.UnregisterBodySink("test_choreo_sink")
+        Playback.Reset()
+        Pipeline.Reset()
+        _G.getWorld = origGetWorld
+        _G.getSpecificPlayer = origGetSpecificPlayer
+        _G.getSoundManager = origGetSoundManager
+    end)
 end)
 
 T.finish()
