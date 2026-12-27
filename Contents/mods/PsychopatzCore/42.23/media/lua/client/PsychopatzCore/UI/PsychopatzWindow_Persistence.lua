@@ -102,7 +102,7 @@ function Window:new(x, y, width, height, options)
     o.resizable = options.resizable ~= false
     o.bottomResize = options.bottomResize ~= false
     o.collapsible = options.collapsible ~= false
-    o.pin = options.pin == true
+    o.pin = options.pin ~= false
     o.title = tostring(options.title or Geometry.CoreText(
         "UI_PsychopatzCore_Window_DefaultTitle", "Psychopatz"))
     o.backgroundColor = UI.Theme.Color("window")

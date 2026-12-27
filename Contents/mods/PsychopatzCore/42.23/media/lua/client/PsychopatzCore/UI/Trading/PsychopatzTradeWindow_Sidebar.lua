@@ -20,21 +20,33 @@ local okInput, ConvMsgInput = pcall(require,
     "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput")
 if not okInput or type(ConvMsgInput) ~= "table" then ConvMsgInput = nil end
 
+local okBanner, BannerRenderer = pcall(require,
+    "PsychopatzCore/UI/Components/PsychopatzFactionBannerRenderer")
+if not okBanner or type(BannerRenderer) ~= "table" then BannerRenderer = nil end
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.UI = PsychopatzCore.UI or {}
 local UI = PsychopatzCore.UI
+local Theme = UI.Theme
 local Layout = UI.Layout
 local I = UI.TradeWindow.Internal
 
 local Sidebar = {}
 I.Sidebar = Sidebar
 
-local function ellipsize(str, maxW)
+local function ellipsize(str, maxW, font)
     str = tostring(str or "")
     if Layout and type(Layout.Ellipsize) == "function" then
-        return Layout.Ellipsize(str, UIFont.Small, math.max(1, maxW))
+        return Layout.Ellipsize(str, font or UIFont.Small, math.max(1, maxW))
     end
     return str
+end
+
+local function fontH(font)
+    if Theme and type(Theme.FontHeight) == "function" then
+        return Theme.FontHeight(font)
+    end
+    return font == UIFont.Large and 22 or (font == UIFont.Medium and 18 or 14)
 end
 
 local function ensureOwnerBridge(win)
@@ -99,10 +111,11 @@ end
 function Sidebar.Create(win)
     local bridge = ensureOwnerBridge(win)
 
-    -- 1. Unified Portrait UI (3D world backdrop, weather, CRT/subtle, banner, nameplate)
+    -- 1. Unified Portrait UI (clean face-only frame; name & banner sit in Stats Card & Footer)
     if ConvPortrait and type(ConvPortrait.new) == "function" then
         local p = ConvPortrait:new(10, 32, 128, 128, {
             owner = bridge,
+            showNameplate = false,
             minimumWidth = 104,
             minimumHeight = 104,
             title = { key = "UI_PsychopatzConversation_Portrait", fallback = "PORTRAIT" },
@@ -316,15 +329,44 @@ function Sidebar.ReflowChatAndInput(win)
     end
 end
 
+function Sidebar.ResolveFactionBanner(win)
+    if not BannerRenderer or type(BannerRenderer.ResolveBanner) ~= "function" then return nil end
+    local bridge = win and win._convoOwnerBridge or nil
+    local spec = bridge and bridge.spec or nil
+    local ctx = spec and spec.context or nil
+    local aid = (spec and spec.npcID) or (ctx and (ctx.actorID or ctx.npcID)) or (win and win.npcId) or nil
+    local actorIDs = (aid and tostring(aid) ~= "") and { tostring(aid) } or nil
+    return BannerRenderer.ResolveBanner({
+        factionKnown = (spec and spec.factionKnown == true) or (ctx and ctx.factionKnown == true),
+        factionName = (spec and spec.factionName) or (ctx and ctx.factionName),
+        factionPresentation = (spec and spec.factionPresentation) or (ctx and ctx.factionPresentation),
+        factionBanner = (spec and spec.factionBanner) or (ctx and ctx.factionBanner),
+        factionColor = (spec and spec.factionColor) or (ctx and ctx.factionColor),
+        actorIDs = actorIDs,
+    })
+end
+
 function Sidebar.Layout(win, x, topY, width, bottomY)
     win.sidebarX = x
     win.sidebarY = topY
     win.sidebarW = width
     win.sidebarBottomY = bottomY
 
+    local scale = tonumber(win.tradeUIScale) or 1.0
+    local titleFont = (Theme and Theme.Font) and Theme.Font(scale, "title") or UIFont.Medium
+    local statFont = (Theme and Theme.Font) and Theme.Font(scale, "body") or UIFont.Small
+    local subFont = (Theme and Theme.Font) and Theme.Font(scale, "sub") or UIFont.Small
+    local titleH = fontH(titleFont)
+    local statH = fontH(statFont)
+    local subH = fontH(subFont)
+    local rowGap = math.max(3, math.floor(3 * scale + 0.5))
+    local statsNeededH = 6 + titleH + rowGap + subH + rowGap + 6 + (statH + rowGap) * 4 + 6
+
     local hasPortrait = win.portraitPart ~= nil
         and (not win.portraitPart.getIsVisible or win.portraitPart:getIsVisible() ~= false)
-    local portraitSize = hasPortrait and math.max(114, math.min(134, math.floor(width * 0.36))) or 0
+    local maxPort = math.max(statsNeededH, math.min(math.floor(width * 0.42), math.floor(178 * scale)))
+    local portraitSize = hasPortrait and math.max(statsNeededH, math.min(maxPort, math.floor(width * 0.38))) or 0
+    if hasPortrait and portraitSize < statsNeededH then portraitSize = statsNeededH end
 
     if win.portraitPart and hasPortrait then
         Layout.SetBounds(win.portraitPart, x, topY, portraitSize, portraitSize)
@@ -333,16 +375,16 @@ function Sidebar.Layout(win, x, topY, width, bottomY)
         end
     end
 
-    -- Identity + Stats Card sits cleanly BESIDE the square portrait (reclaims vertical height!)
-    local statsX = hasPortrait and (x + portraitSize + 6) or x
-    local statsW = hasPortrait and math.max(120, width - portraitSize - 6) or width
-    local topBlockH = hasPortrait and portraitSize or 96
+    local gap = math.max(6, math.floor(6 * scale + 0.5))
+    local statsX = hasPortrait and (x + portraitSize + gap) or x
+    local statsW = hasPortrait and math.max(120, width - portraitSize - gap) or width
+    local topBlockH = hasPortrait and portraitSize or statsNeededH
     win.sidebarStatsX = statsX
     win.sidebarStatsY = topY
     win.sidebarStatsW = statsW
     win.sidebarStatsH = topBlockH
 
-    win.sidebarChatTopY = topY + topBlockH + 6
+    win.sidebarChatTopY = topY + topBlockH + gap
     Sidebar.ReflowChatAndInput(win)
 end
 
@@ -351,48 +393,57 @@ function Sidebar.Draw(win, cache)
     local y = win.sidebarStatsY or 32
     local w = win.sidebarStatsW or 200
     local h = win.sidebarStatsH or 124
+    local scale = tonumber(win.tradeUIScale) or 1.0
+    local titleFont = (Theme and Theme.Font) and Theme.Font(scale, "title") or UIFont.Medium
+    local statFont = (Theme and Theme.Font) and Theme.Font(scale, "body") or UIFont.Small
+    local subFont = (Theme and Theme.Font) and Theme.Font(scale, "sub") or UIFont.Small
+    local titleH = fontH(titleFont)
+    local statH = fontH(statFont)
+    local subH = fontH(subFont)
+    local rowGap = math.max(3, math.floor(3 * scale + 0.5))
     local baseAlpha = win.commandHubOpacity or 0.92
 
     win:drawRect(x, y, w, h, math.max(0.12, baseAlpha * 0.52), 0.04, 0.06, 0.08)
     win:drawRectBorder(x, y, w, h, math.min(1, baseAlpha * 0.72), 0.24, 0.44, 0.54)
 
-    local padX = x + 7
-    local rightX = x + w - 7
+    local padX = x + math.max(7, math.floor(8 * scale))
+    local rightX = x + w - math.max(7, math.floor(8 * scale))
+    local availW = math.max(40, rightX - padX)
     local rowY = y + 5
 
-    -- Trader Name + Archetype
-    local nameStr = ellipsize(tostring(win.npcDisplayName or "Trader"), w - 14)
-    win:drawText(nameStr, padX, rowY, 0.98, 0.88, 0.60, 1, UIFont.Medium)
-    rowY = rowY + 19
+    -- Trader Name + Archetype (scaled cleanly so lines never overlap!)
+    local nameStr = ellipsize(tostring(win.npcDisplayName or "Trader"), availW, titleFont)
+    win:drawText(nameStr, padX, rowY, 0.98, 0.88, 0.60, 1, titleFont)
+    rowY = rowY + titleH + rowGap
 
     local arch = tostring(win.archetypeSubtitle or (cache and cache.archetypeLabel) or "")
     if arch ~= "" then
-        win:drawText(ellipsize(arch, w - 14), padX, rowY, 0.56, 0.80, 0.90, 1, UIFont.Small)
-        rowY = rowY + 16
+        win:drawText(ellipsize(arch, availW, subFont), padX, rowY, 0.56, 0.80, 0.90, 1, subFont)
+        rowY = rowY + subH + rowGap
     end
 
-    win:drawRect(padX, rowY + 1, w - 14, 1, 0.35, 0.28, 0.44, 0.52)
+    win:drawRect(padX, rowY + 1, availW, 1, 0.35, 0.28, 0.44, 0.52)
     rowY = rowY + 5
 
     -- Wallet
     local wallet = cache and cache.playerWallet
     local walletStr = wallet ~= nil and ("$" .. tostring(wallet)) or "--"
     local walletShort = wallet ~= nil and cache and (cache.effectiveNetTotal or cache.netTotal or 0) > wallet
-    win:drawText("Wallet", padX, rowY, 0.66, 0.74, 0.80, 1, UIFont.Small)
+    win:drawText("Wallet", padX, rowY, 0.66, 0.74, 0.80, 1, statFont)
     win:drawTextRight(walletStr, rightX, rowY,
-        walletShort and 0.98 or 0.46, walletShort and 0.36 or 0.94, walletShort and 0.36 or 0.58, 1, UIFont.Small)
-    rowY = rowY + 16
+        walletShort and 0.98 or 0.46, walletShort and 0.36 or 0.94, walletShort and 0.36 or 0.58, 1, statFont)
+    rowY = rowY + statH + rowGap
 
     -- Trader Cash
     local budgetStr = cache and cache.budgetText or "N/A"
     local effNet = cache and (cache.effectiveNetTotal or cache.netTotal or 0) or 0
     local traderShort = cache and cache.budget ~= nil and effNet < 0 and math.abs(effNet) > cache.budget
-    win:drawText("Trader Cash", padX, rowY, 0.66, 0.74, 0.80, 1, UIFont.Small)
+    win:drawText("Trader Cash", padX, rowY, 0.66, 0.74, 0.80, 1, statFont)
     win:drawTextRight(budgetStr, rightX, rowY,
-        traderShort and 0.98 or 0.98, traderShort and 0.62 or 0.84, traderShort and 0.24 or 0.34, 1, UIFont.Small)
-    rowY = rowY + 16
+        traderShort and 0.98 or 0.98, traderShort and 0.62 or 0.84, traderShort and 0.24 or 0.34, 1, statFont)
+    rowY = rowY + statH + rowGap
 
-    -- Pack Weight (exact 1 decimal, no integer rounding quirk)
+    -- Pack Weight
     local used = tonumber(cache and cache.traderUsed) or 0
     local proj = tonumber(cache and cache.projectedTraderUsed) or used
     local maxW = tonumber(cache and cache.traderMax) or 0
@@ -400,16 +451,16 @@ function Sidebar.Draw(win, cache)
     local packVal = (math.abs(proj - used) >= 0.05)
         and string.format("%.1f->%.1f/%.0f", used, proj, maxW)
         or string.format("%.1f / %.0f kg", used, maxW)
-    win:drawText("Pack", padX, rowY, 0.66, 0.74, 0.80, 1, UIFont.Small)
+    win:drawText("Pack", padX, rowY, 0.66, 0.74, 0.80, 1, statFont)
     win:drawTextRight(packVal, rightX, rowY,
-        overCap and 0.98 or 0.78, overCap and 0.38 or 0.84, overCap and 0.38 or 0.88, 1, UIFont.Small)
-    rowY = rowY + 16
+        overCap and 0.98 or 0.78, overCap and 0.38 or 0.84, overCap and 0.38 or 0.88, 1, statFont)
+    rowY = rowY + statH + rowGap
 
     -- Optional Quota or Diegetic Negotiation Demeanor summary
     if cache and cache.quotaText and cache.quotaText ~= "" then
         local qr, qg, qb = 0.98, 0.80, 0.34
         if cache.quotaMet then qr, qg, qb = 0.44, 0.94, 0.56 end
-        win:drawText(ellipsize(cache.quotaText, w - 14), padX, rowY, qr, qg, qb, 1, UIFont.Small)
+        win:drawText(ellipsize(cache.quotaText, availW, statFont), padX, rowY, qr, qg, qb, 1, statFont)
     elseif win.haggleHandler and win.haggleState then
         local hs = win.haggleState
         local p = math.max(0, tonumber(hs.patience) or 0)
@@ -434,8 +485,8 @@ function Sidebar.Draw(win, cache)
         if activeDisc > 0 then mr, mg, mb = 0.44, 0.94, 0.58
         elseif locked then mr, mg, mb = 0.90, 0.44, 0.42
         elseif p == 1 then mr, mg, mb = 0.96, 0.74, 0.30 end
-        win:drawText("Mood", padX, rowY, 0.66, 0.74, 0.80, 1, UIFont.Small)
-        win:drawTextRight(mood, rightX, rowY, mr, mg, mb, 1, UIFont.Small)
+        win:drawText("Mood", padX, rowY, 0.66, 0.74, 0.80, 1, statFont)
+        win:drawTextRight(mood, rightX, rowY, mr, mg, mb, 1, statFont)
     end
 end
 

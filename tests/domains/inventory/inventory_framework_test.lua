@@ -1957,6 +1957,57 @@ T.suite("inventory.inventory_framework", function()
         end
         T.equal(foundMergedQty, 2, "merged Gold Ring sums quantity to 2")
 
+        -- Fluid stock rows preserve liquid tooltipState, display liquid names, stay distinct by fluid,
+        -- and produce zero 'State unavailable' warnings in InventoryTooltipModel.
+        local TooltipModel = require "PsychopatzCore/UI/Inventory/PsychopatzInventoryTooltipModel"
+        local fluidStock = Model.BuildTradeStockRows({
+            {
+                fullType = "Base.WaterBottle", name = "Bottle", category = "Food",
+                quantity = 1, unitPrice = 22,
+                tooltipState = {
+                    fluidPrimaryType = "OrangeSoda", fluidAmount = 0.5, fluidCapacity = 0.5,
+                    fluids = { { type = "OrangeSoda", amount = 0.5 } },
+                },
+            },
+            {
+                fullType = "Base.WaterBottle", name = "Bottle", category = "Food",
+                quantity = 2, unitPrice = 22,
+                tooltipState = {
+                    fluidPrimaryType = "Milk", fluidAmount = 0.5, fluidCapacity = 0.5,
+                    fluids = { { type = "Milk", amount = 0.5 } },
+                },
+            },
+            {
+                fullType = "Base.Book", name = "Book", category = "Literature",
+                quantity = 1, unitPrice = 10,
+            },
+        })
+        T.equal(#fluidStock, 3, "distinct fluid bottles sharing Base.WaterBottle stay separate rows")
+        local sawMilk, sawSoda = nil, nil
+        for _, r in ipairs(fluidStock) do
+            if string.find(r.name, "Milk", 1, true) then sawMilk = r end
+            if string.find(r.name, "Orange Soda", 1, true) then sawSoda = r end
+        end
+        T.truthy(sawMilk ~= nil and sawSoda ~= nil, "fluid bottles display their liquid names instead of bare 'Bottle'")
+        local sodaTip = TooltipModel.Build(sawSoda, nil, {})
+        local sawUnavailable, sawLiquid = false, false
+        for _, line in ipairs((sodaTip and sodaTip.lines) or {}) do
+            if tostring(line.value or ""):find("State unavailable", 1, true) then sawUnavailable = true end
+            if tostring(line.label or ""):find("Orange Soda", 1, true) or tostring(line.label or ""):find("Amount", 1, true) then
+                sawLiquid = true
+            end
+        end
+        T.equal(sawUnavailable, false, "fluid stock tooltip must not show 'State unavailable'")
+        T.equal(sawLiquid, true, "fluid stock tooltip shows liquid type & amount")
+
+        -- Dynamic UI scaling: TradeCatalogList scales icons, row heights, and steppers cleanly
+        local catList = PsychopatzCore.UI.TradeCatalogList:new(0, 0, 420, 300, nil, "buy")
+        catList:applyScale(1.0)
+        local baseIcon, baseRowH = catList.iconSize, catList.itemRowHeight
+        catList:applyScale(1.6)
+        T.truthy(catList.iconSize > baseIcon and catList.itemRowHeight > baseRowH,
+            "TradeCatalogList scales icons & row height dynamically for 1440p/4K")
+
         -- Quick stock filter pills: queued / special / affordable
         local filterSample = {
             { tradeKey = "f1", name = "Bandage", category = "Medical", unitPrice = 15, availableQuantity = 4, selectedQuantity = 1 },

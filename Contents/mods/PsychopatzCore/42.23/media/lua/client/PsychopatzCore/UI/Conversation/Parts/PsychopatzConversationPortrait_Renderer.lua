@@ -75,7 +75,7 @@ local function computeBannerLayout(part, contentAlpha, accent, info, plateY, pla
 end
 
 function Internal.renderNameplate(part, contentAlpha, accent, bright, context, bannerInfo)
-    if contentAlpha <= 0.001 then
+    if contentAlpha <= 0.001 or part.showNameplate == false then
         part._bannerOverlay = nil
         return
     end
@@ -130,8 +130,18 @@ function Internal.renderNameplate(part, contentAlpha, accent, bright, context, b
             contentAlpha, accent.r, accent.g, accent.b)
     end
     local nameFont = UIFont.MediumBold or UIFont.SmallBold or UIFont.Medium or UIFont.Small
+    local maxTextW = math.max(36, (part.width or 120) - textX - 8)
+    local layoutUtil = PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.Layout or nil
+    local function fitText(str, font)
+        if layoutUtil and type(layoutUtil.Ellipsize) == "function" then
+            return layoutUtil.Ellipsize(str, font, maxTextW)
+        end
+        return str
+    end
+    local displayNpc = fitText(string.upper(tostring((context and context.npcName) or "NPC")),
+        hasFaction and nameFont or UIFont.Small)
     part:drawText(
-        string.upper(tostring((context and context.npcName) or "NPC")),
+        displayNpc,
         textX,
         hasFaction and (plateY + 5) or (plateY + 8),
         bright.r,
@@ -146,7 +156,7 @@ function Internal.renderNameplate(part, contentAlpha, accent, bright, context, b
             affiliation = affiliation .. "  /  " .. string.upper(factionRole)
         end
         part:drawText(
-            affiliation,
+            fitText(affiliation, UIFont.Small),
             textX,
             plateY + 28,
             bright.r * 0.88,
@@ -222,6 +232,11 @@ function Internal.render(part)
     end
 
     part:clearStencilRect()
+    if part.parent and part.parent.psychopatzStencilActive == true
+        and type(part.parent.setStencilRect) == "function"
+    then
+        part.parent:setStencilRect(0, 0, part.parent.width, part.parent.height)
+    end
     local contentAlpha = part:getContentOpacity()
     local panelAlpha = part:getBackgroundOpacity()
     local accent = part:getAccentColor()

@@ -11,6 +11,7 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.UI = PsychopatzCore.UI or {}
 
 local UI = PsychopatzCore.UI
+local Theme = UI.Theme
 local Layout = UI.Layout
 local TooltipHost = require "PsychopatzCore/UI/Inventory/PsychopatzInventoryTooltipHost"
 
@@ -19,9 +20,9 @@ ISPsychopatzTradeCatalogList = ISPsychopatzTradeCatalogList
 UI.TradeCatalogList = ISPsychopatzTradeCatalogList
 
 local CATEGORY_ROW_HEIGHT = 24
-local ITEM_ROW_HEIGHT = 36
-local STEPPER_BTN_W = 20
-local STEPPER_VAL_W = 26
+local ITEM_ROW_HEIGHT = 38
+local STEPPER_BTN_W = 22
+local STEPPER_VAL_W = 28
 local STEPPER_GAP = 2
 local SCROLLBAR_PAD = 16
 
@@ -32,10 +33,17 @@ local function measureText(text, font)
     return #tostring(text or "") * 7
 end
 
-local function ellipsize(text, width)
+local function fontHeight(font)
+    if getTextManager and getTextManager().getFontHeight then
+        return getTextManager():getFontHeight(font or (UIFont and UIFont.Small))
+    end
+    return (UIFont and font == UIFont.Medium) and 18 or 14
+end
+
+local function ellipsize(text, width, font)
     text = tostring(text or "")
     if Layout and type(Layout.Ellipsize) == "function" then
-        return Layout.Ellipsize(text, UIFont.Small, math.max(1, width))
+        return Layout.Ellipsize(text, font or UIFont.Small, math.max(1, width))
     end
     return text
 end
@@ -55,11 +63,45 @@ local function shiftHeld()
 end
 
 local function stepperLayout(self)
+    local btnW = tonumber(self.stepperBtnW) or STEPPER_BTN_W
+    local valW = tonumber(self.stepperValW) or STEPPER_VAL_W
+    local gap = tonumber(self.stepperGap) or STEPPER_GAP
     local rightEdge = math.max(80, (tonumber(self.width) or 260) - SCROLLBAR_PAD - 6)
-    local plusX = rightEdge - STEPPER_BTN_W
-    local valX = plusX - STEPPER_GAP - STEPPER_VAL_W
-    local minusX = valX - STEPPER_GAP - STEPPER_BTN_W
-    return minusX, valX, plusX, rightEdge
+    local plusX = rightEdge - btnW
+    local valX = plusX - gap - valW
+    local minusX = valX - gap - btnW
+    return minusX, valX, plusX, rightEdge, btnW, valW
+end
+
+function ISPsychopatzTradeCatalogList:applyScale(uiScale)
+    local s = math.max(0.85, math.min(2.0, tonumber(uiScale) or 1.0))
+    self.uiScale = s
+    local fSmall = UIFont and UIFont.Small or nil
+    self.nameFont = (Theme and type(Theme.Font) == "function") and Theme.Font(s, "body") or fSmall
+    self.subFont = (Theme and type(Theme.Font) == "function") and Theme.Font(s, "sub") or fSmall
+    local nameH = fontHeight(self.nameFont)
+    local subH = fontHeight(self.subFont)
+    self.iconSize = math.max(22, math.min(48, math.floor(24 * s + 0.5)))
+    self.stepperBtnW = math.max(20, math.floor(22 * s + 0.5))
+    self.stepperValW = math.max(26, math.floor(28 * s + 0.5))
+    self.stepperGap = math.max(2, math.floor(2 * s + 0.5))
+    self.stepperBtnH = math.max(16, math.max(math.floor(17 * s + 0.5), subH + 2))
+    self.itemRowHeight = math.max(
+        math.floor(ITEM_ROW_HEIGHT * s + 0.5),
+        math.max(self.iconSize + math.floor(10 * s + 0.5), nameH + subH + math.floor(8 * s + 0.5))
+    )
+    self.categoryRowHeight = math.max(
+        math.floor(CATEGORY_ROW_HEIGHT * s + 0.5),
+        subH + math.floor(8 * s + 0.5)
+    )
+    self.itemheight = self.itemRowHeight
+    for i = 1, #(self.items or {}) do
+        local entry = self.items[i]
+        if entry and entry.item then
+            entry.height = entry.item.categoryHeader == true
+                and self.categoryRowHeight or self.itemRowHeight
+        end
+    end
 end
 
 local function tagColors(tagText)
@@ -107,12 +149,14 @@ end
 
 function ISPsychopatzTradeCatalogList:setRows(rows)
     local prevScroll = self.getYScroll and tonumber(self:getYScroll()) or 0
+    local catH = tonumber(self.categoryRowHeight) or CATEGORY_ROW_HEIGHT
+    local itemH = tonumber(self.itemRowHeight) or ITEM_ROW_HEIGHT
     self:clear()
     for i = 1, #(rows or {}) do
         local row = rows[i]
         local entry = self:addItem(tostring(row.name or row.categoryLabel or ""), row)
         if entry then
-            entry.height = row.categoryHeader == true and CATEGORY_ROW_HEIGHT or ITEM_ROW_HEIGHT
+            entry.height = row.categoryHeader == true and catH or itemH
         end
     end
     if self.setYScroll and prevScroll < 0 then
@@ -122,10 +166,16 @@ end
 
 function ISPsychopatzTradeCatalogList:doDrawItem(y, listItem, alt)
     local row = listItem and listItem.item or nil
-    if not row then return y + ITEM_ROW_HEIGHT end
-    local h = listItem.height or (row.categoryHeader == true and CATEGORY_ROW_HEIGHT or ITEM_ROW_HEIGHT)
+    local itemH = tonumber(self.itemRowHeight) or ITEM_ROW_HEIGHT
+    local catH = tonumber(self.categoryRowHeight) or CATEGORY_ROW_HEIGHT
+    if not row then return y + itemH end
+    local h = listItem.height or (row.categoryHeader == true and catH or itemH)
     local w = math.max(120, tonumber(self.width) or 260)
     local hovered = self.mouseoverselected == listItem.index
+    local nameFont = self.nameFont or UIFont.Small
+    local subFont = self.subFont or UIFont.Small
+    local nameFontH = fontHeight(nameFont)
+    local subFontH = fontHeight(subFont)
 
     -- 1. Collapsible category header row
     if row.categoryHeader == true then
@@ -147,17 +197,18 @@ function ISPsychopatzTradeCatalogList:doDrawItem(y, listItem, alt)
         local trR, trG, trB = 0.92, 0.95, 0.98
         if isRefused then trR, trG, trB = 0.88, 0.56, 0.54
         elseif self.side == "buy" then trR, trG, trB = 0.98, 0.84, 0.48 end
-        self:drawText(title, 9, y + 4, trR, trG, trB, 1, UIFont.Small)
+        local catTextY = y + math.max(2, math.floor((h - subFontH) / 2))
+        self:drawText(title, 9, catTextY, trR, trG, trB, 1, subFont)
 
         local countText = "(" .. tostring(row.itemCount or 0) .. ")"
         if (tonumber(row.queuedCount) or 0) > 0 then
             countText = tostring(row.queuedCount) .. " queued  " .. countText
         end
-        self:drawTextRight(countText, w - SCROLLBAR_PAD - 6, y + 4, 0.65, 0.73, 0.80, 1, UIFont.Small)
+        self:drawTextRight(countText, w - SCROLLBAR_PAD - 6, catTextY, 0.65, 0.73, 0.80, 1, subFont)
         return y + h
     end
 
-    -- 2. Compact 36px 2-line trade item row
+    -- 2. Dynamically scaled 2-line trade item row
     local refused = row.refused == true
     local qty = math.max(0, math.floor(tonumber(row.selectedQuantity) or 0))
     local maxQty = math.max(0, math.floor(tonumber(row.maxSelectable) or tonumber(row.availableQuantity) or 0))
@@ -180,51 +231,57 @@ function ISPsychopatzTradeCatalogList:doDrawItem(y, listItem, alt)
     end
     self:drawRect(0, y + h - 1, w, 1, surfaceAlpha(self, 0.24), 0.24, 0.28, 0.34)
 
-    -- Item icon (24x24)
+    -- Dynamically scaled item icon
+    local iconSz = tonumber(self.iconSize) or 24
+    local iconPad = 7
     if row.texture and self.drawTextureScaledAspect then
         local tint = refused and 0.45 or 1.0
-        self:drawTextureScaledAspect(row.texture, 7, y + 6, 24, 24, 1, tint, tint, tint)
+        local iconY = y + math.max(2, math.floor((h - iconSz) / 2))
+        self:drawTextureScaledAspect(row.texture, iconPad, iconY, iconSz, iconSz, 1, tint, tint, tint)
     end
 
-    local minusX, valX, plusX, rightEdge = stepperLayout(self)
-    local textLeft = 37
+    local minusX, valX, plusX, rightEdge, btnW, valW = stepperLayout(self)
+    local textLeft = iconPad + iconSz + 7
     local nameAvail = math.max(40, (refused and rightEdge or (minusX - 6)) - textLeft)
 
     -- Top line: item name
-    local nameStr = ellipsize(row.name or row.fullType or "Item", nameAvail)
+    local topPad = math.max(2, math.floor((h - (nameFontH + subFontH + 2)) / 2))
+    local nameY = y + topPad
+    local nameStr = ellipsize(row.name or row.fullType or "Item", nameAvail, nameFont)
     local nr, ng, nb = refused and 0.56 or 0.94, refused and 0.58 or 0.96, refused and 0.62 or 0.98
-    self:drawText(nameStr, textLeft, y + 2, nr, ng, nb, 1, UIFont.Small)
+    self:drawText(nameStr, textLeft, nameY, nr, ng, nb, 1, nameFont)
 
     -- Top-right stepper controls (omitted on refused rows)
     if not refused then
-        local btnY = y + 2
-        local btnH = 16
+        local btnH = tonumber(self.stepperBtnH) or 17
+        local btnY = y + math.max(2, topPad)
+        local btnTextY = btnY + math.max(0, math.floor((btnH - subFontH) / 2))
         local canMinus = qty > 0
         local canPlus = qty < maxQty
 
-        self:drawRect(minusX, btnY, STEPPER_BTN_W, btnH, canMinus and 0.84 or 0.36,
+        self:drawRect(minusX, btnY, btnW, btnH, canMinus and 0.84 or 0.36,
             canMinus and 0.28 or 0.10, canMinus and 0.10 or 0.11, canMinus and 0.10 or 0.13)
-        self:drawRectBorder(minusX, btnY, STEPPER_BTN_W, btnH, canMinus and 0.88 or 0.34,
+        self:drawRectBorder(minusX, btnY, btnW, btnH, canMinus and 0.88 or 0.34,
             canMinus and 0.84 or 0.32, canMinus and 0.32 or 0.36, canMinus and 0.32 or 0.40)
-        self:drawTextCentre("-", minusX + STEPPER_BTN_W / 2, btnY,
-            canMinus and 0.98 or 0.46, canMinus and 0.90 or 0.48, canMinus and 0.90 or 0.50, 1, UIFont.Small)
+        self:drawTextCentre("-", minusX + btnW / 2, btnTextY,
+            canMinus and 0.98 or 0.46, canMinus and 0.90 or 0.48, canMinus and 0.90 or 0.50, 1, subFont)
 
-        self:drawRect(valX, btnY, STEPPER_VAL_W, btnH, 0.78, 0.04, 0.05, 0.07)
-        self:drawRectBorder(valX, btnY, STEPPER_VAL_W, btnH, queued and 0.90 or 0.38,
+        self:drawRect(valX, btnY, valW, btnH, 0.78, 0.04, 0.05, 0.07)
+        self:drawRectBorder(valX, btnY, valW, btnH, queued and 0.90 or 0.38,
             queued and 0.38 or 0.28, queued and 0.82 or 0.32, queued and 0.92 or 0.38)
-        self:drawTextCentre(tostring(qty), valX + STEPPER_VAL_W / 2, btnY,
-            queued and 0.98 or 0.65, queued and 0.98 or 0.70, queued and 0.98 or 0.74, 1, UIFont.Small)
+        self:drawTextCentre(tostring(qty), valX + valW / 2, btnTextY,
+            queued and 0.98 or 0.65, queued and 0.98 or 0.70, queued and 0.98 or 0.74, 1, subFont)
 
-        self:drawRect(plusX, btnY, STEPPER_BTN_W, btnH, canPlus and 0.86 or 0.36,
+        self:drawRect(plusX, btnY, btnW, btnH, canPlus and 0.86 or 0.36,
             canPlus and 0.10 or 0.10, canPlus and 0.28 or 0.11, canPlus and 0.36 or 0.13)
-        self:drawRectBorder(plusX, btnY, STEPPER_BTN_W, btnH, canPlus and 0.90 or 0.34,
+        self:drawRectBorder(plusX, btnY, btnW, btnH, canPlus and 0.90 or 0.34,
             canPlus and 0.30 or 0.32, canPlus and 0.82 or 0.36, canPlus and 0.96 or 0.40)
-        self:drawTextCentre("+", plusX + STEPPER_BTN_W / 2, btnY,
-            canPlus and 0.96 or 0.46, canPlus and 0.98 or 0.48, canPlus and 1.00 or 0.50, 1, UIFont.Small)
+        self:drawTextCentre("+", plusX + btnW / 2, btnTextY,
+            canPlus and 0.96 or 0.46, canPlus and 0.98 or 0.48, canPlus and 1.00 or 0.50, 1, subFont)
     end
 
     -- Bottom line: Price + Tag badge + Batch slippage + Stock/Avail
-    local subY = y + 18
+    local subY = nameY + nameFontH + 1
     local stockStr
     if refused then
         stockStr = "Qty: " .. tostring(row.availableQuantity or 1)
@@ -238,34 +295,34 @@ function ISPsychopatzTradeCatalogList:doDrawItem(y, listItem, alt)
     else
         stockStr = "Stock: " .. tostring(math.max(0, math.floor(tonumber(row.availableQuantity) or 0)))
     end
-    local stockW = measureText(stockStr, UIFont.Small)
+    local stockW = measureText(stockStr, subFont)
     self:drawTextRight(stockStr, rightEdge, subY,
-        refused and 0.48 or 0.66, refused and 0.50 or 0.74, refused and 0.54 or 0.80, 1, UIFont.Small)
+        refused and 0.48 or 0.66, refused and 0.50 or 0.74, refused and 0.54 or 0.80, 1, subFont)
 
     local leftCursor = textLeft
     local leftLimit = rightEdge - stockW - 8
     if refused then
-        local reasonStr = ellipsize(tostring(row.refusedReason or "Not interested"), math.max(30, leftLimit - leftCursor))
-        self:drawText(reasonStr, leftCursor, subY, 0.84, 0.48, 0.46, 1, UIFont.Small)
+        local reasonStr = ellipsize(tostring(row.refusedReason or "Not interested"), math.max(30, leftLimit - leftCursor), subFont)
+        self:drawText(reasonStr, leftCursor, subY, 0.84, 0.48, 0.46, 1, subFont)
     else
         local unitPrice = math.max(0, math.floor(tonumber(row.unitPrice) or 0))
         local priceStr = "$" .. tostring(unitPrice)
         local pr, pg, pb = 0.34, 0.84, 0.96
         if self.side == "sell" then pr, pg, pb = 0.42, 0.90, 0.56 end
-        self:drawText(priceStr, leftCursor, subY, pr, pg, pb, 1, UIFont.Small)
-        leftCursor = leftCursor + measureText(priceStr, UIFont.Small) + 7
+        self:drawText(priceStr, leftCursor, subY, pr, pg, pb, 1, subFont)
+        leftCursor = leftCursor + measureText(priceStr, subFont) + 7
 
         local batchTotal = tonumber(row.batchQuotedTotal)
         if qty > 1 and batchTotal and batchTotal ~= (qty * unitPrice) and leftCursor < leftLimit - 38 then
             local slipStr = "($" .. tostring(batchTotal) .. " batch)"
-            self:drawText(slipStr, leftCursor, subY, 0.96, 0.78, 0.34, 1, UIFont.Small)
-            leftCursor = leftCursor + measureText(slipStr, UIFont.Small) + 7
+            self:drawText(slipStr, leftCursor, subY, 0.96, 0.78, 0.34, 1, subFont)
+            leftCursor = leftCursor + measureText(slipStr, subFont) + 7
         end
 
         if row.priceTagText and tostring(row.priceTagText) ~= "" and leftCursor < leftLimit - 24 then
-            local badgeStr = ellipsize("[" .. tostring(row.priceTagText) .. "]", math.max(20, leftLimit - leftCursor))
+            local badgeStr = ellipsize("[" .. tostring(row.priceTagText) .. "]", math.max(20, leftLimit - leftCursor), subFont)
             local br, bg, bb = tagColors(row.priceTagText)
-            self:drawText(badgeStr, leftCursor, subY, br, bg, bb, 1, UIFont.Small)
+            self:drawText(badgeStr, leftCursor, subY, br, bg, bb, 1, subFont)
         end
     end
 
@@ -310,18 +367,18 @@ function ISPsychopatzTradeCatalogList:onMouseDown(x, y)
     end
 
     local step = shiftHeld() and 5 or 1
-    local minusX, valX, plusX = stepperLayout(self)
-    if x >= minusX and x <= (minusX + STEPPER_BTN_W) then
+    local minusX, valX, plusX, _, btnW, valW = stepperLayout(self)
+    if x >= minusX and x <= (minusX + btnW) then
         if type(self.ownerWindow.changeTradeQuantity) == "function" then
             self.ownerWindow:changeTradeQuantity(row, -step)
         end
         return true
-    elseif x >= plusX and x <= (plusX + STEPPER_BTN_W) then
+    elseif x >= plusX and x <= (plusX + btnW) then
         if type(self.ownerWindow.changeTradeQuantity) == "function" then
             self.ownerWindow:changeTradeQuantity(row, step)
         end
         return true
-    elseif x >= valX and x <= (valX + STEPPER_VAL_W) then
+    elseif x >= valX and x <= (valX + valW) then
         return true
     end
 
@@ -357,7 +414,8 @@ function ISPsychopatzTradeCatalogList:new(x, y, width, height, ownerWindow, side
     self.__index = self
     o.ownerWindow = ownerWindow
     o.side = side == "sell" and "sell" or "buy"
-    o.itemheight = ITEM_ROW_HEIGHT
+    o.uiScale = 1.0
+    o:applyScale(1.0)
     o.drawBorder = true
     o.backgroundColor = { r = 0.03, g = 0.04, b = 0.05, a = 0.36 }
     o.borderColor = { r = 0.22, g = 0.30, b = 0.36, a = 0.85 }

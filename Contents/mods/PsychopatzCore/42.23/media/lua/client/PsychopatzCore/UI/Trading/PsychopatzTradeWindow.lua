@@ -23,7 +23,9 @@ PsychopatzCore.UI.TradeWindow = PsychopatzCore.UI.TradeWindow or {}
 
 local TradeWindow = PsychopatzCore.UI.TradeWindow
 local UI = PsychopatzCore.UI
+local Theme = UI.Theme
 local Layout = UI.Layout
+local Toolbar = UI.WindowToolbar
 local TradeEndpoint = UI.TradeEndpoint
 local TradeCatalogList = UI.TradeCatalogList
 local Options = require "PsychopatzCore/UI/PsychopatzCommandHubOptions"
@@ -32,12 +34,11 @@ local TooltipHost = require "PsychopatzCore/UI/Inventory/PsychopatzInventoryTool
 ISPsychopatzTradeWindow = ISPsychopatzTradeWindow or UI.Window:derive("ISPsychopatzTradeWindow")
 
 local OPACITY_TARGET_ID = "PsychopatzCore.TradeWindow"
-local FOOTER_BAR_HEIGHT = 46
-local TAB_BAR_HEIGHT = 26
-local SEARCH_BAR_HEIGHT = 22
-local FILTER_BAR_HEIGHT = 20
-local CART_STRIP_HEIGHT = 48
-local HAGGLE_BAR_HEIGHT = 50
+local BASE_FOOTER_HEIGHT = 48
+local BASE_TAB_HEIGHT = 26
+local BASE_SEARCH_HEIGHT = 22
+local BASE_FILTER_HEIGHT = 20
+local BASE_HAGGLE_HEIGHT = 52
 
 local STOCK_FILTERS = {
     { id = "all", label = "All", tooltip = "Show all trader stock." },
@@ -139,7 +140,7 @@ end
 
 local function createSearchEntry(parent, onChanged)
     if not ISTextEntryBox or type(ISTextEntryBox.new) ~= "function" then return nil end
-    local box = ISTextEntryBox:new("", 0, 0, 120, SEARCH_BAR_HEIGHT)
+    local box = ISTextEntryBox:new("", 0, 0, 120, BASE_SEARCH_HEIGHT)
     box:initialise()
     box:instantiate()
     if box.setClearButton then box:setClearButton(true) end
@@ -152,6 +153,48 @@ local function createSearchEntry(parent, onChanged)
     end
     parent:addChild(box)
     return box
+end
+
+local function computeEffectiveScale()
+    local resScale = Layout and type(Layout.Scale) == "function" and Layout.Scale() or 1.0
+    local smallH = Theme and type(Theme.FontHeight) == "function" and Theme.FontHeight(UIFont.Small) or 14
+    local fontScale = math.max(1.0, smallH / 14)
+    local userScale = Theme and type(Theme.GetUserScale) == "function" and Theme.GetUserScale() or 1.0
+    local combined = math.max(resScale, fontScale) * userScale
+    return math.max(0.85, math.min(2.0, combined))
+end
+
+local function measureBtnW(label, minW, scale)
+    local font = UIFont and UIFont.Small or nil
+    local tw = Theme and type(Theme.TextWidth) == "function"
+        and Theme.TextWidth(font, label) or (#tostring(label or "") * 7)
+    local pad = math.max(14, math.floor(16 * scale + 0.5))
+    return math.max(math.floor(minW * scale + 0.5), math.ceil(tw + pad))
+end
+
+function ISPsychopatzTradeWindow:adjustUserScale(delta)
+    if not Theme or type(Theme.GetUserScale) ~= "function" or type(Theme.SetUserScale) ~= "function" then
+        return false
+    end
+    local prev = Theme.GetUserScale()
+    local nextUser = Theme.SetUserScale(prev + (tonumber(delta) or 0), true)
+    local nextEff = computeEffectiveScale()
+    self.tradeUIScale = nextEff
+    local sw, sh = Layout.ScreenSize()
+    local ratio = prev > 0 and (nextUser / prev) or 1.0
+    local targetW = math.max(760, math.min(math.floor(sw * 0.94), math.floor(self.width * ratio + 0.5)))
+    local targetH = math.max(480, math.min(math.floor(sh * 0.92), math.floor(self.height * ratio + 0.5)))
+    if type(self.applyResize) == "function" then
+        self:applyResize(targetW, targetH)
+    else
+        self:setWidth(targetW)
+        self:setHeight(targetH)
+        self:onResponsiveLayout()
+    end
+    self.statusText = string.format("UI Scale: %d%%", math.floor(nextUser * 100 + 0.5))
+    self.tradeStatusKind = "refresh"
+    self.tradePresentationDirty = true
+    return true
 end
 
 function ISPsychopatzTradeWindow:syncTabButtons()
@@ -293,12 +336,12 @@ function ISPsychopatzTradeWindow:createChildren()
     end
 
     -- Right Top Segmented Tabs: [BUY: STOCK] | [SELL: YOUR OFFER]
-    self.buyTabButton = ISButton:new(400, 30, 260, TAB_BAR_HEIGHT,
+    self.buyTabButton = ISButton:new(400, 30, 260, BASE_TAB_HEIGHT,
         "BUY: STOCK", self, function(target) target:setActiveCatalogTab("buy") end)
     self.buyTabButton:initialise(); self.buyTabButton:instantiate()
     self:addChild(self.buyTabButton)
 
-    self.sellTabButton = ISButton:new(664, 30, 260, TAB_BAR_HEIGHT,
+    self.sellTabButton = ISButton:new(664, 30, 260, BASE_TAB_HEIGHT,
         "SELL: YOUR OFFER", self, function(target) target:setActiveCatalogTab("sell") end)
     self.sellTabButton:initialise(); self.sellTabButton:instantiate()
     self:addChild(self.sellTabButton)
@@ -322,13 +365,13 @@ function ISPsychopatzTradeWindow:createChildren()
         self:refreshVisibleCatalogs("sell")
     end)
 
-    self.bagCycleButton = ISButton:new(820, 62, 86, SEARCH_BAR_HEIGHT,
+    self.bagCycleButton = ISButton:new(820, 62, 86, BASE_SEARCH_HEIGHT,
         "All Bags", self, ISPsychopatzTradeWindow.cyclePlayerContainer)
     self.bagCycleButton:initialise(); self.bagCycleButton:instantiate()
     self.bagCycleButton.tooltip = "Switch between All Bags, Main Inventory, or equipped Backpacks."
     self:addChild(self.bagCycleButton)
 
-    self.npcCollapseButton = ISButton:new(910, 62, 54, SEARCH_BAR_HEIGHT,
+    self.npcCollapseButton = ISButton:new(910, 62, 54, BASE_SEARCH_HEIGHT,
         "Fold", self, function(target) target:toggleAllCategories(target.activeCatalogTab) end)
     self.npcCollapseButton:initialise(); self.npcCollapseButton:instantiate()
     self.npcCollapseButton.tooltip = "Collapse or expand all categories on this tab."
@@ -338,7 +381,7 @@ function ISPsychopatzTradeWindow:createChildren()
     self.stockFilterButtons = {}
     for _, def in ipairs(STOCK_FILTERS) do
         local filterID = def.id
-        local btn = ISButton:new(400, 88, 70, FILTER_BAR_HEIGHT, def.label, self, function(target)
+        local btn = ISButton:new(400, 88, 70, BASE_FILTER_HEIGHT, def.label, self, function(target)
             target:setStockFilter(filterID)
         end)
         btn:initialise(); btn:instantiate()
@@ -429,139 +472,181 @@ function ISPsychopatzTradeWindow:createChildren()
         })
     end
 
+    if Toolbar and type(Toolbar.Add) == "function" then
+        Toolbar.Add(self, {
+            id = "trade_scale_down",
+            title = "A-",
+            order = 40,
+            width = 24,
+            tooltip = "Decrease Trade UI scale (min 85%).",
+            onClick = function(win) win:adjustUserScale(-0.10) end,
+        })
+        Toolbar.Add(self, {
+            id = "trade_scale_up",
+            title = "A+",
+            order = 41,
+            width = 24,
+            tooltip = "Increase Trade UI scale (max 175% for 1440p/4K monitors).",
+            onClick = function(win) win:adjustUserScale(0.10) end,
+        })
+    end
+
     self:syncStockFilterButtons()
     self:setActiveCatalogTab("buy")
 end
 
 function ISPsychopatzTradeWindow:onResponsiveLayout()
     if not self.playerList or not self.npcList then return end
+    local scale = computeEffectiveScale()
+    self.tradeUIScale = scale
+    if type(self.npcList.applyScale) == "function" then self.npcList:applyScale(scale) end
+    if type(self.playerList.applyScale) == "function" then self.playerList:applyScale(scale) end
+
     local titleH = self:titleBarHeight()
     local resizeH = self:resizeWidgetHeight()
-    local pad = 10
+    local pad = math.max(8, math.floor(10 * scale + 0.5))
+    local smallH = Theme and Theme.FontHeight and Theme.FontHeight(UIFont.Small) or 14
+    local titleFont = Theme and Theme.Font and Theme.Font(scale, "title") or UIFont.Medium
+    local dirH = Theme and Theme.FontHeight and Theme.FontHeight(titleFont) or 18
 
-    local footerH = FOOTER_BAR_HEIGHT
+    local tabH = math.max(math.floor(BASE_TAB_HEIGHT * scale + 0.5), smallH + 10)
+    local searchH = math.max(math.floor(BASE_SEARCH_HEIGHT * scale + 0.5), smallH + 6)
+    local filterH = math.max(math.floor(BASE_FILTER_HEIGHT * scale + 0.5), smallH + 6)
+    local footerH = math.max(math.floor(BASE_FOOTER_HEIGHT * scale + 0.5), smallH + dirH + 14)
     local footerY = self.height - resizeH - footerH - 4
-    local contentTop = titleH + 6
-    local contentBottom = footerY - 6
+    local contentTop = titleH + math.max(6, math.floor(6 * scale + 0.5))
+    local contentBottom = footerY - math.max(6, math.floor(6 * scale + 0.5))
 
-    -- Spacious 2-Column Asymmetric Split: Left ~39% (350..420px), Right ~61%
-    local sidebarW = math.max(330, math.min(420, math.floor(self.width * 0.39)))
-    local catX = pad + sidebarW + 12
-    local catW = math.max(360, self.width - catX - pad)
+    -- Dynamically scaled 2-Column Asymmetric Split: Left ~39%, Right ~61%
+    local minSideW = math.floor(320 * math.min(1.4, scale))
+    local maxSideW = math.floor(460 * math.min(1.6, scale))
+    local sidebarW = math.max(minSideW, math.min(maxSideW, math.floor(self.width * 0.39)))
+    if (self.width - sidebarW - pad * 2 - 12) < 340 then
+        sidebarW = math.max(280, self.width - 340 - pad * 2 - 12)
+    end
+    local catX = pad + sidebarW + math.max(10, math.floor(12 * scale + 0.5))
+    local catW = math.max(320, self.width - catX - pad)
 
     if I.Sidebar and type(I.Sidebar.Layout) == "function" then
         I.Sidebar.Layout(self, pad, contentTop, sidebarW, contentBottom)
     end
 
     -- Top Segmented BUY | SELL Tabs
-    local tabGap = 6
+    local tabGap = math.max(5, math.floor(6 * scale + 0.5))
     local tabW = math.floor((catW - tabGap) / 2)
-    Layout.SetBounds(self.buyTabButton, catX, contentTop, tabW, TAB_BAR_HEIGHT)
-    Layout.SetBounds(self.sellTabButton, catX + tabW + tabGap, contentTop, catW - tabW - tabGap, TAB_BAR_HEIGHT)
+    Layout.SetBounds(self.buyTabButton, catX, contentTop, tabW, tabH)
+    Layout.SetBounds(self.sellTabButton, catX + tabW + tabGap, contentTop, catW - tabW - tabGap, tabH)
 
     -- Search + Bag/Fold row
-    local searchY = contentTop + TAB_BAR_HEIGHT + 5
-    local foldW = 54
-    local bagW = 92
+    local searchY = contentTop + tabH + math.max(4, math.floor(5 * scale + 0.5))
+    local foldW = measureBtnW("Fold", 54, scale)
+    local bagW = measureBtnW("All Bags", 92, scale)
     local isSell = (self.activeCatalogTab == "sell")
     if self.npcCollapseButton then
-        Layout.SetBounds(self.npcCollapseButton, catX + catW - foldW, searchY, foldW, SEARCH_BAR_HEIGHT)
+        Layout.SetBounds(self.npcCollapseButton, catX + catW - foldW, searchY, foldW, searchH)
     end
     if self.bagCycleButton then
-        Layout.SetBounds(self.bagCycleButton, catX + catW - foldW - 4 - bagW, searchY, bagW, SEARCH_BAR_HEIGHT)
+        Layout.SetBounds(self.bagCycleButton, catX + catW - foldW - 4 - bagW, searchY, bagW, searchH)
     end
     if self.playerSearchEntry then
         Layout.SetBounds(self.playerSearchEntry, catX, searchY,
-            math.max(90, catW - foldW - bagW - 8), SEARCH_BAR_HEIGHT)
+            math.max(90, catW - foldW - bagW - 8), searchH)
     end
     if self.npcSearchEntry then
         Layout.SetBounds(self.npcSearchEntry, catX, searchY,
-            math.max(90, catW - foldW - 4), SEARCH_BAR_HEIGHT)
+            math.max(90, catW - foldW - 4), searchH)
     end
 
     -- Quick Filter Pills (Buy tab only)
-    local filterY = searchY + SEARCH_BAR_HEIGHT + 4
-    local listTop = isSell and (searchY + SEARCH_BAR_HEIGHT + 5) or (filterY + FILTER_BAR_HEIGHT + 5)
+    local filterY = searchY + searchH + math.max(4, math.floor(4 * scale + 0.5))
+    local listTop = isSell and (searchY + searchH + 5) or (filterY + filterH + 5)
     local filterCount = #(self.stockFilterButtons or {})
     if filterCount > 0 then
-        local fGap = 4
+        local fGap = math.max(4, math.floor(4 * scale + 0.5))
         local fW = math.max(54, math.floor((catW - fGap * (filterCount - 1)) / filterCount))
         for i = 1, filterCount do
             local btn = self.stockFilterButtons[i].button
             local fx = catX + (i - 1) * (fW + fGap)
             local fw = (i == filterCount) and math.max(44, catX + catW - fx) or fW
-            Layout.SetBounds(btn, fx, filterY, fw, FILTER_BAR_HEIGHT)
+            Layout.SetBounds(btn, fx, filterY, fw, filterH)
         end
     end
 
-    -- Bottom of right column: Optional Haggle Bar + Optional Counter Cart Strip
+    -- Bottom of right column: Optional Deal-First Haggle Bar (Counter Cart strip removed!)
     local bottomCursor = contentBottom
     if self.haggleBarOpen and self.haggleHandler then
-        local hh = HAGGLE_BAR_HEIGHT
+        local hBtnH = math.max(math.floor(22 * scale + 0.5), smallH + 6)
+        local hh = math.max(math.floor(BASE_HAGGLE_HEIGHT * scale + 0.5), smallH + hBtnH + 14)
         local hy = bottomCursor - hh
         self.haggleBarY = hy
         self.haggleBarH = hh
         bottomCursor = hy - 5
 
-        local ctrlY = hy + 23
+        local ctrlY = hy + smallH + 9
         local px = catX + 8
+        local presetW = math.max(42, math.floor(44 * scale + 0.5))
         for _, entry in ipairs(self.hagglePresetButtons or {}) do
-            Layout.SetBounds(entry.button, px, ctrlY, 44, 22)
-            px = px + 48
+            Layout.SetBounds(entry.button, px, ctrlY, presetW, hBtnH)
+            px = px + presetW + 4
         end
-        local hideW = 54
+        local hideW = measureBtnW("Hide", 52, scale)
         local hideX = catX + catW - 8 - hideW
-        Layout.SetBounds(self.haggleCancelButton, hideX, ctrlY, hideW, 22)
-        local offerW = 92
+        Layout.SetBounds(self.haggleCancelButton, hideX, ctrlY, hideW, hBtnH)
+        local offerW = measureBtnW("Make Offer", 88, scale)
         local offerX = hideX - 4 - offerW
-        Layout.SetBounds(self.haggleOfferButton, offerX, ctrlY, offerW, 22)
-        local counterW = 96
-        Layout.SetBounds(self.haggleAcceptCounterButton, offerX - 4 - counterW, ctrlY, counterW, 22)
+        Layout.SetBounds(self.haggleOfferButton, offerX, ctrlY, offerW, hBtnH)
+        local counterW = measureBtnW("Accept 15%", 92, scale)
+        Layout.SetBounds(self.haggleAcceptCounterButton, offerX - 4 - counterW, ctrlY, counterW, hBtnH)
     else
         self.haggleBarY = nil
         self.haggleBarH = 0
-    end
-
-    if self._hasActiveCart then
-        local ch = CART_STRIP_HEIGHT
-        local cy = bottomCursor - ch
-        self.cartBoxY = cy
-        self.cartBoxH = ch
-        bottomCursor = cy - 5
-    else
-        self.cartBoxY = nil
-        self.cartBoxH = 0
     end
 
     local listH = math.max(110, bottomCursor - listTop)
     Layout.SetBounds(self.npcList, catX, listTop, catW, listH)
     Layout.SetBounds(self.playerList, catX, listTop, catW, listH)
 
-    -- Unified Bottom Barter Bar
-    local btnY = footerY + 10
-    local btnH = 26
-    local resetW = 68
-    local closeW = 68
-    local acceptW = 126
-    local haggleW = self.haggleHandler and 104 or 0
+    -- Unified Bottom Barter Bar:
+    --   Left slot -> Visible Hanging Faction Banner (in the former Reset spot!)
+    --   Middle    -> Buying <-> Selling summary + YOU PAY / YOU RECEIVE
+    --   Right     -> [ Reset ] [ Haggle ] [ Accept Deal ] [ Close ]
+    local btnH = math.max(math.floor(26 * scale + 0.5), smallH + 10)
+    local btnY = footerY + math.max(4, math.floor((footerH - btnH) / 2))
+    local btnGap = math.max(5, math.floor(6 * scale + 0.5))
+    local resetW = measureBtnW(tr("UI_PNC_Trading_Reset", "Reset"), 62, scale)
+    local closeW = measureBtnW(tr("UI_PNC_Trading_Close", "Close"), 62, scale)
+    local acceptW = measureBtnW(tr("UI_PNC_Trading_AcceptDeal", "Accept Deal"), 118, scale)
+    local haggleW = self.haggleHandler and measureBtnW("Haggle (-15%)", 96, scale) or 0
+
     local closeX = self.width - pad - closeW
-    local acceptX = closeX - 6 - acceptW
-    local rightBlockX = acceptX
-    Layout.SetBounds(self.tradeResetButton, pad, btnY, resetW, btnH)
+    local acceptX = closeX - btnGap - acceptW
+    local cursorX = acceptX
+    if self.haggleToggleButton and haggleW > 0 then
+        local haggleX = cursorX - btnGap - haggleW
+        Layout.SetBounds(self.haggleToggleButton, haggleX, btnY, haggleW, btnH)
+        cursorX = haggleX
+    end
+    local resetX = cursorX - btnGap - resetW
+    Layout.SetBounds(self.tradeResetButton, resetX, btnY, resetW, btnH)
     Layout.SetBounds(self.tradeAcceptButton, acceptX, btnY, acceptW, btnH)
     Layout.SetBounds(self.tradeCancelButton, closeX, btnY, closeW, btnH)
-    if self.haggleToggleButton and haggleW > 0 then
-        local haggleX = acceptX - 6 - haggleW
-        Layout.SetBounds(self.haggleToggleButton, haggleX, btnY, haggleW, btnH)
-        rightBlockX = haggleX
-    end
+
+    -- Reserve bottom-left footer slot for the animated hanging Faction Banner
+    local bannerInfo = I.Sidebar and type(I.Sidebar.ResolveFactionBanner) == "function"
+        and I.Sidebar.ResolveFactionBanner(self) or nil
+    self._footerFactionBanner = bannerInfo
+    local bannerSlotW = bannerInfo and math.max(38, math.floor(42 * scale + 0.5)) or 0
+    self.footerBannerX = pad + 4
+    self.footerBannerY = footerY - 2
+    self.footerBannerW = bannerSlotW
+    self.footerBannerH = footerH
 
     self.catalogX = catX
     self.catalogW = catW
     self.footerBarY = footerY
     self.footerBarH = footerH
-    self.footerSummaryX = pad + resetW + 14
-    self.footerRightButtonsX = rightBlockX
+    self.footerSummaryX = pad + (bannerSlotW > 0 and (bannerSlotW + 12) or 4)
+    self.footerRightButtonsX = resetX
 end
 
 function ISPsychopatzTradeWindow:setTransferEndpoint(endpoint, titleName, options)
@@ -639,15 +724,22 @@ end
 local function getOrCreateWindow()
     local window = TradeWindow.instance
     if not window then
+        local sw, sh = Layout.ScreenSize()
+        local userScale = Theme and type(Theme.GetUserScale) == "function" and Theme.GetUserScale() or 1.0
         local spec = {
-            width = 1000, height = 620, minWidth = 780, minHeight = 480,
-            maxWidth = 1420, maxHeight = 880, anchor = "center",
+            width = math.floor(1040 * userScale + 0.5),
+            height = math.floor(640 * userScale + 0.5),
+            minWidth = 760,
+            minHeight = 480,
+            maxWidth = math.max(1280, math.floor(sw * 0.94)),
+            maxHeight = math.max(760, math.floor(sh * 0.92)),
+            anchor = "center",
         }
         local bounds = Layout.ResolveWindow(spec)
         window = ISPsychopatzTradeWindow:new(bounds.x, bounds.y, bounds.width, bounds.height, {
             title = tr("UI_PNC_Trading_Title", "Trading"),
             responsiveSpec = spec,
-            persistenceKey = "PsychopatzCore:TradeWindowV4",
+            persistenceKey = "PsychopatzCore:TradeWindowV5",
             resizable = true,
         })
         window:initialise(); window:instantiate(); window:addToUIManager()

@@ -7,7 +7,7 @@ PsychopatzCore.UI.Theme = Theme
 local Translation = PsychopatzCore.Translation
 local ThemeStore = PsychopatzCore.Settings.Open("UI", {
     fileName = "PsychopatzCore_UI.txt",
-    defaults = { themePreset = "cyan" },
+    defaults = { themePreset = "cyan", uiScale = 1.0 },
 })
 -- Inlined from PsychopatzUITheme_Palette.lua
 local Palette = (function()
@@ -53,7 +53,7 @@ function Palette.Create()
             baselineWidth = 1920,
             baselineHeight = 1080,
             minimumScale = 0.78,
-            maximumScale = 1.25,
+            maximumScale = 2.0,
             screenMargin = 18,
             spacing = 8,
             padding = 12,
@@ -143,6 +143,23 @@ function State.Install(theme, store, translation)
         return theme.revision or 0
     end
 
+    function theme.GetUserScale()
+        State.EnsureLoaded(store)
+        local raw = tonumber(store:Get("uiScale", 1.0)) or 1.0
+        if raw < 0.85 then raw = 0.85 elseif raw > 1.75 then raw = 1.75 end
+        return math.floor(raw * 20 + 0.5) / 20
+    end
+
+    function theme.SetUserScale(value, persist)
+        State.EnsureLoaded(store)
+        local nextVal = tonumber(value) or 1.0
+        if nextVal < 0.85 then nextVal = 0.85 elseif nextVal > 1.75 then nextVal = 1.75 end
+        nextVal = math.floor(nextVal * 20 + 0.5) / 20
+        store:Set("uiScale", nextVal, persist ~= false)
+        theme.revision = (theme.revision or 0) + 1
+        return nextVal
+    end
+
     function theme.Reset()
         return theme.SetPreset(theme.DefaultPreset)
     end
@@ -174,13 +191,19 @@ function Typography.Install(theme)
 
     function theme.Font(scale, emphasis)
         scale = tonumber(scale) or 1
+        local fLarge = UIFont and UIFont.Large or nil
+        local fMed = UIFont and UIFont.Medium or nil
+        local fSmall = UIFont and UIFont.Small or nil
         if emphasis == "title" then
-            return scale >= 1.12 and UIFont.Large or UIFont.Medium
+            return scale >= 1.25 and fLarge or fMed
         end
-        if emphasis == "body" and scale >= 1.15 then
-            return UIFont.Medium
+        if emphasis == "body" and scale >= 1.28 then
+            return fMed
         end
-        return UIFont.Small
+        if emphasis == "sub" and scale >= 1.60 then
+            return fMed
+        end
+        return fSmall
     end
 
     function theme.FontHeight(font)

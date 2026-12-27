@@ -66,49 +66,57 @@ function Internal.renderRow(part, layout, contentAlpha, lineH, headerHeight)
     local typingLayout
     local typingX
     local typingY
-        local speaker = layout.message and layout.message.speaker or layout.speaker
-        local player = speaker == "player"
-        local x = player and (part.width - layout.width - 14) or 14
-        local y = layout.y - (part.maximumScroll - (part.scrollOffset or 0))
-        local color = player
-            and { r = 0.055, g = 0.235, b = 0.19 }
-            or { r = 0.125, g = 0.145, b = 0.135 }
-        local accent = player
-            and { r = 0.25, g = 0.92, b = 0.70 }
-            or part:getAccentColor()
-    if y + layout.height >= headerHeight and y <= part.height then
-            if not layout.typing then
-                part:drawRect(x + 3, y + 4, layout.width, layout.height,
+    local speaker = layout.message and layout.message.speaker or layout.speaker
+    local player = speaker == "player"
+    local x = player and (part.width - layout.width - 14) or 14
+    local y = layout.y - (part.maximumScroll - (part.scrollOffset or 0))
+    local color = player
+        and { r = 0.055, g = 0.235, b = 0.19 }
+        or { r = 0.125, g = 0.145, b = 0.135 }
+    local accent = player
+        and { r = 0.25, g = 0.92, b = 0.70 }
+        or part:getAccentColor()
+
+    local clipTop = headerHeight + 2
+    local clipBottom = part.height - 3
+    if y + layout.height > clipTop and y < clipBottom then
+        local drawTop = math.max(y, clipTop)
+        local drawBottom = math.min(y + layout.height, clipBottom)
+        local drawH = drawBottom - drawTop
+        if not layout.typing and drawH > 0 then
+            local shadowTop = math.max(y + 4, clipTop)
+            local shadowBottom = math.min(y + 4 + layout.height, clipBottom)
+            if shadowBottom > shadowTop then
+                part:drawRect(x + 3, shadowTop, layout.width, shadowBottom - shadowTop,
                     contentAlpha * 0.38, 0, 0, 0)
-                part:drawRect(x, y, layout.width, layout.height, contentAlpha * 0.92,
-                    color.r, color.g, color.b)
-                part:drawRectBorder(
-                    x,
-                    y,
-                    layout.width,
-                    layout.height,
-                    contentAlpha * 0.44,
-                    accent.r,
-                    accent.g,
-                    accent.b
-                )
+            end
+            part:drawRect(x, drawTop, layout.width, drawH, contentAlpha * 0.92,
+                color.r, color.g, color.b)
+            part:drawRectBorder(
+                x, drawTop, layout.width, drawH,
+                contentAlpha * 0.44, accent.r, accent.g, accent.b
+            )
+            local tailY = y + layout.height - 10
+            if tailY >= clipTop and tailY + 6 <= clipBottom then
                 local tailX = player and x + layout.width - 8 or x - 5
-                part:drawRect(tailX, y + layout.height - 10, 8, 6,
+                part:drawRect(tailX, tailY, 8, 6,
                     contentAlpha * 0.9, color.r, color.g, color.b)
-                local railX = player and x + layout.width - 3 or x
-                part:drawRect(railX, y, 3, layout.height, contentAlpha * 0.92,
-                    accent.r, accent.g, accent.b)
             end
-            if layout.typing then
-                typingLayout = layout
-                typingX = x
-                typingY = y
-            end
-            local speakerUpper = layout.speakerLabelUpper
-            if not speakerUpper then
-                speakerUpper = resolveSpeakerLabelForLayout(part, layout)
-                layout.speakerLabelUpper = speakerUpper
-            end
+            local railX = player and x + layout.width - 3 or x
+            part:drawRect(railX, drawTop, 3, drawH, contentAlpha * 0.92,
+                accent.r, accent.g, accent.b)
+        end
+        if layout.typing then
+            typingLayout = layout
+            typingX = x
+            typingY = y
+        end
+        local speakerUpper = layout.speakerLabelUpper
+        if not speakerUpper then
+            speakerUpper = resolveSpeakerLabelForLayout(part, layout)
+            layout.speakerLabelUpper = speakerUpper
+        end
+        if y + 4 >= clipTop and y + 4 + lineH <= clipBottom + 2 then
             part:drawText(
                 speakerUpper,
                 x + 10,
@@ -119,25 +127,31 @@ function Internal.renderRow(part, layout, contentAlpha, lineH, headerHeight)
                 contentAlpha * 0.9,
                 UIFont.Small
             )
-            if layout.typing then
+        end
+        if layout.typing then
+            local ty = y + 20
+            if ty >= clipTop and ty + lineH <= clipBottom + 2 then
                 part:drawText(
                     Typing.GetText(),
                     x + 10,
-                    y + 20,
+                    ty,
                     0.74,
                     0.91,
                     0.82,
                     contentAlpha,
                     UIFont.Small
                 )
-            else
-                local lineIndex
-                for lineIndex = 1, #layout.lines do
+            end
+        else
+            local lineIndex
+            for lineIndex = 1, #layout.lines do
+                local ly = y + 20 + (lineIndex - 1) * lineH
+                if ly >= clipTop - 1 and ly + lineH <= clipBottom + 2 then
                     drawFormattedLine(
                         part,
                         layout.lines[lineIndex],
                         x + 10,
-                        y + 20 + (lineIndex - 1) * lineH,
+                        ly,
                         { r = 0.93, g = 0.95, b = 0.92 },
                         accent,
                         contentAlpha,
@@ -146,6 +160,7 @@ function Internal.renderRow(part, layout, contentAlpha, lineH, headerHeight)
                     )
                 end
             end
+        end
         return typingLayout, typingX, typingY
     end
     return nil, nil, nil
@@ -203,12 +218,14 @@ function Internal.render(part)
         return
     end
     local headerHeight = part.headerHeight or 24
-    part:setStencilRect(
-        2,
-        headerHeight + 2,
-        part.width - 5,
-        part.height - headerHeight - 5
-    )
+    local clipW = math.max(1, part.width - 5)
+    local clipH = math.max(1, part.height - headerHeight - 5)
+    local usedParentClamp = part.parent ~= nil and type(part.clampStencilRectToParent) == "function"
+    if usedParentClamp then
+        part:clampStencilRectToParent(2, headerHeight + 2, clipW, clipH)
+    elseif type(part.setStencilRect) == "function" then
+        part:setStencilRect(2, headerHeight + 2, clipW, clipH)
+    end
     local typingLayout, typingX, typingY = Internal.renderRows(
         part, contentAlpha, lineH, headerHeight
     )
@@ -224,7 +241,14 @@ function Internal.render(part)
             visible and "visible" or "clipped"
         )
     end
-    part:clearStencilRect()
+    if type(part.clearStencilRect) == "function" then
+        part:clearStencilRect()
+    end
+    if part.parent and part.parent.psychopatzStencilActive == true
+        and type(part.parent.setStencilRect) == "function"
+    then
+        part.parent:setStencilRect(0, 0, part.parent.width, part.parent.height)
+    end
     Internal.renderScrollbar(part, contentAlpha, headerHeight)
 end
 

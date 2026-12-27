@@ -1055,48 +1055,48 @@ T.suite("debug_profiler_kernel.kernel_runtime_transport_core", function()
         dofile(ROOT .. "UI/PsychopatzAttachedWindow.lua")
 
         local TestWindow = PsychopatzWindow:derive("SmokeWindow")
-        local defaultUnpinned = PsychopatzWindow:new(0, 0, 200, 100, {
+        local defaultPinned = PsychopatzWindow:new(0, 0, 200, 100, {
             persistGeometry = false,
         })
-        defaultUnpinned:instantiate()
-        assertEqual(defaultUnpinned.pin, false, "window keeps reusable unpinned default")
-        assertEqual(defaultUnpinned.collapseButton.visible, false,
-            "unpinned window initially hides collapse control")
-        assertEqual(defaultUnpinned.pinButton.visible, true,
-            "unpinned window initially shows pin control")
-        defaultUnpinned.pin = true
-        defaultUnpinned:prerender()
-        assertEqual(defaultUnpinned.collapseButton.visible, true,
-            "pin state restores collapse control")
-        assertEqual(defaultUnpinned.pinButton.visible, false,
-            "pin state hides pin control")
-        defaultUnpinned.pin = false
-        defaultUnpinned:prerender()
-        assertEqual(defaultUnpinned.collapseButton.visible, false,
-            "unpin state restores pin control")
-        assertEqual(defaultUnpinned.pinButton.visible, true,
-            "unpin state shows pin control")
-        defaultUnpinned:prerender()
-        assertEqual(defaultUnpinned.clearStentil, true,
-            "window enables child clipping")
-        assertEqual(defaultUnpinned.stencilRect.height, 100,
-            "expanded window clips to its full bounds")
-        defaultUnpinned:setWidth(260)
-        defaultUnpinned:prerender()
-        assertEqual(defaultUnpinned.pinButton.x, 243,
-            "native pin control follows resized window")
-        defaultUnpinned:render()
-        assertEqual(defaultUnpinned.stencilClearCount, 1,
-            "expanded window clears its child clip")
-        local initialPinned = PsychopatzWindow:new(0, 0, 200, 100, {
-            persistGeometry = false, pin = true,
-        })
-        initialPinned:instantiate()
-        assertEqual(initialPinned.pin, true, "explicit pinned state retained")
-        assertEqual(initialPinned.collapseButton.visible, true,
+        defaultPinned:instantiate()
+        assertEqual(defaultPinned.pin, true, "window defaults to pinned (no auto-minimize)")
+        assertEqual(defaultPinned.collapseButton.visible, true,
             "pinned window initially shows collapse control")
-        assertEqual(initialPinned.pinButton.visible, false,
+        assertEqual(defaultPinned.pinButton.visible, false,
             "pinned window initially hides pin control")
+        defaultPinned.pin = false
+        defaultPinned:prerender()
+        assertEqual(defaultPinned.collapseButton.visible, false,
+            "unpin state restores pin control")
+        assertEqual(defaultPinned.pinButton.visible, true,
+            "unpin state shows pin control")
+        defaultPinned.pin = true
+        defaultPinned:prerender()
+        assertEqual(defaultPinned.collapseButton.visible, true,
+            "pin state restores collapse control")
+        assertEqual(defaultPinned.pinButton.visible, false,
+            "pin state hides pin control")
+        defaultPinned:prerender()
+        assertEqual(defaultPinned.clearStentil, true,
+            "window enables child clipping")
+        assertEqual(defaultPinned.stencilRect.height, 100,
+            "expanded window clips to its full bounds")
+        defaultPinned:setWidth(260)
+        defaultPinned:prerender()
+        assertEqual(defaultPinned.collapseButton.x, 243,
+            "native collapse control follows resized window")
+        defaultPinned:render()
+        assertEqual(defaultPinned.stencilClearCount, 1,
+            "expanded window clears its child clip")
+        local explicitUnpinned = PsychopatzWindow:new(0, 0, 200, 100, {
+            persistGeometry = false, pin = false,
+        })
+        explicitUnpinned:instantiate()
+        assertEqual(explicitUnpinned.pin, false, "explicit unpinned opt-in retained")
+        assertEqual(explicitUnpinned.collapseButton.visible, false,
+            "explicit unpinned window initially hides collapse control")
+        assertEqual(explicitUnpinned.pinButton.visible, true,
+            "explicit unpinned window initially shows pin control")
 
         local fixed = PsychopatzFixedWindow:new(0, 0, 200, 100, {
             persistGeometry = false,

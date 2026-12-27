@@ -7,8 +7,12 @@ ISPsychopatzTradeWindow = ISPsychopatzTradeWindow
     or PsychopatzCore.UI.Window:derive("ISPsychopatzTradeWindow")
 
 local UI = PsychopatzCore.UI
+local Theme = UI.Theme
 local Layout = UI.Layout
 local I = UI.TradeWindow.Internal
+local okBanner, BannerRenderer = pcall(require,
+    "PsychopatzCore/UI/Components/PsychopatzFactionBannerRenderer")
+if not okBanner or type(BannerRenderer) ~= "table" then BannerRenderer = nil end
 
 local function integer(value)
     value = tonumber(value)
@@ -65,26 +69,6 @@ local function riskBandFor(pct)
     if pct >= 0.25 then return "Greedy", 0.96, 0.42, 0.36 end
     if pct >= 0.13 then return "Bold", 0.96, 0.76, 0.28 end
     return "Fair", 0.44, 0.92, 0.56
-end
-
-local function buildCartText(win, maxW)
-    local entries = win.getActiveCartEntries and win:getActiveCartEntries() or {}
-    if #entries == 0 then return "", "" end
-    local buyParts, sellParts = {}, {}
-    for i = 1, #entries do
-        local e = entries[i]
-        local piece = tostring(e.quantity) .. "x " .. tostring(e.name or "Item")
-        if e.side == "buy" then
-            buyParts[#buyParts + 1] = piece
-        else
-            sellParts[#sellParts + 1] = piece
-        end
-    end
-    local buyStr = #buyParts > 0 and ("Taking: " .. table.concat(buyParts, ", ")) or ""
-    local sellStr = #sellParts > 0 and ("Giving: " .. table.concat(sellParts, ", ")) or ""
-    if buyStr ~= "" then buyStr = Layout.Ellipsize(buyStr, UIFont.Small, math.max(80, maxW)) end
-    if sellStr ~= "" then sellStr = Layout.Ellipsize(sellStr, UIFont.Small, math.max(80, maxW)) end
-    return buyStr, sellStr
 end
 
 local function ensurePresentationCache(self, catalogW)
@@ -160,7 +144,6 @@ local function ensurePresentationCache(self, catalogW)
         lbls.buying, integer(totals.buyTotal), integer(totals.buyQuantity),
         lbls.selling, integer(totals.sellTotal), integer(totals.sellQuantity)
     )
-    local cartBuy, cartSell = buildCartText(self, math.max(120, catalogW - 20))
 
     -- Preview for inline Haggle Bar
     local askPct = tonumber(self.haggleAskDiscount) or 0.10
@@ -205,8 +188,6 @@ local function ensurePresentationCache(self, catalogW)
         directionR = directionR,
         directionG = directionG,
         directionB = directionB,
-        cartBuy = cartBuy,
-        cartSell = cartSell,
         haggleAskSummary = askSummary,
         riskLabel = riskLabel,
         riskR = riskR,
@@ -252,36 +233,29 @@ function ISPsychopatzTradeWindow:prerender()
     self:drawRect(divX, barTop, 1, math.max(40, footerTop - barTop),
         math.min(1, baseAlpha * 0.65), 0.28, 0.44, 0.54)
 
+    -- Lazy faction banner check: if faction knowledge arrives mid-trade, open
+    -- the bottom-left banner slot automatically on the next layout pass.
+    if not self._footerFactionBanner and I.Sidebar
+        and type(I.Sidebar.ResolveFactionBanner) == "function"
+    then
+        local resolved = I.Sidebar.ResolveFactionBanner(self)
+        if resolved then
+            self._footerFactionBanner = resolved
+            if type(self.onResponsiveLayout) == "function" then
+                self:onResponsiveLayout()
+            end
+        end
+    end
+
     -- Left Sidebar Stats Card (Portrait / Chat / MsgInput are native unified children)
     if I.Sidebar and type(I.Sidebar.Draw) == "function" then
         I.Sidebar.Draw(self, cache)
     end
 
-    -- Shared Counter Cart Strip below the active catalog whenever items are queued
-    if self._hasActiveCart and self.cartBoxY and self.cartBoxH and self.cartBoxH > 0 then
-        local cy = self.cartBoxY
-        local ch = self.cartBoxH
-        self:drawRect(catX, cy, catW, ch, math.max(0.16, baseAlpha * 0.58), 0.04, 0.08, 0.10)
-        self:drawRect(catX, cy, 3, ch, 0.95, 0.36, 0.88, 0.64)
-        self:drawRectBorder(catX, cy, catW, ch, math.min(1, baseAlpha * 0.72), 0.24, 0.56, 0.48)
-        self:drawText("COUNTER CART", catX + 8, cy + 3, 0.54, 0.92, 0.72, 1, UIFont.Small)
-        if (cache.haggleSavings or 0) > 0 then
-            local discPct = math.floor((tonumber(self.haggleState and self.haggleState.activeDiscount) or 0) * 100 + 0.5)
-            self:drawTextRight(string.format("Haggle Locked: %d%% (-$%d)", discPct, cache.haggleSavings),
-                catX + catW - 8, cy + 3, 0.98, 0.84, 0.32, 1, UIFont.Small)
-        else
-            self:drawTextRight("Shift +/-: 5  |  R-Click: Max/Category",
-                catX + catW - 8, cy + 3, 0.52, 0.62, 0.70, 0.85, UIFont.Small)
-        end
-        local lineY = cy + 18
-        if cache.cartBuy ~= "" then
-            self:drawText(cache.cartBuy, catX + 8, lineY, 0.40, 0.86, 0.96, 1, UIFont.Small)
-            lineY = lineY + 14
-        end
-        if cache.cartSell ~= "" then
-            self:drawText(cache.cartSell, catX + 8, lineY, 0.50, 0.92, 0.60, 1, UIFont.Small)
-        end
-    end
+    local scale = tonumber(self.tradeUIScale) or 1.0
+    local subFont = (Theme and Theme.Font) and Theme.Font(scale, "sub") or UIFont.Small
+    local titleFont = (Theme and Theme.Font) and Theme.Font(scale, "title") or UIFont.Medium
+    local subH = (Theme and Theme.FontHeight) and Theme.FontHeight(subFont) or 14
 
     -- Expandable Inline Deal-First Haggle Bar directly above the footer
     if self.haggleBarOpen and self.haggleBarY and self.haggleBarH and self.haggleBarH > 0 then
@@ -295,41 +269,45 @@ function ISPsychopatzTradeWindow:prerender()
         self:drawRectBorder(catX, hy, catW, hh, math.min(1, baseAlpha * 0.85), 0.86, 0.68, 0.22)
 
         -- Top row of Haggle Bar: Title + Patience pips + Target summary + Risk band
-        self:drawText("HAGGLE DEAL", catX + 8, hy + 4, 0.98, 0.84, 0.36, 1, UIFont.Small)
-        local pipX = catX + 96
+        self:drawText("HAGGLE DEAL", catX + 8, hy + 4, 0.98, 0.84, 0.36, 1, subFont)
+        local titleW = (Theme and Theme.TextWidth) and Theme.TextWidth(subFont, "HAGGLE DEAL") or 84
+        local pipX = catX + 14 + titleW
+        local pipSz = math.max(7, math.floor(8 * scale + 0.5))
+        local pipStep = pipSz + 4
         for i = 1, mp do
             local filled = i <= p
-            self:drawRect(pipX + (i - 1) * 12, hy + 7, 8, 8,
+            self:drawRect(pipX + (i - 1) * pipStep, hy + math.max(5, math.floor((subH - pipSz) / 2) + 4), pipSz, pipSz,
                 filled and 0.95 or 0.30,
                 filled and 0.96 or 0.45,
                 filled and 0.78 or 0.48,
                 filled and 0.24 or 0.52)
         end
-        local infoX = pipX + mp * 12 + 10
+        local infoX = pipX + mp * pipStep + 10
         local infoAvail = math.max(80, catW - (infoX - catX) - 70)
-        self:drawText(Layout.Ellipsize(cache.haggleAskSummary or "", UIFont.Small, infoAvail),
-            infoX, hy + 4, 0.92, 0.94, 0.96, 1, UIFont.Small)
+        self:drawText(Layout.Ellipsize(cache.haggleAskSummary or "", subFont, infoAvail),
+            infoX, hy + 4, 0.92, 0.94, 0.96, 1, subFont)
         self:drawTextRight(cache.riskLabel or "Fair", catX + catW - 8, hy + 4,
-            cache.riskR or 0.5, cache.riskG or 0.9, cache.riskB or 0.6, 1, UIFont.Small)
+            cache.riskR or 0.5, cache.riskG or 0.9, cache.riskB or 0.6, 1, subFont)
     end
 
     -- Unified Bottom Barter Settlement Bar
     local barY = self.footerBarY or (self.height - 54)
-    local barH = self.footerBarH or 46
+    local barH = self.footerBarH or 48
     self:drawRect(8, barY - 3, self.width - 16, 1, math.min(1, baseAlpha * 0.80), 0.30, 0.58, 0.68)
     self:drawRect(8, barY - 2, self.width - 16, barH, math.max(0.14, baseAlpha * 0.54), 0.03, 0.045, 0.06)
 
-    local midX = self.footerSummaryX or 94
-    self:drawText(cache.summaryText, midX, barY + 2, 0.86, 0.90, 0.94, 1, UIFont.Small)
-    self:drawText(cache.directionText, midX, barY + 19,
-        cache.directionR, cache.directionG, cache.directionB, 1, UIFont.Medium)
+    local midX = self.footerSummaryX or 20
+    local summaryTop = barY + math.max(3, math.floor(4 * scale + 0.5))
+    self:drawText(cache.summaryText, midX, summaryTop, 0.86, 0.90, 0.94, 1, subFont)
+    self:drawText(cache.directionText, midX, summaryTop + subH + 2,
+        cache.directionR, cache.directionG, cache.directionB, 1, titleFont)
 
     if cache.statusEllipsized ~= "" and self.tradeStatusKind ~= nil then
         local sr, sg, sb = 0.86, 0.78, 0.56
         if self.tradeStatusKind == "success" then sr, sg, sb = 0.44, 0.94, 0.58
         elseif self.tradeStatusKind == "failure" then sr, sg, sb = 0.96, 0.44, 0.40 end
-        self:drawTextRight(cache.statusEllipsized, (self.footerRightButtonsX or (self.width - 300)) - 12, barY + 21,
-            sr, sg, sb, 1, UIFont.Small)
+        self:drawTextRight(cache.statusEllipsized, (self.footerRightButtonsX or (self.width - 300)) - 12,
+            summaryTop + subH + 3, sr, sg, sb, 1, subFont)
     end
 end
 
@@ -337,6 +315,32 @@ function ISPsychopatzTradeWindow:render()
     UI.Window.render(self)
     drawSearchHint(self, self.playerSearchEntry, "Search your offer...")
     drawSearchHint(self, self.npcSearchEntry, "Search trader stock...")
+
+    -- Draw the trader's animated hanging Faction Banner in the bottom-left footer
+    -- slot (former Reset spot) AFTER children render so it is always crisp & unobstructed!
+    local bannerInfo = self._footerFactionBanner
+        or (I.Sidebar and type(I.Sidebar.ResolveFactionBanner) == "function"
+            and I.Sidebar.ResolveFactionBanner(self))
+    if bannerInfo and BannerRenderer and type(BannerRenderer.DrawBanner) == "function"
+        and self.footerBannerW and self.footerBannerW > 0
+    then
+        -- Temporarily clear parent clip so the banner's hanging swallowtail tails never clip
+        if type(self.finishRenderClip) == "function" then
+            self:finishRenderClip()
+        end
+        local scale = tonumber(self.tradeUIScale) or 1.0
+        local bw = math.max(26, math.min(44, math.floor(30 * scale + 0.5)))
+        local bh = math.max(38, math.min(60, math.floor(42 * scale + 0.5)))
+        local bx = (self.footerBannerX or 14) + math.max(0, math.floor((self.footerBannerW - bw) * 0.5))
+        local by = (self.footerBannerY or (self.height - 56)) + 3
+        BannerRenderer.DrawBanner(self, bannerInfo.banner, bx, by, bw, bh, {
+            alpha = math.min(1, (self.commandHubOpacity or 0.92) + 0.08),
+            accentColor = bannerInfo.accentColor,
+            fallbackGlyph = bannerInfo.glyph,
+            useBannerBackground = true,
+            wind = 0.24,
+        })
+    end
 end
 
 return ISPsychopatzTradeWindow

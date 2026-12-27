@@ -111,6 +111,7 @@ function Portrait:new(x, y, width, height, options)
         fallback = "PORTRAIT FEED",
     }
     local o = PsychopatzConversationPart.new(self, x, y, width, height, options)
+    o.showNameplate = options.showNameplate ~= false
     o.targetCharacter = options.character
     o.targetSpec = options.portraitSpec or {}
     portraitSpec = type(options.portraitSpec) == "table"

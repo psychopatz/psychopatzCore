@@ -155,9 +155,15 @@ local function titleFor(row, state, status, name, options, capabilities)
     local prefix = {}
     local custom = state.customName
     if custom and tostring(custom) ~= "" then base = tostring(custom) end
-    if capabilities.fluid and primary and compact then
-        base = fluidName(primary) .. " (" .. base .. ")"
-    elseif capabilities.fluid and #fluids > 1 and compact then
+    local hasFluid = (capabilities and capabilities.fluid == true)
+        or primary ~= nil or #fluids > 0
+        or state.fluidAmount ~= nil or state.fluidCapacity ~= nil
+    if hasFluid and primary and compact then
+        local fName = fluidName(primary)
+        if fName ~= "" and not string.find(string.lower(base), string.lower(fName), 1, true) then
+            base = fName .. " (" .. base .. ")"
+        end
+    elseif hasFluid and #fluids > 1 and compact then
         base = text(options, "UI_PsychopatzInventory_Tooltip_MixedLiquids",
             "Mixed Liquids") .. " (" .. base .. ")"
     end
@@ -194,6 +200,29 @@ Internal.foodProfileFor = foodProfileFor
 Internal.typeProfileFor = typeProfileFor
 Internal.nativeName = nativeName
 Internal.titleFor = titleFor
+
+function Model.FormatFluidName(value)
+    return fluidName(value)
+end
+
+-- Formats a compact display title for virtual/trade stock rows using the exact
+-- same fluid & food-state rules as tooltips ("Milk (Bottle)", "Orange Soda (Bottle)").
+function Model.FormatDisplayTitle(row, state, baseName, options)
+    state = type(state) == "table" and state or {}
+    local fullType = tostring((row and row.fullType) or "")
+    local profile = typeProfileFor(row, fullType, options)
+    local capabilities = type(profile) == "table" and profile.capabilities or {}
+    if capabilities.fluid ~= true
+        and (state.fluidPrimaryType ~= nil or state.fluidType ~= nil
+            or (type(state.fluids) == "table" and #state.fluids > 0))
+    then
+        capabilities = { fluid = true }
+    end
+    local foodProfile = foodProfileFor(fullType, options)
+    local status = Portable and type(Portable.FoodStatus) == "function"
+        and Portable.FoodStatus(state, foodProfile) or nil
+    return titleFor(row, state, status, baseName, options, capabilities)
+end
 
 function Model.StateSignature(row, player, includeRowMetrics, options)
     local state = DisplayState.StateForRow(row, player, { fullFluid = false })

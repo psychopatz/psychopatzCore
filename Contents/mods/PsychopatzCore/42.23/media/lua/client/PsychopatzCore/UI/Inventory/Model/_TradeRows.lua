@@ -218,6 +218,60 @@ function Model.BuildTradePlayerRows(
     return rows
 end
 
+local function compactStateMergeKey(state)
+    if type(state) ~= "table" then return "" end
+    local parts = {}
+    local primary = state.fluidPrimaryType or state.fluidType
+    if primary and tostring(primary) ~= "" then
+        parts[#parts + 1] = "f:" .. tostring(primary)
+    elseif type(state.fluids) == "table" and #state.fluids > 0 then
+        local names = {}
+        for i = 1, math.min(3, #state.fluids) do
+            if type(state.fluids[i]) == "table" and state.fluids[i].type then
+                names[#names + 1] = tostring(state.fluids[i].type)
+            end
+        end
+        if #names > 0 then parts[#parts + 1] = "fm:" .. table.concat(names, "+") end
+    end
+    if tonumber(state.fluidAmount) ~= nil then
+        parts[#parts + 1] = "fa:" .. tostring(math.floor(tonumber(state.fluidAmount) * 20 + 0.5))
+    end
+    if tonumber(state.condition) ~= nil then
+        parts[#parts + 1] = "c:" .. tostring(math.floor(tonumber(state.condition) + 0.5))
+    end
+    if state.burnt == true then parts[#parts + 1] = "burnt" end
+    if state.cooked == true then parts[#parts + 1] = "cooked" end
+    if state.frozen == true then parts[#parts + 1] = "frozen" end
+    if state.tainted == true then parts[#parts + 1] = "tainted" end
+    return table.concat(parts, "|")
+end
+
+local function formatStockDisplayName(row, baseName, state)
+    if type(state) ~= "table" then return baseName end
+    local tooltipModel = PsychopatzCore and PsychopatzCore.UI and PsychopatzCore.UI.InventoryTooltipModel or nil
+    if not tooltipModel then
+        local okTM, loadedTM = pcall(require, "PsychopatzCore/UI/Inventory/PsychopatzInventoryTooltipModel")
+        if okTM and type(loadedTM) == "table" then tooltipModel = loadedTM end
+    end
+    if tooltipModel and type(tooltipModel.FormatDisplayTitle) == "function" then
+        local okT, formatted = pcall(tooltipModel.FormatDisplayTitle, row, state, baseName)
+        if okT and type(formatted) == "string" and formatted ~= "" then
+            return formatted
+        end
+    end
+    local primary = state.fluidPrimaryType or state.fluidType
+    if not primary and type(state.fluids) == "table" and type(state.fluids[1]) == "table" then
+        primary = state.fluids[1].type
+    end
+    if primary and tostring(primary) ~= "" then
+        local pretty = tostring(primary):gsub("([a-z])([A-Z])", "%1 %2")
+        if not string.find(string.lower(baseName), string.lower(pretty), 1, true) then
+            return pretty .. " (" .. baseName .. ")"
+        end
+    end
+    return baseName
+end
+
 function Model.BuildTradeStockRows(items)
     local rows = {}
     local mergedByKey = {}
@@ -234,11 +288,15 @@ function Model.BuildTradeStockRows(items)
             and item.disabled ~= true
             and item.guardEquipment ~= true
         then
+            local tooltipState = type(item.tooltipState) == "table" and item.tooltipState
+                or (type(item.itemState) == "table" and item.itemState or nil)
+            local stateKey = compactStateMergeKey(tooltipState)
             local mergeKey = table.concat({
                 fullType,
                 tostring(unitPrice),
                 tostring(item.priceTagText or ""),
                 tostring(item.recordFactor or ""),
+                stateKey,
             }, "\031")
             local existing = mergedByKey[mergeKey]
             if existing then
@@ -252,24 +310,28 @@ function Model.BuildTradeStockRows(items)
                 local metadata = Helpers.probe(fullType)
                 local explicitName = rowName(item)
                 if explicitName == fullType then explicitName = "" end
-                local resolvedName = explicitName ~= "" and explicitName or metadata.name
+                local baseName = explicitName ~= "" and explicitName or metadata.name
                 local explicitCategory = tostring(item.category or "")
                 local resolvedCategory = (explicitCategory ~= "" and explicitCategory ~= "Item")
                     and explicitCategory or (metadata.category or "Item")
                 local row = {
                     source = "trader",
-                    id = tostring(item.itemID or fullType),
+                    id = tostring(item.itemID or (stateKey ~= "" and (fullType .. ":" .. stateKey) or fullType)),
                     fullType = fullType,
-                    name = resolvedName,
+                    name = baseName,
                     category = resolvedCategory,
                     texture = item.texture or metadata.texture,
                     weight = number(item.weight, metadata.weight),
                     unitWeight = number(item.unitWeight, metadata.weight),
                     stack = quantity,
-                    stateful = true,
+                    stateful = tooltipState ~= nil,
+                    tooltipState = tooltipState,
                     priceTagText = item.priceTagText,
                     priceTooltip = item.priceTooltip,
                 }
+                if tooltipState ~= nil then
+                    row.name = formatStockDisplayName(row, baseName, tooltipState)
+                end
                 decorate(row, "buy", quantity, unitPrice)
                 rows[#rows + 1] = row
                 mergedByKey[mergeKey] = row

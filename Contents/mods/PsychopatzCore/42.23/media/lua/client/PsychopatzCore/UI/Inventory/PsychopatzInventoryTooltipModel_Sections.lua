@@ -170,9 +170,8 @@ function Internal.addFluidLines(model, context)
     capacity = finite(state.fluidCapacity)
     fluids = type(state.fluids) == "table" and state.fluids or {}
     primary = state.fluidPrimaryType or state.fluidType
-    if capabilities.fluid == true
-        and (amount ~= nil or capacity ~= nil or primary or #fluids > 0)
-    then
+    local hasFluidData = amount ~= nil or capacity ~= nil or primary ~= nil or #fluids > 0
+    if hasFluidData and (capabilities.fluid == true or context.row.tooltipState ~= nil) then
         addSection(model.lines, text(options, "Fluid_Fluids", "Liquids"))
         if amount ~= nil or capacity ~= nil then
             local fluidCapacity = capacity and math.max(0, capacity) or 0
