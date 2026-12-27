@@ -10,6 +10,19 @@ end
 
 Dialogue.Define({
     owner = "PsychopatzCore",
+    poolMeta = {
+        ["offer.question.activity"] = { feelingPolicy = "utility" },
+        ["offer.question.wellbeing"] = { feelingPolicy = "utility" },
+        ["offer.question.identity"] = { feelingPolicy = "utility" },
+        ["question.date"] = { feelingPolicy = "utility" },
+        ["question.time"] = { feelingPolicy = "utility" },
+        ["question.weather"] = { feelingPolicy = "utility" },
+        ["question.wellbeing_detail"] = { feelingPolicy = "utility" },
+        ["question.identity_faction"] = { feelingPolicy = "utility" },
+        ["question.identity_nickname"] = { feelingPolicy = "utility" },
+        ["question.identity_surname"] = { feelingPolicy = "utility" },
+        ["interaction.world_event.warning_flavor"] = { feelingPolicy = "utility" },
+    },
     pools = {
         ["offer.question.activity"] = single("cx_q_act", "What have you been doing?"),
         ["offer.question.wellbeing"] = single("cx_q_wb", "How are you feeling?"),
@@ -24,9 +37,11 @@ Dialogue.Define({
         ["question.identity_surname"] = single("cx_id_sur", "What's your surname?"),
 
         ["interaction.world_event.warning"] = {
-            { id = "cx_wew_g", when = { socialStyle = { "guarded", "withdrawn", "hostile" } }, lines = { "Stay sharp. We've got trouble." } },
+            { id = "cx_wew_afraid", when = { feeling = "afraid" }, lines = { "Get back - something bad's headed straight for us!" } },
+            { id = "cx_wew_angry", when = { feeling = "angry" }, lines = { "Weapons up - we've got incoming!" } },
+            { id = "cx_wew_g", when = { feelingFamily = "aversive" }, lines = { "Stay sharp. We've got trouble." } },
             { id = "cx_wew_t", when = { topic = "terse" }, lines = { "Heads up!" } },
-            { id = "cx_wew_w", when = { socialStyle = { "warm", "friendly", "protective" } }, lines = { "Stay close. Something's wrong out there." } },
+            { id = "cx_wew_w", when = { feelingFamily = "positive" }, lines = { "Stay close. Something's wrong out there." } },
             { id = "cx_wew_n", tier = "fallback", lines = { "Heads up. Something's wrong out there." } },
         },
         ["interaction.world_event.warning_flavor"] = {

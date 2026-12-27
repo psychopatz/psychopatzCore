@@ -9,7 +9,7 @@ Dialogue.Define({
         ["core.social_inquiry.guarded"] = {
             {
                 id = "csi_guard_hostile",
-                when = { stance = "hostile" },
+                when = { feelingFamily = "aversive" },
                 lines = {
                     "You've got some nerve asking about my people. Back off.",
                     "Not a word about my crew. Move along.",
@@ -26,8 +26,15 @@ Dialogue.Define({
         },
         ["core.social_inquiry.solo"] = {
             {
+                id = "csi_solo_sad",
+                when = { feeling = "sad" },
+                lines = {
+                    "Just me left out here... lost track of everybody else months ago.",
+                },
+            },
+            {
                 id = "csi_solo_warm",
-                when = { stance = { "friendly", "allied", "warm" } },
+                when = { feelingFamily = "positive" },
                 lines = {
                     "Just me out here right now. Lighter on the road that way.",
                     "Running solo these days, friend. Nobody else watching my back.",
@@ -43,6 +50,13 @@ Dialogue.Define({
             },
         },
         ["core.social_inquiry.unknown_peer"] = {
+            {
+                id = "csi_unk_suspicious",
+                when = { feelingFamily = "aversive" },
+                lines = {
+                    "Never heard of them - and I'm not guessing names for a stranger.",
+                },
+            },
             {
                 id = "csi_unk_def",
                 tier = "fallback",

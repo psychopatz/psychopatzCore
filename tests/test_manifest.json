@@ -9,6 +9,7 @@
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/actors/unified_loadout_factions_weather_test.lua"
     ],
     "bridge_compat": [
@@ -241,6 +242,7 @@
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "Dialogue": [
+      "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
@@ -633,7 +635,8 @@
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
     "PsychopatzConvoAtmosphere": [
-      "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua"
+      "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
+      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua"
     ],
     "PsychopatzConvoHooks": [
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
@@ -713,6 +716,9 @@
     "PsychopatzFactionNames": [
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
+    "PsychopatzFeeling": [
+      "tests/domains/actors/feeling_primitive_test.lua"
+    ],
     "PsychopatzGossip": [
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua"
     ],
@@ -778,6 +784,9 @@
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
+    "PsychopatzLocationCallout": [
+      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua"
+    ],
     "PsychopatzMapDebugMenu": [
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
     ],
@@ -832,7 +841,8 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzPortraitPanel_Descriptor": [
-      "tests/domains/actors/actor_services_providers_extended_test.lua"
+      "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/ui_preview_map/map_and_preview_test.lua"
     ],
     "PsychopatzProfiler": [
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
@@ -941,6 +951,7 @@
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
     ],
     "PsychopatzSocialConsequences": [
+      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
       "tests/domains/social_conversation/social_consequences_and_ripple_test.lua"
     ],
     "PsychopatzSocialFlavorClient": [
@@ -952,6 +963,7 @@
     ],
     "PsychopatzSocialInquiry": [
       "tests/domains/social_conversation/ambient_banter_and_hearsay_test.lua",
+      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
       "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
@@ -1133,6 +1145,7 @@
     "PsychopatzWorldKnowledge": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
+      "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -1306,6 +1319,7 @@
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua",
+      "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/actors/unified_loadout_factions_weather_test.lua",
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
@@ -1667,6 +1681,13 @@
         "end": 227
       }
     ],
+    "all_12_canonical_feelings_reachable_and_personality_modulated": [
+      {
+        "file": "tests/domains/actors/feeling_primitive_test.lua",
+        "start": 4,
+        "end": 68
+      }
+    ],
     "animation_player": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -1842,6 +1863,13 @@
         "end": 128
       }
     ],
+    "compose_with_opener_prevents_double_opener_and_formats_trace": [
+      {
+        "file": "tests/domains/actors/feeling_primitive_test.lua",
+        "start": 98,
+        "end": 135
+      }
+    ],
     "container_sync_authority": [
       {
         "file": "tests/domains/inventory/inventory_framework_test.lua",
@@ -1957,8 +1985,8 @@
     "convo_hooks_1000_selections_within_performance_budget": [
       {
         "file": "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
-        "start": 70,
-        "end": 98
+        "start": 286,
+        "end": 314
       }
     ],
     "cooldown_gated_banter_records_overheard_quirk_into_knowledge_summary": [
@@ -2255,6 +2283,13 @@
         "end": 219
       }
     ],
+    "feeling_predicates_fallback_ladder_typo_rejection_and_coverage_matrix": [
+      {
+        "file": "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
+        "start": 83,
+        "end": 155
+      }
+    ],
     "food_state": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -2421,6 +2456,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
         "start": 3132,
         "end": 3178
+      }
+    ],
+    "lazy_world_age_decay_and_zero_persistence_footprint": [
+      {
+        "file": "tests/domains/actors/feeling_primitive_test.lua",
+        "start": 70,
+        "end": 96
       }
     ],
     "lifecycle": [
@@ -2700,7 +2742,7 @@
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
         "start": 1006,
-        "end": 1520
+        "end": 1649
       }
     ],
     "portrait_vs_body_sink_priority_and_tts_arbitration": [
@@ -3186,6 +3228,13 @@
         "end": 2867
       }
     ],
+    "spatial_callout_spot_dynamic_rooms_pois_modded_and_hooks": [
+      {
+        "file": "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
+        "start": 70,
+        "end": 200
+      }
+    ],
     "spatial_relation": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -3611,6 +3660,13 @@
         "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
         "start": 217,
         "end": 260
+      }
+    ],
+    "witness_reactions_milestones_strain_and_secret_bite_intertwined": [
+      {
+        "file": "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
+        "start": 202,
+        "end": 284
       }
     ],
     "working_memory_1000_iterations_within_performance_budget": [

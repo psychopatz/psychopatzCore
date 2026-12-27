@@ -473,6 +473,78 @@ Dialogue.Define({
                 },
             },
             {
+                id = "core_open_feeling_grateful",
+                when = { feeling = "grateful", channel = "in_person" },
+                lines = {
+                    "Hey - still haven't forgotten what you did for me. What do you need?",
+                    "Always good seeing someone who actually has your back out here.",
+                },
+            },
+            {
+                id = "core_open_feeling_flirty",
+                when = { feeling = "flirty", channel = "in_person" },
+                lines = {
+                    "Well hey there - always find a way to brighten a rough shift.",
+                    "Look who decided to wander over and make my day better.",
+                },
+            },
+            {
+                id = "core_open_feeling_proud",
+                when = { feeling = "proud", channel = "in_person" },
+                lines = {
+                    "Things are running tight on our end - holding the line just fine. What's up?",
+                    "Can't complain lately, been handling everything the county throws at us.",
+                },
+            },
+            {
+                id = "core_open_feeling_sad",
+                when = { feeling = "sad", channel = "in_person" },
+                lines = {
+                    "Rough stretch lately... sorry, I'm listening. What do you need?",
+                    "Mind's a little heavy today, bear with me. Everything alright?",
+                },
+            },
+            {
+                id = "core_open_feeling_afraid",
+                when = { feeling = "afraid", channel = "in_person" },
+                lines = {
+                    "Keep your voice down - something's got my nerves on edge. Talk fast.",
+                    "Watch the treeline behind you - what do you need?",
+                },
+            },
+            {
+                id = "core_open_feeling_guilty",
+                when = { feeling = "guilty", channel = "in_person" },
+                lines = {
+                    "Look, I know I slipped up earlier - hear me out for a second.",
+                    "Owe you an apology before we even start. What's on your mind?",
+                },
+            },
+            {
+                id = "core_open_feeling_angry",
+                when = { feeling = "angry", channel = "in_person" },
+                lines = {
+                    "Don't push your luck with me right now. Say what you want.",
+                    "Short on patience today - spit it out and keep moving.",
+                },
+            },
+            {
+                id = "core_open_feeling_disgust",
+                when = { feeling = "disgust", channel = "in_person" },
+                lines = {
+                    "Ugh - keep it brief and keep your distance.",
+                    "Not thrilled to see you right now. What do you want?",
+                },
+            },
+            {
+                id = "core_open_feeling_suspicious",
+                when = { feeling = "suspicious", channel = "in_person" },
+                lines = {
+                    "Hold up right there - hands visible while we talk.",
+                    "Not sure I buy your story yet, stranger. Talk straight.",
+                },
+            },
+            {
                 id = "core_open_verb_terse",
                 when = { verbosity = "terse", channel = "in_person" },
                 lines = {
@@ -510,8 +582,29 @@ Dialogue.Define({
                 },
             },
             {
+                id = "core_resume_feeling_flirty",
+                when = { feeling = "flirty" },
+                lines = {
+                    "Missed me already? Go ahead.",
+                },
+            },
+            {
+                id = "core_resume_feeling_angry",
+                when = { feeling = "angry" },
+                lines = {
+                    "Back to test my patience some more? Make it quick.",
+                },
+            },
+            {
+                id = "core_resume_feeling_afraid",
+                when = { feeling = "afraid" },
+                lines = {
+                    "Alright, keep it quiet - what else did you need?",
+                },
+            },
+            {
                 id = "core_resume_warm",
-                when = { stance = "positive" },
+                when = { feelingFamily = "positive" },
                 lines = {
                     "Back with me? Go ahead.",
                     "Good to have you back. What else?",
@@ -520,7 +613,7 @@ Dialogue.Define({
             },
             {
                 id = "core_resume_hostile",
-                when = { stance = "negative" },
+                when = { feelingFamily = "aversive" },
                 lines = {
                     "What now?",
                     "You done wasting my time?",

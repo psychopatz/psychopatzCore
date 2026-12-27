@@ -27,14 +27,18 @@ Dialogue.TIER_RANK = {
 }
 
 Dialogue.AXIS_WEIGHT = {
+    beat = 50,
     trait = 30,
     relationship = 20,
+    feeling = 18,
     role = 15,
     channel = 12,
     mood = 10,
+    feelingFamily = 8,
     personality = 8,
     stance = 6,
     env = 5,
+    feelingIntensity = 4,
     flag = 2,
 }
 
@@ -76,6 +80,40 @@ Internal.MoodKeys = {
     speakerInjured = true, healthState = true, needUrgency = true, emotionUrgency = true,
 }
 
+Internal.BeatKeys = {
+    combatReactionRole = true,
+    commandID = true,
+    commandOutcome = true,
+    action = true,
+    topic = true,
+    downedNeed = true,
+    downedVitalityPhase = true,
+    downedAudience = true,
+    hordePhase = true,
+    milestoneStage = true,
+    eventType = true,
+    combatWoundType = true,
+    needType = true,
+    assaultKind = true,
+    reasonClass = true,
+    factStatus = true,
+    previousTopic = true,
+    projectALifeKind = true,
+    projectALifeStance = true,
+    projectALifeConflictDirection = true,
+    companionDogSex = true,
+    medicalBandageStatus = true,
+}
+
+Internal.FeelingKeys = {
+    feeling = true,
+    feelingFamily = true,
+    feelingIntensity = true,
+    secondaryFeeling = true,
+    notFeeling = true,
+    notFeelingFamily = true,
+}
+
 Internal.PersonalityKeys = {
     personalitySociability = true, personalityLoyalty = true,
     personalityAggression = true, personalityCompassion = true,
@@ -102,6 +140,7 @@ for _, group in ipairs({
     Internal.ReservedWhenKeys,
     Internal.RelationshipKeys,
     Internal.MoodKeys,
+    Internal.FeelingKeys,
     Internal.PersonalityKeys,
     Internal.ChannelKeys,
     Internal.StanceKeys,

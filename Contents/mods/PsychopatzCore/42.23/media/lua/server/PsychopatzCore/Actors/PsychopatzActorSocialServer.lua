@@ -16,7 +16,11 @@ local SocialAuthority = require "PsychopatzCore/Actors/PsychopatzActorSocialAuth
 local GiftService = require "PsychopatzCore/Actors/PsychopatzActorGiftService"
 local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
+local Feeling = require "PsychopatzCore/Actors/PsychopatzFeeling"
+local Personality = require "PsychopatzCore/Actors/PsychopatzActorPersonality"
 require "PsychopatzCore/Dialogue/Social/social_acts"
+require "PsychopatzCore/Dialogue/Social/feeling_openers"
+require "PsychopatzCore/Dialogue/Social/social_acts_emotional"
 
 PsychopatzCore.ActorSocialServer = PsychopatzCore.ActorSocialServer or {}
 local Server = PsychopatzCore.ActorSocialServer
@@ -71,6 +75,32 @@ local FALLBACK_REPLIES = {
     SELF_REFLECTION = {
         radio = "Don't beat yourself up. Everybody slips up out here.",
         in_person = "Hey, don't be too hard on yourself.",
+    },
+    FLIRT = {
+        radio = "Easy there, smooth talker - folks might be listening on the band.",
+        in_person = "Easy there - let's keep our heads on straight.",
+    },
+    COMFORT = {
+        radio = "Appreciate hearing a steady voice on the band.",
+        in_person = "Appreciate that. We'll pull through.",
+    },
+    JOKE = {
+        radio = "Heh, needed a laugh on watch.",
+        in_person = "Heh, not bad.",
+    },
+    BRAG = {
+        radio = "Copy that - sounds like you're holding your own.",
+        in_person = "Good for you - just don't get sloppy out there.",
+    },
+    MOCK = {
+        radio = "Save the smart talk for another frequency.",
+        radio_fed_up = "Done listening to you. *click*",
+        in_person = "Knock it off. Nobody's laughing.",
+        in_person_fed_up = "That's enough out of you. Take a hike.",
+    },
+    CONFESS = {
+        radio = "Appreciate you saying it straight over the air.",
+        in_person = "Fair enough - better out in the open.",
     },
 }
 
@@ -153,7 +183,19 @@ local function sendResult(player, command, payload)
     }) == true
 end
 
-local function selectReactionText(act, channel, result, args, seed)
+local function resolveActorTable(actorID)
+    local registry = PsychopatzCore.Actors and PsychopatzCore.Actors.DefaultRegistry or nil
+    if registry and type(registry.Get) == "function" then
+        local actor = registry:Get(actorID)
+        if type(actor) == "table" then return actor end
+    end
+    local knowledgeSrv = PsychopatzCore.ActorKnowledgeServer
+    local fbActor = knowledgeSrv and knowledgeSrv.FallbackActors and knowledgeSrv.FallbackActors[actorID] or nil
+    if type(fbActor) == "table" then return fbActor end
+    return { actorID = actorID }
+end
+
+local function selectReactionText(act, channel, result, args, seed, resolvedFeeling)
     local hostility = tonumber(result and result.hostilityCount) or 0
     local threshold = tonumber(act.escalationThreshold) or 0
     local fedUp = threshold > 0 and hostility >= threshold
@@ -173,7 +215,7 @@ local function selectReactionText(act, channel, result, args, seed)
     local poolID = act.poolID
     local text = nil
     if Dialogue and type(Dialogue.HasPool) == "function" and Dialogue.HasPool(poolID) then
-        text = Dialogue.Select(poolID, {
+        local dlgCtx = {
             actorID = seed,
             roleID = ctx.actorRole,
             voiceRegister = ctx.actorVoiceRegister,
@@ -184,7 +226,15 @@ local function selectReactionText(act, channel, result, args, seed)
             fed_up = fedUp == true,
             annoyed = annoyed == true,
             traits = args and args.traits or nil,
-        }, nil, seed)
+        }
+        if type(resolvedFeeling) == "table" then
+            Feeling.ApplyToDialogueContext(dlgCtx, resolvedFeeling)
+        end
+        local actorTbl = resolveActorTable(args.actorID)
+        if type(Personality.ApplyToDialogueContext) == "function" then
+            Personality.ApplyToDialogueContext(dlgCtx, actorTbl)
+        end
+        text = Dialogue.Select(poolID, dlgCtx, nil, seed)
     end
     if not text then
         local fb = FALLBACK_REPLIES[act.id]
@@ -274,10 +324,11 @@ function Server.HandleSocialAct(player, args)
         return false, "capability_unavailable"
     end
 
+    local nowHours = worldAgeHours()
     local targetKey, fallbackKeys = playerKeyFor(player)
     local ok, status, res = resolveAndMutate(actorID, targetKey, {
         eventID = args.requestID,
-        worldAgeHours = worldAgeHours(),
+        worldAgeHours = nowHours,
         memoryType = act.memoryType,
         approvalDelta = act.approvalDelta,
         respectDelta = act.respectDelta,
@@ -292,8 +343,36 @@ function Server.HandleSocialAct(player, args)
         return false, status
     end
 
+    local actorTbl = resolveActorTable(actorID)
+    local preThreshold = tonumber(act.escalationThreshold) or 0
+    local preHostility = tonumber(res and res.hostilityCount) or 0
+    local preFedUp = preThreshold > 0 and preHostility >= preThreshold
+    Feeling.RecordStimulus(actorTbl, targetKey, {
+        actID = act.id,
+        worldAgeHours = nowHours,
+        approval = res.approval,
+        respect = res.respect,
+        familiarity = res.familiarity,
+        state = res.state,
+        hostilityCount = preHostility,
+        fedUp = preFedUp,
+        patienceLevel = args.patienceLevel,
+    })
+    local resolvedFeeling = Feeling.Resolve(actorTbl, {
+        actorID = actorID,
+        targetKey = targetKey,
+        approval = res.approval,
+        respect = res.respect,
+        familiarity = res.familiarity,
+        relationshipState = res.state,
+        hostilityCount = preHostility,
+        fedUp = preFedUp,
+        patienceLevel = args.patienceLevel,
+        worldAgeHours = nowHours,
+    }, { worldAgeHours = nowHours })
+
     local seed = tostring(args.requestID or actorID) .. ":" .. tostring(act.id)
-    local replyText, fedUp, annoyed = selectReactionText(act, channel, res, args, seed)
+    local replyText, fedUp, annoyed = selectReactionText(act, channel, res, args, seed, resolvedFeeling)
     local escalationExit = fedUp and Channel.GetEscalationExit(channel) or nil
 
     local event = {
@@ -314,6 +393,12 @@ function Server.HandleSocialAct(player, args)
         annoyed = annoyed,
         escalationExit = escalationExit,
         shouldClose = fedUp == true,
+        feeling = resolvedFeeling and resolvedFeeling.feeling or "calm",
+        feelingFamily = resolvedFeeling and resolvedFeeling.feelingFamily or "baseline",
+        feelingIntensity = resolvedFeeling and resolvedFeeling.feelingIntensity or "mild",
+        secondaryFeeling = resolvedFeeling and resolvedFeeling.secondaryFeeling or nil,
+        feelingSource = resolvedFeeling and resolvedFeeling.source or "baseline",
+        feelingReasons = resolvedFeeling and resolvedFeeling.reasons or nil,
     }
     SocialActRegistry.EmitApplied(event)
 
@@ -341,6 +426,12 @@ function Server.HandleSocialAct(player, args)
         shouldClose = fedUp == true,
         escalationExit = escalationExit,
         responseText = replyText,
+        feeling = event.feeling,
+        feelingFamily = event.feelingFamily,
+        feelingIntensity = event.feelingIntensity,
+        secondaryFeeling = event.secondaryFeeling,
+        feelingSource = event.feelingSource,
+        feelingReasons = event.feelingReasons,
     })
     return true, event
 end

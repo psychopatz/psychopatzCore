@@ -58,8 +58,22 @@ Dialogue.Define({
 Never write numeric priorities. `Dialogue` scores variants once at load time and pre-sorts descending by `(tier, autoScore, id)`:
 
 - **Tiers:** `"override"` (state gates: `refused`, `lie`, `repeat`, `fed_up`), `"normal"` (default), `"fallback"` (catch-all).
-- **Axis weights:** `traits`/`notTraits`/`playerTraits` **+30**, `relationship`/`familiarity`/`trust`/`approval` **+20**, `role`/`voiceRegister` **+15**, `channel`/`signal` **+12**, `mood`/`annoyed`/`fed_up`/`injured`/`tired` **+10**, `personality*` **+8**, `stance`/`socialStyle` **+6**, `env` **+5**, custom flags **+2**.
+- **Axis weights:** `traits`/`notTraits`/`playerTraits` **+30**, `relationship`/`familiarity`/`trust`/`approval` **+20**, `feeling` **+18**, `role`/`voiceRegister` **+15**, `channel`/`signal` **+12**, `mood`/`annoyed`/`fed_up`/`injured`/`tired` **+10**, `feelingFamily`/`personality*` **+8**, `stance`/`socialStyle` **+6**, `env` **+5**, custom flags **+2**.
 - **Boolean safety:** Omitted (`nil`) context fields do **not** match `false` predicates.
+
+### Primitive Feelings & Compositional Speech (`PsychopatzCore.Feeling`)
+Never invent mod-specific demeanor enums or parallel social-act counters. All emotional tone across **PsychopatzCore**, **DynamicTrading**, and **ProjectHoomans** standardizes on the **12 canonical Core feelings** (4 families x 3 intensities: `mild | moderate | strong`; 0 bytes persisted):
+- `positive`: `happy`, `grateful`, `flirty`, `proud`
+- `vulnerable`: `sad`, `afraid`, `guilty`
+- `aversive`: `annoyed`, `angry`, `disgust`, `suspicious`
+- `baseline`: `calm`
+
+Compose natural speech without combinatorial explosion using the **3-slot pipeline + automatic fallback ladder**:
+1. **Core Tone Opener (`feeling.opener` / `feeling.reaction`):** Owned by Core across all 12 feelings x `voiceRegister`.
+2. **Domain Topic Body:** Owned by the adopter (`dt.trader.*`, `pnc.*`, etc.) using `feeling` / `feelingFamily` / `feelingIntensity` predicates only where that feeling genuinely changes the reply.
+3. **Feeling-Driven Branching Tail:** Steers follow-up choices (`flirty` -> banter, `grateful` -> favor/tip, `sad`/`afraid` -> `COMFORT`, `guilty` -> `APOLOGIZE`, `angry` -> `deescalate`/`double_down`/cutoff).
+4. **Fallback Ladder:** `feeling + voiceRegister` -> `feeling` -> `feelingFamily` -> `stance` -> `tier = "fallback"`.
+5. **Social Acts:** Route all social acts (`INSULT`, `THREATEN`, `APOLOGIZE`, `COMPLIMENT`, `THANK`, `GIFT`, `FLIRT`, `COMFORT`, `JOKE`, `BRAG`, `MOCK`, `CONFESS`, etc.) through `PsychopatzSocialNLU` + `SocialActRegistry`; attach mod consequences via `SocialActRegistry.RegisterConsequenceHook` and add role lines additively to `social.act.*`. Audit gaps with `Feeling.AuditCoverage` (see `Docs/Jobs/UnifiedPrimitiveFeeling/ARCHITECTURE.md`).
 
 ### Predicates & Honesty
 - Equality (`role = "trader"`), any-of (`role = { "trader", "guard" }`), numeric ranges (`askCount = { min = 2, max = 2 }`).

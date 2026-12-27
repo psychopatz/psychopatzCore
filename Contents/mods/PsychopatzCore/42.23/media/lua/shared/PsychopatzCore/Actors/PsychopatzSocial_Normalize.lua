@@ -190,6 +190,12 @@ return function(Social, Internal)
         if value.saturation ~= nil then
             output.saturation = normalizeSaturation(value.saturation)
         end
+        if tonumber(value.hostilityCount) ~= nil and tonumber(value.hostilityCount) > 0 then
+            output.hostilityCount = math.min(99, math.floor(tonumber(value.hostilityCount)))
+        end
+        if tonumber(value.lastInteractionAt) ~= nil then
+            output.lastInteractionAt = tonumber(value.lastInteractionAt)
+        end
         if value.historical == true then
             output.historical = true
         end

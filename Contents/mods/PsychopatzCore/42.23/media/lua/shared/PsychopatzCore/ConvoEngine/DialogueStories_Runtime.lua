@@ -9,6 +9,7 @@ local Disclosure = PsychopatzCore.Actors and PsychopatzCore.Actors.DisclosureTra
     or require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
 local SocialBonds = PsychopatzCore.Actors and PsychopatzCore.Actors.SocialBonds
     or require "PsychopatzCore/Actors/PsychopatzSocialBonds"
+local Feeling = PsychopatzCore.Feeling or require "PsychopatzCore/Actors/PsychopatzFeeling"
 local Stories = ConvoEngine.DialogueStories
 local Internal = Stories.Internal
 
@@ -85,6 +86,8 @@ local function scoreChoiceForActor(choice, actor, ctx)
     local style = string.lower(tostring((actor and actor.socialStyle) or (ctx and ctx.socialStyle) or ""))
     local cStyle = string.lower(tostring((actor and actor.combatStyle) or (ctx and (ctx.combatStyle or ctx.combatReactionStyle)) or ""))
     local mood = string.lower(tostring((ctx and ctx.mood) or ""))
+    local curFeeling = string.lower(tostring((ctx and ctx.feeling) or ""))
+    local curFeelingFam = string.lower(tostring((ctx and ctx.feelingFamily) or ""))
 
     for k, w in pairs(bias) do
         local weight = tonumber(w) or 0
@@ -97,8 +100,10 @@ local function scoreChoiceForActor(choice, actor, ctx)
         elseif k == "friend" and (bondClass == "friend" or relBond == "friend" or approval >= 20) then score = score + weight
         elseif k == "rival" and (relBond == "rival" or bondClass == "enmity" or approval <= -15) then score = score + weight
         elseif k == "admire" and quadrant == "admire" then score = score + weight
-        elseif k == "fear" and quadrant == "fear" then score = score + weight
-        elseif k == "despise" and quadrant == "despise" then score = score + weight
+        elseif k == "fear" and (quadrant == "fear" or curFeeling == "afraid") then score = score + weight
+        elseif k == "despise" and (quadrant == "despise" or curFeeling == "disgust") then score = score + weight
+        elseif curFeeling ~= "" and k == curFeeling then score = score + weight
+        elseif curFeelingFam ~= "" and k == curFeelingFam then score = score + weight
         elseif k == "stressed" and (mood == "stressed" or (ctx and ctx.injured == true)) then score = score + weight
         elseif k == "shaken" and (mood == "panicked" or cStyle == "shaken") then score = score + weight
         elseif k == "warm" and (style == "warm" or style == "friendly" or style == "protective") then score = score + weight
@@ -182,15 +187,27 @@ function Stories.ApplyEffects(actorID, targetKey, effects, opts)
     return committed ~= nil and committed ~= false, reason or committed
 end
 
+local function ensureFeelingInContext(ctx)
+    if type(ctx) ~= "table" or ctx.feeling ~= nil then return ctx end
+    if Feeling and type(Feeling.Resolve) == "function" then
+        local actorRef = type(ctx.actor) == "table" and ctx.actor or { actorID = ctx.actorID or ctx.npcID or "story_actor" }
+        local resolved = Feeling.Resolve(actorRef, ctx)
+        Feeling.ApplyToDialogueContext(ctx, resolved)
+    end
+    return ctx
+end
+
 function Stories.Open(storyID, ctx)
     local story = Stories.Get(storyID)
     if not story then return nil, "story_not_found" end
-    ctx = type(ctx) == "table" and ctx or {}
+    ctx = ensureFeelingInContext(type(ctx) == "table" and ctx or {})
     local line, vid = Dialogue.Select(story.openingPoolID, ctx, ctx.tokens)
     return {
         storyID = story.id,
         opening = line or "",
         variantID = vid,
+        feeling = ctx.feeling,
+        feelingFamily = ctx.feelingFamily,
         choices = filterChoices(story.choices, ctx) or {},
         depth = 0,
         done = false,
@@ -222,7 +239,7 @@ function Stories.ResolveChoice(storyID, choiceNode, ctx)
     if type(choiceNode) ~= "table" or not choiceNode._replyPoolID then
         return nil, "invalid_choice"
     end
-    ctx = type(ctx) == "table" and ctx or {}
+    ctx = ensureFeelingInContext(type(ctx) == "table" and ctx or {})
     local line, vid = Dialogue.Select(choiceNode._replyPoolID, ctx, ctx.tokens)
     local meta = vid and choiceNode._replyMeta and choiceNode._replyMeta[vid] or nil
     local sayText = resolveChoiceSay(choiceNode.say, storyID, choiceNode.id, ctx)

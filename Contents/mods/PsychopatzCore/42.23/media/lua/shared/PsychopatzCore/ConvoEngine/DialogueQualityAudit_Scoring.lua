@@ -24,6 +24,68 @@ local function checkWhenKeys(when, knownKeys, location, outIssues)
     end
 end
 
+local function checkFeelingValues(when, location, outIssues, feelingsTargeted, familiesTargeted)
+    if type(when) ~= "table" then return false, false, false end
+    local fMap = Audit.FEELING_TO_FAMILY or {}
+    local famSet = Audit.CANONICAL_FEELING_FAMILIES or {}
+    local intSet = Audit.CANONICAL_FEELING_INTENSITIES or {}
+    local sawAny, sawPos, sawNeg = false, false, false
+
+    local function checkField(val, validTable, kindLabel, onValid)
+        if val == nil then return end
+        sawAny = true
+        if type(val) == "table" then
+            for i = 1, #val do
+                local item = string.lower(tostring(val[i] or ""))
+                if not validTable[item] then
+                    outIssues[#outIssues + 1] = {
+                        severity = "error",
+                        kind = "invalid_feeling_value",
+                        location = location,
+                        detail = kindLabel .. "=" .. tostring(val[i]),
+                    }
+                elseif onValid then
+                    onValid(item)
+                end
+            end
+        else
+            local item = string.lower(tostring(val))
+            if not validTable[item] then
+                outIssues[#outIssues + 1] = {
+                    severity = "error",
+                    kind = "invalid_feeling_value",
+                    location = location,
+                    detail = kindLabel .. "=" .. tostring(val),
+                }
+            elseif onValid then
+                onValid(item)
+            end
+        end
+    end
+
+    local function markFeeling(f)
+        if feelingsTargeted then feelingsTargeted[f] = true end
+        local fam = fMap[f]
+        if fam == "positive" then sawPos = true
+        elseif fam == "aversive" or fam == "vulnerable" then sawNeg = true end
+    end
+
+    local function markFamily(fam)
+        if familiesTargeted then familiesTargeted[fam] = true end
+        if fam == "positive" then sawPos = true
+        elseif fam == "aversive" or fam == "vulnerable" then sawNeg = true end
+    end
+
+    checkField(when.feeling, fMap, "feeling", markFeeling)
+    checkField(when.secondaryFeeling, fMap, "secondaryFeeling", markFeeling)
+    checkField(when.notFeeling, fMap, "notFeeling", nil)
+    checkField(when.feelingFamily, famSet, "feelingFamily", markFamily)
+    checkField(when.notFeelingFamily, famSet, "notFeelingFamily", nil)
+    checkField(when.feelingIntensity, intSet, "feelingIntensity", nil)
+
+    return sawAny, sawPos, sawNeg
+end
+
 function Audit.ScorePool(poolID, options)
     options = type(options) == "table" and options or {}
     local Dialogue = ConvoEngine.Dialogue
@@ -38,7 +100,9 @@ function Audit.ScorePool(poolID, options)
     local totalLineCount = 0
     local uniqueLineCount = 0
     local duplicateLines = 0
-    local hasPos, hasNeg, hasBond, hasTrait = false, false, false, false
+    local hasPos, hasNeg, hasBond, hasTrait, hasFeeling = false, false, false, false, false
+    local feelingsTargeted = {}
+    local familiesTargeted = {}
 
     local isMinimal = false
     for vi = 1, #variants do
@@ -50,10 +114,12 @@ function Audit.ScorePool(poolID, options)
         if options.checkWhenKeys ~= false then
             checkWhenKeys(w, Dialogue.KnownWhenKeys, tostring(poolID) .. ":" .. tostring(v.id), issues)
         end
-        if w.stance == "positive" or w.relationQuadrant == "admire" or w.socialStyle ~= nil then
+        local fAny, fPos, fNeg = checkFeelingValues(w, tostring(poolID) .. ":" .. tostring(v.id), issues, feelingsTargeted, familiesTargeted)
+        if fAny then hasFeeling = true end
+        if fPos or w.stance == "positive" or w.relationQuadrant == "admire" or w.socialStyle ~= nil then
             hasPos = true
         end
-        if w.stance == "negative" or w.relationQuadrant == "despise" or w.relationQuadrant == "fear"
+        if fNeg or w.stance == "negative" or w.relationQuadrant == "despise" or w.relationQuadrant == "fear"
             or w.isEstranged == true or w.annoyed == true or w.fed_up == true
         then
             hasNeg = true
@@ -130,6 +196,9 @@ function Audit.ScorePool(poolID, options)
         hasNeg = hasNeg,
         hasBond = hasBond,
         hasTrait = hasTrait,
+        hasFeeling = hasFeeling,
+        feelingsTargeted = feelingsTargeted,
+        familiesTargeted = familiesTargeted,
         deficits = deficits,
         issues = issues,
     }

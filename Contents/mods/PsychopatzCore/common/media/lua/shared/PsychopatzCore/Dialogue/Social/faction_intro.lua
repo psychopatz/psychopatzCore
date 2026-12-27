@@ -5,11 +5,15 @@ local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 
 Dialogue.Define({
     owner = "PsychopatzCore",
+    poolMeta = {
+        ["faction.intro.role_clause"] = { feelingPolicy = "composed" },
+        ["faction.intro.role_lead_solo"] = { feelingPolicy = "composed" },
+    },
     pools = {
         ["faction.intro.settler"] = {
             {
                 id = "fset_lead_pos",
-                when = { stance = "positive", requiresTokens = { "spoken" } },
+                when = { feelingFamily = "positive", requiresTokens = { "spoken" } },
                 lines = {
                     "We're {spoken} - trying to keep a roof standing together.",
                     "I run with {spoken}. Good folks, mostly.",
@@ -18,7 +22,7 @@ Dialogue.Define({
             },
             {
                 id = "fset_lead_neg",
-                when = { stance = "negative", requiresTokens = { "spoken" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "spoken" } },
                 lines = {
                     "{spoken}. That's enough for you.",
                     "With {spoken}. Don't push your luck.",
@@ -58,7 +62,7 @@ Dialogue.Define({
         ["faction.intro.looter"] = {
             {
                 id = "floot_lead_pos",
-                when = { stance = "positive", requiresTokens = { "spoken" } },
+                when = { feelingFamily = "positive", requiresTokens = { "spoken" } },
                 lines = {
                     "I roll with {spoken}. We take care of ours.",
                     "{spoken}. Keep your nerve and we get along fine.",
@@ -66,7 +70,7 @@ Dialogue.Define({
             },
             {
                 id = "floot_lead_neg",
-                when = { stance = "negative", requiresTokens = { "spoken" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "spoken" } },
                 lines = {
                     "{spoken}. Remember that.",
                     "You're looking at {spoken}. Watch yourself.",
@@ -95,7 +99,7 @@ Dialogue.Define({
         ["faction.intro.refugee"] = {
             {
                 id = "fref_lead_pos",
-                when = { stance = "positive", requiresTokens = { "spoken" } },
+                when = { feelingFamily = "positive", requiresTokens = { "spoken" } },
                 lines = {
                     "Traveling with {spoken} - we just stick together to keep moving.",
                     "We're {spoken}. Just regular people trying to find somewhere safe.",
@@ -103,7 +107,7 @@ Dialogue.Define({
             },
             {
                 id = "fref_lead_neg",
-                when = { stance = "negative", requiresTokens = { "spoken" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "spoken" } },
                 lines = {
                     "{spoken}. We don't want trouble.",
                     "Just with {spoken}. Leave us be.",
@@ -132,7 +136,7 @@ Dialogue.Define({
         ["faction.intro.independent"] = {
             {
                 id = "find_lead_pos",
-                when = { stance = "positive" },
+                when = { feelingFamily = "positive" },
                 lines = {
                     "Just me out here right now. Easier keeping track of myself.",
                     "No faction, no banner - just flying solo.",
@@ -140,7 +144,7 @@ Dialogue.Define({
             },
             {
                 id = "find_lead_neg",
-                when = { stance = "negative" },
+                when = { feelingFamily = "aversive" },
                 lines = {
                     "Nobody's business. I'm on my own.",
                     "Just me. Don't need a group.",
@@ -176,7 +180,7 @@ Dialogue.Define({
             },
             {
                 id = "fcomp_hostile",
-                when = { hasMate = true, stance = "negative" },
+                when = { hasMate = true, feelingFamily = "aversive" },
                 lines = {
                     "Whoever's watching my back doesn't need to know you.",
                     "None of your business who's with me.",

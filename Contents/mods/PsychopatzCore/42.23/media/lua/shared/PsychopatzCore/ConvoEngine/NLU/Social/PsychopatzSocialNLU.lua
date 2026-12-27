@@ -200,6 +200,7 @@ function SocialNLU.Register(force)
     for _, act in ipairs({
         "INSULT", "HOSTILE_REMARK", "THREATEN", "SELF_REFLECTION",
         "COMPLIMENT", "COMPLAIN", "APOLOGIZE", "THANK", "FAREWELL",
+        "FLIRT", "COMFORT", "JOKE", "BRAG", "MOCK", "CONFESS",
     }) do
         registerSpeechAct(act)
     end
@@ -219,7 +220,9 @@ function SocialNLU.Register(force)
         "motherfucker", "piece of shit", "you piece of shit", "son of a bitch",
         "you son of a bitch", "fucking idiot", "you fucking idiot",
         "fucking moron", "you fucking moron", "fucking asshole",
-        "you fucking asshole",
+        "you fucking asshole", "crook", "you're a crook", "you are a crook",
+        "scammer", "ripoff", "rip off", "your prices are garbage",
+        "prices are garbage", "thief", "you're a thief", "you are a thief",
     }, 3)
     registerConcept("HOSTILE_REMARK", {
         "shut up", "shut the fuck up", "fuck off", "get lost", "back off",
@@ -277,6 +280,48 @@ function SocialNLU.Register(force)
         "look", "outfit", "pants", "shirt", "shoes", "skirt", "smile", "style",
         "suit", "uniform", "voice",
     }, 2)
+    registerConcept("FLIRT_PHRASE", {
+        "you're cute", "you are cute", "you're pretty cute", "you are pretty cute",
+        "pretty cute", "so cute", "really cute", "looking pretty cute",
+        "looking good", "lookin good", "good looking", "miss your face",
+        "missed your face", "sweetheart", "handsome stranger", "you're handsome",
+        "you are handsome", "you're gorgeous", "you are gorgeous",
+        "you're charming", "you are charming", "really charming", "very charming",
+        "so charming", "buy you a drink", "date me", "come here often",
+        "best looking survivor", "easy on the eyes", "my favorite person",
+    }, 3)
+    registerConcept("COMFORT_PHRASE", {
+        "it's gonna be okay", "its gonna be okay", "it'll be okay", "it will be okay",
+        "hang in there", "you're safe now", "you are safe now", "i got your back",
+        "i've got your back", "don't worry", "dont worry", "we'll make it",
+        "we will make it", "we'll get through this", "we will get through this",
+        "i'm here for you", "im here for you", "take a breather",
+        "you're doing great", "you are doing great",
+    }, 3)
+    registerConcept("JOKE_PHRASE", {
+        "tell me a joke", "want to hear a joke", "wanna hear a joke",
+        "hear a joke", "here's a joke", "heres a joke", "got a joke",
+        "heard a good one", "knock knock", "funny story",
+        "just messing with you", "just teasing", "lighten up", "cheer up",
+        "at least the rent is free", "no more taxes", "no more mondays",
+    }, 3)
+    registerConcept("BRAG_PHRASE", {
+        "i cleared a whole horde", "i took down a horde", "i took down",
+        "i cleared out", "i wiped out", "by myself", "single-handedly",
+        "nobody does it better", "best survivor around", "i'm unstoppable",
+        "im unstoppable", "i handled it myself", "easy work for me",
+        "look what i pulled off", "didn't even break a sweat",
+    }, 3)
+    registerConcept("MOCK_PHRASE", {
+        "nice try", "pathetic effort", "is that all you got", "you call that",
+        "what a joke", "look at you", "haha yeah right", "keep dreaming",
+    }, 2)
+    registerConcept("CONFESS_PHRASE", {
+        "i have to admit", "i need to confess", "i have to confess",
+        "i gotta confess", "i gotta admit", "truth is i messed up",
+        "i lied earlier", "i wasn't honest", "i wasnt honest", "i hid something",
+        "i owe you the truth", "to be honest i screwed up",
+    }, 3)
 
     registerCompliments()
 
@@ -371,7 +416,14 @@ function SocialNLU.Register(force)
         { kind = "concept", id = "APOLOGIZE" },
         { kind = "concept", id = "DEESCALATE_TAIL" },
     }, "APOLOGIZE", "mild", "positive", 0.96, 115, true)
+    local optLead = { kind = "any_phrase", minTokens = 1, maxTokens = 5, allowVerbForms = true, optional = true }
     registerDirectedPattern("core.social.thank", { "@THANK" }, "THANK", "mild", "positive", 0.95, 110, true)
+    registerDirectedPattern("core.social.flirt", { optLead, "@FLIRT_PHRASE" }, "FLIRT", "moderate", "positive", 0.95, 130, true)
+    registerDirectedPattern("core.social.comfort", { optLead, "@COMFORT_PHRASE" }, "COMFORT", "moderate", "positive", 0.96, 132, true)
+    registerDirectedPattern("core.social.joke", { optLead, "@JOKE_PHRASE" }, "JOKE", "mild", "positive", 0.95, 128, true)
+    registerDirectedPattern("core.social.brag", { optLead, "@BRAG_PHRASE" }, "BRAG", "mild", "neutral", 0.94, 120, false)
+    registerDirectedPattern("core.social.mock", { "@MOCK_PHRASE" }, "MOCK", "moderate", "negative", 0.93, 108, false)
+    registerDirectedPattern("core.social.confess", { optLead, "@CONFESS_PHRASE" }, "CONFESS", "moderate", "neutral", 0.95, 126, true)
     registerPattern("core.social.farewell_casual", {
         { kind = "concept", id = "FAREWELL" },
         { kind = "any_phrase", minTokens = 1, maxTokens = 6, allowVerbForms = true, optional = true },

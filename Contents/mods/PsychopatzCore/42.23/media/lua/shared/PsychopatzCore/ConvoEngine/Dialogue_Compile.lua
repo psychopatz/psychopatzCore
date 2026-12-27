@@ -19,6 +19,7 @@ local PERSONALITY_KEYS = Internal.PersonalityKeys
 local CHANNEL_KEYS = Internal.ChannelKeys
 local STANCE_KEYS = Internal.StanceKeys
 local ENV_FLAG_KEYS = Internal.EnvFlagKeys
+local BEAT_KEYS = Internal.BeatKeys or {}
 
 Dialogue._conditionFields = Dialogue._conditionFields or {}
 Dialogue._poolMeta = Dialogue._poolMeta or {}
@@ -27,6 +28,7 @@ function Dialogue.RegisterConditionField(fieldName)
     local key = trim(fieldName)
     if key == "" or RESERVED_WHEN_KEYS[key] then return false end
     Dialogue._conditionFields[key] = true
+    Dialogue.KnownWhenKeys[key] = true
     return true
 end
 
@@ -72,8 +74,16 @@ local function computeAutoScore(when)
         if not RESERVED_WHEN_KEYS[k] or k == "familiarity" or k == "effectiveFamiliarity"
             or k == "trust" or k == "approval" or k == "askCount"
         then
-            if k == "role" or k == "roleID" or k == "actorRole" or k == "voiceRegister" then
+            if BEAT_KEYS[k] then
+                score = score + (W.beat or 50)
+            elseif k == "role" or k == "roleID" or k == "actorRole" or k == "voiceRegister" then
                 score = score + W.role
+            elseif k == "feeling" then
+                score = score + (W.feeling or 18)
+            elseif k == "feelingFamily" or k == "secondaryFeeling" or k == "notFeeling" or k == "notFeelingFamily" then
+                score = score + (W.feelingFamily or 8)
+            elseif k == "feelingIntensity" then
+                score = score + (W.feelingIntensity or 4)
             elseif RELATIONSHIP_KEYS[k] then
                 score = score + W.relationship
             elseif CHANNEL_KEYS[k] then

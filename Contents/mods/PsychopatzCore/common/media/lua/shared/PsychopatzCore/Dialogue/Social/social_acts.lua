@@ -10,6 +10,20 @@ Dialogue.Define({
     pools = {
         ["social.act.apologize"] = {
             {
+                id = "apologize_feeling_guilty",
+                when = { feeling = "guilty" },
+                lines = {
+                    "Look, I wasn't exactly clean myself - let's call it even.",
+                },
+            },
+            {
+                id = "apologize_feeling_suspicious",
+                when = { feeling = "suspicious" },
+                lines = {
+                    "Easy to say sorry - prove it by how you act next.",
+                },
+            },
+            {
                 id = "apologize_unforgiving",
                 when = { personalityForgiveness = "low", stance = "negative" },
                 lines = {
@@ -70,6 +84,20 @@ Dialogue.Define({
                 },
             },
             {
+                id = "complain_feeling_sad",
+                when = { feeling = "sad" },
+                lines = {
+                    "Yeah... feels like the weight never lets up anymore.",
+                },
+            },
+            {
+                id = "complain_feeling_annoyed",
+                when = { feelingFamily = "aversive" },
+                lines = {
+                    "Save the whining - everybody's got it rough out here.",
+                },
+            },
+            {
                 id = "complain_injured",
                 when = { injured = true },
                 lines = {
@@ -89,6 +117,13 @@ Dialogue.Define({
         },
 
         ["social.act.self_reflection"] = {
+            {
+                id = "self_feeling_sad",
+                when = { feelingFamily = "vulnerable" },
+                lines = {
+                    "Hey... we're all carrying mistakes we can't undo. Don't fold now.",
+                },
+            },
             {
                 id = "self_radio",
                 when = { channel = "radio" },
@@ -170,6 +205,20 @@ Dialogue.Define({
         },
 
         ["social.act.hostile_remark"] = {
+            {
+                id = "hostile_feeling_afraid",
+                when = { feeling = "afraid" },
+                lines = {
+                    "Easy - please, I'm not looking for a fight here!",
+                },
+            },
+            {
+                id = "hostile_feeling_angry",
+                when = { feeling = "angry" },
+                lines = {
+                    "Watch who you bark at before this turns ugly.",
+                },
+            },
             {
                 id = "hostile_radio_fed_up",
                 tier = "override",
@@ -309,6 +358,20 @@ Dialogue.Define({
         },
 
         ["social.act.thank"] = {
+            {
+                id = "thank_feeling_proud",
+                when = { feeling = "proud" },
+                lines = {
+                    "Glad to pull my weight - anytime.",
+                },
+            },
+            {
+                id = "thank_feeling_happy",
+                when = { feelingFamily = "positive" },
+                lines = {
+                    "Happy to help - nice hearing manners still exist in Kentucky.",
+                },
+            },
             {
                 id = "thank_radio",
                 when = { channel = "radio" },

@@ -119,6 +119,30 @@ end
 
 if res.passed then
     print("PASS " .. res.summary)
+    if os.getenv("PZ_DIALOGUE_FEELING_REPORT") == "1" and res.report and res.report.feelingCoverage then
+        local fc = res.report.feelingCoverage
+        print(string.format("FEELING_COVERAGE pools=%d eligible=%d feelingAware=%d exempt=%d(composed=%d) flat=%d",
+            fc.poolCount, fc.eligiblePools or fc.poolCount, fc.feelingAwarePools,
+            fc.exemptPools or 0, fc.composedPools or 0, fc.flatPools))
+        local feelings = Audit.CANONICAL_FEELINGS or {}
+        local parts = {}
+        for i = 1, #feelings do
+            local f = feelings[i]
+            local b = fc.perFeeling and fc.perFeeling[f] or { exact = 0, family = 0 }
+            parts[#parts + 1] = string.format("%s:%d+%d", f, b.exact or 0, b.family or 0)
+        end
+        print("  exact+family: " .. table.concat(parts, " | "))
+        if type(fc.upgradeBacklog) == "table" and #fc.upgradeBacklog > 0 then
+            print("  upgrade_backlog (" .. tostring(#fc.upgradeBacklog) .. " remaining, showing top " .. tostring(math.min(12, #fc.upgradeBacklog)) .. "):")
+            for i = 1, math.min(12, #fc.upgradeBacklog) do
+                local r = fc.upgradeBacklog[i]
+                print(string.format("    - %s (%s) pol=%s hf=%s exact=%d fam=%d uniq=%d",
+                    r.poolID, r.owner, tostring(r.policy or "interactive"), tostring(r.highFrequency), r.exactHits, r.familyHits, r.uniqueVariants))
+            end
+        else
+            print("  upgrade_backlog: 0 remaining (100% covered!)")
+        end
+    end
     os.exit(0)
 else
     print("FAIL " .. res.summary)

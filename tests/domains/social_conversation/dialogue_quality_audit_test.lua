@@ -79,6 +79,80 @@ T.suite("social_conversation.dialogue_quality_audit", function()
         local badStory = Audit.ScoreStory("test.bad.thin_story")
         T.truthy(badStory.score <= 30, "1-choice thin story without say/aiBias/effects scores <= 30 (got " .. tostring(badStory.score) .. ")")
     end)
+
+    T.test("feeling_predicates_fallback_ladder_typo_rejection_and_coverage_matrix", function()
+        T.addPackagePaths()
+        local Dialogue = require("PsychopatzCore/ConvoEngine/Dialogue")
+        local Audit = require("PsychopatzCore/ConvoEngine/DialogueQualityAudit")
+
+        Dialogue.Define({
+            owner = "TestFeelingMod",
+            pools = {
+                ["test.feeling.ladder"] = {
+                    { id = "fl_fallback", tier = "fallback", lines = { "Steady as it goes." } },
+                    { id = "fl_stance", when = { stance = "negative" }, lines = { "Not in the mood." } },
+                    { id = "fl_family_av", when = { feelingFamily = "aversive" }, lines = { "Back off a step." } },
+                    { id = "fl_family_pos", when = { feelingFamily = "positive" }, lines = { "Good seeing you." } },
+                    { id = "fl_exact_angry", when = { feeling = "angry" }, lines = { "Watch your mouth." } },
+                    { id = "fl_exact_angry_rough", when = { feeling = "angry", voiceRegister = "rough" }, lines = { "Say that again and see what happens." } },
+                    { id = "fl_not_angry", when = { feelingFamily = "aversive", notFeeling = "angry", feelingIntensity = "strong" }, lines = { "Keep your distance, alright?" } },
+                },
+                ["test.feeling.bad_typo"] = {
+                    { id = "fl_typo_1", when = { feeling = "mad_typo" }, lines = { "You hit Tier 2 and gained 50 XP." } },
+                },
+            },
+        })
+
+        -- 1) Fallback ladder: feeling+voiceRegister > feeling > feelingFamily > stance > fallback
+        local _, vid1 = Dialogue.Select("test.feeling.ladder", { feeling = "angry", feelingFamily = "aversive", voiceRegister = "rough", stance = "negative" })
+        T.equal(vid1, "fl_exact_angry_rough", "feeling + voiceRegister outranks plain feeling")
+
+        local _, vid2 = Dialogue.Select("test.feeling.ladder", { feeling = "angry", feelingFamily = "aversive", voiceRegister = "warm", stance = "negative" })
+        T.equal(vid2, "fl_exact_angry", "exact feeling outranks feelingFamily")
+
+        local _, vid3 = Dialogue.Select("test.feeling.ladder", { feeling = "disgust", feelingFamily = "aversive", voiceRegister = "warm", stance = "negative" })
+        T.equal(vid3, "fl_family_av", "feelingFamily outranks legacy stance")
+
+        local _, vid4 = Dialogue.Select("test.feeling.ladder", { feeling = "disgust", feelingFamily = "aversive", feelingIntensity = "strong", voiceRegister = "warm", stance = "negative" })
+        T.equal(vid4, "fl_not_angry", "notFeeling + feelingIntensity matches non-angry aversive strong feeling")
+
+        local _, vid5 = Dialogue.Select("test.feeling.ladder", { feeling = "sad", feelingFamily = "vulnerable", stance = "negative" })
+        T.equal(vid5, "fl_stance", "falls back cleanly to stance when feeling/family unmatched")
+
+        local _, vid6 = Dialogue.Select("test.feeling.ladder", { feeling = "calm", feelingFamily = "baseline", stance = "neutral" })
+        T.equal(vid6, "fl_fallback", "falls back cleanly to tier=fallback")
+
+        -- 2) Feeling predicates count toward stance contrast (hasPos/hasNeg) and zero unknown_when_key errors
+        local goodScore = Audit.ScorePool("test.feeling.ladder")
+        T.equal(goodScore.hasFeeling, true, "ScorePool marks feeling-aware pool")
+        T.equal(goodScore.hasPos, true, "feelingFamily=positive counts as hasPos")
+        T.equal(goodScore.hasNeg, true, "feelingFamily=aversive counts as hasNeg")
+        local sawUnknown = false
+        for _, iss in ipairs(goodScore.issues) do
+            if iss.kind == "unknown_when_key" then sawUnknown = true end
+        end
+        T.equal(sawUnknown, false, "canonical feeling keys do not trigger unknown_when_key")
+
+        -- 3) Auditor flags invalid feeling typos and Tier/XP immersion leaks
+        local badScore = Audit.ScorePool("test.feeling.bad_typo")
+        local sawTypo, sawMetaTier = false, false
+        for _, iss in ipairs(badScore.issues) do
+            if iss.kind == "invalid_feeling_value" then sawTypo = true end
+            if iss.kind == "forbidden_slang" then sawMetaTier = true end
+        end
+        T.equal(sawTypo, true, "auditor catches invalid feeling typo ('mad_typo')")
+        T.equal(sawMetaTier, true, "auditor catches 'Tier 2'/'XP' immersion leak")
+
+        -- 4) 12-feeling probe & coverage backlog work end-to-end
+        local probe = Audit.ProbePoolFeelings("test.feeling.ladder")
+        T.equal(probe.exactHits, 1, "exactly 1 exact feeling hit (angry)")
+        T.equal(probe.familyHits, 7, "7 family hits (4 positive + 3 non-angry aversive)")
+        T.equal(probe.fallbackHits, 4, "4 fallback hits (3 vulnerable + 1 calm)")
+
+        local cov = Audit.AuditFeelingCoverage({ owner = "TestFeelingMod" })
+        T.equal(cov.poolCount, 2, "AuditFeelingCoverage counts filtered owner pools")
+        T.equal(cov.feelingAwarePools, 1, "AuditFeelingCoverage counts feeling-aware pools")
+    end)
 end)
 
 T.finish("social_conversation.dialogue_quality_audit")

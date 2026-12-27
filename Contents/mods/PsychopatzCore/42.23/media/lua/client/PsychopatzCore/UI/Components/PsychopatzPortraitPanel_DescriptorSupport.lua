@@ -27,27 +27,6 @@ local function safeCall(target, methodName, ...)
     return ok, result
 end
 
-local function stableMapSignature(values)
-    local keys = {}
-    local parts = {}
-    for key, _ in pairs(type(values) == "table" and values or {}) do
-        keys[#keys + 1] = key
-    end
-    PC_Util.sort(keys, PC_Util.compareStringAsc)
-    for i = 1, #keys do
-        parts[#parts + 1] = tostring(keys[i]) .. "=" .. tostring(values[keys[i]] or "")
-    end
-    return table.concat(parts, ";")
-end
-
-local function stableArraySignature(values)
-    local parts = {}
-    for i = 1, #(type(values) == "table" and values or {}) do
-        parts[#parts + 1] = tostring(values[i] or "")
-    end
-    return table.concat(parts, ";")
-end
-
 local function stableValueSignature(value, depth)
     local keys = {}
     local parts = {}
@@ -62,6 +41,28 @@ local function stableValueSignature(value, depth)
             .. stableValueSignature(value[key], depth + 1)
     end
     return "{" .. table.concat(parts, ";") .. "}"
+end
+
+local function stableMapSignature(values)
+    local keys = {}
+    local parts = {}
+    for key, _ in pairs(type(values) == "table" and values or {}) do
+        keys[#keys + 1] = key
+    end
+    PC_Util.sort(keys, PC_Util.compareStringAsc)
+    for i = 1, #keys do
+        parts[#parts + 1] = tostring(keys[i]) .. "="
+            .. stableValueSignature(values[keys[i]], 1)
+    end
+    return table.concat(parts, ";")
+end
+
+local function stableArraySignature(values)
+    local parts = {}
+    for i = 1, #(type(values) == "table" and values or {}) do
+        parts[#parts + 1] = stableValueSignature(values[i], 1)
+    end
+    return table.concat(parts, ";")
 end
 
 local function isFaceLocation(location)
@@ -103,12 +104,12 @@ local function keyFor(spec)
     local hairColor = type(appearance.hairColor) == "table" and appearance.hairColor or {}
     local skinColor = type(appearance.skinColor) == "table" and appearance.skinColor or {}
     return table.concat({
-        tostring(spec and spec.id or ""),
+        tostring(spec and (spec.id or spec.actorID) or ""),
         tostring(spec and spec.identitySeed or 1),
         tostring(spec and spec.isFemale == true),
         tostring(spec and spec.faceOnly == true),
-        tostring(appearance.outfitMode or ""),
-        tostring(appearance.outfit or ""),
+        stableValueSignature(appearance.outfitMode),
+        stableValueSignature(appearance.outfit),
         tostring(appearance.skinTexture or ""),
         tostring(skinColor.r or ""), tostring(skinColor.g or ""),
         tostring(skinColor.b or ""), tostring(appearance.hairModel or ""),

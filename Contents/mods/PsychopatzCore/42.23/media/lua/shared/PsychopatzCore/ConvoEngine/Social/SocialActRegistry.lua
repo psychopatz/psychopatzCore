@@ -279,6 +279,93 @@ local function registerDefaults()
         cooldownHours = 0.2,
         saturationMax = 5,
     })
+    Registry.RegisterAct("FLIRT", {
+        poolID = "social.act.flirt",
+        memoryType = "social_flirt",
+        valence = "positive",
+        approvalDelta = 3,
+        respectDelta = 0,
+        familiarityDelta = 2,
+        moraleDelta = 2,
+        cooldownHours = 0.2,
+        saturationMax = 25,
+        decayPerDay = 0.20,
+    })
+    Registry.RegisterAct("COMFORT", {
+        poolID = "social.act.comfort",
+        memoryType = "social_comfort",
+        valence = "positive",
+        approvalDelta = 5,
+        respectDelta = 2,
+        familiarityDelta = 2,
+        moraleDelta = 4,
+        cooldownHours = 0.2,
+        saturationMax = 30,
+        decayPerDay = 0.15,
+    })
+    Registry.RegisterAct("JOKE", {
+        poolID = "social.act.joke",
+        memoryType = "social_joke",
+        valence = "positive",
+        approvalDelta = 2,
+        respectDelta = 0,
+        familiarityDelta = 1.5,
+        moraleDelta = 3,
+        cooldownHours = 0.15,
+        saturationMax = 20,
+        decayPerDay = 0.25,
+    })
+    Registry.RegisterAct("BRAG", {
+        poolID = "social.act.brag",
+        memoryType = "social_brag",
+        valence = "neutral",
+        approvalDelta = 0,
+        respectDelta = 1,
+        familiarityDelta = 1,
+        moraleDelta = 0,
+        cooldownHours = 0.25,
+        saturationMax = 10,
+        decayPerDay = 0.25,
+    })
+    Registry.RegisterAct("MOCK", {
+        poolID = "social.act.mock",
+        memoryType = "social_mock",
+        valence = "negative",
+        approvalDelta = -5,
+        respectDelta = -4,
+        familiarityDelta = 1,
+        moraleDelta = -2,
+        hostilityDelta = 1,
+        cooldownHours = 0.03,
+        saturationMax = 45,
+        decayPerDay = 0.15,
+        escalationThreshold = 3,
+    })
+    Registry.RegisterAct("GREET", {
+        poolID = "actor.opening.lead",
+        memoryType = "social_greet",
+        valence = "positive",
+        approvalDelta = 0,
+        respectDelta = 0,
+        familiarityDelta = 1,
+        moraleDelta = 0,
+        cooldownHours = 0.05,
+        saturationMax = 10,
+        decayPerDay = 0.25,
+    })
+
+    Registry.RegisterAct("CONFESS", {
+        poolID = "social.act.confess",
+        memoryType = "social_confess",
+        valence = "neutral",
+        approvalDelta = 1,
+        respectDelta = 2,
+        familiarityDelta = 2,
+        moraleDelta = 0,
+        cooldownHours = 0.3,
+        saturationMax = 15,
+        decayPerDay = 0.15,
+    })
 end
 
 registerDefaults()

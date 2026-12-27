@@ -9,6 +9,13 @@ Dialogue.Define({
     pools = {
         ["actor.interject.back_up"] = {
             {
+                id = "int_backup_angry",
+                when = { feeling = "angry" },
+                lines = {
+                    "Back the hell off right now - you're not talking to them like that.",
+                },
+            },
+            {
                 id = "int_backup_guard",
                 when = { role = "guard" },
                 lines = {
@@ -38,6 +45,13 @@ Dialogue.Define({
 
         ["actor.interject.calm_down"] = {
             {
+                id = "int_calm_afraid",
+                when = { feeling = "afraid" },
+                lines = {
+                    "Please keep your voices down - we're going to draw every dead thing on the block!",
+                },
+            },
+            {
                 id = "int_calm_compassion",
                 when = { personalityCompassion = "high" },
                 lines = {
@@ -57,6 +71,13 @@ Dialogue.Define({
         },
 
         ["actor.interject.chime_in"] = {
+            {
+                id = "int_chime_happy",
+                when = { feelingFamily = "positive" },
+                lines = {
+                    "Gotta agree with that - nice to hear some good sense for once.",
+                },
+            },
             {
                 id = "int_chime_forthcoming",
                 when = { traits = { "Forthcoming" } },
@@ -88,8 +109,15 @@ Dialogue.Define({
 
         ["actor.interject.disagree"] = {
             {
+                id = "int_disagree_angry",
+                when = { feeling = "angry" },
+                lines = {
+                    "Bullshit. That's going to get someone hurt.",
+                },
+            },
+            {
                 id = "int_disagree_hostile",
-                when = { stance = "negative" },
+                when = { feelingFamily = "aversive" },
                 lines = {
                     "Easy for you to say. That's not how it goes out here.",
                     "Don't buy it. Keep talking if you want.",
@@ -108,8 +136,15 @@ Dialogue.Define({
 
         ["actor.chatter.react"] = {
             {
+                id = "chatter_react_sad",
+                when = { feelingFamily = "vulnerable" },
+                lines = {
+                    "Yeah... guess we just hang on and hope tomorrow's kinder.",
+                },
+            },
+            {
                 id = "chatter_react_warm",
-                when = { stance = "positive" },
+                when = { feelingFamily = "positive" },
                 lines = {
                     "Glad to hear it. Could use a quiet stretch for once.",
                     "Sounds good to me. Stick close and we'll make it.",
@@ -118,7 +153,7 @@ Dialogue.Define({
             },
             {
                 id = "chatter_react_negative",
-                when = { stance = "negative" },
+                when = { feelingFamily = "aversive" },
                 lines = {
                     "Whatever. Just keep moving.",
                     "Don't drag me into it.",

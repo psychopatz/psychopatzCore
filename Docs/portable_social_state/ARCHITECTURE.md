@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | stable actor identity/provider continuity | PsychopatzCore Actors | map domain NPC/trader/player identity to Core actor refs |
 | generic personality/social state | PsychopatzCore PsychopatzSocial | supply domain/personality policy, never copy generic truth |
+| canonical primitive feelings & social-act routing | PsychopatzCore Feeling & SocialActRegistry (`Docs/Jobs/UnifiedPrimitiveFeeling/ARCHITECTURE.md`) | consume `feeling` / `feelingFamily` predicates, hook consequences via `RegisterConsequenceHook`, never create split demeanor enums |
 | sparse directed relationships | PsychopatzCore | emit authorized domain events and consume projections |
 | compact bounded relationship/event memory | PsychopatzCore | define domain event meaning/policy through adapters/CodeBuilder |
 | social policy IR/compiler mechanism | PsychopatzCore CodeBuilder | own adopter policy source packages |

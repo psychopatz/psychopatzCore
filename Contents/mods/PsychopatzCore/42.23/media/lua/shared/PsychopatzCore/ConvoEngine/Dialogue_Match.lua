@@ -123,6 +123,14 @@ function Internal.CheckWhen(variant, ctx, tokens, traitSet, playerTraitSet, know
             if not matchesRangeOrEq(ctx.effectiveFamiliarity or ctx.familiarity, expected) then
                 return false, "familiarity"
             end
+        elseif k == "notFeeling" then
+            if ctx.feeling ~= nil and matchValue(ctx.feeling, expected) then
+                return false, "notFeeling"
+            end
+        elseif k == "notFeelingFamily" then
+            if ctx.feelingFamily ~= nil and matchValue(ctx.feelingFamily, expected) then
+                return false, "notFeelingFamily"
+            end
         elseif k == "traits" or k == "notTraits" or k == "playerTraits"
             or k == "env" or k == "knows" or k == "missing" or k == "requiresTokens"
         then
@@ -250,6 +258,23 @@ function Internal.NormalizeContext(rawCtx, outCtx)
         elseif ctx.moodUnhappy == true then ctx.mood = "unhappy"
         elseif ctx.moodBored == true then ctx.mood = "bored"
         elseif ctx.moodCheerful == true then ctx.mood = "cheerful"
+        end
+    end
+    -- Canonical Feeling normalization:
+    -- 1. If a caller passes only `feeling`, derive `feelingFamily` from PsychopatzCore.Feeling.
+    -- 2. If neither `feeling` nor `feelingFamily` is set, project `stance` (resolved from
+    --    socialStyle / relTier / trust / approval) onto `feelingFamily` so legacy callers
+    --    automatically trigger `feelingFamily = "positive" | "aversive"` variants.
+    if ctx.feeling ~= nil and ctx.feelingFamily == nil then
+        local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+        if type(Feeling) == "table" and type(Feeling.FamilyOf) == "function" then
+            ctx.feelingFamily = Feeling.FamilyOf(ctx.feeling)
+        end
+    elseif ctx.feeling == nil and ctx.feelingFamily == nil then
+        if ctx.stance == "positive" then
+            ctx.feelingFamily = "positive"
+        elseif ctx.stance == "negative" then
+            ctx.feelingFamily = "aversive"
         end
     end
     return ctx

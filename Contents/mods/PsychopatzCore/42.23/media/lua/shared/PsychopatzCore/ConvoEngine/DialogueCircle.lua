@@ -11,6 +11,7 @@ local Director = require "PsychopatzCore/ConvoEngine/ConversationDirector"
 local Epistemic = require "PsychopatzCore/ConvoEngine/EpistemicReference"
 local Disclosure = require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
 local SocialBonds = require "PsychopatzCore/Actors/PsychopatzSocialBonds"
+local Feeling = require "PsychopatzCore/Actors/PsychopatzFeeling"
 require "PsychopatzCore/Dialogue/Social/env_hooks"
 require "PsychopatzCore/Dialogue/Social/opening"
 require "PsychopatzCore/Dialogue/Social/farewell"
@@ -175,6 +176,22 @@ local function scoreCandidate(circle, actor)
     if spokeCount > 0 and #circle.participants > 2 then
         urge = urge - (spokeCount * 18)
     end
+    -- Modulate bystander urge subtly by canonical Core Feeling
+    if Feeling and type(Feeling.Resolve) == "function" then
+        local fRes = Feeling.Resolve(actor, {
+            actorID = tostring(actor.id or ""),
+            injured = actor.injured == true,
+            tired = actor.tired == true,
+            panicked = actor.panicked == true,
+        })
+        if fRes.feeling == "angry" or fRes.feeling == "proud" then
+            urge = urge + 6
+        elseif fRes.feeling == "afraid" or fRes.feeling == "sad" then
+            urge = urge - 6
+        elseif fRes.feeling == "happy" or fRes.feeling == "grateful" then
+            urge = urge + 4
+        end
+    end
     if actor.isPlayer == true then return -1, nil end
     if urge < (circle.silenceThreshold or Circle.DEFAULT_SILENCE_THRESHOLD) then
         return -1, nil
@@ -329,6 +346,11 @@ function Circle:Step(opts)
     ctx.personalityCompassion = isHigh(pers.compassion) and "high" or nil
     ctx.lastSpeechAct = f.lastSpeechAct
     ctx.tokens = tokens
+    local resolvedFeeling = nil
+    if Feeling and type(Feeling.Resolve) == "function" then
+        resolvedFeeling = Feeling.Resolve(bestActor, ctx)
+        Feeling.ApplyToDialogueContext(ctx, resolvedFeeling)
+    end
 
     local composed = Dialogue.Compose(bestChain, ctx)
     local reply = (composed and type(composed.reply) == "string" and composed.reply ~= "")

@@ -145,6 +145,7 @@ local function clearLoadedModules()
         "PsychopatzCore/Actors/PsychopatzSocialBonds",
         "PsychopatzCore/Actors/PsychopatzDisclosureTraits",
         "PsychopatzCore/Actors/PsychopatzActorPersonality",
+        "PsychopatzCore/Actors/PsychopatzFeeling",
         "PsychopatzCore/Actors/PsychopatzSocialInquiry",
         "PsychopatzCore/Actors/PsychopatzSocialConsequences",
         "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry",
@@ -859,6 +860,19 @@ local function buildContext(npc, overrides)
         for k, v in pairs(overrides) do
             if v ~= nil and v ~= "" then ctx[k] = v end
         end
+    end
+    local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+    if not Feeling then
+        local okF, loadedF = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")
+        if okF and type(loadedF) == "table" then Feeling = loadedF end
+    end
+    if Feeling and type(Feeling.Resolve) == "function" then
+        local resolved = Feeling.Resolve(npc, ctx, {
+            overrideFeeling = (type(ctx.feeling) == "string" and ctx.feeling ~= "") and ctx.feeling or nil,
+            overrideIntensity = ctx.feelingIntensity,
+        })
+        Feeling.ApplyToDialogueContext(ctx, resolved)
+        ctx.feelingTrace = Feeling.FormatTrace(resolved)
     end
     local tokens = {
         ["speaker.name"] = npc.name or npc.id,
@@ -2076,6 +2090,10 @@ local function selectReply(npc, text, wantExplain, opts)
             source = source,
             stance = newStance,
             mood = npc.mood or ctx.mood,
+            feeling = ctx.feeling,
+            feelingFamily = ctx.feelingFamily,
+            feelingIntensity = ctx.feelingIntensity,
+            feelingTrace = ctx.feelingTrace,
             approval = tonumber(bond.approval) or 0,
             respect = tonumber(bond.respect) or 0,
             hostilityCount = sess.hostilityCount or 0,
@@ -3156,6 +3174,44 @@ for line in io.stdin:lines() do
                 respond({ ok = true, audit = auditPool(tostring(req.poolID)) })
             else
                 respond({ ok = true, audit = auditAllPools(req.owner) })
+            end
+        elseif cmd == "SET_FEELING" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            local okF, Feeling = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            elseif not okF or type(Feeling) ~= "table" or not Feeling.IsValid(req.feeling) then
+                respond({ ok = false, error = "invalid_feeling" })
+            else
+                local nowH = tonumber(state.world and state.world.worldAgeHours) or 48
+                Feeling.RecordStimulus(npc, "*", {
+                    actorID = npc.id,
+                    feeling = req.feeling,
+                    feelingIntensity = req.intensity or "moderate",
+                    reason = "convo_sandbox:set_" .. tostring(req.feeling),
+                    worldAgeHours = nowH,
+                    ttlHours = 4.0,
+                })
+                local resolved = Feeling.Resolve(npc, { actorID = npc.id, worldAgeHours = nowH })
+                respond({
+                    ok = true,
+                    feeling = resolved.feeling,
+                    feelingFamily = resolved.feelingFamily,
+                    feelingIntensity = resolved.feelingIntensity,
+                    feelingTrace = Feeling.FormatTrace(resolved),
+                })
+            end
+        elseif cmd == "FEELING_AUDIT" then
+            if QualityAudit and type(QualityAudit.AuditFeelingCoverage) == "function" then
+                local cov = QualityAudit.AuditFeelingCoverage({ owner = req.owner, backlogLimit = req.limit or 12 })
+                local opener = QualityAudit.ProbePoolFeelings("feeling.opener")
+                respond({
+                    ok = true,
+                    openerExact = opener and opener.exactHits or 0,
+                    coverage = cov,
+                })
+            else
+                respond({ ok = false, error = "quality_audit_unavailable" })
             end
         elseif cmd == "LIST_STORIES" then
             respond({ ok = true, stories = listStories(req.owner) })

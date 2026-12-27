@@ -21,7 +21,7 @@ Stories.DefineFragment("core.sub.deescalate_conflict", {
             "Alright, fair enough. Nerves are frayed - didn't mean to jump down your throat.",
             "My bad. Let's cool off before we say something stupid.",
         },
-        aiBias = { forgiveness = 3, compassion = 2, family = 2, lover = 3, friend = 2 },
+        aiBias = { forgiveness = 3, compassion = 2, family = 2, lover = 3, friend = 2, guilty = 3, sad = 2 },
         replies = {
             { id = "sub_deesc_warm", when = { stance = "positive" }, lines = { "Yeah... appreciate you saying that. Let's just breathe for a minute." }, effects = { approval = 3, respect = 1 }, action = "mend_estrangement", done = true },
             { id = "sub_deesc_def", tier = "fallback", lines = { "Alright. Just watch your tone next time." }, effects = { approval = 2, respect = 1 }, done = true },
@@ -46,7 +46,7 @@ Stories.DefineFragment("core.sub.deescalate_conflict", {
             "If you can't handle hearing the truth, that's on you.",
             "I meant every word. Stay out of my way if you don't like it.",
         },
-        aiBias = { aggression = 3, rival = 2, nemesis = 3, despise = 2, forgiveness = -2 },
+        aiBias = { aggression = 3, rival = 2, nemesis = 3, despise = 2, angry = 3, disgust = 2, forgiveness = -2 },
         replies = {
             { id = "sub_dd_def", tier = "fallback", lines = { "Unbelievable. Keep your distance from me." }, effects = { approval = -5, morale = -2 }, action = "escalate_rivalry", done = true },
         },
@@ -61,7 +61,7 @@ Stories.DefineFragment("core.sub.squad_next_move", {
             "Check the doors and hold tight here till things quiet down.",
             "No sense rushing blind - let's hunker down and regroup.",
         },
-        aiBias = { caution = 3, compassion = 1, shaken = 2, family = 1 },
+        aiBias = { caution = 3, compassion = 1, shaken = 2, afraid = 3, family = 1 },
         replies = {
             { id = "sub_sq_camp", tier = "fallback", lines = { "Good call. Getting the locks checked and catching five." }, effects = { approval = 1, respect = 2 }, action = "camp", done = true },
         },
@@ -73,7 +73,7 @@ Stories.DefineFragment("core.sub.squad_next_move", {
             "Weapons up - let's clear the immediate treeline so nothing flanks us.",
             "Stay close and sweep the corners before we settle in.",
         },
-        aiBias = { tactical = 3, bravery = 2, loyalty = 2 },
+        aiBias = { tactical = 3, bravery = 2, loyalty = 2, proud = 2, angry = 1 },
         replies = {
             { id = "sub_sq_guard", tier = "fallback", lines = { "Right behind you. Eyes on the approaches." }, effects = { respect = 2, morale = 1 }, action = "guard_perimeter", done = true },
         },
@@ -100,7 +100,7 @@ Stories.DefineFragment("core.sub.supply_followup", {
             "We look out for each other - take a share of what I'm carrying.",
             "Deal. No point hoarding if half the crew drops.",
         },
-        aiBias = { compassion = 3, loyalty = 2, family = 3, lover = 3, friend = 2 },
+        aiBias = { compassion = 3, loyalty = 2, family = 3, lover = 3, friend = 2, grateful = 3, happy = 2 },
         replies = {
             { id = "sub_sup_share", tier = "fallback", lines = { "Means a lot - I won't forget you had my back." }, effects = { approval = 3, trust = 3, morale = 2 }, action = "bond_milestone_check", done = true },
         },

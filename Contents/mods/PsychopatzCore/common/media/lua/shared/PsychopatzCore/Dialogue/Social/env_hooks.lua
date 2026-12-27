@@ -5,6 +5,9 @@ local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 
 Dialogue.Define({
     owner = "PsychopatzCore",
+    poolMeta = {
+        ["actor.context.hook"] = { feelingPolicy = "composed" },
+    },
     pools = {
         ["actor.context.hook"] = {
             {

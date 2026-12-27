@@ -42,6 +42,22 @@ Dialogue.Define({
                 },
             },
             {
+                id = "core_fw_p_grateful",
+                when = { feeling = "grateful" },
+                lines = {
+                    "Thanks again for everything. Stay safe out there.",
+                    "Appreciate you - I'll catch up with you soon.",
+                },
+            },
+            {
+                id = "core_fw_p_angry",
+                when = { feeling = "angry" },
+                lines = {
+                    "I've heard enough. I'm walking away.",
+                    "Save your breath - we're through talking.",
+                },
+            },
+            {
                 id = "core_fw_p_warm",
                 when = { stance = "positive" },
                 lines = {
@@ -168,6 +184,54 @@ Dialogue.Define({
                     "Right. Keep moving.",
                     "Watch yourself out there.",
                     "Get going then.",
+                },
+            },
+            {
+                id = "core_fw_n_feeling_flirty",
+                when = { feeling = "flirty", channel = "in_person" },
+                lines = {
+                    "Don't stay away too long - I'll be watching the road for you.",
+                    "Try not to break any hearts while you're out there, alright?",
+                },
+            },
+            {
+                id = "core_fw_n_feeling_grateful",
+                when = { feeling = "grateful", channel = "in_person" },
+                lines = {
+                    "Seriously, thank you again. Watch your back out there.",
+                    "Won't forget what you did - come find me anytime you need a hand.",
+                },
+            },
+            {
+                id = "core_fw_n_feeling_sad",
+                when = { feeling = "sad", channel = "in_person" },
+                lines = {
+                    "Yeah... take care of yourself. Too many folks not making it back lately.",
+                    "Alright... stay safe out there, okay?",
+                },
+            },
+            {
+                id = "core_fw_n_feeling_afraid",
+                when = { feeling = "afraid", channel = "in_person" },
+                lines = {
+                    "Keep low and move fast - I don't like how quiet it's getting.",
+                    "Stay out of sight out there, alright? Watch the shadows.",
+                },
+            },
+            {
+                id = "core_fw_n_feeling_angry",
+                when = { feeling = "angry", channel = "in_person" },
+                lines = {
+                    "Yeah, go on - probably better if we don't talk for a while.",
+                    "Good riddance. Keep walking.",
+                },
+            },
+            {
+                id = "core_fw_n_feeling_suspicious",
+                when = { feeling = "suspicious", channel = "in_person" },
+                lines = {
+                    "Alright. Keep your hands visible on the way out.",
+                    "I'll be watching the treeline - move along.",
                 },
             },
             {

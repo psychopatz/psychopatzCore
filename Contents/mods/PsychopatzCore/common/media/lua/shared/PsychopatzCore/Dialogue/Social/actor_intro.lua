@@ -5,6 +5,10 @@ local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 
 Dialogue.Define({
     owner = "PsychopatzCore",
+    poolMeta = {
+        ["actor.intro.volunteer.nickname"] = { feelingPolicy = "composed" },
+        ["actor.intro.volunteer.role"] = { feelingPolicy = "composed" },
+    },
     pools = {
         ["actor.intro.lead"] = {
             {
@@ -91,8 +95,24 @@ Dialogue.Define({
                 },
             },
             {
+                id = "core_intro_grateful_named",
+                when = { feeling = "grateful", hasPlayerName = true, requiresTokens = { "player", "npc" } },
+                facts = { "identity.name" },
+                lines = {
+                    "Glad to know who came through for me, {player}. I'm {npc}.",
+                },
+            },
+            {
+                id = "core_intro_suspicious_named",
+                when = { feeling = "suspicious", hasPlayerName = true, requiresTokens = { "player", "npc" } },
+                facts = { "identity.name" },
+                lines = {
+                    "{player}, huh? Call me {npc} - we'll see if we can trust each other.",
+                },
+            },
+            {
                 id = "core_intro_warm_named",
-                when = { hasPlayerName = true, stance = "positive", requiresTokens = { "player", "npc" } },
+                when = { hasPlayerName = true, feelingFamily = "positive", requiresTokens = { "player", "npc" } },
                 facts = { "identity.name" },
                 lines = {
                     "Good to meet you, {player}. I'm {npc}.",
@@ -102,7 +122,7 @@ Dialogue.Define({
             },
             {
                 id = "core_intro_hostile_named",
-                when = { hasPlayerName = true, stance = "negative", requiresTokens = { "player", "npc" } },
+                when = { hasPlayerName = true, feelingFamily = "aversive", requiresTokens = { "player", "npc" } },
                 facts = { "identity.name" },
                 lines = {
                     "Alright, {player}. {npc}. Keep it short.",

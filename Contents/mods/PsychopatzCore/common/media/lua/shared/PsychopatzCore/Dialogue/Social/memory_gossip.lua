@@ -17,8 +17,15 @@ Dialogue.Define({
                 },
             },
             {
+                id = "corpse_comrade_sad",
+                when = { feeling = "sad", requiresTokens = { "target.name" } },
+                lines = {
+                    "Still can't believe you're gone, {target.name}... rest easy.",
+                },
+            },
+            {
                 id = "corpse_comrade_cold",
-                when = { stance = "negative", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "target.name" } },
                 lines = {
                     "One less pair of hands. Grab what's usable from {target.name} and keep moving.",
                 },
@@ -43,8 +50,15 @@ Dialogue.Define({
                 },
             },
             {
+                id = "corpse_friend_guilty",
+                when = { feeling = "guilty", requiresTokens = { "target.name" } },
+                lines = {
+                    "I should've been right beside you, {target.name}... this is on me.",
+                },
+            },
+            {
                 id = "corpse_friend_warm",
-                when = { stance = "positive", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "positive", requiresTokens = { "target.name" } },
                 lines = {
                     "No... {target.name}, we were supposed to make it out of Kentucky together.",
                     "Damn it, {target.name}... you watched my back and I couldn't save you.",
@@ -52,7 +66,7 @@ Dialogue.Define({
             },
             {
                 id = "corpse_friend_cold",
-                when = { stance = "negative", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "target.name" } },
                 lines = {
                     "Damn it, {target.name}. Should've kept your guard up... grab their gear so it doesn't go to waste.",
                     "Even good folks drop fast out here. Rest easy, {target.name}.",
@@ -78,8 +92,15 @@ Dialogue.Define({
                 },
             },
             {
+                id = "corpse_hostile_disgust",
+                when = { feeling = "disgust", requiresTokens = { "target.name" } },
+                lines = {
+                    "Ugh - rot in the street, {target.name}. You earned every bit of that.",
+                },
+            },
+            {
                 id = "corpse_hostile_warm",
-                when = { stance = "positive", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "positive", requiresTokens = { "target.name" } },
                 lines = {
                     "You didn't have to push it this far, {target.name}. Waste of a life.",
                     "Wish it hadn't come to this, {target.name} - you left us no choice.",
@@ -87,7 +108,7 @@ Dialogue.Define({
             },
             {
                 id = "corpse_hostile_neg",
-                when = { stance = "negative", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "target.name" } },
                 lines = {
                     "Good riddance, {target.name}. One less vulture on the highway.",
                     "Tried to rob the wrong crew, {target.name}. Stay down.",
@@ -113,8 +134,15 @@ Dialogue.Define({
                 },
             },
             {
+                id = "corpse_neutral_afraid",
+                when = { feeling = "afraid", requiresTokens = { "target.name" } },
+                lines = {
+                    "Whatever got {target.name} might still be close - let's not stay here!",
+                },
+            },
+            {
                 id = "corpse_neutral_warm",
-                when = { stance = "positive", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "positive", requiresTokens = { "target.name" } },
                 lines = {
                     "Poor soul... didn't even know you, {target.name}, and it still hurts to see.",
                     "Hope whoever loved {target.name} isn't waiting up for them.",
@@ -122,7 +150,7 @@ Dialogue.Define({
             },
             {
                 id = "corpse_neutral_cold",
-                when = { stance = "negative", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "target.name" } },
                 lines = {
                     "Another body on the road. Check {target.name}'s pockets and move on.",
                     "Should've watched their six, {target.name}. Grab anything useful.",
@@ -156,6 +184,13 @@ Dialogue.Define({
                 },
             },
             {
+                id = "corpse_relative_sad",
+                when = { feeling = "sad", requiresTokens = { "target.name" } },
+                lines = {
+                    "Not {target.name}... how am I supposed to keep going after losing family?",
+                },
+            },
+            {
                 id = "corpse_relative_default",
                 tier = "fallback",
                 when = { requiresTokens = { "target.name" } },
@@ -177,7 +212,7 @@ Dialogue.Define({
             },
             {
                 id = "corpse_rev_comrade_rough",
-                when = { stance = "negative", requiresTokens = { "slot.killer.name", "target.name" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "{slot.killer.name} put {target.name} in the dirt. Next time I see them, I'm emptying the mag.",
                     "Dead man walking, {slot.killer.name}. Nobody hits our crew and gets away with it.",
@@ -185,7 +220,7 @@ Dialogue.Define({
             },
             {
                 id = "corpse_rev_comrade_warm",
-                when = { stance = "positive", requiresTokens = { "slot.killer.name", "target.name" } },
+                when = { feelingFamily = "positive", requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "I swear to you, {target.name} - {slot.killer.name} isn't walking away from what they did.",
                     "We stood together, {target.name}. {slot.killer.name} is going to answer for every shot.",
@@ -212,7 +247,7 @@ Dialogue.Define({
             },
             {
                 id = "corpse_rev_friend_warm",
-                when = { stance = "positive", requiresTokens = { "slot.killer.name", "target.name" } },
+                when = { feelingFamily = "positive", requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "I'm sorry I wasn't faster, {target.name}. I promise {slot.killer.name} pays for this.",
                     "You deserved better, {target.name} - {slot.killer.name} won't get off clean.",
@@ -220,7 +255,7 @@ Dialogue.Define({
             },
             {
                 id = "corpse_rev_friend_neg",
-                when = { stance = "negative", requiresTokens = { "slot.killer.name", "target.name" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "You just signed your own death warrant, {slot.killer.name}. {target.name} was with me.",
                     "Better keep looking over your shoulder, {slot.killer.name}. I owe you for {target.name}.",
@@ -247,7 +282,7 @@ Dialogue.Define({
             },
             {
                 id = "corpse_rev_relative_warm",
-                when = { stance = "positive", requiresTokens = { "slot.killer.name", "target.name" } },
+                when = { feelingFamily = "positive", requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "I won't let your death mean nothing, {target.name}. {slot.killer.name} is going to pay.",
                     "Forgive me, {target.name}... I'm finding {slot.killer.name} myself.",
@@ -255,7 +290,7 @@ Dialogue.Define({
             },
             {
                 id = "corpse_rev_relative_neg",
-                when = { stance = "negative", requiresTokens = { "slot.killer.name", "target.name" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "slot.killer.name", "target.name" } },
                 lines = {
                     "You butchered my blood, {slot.killer.name}. Pray the dead reach you before I do.",
                     "I'm going to bury you myself, {slot.killer.name}. Nobody touches {target.name}.",
@@ -290,8 +325,15 @@ Dialogue.Define({
                 },
             },
             {
+                id = "death_report_sad",
+                when = { feeling = "sad", requiresTokens = { "target.name" } },
+                lines = {
+                    "Still hurts saying it out loud... {target.name} didn't make it home.",
+                },
+            },
+            {
                 id = "death_report_warm",
-                when = { stance = "positive", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "positive", requiresTokens = { "target.name" } },
                 lines = {
                     "Hate telling you this... word is {target.name} didn't make it back alive.",
                     "I'm sorry to break it to you - folks say {target.name} is gone.",
@@ -299,7 +341,7 @@ Dialogue.Define({
             },
             {
                 id = "death_report_cold",
-                when = { stance = "negative", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "target.name" } },
                 lines = {
                     "Heard {target.name} finally ran out of luck out there.",
                     "{target.name} is dead. Another reminder not to slip up.",
@@ -325,8 +367,15 @@ Dialogue.Define({
                 },
             },
             {
+                id = "death_sacrifice_grateful",
+                when = { feeling = "grateful", requiresTokens = { "target.name" } },
+                lines = {
+                    "Owe my life to {target.name} - they held the line so we could get clear.",
+                },
+            },
+            {
                 id = "death_sacrifice_warm",
-                when = { stance = "positive", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "positive", requiresTokens = { "target.name" } },
                 lines = {
                     "{target.name} held that doorway so the rest of us could live. Won't ever forget that.",
                     "We're only still standing because {target.name} refused to run first.",
@@ -334,7 +383,7 @@ Dialogue.Define({
             },
             {
                 id = "death_sacrifice_cold",
-                when = { stance = "negative", requiresTokens = { "target.name" } },
+                when = { feelingFamily = "aversive", requiresTokens = { "target.name" } },
                 lines = {
                     "{target.name} bought everyone else time. Don't waste what they paid for.",
                     "Heroics get you killed out here - still, {target.name} had real grit.",
@@ -352,6 +401,7 @@ Dialogue.Define({
         },
 
         ["negative.mockery.gear"] = {
+            { id = "gossip_mock_gear_ann", when = { feelingFamily = "aversive", requiresTokens = { "target.name" } }, lines = { "Sloppy as hell - heard {target.name} lost half their kit again." } },
             {
                 id = "gossip_mock_gear",
                 tier = "fallback",
@@ -360,6 +410,7 @@ Dialogue.Define({
             },
         },
         ["negative.mockery.retreat"] = {
+            { id = "gossip_mock_ret_disg", when = { feeling = "disgust", requiresTokens = { "target.name" } }, lines = { "Makes me sick - {target.name} bragged all day then ran at the first groan." } },
             {
                 id = "gossip_mock_retreat",
                 tier = "fallback",
@@ -368,6 +419,7 @@ Dialogue.Define({
             },
         },
         ["negative.suspicion.story"] = {
+            { id = "gossip_susp_story_susp", when = { feeling = "suspicious", requiresTokens = { "target.name" } }, lines = { "Don't trust a word out of {target.name} - their story shifts every time." } },
             {
                 id = "gossip_susp_story",
                 tier = "fallback",
@@ -376,6 +428,7 @@ Dialogue.Define({
             },
         },
         ["negative.warning.abandoned"] = {
+            { id = "gossip_warn_ab_angry", when = { feeling = "angry", requiresTokens = { "target.name" } }, lines = { "Watch your back around {target.name} - they'll leave you to the dead without blinking." } },
             {
                 id = "gossip_warn_abandoned",
                 tier = "fallback",
@@ -384,6 +437,7 @@ Dialogue.Define({
             },
         },
         ["negative.warning.danger"] = {
+            { id = "gossip_warn_danger_afraid", when = { feeling = "afraid", requiresTokens = { "slot.place.name" } }, lines = { "Stay far away from {slot.place.name} - it's crawling with trouble over there!" } },
             {
                 id = "gossip_warn_danger_firsthand",
                 when = { firsthand = true, requiresTokens = { "slot.place.name" } },
@@ -400,6 +454,8 @@ Dialogue.Define({
             },
         },
         ["neutral.horde_survival"] = {
+            { id = "gossip_horde_afraid", when = { feeling = "afraid" }, lines = { "Hands are still shaking from outrunning that pack back down the road." } },
+            { id = "gossip_horde_proud", when = { feeling = "proud" }, lines = { "Punched straight through a thick horde and walked out without a scratch." } },
             {
                 id = "gossip_horde_survival",
                 tier = "fallback",
@@ -410,6 +466,7 @@ Dialogue.Define({
             },
         },
         ["neutral.sighting"] = {
+            { id = "gossip_sight_susp", when = { feeling = "suspicious", requiresTokens = { "target.name", "slot.place.name" } }, lines = { "Saw {target.name} skulking around {slot.place.name} - keep an eye out." } },
             {
                 id = "gossip_sighting_firsthand",
                 when = { firsthand = true, requiresTokens = { "target.name", "slot.place.name" } },
@@ -423,6 +480,7 @@ Dialogue.Define({
             },
         },
         ["positive.praise.help"] = {
+            { id = "gossip_praise_grat", when = { feeling = "grateful", requiresTokens = { "target.name" } }, lines = { "Folks owe {target.name} a lot - they actually step up when it counts." } },
             {
                 id = "gossip_praise_help",
                 tier = "fallback",
@@ -431,6 +489,7 @@ Dialogue.Define({
             },
         },
         ["positive.protection"] = {
+            { id = "gossip_prot_proud", when = { feeling = "proud", requiresTokens = { "target.name" } }, lines = { "Solid backbone on {target.name} - held the line when everything went sideways." } },
             {
                 id = "gossip_protection",
                 tier = "fallback",
@@ -439,6 +498,7 @@ Dialogue.Define({
             },
         },
         ["positive.rescue.return"] = {
+            { id = "gossip_resc_grat", when = { feeling = "grateful", requiresTokens = { "target.name" } }, lines = { "Still glad to hear {target.name} pulled someone out alive - rare as gold now." } },
             {
                 id = "gossip_rescue_return",
                 tier = "fallback",
@@ -447,6 +507,7 @@ Dialogue.Define({
             },
         },
         ["positive.sympathy.loss"] = {
+            { id = "gossip_symp_sad", when = { feeling = "sad", requiresTokens = { "target.name" } }, lines = { "Breaks my heart hearing what {target.name} lost... hope they don't give up." } },
             {
                 id = "gossip_sympathy_loss",
                 tier = "fallback",

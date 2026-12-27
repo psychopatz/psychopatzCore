@@ -1,5 +1,7 @@
 local Support = require
     "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_DescriptorSupport"
+local VisualState = require
+    "PsychopatzCore/Inventory/PsychopatzItemVisualState"
 
 local safeCall = Support.SafeCall
 
@@ -55,15 +57,88 @@ local function resolveBodyLocation(location)
     return location
 end
 
-local function addWornItem(wornItems, fullType, explicitLocation, visualState)
+local function hashString(raw)
+    local h = 5381
+    for i = 1, #raw do
+        h = (h * 33 + string.byte(raw, i)) % 2147483647
+    end
+    return math.abs(h)
+end
+
+local function hsbToRgb(h, s, v)
+    local i = math.floor(h * 6)
+    local f = h * 6 - i
+    local p = v * (1 - s)
+    local q = v * (1 - f * s)
+    local t = v * (1 - (1 - f) * s)
+    local m = i % 6
+    if m == 0 then return v, t, p end
+    if m == 1 then return q, v, p end
+    if m == 2 then return p, v, t end
+    if m == 3 then return p, q, v end
+    if m == 4 then return t, p, v end
+    return v, p, q
+end
+
+-- Items created via Support.CreateItem without an explicit visualState roll
+-- OutfitRNG tint/hue/texture values lazily in InventoryItem:getVisual().
+-- Lock those randomized clothing properties from the actor's deterministic
+-- seed so abstract/weather/evicted portraits keep stable garment colors across
+-- hovers, UI surfaces, and reloads.
+local function applyDeterministicClothingVisual(item, actorSeed, slot, fullType)
+    local okV, visual = safeCall(item, "getVisual")
+    if not okV or not visual then return end
+    local okC, clothing = safeCall(item, "getClothingItem")
+    if not okC or not clothing then return end
+
+    local itemSeed = hashString(
+        tostring(actorSeed or 0) .. "|" .. tostring(slot or "") .. "|" .. tostring(fullType or "")
+    )
+
+    local okBT, baseTextures = safeCall(clothing, "getBaseTextures")
+    if okBT and baseTextures and type(baseTextures.size) == "function" then
+        local okSz, count = safeCall(baseTextures, "size")
+        count = okSz and tonumber(count) or 0
+        if count > 0 then
+            safeCall(visual, "setBaseTexture", itemSeed % count)
+        end
+    end
+
+    local okTC, textureChoices = safeCall(clothing, "getTextureChoices")
+    if okTC and textureChoices and type(textureChoices.size) == "function" then
+        local okSz, count = safeCall(textureChoices, "size")
+        count = okSz and tonumber(count) or 0
+        if count > 0 then
+            safeCall(visual, "setTextureChoice", math.floor(itemSeed / 11) % count)
+        end
+    end
+
+    local okRH, allowRandomHue = safeCall(clothing, "getAllowRandomHue")
+    if okRH and allowRandomHue == true then
+        local hue = ((math.floor(itemSeed / 29) % 201) / 100.0) - 1.0
+        safeCall(visual, "setHue", hue)
+    end
+
+    local okRT, allowRandomTint = safeCall(clothing, "getAllowRandomTint")
+    if okRT and allowRandomTint == true and ImmutableColor then
+        local h = (math.floor(itemSeed / 53) % 360) / 360.0
+        local s = (math.floor(itemSeed / 97) % 61) / 100.0
+        local v = 0.22 + (math.floor(itemSeed / 131) % 68) / 100.0
+        local r, g, b = hsbToRgb(h, s, v)
+        local tint = ImmutableColor.new(r, g, b, 1)
+        if tint then
+            safeCall(visual, "setTint", tint)
+        end
+    end
+end
+
+local function addWornItem(wornItems, fullType, explicitLocation, visualState, actorSeed)
+    if type(fullType) == "table" then
+        explicitLocation = explicitLocation or fullType.wornSlot or fullType.bodyLocation
+        fullType = fullType.fullType or fullType.type
+    end
     local item = Support.CreateItem(fullType)
     if not wornItems or not item then return false end
-    local equipment = PNC and PNC.Equipment or nil
-    if visualState and equipment and equipment.Internal
-        and equipment.Internal.applyItemVisualState
-    then
-        pcall(equipment.Internal.applyItemVisualState, item, visualState)
-    end
     local location = explicitLocation
     if location and location ~= "" then
         location = resolveBodyLocation(location)
@@ -74,6 +149,17 @@ local function addWornItem(wornItems, fullType, explicitLocation, visualState)
     end
     location = resolveBodyLocation(location)
     if not location or not wornItems.setItem then return false end
+    if type(visualState) == "table" then
+        local equipment = PNC and PNC.Equipment or nil
+        local applyFn = equipment and equipment.Internal
+            and equipment.Internal.applyItemVisualState
+            or (VisualState and VisualState.Apply)
+        if type(applyFn) == "function" then
+            pcall(applyFn, item, visualState)
+        end
+    elseif actorSeed ~= nil then
+        applyDeterministicClothingVisual(item, actorSeed, explicitLocation or location, fullType)
+    end
     wornItems:setItem(location, item)
     return true
 end
@@ -90,11 +176,7 @@ local FALLBACK_HAIR_COLORS = {
 
 local function deterministicSeed(spec, key)
     local raw = tostring((spec and (spec.actorID or spec.id or spec.name)) or key or "survivor")
-    local h = 5381
-    for i = 1, #raw do
-        h = (h * 33 + string.byte(raw, i)) % 2147483647
-    end
-    return math.abs(h)
+    return hashString(raw)
 end
 
 local function buildDescriptor(spec)
@@ -108,6 +190,7 @@ local function buildDescriptor(spec)
     local appearance = type(spec and spec.appearance) == "table" and spec.appearance or {}
     local wornSpec = Support.WornItems(spec)
     local wornVisuals = Support.WornVisuals(spec)
+    local seed = deterministicSeed(spec, key)
     safeCall(descriptor, "setFemale", female)
     local _, humanVisual = safeCall(descriptor, "getHumanVisual")
     if humanVisual then
@@ -130,7 +213,6 @@ local function buildDescriptor(spec)
             or 1
         if humanVisual.setSkinTextureIndex then humanVisual:setSkinTextureIndex(tone - 1) end
         applySkinColor(humanVisual, appearance.skinColor or { r = 1, g = 1, b = 1 })
-        local seed = deterministicSeed(spec, key)
         local hairModel = appearance.hairModel
         if not hairModel or hairModel == "" then
             local pool = female and FALLBACK_FEMALE_HAIR or FALLBACK_MALE_HAIR
@@ -162,7 +244,10 @@ local function buildDescriptor(spec)
         -- equipment table exists at all (pure authoring drafts).
         local hasEquipmentTable = type(spec and spec.equipment) == "table"
         if not hasEquipmentTable then
-            if appearance.outfitMode == "item" and appearance.outfit then
+            if appearance.outfitMode == "item"
+                and type(appearance.outfit) == "string"
+                and appearance.outfit ~= ""
+            then
                 safeCall(descriptor, "dressInNamedOutfit", appearance.outfit)
             end
             if type(appearance.outfitItemSpecs) == "table"
@@ -178,21 +263,23 @@ local function buildDescriptor(spec)
                     then
                         visualState = PNC.Equipment.VisualStateFromItemState(
                             itemState, itemType)
+                    elseif VisualState and VisualState.Read and itemState then
+                        visualState = VisualState.Read(itemState, itemType)
                     end
                     if itemType then
                         addWornItem(wornItems, itemType,
-                            itemSpec.wornSlot, visualState)
+                            itemSpec.wornSlot, visualState, seed)
                     end
                 end
             else
                 for i = 1, #(type(appearance.outfitItems) == "table"
                     and appearance.outfitItems or {}) do
-                    addWornItem(wornItems, appearance.outfitItems[i], nil)
+                    addWornItem(wornItems, appearance.outfitItems[i], nil, nil, seed)
                 end
             end
         end
         for location, fullType in pairs(wornSpec) do
-            addWornItem(wornItems, fullType, location, wornVisuals[location])
+            addWornItem(wornItems, fullType, location, wornVisuals[location], seed)
         end
     end
     safeCall(descriptor, "resetModel")

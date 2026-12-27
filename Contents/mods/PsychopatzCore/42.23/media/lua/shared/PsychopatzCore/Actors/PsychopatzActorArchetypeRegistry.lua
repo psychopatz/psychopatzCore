@@ -89,7 +89,7 @@ local function appearancePlan(source, gender, seed, archetypeID, usedOutfits)
         for index = 1, #values do
             local item = copyAppearanceItem(values[index])
             if item then
-                items[#items + 1] = item
+                items[#items + 1] = item.fullType
                 specs[#specs + 1] = item
             end
         end
@@ -113,13 +113,13 @@ local function appearancePlan(source, gender, seed, archetypeID, usedOutfits)
                         itemState = entry.itemState,
                     })
                     if item then
-                        items[#items + 1] = item
+                        items[#items + 1] = item.fullType
                         specs[#specs + 1] = item
                     end
                 elseif type(entry) == "string" and entry ~= "" then
                     local item = copyAppearanceItem({ fullType = entry, wornSlot = sk })
                     if item then
-                        items[#items + 1] = item
+                        items[#items + 1] = item.fullType
                         specs[#specs + 1] = item
                     end
                 end
@@ -148,7 +148,7 @@ local function appearancePlan(source, gender, seed, archetypeID, usedOutfits)
     for index = 1, #values do
         local item = copyAppearanceItem(values[index])
         if item then
-            items[#items + 1] = item
+            items[#items + 1] = item.fullType
             specs[#specs + 1] = item
         end
     end

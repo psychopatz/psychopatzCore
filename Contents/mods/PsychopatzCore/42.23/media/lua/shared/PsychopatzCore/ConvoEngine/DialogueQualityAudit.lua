@@ -25,6 +25,55 @@ Audit.FORBIDDEN_SLANG = {
     "mana",
     "hp",
     "quest log",
+    "tier 1",
+    "tier 2",
+    "tier 3",
+    "tier 4",
+    "xp",
+}
+
+-- Canonical 12 primitive feelings & 4 families (Docs/Jobs/UnifiedPrimitiveFeeling/ARCHITECTURE.md).
+Audit.CANONICAL_FEELINGS = {
+    "happy", "grateful", "flirty", "proud",
+    "sad", "afraid", "guilty",
+    "annoyed", "angry", "disgust", "suspicious",
+    "calm",
+}
+
+Audit.FEELING_TO_FAMILY = {
+    happy = "positive",
+    grateful = "positive",
+    flirty = "positive",
+    proud = "positive",
+    sad = "vulnerable",
+    afraid = "vulnerable",
+    guilty = "vulnerable",
+    annoyed = "aversive",
+    angry = "aversive",
+    disgust = "aversive",
+    suspicious = "aversive",
+    calm = "baseline",
+}
+
+Audit.CANONICAL_FEELING_FAMILIES = {
+    positive = true,
+    vulnerable = true,
+    aversive = true,
+    baseline = true,
+}
+
+Audit.CANONICAL_FEELING_INTENSITIES = {
+    mild = true,
+    moderate = true,
+    strong = true,
+}
+
+Audit.FEELING_POLICIES = {
+    strict_12 = true,
+    interactive = true,
+    contextual = true,
+    composed = true,
+    utility = true,
 }
 
 Audit.META_UI_PATTERNS = {
@@ -55,6 +104,10 @@ Audit.ALLOWED_CHOICE_TAGS = {
     quiet = "Quiet",
     careful = "Careful",
     offer = "Offer",
+    flirt = "Flirt",
+    comfort = "Comfort",
+    joke = "Joke",
+    confess = "Confess",
 }
 
 -- 3rd-person narrator / meta summary prefixes disallowed on spoken player buttons.
@@ -130,6 +183,7 @@ Audit.LEGACY_TOKEN_PATTERNS = {
 Audit.HIGH_FREQUENCY_PREFIXES = {
     "actor.opening",
     "actor.farewell",
+    "feeling.",
     "social.departure",
     "social.recruitment",
     "semantic.command.ack",
@@ -327,6 +381,8 @@ function Audit.Run(options)
         end
     end
 
+    local feelingCoverage = Audit.AuditFeelingCoverage({ owner = ownerFilter })
+
     return {
         ok = (storyErrors == 0 and poolErrors == 0),
         storyCount = #storyRows,
@@ -340,6 +396,7 @@ function Audit.Run(options)
         worstStories = worstStories,
         worstPools = worstPools,
         probes = probes,
+        feelingCoverage = feelingCoverage,
     }
 end
 
@@ -395,9 +452,48 @@ function Audit.VerifyGate(options)
         push(string.format("probe_shadowed actor.farewell.npc: %d/8 unique variants (min 5)", fwProbe.uniqueVariants))
     end
 
+    -- Enforce 12/12 feeling coverage on canonical feeling opener/reaction pools,
+    -- any pool declaring `poolMeta.feelingPolicy == "strict_12"`, and explicit options.
+    local strictFeelingPools = {}
+    local seenStrict = {}
+    local function pushStrict(pid)
+        if type(pid) == "string" and not seenStrict[pid] and Dialogue.HasPool(pid) then
+            strictFeelingPools[#strictFeelingPools + 1] = pid
+            seenStrict[pid] = true
+        end
+    end
+    pushStrict("feeling.opener")
+    pushStrict("feeling.reaction")
+    if type(Dialogue._poolMeta) == "table" then
+        for pid, meta in pairs(Dialogue._poolMeta) do
+            if type(meta) == "table" and meta.feelingPolicy == "strict_12" then
+                pushStrict(pid)
+            end
+        end
+    end
+    if type(options.requireAllFeelings) == "table" then
+        for i = 1, #options.requireAllFeelings do
+            pushStrict(options.requireAllFeelings[i])
+        end
+    end
+    if #strictFeelingPools > 0 then
+        local fMatrix = Audit.BuildFeelingMatrix()
+        for i = 1, #strictFeelingPools do
+            local pid = strictFeelingPools[i]
+            local probe = Audit.ProbePoolFeelings(pid, fMatrix)
+            if probe.exactHits < #Audit.CANONICAL_FEELINGS then
+                push(string.format("feeling_coverage_incomplete %s: %d/%d exact feelings (missing: %s)",
+                    pid, probe.exactHits, #Audit.CANONICAL_FEELINGS, table.concat(probe.missingFeelings, ", ")))
+            end
+        end
+    end
+
+    local fc = report.feelingCoverage
+    local feelingTag = fc and string.format(" feelingAware=%d/%d(excl=%d)",
+        fc.feelingAwarePools, fc.eligiblePools or fc.poolCount, fc.exemptPools or 0) or ""
     local summary = string.format(
-        "stories=%d(avg=%.1f) pools=%d(avg=%.1f) violations=%d",
-        report.storyCount, report.avgStoryScore, report.poolCount, report.avgPoolScore, #violations
+        "stories=%d(avg=%.1f) pools=%d(avg=%.1f)%s violations=%d",
+        report.storyCount, report.avgStoryScore, report.poolCount, report.avgPoolScore, feelingTag, #violations
     )
     return {
         passed = (#violations == 0),

@@ -111,7 +111,9 @@ function Presentation.BuildPortrait(actor, options)
     local survivor = actor.identity.survivor or {}
     local resolved = actor.appearance.resolved or {}
     local appearance = Util.clone(resolved)
-    if appearance.outfit and appearance.outfitMode == nil then
+    if type(appearance.outfit) == "string" and appearance.outfit ~= ""
+        and appearance.outfitMode == nil
+    then
         appearance.outfitMode = "item"
     end
     local equipment = equipmentFor(actor)

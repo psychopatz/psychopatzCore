@@ -1368,6 +1368,135 @@ T.suite("ui_preview_map.map_and_preview", function()
         assert(PsychopatzCore.UI.GetPortraitDescriptorCacheSize() <= 64,
             "portrait descriptor cache exceeded its hard limit")
 
+        -- Regression: cloned actor projections containing table-valued
+        -- appearance.outfit / appearance.outfitItems must yield identical
+        -- descriptor keys (never ephemeral "table: 0x..." pointers) and must
+        -- never rebuild descriptors or randomize garment colors on refresh.
+        local DescriptorMod = require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Descriptor"
+        local prevCreateItem = instanceItem
+        local prevCreateSurvivor = SurvivorFactory.CreateSurvivor
+        local createdDescriptorCount = 0
+        local lastItemVisuals = {}
+        SurvivorFactory.CreateSurvivor = function(...)
+            createdDescriptorCount = createdDescriptorCount + 1
+            return prevCreateSurvivor(...)
+        end
+        instanceItem = function(fullType)
+            local itemVisual = {
+                baseTexture = -1,
+                textureChoice = -1,
+                hue = 0,
+                tint = nil,
+                setBaseTexture = function(self, idx) self.baseTexture = idx end,
+                setTextureChoice = function(self, idx) self.textureChoice = idx end,
+                setHue = function(self, h) self.hue = h end,
+                setTint = function(self, c) self.tint = c end,
+            }
+            local clothingItem = {
+                getBaseTextures = function() return { size = function() return 4 end } end,
+                getTextureChoices = function() return { size = function() return 5 end } end,
+                getAllowRandomHue = function() return true end,
+                getAllowRandomTint = function() return true end,
+            }
+            local it = {
+                fullType = fullType,
+                getFullType = function() return fullType end,
+                getBodyLocation = function() return nativeLocations[fullType] or "Jacket" end,
+                getVisual = function() return itemVisual end,
+                getClothingItem = function() return clothingItem end,
+            }
+            lastItemVisuals[fullType] = itemVisual
+            return it
+        end
+        local function clonedAbstractSpec(faceOnlyFlag)
+            return {
+                id = "pnc:core:jeanine_ross",
+                actorID = "pnc:core:jeanine_ross",
+                identitySeed = "jeanine_seed",
+                isFemale = true,
+                preferDescriptor = true,
+                faceOnly = faceOnlyFlag,
+                includeCurrentClothing = true,
+                clothingMode = "current",
+                appearance = {
+                    outfitMode = "random",
+                    outfit = { mode = "random" },
+                    outfitItems = {
+                        { fullType = "Base.Jacket", type = "Base.Jacket", wornSlot = "Jacket" },
+                        { fullType = "Base.Hat_HardHat", type = "Base.Hat_HardHat", wornSlot = "Hat" },
+                    },
+                    outfitItemSpecs = {
+                        { fullType = "Base.Jacket", type = "Base.Jacket", wornSlot = "Jacket" },
+                        { fullType = "Base.Hat_HardHat", type = "Base.Hat_HardHat", wornSlot = "Hat" },
+                    },
+                },
+                equipment = {
+                    worn = {
+                        Jacket = "Base.Jacket",
+                        Hat = "Base.Hat_HardHat",
+                    },
+                },
+            }
+        end
+        local keyA = DescriptorMod.Key(clonedAbstractSpec(true))
+        local keyB = DescriptorMod.Key(clonedAbstractSpec(true))
+        assertEqual(keyA, keyB, "cloned spec with table outfit/outfitItems must have identical key")
+        assert(not string.find(keyA, "table:", 1, true),
+            "descriptor key must never contain raw table pointer addresses")
+
+        createdDescriptorCount = 0
+        assert(facePanel:setTarget(nil, clonedAbstractSpec(true), false), "initial abstract spec failed")
+        assertEqual(createdDescriptorCount, 1, "first abstract render builds descriptor once")
+        local firstJacketVisual = lastItemVisuals["Base.Jacket"]
+        assert(firstJacketVisual and firstJacketVisual.tint ~= nil,
+            "deterministic clothing fallback must lock tint when wornVisuals is absent")
+
+        -- Simulated 500ms/1s map hover refresh with freshly cloned tables:
+        assert(facePanel:setTarget(nil, clonedAbstractSpec(true), false), "refresh abstract spec failed")
+        assertEqual(createdDescriptorCount, 1, "cloned refresh must hit targetKey cache without rebuild")
+
+        -- Cross-surface rebuild (faceOnly=false character window) must produce
+        -- the exact same deterministic garment tint/hue/texture indices.
+        assert(panel:setTarget(nil, clonedAbstractSpec(false), false), "full-body abstract spec failed")
+        local secondJacketVisual = lastItemVisuals["Base.Jacket"]
+        assertEqual(secondJacketVisual.baseTexture, firstJacketVisual.baseTexture,
+            "deterministic baseTexture must match across UI surfaces")
+        assertEqual(secondJacketVisual.textureChoice, firstJacketVisual.textureChoice,
+            "deterministic textureChoice must match across UI surfaces")
+        assertEqual(secondJacketVisual.hue, firstJacketVisual.hue,
+            "deterministic hue must match across UI surfaces")
+        assertEqual(secondJacketVisual.tint.r, firstJacketVisual.tint.r,
+            "deterministic tint.r must match across UI surfaces")
+        assertEqual(secondJacketVisual.tint.g, firstJacketVisual.tint.g,
+            "deterministic tint.g must match across UI surfaces")
+        assertEqual(secondJacketVisual.tint.b, firstJacketVisual.tint.b,
+            "deterministic tint.b must match across UI surfaces")
+
+        -- Explicit wornVisuals must still be honored even without ProjectHoomans (PNC == nil).
+        local prevPNC = PNC
+        PNC = nil
+        local explicitSpec = clonedAbstractSpec(false)
+        explicitSpec.id = "pnc:core:jeanine_explicit"
+        explicitSpec.actorID = explicitSpec.id
+        explicitSpec.equipment.wornVisuals = {
+            Jacket = {
+                fullType = "Base.Jacket",
+                baseTexture = 2,
+                textureChoice = 3,
+                hue = 0.25,
+                tint = { r = 0.11, g = 0.22, b = 0.33 },
+            },
+        }
+        assert(panel:setTarget(nil, explicitSpec, false), "explicit wornVisuals spec failed")
+        local explicitJacketVisual = lastItemVisuals["Base.Jacket"]
+        assertEqual(explicitJacketVisual.baseTexture, 2, "explicit baseTexture honored without PNC")
+        assertEqual(explicitJacketVisual.textureChoice, 3, "explicit textureChoice honored without PNC")
+        assertEqual(explicitJacketVisual.hue, 0.25, "explicit hue honored without PNC")
+        assertEqual(explicitJacketVisual.tint.r, 0.11, "explicit tint.r honored without PNC")
+        PNC = prevPNC
+        instanceItem = prevCreateItem
+        SurvivorFactory.CreateSurvivor = prevCreateSurvivor
+
         panel:setPortraitBounds(3, 4, 150, 300)
         assertEqual(panel.width, 150, "responsive portrait width")
         assertEqual(panel.modelView.width, 146, "responsive model width")
