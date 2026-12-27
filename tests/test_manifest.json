@@ -42,6 +42,7 @@
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/ambient_banter_and_hearsay_test.lua",
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
+      "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
@@ -286,7 +287,8 @@
     ],
     "Foundation": [
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua"
     ],
     "Get(": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -633,6 +635,9 @@
     "PsychopatzConversationMessage": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
+    "PsychopatzConversationRepeatHistory": [
+      "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua"
+    ],
     "PsychopatzConversationSettings": [
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
@@ -641,6 +646,7 @@
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua"
     ],
     "PsychopatzConvoHooks": [
+      "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
       "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
       "tests/domains/social_conversation/social_promises_and_bluff_test.lua"
@@ -1204,6 +1210,7 @@
     ],
     "TopicRegistry": [
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
+      "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "UnregisterApp(appID), ": [
@@ -1217,6 +1224,9 @@
     ],
     "Wrap(": [
       "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua"
+    ],
+    "_Native": [
+      "tests/domains/inventory/inventory_framework_test.lua"
     ],
     "action, ": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
@@ -1344,6 +1354,7 @@
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/ambient_banter_and_hearsay_test.lua",
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
+      "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
       "tests/domains/social_conversation/conversation_ui_layout_test.lua",
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
@@ -1437,6 +1448,9 @@
     ],
     "render == patchedRender, ": [
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "repeat_topic": [
+      "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua"
     ],
     "social, ": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
@@ -1650,7 +1664,7 @@
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
         "start": 132,
-        "end": 277
+        "end": 316
       }
     ],
     "actor_runtime_store": [
@@ -1796,8 +1810,8 @@
     "broken_radio_physical_controls": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 2197,
-        "end": 2295
+        "start": 2232,
+        "end": 2330
       }
     ],
     "builtin_population_entries_validate_and_future_mod_plugs_in_cleanly": [
@@ -2251,8 +2265,8 @@
     "ephemeral_radio_signals_publish_scan_option_a_intercept_and_ttl_expire": [
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
-        "start": 332,
-        "end": 436
+        "start": 371,
+        "end": 475
       }
     ],
     "epistemic_reference_prevents_name_bleed_and_emits_option_a_pronouns": [
@@ -2363,8 +2377,8 @@
     "inline_radio_relative_docking": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 2386,
-        "end": 2476
+        "start": 2421,
+        "end": 2511
       }
     ],
     "inventory_defaults": [
@@ -2412,8 +2426,8 @@
     "item_durability_and_scan_wear_and_ptt_pulse": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 2127,
-        "end": 2195
+        "start": 2162,
+        "end": 2230
       }
     ],
     "item_type_ledger": [
@@ -2482,8 +2496,8 @@
     "live_condition_visual_refresh": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 2297,
-        "end": 2384
+        "start": 2332,
+        "end": 2419
       }
     ],
     "map_debug_menu": [
@@ -2713,8 +2727,8 @@
     "phase5_distance_culling_register_variants_stealth_signal_and_metrics": [
       {
         "file": "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
-        "start": 235,
-        "end": 322
+        "start": 261,
+        "end": 348
       }
     ],
     "place_debug_context": [
@@ -2763,7 +2777,7 @@
       {
         "file": "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
         "start": 91,
-        "end": 233
+        "end": 259
       }
     ],
     "preset_extends_slot_overrides_false_removal_and_trait_grants": [
@@ -2874,8 +2888,8 @@
     "radio_manifest": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 800,
-        "end": 835
+        "start": 835,
+        "end": 870
       }
     ],
     "radio_noise_delegates_to_vanilla_device_data_volume": [
@@ -2888,50 +2902,50 @@
     "radio_os_action": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 837,
-        "end": 943
+        "start": 872,
+        "end": 978
       }
     ],
     "radio_os_actor_bridge_registers_signals_contacts_and_enforces_range": [
       {
         "file": "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
-        "start": 279,
-        "end": 330
+        "start": 318,
+        "end": 369
       }
     ],
     "radio_os_diagnostics": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 945,
-        "end": 1068
+        "start": 980,
+        "end": 1103
       }
     ],
     "radio_os_lifecycle": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1070,
-        "end": 1135
+        "start": 1105,
+        "end": 1170
       }
     ],
     "radio_os_registry": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1137,
-        "end": 1253
+        "start": 1172,
+        "end": 1288
       }
     ],
     "radio_os_vanilla_bridge": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1255,
-        "end": 1392
+        "start": 1290,
+        "end": 1427
       }
     ],
     "radio_os_window": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
-        "start": 1394,
-        "end": 2125
+        "start": 1429,
+        "end": 2160
       }
     ],
     "rc4_modstorage_parity_diagnostics_orphan_prune_and_single_slot_fast_path": [
@@ -2953,6 +2967,13 @@
         "file": "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
         "start": 132,
         "end": 172
+      }
+    ],
+    "repeat_policies_invalidate_key_pruning_and_topic_registry_parity": [
+      {
+        "file": "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
+        "start": 8,
+        "end": 131
       }
     ],
     "rule_based_4wall_stage_isolation_dedup_unshear_anchor_lock_and_zero_alloc": [
@@ -3540,7 +3561,7 @@
       {
         "file": "tests/domains/inventory/inventory_framework_test.lua",
         "start": 1778,
-        "end": 1905
+        "end": 2095
       }
     ],
     "trait_recovery": [
@@ -3666,7 +3687,7 @@
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
         "start": 679,
-        "end": 798
+        "end": 833
       }
     ],
     "widget_window": [

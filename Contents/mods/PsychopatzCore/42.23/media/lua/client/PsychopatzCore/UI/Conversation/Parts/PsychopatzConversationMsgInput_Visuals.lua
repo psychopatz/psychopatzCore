@@ -15,6 +15,9 @@ end
 
 function MsgInput:refreshOpacity()
     local signature = Opacity.GetSignature()
+    if self.owner and type(self.owner.getPartOpacitySignature) == "function" then
+        signature = tostring(self.owner:getPartOpacitySignature())
+    end
     local reveal = tonumber(self.reveal) or 1
     if self.lastConversationOpacitySignature == signature
         and self.lastConversationOpacityReveal == reveal

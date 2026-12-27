@@ -1,4 +1,8 @@
--- Row building, quote indexing, draft quantity projection, and snapshot requests for TradeWindow.
+-- Row building, search & quick-pill filtering, collapsible category grouping,
+-- wallet & weight helpers for the decoupled Core TradeWindow. Kahlua2-safe Lua 5.1.
+
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local Currency = require "PsychopatzCore/Economy/PsychopatzCurrency"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.UI = PsychopatzCore.UI or {}
@@ -8,9 +12,9 @@ local TradeWindow = UI.TradeWindow
 local I = TradeWindow.Internal
 
 local number = I.number
-local TRADE_COLUMNS = I.TRADE_COLUMNS
 local TRADE_SNAPSHOT_REQUEST_COOLDOWN_MS = 750
 local TRADE_SNAPSHOT_REQUEST_TIMEOUT_MS = 4000
+local REFUSED_CATEGORY_KEY = "__refused__"
 
 local function rowQuantity(row)
     return math.max(0, math.floor(number(row and row.availableQuantity, 0)))
@@ -38,7 +42,8 @@ local function buildSellIndex(endpoint)
         local unitPrice = math.max(0, math.floor(number(sellRow.unitPrice, 0)))
         local meta = {
             unitPrice = unitPrice,
-            maxAcceptQty = sellRow.maxAcceptQty ~= nil and math.max(0, math.floor(number(sellRow.maxAcceptQty, 0))) or nil,
+            maxAcceptQty = sellRow.maxAcceptQty ~= nil
+                and math.max(0, math.floor(number(sellRow.maxAcceptQty, 0))) or nil,
             refused = sellRow.refused == true,
             refusedReason = sellRow.refusedReason ~= nil and tostring(sellRow.refusedReason) or nil,
         }
@@ -84,12 +89,18 @@ local function playerSellPrice(endpoint, row)
     return number(row.unitPrice, 0)
 end
 
-function I.applyDraft(row, draft)
+function I.applyDraft(row, draft, endpoint)
     local key = tostring(row and row.tradeKey or "")
     local quantity = math.max(0, math.floor(number(draft and draft[key], 0)))
     local maximum = I.rowMaxQuantity(row)
     local refused = row and row.refused == true
+    row.maxSelectable = maximum
     row.selectedQuantity = refused and 0 or math.min(maximum, quantity)
+    row.batchQuotedTotal = nil
+    if not refused and row.selectedQuantity > 1 and endpoint and type(endpoint.quoteRowTotal) == "function" then
+        local side = row.tradeSide == "sell" and "sell" or "buy"
+        row.batchQuotedTotal = math.max(0, math.floor(number(endpoint:quoteRowTotal(side, row, row.selectedQuantity), 0)))
+    end
     row.catalogCells = row.catalogCells or {}
     row.catalogColors = row.catalogColors or {}
     if refused then
@@ -130,6 +141,19 @@ function I.selectedItemIDs(row, requestedQuantity)
     return outputIDs, outputQuantities
 end
 
+function I.countPlayerWallet(player)
+    if not player or type(player.getInventory) ~= "function" then return nil end
+    local okInv, inv = pcall(player.getInventory, player)
+    if not okInv or not inv then return nil end
+    if Currency and type(Currency.Snapshot) == "function" then
+        local okSnap, snap = pcall(Currency.Snapshot, inv, { recursive = true })
+        if okSnap and type(snap) == "table" then
+            return math.max(0, math.floor(tonumber(snap.units) or 0))
+        end
+    end
+    return nil
+end
+
 function I.buildPlayerRows(window, player, container)
     local endpoint = window.transferEndpoint
     local quoteIndex, metaIndex = buildSellIndex(endpoint)
@@ -165,12 +189,12 @@ function I.buildPlayerRows(window, player, container)
             row.restricted = true
             row.catalogCells.unitPrice = tostring(row.refusedReason or "Refused")
             row.catalogColors.unitPrice = "muted"
-            I.applyDraft(row, window.tradeDraft and window.tradeDraft.sell)
+            I.applyDraft(row, window.tradeDraft and window.tradeDraft.sell, endpoint)
             refusedRows[#refusedRows + 1] = row
         else
             row.catalogCells.unitPrice = "$" .. tostring(row.unitPrice)
             row.catalogColors.unitPrice = "success"
-            I.applyDraft(row, window.tradeDraft and window.tradeDraft.sell)
+            I.applyDraft(row, window.tradeDraft and window.tradeDraft.sell, endpoint)
             if row.unitPrice > 0 then pricedRows[#pricedRows + 1] = row end
         end
     end
@@ -178,26 +202,126 @@ function I.buildPlayerRows(window, player, container)
     return pricedRows
 end
 
-function I.refreshList(list, rows)
-    if not list then return end
-    list:clear()
-    for index = 1, #(rows or {}) do
-        local row = rows[index]
-        list:addItem(row.name, row)
-    end
+local function compareCategoryAsc(a, b)
+    if a.isRefused ~= b.isRefused then return b.isRefused == true end
+    return string.lower(tostring(a.label or "")) < string.lower(tostring(b.label or ""))
 end
 
-function I.setListMode(list, window)
-    if not list then return end
-    list.selectOnly = true
-    list.catalogColumns = window.tradeColumnState and window.tradeColumnState.columns or TRADE_COLUMNS
-    list.onCatalogControl = function(_, row, key, control, button)
-        if window and window.onTradeCatalogControl then
-            return window:onTradeCatalogControl(row, key, control, button)
-        end
-        return false
+local function compareItemRowAsc(a, b)
+    local aWanted = string.find(string.lower(tostring(a.priceTagText or "")), "wanted", 1, true) ~= nil
+    local bWanted = string.find(string.lower(tostring(b.priceTagText or "")), "wanted", 1, true) ~= nil
+    if aWanted ~= bWanted then return aWanted end
+    local an = string.lower(tostring(a.name or a.fullType or ""))
+    local bn = string.lower(tostring(b.name or b.fullType or ""))
+    if an ~= bn then return an < bn end
+    return tostring(a.tradeKey or "") < tostring(b.tradeKey or "")
+end
+
+local function matchesQuery(row, queryLower)
+    if queryLower == "" then return true end
+    local name = string.lower(tostring(row.name or row.fullType or ""))
+    if string.find(name, queryLower, 1, true) then return true end
+    local cat = string.lower(tostring(row.category or ""))
+    if string.find(cat, queryLower, 1, true) then return true end
+    local tag = string.lower(tostring(row.priceTagText or ""))
+    if tag ~= "" and string.find(tag, queryLower, 1, true) then return true end
+    local ref = string.lower(tostring(row.refusedReason or ""))
+    if ref ~= "" and string.find(ref, queryLower, 1, true) then return true end
+    return false
+end
+
+local function matchesQuickFilter(row, filterOpts)
+    if type(filterOpts) ~= "table" then return true end
+    local mode = tostring(filterOpts.mode or "all")
+    if mode == "all" or mode == "" then return true end
+    if mode == "queued" then
+        return (tonumber(row.selectedQuantity) or 0) > 0
+    elseif mode == "special" then
+        return row.priceTagText ~= nil and tostring(row.priceTagText) ~= ""
+    elseif mode == "affordable" then
+        if row.refused == true then return false end
+        local cap = tonumber(filterOpts.spendingPower)
+        if cap == nil then return true end
+        return (tonumber(row.unitPrice) or 0) <= cap
     end
-    list.ownerWindow = window
+    return true
+end
+
+function I.buildCategorizedDisplayRows(rows, collapsedMap, queryText, filterOpts)
+    collapsedMap = type(collapsedMap) == "table" and collapsedMap or {}
+    local queryLower = string.lower(string.gsub(tostring(queryText or ""), "^%s+", ""))
+    queryLower = string.gsub(queryLower, "%s+$", "")
+    local activeFilter = type(filterOpts) == "table" and tostring(filterOpts.mode or "all") ~= "all"
+
+    local buckets = {}
+    local order = {}
+    for i = 1, #(rows or {}) do
+        local row = rows[i]
+        if type(row) == "table" and matchesQuery(row, queryLower) and matchesQuickFilter(row, filterOpts) then
+            local isRefused = row.refused == true
+            local label = isRefused and "Refused" or tostring(row.category or "Misc")
+            if label == "" then label = "Misc" end
+            local key = isRefused and REFUSED_CATEGORY_KEY or string.lower(label)
+            local bucket = buckets[key]
+            if not bucket then
+                bucket = {
+                    key = key,
+                    label = label,
+                    isRefused = isRefused,
+                    items = {},
+                    queuedCount = 0,
+                }
+                buckets[key] = bucket
+                order[#order + 1] = bucket
+            end
+            bucket.items[#bucket.items + 1] = row
+            if (tonumber(row.selectedQuantity) or 0) > 0 then
+                bucket.queuedCount = bucket.queuedCount + 1
+            end
+        end
+    end
+
+    PC_Util.sort(order, compareCategoryAsc)
+
+    local output = {}
+    for i = 1, #order do
+        local bucket = order[i]
+        PC_Util.sort(bucket.items, compareItemRowAsc)
+        local defaultCollapsed = bucket.isRefused == true
+        local isCollapsed = collapsedMap[bucket.key]
+        if isCollapsed == nil then isCollapsed = defaultCollapsed end
+        local expanded = (queryLower ~= "") or activeFilter or (isCollapsed ~= true)
+        output[#output + 1] = {
+            categoryHeader = true,
+            categoryKey = bucket.key,
+            categoryLabel = bucket.label,
+            isRefusedGroup = bucket.isRefused == true,
+            itemCount = #bucket.items,
+            queuedCount = bucket.queuedCount,
+            expanded = expanded,
+            name = bucket.label,
+        }
+        if expanded then
+            for j = 1, #bucket.items do
+                output[#output + 1] = bucket.items[j]
+            end
+        end
+    end
+    return output, #order
+end
+
+function I.refreshList(list, rows, collapsedMap, queryText, filterOpts)
+    if not list then return end
+    local displayRows = I.buildCategorizedDisplayRows(rows, collapsedMap, queryText, filterOpts)
+    if type(list.setRows) == "function" then
+        list:setRows(displayRows)
+        return
+    end
+    list:clear()
+    for index = 1, #displayRows do
+        local row = displayRows[index]
+        list:addItem(tostring(row.name or row.categoryLabel or ""), row)
+    end
 end
 
 function I.requestTradeSnapshot(window, now)

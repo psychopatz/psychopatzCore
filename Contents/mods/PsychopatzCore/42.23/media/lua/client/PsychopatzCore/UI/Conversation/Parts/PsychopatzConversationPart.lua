@@ -147,10 +147,16 @@ function PsychopatzConversationPart:setEditMode(enabled)
 end
 
 function PsychopatzConversationPart:getBackgroundOpacity()
+    if self.owner and type(self.owner.getPartOpacity) == "function" then
+        return self.owner:getPartOpacity(self.partID, "surface") * (self.reveal or 1)
+    end
     return Opacity.Get(self.partID, "surface") * (self.reveal or 1)
 end
 
 function PsychopatzConversationPart:getContentOpacity()
+    if self.owner and type(self.owner.getPartOpacity) == "function" then
+        return self.owner:getPartOpacity(self.partID, "detail") * (self.reveal or 1)
+    end
     return Opacity.Get(self.partID, "detail") * (self.reveal or 1)
 end
 

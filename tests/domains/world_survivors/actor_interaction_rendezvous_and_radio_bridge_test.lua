@@ -258,6 +258,112 @@ T.suite("world_survivors.actor_interaction_rendezvous_and_radio_bridge", functio
         Rendezvous.MarkArrived("tr_gen", 102)
         local _, genStatus, genDetails = Rendezvous.RecordProgress("tr_gen", 140, 103)
         T.equal(genStatus, "fulfilled", "generous trade fulfills contract")
+
+        -- 8. Anti-cheese Mid-Route Interception: rejects 4-tile / yard-edge / short-hop,
+        --    scales proportionally on real mid-route intercept with 35%/$20 hard floor.
+        local yardCheese = Rendezvous.EvaluateInterceptQuota(55, 450, 4)
+        T.equal(yardCheese.qualified, false, "4-tile cheese must NOT qualify as intercept")
+        T.equal(yardCheese.newQuota, 55, "4-tile cheese keeps 100% original quota")
+
+        local almostArrived = Rendezvous.EvaluateInterceptQuota(55, 450, 90)
+        T.equal(almostArrived.qualified, false, "20% saved (< 25%) does NOT qualify as intercept")
+        T.equal(almostArrived.newQuota, 55, "almost-arrived keeps full quota")
+
+        local shortHop = Rendezvous.EvaluateInterceptQuota(30, 110, 90)
+        T.equal(shortHop.qualified, false, "short local hop (< 150m detour) does NOT qualify")
+
+        local halfway = Rendezvous.EvaluateInterceptQuota(60, 500, 250)
+        T.equal(halfway.qualified, true, "halfway intercept (250m / 50%) qualifies")
+        T.equal(halfway.newQuota, 30, "halfway intercept scales $60 quota to $30")
+        T.equal(halfway.reduced, true, "halfway intercept marks reduced=true")
+
+        local immediate = Rendezvous.EvaluateInterceptQuota(60, 500, 460)
+        T.equal(immediate.qualified, true, "early road intercept qualifies")
+        T.equal(immediate.newQuota, 20, "hard 35% / $20 floor prevents $0 cheese")
+
+        -- IsSummoner prevents MP Player B from intercepting Player A's caravan
+        Rendezvous.StartContract({
+            actorID = "tr_int", targetID = "trader_int", playerKey = "alice",
+            nowHours = 120, detourDistance = 500, minExpectedValue = 60,
+            destination = { x = 1000, y = 1000, z = 0 },
+        })
+        T.equal(Rendezvous.IsSummoner("tr_int", "alice"), true, "summoner matches contract owner")
+        T.equal(Rendezvous.IsSummoner("tr_int", "bob"), false, "non-summoner cannot hijack in MP")
+        local cInt, stInt = Rendezvous.MarkArrived("tr_int", 121, {
+            met = true, intercepted = true, remainingDistance = 250,
+            interceptPos = { x = 750, y = 1000, z = 0 },
+        })
+        T.equal(stInt, "waiting", "intercepted contract moves into waiting")
+        T.equal(cInt.intercepted, true, "contract records intercepted=true")
+        T.equal(cInt.minExpectedValue, 30, "contract scales minExpectedValue to $30")
+        T.equal(cInt.destination.x, 750, "contract re-anchors destination to intercept coordinates")
+
+        -- 9. Cash-on-Arrival Persuasion, MP Highest-Bidder Auction, Lock-in, Disconnect Fallback & Anti-Scam
+        local MapTracking = require "PsychopatzCore/World/PsychopatzMapTracking"
+        MapTracking.ResetForTests()
+        MapTracking.Pin("intel_1", { pinnedBy = "intel_intercept", expiresAtHours = 105, x = 500, y = 500 })
+        T.equal(MapTracking.PruneExpired(104), 0, "intel pin stays alive before expiry")
+        T.equal(MapTracking.PruneExpired(106), 1, "intel pin auto-prunes after 5h expiry")
+
+        local startFee = Rendezvous.ComputePersuasionFee(400, { refusalReason = "low_trust" })
+        T.truthy(startFee >= 80, "persuasion fee scales with detour distance: " .. tostring(startFee))
+
+        local brokeRes, brokeReason = Rendezvous.PlaceBid("tr_bid", {
+            playerKey = "broke_guy", bidAmount = 120, playerCash = 10, minAsk = 100, nowSec = 100,
+        })
+        T.falsy(brokeRes, "broke player cannot place unbacked cash bid")
+        T.equal(brokeReason, "insufficient_cash_on_hand", "solvency refusal reason")
+
+        local okInit = Rendezvous.PlaceBid("tr_bid", {
+            playerKey = "alice", bidAmount = 120, playerCash = 500, minAsk = 100, nowSec = 100,
+        })
+        T.equal(okInit and okInit.status, "accepted", "solvent initial persuasion bid accepted")
+        Rendezvous.StartContract({
+            actorID = "tr_bid", targetID = "trader_bid", playerKey = "alice",
+            nowHours = 200, detourDistance = 500, minExpectedValue = 0, promisedFee = 120,
+            destination = { x = 1000, y = 1000, z = 0 },
+        })
+
+        local snipeRes, snipeReason = Rendezvous.PlaceBid("tr_bid", {
+            playerKey = "bob", bidAmount = 200, playerCash = 500, remainingDistance = 80, isMultiplayer = true, nowSec = 110,
+        })
+        T.falsy(snipeRes, "cannot snipe caravan within 100 tiles of winner")
+        T.equal(snipeReason, "route_locked_near_destination", "route lock reason")
+
+        local outbidRes, outbidStatus = Rendezvous.PlaceBid("tr_bid", {
+            playerKey = "bob", bidAmount = 150, playerCash = 500, remainingDistance = 300,
+            isMultiplayer = true, ownerOnline = true, nowSec = 115,
+            destination = { x = 1500, y = 1500, z = 0 },
+        })
+        T.equal(outbidStatus, "outbid_pending", "MP outbid opens 25s counter window")
+        T.equal(outbidRes.notifyOwnerKey, "alice", "notifies previous winning bidder")
+        local promoted = Rendezvous.ResolvePendingOutbid("tr_bid", 145)
+        T.truthy(promoted and promoted.playerKey == "bob" and promoted.promisedFee == 150,
+            "highest bidder Bob wins after 25s window")
+
+        local fbContract, fbStatus = Rendezvous.FallbackOnDisconnect("tr_bid", "bob", 201)
+        T.equal(fbStatus, "runner_up_promoted", "disconnect promotes runner-up cleanly")
+        T.equal(fbContract.playerKey, "alice", "Alice restored on Bob disconnect")
+
+        local cFeeInt = Rendezvous.MarkArrived("tr_bid", 202, {
+            met = true, intercepted = true, remainingDistance = 250,
+            interceptPos = { x = 750, y = 1000, z = 0 },
+        })
+        T.equal(cFeeInt.promisedFee, 60, "mid-route intercept scales promisedFee $120 -> $60")
+        local _, settleSt, settleDet = Rendezvous.SettlePromisedFee("tr_bid", 202)
+        T.equal(settleSt, "fee_settled", "face-to-face cash settlement fulfills contract")
+        T.equal(settleDet.approvalDelta, 8, "honoring promised fee builds real trust (+8 approval)")
+
+        Rendezvous.StartContract({
+            actorID = "tr_scam", targetID = "trader_scam", playerKey = "scammer",
+            nowHours = 210, detourDistance = 400, minExpectedValue = 0, promisedFee = 100,
+        })
+        Rendezvous.MarkArrived("tr_scam", 212, { met = true })
+        local _, scSt = Rendezvous.FinalizeAfterMeeting("tr_scam", 212)
+        T.equal(scSt, "fee_reneged", "leaving without paying promised fee triggers fee_reneged")
+        local canTrust, trustReason = Rendezvous.CanAcceptVerbalPromise("tr_other", "scammer", 215)
+        T.equal(canTrust, false, "scammer verbal promises rejected by other traders")
+        T.equal(trustReason, "fee_reneged_distrust", "fee_reneged_distrust reported")
         T.equal(genDetails and genDetails.generous, true, "generous flag set when >= 2x quota")
 
         -- 8. Partial trade shortfall (> $0 but < quota) does NOT add a time-waster strike/lockout

@@ -37,7 +37,7 @@ Internal.AllowedSpecKeys = {
     utterances = true, prefixUtterances = true, keywords = true, suggest = true, choice = true, roles = true,
     modes = true, capabilities = true, patternCapabilities = true, gates = true, when = true,
     onBlocked = true, handler = true, pool = true, storyID = true, fallback = true,
-    nodes = true, entryNode = true,
+    nodes = true, entryNode = true, choiceRepeat = true, knowledgeFacet = true,
 }
 
 TopicRegistry.Topics = TopicRegistry.Topics or {}

@@ -39,6 +39,44 @@ local function dispatchBlocked(record, ctx, ir, reason, owner)
     return nil
 end
 
+local function getRepeatHistory()
+    local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+    if conv and type(conv.RepeatHistory) == "table" then return conv.RepeatHistory end
+    local ok, mod = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationRepeatHistory")
+    return (ok and type(mod) == "table") and mod or nil
+end
+
+local function getFoundation()
+    if ConvoEngine.Foundation and type(ConvoEngine.Foundation.IsFacetKnown) == "function" then
+        return ConvoEngine.Foundation
+    end
+    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/Foundation")
+    return (ok and type(mod) == "table") and mod or nil
+end
+
+local function repeatSubjectID(record)
+    if type(record.choiceRepeat) == "table" and record.choiceRepeat.subjectID then
+        return tostring(record.choiceRepeat.subjectID)
+    end
+    return "topic:" .. tostring(record.id or record.topic or "unknown")
+end
+
+local function resolveRepeatTopicReply(record, ctx)
+    pcall(require, "PsychopatzCore/Dialogue/Social/repeat_topic")
+    local rel = type(ctx) == "table" and type(ctx.relationship) == "table" and ctx.relationship or nil
+    local app = rel and (tonumber(rel.approval) or 0) or 0
+    local ff = (app <= -15 and "aversive") or (app >= 20 and "positive") or "neutral"
+    local dCtx = {
+        actorID = type(ctx) == "table" and (ctx.actorID or ctx.npcID) or nil,
+        topic = tostring(record.topic or record.id or "default"),
+        feelingFamily = ff,
+        bondClass = rel and type(rel.bond) == "table" and rel.bond.class or nil,
+        isEstranged = rel and type(rel.bond) == "table" and rel.bond.estranged == true or false,
+    }
+    local line = resolveConvoPool("core.social.repeat_topic", dCtx)
+    return line or "Nothing new on that since you asked earlier."
+end
+
 local function getSceneLock()
     if ConvoEngine.SceneLock and type(ConvoEngine.SceneLock.Acquire) == "function" then
         return ConvoEngine.SceneLock
@@ -233,7 +271,38 @@ function TopicRegistry.Dispatch(ir, ctx, options)
     if not allowed then
         return dispatchBlocked(record, ctx, ir, reason, owner)
     end
-    local res = runHandler(record, ctx, ir, false)
+
+    local rh = record.choiceRepeat and getRepeatHistory() or nil
+    local repeatSubj = rh and repeatSubjectID(record) or nil
+    local repeatAllowed, repeatReason, repeatEntry = true, nil, nil
+    if rh and repeatSubj then
+        repeatAllowed, repeatReason, repeatEntry = rh.Check(repeatSubj, record.choiceRepeat, ctx)
+        if type(ctx) == "table" then
+            ctx.repeatCheck = {
+                allowed = repeatAllowed == true,
+                blocked = repeatAllowed ~= true,
+                reason = repeatReason,
+                useCount = repeatEntry and tonumber(repeatEntry.useCount) or 0,
+                lastUsedWorldHour = repeatEntry and tonumber(repeatEntry.lastUsedWorldHour) or nil,
+            }
+        end
+    end
+
+    local res
+    if rh and not repeatAllowed and record.choiceRepeat.autoRepeatReply == true then
+        res = {
+            text = resolveRepeatTopicReply(record, ctx),
+            branch = record.branch or ("REPEAT_" .. tostring(record.id)),
+            topicID = record.id,
+            isRepeat = true,
+            portraitAnimation = "shrug",
+        }
+    else
+        res = runHandler(record, ctx, ir, false)
+    end
+    if rh and repeatSubj and res ~= nil then
+        rh.Commit(repeatSubj, record.choiceRepeat, ctx, type(res) == "table" and res.branch or nil)
+    end
     if type(res) == "table" then
         if record.entryNode and record.nodes and record.nodes[record.entryNode] then
             res.topicID = record.id
@@ -262,6 +331,21 @@ function TopicRegistry.BuildChoices(owner, ctx, options)
             if allowed and type(c.when) == "function" then
                 local okW, passed = pcall(c.when, ctx, options)
                 allowed = (okW and passed == true)
+            end
+            if allowed and record.knowledgeFacet then
+                local fnd = getFoundation()
+                if fnd and type(fnd.IsFacetKnown) == "function"
+                    and fnd.IsFacetKnown(ctx, record.knowledgeFacet)
+                then
+                    allowed = false
+                end
+            end
+            if allowed and record.choiceRepeat then
+                local rh = getRepeatHistory()
+                if rh and type(rh.Check) == "function" then
+                    local repOK = rh.Check(repeatSubjectID(record), record.choiceRepeat, ctx)
+                    if not repOK then allowed = false end
+                end
             end
             if allowed or options.includeBlocked == true then
                 local row = {

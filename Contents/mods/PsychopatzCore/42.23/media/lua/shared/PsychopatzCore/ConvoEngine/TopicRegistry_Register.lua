@@ -231,6 +231,8 @@ function TopicRegistry.Register(spec)
         fallback = type(spec.fallback) == "string" and spec.fallback or nil,
         nodes = type(spec.nodes) == "table" and spec.nodes or nil,
         entryNode = cleanString(spec.entryNode),
+        choiceRepeat = type(spec.choiceRepeat) == "table" and spec.choiceRepeat or nil,
+        knowledgeFacet = cleanString(spec.knowledgeFacet),
     }
 
     TopicRegistry.Topics[id] = record

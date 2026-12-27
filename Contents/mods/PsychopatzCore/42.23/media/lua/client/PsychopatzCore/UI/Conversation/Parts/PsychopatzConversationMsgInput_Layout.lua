@@ -314,6 +314,9 @@ function MsgInput:onPartResize()
             self.resizingForText = true
             self:setHeight(targetH)
             self.resizingForText = false
+            if self.owner and type(self.owner.onMsgInputHeightChanged) == "function" then
+                self.owner:onMsgInputHeightChanged(self, targetH)
+            end
         end
     end
 end

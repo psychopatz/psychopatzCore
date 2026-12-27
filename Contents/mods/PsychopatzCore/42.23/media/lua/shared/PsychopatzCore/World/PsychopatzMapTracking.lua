@@ -185,8 +185,50 @@ local function normalizePinSpec(specOrID, options)
         color = raw.color or options.color or nil,
         frequencyKhz = tonumber(raw.frequencyKhz ~= nil and raw.frequencyKhz or options.frequencyKhz),
         pinnedBy = pinnedBy,
+        expiresAtHours = tonumber(raw.expiresAtHours ~= nil and raw.expiresAtHours or options.expiresAtHours),
         meta = type(raw.meta) == "table" and raw.meta or (type(options.meta) == "table" and options.meta or nil),
     }
+end
+
+local function currentWorldAgeHours()
+    local sig = PsychopatzCore and PsychopatzCore.EngineSignals or nil
+    if sig and type(sig.GetWorldAgeHours) == "function" then
+        local ok, h = pcall(sig.GetWorldAgeHours)
+        if ok and tonumber(h) ~= nil then return tonumber(h) end
+    end
+    if type(getGameTime) == "function" then
+        local okG, gt = pcall(getGameTime)
+        if okG and gt and type(gt.getWorldAgeHours) == "function" then
+            local okH, h = pcall(gt.getWorldAgeHours, gt)
+            if okH and tonumber(h) ~= nil then return tonumber(h) end
+        end
+    end
+    return nil
+end
+
+function Tracking.PruneExpired(nowHours)
+    local nowH = tonumber(nowHours) or currentWorldAgeHours()
+    if nowH == nil or nowH <= 0 then return 0 end
+    local removed = 0
+    for i = #Tracking._order, 1, -1 do
+        local id = Tracking._order[i]
+        local pin = Tracking._pins[id]
+        if pin and pin.expiresAtHours ~= nil and nowH >= pin.expiresAtHours
+            and pin.pinnedBy ~= "manual"
+        then
+            Tracking._pins[id] = nil
+            table.remove(Tracking._order, i)
+            if Tracking._focusID == id then Tracking._focusID = nil end
+            removed = removed + 1
+        end
+    end
+    if removed > 0 then
+        if Tracking._focusID == nil then
+            Tracking._focusID = Tracking._order[#Tracking._order] or nil
+        end
+        notifyChange("expired", nil)
+    end
+    return removed
 end
 
 function Tracking.Pin(specOrID, options)
@@ -253,11 +295,13 @@ function Tracking.Toggle(specOrID, options)
 end
 
 function Tracking.IsPinned(pinID)
+    Tracking.PruneExpired()
     local id = trim(pinID)
     return id ~= "" and Tracking._pins[id] ~= nil
 end
 
 function Tracking.GetPin(pinID)
+    Tracking.PruneExpired()
     local id = trim(pinID)
     if id == "" then return nil end
     return Tracking._pins[id]
@@ -307,6 +351,7 @@ local function matchesFilter(pin, filter)
 end
 
 function Tracking.ListPins(filter)
+    Tracking.PruneExpired()
     local out = {}
     for i = 1, #Tracking._order do
         local pin = Tracking._pins[Tracking._order[i]]

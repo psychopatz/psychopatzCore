@@ -27,10 +27,26 @@ Rendezvous.STRIKE_PENALTY = 22
 Rendezvous.RUMOR_PENALTY = 15
 Rendezvous.EN_ROUTE_PENALTY = 8
 Rendezvous.STRIKE_COOLDOWN_HOURS = 24
+-- Anti-cheese mid-route interception thresholds (yard-edge / short-hop proof)
+Rendezvous.INTERCEPT_MIN_DETOUR_TILES = 150
+Rendezvous.INTERCEPT_MIN_SAVED_TILES = 85
+Rendezvous.INTERCEPT_MIN_SAVED_RATIO = 0.25
+Rendezvous.INTERCEPT_MIN_QUOTA_RATIO = 0.35
+Rendezvous.INTERCEPT_MIN_QUOTA_FLOOR = 20
+-- Cash-on-Arrival Persuasion & MP Highest-Bidder Auction guardrails
+Rendezvous.BID_LOCK_DISTANCE = 100
+Rendezvous.BID_WINDOW_SECONDS = 25
+Rendezvous.MAX_OUTBIDS_PER_JOURNEY = 3
+Rendezvous.BID_MIN_INCREMENT_RATIO = 0.15
+Rendezvous.BID_MIN_INCREMENT_FLAT = 20
+Rendezvous.BID_MAX_STEP_MULT = 3.0
+Rendezvous.BID_COOLDOWN_SECONDS = 5
+Rendezvous.INTEL_PIN_HOURS = 5.0
 
 Rendezvous._contracts = Rendezvous._contracts or {}
 Rendezvous._reputation = Rendezvous._reputation or {}
 Rendezvous._listeners = Rendezvous._listeners or {}
+Rendezvous._lastBidAtSec = Rendezvous._lastBidAtSec or {}
 Rendezvous._serial = tonumber(Rendezvous._serial) or 0
 
 local clamp = PCUtil.clamp
@@ -81,6 +97,7 @@ function Rendezvous.GetReputation(actorID, playerKey)
     if type(rec) ~= "table" then
         return {
             timeWasterCount = 0,
+            feeRenegedCount = 0,
             fulfilledCount = 0,
             summonBlockedUntil = 0,
             lastOutcomeAt = 0,
@@ -88,6 +105,7 @@ function Rendezvous.GetReputation(actorID, playerKey)
     end
     return {
         timeWasterCount = math.max(0, math.floor(finite(rec.timeWasterCount, 0))),
+        feeRenegedCount = math.max(0, math.floor(finite(rec.feeRenegedCount, 0))),
         fulfilledCount = math.max(0, math.floor(finite(rec.fulfilledCount, 0))),
         summonBlockedUntil = math.max(0, finite(rec.summonBlockedUntil, 0)),
         lastOutcomeAt = math.max(0, finite(rec.lastOutcomeAt, 0)),
@@ -108,6 +126,7 @@ local function ensureReputation(actorID, playerKey)
         end
         rec = {
             timeWasterCount = 0,
+            feeRenegedCount = 0,
             fulfilledCount = 0,
             summonBlockedUntil = 0,
             lastOutcomeAt = 0,
@@ -115,6 +134,59 @@ local function ensureReputation(actorID, playerKey)
         Rendezvous._reputation[key] = rec
     end
     return rec
+end
+
+-- Checks whether a player's verbal Cash-on-Arrival / Wanted-Item promise is
+-- trusted (blocks chronic scammers who previously reneged on a promised fee).
+function Rendezvous.CanAcceptVerbalPromise(actorID, playerKey, nowHours)
+    local rep = Rendezvous.GetReputation(actorID, playerKey)
+    local nowH = finite(nowHours, 0)
+    if rep.feeRenegedCount > 0 then
+        return false, "fee_reneged_distrust", rep
+    end
+    if rep.summonBlockedUntil > nowH then
+        return false, "time_waster_cooldown", rep
+    end
+    -- Also check global reneged reputation across any actor for this player
+    local pSuffix = "|" .. tostring(playerKey or "player:local")
+    for k, rec in pairs(Rendezvous._reputation) do
+        if type(rec) == "table" and string.sub(tostring(k), -#pSuffix) == pSuffix
+            and (tonumber(rec.feeRenegedCount) or 0) > 0
+        then
+            return false, "fee_reneged_distrust", rep
+        end
+    end
+    return true, "ok", rep
+end
+
+local REFUSAL_FEE_MULTS = {
+    low_trust = 1.00,
+    too_far = 1.35,
+    negative_approval = 1.50,
+    time_waster_distrust = 1.75,
+    busy_other_player = 1.15,
+}
+
+-- Computes starting Cash-on-Arrival detour persuasion fee (or min MP outbid).
+function Rendezvous.ComputePersuasionFee(distTiles, opts)
+    opts = type(opts) == "table" and opts or {}
+    local currentBid = math.max(0, math.floor(finite(opts.currentHighestBid, 0)))
+    if currentBid > 0 then
+        local inc = math.max(
+            Rendezvous.BID_MIN_INCREMENT_FLAT,
+            math.floor((currentBid * Rendezvous.BID_MIN_INCREMENT_RATIO) / 5 + 0.5) * 5
+        )
+        return currentBid + inc
+    end
+    local dist = math.max(50, finite(distTiles, 300))
+    local scale = finite(opts.priceScale, 1.0)
+    if scale <= 0 then scale = 1.0 end
+    local reasonMult = REFUSAL_FEE_MULTS[tostring(opts.refusalReason or "low_trust")] or 1.0
+    local traitMult = finite(opts.traitMult, 1.0)
+    if traitMult <= 0.2 then traitMult = 1.0 end
+    local base = math.max(50, 40 + math.sqrt(dist / 35) * 22)
+    local raw = base * scale * reasonMult * traitMult
+    return math.max(40, math.floor((raw / 5) + 0.5) * 5)
 end
 
 -- Evaluates whether an actor accepts a radio rendezvous summon.
@@ -371,6 +443,14 @@ function Rendezvous.StartContract(spec)
         state = "en_route",
         fulfilledValue = 0,
         minExpectedValue = math.max(0, finite(spec.minExpectedValue, 0)),
+        promisedFee = math.max(0, math.floor(finite(spec.promisedFee, 0))),
+        originalPromisedFee = math.max(0, math.floor(finite(spec.promisedFee, 0))),
+        promisedItemSelector = spec.promisedItemSelector and tostring(spec.promisedItemSelector) or nil,
+        promisedItemLabel = spec.promisedItemLabel and tostring(spec.promisedItemLabel) or nil,
+        feePaid = (math.max(0, math.floor(finite(spec.promisedFee, 0))) <= 0 and not spec.promisedItemSelector),
+        outbidCount = math.max(0, math.floor(finite(spec.outbidCount, 0))),
+        runnerUp = type(spec.runnerUp) == "table" and spec.runnerUp or nil,
+        pendingOutbid = nil,
         playerMet = false,
         arrivalNotified = false,
     }
@@ -392,20 +472,119 @@ function Rendezvous.FindContractByTarget(targetID)
     return nil
 end
 
+function Rendezvous.IsSummoner(actorOrTargetID, playerKey)
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract then return false end
+    local want = tostring(playerKey or "player:local")
+    local owner = tostring(contract.playerKey or "player:local")
+    if owner == want then return true end
+    if owner == "player:local" or want == "player:local" then
+        return true
+    end
+    return false
+end
+
+-- Pure 4-layer anti-cheese mid-route intercept quota evaluator.
+-- Returns { qualified, newQuota, originalQuota, savedDistance, savedRatio, walkedRatio, reduced }.
+function Rendezvous.EvaluateInterceptQuota(originalQuota, detourDistance, remainingDistance)
+    local origQ = math.max(0, math.floor(finite(originalQuota, 0)))
+    local detour = math.max(0, finite(detourDistance, 0))
+    local remaining = math.max(0, finite(remainingDistance, 0))
+    local saved = math.min(detour, remaining)
+    local savedRatio = detour > 0 and clamp(saved / detour, 0, 1) or 0
+    local walkedRatio = clamp(1 - savedRatio, 0, 1)
+    local qualified = detour >= Rendezvous.INTERCEPT_MIN_DETOUR_TILES
+        and saved >= Rendezvous.INTERCEPT_MIN_SAVED_TILES
+        and savedRatio >= Rendezvous.INTERCEPT_MIN_SAVED_RATIO
+    if not qualified then
+        return {
+            qualified = false,
+            newQuota = origQ,
+            originalQuota = origQ,
+            savedDistance = math.floor(saved + 0.5),
+            savedRatio = savedRatio,
+            walkedRatio = walkedRatio,
+            reduced = false,
+        }
+    end
+    if origQ <= 0 then
+        return {
+            qualified = true,
+            newQuota = 0,
+            originalQuota = 0,
+            savedDistance = math.floor(saved + 0.5),
+            savedRatio = savedRatio,
+            walkedRatio = walkedRatio,
+            reduced = false,
+        }
+    end
+    local effRatio = math.max(Rendezvous.INTERCEPT_MIN_QUOTA_RATIO, walkedRatio)
+    local scaled = math.floor((origQ * effRatio) / 5 + 0.5) * 5
+    local floorVal = math.min(origQ, Rendezvous.INTERCEPT_MIN_QUOTA_FLOOR)
+    local newQ = math.max(floorVal, math.min(origQ, scaled))
+    return {
+        qualified = true,
+        newQuota = newQ,
+        originalQuota = origQ,
+        savedDistance = math.floor(saved + 0.5),
+        savedRatio = savedRatio,
+        walkedRatio = walkedRatio,
+        reduced = newQ < origQ,
+    }
+end
+
 function Rendezvous.MarkArrived(actorOrTargetID, nowHours, opts)
     local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
     if not contract then return nil, "contract_not_found" end
     if contract.state == "waiting" then return contract, "already_waiting" end
     if contract.state ~= "en_route" then return nil, "contract_not_en_route" end
+    opts = type(opts) == "table" and opts or {}
     nowHours = finite(nowHours, contract.startedAtHours)
     contract.state = "waiting"
     contract.arrivedAtHours = nowHours
     contract.waitUntilHours = nowHours + contract.waitDurationHours
-    if type(opts) == "table" and opts.met == true then
+    if opts.met == true then
         contract.playerMet = true
     end
+    local interceptInfo = nil
+    if opts.intercepted == true then
+        local eval = Rendezvous.EvaluateInterceptQuota(
+            contract.minExpectedValue,
+            contract.detourDistance,
+            opts.remainingDistance
+        )
+        interceptInfo = eval
+        if eval.qualified then
+            contract.intercepted = true
+            contract.distanceSaved = eval.savedDistance
+            contract.originalMinExpectedValue = eval.originalQuota
+            contract.minExpectedValue = eval.newQuota
+            -- Apply the exact same anti-cheese proportional relief to promised cash fees
+            if (tonumber(contract.promisedFee) or 0) > 0 and contract.feePaid ~= true then
+                local feeEval = Rendezvous.EvaluateInterceptQuota(
+                    contract.promisedFee,
+                    contract.detourDistance,
+                    opts.remainingDistance
+                )
+                if feeEval.qualified then
+                    contract.originalPromisedFee = feeEval.originalQuota
+                    contract.promisedFee = feeEval.newQuota
+                end
+            end
+            if type(opts.interceptPos) == "table"
+                and tonumber(opts.interceptPos.x) ~= nil
+                and tonumber(opts.interceptPos.y) ~= nil
+            then
+                contract.destination = {
+                    x = finite(opts.interceptPos.x, 0),
+                    y = finite(opts.interceptPos.y, 0),
+                    z = finite(opts.interceptPos.z, 0),
+                }
+            end
+        end
+    end
     emitOutcome("arrived", contract, opts)
-    return contract, "waiting"
+    return contract, "waiting", interceptInfo
 end
 
 function Rendezvous.MarkPlayerMet(actorOrTargetID)
@@ -526,6 +705,263 @@ function Rendezvous.ComputeMinQuota(distTiles, opts)
     return math.max(20, math.floor((raw / 5) + 0.5) * 5)
 end
 
+-- Places a Cash-on-Arrival / Wanted-Item persuasion bid or MP outbid.
+-- Zero magic remote money deduction: verifies solvency (`spec.playerCash`)
+-- and verbal credit (`CanAcceptVerbalPromise`), enforces <= 100-tile lock-in,
+-- max 3 route flips, +15%/$20 min increment, 3x max step, and 5s cooldown.
+function Rendezvous.PlaceBid(actorOrTargetID, spec)
+    spec = type(spec) == "table" and spec or {}
+    local actorID = tostring(actorOrTargetID or spec.actorID or "")
+    if actorID == "" then return nil, "actor_id_required" end
+    local playerKey = tostring(spec.playerKey or "player:local")
+    local nowHours = finite(spec.nowHours, 0)
+    local nowSec = finite(spec.nowSec, 0)
+
+    local okCredit, creditReason = Rendezvous.CanAcceptVerbalPromise(actorID, playerKey, nowHours)
+    if not okCredit then
+        return nil, creditReason
+    end
+
+    if nowSec > 0 then
+        local lastAt = tonumber(Rendezvous._lastBidAtSec[playerKey]) or 0
+        if lastAt > 0 and (nowSec - lastAt) < Rendezvous.BID_COOLDOWN_SECONDS then
+            return nil, "bid_cooldown"
+        end
+    end
+
+    local bidAmount = math.max(0, math.floor(finite(spec.bidAmount, 0)))
+    local isWantedOffer = spec.promisedItemSelector ~= nil and tostring(spec.promisedItemSelector) ~= ""
+    if not isWantedOffer then
+        if bidAmount <= 0 then return nil, "bid_amount_required" end
+        if spec.playerCash ~= nil and finite(spec.playerCash, 0) < bidAmount then
+            return nil, "insufficient_cash_on_hand"
+        end
+    end
+
+    local existing = Rendezvous.FindContractByTarget(actorID)
+    if type(existing) == "table" and existing.state == "waiting" then
+        return nil, "already_arrived_locked"
+    end
+
+    if type(existing) == "table" and existing.state == "en_route" then
+        if tostring(existing.playerKey or "") == playerKey then
+            if type(existing.pendingOutbid) == "table" then
+                local minCounter = Rendezvous.ComputePersuasionFee(0, { currentHighestBid = existing.pendingOutbid.bidAmount })
+                if bidAmount < minCounter then
+                    return nil, "bid_too_low", { minNextBid = minCounter }
+                end
+                local maxCounter = math.max(minCounter, math.floor(existing.pendingOutbid.bidAmount * Rendezvous.BID_MAX_STEP_MULT))
+                if bidAmount > maxCounter then
+                    return nil, "bid_too_high", { maxBid = maxCounter }
+                end
+                existing.runnerUp = {
+                    playerKey = existing.pendingOutbid.playerKey,
+                    playerName = existing.pendingOutbid.playerName,
+                    bidAmount = existing.pendingOutbid.bidAmount,
+                    destination = existing.pendingOutbid.destination,
+                }
+                existing.promisedFee = bidAmount
+                existing.originalPromisedFee = bidAmount
+                existing.feePaid = false
+                existing.pendingOutbid = nil
+                if nowSec > 0 then Rendezvous._lastBidAtSec[playerKey] = nowSec end
+                return {
+                    status = "counter_won",
+                    contract = existing,
+                    bidAmount = bidAmount,
+                    outbidChallengerKey = existing.runnerUp.playerKey,
+                }, "counter_won"
+            end
+            return nil, "already_winning_bidder"
+        end
+
+        local remaining = finite(spec.remainingDistance, existing.detourDistance)
+        if remaining <= Rendezvous.BID_LOCK_DISTANCE then
+            return nil, "route_locked_near_destination"
+        end
+        if (tonumber(existing.outbidCount) or 0) >= Rendezvous.MAX_OUTBIDS_PER_JOURNEY then
+            return nil, "outbid_limit_reached"
+        end
+        local activeFloor = math.max(
+            tonumber(existing.promisedFee) or 0,
+            tonumber(existing.minExpectedValue) or 0,
+            tonumber(existing.pendingOutbid and existing.pendingOutbid.bidAmount) or 0,
+            40
+        )
+        local minNext = Rendezvous.ComputePersuasionFee(0, { currentHighestBid = activeFloor })
+        if bidAmount < minNext then
+            return nil, "bid_too_low", { minNextBid = minNext, currentBid = activeFloor }
+        end
+        local maxBid = math.max(minNext, math.floor(activeFloor * Rendezvous.BID_MAX_STEP_MULT))
+        if bidAmount > maxBid then
+            return nil, "bid_too_high", { maxBid = maxBid }
+        end
+
+        if nowSec > 0 then Rendezvous._lastBidAtSec[playerKey] = nowSec end
+        local prevOwner = existing.playerKey
+        local prevName = existing.playerName
+        local prevBid = math.max(tonumber(existing.promisedFee) or 0, tonumber(existing.minExpectedValue) or 0)
+        local pending = {
+            playerKey = playerKey,
+            playerName = spec.playerName and tostring(spec.playerName) or nil,
+            bidAmount = bidAmount,
+            destination = type(spec.destination) == "table" and {
+                x = finite(spec.destination.x, 0),
+                y = finite(spec.destination.y, 0),
+                z = finite(spec.destination.z, 0),
+            } or nil,
+            detourDistance = math.max(0, finite(spec.detourDistance, 0)),
+            placedAtSec = nowSec,
+            expiresAtSec = nowSec + Rendezvous.BID_WINDOW_SECONDS,
+        }
+        existing.pendingOutbid = pending
+
+        if spec.isMultiplayer ~= true or spec.ownerOnline == false then
+            local promoted = Rendezvous.ResolvePendingOutbid(existing.actorID, pending.expiresAtSec, { force = true })
+            return {
+                status = "accepted",
+                rerouted = true,
+                contract = promoted,
+                bidAmount = bidAmount,
+                previousOwnerKey = prevOwner,
+                previousOwnerName = prevName,
+                previousBid = prevBid,
+            }, "accepted"
+        end
+
+        local minCounter = Rendezvous.ComputePersuasionFee(0, { currentHighestBid = bidAmount })
+        return {
+            status = "outbid_pending",
+            contract = existing,
+            bidAmount = bidAmount,
+            notifyOwnerKey = prevOwner,
+            minCounterBid = minCounter,
+            windowSeconds = Rendezvous.BID_WINDOW_SECONDS,
+            expiresAtSec = pending.expiresAtSec,
+        }, "outbid_pending"
+    end
+
+    local minAsk = math.max(0, math.floor(finite(spec.minAsk, 0)))
+    if not isWantedOffer and minAsk > 0 and bidAmount < minAsk then
+        return nil, "bid_too_low", { minNextBid = minAsk }
+    end
+    if nowSec > 0 then Rendezvous._lastBidAtSec[playerKey] = nowSec end
+    return {
+        status = "accepted",
+        rerouted = false,
+        bidAmount = bidAmount,
+        promisedItemSelector = isWantedOffer and tostring(spec.promisedItemSelector) or nil,
+        promisedItemLabel = isWantedOffer and tostring(spec.promisedItemLabel or spec.promisedItemSelector) or nil,
+    }, "accepted"
+end
+
+function Rendezvous.ResolvePendingOutbid(actorOrTargetID, nowSec, opts)
+    opts = type(opts) == "table" and opts or {}
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract or type(contract.pendingOutbid) ~= "table" then
+        return nil, "no_pending_outbid"
+    end
+    local pending = contract.pendingOutbid
+    nowSec = finite(nowSec, 0)
+    if opts.force ~= true and opts.declined ~= true and nowSec < (tonumber(pending.expiresAtSec) or 0) then
+        return nil, "window_still_open"
+    end
+    contract.runnerUp = {
+        playerKey = contract.playerKey,
+        playerName = contract.playerName,
+        bidAmount = math.max(tonumber(contract.promisedFee) or 0, tonumber(contract.minExpectedValue) or 0),
+        destination = contract.destination,
+    }
+    contract.playerKey = pending.playerKey
+    contract.playerName = pending.playerName
+    contract.promisedFee = pending.bidAmount
+    contract.originalPromisedFee = pending.bidAmount
+    contract.minExpectedValue = 0
+    contract.feePaid = false
+    contract.destination = pending.destination or contract.destination
+    if pending.detourDistance and pending.detourDistance > 0 then
+        contract.detourDistance = pending.detourDistance
+    end
+    contract.outbidCount = (tonumber(contract.outbidCount) or 0) + 1
+    contract.pendingOutbid = nil
+    emitOutcome("outbid_promoted", contract, { runnerUp = contract.runnerUp })
+    return contract, "promoted"
+end
+
+function Rendezvous.SettlePromisedFee(actorOrTargetID, nowHours, opts)
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract then return nil, "contract_not_found" end
+    contract.feePaid = true
+    contract.playerMet = true
+    local paidFee = math.max(0, math.floor(finite(contract.promisedFee, 0)))
+    contract.state = "fulfilled"
+    contract.resolvedAtHours = finite(nowHours, contract.startedAtHours)
+    local rep = ensureReputation(contract.actorID, contract.playerKey)
+    rep.fulfilledCount = (tonumber(rep.fulfilledCount) or 0) + 1
+    rep.timeWasterCount = math.max(0, (tonumber(rep.timeWasterCount) or 0) - 1)
+    rep.feeRenegedCount = math.max(0, (tonumber(rep.feeRenegedCount) or 0) - 1)
+    rep.summonBlockedUntil = 0
+    rep.lastOutcomeAt = contract.resolvedAtHours
+    Rendezvous._contracts[contract.actorID] = nil
+    local details = {}
+    if type(opts) == "table" then
+        for k, v in pairs(opts) do details[k] = v end
+    end
+    details.feeSettled = true
+    details.paidFee = paidFee
+    details.approvalDelta = 8
+    details.respectDelta = 4
+    emitOutcome("fulfilled", contract, details)
+    return contract, "fee_settled", details
+end
+
+function Rendezvous.ResolveFeeReneged(actorOrTargetID, nowHours, opts)
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract then return nil, "contract_not_found" end
+    nowHours = finite(nowHours, contract.waitUntilHours or contract.startedAtHours)
+    contract.state = "wasted"
+    contract.wastedReason = "fee_reneged"
+    contract.resolvedAtHours = nowHours
+    local rep = ensureReputation(contract.actorID, contract.playerKey)
+    rep.feeRenegedCount = (tonumber(rep.feeRenegedCount) or 0) + 1
+    rep.timeWasterCount = (tonumber(rep.timeWasterCount) or 0) + 2
+    rep.summonBlockedUntil = nowHours + (Rendezvous.STRIKE_COOLDOWN_HOURS * math.max(2, rep.timeWasterCount))
+    rep.lastOutcomeAt = nowHours
+    Rendezvous._contracts[contract.actorID] = nil
+    emitOutcome("wasted", contract, {
+        reason = "fee_reneged",
+        partial = false,
+        promisedFee = math.max(0, math.floor(finite(contract.promisedFee, 0))),
+        approvalDelta = -15,
+        respectDelta = -10,
+        timeWasterCount = rep.timeWasterCount,
+        feeRenegedCount = rep.feeRenegedCount,
+        summonBlockedUntil = rep.summonBlockedUntil,
+    })
+    return contract, "fee_reneged"
+end
+
+function Rendezvous.FallbackOnDisconnect(actorOrTargetID, disconnectedPlayerKey, nowHours)
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract or contract.state ~= "en_route" then return nil, "not_en_route" end
+    if tostring(contract.playerKey or "") ~= tostring(disconnectedPlayerKey or "") then
+        return nil, "not_owner"
+    end
+    if type(contract.runnerUp) == "table" and contract.runnerUp.playerKey then
+        local ru = contract.runnerUp
+        contract.runnerUp = nil
+        contract.playerKey = ru.playerKey
+        contract.playerName = ru.playerName
+        contract.promisedFee = math.max(0, math.floor(finite(ru.bidAmount, 0)))
+        contract.originalPromisedFee = contract.promisedFee
+        contract.destination = ru.destination or contract.destination
+        contract.pendingOutbid = nil
+        emitOutcome("runner_up_promoted", contract, { disconnected = disconnectedPlayerKey })
+        return contract, "runner_up_promoted"
+    end
+    return Rendezvous.CancelContract(contract.actorID, nowHours, { reason = "bidder_disconnected" })
+end
+
 -- Reusable live contract progress summary for UIs (TradeWindow, HUD, dialogue).
 function Rendezvous.GetContractProgress(actorOrTargetID)
     local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
@@ -533,13 +969,25 @@ function Rendezvous.GetContractProgress(actorOrTargetID)
     local required = math.max(0, math.floor(finite(contract.minExpectedValue, 0)))
     local fulfilled = math.max(0, math.floor(finite(contract.fulfilledValue, 0)))
     local remaining = math.max(0, required - fulfilled)
+    local promisedFee = math.max(0, math.floor(finite(contract.promisedFee, 0)))
+    local needsFee = (promisedFee > 0 or contract.promisedItemSelector ~= nil) and contract.feePaid ~= true
     return {
         active = contract.state == "en_route" or contract.state == "waiting",
         state = tostring(contract.state or ""),
         required = required,
         fulfilled = fulfilled,
         remaining = remaining,
-        met = required <= 0 or fulfilled >= required,
+        met = (not needsFee) and (required <= 0 or fulfilled >= required),
+        intercepted = contract.intercepted == true,
+        distanceSaved = tonumber(contract.distanceSaved) or 0,
+        promisedFee = promisedFee,
+        originalPromisedFee = math.max(0, math.floor(finite(contract.originalPromisedFee, promisedFee))),
+        promisedItemSelector = contract.promisedItemSelector,
+        promisedItemLabel = contract.promisedItemLabel,
+        feePaid = contract.feePaid == true,
+        needsFeeSettlement = needsFee,
+        outbidCount = tonumber(contract.outbidCount) or 0,
+        pendingOutbid = contract.pendingOutbid,
     }
 end
 
@@ -548,6 +996,14 @@ end
 function Rendezvous.FinalizeAfterMeeting(actorOrTargetID, nowHours)
     local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
     if not contract or contract.state ~= "waiting" then return nil, "not_waiting" end
+    local needsFee = ((tonumber(contract.promisedFee) or 0) > 0 or contract.promisedItemSelector ~= nil)
+        and contract.feePaid ~= true
+    if needsFee then
+        if contract.playerMet == true then
+            return Rendezvous.ResolveFeeReneged(contract.actorID, nowHours)
+        end
+        return contract, "still_waiting"
+    end
     if contract.minExpectedValue <= 0 or contract.fulfilledValue >= contract.minExpectedValue then
         return Rendezvous.RecordProgress(contract.actorID, 0, nowHours)
     end
@@ -564,6 +1020,11 @@ function Rendezvous.EvaluateExpiry(actorOrTargetID, nowHours)
     if not contract or contract.state ~= "waiting" then return nil, "not_waiting" end
     nowHours = finite(nowHours, 0)
     if contract.waitUntilHours and nowHours >= contract.waitUntilHours then
+        local needsFee = ((tonumber(contract.promisedFee) or 0) > 0 or contract.promisedItemSelector ~= nil)
+            and contract.feePaid ~= true
+        if needsFee then
+            return Rendezvous.ResolveFeeReneged(contract.actorID, nowHours)
+        end
         if contract.minExpectedValue <= 0 or contract.fulfilledValue >= contract.minExpectedValue then
             return Rendezvous.RecordProgress(contract.actorID, 0, nowHours)
         end
@@ -625,6 +1086,7 @@ function Rendezvous.ResetForTests()
     Rendezvous._contracts = {}
     Rendezvous._reputation = {}
     Rendezvous._listeners = {}
+    Rendezvous._lastBidAtSec = {}
     Rendezvous._serial = 0
     return true
 end

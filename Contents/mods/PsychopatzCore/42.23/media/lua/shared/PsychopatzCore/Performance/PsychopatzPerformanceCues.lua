@@ -63,13 +63,28 @@ local POOL_CUES = {
 
 -- Branch-level cues (third priority; great for DynamicTrading & structured policies).
 local BRANCH_CUES = {
-    TRADE_OPEN        = { bodyAnim = "thumbsup",   portraitAnim = "thumbsup",   durationMs = 2200, voiceEvent = "trade.open" },
-    TRADE_DEAL        = { bodyAnim = "thumbsup",   portraitAnim = "thumbsup",   durationMs = 2200, voiceEvent = "trade.deal" },
-    TRADE_REJECT      = { bodyAnim = "thumbsdown", portraitAnim = "thumbsdown", durationMs = 2200, voiceEvent = "trade.reject" },
-    HAGGLE            = { bodyAnim = "shrug",      portraitAnim = "shrug",      durationMs = 2200, voiceEvent = "trade.haggle" },
-    GUARD_REFERRAL    = { bodyAnim = "yes",        portraitAnim = "yes",        durationMs = 2200, voiceEvent = "social.beckon" },
-    PLAYER_INTRODUCED = { bodyAnim = "wavehi",     portraitAnim = "wavehi",     durationMs = 2200, voiceEvent = "social.greet" },
-    TRADER_UNHANDLED  = { bodyAnim = "shrug",      portraitAnim = "shrug",      durationMs = 1800, voiceEvent = "mood.bored" },
+    TRADE_OPEN           = { bodyAnim = "thumbsup",   portraitAnim = "thumbsup",   durationMs = 2200, voiceEvent = "trade.open" },
+    TRADE_DEAL           = { bodyAnim = "thumbsup",   portraitAnim = "thumbsup",   durationMs = 2200, voiceEvent = "trade.deal" },
+    TRADE_GIFT           = { bodyAnim = "thankyou",   portraitAnim = "thankyou",   durationMs = 2400, voiceEvent = "mood.relief" },
+    TRADE_REJECT         = { bodyAnim = "thumbsdown", portraitAnim = "thumbsdown", durationMs = 2200, voiceEvent = "trade.reject" },
+    TRADE_WALKAWAY       = { bodyAnim = "wavebye",    portraitAnim = "wavebye",    durationMs = 2200, voiceEvent = "social.farewell" },
+    HAGGLE               = { bodyAnim = "shrug",      portraitAnim = "shrug",      durationMs = 2200, voiceEvent = "trade.haggle" },
+    HAGGLE_ACCEPTED      = { bodyAnim = "thumbsup",   portraitAnim = "thumbsup",   durationMs = 2200, voiceEvent = "trade.deal" },
+    HAGGLE_COUNTER       = { bodyAnim = "shrug",      portraitAnim = "shrug",      durationMs = 2200, voiceEvent = "trade.haggle" },
+    HAGGLE_REJECTED      = { bodyAnim = "no",         portraitAnim = "no",         durationMs = 2000, voiceEvent = "trade.reject" },
+    HAGGLE_WALKAWAY      = { bodyAnim = "thumbsdown", portraitAnim = "thumbsdown", durationMs = 2400, voiceEvent = "social.tsk" },
+    RENDEZVOUS_QUOTE     = { bodyAnim = "comehere",   portraitAnim = "comehere",   durationMs = 2200, voiceEvent = "trade.open" },
+    RENDEZVOUS_ACCEPT    = { bodyAnim = "thumbsup",   portraitAnim = "thumbsup",   durationMs = 2200, voiceEvent = "mood.relief" },
+    RENDEZVOUS_REFUSE    = { bodyAnim = "no",         portraitAnim = "no",         durationMs = 2200, voiceEvent = "social.tsk" },
+    RENDEZVOUS_CANCEL    = { bodyAnim = "shrug",      portraitAnim = "shrug",      durationMs = 2000, voiceEvent = "mood.sigh" },
+    TRADER_STOCK_QUERY   = { bodyAnim = "comehere",   portraitAnim = "comehere",   durationMs = 2200, voiceEvent = "trade.open" },
+    TRADER_BUYING_POLICY = { bodyAnim = "yes",        portraitAnim = "yes",        durationMs = 2000, voiceEvent = "trade.open" },
+    TRADER_RUMORS        = { bodyAnim = "yes",        portraitAnim = "yes",        durationMs = 2000, voiceEvent = "social.whisper" },
+    TRADER_WHEREABOUTS   = { bodyAnim = "yes",        portraitAnim = "yes",        durationMs = 2000, voiceEvent = "social.whisper" },
+    TRADER_WHO           = { bodyAnim = "wavehi",     portraitAnim = "wavehi",     durationMs = 2200, voiceEvent = "social.greet" },
+    GUARD_REFERRAL       = { bodyAnim = "yes",        portraitAnim = "yes",        durationMs = 2200, voiceEvent = "social.beckon" },
+    PLAYER_INTRODUCED    = { bodyAnim = "wavehi",     portraitAnim = "wavehi",     durationMs = 2200, voiceEvent = "social.greet" },
+    TRADER_UNHANDLED     = { bodyAnim = "shrug",      portraitAnim = "shrug",      durationMs = 1800, voiceEvent = "mood.bored" },
 }
 
 -- Speech-act / intent fallback cues (fourth priority; actor-agnostic).

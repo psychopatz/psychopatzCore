@@ -168,6 +168,32 @@ T.suite("social_conversation.core_voice_performance_pipeline", function()
         T.truthy(#freeEmitter._calls.played >= 1, "portrait voice plays through parameterized FMOD emitter")
         T.truthy(#freeEmitter._calls.params >= 2, "CharacterVoiceType and CharacterVoicePitch applied")
 
+        -- 1b. Secondary surface registering host.activePortraitPart inherits animations via ONE path
+        local overrideCalls = {}
+        fakeView.host = {
+            activePortraitPart = {
+                portrait = {
+                    pulseSpeech = function(_, text, gesture)
+                        overrideCalls[#overrideCalls + 1] = { text = text, gesture = gesture }
+                    end,
+                },
+            },
+        }
+        local prevBaseCount = #portraitCalls
+        local resOverride = Pipeline.HandleConversationMessage({
+            conversationID = "conv-dt-1",
+            speaker = "npc",
+            speakerKind = "npc",
+            speakerID = "dt-trader-1",
+            text = "Alright, 10 percent off.",
+            performance = { branch = "HAGGLE_ACCEPTED", channelMedium = "in_person" },
+        }, { view = fakeView, now = 2500 })
+        T.equal(resOverride.playedAnim, true, "activePortraitPart override plays animation")
+        T.equal(#overrideCalls, 1, "activePortraitPart receives animation exactly once")
+        T.equal(overrideCalls[1].gesture, "thumbsup", "HAGGLE_ACCEPTED routes thumbsup to override portrait")
+        T.equal(#portraitCalls, prevBaseCount, "hidden base portrait is not double-animated while override is active")
+        fakeView.host.activePortraitPart = nil
+
         -- 2. Live body registered -> routes audio to 3D body sink instead of portrait sink
         local liveBody = makeFakeBody(false, "ph-npc-1")
         local bodyAnims = {}

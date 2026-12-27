@@ -1,3 +1,7 @@
+-- Decoupled Core Trade Endpoint contract shared by DynamicTrading,
+-- ProjectHoomans survivor barter, and any future commercial addon.
+-- Kahlua2-safe Lua 5.1.
+
 local Model = require "PsychopatzCore/UI/Inventory/PsychopatzInventoryModel"
 
 PsychopatzCore = PsychopatzCore or {}

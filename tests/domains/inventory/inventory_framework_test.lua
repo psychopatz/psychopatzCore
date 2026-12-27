@@ -1812,12 +1812,14 @@ T.suite("inventory.inventory_framework", function()
         end
 
         package.loaded["ISUI/ISButton"] = {}
+        package.loaded["ISUI/ISTextEntryBox"] = {}
         package.loaded["ISUI/ISScrollingListBox"] = {}
         package.loaded["ISUI/ISContextMenu"] = {}
         package.loaded["PsychopatzCore/UI/Catalog/PsychopatzCatalogHeader"] = {}
         package.loaded["PsychopatzCore/UI/Inventory/PsychopatzInventoryList"] = {}
         package.loaded["PsychopatzCore/UI/PsychopatzCommandHubOptions"] = {}
         package.loaded["PsychopatzCore/UI/Inventory/PsychopatzInventoryTooltipHost"] = {}
+        _G.ISScrollingListBox = dummyClass("ISScrollingListBox")
         _G.PsychopatzCore = {
             UI = {
                 Window = dummyClass("Window"),
@@ -1827,12 +1829,17 @@ T.suite("inventory.inventory_framework", function()
             },
         }
         package.loaded["PsychopatzCore/UI/PsychopatzUI"] = _G.PsychopatzCore.UI
-        package.loaded["PsychopatzCore/UI/Inventory/PsychopatzTradeEndpoint"] = nil
-        package.loaded["PsychopatzCore/UI/Inventory/PsychopatzTradeWindow"] = nil
+        package.loaded["PsychopatzCore/UI/Trading/PsychopatzTradeEndpoint"] = nil
+        package.loaded["PsychopatzCore/UI/Trading/PsychopatzTradeCatalogList"] = nil
+        package.loaded["PsychopatzCore/UI/Trading/PsychopatzTradeWindow"] = nil
+        package.loaded["PsychopatzCore/UI/Trading/PsychopatzTradeWindow_Rows"] = nil
+        package.loaded["PsychopatzCore/UI/Trading/PsychopatzTradeWindow_Sidebar"] = nil
+        package.loaded["PsychopatzCore/UI/Trading/PsychopatzTradeWindow_Actions"] = nil
+        package.loaded["PsychopatzCore/UI/Trading/PsychopatzTradeWindow_Presentation"] = nil
         package.loaded["PsychopatzCore/UI/Inventory/Model/_TradeRows"] = nil
         package.loaded["PsychopatzCore/UI/Inventory/PsychopatzInventoryModel"] = nil
 
-        local Endpoint = require "PsychopatzCore/UI/Inventory/PsychopatzTradeEndpoint"
+        local Endpoint = require "PsychopatzCore/UI/Trading/PsychopatzTradeEndpoint"
         local ep = Endpoint.New("t:1", {})
         local refusedRow = { unitPrice = 0, refused = true, refusedReason = "Spoiled", catalogCells = {}, catalogColors = {} }
         ep:decorateRow("sell", refusedRow)
@@ -1873,10 +1880,11 @@ T.suite("inventory.inventory_framework", function()
         T.equal(built[1].fullType, "Base.Apple", "priced row present")
         T.equal(built[2].fullType, "Base.Compost", "refused row included via includeItem")
 
-        local TradeWindow = require "PsychopatzCore/UI/Inventory/PsychopatzTradeWindow"
+        local TradeWindow = require "PsychopatzCore/UI/Trading/PsychopatzTradeWindow"
         T.truthy(TradeWindow and _G.ISPsychopatzTradeWindow, "TradeWindow loaded")
         local win = setmetatable({
             tradeDraft = { buy = {}, sell = {} },
+            collapsedCategories = { buy = {}, sell = {} },
             updateTradeTotalsAndControls = function() end,
         }, { __index = _G.ISPsychopatzTradeWindow })
         local cappedRow = {
@@ -1889,6 +1897,127 @@ T.suite("inventory.inventory_framework", function()
         T.equal(cappedRow.selectedQuantity, 2, "clamped to maxAcceptQty=2")
         T.falsy(cappedRow.catalogControls.action[3].enabled, "plus disabled at maxAcceptQty")
         T.truthy(cappedRow.catalogControls.action[1].enabled, "minus enabled at maxAcceptQty")
+
+        -- Collapsible category grouping: REFUSED collapsed by default, search auto-expands
+        local I = TradeWindow.Internal
+        local sampleRows = {
+            { tradeKey = "k1", name = "Katana", category = "Weapon", unitPrice = 400, availableQuantity = 1 },
+            { tradeKey = "k2", name = "Gold Ring", category = "Accessory", unitPrice = 60, availableQuantity = 2, selectedQuantity = 1 },
+            { tradeKey = "k3", name = "Cigarette Pack", category = "Junk", refused = true, refusedReason = "Won't buy smokes", availableQuantity = 1 },
+        }
+        local grouped = I.buildCategorizedDisplayRows(sampleRows, {}, "")
+        -- Expected order: Accessory header + Gold Ring, Weapon header + Katana, Refused header (collapsed -> 0 children)
+        T.equal(#grouped, 5, "REFUSED category stays collapsed by default (5 rows, not 6)")
+        T.equal(grouped[1].categoryHeader, true, "first row is Accessory header")
+        T.equal(grouped[1].categoryLabel, "Accessory", "Accessory sorted before Weapon")
+        T.equal(grouped[1].queuedCount, 1, "queuedCount tracks selected items in category")
+        T.equal(grouped[5].categoryHeader, true, "Refused header sits at bottom")
+        T.equal(grouped[5].isRefusedGroup, true, "Refused header flagged as refused group")
+        T.equal(grouped[5].expanded, false, "Refused header collapsed by default")
+
+        local expandedRefused = I.buildCategorizedDisplayRows(sampleRows, { __refused__ = false }, "")
+        T.equal(#expandedRefused, 6, "expanding Refused reveals refused items")
+
+        local searchMatches = I.buildCategorizedDisplayRows(sampleRows, {}, "smoke")
+        T.equal(#searchMatches, 2, "search auto-expands Refused group matching 'smoke'")
+        T.equal(searchMatches[2].name, "Cigarette Pack", "matched refused row shown during search")
+
+        -- Wallet & capacity gating on validateCurrentDeal
+        local gateWin = setmetatable({
+            playerWallet = 50,
+            transferEndpoint = { weight = function() return 95, 100 end },
+        }, { __index = _G.ISPsychopatzTradeWindow })
+        local okWallet, errWallet = gateWin:validateCurrentDeal({
+            buyQuantity = 1, sellQuantity = 0, buyTotal = 120, sellTotal = 0, netTotal = 120, buyWeight = 0, sellWeight = 0,
+        })
+        T.falsy(okWallet, "blocks deal when netTotal > playerWallet")
+        T.truthy(string.find(tostring(errWallet or ""), "Need $120 cash", 1, true) ~= nil, "clear wallet shortfall reason")
+
+        local okCap, errCap = gateWin:validateCurrentDeal({
+            buyQuantity = 0, sellQuantity = 1, buyTotal = 0, sellTotal = 40, netTotal = -40, buyWeight = 0, sellWeight = 12,
+        })
+        T.falsy(okCap, "blocks deal when projected weight exceeds trader capacity")
+        T.truthy(string.find(tostring(errCap or ""), "pack capacity", 1, true) ~= nil, "clear capacity reason")
+
+        local okEven = gateWin:validateCurrentDeal({
+            buyQuantity = 1, sellQuantity = 1, buyTotal = 40, sellTotal = 40, netTotal = 0, buyWeight = 5, sellWeight = 3,
+        })
+        T.truthy(okEven, "even barter within wallet & pack weight passes validation")
+
+        -- Stock deduplication merges identical fullType + unitPrice + priceTagText rows
+        local mergedStock = Model.BuildTradeStockRows({
+            { fullType = "Base.Ring_Right_MiddleFinger_Gold", name = "Gold Ring", category = "Accessory", quantity = 1, unitPrice = 98 },
+            { fullType = "Base.Ring_Right_MiddleFinger_Gold", name = "Gold Ring", category = "Accessory", quantity = 1, unitPrice = 98 },
+            { fullType = "Base.Ring_Right_MiddleFinger_Gold", name = "Gold Ring", category = "Accessory", quantity = 1, unitPrice = 120, priceTagText = "Shortage" },
+        })
+        T.equal(#mergedStock, 2, "identical Gold Ring stock entries merge while distinct price/tag stays separate")
+        local foundMergedQty = 0
+        for _, r in ipairs(mergedStock) do
+            if r.unitPrice == 98 then foundMergedQty = r.availableQuantity end
+        end
+        T.equal(foundMergedQty, 2, "merged Gold Ring sums quantity to 2")
+
+        -- Quick stock filter pills: queued / special / affordable
+        local filterSample = {
+            { tradeKey = "f1", name = "Bandage", category = "Medical", unitPrice = 15, availableQuantity = 4, selectedQuantity = 1 },
+            { tradeKey = "f2", name = "Gold Ring", category = "Accessory", unitPrice = 98, availableQuantity = 2, priceTagText = "Specialty" },
+            { tradeKey = "f3", name = "Katana", category = "Weapon", unitPrice = 500, availableQuantity = 1 },
+        }
+        local qOnly = I.buildCategorizedDisplayRows(filterSample, {}, "", { mode = "queued" })
+        T.equal(#qOnly, 2, "queued filter shows only Bandage + Medical header")
+        T.equal(qOnly[2].name, "Bandage", "queued filter keeps Bandage")
+        local sOnly = I.buildCategorizedDisplayRows(filterSample, {}, "", { mode = "special" })
+        T.equal(#sOnly, 2, "special filter shows only Specialty Gold Ring + Accessory header")
+        T.equal(sOnly[2].name, "Gold Ring", "special filter keeps Gold Ring")
+        local aOnly = I.buildCategorizedDisplayRows(filterSample, {}, "", { mode = "affordable", spendingPower = 120 })
+        T.equal(#aOnly, 4, "affordable ($120) keeps Bandage + Gold Ring (excludes $500 Katana)")
+
+        -- Right-click category batch queue / clear
+        local catWin = setmetatable({
+            tradeDraft = { buy = {}, sell = {} },
+            tradePlayerRows = {
+                { tradeSide = "sell", tradeKey = "a1", fullType = "Base.Ring1", category = "Accessory", availableQuantity = 2, selectedQuantity = 0 },
+                { tradeSide = "sell", tradeKey = "a2", fullType = "Base.Neck1", category = "Accessory", availableQuantity = 1, selectedQuantity = 0 },
+                { tradeSide = "sell", tradeKey = "w1", fullType = "Base.Katana", category = "Weapon", availableQuantity = 3, selectedQuantity = 0 },
+            },
+            updateTradeTotalsAndControls = function() end,
+        }, { __index = _G.ISPsychopatzTradeWindow })
+        T.truthy(catWin:toggleTradeCategoryQueue("sell", "accessory"), "batch queue Accessory")
+        T.equal(catWin.tradePlayerRows[1].selectedQuantity, 2, "Ring1 queued to max 2")
+        T.equal(catWin.tradePlayerRows[2].selectedQuantity, 1, "Neck1 queued to max 1")
+        T.equal(catWin.tradePlayerRows[3].selectedQuantity, 0, "Weapon untouched")
+        T.truthy(catWin:toggleTradeCategoryQueue("sell", "accessory"), "second toggle clears Accessory")
+        T.equal(catWin.tradePlayerRows[1].selectedQuantity, 0, "Ring1 cleared")
+        T.equal(catWin.tradePlayerRows[2].selectedQuantity, 0, "Neck1 cleared")
+
+        -- Deal-First Haggle preview math + applyHaggleResult + portrait reaction inheritance
+        local playedAnims = {}
+        local haggleWin = setmetatable({
+            npcId = "actor_carrie",
+            tradeDraft = { buy = {}, sell = {} },
+            haggleHandler = { submitOffer = function() return true end, acceptCounter = function() return true end },
+            haggleBarOpen = true,
+            portraitPart = {
+                portrait = {
+                    pulseSpeech = function(_, _t, g) playedAnims[#playedAnims + 1] = tostring(g or "speech") end,
+                    playAnimation = function(_, g) playedAnims[#playedAnims + 1] = "anim:" .. tostring(g) end,
+                },
+            },
+            updateTradeTotalsAndControls = function() end,
+        }, { __index = _G.ISPsychopatzTradeWindow })
+        local buyNet, buySave = haggleWin:computeHaggledNet({ buyTotal = 100, sellTotal = 0, netTotal = 100, grossTotal = 100 }, 0.15)
+        T.equal(buyNet, 85, "15% buy haggle reduces $100 net to $85")
+        T.equal(buySave, 15, "15% buy haggle saves $15")
+        local sellNet, sellBonus = haggleWin:computeHaggledNet({ buyTotal = 0, sellTotal = 100, netTotal = -100, grossTotal = 100 }, 0.10)
+        T.equal(sellNet, -110, "10% sell haggle bumps payout to $110")
+        T.equal(sellBonus, 10, "10% sell haggle bonus is $10")
+        haggleWin:applyHaggleResult({ outcome = "counter", counterDiscount = 0.08, patience = 2, maxPatience = 3, replyText = "Meet me at 8%." })
+        T.equal(haggleWin.haggleState.counterDiscount, 0.08, "counter-offer stored on haggleState")
+        T.equal(haggleWin.haggleState.patience, 2, "patience decremented on counter")
+        haggleWin:applyHaggleResult({ outcome = "accepted", appliedDiscount = 0.10, patience = 2, maxPatience = 3, replyText = "Deal." })
+        T.equal(haggleWin.haggleState.activeDiscount, 0.10, "accepted haggle locks 10% discount")
+        T.equal(haggleWin.haggleBarOpen, false, "accepted haggle folds inline bar cleanly")
+        T.truthy(#playedAnims >= 2, "haggle outcomes trigger live portrait animations")
 
         local blockedRow = {
             tradeSide = "sell", tradeKey = "k_compost", fullType = "Base.Compost",

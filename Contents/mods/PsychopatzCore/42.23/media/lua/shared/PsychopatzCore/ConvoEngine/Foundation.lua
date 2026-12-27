@@ -94,8 +94,18 @@ local function facetKnown(knowledge, facet)
         return knowledge.factionKnown == true
             or nonEmpty(knowledge.factionID)
             or nonEmpty(knowledge.factionName)
+    elseif facet == "occupation" or facet == "role" then
+        if knowledge.roleKnown == false then return false end
+        return knowledge.roleKnown == true
+            or nonEmpty(knowledge.knownRoleLabel)
+            or nonEmpty(knowledge.knownRoleID)
     end
     return false
+end
+
+function Foundation.IsFacetKnown(context, facet)
+    local knowledge = identityKnowledge(context)
+    return facetKnown(knowledge, tostring(facet or ""))
 end
 
 local function available(definition, context)
@@ -109,6 +119,8 @@ local function available(definition, context)
         return not facetKnown(knowledge, "surname")
     elseif subject == "IDENTITY_FACTION" then
         return not facetKnown(knowledge, "faction")
+    elseif subject == "IDENTITY_OCCUPATION" then
+        return not facetKnown(knowledge, "occupation")
     end
     return true
 end

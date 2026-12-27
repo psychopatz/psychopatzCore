@@ -474,6 +474,24 @@ function Hooks.Select(actor, context, options)
     collectPhysicalStrainHooks(actor, context, candidates)
 
     if #candidates == 0 then return {} end
+    local rh = PsychopatzCore and PsychopatzCore.Conversation
+        and PsychopatzCore.Conversation.RepeatHistory or nil
+    if rh and type(rh.Check) == "function" then
+        local filtered = {}
+        local hookCtx = {
+            characterUUID = playerKey,
+            actorID = type(actor) == "table" and (actor.actorId or actor.id) or (context and (context.actorID or context.npcID)),
+            worldAgeHours = context and context.worldAgeHours,
+        }
+        for i = 1, #candidates do
+            local c = candidates[i]
+            local subj = "hook:" .. tostring(c.id or i)
+            local ok = rh.Check(subj, { scope = "pair", maxUses = 1 }, hookCtx)
+            if ok then filtered[#filtered + 1] = c end
+        end
+        candidates = filtered
+        if #candidates == 0 then return {} end
+    end
     PC_Util.sort(candidates, compareHooks)
 
     local maxHooks = tonumber(options.maxHooks) or Hooks.MAX_HOOKS
@@ -534,7 +552,16 @@ function Hooks.TryDispatch(ctx, ir)
     if type(ctx) ~= "table" or type(ctx.activeConvoHook) ~= "table" then return nil end
     local raw = type(ir) == "table" and (ir.rawText or ir.normalizedText) or ""
     if raw == "" then return nil end
-    return Hooks.AnswerFollowUp(ctx.activeConvoHook, raw)
+    local answered = Hooks.AnswerFollowUp(ctx.activeConvoHook, raw)
+    if answered ~= nil then
+        local rh = PsychopatzCore and PsychopatzCore.Conversation
+            and PsychopatzCore.Conversation.RepeatHistory or nil
+        if rh and type(rh.Commit) == "function" and ctx.activeConvoHook.id then
+            rh.Commit("hook:" .. tostring(ctx.activeConvoHook.id), { scope = "pair", maxUses = 1 }, ctx, "acknowledged")
+        end
+        ctx.activeConvoHook = nil
+    end
+    return answered
 end
 
 function Hooks.BuildFollowUpChoice(hooks)

@@ -106,6 +106,76 @@ function Session:loadHistory()
     return messages
 end
 
+local ROOT_NODE_IDS = {
+    landing = true,
+    start = true,
+    greeting = true,
+    root = true,
+}
+
+local function getAtmosphere()
+    local eng = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
+    if eng and type(eng.ConvoAtmosphere) == "table" then return eng.ConvoAtmosphere end
+    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere")
+    return (ok and type(mod) == "table") and mod or nil
+end
+
+local function getRepeatHistory()
+    local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+    if conv and type(conv.RepeatHistory) == "table" then return conv.RepeatHistory end
+    local ok, mod = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationRepeatHistory")
+    return (ok and type(mod) == "table") and mod or nil
+end
+
+function Session.GetTimeGapGreeting(characterUUID, npcID, relationship, context)
+    local rh = getRepeatHistory()
+    if not rh or type(rh.GetLastVisitGapHours) ~= "function" then return nil, nil end
+    local gap = rh.GetLastVisitGapHours(characterUUID, npcID, type(context) == "table" and context.worldAgeHours or nil)
+    if gap == nil then return nil, nil end
+    local topic = nil
+    if gap < 2.0 then
+        topic = "just_talked"
+    elseif gap >= 72.0 then
+        topic = "days_later"
+    end
+    if not topic then return nil, gap end
+    pcall(require, "PsychopatzCore/Dialogue/Social/repeat_topic")
+    local dlg = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
+    if not dlg or type(dlg.HasPool) ~= "function" or not dlg.HasPool("core.social.time_gap_opening") then
+        return nil, gap
+    end
+    local rel = type(relationship) == "table" and relationship or {}
+    local app = tonumber(rel.approval) or 0
+    local ff = (app <= -15 and "aversive") or (app >= 20 and "positive") or "neutral"
+    local line = dlg.Select("core.social.time_gap_opening", {
+        actorID = tostring(npcID or "npc"),
+        topic = topic,
+        feelingFamily = ff,
+        bondClass = type(rel.bond) == "table" and rel.bond.class or nil,
+        isEstranged = type(rel.bond) == "table" and rel.bond.estranged == true or false,
+    })
+    return (type(line) == "string" and line ~= "") and line or nil, gap
+end
+
+function Session:tickAtmosphere(isRepeat)
+    local atmo = getAtmosphere()
+    if not atmo or type(atmo.NewPatience) ~= "function" or type(atmo.TickTurn) ~= "function" then
+        return nil
+    end
+    if not self._atmospherePatience then
+        self._atmospherePatience = atmo.NewPatience(self.context and self.context.actor or nil, self.context)
+    end
+    local tick = atmo.TickTurn(self._atmospherePatience, self.context and self.context.actor or nil, self.context, {
+        isRepeat = isRepeat == true,
+    })
+    if type(tick) == "table" and type(tick.wrapCue) == "string" and tick.wrapCue ~= "" then
+        self:queueMessage("npc", { text = tick.wrapCue, fallback = tick.wrapCue }, {
+            portraitAnimation = "shrug",
+        })
+    end
+    return tick
+end
+
 function Session:start()
     self:loadHistory()
     self:enterNode(self.spec.start or "start", self.spec.suppressStartPrompt == true)
@@ -203,12 +273,27 @@ function Session:append(speaker, payload, metadata)
         self.lastNpcMessageAt = now()
     end
     if kind == "npc" then
+        local overridePortraitPart = (self.view.host and self.view.host.activePortraitPart)
+            or self.view.activePortraitPart or nil
         if PerformancePipeline and type(PerformancePipeline.HandleConversationMessage) == "function" then
             PerformancePipeline.HandleConversationMessage(message, {
                 view = self.view,
                 session = self,
                 surfaceID = self.conversationID,
             })
+        elseif overridePortraitPart and overridePortraitPart.portrait then
+            if overridePortraitPart.portrait.pulseSpeech then
+                overridePortraitPart.portrait:pulseSpeech(
+                    Text.Resolve(message.payload),
+                    message.portraitAnimation
+                )
+            elseif message.portraitAnimation
+                and overridePortraitPart.portrait.playAnimation
+            then
+                overridePortraitPart.portrait:playAnimation(
+                    message.portraitAnimation
+                )
+            end
         elseif self.view.squadStage
             and type(self.view.squadStage.pulseSpeech) == "function"
         then
@@ -438,6 +523,29 @@ function Session:setChoices(choices)
         end
     end
     local authoredCount = #output
+    -- Auto-exit empty submenus (e.g. after learning the last About You facet)
+    -- so the player isn't trapped staring at a lone "Back to topics" button.
+    local curNode = tostring(self.currentNodeID or "")
+    local rootStart = tostring(self.spec and self.spec.start or "landing")
+    if curNode ~= "" and curNode ~= rootStart and not ROOT_NODE_IDS[curNode]
+        and authoredCount > 0 and self.spec and self.spec.nodes
+        and (self.spec.nodes[rootStart] ~= nil or self.spec.nodes.landing ~= nil)
+    then
+        local hasActionable = false
+        for i = 1, authoredCount do
+            if output[i].isBackout ~= true then
+                hasActionable = true
+                break
+            end
+        end
+        if not hasActionable and not self._autoExitingSubmenu then
+            self._autoExitingSubmenu = true
+            local targetRoot = self.spec.nodes.landing and "landing" or rootStart
+            self:enterNode(targetRoot, true)
+            self._autoExitingSubmenu = false
+            return true
+        end
+    end
     -- A conversation definition may adapt the normalized authored choices to
     -- another typed, presentation-only choice source. Core remains the owner
     -- of the native choice part and session lifecycle; the callback is a
@@ -512,6 +620,9 @@ function Session:selectChoice(choice)
     evaluate(choice.action, self.context, choice.source, self)
     local response = evaluate(choice.response, self.context, choice.source, self)
     if response then self:queueMessage("npc", response) end
+    if choice.isBackout ~= true and choice.close ~= true and choice.log ~= false then
+        self:tickAtmosphere(false)
+    end
     self.pendingChoiceHadResponse = response ~= nil
     self.pendingSuppressNextPrompt = choice.suppressNextPrompt == true
     self.pendingAfterResponse = choice.afterResponse or (choice.source and choice.source.afterResponse)
@@ -536,6 +647,10 @@ function Session:finishPending()
         self.pendingChoiceHadResponse = nil
         local reason = self.pendingCloseReason or "choice_close"
         self.pendingCloseReason = nil
+        local rh = getRepeatHistory()
+        if rh and type(rh.RecordVisit) == "function" and self.npcID then
+            rh.RecordVisit(self.characterUUID, self.npcID, self.context and self.context.worldAgeHours)
+        end
         self.view:close(reason)
         return
     end

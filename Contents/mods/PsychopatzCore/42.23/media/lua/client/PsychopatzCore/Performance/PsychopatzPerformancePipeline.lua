@@ -217,6 +217,21 @@ local function resolveCueFromMessage(message, opts, ctx)
     return cue
 end
 
+local function animatePortraitPart(part, text, portraitAnim, durationMs)
+    local portrait = part and part.portrait or nil
+    if not portrait then return false end
+    local played = false
+    if portrait.pulseSpeech then
+        pcall(portrait.pulseSpeech, portrait, text, portraitAnim)
+        played = true
+    end
+    if portraitAnim and portrait.playAnimation then
+        pcall(portrait.playAnimation, portrait, portraitAnim, durationMs)
+        played = true
+    end
+    return played
+end
+
 -- Unified entry point for any conversation message (PH, DTAbstract, DTLive, Core).
 function Pipeline.HandleConversationMessage(message, opts)
     if type(message) ~= "table" then return { playedVoice = false, playedAnim = false } end
@@ -240,19 +255,24 @@ function Pipeline.HandleConversationMessage(message, opts)
     local view = ctx.view
     local text = tostring(message.text or "")
     local portraitAnim = (cue and cue.portraitAnim) or message.portraitAnimation
+    local durationMs = cue and cue.durationMs
 
     -- 1. Portrait / SquadStage animation (semantic cue first; text fallback only if absent).
-    if view and view.squadStage and type(view.squadStage.pulseSpeech) == "function" then
+    --    Any active secondary surface (e.g. TradeWindow) attached to the same host
+    --    registers itself as `host.activePortraitPart` (or `view.activePortraitPart`)
+    --    while open, keeping ONE single animation path with zero UI coupling.
+    local overridePortraitPart = (view and view.host and view.host.activePortraitPart)
+        or (view and view.activePortraitPart)
+        or nil
+    if overridePortraitPart and overridePortraitPart.portrait then
+        if animatePortraitPart(overridePortraitPart, text, portraitAnim, durationMs) then
+            result.playedAnim = true
+        end
+    elseif view and view.squadStage and type(view.squadStage.pulseSpeech) == "function" then
         pcall(view.squadStage.pulseSpeech, view.squadStage, ctx.actorID, text, portraitAnim)
         result.playedAnim = true
     elseif view and view.portraitPart and view.portraitPart.portrait then
-        local portrait = view.portraitPart.portrait
-        if portrait.pulseSpeech then
-            pcall(portrait.pulseSpeech, portrait, text, portraitAnim)
-            result.playedAnim = true
-        end
-        if portraitAnim and portrait.playAnimation then
-            pcall(portrait.playAnimation, portrait, portraitAnim, cue and cue.durationMs)
+        if animatePortraitPart(view.portraitPart, text, portraitAnim, durationMs) then
             result.playedAnim = true
         end
     end

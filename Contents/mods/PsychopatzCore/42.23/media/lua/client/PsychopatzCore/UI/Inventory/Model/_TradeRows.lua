@@ -220,41 +220,60 @@ end
 
 function Model.BuildTradeStockRows(items)
     local rows = {}
+    local mergedByKey = {}
     for index = 1, #(items or {}) do
         local item = items[index]
         local fullType = tostring(item and item.fullType or "")
         local quantity = math.max(0, math.floor(number(
             item and (item.quantity or item.availableQuantity), 0
         )))
+        local unitPrice = math.max(0, math.floor(number(item and item.unitPrice, 0)))
         if fullType ~= "" and quantity > 0
-            and number(item and item.unitPrice, 0) > 0
+            and unitPrice > 0
             and item.tradable ~= false
             and item.disabled ~= true
             and item.guardEquipment ~= true
         then
-            local metadata = Helpers.probe(fullType)
-            local explicitName = rowName(item)
-            if explicitName == fullType then explicitName = "" end
-            local resolvedName = explicitName ~= "" and explicitName or metadata.name
-            local explicitCategory = tostring(item.category or "")
-            local resolvedCategory = (explicitCategory ~= "" and explicitCategory ~= "Item")
-                and explicitCategory or (metadata.category or "Item")
-            local row = {
-                source = "trader",
-                id = tostring(item.itemID or fullType),
-                fullType = fullType,
-                name = resolvedName,
-                category = resolvedCategory,
-                texture = item.texture or metadata.texture,
-                weight = number(item.weight, metadata.weight),
-                unitWeight = number(item.unitWeight, metadata.weight),
-                stack = quantity,
-                stateful = true,
-                priceTagText = item.priceTagText,
-                priceTooltip = item.priceTooltip,
-            }
-            decorate(row, "buy", quantity, item.unitPrice)
-            rows[#rows + 1] = row
+            local mergeKey = table.concat({
+                fullType,
+                tostring(unitPrice),
+                tostring(item.priceTagText or ""),
+                tostring(item.recordFactor or ""),
+            }, "\031")
+            local existing = mergedByKey[mergeKey]
+            if existing then
+                local nextQty = (existing.availableQuantity or existing.stack or 0) + quantity
+                existing.stack = nextQty
+                existing.availableQuantity = nextQty
+                if existing.catalogCells then
+                    existing.catalogCells.availability = tostring(nextQty)
+                end
+            else
+                local metadata = Helpers.probe(fullType)
+                local explicitName = rowName(item)
+                if explicitName == fullType then explicitName = "" end
+                local resolvedName = explicitName ~= "" and explicitName or metadata.name
+                local explicitCategory = tostring(item.category or "")
+                local resolvedCategory = (explicitCategory ~= "" and explicitCategory ~= "Item")
+                    and explicitCategory or (metadata.category or "Item")
+                local row = {
+                    source = "trader",
+                    id = tostring(item.itemID or fullType),
+                    fullType = fullType,
+                    name = resolvedName,
+                    category = resolvedCategory,
+                    texture = item.texture or metadata.texture,
+                    weight = number(item.weight, metadata.weight),
+                    unitWeight = number(item.unitWeight, metadata.weight),
+                    stack = quantity,
+                    stateful = true,
+                    priceTagText = item.priceTagText,
+                    priceTooltip = item.priceTooltip,
+                }
+                decorate(row, "buy", quantity, unitPrice)
+                rows[#rows + 1] = row
+                mergedByKey[mergeKey] = row
+            end
         end
     end
     PC_Util.sort(rows, compareRowsByName)
