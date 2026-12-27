@@ -239,9 +239,4 @@ function Animations.Unsubscribe(ownerToken)
     return true
 end
 
--- Auto-load built-in Core drop-in definitions so both PZ runtime and headless
--- Lua tests always observe the canonical Core portrait gestures & emotions.
-require "PsychopatzCore/Definitions/Animations/CoreGestures"
-require "PsychopatzCore/Definitions/Animations/CoreEmotions"
-
 return Animations

@@ -4,6 +4,8 @@ local Descriptor = require
     "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Descriptor"
 local Equipment = require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Equipment"
 local Animations = require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"
+require "PsychopatzCore/Definitions/Animations/CoreGestures"
+require "PsychopatzCore/Definitions/Animations/CoreEmotions"
 local Window = PsychopatzPortraitPanel
 
 local function normalizeScreenVariant(value)

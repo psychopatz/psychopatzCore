@@ -10,6 +10,8 @@ require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
 require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
 require "PsychopatzCore/Voice/PsychopatzVoicePlayback"
 require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"
+require "PsychopatzCore/Definitions/Animations/CoreGestures"
+require "PsychopatzCore/Definitions/Animations/CoreEmotions"
 require "PsychopatzCore/Performance/PsychopatzPerformanceCues"
 
 PsychopatzCore = PsychopatzCore or {}

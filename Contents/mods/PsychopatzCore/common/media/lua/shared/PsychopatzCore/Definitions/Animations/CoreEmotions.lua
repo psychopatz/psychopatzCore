@@ -2,8 +2,9 @@
 -- Backed by shared .x clips under PsychopatzCore/common/media/anims_X/Bob/PC_Social/
 -- and Core Portrait AnimSet XMLs under AnimSets/zombie/idle/PNC_PortraitCry*.xml.
 
-local Animations = PsychopatzCore and PsychopatzCore.Performance
-    and PsychopatzCore.Performance.Animations or nil
+local Animations = (PsychopatzCore and PsychopatzCore.Performance
+    and PsychopatzCore.Performance.Animations)
+    or require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"
 if not Animations or type(Animations.Register) ~= "function" then
     return false
 end

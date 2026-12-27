@@ -1,8 +1,9 @@
 -- Built-in Core portrait gesture registrations (self-registering drop-in).
 -- Shared by PsychopatzCore portraits, DynamicTrading, ProjectHoomans, and addons.
 
-local Animations = PsychopatzCore and PsychopatzCore.Performance
-    and PsychopatzCore.Performance.Animations or nil
+local Animations = (PsychopatzCore and PsychopatzCore.Performance
+    and PsychopatzCore.Performance.Animations)
+    or require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"
 if not Animations or type(Animations.Register) ~= "function" then
     return false
 end
