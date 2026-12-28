@@ -47,12 +47,20 @@ local function makeLexMeta(entry)
 end
 
 local function setSelected(result, patternID, ir, confidence)
+    local prevIR = result.selected and result.selected.ir or nil
+    local prevDiag = type(prevIR) == "table" and type(prevIR.diagnostics) == "table" and prevIR.diagnostics or nil
+    local prevPattern = (prevDiag and prevDiag.matchedPattern)
+        or (result.selected and result.selected.patternID)
+        or patternID
+    local effectivePattern = (prevIR and prevIR.intent == ir.intent and prevPattern) or patternID
     ir.confidence = confidence
-    ir.provenance = { pattern = patternID, parser = "lexicon_pragmatics" }
+    ir.provenance = { pattern = effectivePattern, parser = "lexicon_pragmatics" }
+    ir.diagnostics = type(ir.diagnostics) == "table" and ir.diagnostics or {}
+    ir.diagnostics.matchedPattern = effectivePattern
     ir.rawText = ir.rawText or (result and result.rawText) or ""
     ir.normalizedText = ir.normalizedText or (result and result.normalizedText) or ir.rawText
     local desc = {
-        patternID = patternID,
+        patternID = effectivePattern,
         pass = "exact",
         score = confidence,
         confidence = confidence,
@@ -299,6 +307,7 @@ function Pragmatics.AnnotateResult(rawText, result, options)
     end
 
     if match and match.entry and not Matchers.IsSelfDirected(clean)
+        and not (roles.subject == "SELF" and roles.target ~= "LISTENER" and roles.target ~= "LISTENER_KIN")
         and (match.entry.form == "noun" or match.entry.form == "adj" or match.entry.form == "phrase")
     then
         local shouldInsult = (selIntent == "INSULT")
