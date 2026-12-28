@@ -105,6 +105,12 @@ function Parser.ParseCandidates(text, options)
                     chosen = coreBundle
                 end
             end
+            if options._profanityAnnotated ~= true then
+                local okP, Pragmatics = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
+                if okP and type(Pragmatics) == "table" and type(Pragmatics.AnnotateResult) == "function" then
+                    Pragmatics.AnnotateResult(text, chosen)
+                end
+            end
             recordMissedTelemetry(text, clauseFrame.coreText, chosen)
             if cacheKey and type(chosen) == "table" then
                 storeParseCache(cacheKey, IR.Clone(chosen))
@@ -249,6 +255,12 @@ function Parser.ParseCandidates(text, options)
                     noMatch = false,
                 },
             }
+            if options._clauseCorePass ~= true and options._profanityAnnotated ~= true then
+                local okP, Pragmatics = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
+                if okP and type(Pragmatics) == "table" and type(Pragmatics.AnnotateResult) == "function" then
+                    Pragmatics.AnnotateResult(text, vfResult)
+                end
+            end
             storeParseCache(cacheKey, IR.Clone(vfResult))
             return vfResult
         end

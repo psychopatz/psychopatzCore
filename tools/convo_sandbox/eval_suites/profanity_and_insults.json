@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "owner": "PsychopatzCore",
+  "description": "Held-out evaluation suite for the 7-context profanity, survival insult, hate-speech, and Scunthorpe survival-word NLU router.",
+  "cases": [
+    {
+      "name": "insult_directed_noun_mild",
+      "category": "profanity",
+      "text": "you are an idiot",
+      "expectIntent": "INSULT",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "insult_directed_coward",
+      "category": "profanity",
+      "text": "you're a coward",
+      "expectIntent": "INSULT",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "insult_directed_adj_useless",
+      "category": "profanity",
+      "text": "you're useless",
+      "expectIntent": "INSULT",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "insult_directed_phrase_severe",
+      "category": "profanity",
+      "text": "you piece of shit",
+      "expectIntent": "INSULT",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "hostile_dismissal_fuck_off",
+      "category": "profanity",
+      "text": "fuck off",
+      "expectIntent": "HOSTILE_REMARK",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "swear_vent_bare_fuck",
+      "category": "profanity",
+      "text": "fuck",
+      "expectIntent": "SWEAR_VENT",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "swear_vent_what_the_fuck",
+      "category": "profanity",
+      "text": "what the fuck",
+      "expectIntent": "SWEAR_VENT",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "swear_vent_damn_it",
+      "category": "profanity",
+      "text": "damn it",
+      "expectIntent": "SWEAR_VENT",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "world_complaint_rain",
+      "category": "profanity",
+      "text": "fuck this rain",
+      "expectIntent": "COMPLAIN",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "world_complaint_zombies",
+      "category": "profanity",
+      "text": "fuck these zombies",
+      "expectIntent": "COMPLAIN",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "self_reflection_idiot",
+      "category": "profanity",
+      "text": "i'm an idiot",
+      "expectIntent": "SELF_REFLECTION",
+      "expectBranch": "SELF_REFLECTION_RECEIVED"
+    },
+    {
+      "name": "negated_insult_not_an_idiot",
+      "category": "profanity",
+      "text": "you're not an idiot",
+      "expectIntent": "COMPLIMENT",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "positive_profanity_thank_fuck",
+      "category": "profanity",
+      "text": "thank fuck",
+      "expectIntent": "THANK",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "positive_profanity_awesome",
+      "category": "profanity",
+      "text": "you're fucking awesome",
+      "expectIntent": "COMPLIMENT",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "positive_profanity_hell_yeah",
+      "category": "profanity",
+      "text": "hell yeah",
+      "expectIntent": "AGREE",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "scunthorpe_pass_bandage",
+      "category": "profanity",
+      "text": "pass me the bandage",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 -- Kahlua2 / Lua 5.1 safe (no bare table.sort, no next(), no hot-path closures).
 
 local LexiconRegistry = require "PsychopatzCore/ConvoEngine/Social/LexiconRegistry"
+local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
 require "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -195,43 +196,43 @@ local function makeLexMeta(entry)
 end
 
 local function setSelected(result, patternID, ir, confidence)
+    ir.confidence = confidence
+    ir.provenance = { pattern = patternID, parser = "lexicon_pragmatics" }
+    ir.rawText = ir.rawText or (result and result.rawText) or ""
+    ir.normalizedText = ir.normalizedText or (result and result.normalizedText) or ir.rawText
     local desc = {
         patternID = patternID,
-        pass = "lexicon_pragmatics",
+        pass = "exact",
         score = confidence,
         confidence = confidence,
         selected = true,
         recovered = false,
         ir = ir,
     }
-    result.candidates = type(result.candidates) == "table" and result.candidates or {}
-    if result.selected then
-        result.selected.selected = false
-    end
-    result.candidates[#result.candidates + 1] = desc
+    -- Pragmatic override replaces superseded raw candidates (e.g. legacy pnc.social.profanity)
+    -- so downstream candidate selectors cannot resurrect the wrong pragmatic frame.
+    result.candidates = { desc }
     result.selected = desc
-    result.selectedIndex = #result.candidates
+    result.selectedIndex = 1
     result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
-    result.diagnostics.candidateCount = #result.candidates
+    result.diagnostics.candidateCount = 1
     result.diagnostics.noMatch = false
     result.diagnostics.selectedPattern = patternID
-    result.diagnostics.selectedPass = "lexicon_pragmatics"
+    result.diagnostics.selectedPass = "exact"
     result.diagnostics.selectedConfidence = confidence
 end
 
 local function buildSocialIR(intent, speechAct, valence, intensity, socialCtx)
-    return {
-        schemaVersion = 1,
+    return IR.New({
         intent = intent,
         speechAct = speechAct,
         confidence = 0.96,
-        confidenceBand = "HIGH",
         emotionalState = { valence = valence, intensity = intensity },
         modifiers = { directed = socialCtx.directed ~= false },
         socialContext = socialCtx,
         slots = {},
         diagnostics = { recommendedRoute = "DIRECT" },
-    }
+    })
 end
 
 local INTENSIFIER_PATTERNS = {
@@ -369,8 +370,19 @@ function Pragmatics.AnnotateResult(rawText, result)
         return result
     end
 
-    -- Rule 5: Self-directed insult -> SELF_REFLECTION (0 penalty)
-    if match and match.entry and isSelfDirected(clean) then
+    -- Rule 5: Self-directed insult -> SELF_REFLECTION (0 penalty).
+    -- Require an article ("a"/"an"), adverb ("so"/"fucking"/"such"), "i feel", or adj form
+    -- so bare nickname self-introductions (e.g. "im psycho") never get clobbered.
+    local isIdentityIntro = (selIR and (selIntent == "INTRODUCE" or selIR.subject == "IDENTITY" or tostring(selIR.action or "") == "INTRODUCE"))
+        or (result.selected and string.find(tostring(result.selected.patternID or ""), "intro", 1, true) ~= nil)
+    local hasSelfInsultCue = (match and match.entry and match.entry.form == "adj")
+        or string.find(clean, "%f[%a]a%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]an%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]so%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]such%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]fucking%f[%A]") ~= nil
+        or string.find(clean, "^i feel ") ~= nil
+    if match and match.entry and isSelfDirected(clean) and hasSelfInsultCue and not isIdentityIntro then
         local ir = buildSocialIR("SELF_REFLECTION", "SELF_REFLECTION", "negative", "moderate", {
             directed = false,
             selfDirected = true,
@@ -408,8 +420,8 @@ function Pragmatics.AnnotateResult(rawText, result)
         return result
     end
 
-    -- Directed insult: capture canonical slot + closed primitives
-    if match and match.entry and (match.entry.form == "noun" or match.entry.form == "adj" or match.entry.form == "phrase") then
+    -- Directed insult: capture canonical slot + closed primitives (never treat bare "im <noun>" intros as insults)
+    if match and match.entry and not isSelfDirected(clean) and (match.entry.form == "noun" or match.entry.form == "adj" or match.entry.form == "phrase") then
         local shouldInsult = (selIntent == "INSULT")
             or (selIntent == "" or selIntent == "ASK_CLARIFICATION" or selIntent == "HOSTILE_REMARK")
             or isSecondPerson(clean)

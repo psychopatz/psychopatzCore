@@ -404,6 +404,10 @@ class ConvoSandboxGUI:
         self._tokens_tab = tab_tokens_wrap
         tab_events = make_scrollable_tab("Events")
         tab_stories = make_scrollable_tab("Stories")
+        tab_lexicons_wrap = tk.Frame(nb, bg=PANEL)
+        nb.add(tab_lexicons_wrap, text="Lexicons")
+        self._lexicons_tab = tab_lexicons_wrap
+        self._build_lexicons_tab(tab_lexicons_wrap)
         nb.bind("<<NotebookTabChanged>>", lambda _e: self._on_tab_changed())
 
         # --- Tab 1: Quick (curated everyday controls) ---
@@ -872,6 +876,99 @@ class ConvoSandboxGUI:
             self._dispatch_event(f"replay:{last_ev.get('event')}", last_ev["pool"], str(last_ev.get("event") or "replay"), ov, False)
         elif last_say:
             self._send_message(last_say)
+
+    def _build_lexicons_tab(self, parent: tk.Frame) -> None:
+        self._lex_entries: list[dict[str, Any]] = []
+        self._lex_search_var = tk.StringVar(value="")
+        self._lex_kind_var = tk.StringVar(value="all")
+        self._lex_sev_var = tk.StringVar(value="all")
+        self._lex_mirror_var = tk.StringVar(value="all")
+        self._lex_probe_var = tk.StringVar(value="")
+        self._lex_probe_out_var = tk.StringVar(value="Type a word/phrase and press Test.")
+
+        hdr = tk.Frame(parent, bg=PANEL)
+        hdr.pack(fill="x", padx=6, pady=(6, 2))
+        ttk.Label(hdr, text="Search:", background=PANEL).pack(side="left")
+        ttk.Entry(hdr, textvariable=self._lex_search_var, width=14).pack(side="left", fill="x", expand=True, padx=4)
+        ttk.Button(hdr, text="Load", command=self._refresh_lexicons).pack(side="right")
+
+        flt = tk.Frame(parent, bg=PANEL)
+        flt.pack(fill="x", padx=6, pady=2)
+        for lbl, var, vals in (
+            ("Kind", self._lex_kind_var, ("all", "intelligence", "competence", "character", "trade", "sanity", "vulgar", "hate_speech")),
+            ("Sev", self._lex_sev_var, ("all", "mild", "moderate", "severe")),
+            ("Mir", self._lex_mirror_var, ("all", "true", "false")),
+        ):
+            tk.Label(flt, text=lbl, bg=PANEL, fg=MUTED, font=("Sans", 7)).pack(side="left")
+            cb = ttk.Combobox(flt, textvariable=var, values=vals, width=9, state="readonly")
+            cb.pack(side="left", padx=(2, 4))
+            cb.bind("<<ComboboxSelected>>", lambda _e: self._render_lexicon_rows())
+
+        self._lex_search_var.trace_add("write", lambda *_: self._render_lexicon_rows())
+
+        self._lex_listbox = tk.Listbox(parent, bg=CARD, fg=FG, selectbackground=ACCENT, font=("Monospace", 8), height=14)
+        self._lex_listbox.pack(fill="both", expand=True, padx=6, pady=4)
+
+        probe = ttk.LabelFrame(parent, text="Live Lexicon Test", padding=6)
+        probe.pack(fill="x", padx=6, pady=(0, 6))
+        prow = tk.Frame(probe, bg=PANEL)
+        prow.pack(fill="x")
+        ent = ttk.Entry(prow, textvariable=self._lex_probe_var)
+        ent.pack(side="left", fill="x", expand=True, padx=(0, 4))
+        ent.bind("<Return>", lambda _e: self._probe_lexicon())
+        ttk.Button(prow, text="Test", command=self._probe_lexicon).pack(side="right")
+        tk.Label(probe, textvariable=self._lex_probe_out_var, bg=PANEL, fg=MUTED, font=("Monospace", 7), wraplength=275, justify="left", anchor="w").pack(fill="x", pady=(4, 0))
+
+    def _refresh_lexicons(self) -> None:
+        if not self.client:
+            return
+        try:
+            res = self.client.send({"cmd": "INSPECT_LEXICON", "domain": "profanity", "lang": "EN", "listEntries": True})
+            self._lex_entries = res.get("entries") or []
+            self._render_lexicon_rows()
+        except Exception as exc:
+            self._lex_probe_out_var.set(f"Error: {exc}")
+
+    def _render_lexicon_rows(self) -> None:
+        if not hasattr(self, "_lex_listbox"):
+            return
+        q = self._lex_search_var.get().strip().lower()
+        k_flt = self._lex_kind_var.get()
+        s_flt = self._lex_sev_var.get()
+        m_flt = self._lex_mirror_var.get()
+        self._lex_listbox.delete(0, "end")
+        shown = 0
+        for e in self._lex_entries:
+            if k_flt != "all" and e.get("kind") != k_flt:
+                continue
+            if s_flt != "all" and e.get("severity") != s_flt:
+                continue
+            mir = "true" if e.get("mirrorable") else "false"
+            if m_flt != "all" and mir != m_flt:
+                continue
+            c = str(e.get("canonical") or "")
+            if q and q not in c and not any(q in str(a).lower() for a in (e.get("aliases") or [])):
+                continue
+            self._lex_listbox.insert("end", f"{c:<18} {e.get('form'):<9} {e.get('kind'):<12} {e.get('severity'):<8} m={mir}")
+            shown += 1
+        self._lex_probe_out_var.set(f"Showing {shown} / {len(self._lex_entries)} entries (profanity EN).")
+
+    def _probe_lexicon(self) -> None:
+        txt = self._lex_probe_var.get().strip()
+        if not txt or not self.client:
+            return
+        try:
+            res = self.client.send({"cmd": "INSPECT_LEXICON", "domain": "profanity", "lang": "EN", "text": txt})
+            if res.get("matched"):
+                e = res.get("entry") or {}
+                self._lex_probe_out_var.set(
+                    f"MATCH '{res.get('matchedText')}' -> {e.get('canonical')} "
+                    f"[{e.get('form')}|{e.get('kind')}|{e.get('severity')}|mirror={e.get('mirrorable')}]"
+                )
+            else:
+                self._lex_probe_out_var.set(f"NO MATCH for '{txt}'")
+        except Exception as exc:
+            self._lex_probe_out_var.set(f"Error: {exc}")
 
     def _on_tab_changed(self) -> None:
         if not hasattr(self, "nb"):
