@@ -414,3 +414,69 @@ function Audit.AuditFeelingCoverage(options)
         upgradeBacklog = upgradeBacklog,
     }
 end
+
+local PROFANITY_PROBES = {
+    { id = "idiot", pool = "social.act.insult", term = "idiot", form = "noun", kind = "intelligence", severity = "mild", mirrorable = true },
+    { id = "useless", pool = "social.act.insult", term = "useless", form = "adj", kind = "competence", severity = "moderate", mirrorable = true },
+    { id = "piece_of_shit", pool = "social.act.insult", term = "piece of shit", form = "phrase", kind = "vulgar", severity = "severe", mirrorable = true },
+    { id = "hate_speech_synthetic", pool = "social.act.hate_speech", term = "SYNTH_SLUR_TOKEN", form = "noun", kind = "hate_speech", severity = "severe", mirrorable = false },
+}
+
+local BAD_ENGLISH_PATTERNS = {
+    "%f[%a]a idiot%f[%A]",
+    "%f[%a]an coward%f[%A]",
+    "%f[%a]the useless here%f[%A]",
+    "%f[%a]a useless%f[%A]",
+    "%f[%a]an idiot here%f[%A]",
+}
+
+-- Deterministic grammar & zero-slur-echo audit across the 8-persona matrix.
+function Audit.ProbeProfanityMatrix(matrix)
+    matrix = matrix or Audit.BuildPersonaMatrix()
+    local dlg = PsychopatzCore.ConvoEngine.Dialogue or Dialogue
+    local findings = {}
+    local checked = 0
+
+    for pi = 1, #PROFANITY_PROBES do
+        local probe = PROFANITY_PROBES[pi]
+        for mi = 1, #matrix do
+            local p = matrix[mi]
+            local ctx = {}
+            for k, v in pairs(p.ctx) do ctx[k] = v end
+            ctx.insultForm = probe.form
+            ctx.insultKind = probe.kind
+            ctx.insultSeverity = probe.severity
+            ctx.insultMirrorable = probe.mirrorable
+            local tokens = {}
+            for k, v in pairs(p.tokens) do tokens[k] = v end
+            if probe.mirrorable then
+                tokens["slot.insult_term"] = probe.term
+            else
+                tokens["slot.insult_term"] = nil
+            end
+            ctx.tokens = tokens
+            checked = checked + 1
+            local line = dlg.Select(probe.pool, ctx, tokens, "prof_probe:" .. probe.id .. ":" .. p.id)
+            if type(line) == "string" then
+                if string.find(line, "{slot%.", 1, false) then
+                    findings[#findings + 1] = { kind = "unexpanded_slot", probe = probe.id, persona = p.id, line = line }
+                end
+                local low = string.lower(line)
+                if probe.kind == "hate_speech" and string.find(low, string.lower(probe.term), 1, true) then
+                    findings[#findings + 1] = { kind = "slur_echo", probe = probe.id, persona = p.id, line = line }
+                end
+                for bi = 1, #BAD_ENGLISH_PATTERNS do
+                    if string.find(low, BAD_ENGLISH_PATTERNS[bi]) then
+                        findings[#findings + 1] = { kind = "bad_grammar", probe = probe.id, persona = p.id, line = line }
+                    end
+                end
+            end
+        end
+    end
+
+    return {
+        ok = #findings == 0,
+        checked = checked,
+        findings = findings,
+    }
+end

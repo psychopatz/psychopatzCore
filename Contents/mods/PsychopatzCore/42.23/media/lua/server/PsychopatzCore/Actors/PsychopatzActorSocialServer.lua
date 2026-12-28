@@ -22,6 +22,7 @@ local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 local Feeling = require "PsychopatzCore/Actors/PsychopatzFeeling"
 local Personality = require "PsychopatzCore/Actors/PsychopatzActorPersonality"
 require "PsychopatzCore/Dialogue/Social/social_acts"
+require "PsychopatzCore/Dialogue/Social/social_profanity"
 require "PsychopatzCore/Dialogue/Social/feeling_openers"
 require "PsychopatzCore/Dialogue/Social/social_acts_emotional"
 require "PsychopatzCore/Dialogue/Social/social_acts_love"
@@ -86,6 +87,16 @@ local FALLBACK_REPLIES = {
         radio_fed_up = "That's it. You're done on this frequency. *click*",
         in_person = "Watch how you talk to me.",
         in_person_fed_up = "I'm done listening to you. We're through here.",
+    },
+    HATE_SPEECH = {
+        radio = "Don't bring that filth onto this frequency. We're done. *click*",
+        radio_fed_up = "Don't bring that filth onto this frequency. We're done. *click*",
+        in_person = "I don't stand for that kind of talk. We're done here.",
+        in_person_fed_up = "I don't stand for that kind of talk. We're done here.",
+    },
+    SWEAR_VENT = {
+        radio = "Copy - sounds like a hell of a day on your end.",
+        in_person = "Rough day, huh?",
     },
     HOSTILE_REMARK = {
         radio = "Keep it civil on the band or switch off.",
@@ -289,6 +300,10 @@ local function selectReactionText(act, channel, result, args, seed, resolvedFeel
             hostile = aggro == true or ctx.relationshipTier == "hostile",
             hostilityCount = hostility,
             insultCount = hostility,
+            insultForm = args and args.insultForm or nil,
+            insultKind = args and args.insultKind or nil,
+            insultSeverity = args and args.insultSeverity or nil,
+            insultMirrorable = (args and args.insultMirrorable == true and args.insultKind ~= "hate_speech") or nil,
             topic = (extraFlags and extraFlags.topic) or (aggro and "aggro" or nil),
             traits = args and args.traits or nil,
             bondClass = extraFlags and extraFlags.bondClass or nil,
@@ -304,7 +319,20 @@ local function selectReactionText(act, channel, result, args, seed, resolvedFeel
         if type(Personality.ApplyToDialogueContext) == "function" then
             Personality.ApplyToDialogueContext(dlgCtx, actorTbl)
         end
-        text = Dialogue.Select(poolID, dlgCtx, nil, seed)
+        local dlgTokens = nil
+        local allowMirror = (args and args.insultMirrorable == true)
+            and (args.insultKind ~= "hate_speech")
+            and (hostility < 1)
+            and (not (extraFlags and extraFlags.lastMirroredTurn == true))
+            and (type(args.insultTerm) == "string" and args.insultTerm ~= "")
+        if allowMirror then
+            dlgTokens = { ["slot.insult_term"] = args.insultTerm }
+        end
+        if type(args and args.complaintTarget) == "string" and args.complaintTarget ~= "" then
+            dlgTokens = dlgTokens or {}
+            dlgTokens["slot.complaint_target"] = args.complaintTarget
+        end
+        text = Dialogue.Select(poolID, dlgCtx, dlgTokens, seed)
     end
     if not text then
         local fb = FALLBACK_REPLIES[act.id]

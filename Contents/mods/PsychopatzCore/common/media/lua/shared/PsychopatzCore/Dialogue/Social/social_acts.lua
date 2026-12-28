@@ -5,6 +5,15 @@
 
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 
+if Dialogue and type(Dialogue.RegisterKnownWhenKeys) == "function" then
+    Dialogue.RegisterKnownWhenKeys({
+        "insultForm",
+        "insultKind",
+        "insultSeverity",
+        "insultMirrorable",
+    })
+end
+
 Dialogue.Define({
     owner = "PsychopatzCore",
     pools = {
@@ -394,6 +403,7 @@ Dialogue.Define({
                 when = { channel = "radio", annoyed = true },
                 lines = {
                     "Keep running your mouth like that and I'm cutting this channel.",
+                    "One more crack like that and you're off my frequency.",
                 },
             },
             {
@@ -401,6 +411,7 @@ Dialogue.Define({
                 when = { channel = "radio", stance = "negative" },
                 lines = {
                     "You've got nerve talking tough over a radio. Stay off my channel.",
+                    "Easy to run your mouth behind a mic. Call someone who cares.",
                 },
             },
             {
@@ -408,6 +419,7 @@ Dialogue.Define({
                 when = { channel = "radio", stance = "positive" },
                 lines = {
                     "Whoa - what's gotten into you? Bad static or just a bad day?",
+                    "Ease up. Thought we were on the same side here.",
                 },
             },
             {
@@ -432,6 +444,89 @@ Dialogue.Define({
                 when = { channel = "in_person", annoyed = true },
                 lines = {
                     "Try that again and this conversation is over.",
+                    "Keep pushing it and you can talk to yourself.",
+                    "I warned you. Drop it.",
+                },
+            },
+            {
+                id = "insult_trade_noun",
+                when = { channel = "in_person", insultKind = "trade", insultForm = "noun" },
+                lines = {
+                    "Calling me {slot.insult_term|a}? Check your own math first.",
+                    "You think I'm {slot.insult_term|a}? Take your scrap somewhere else.",
+                    "If you don't like my prices, nobody's forcing you to buy.",
+                    "Fair deals keep the lights on. Don't like it, walk.",
+                    "Every item on this table cost blood to haul here.",
+                    "Run your mouth about my terms again and the counter closes.",
+                },
+            },
+            {
+                id = "insult_kind_character_noun",
+                when = { channel = "in_person", insultKind = "character", insultForm = "noun" },
+                lines = {
+                    "Funny you're calling me {slot.insult_term|a}. Look in a mirror.",
+                    "No, you're the {slot.insult_term} here.",
+                    "You don't know half of what I've been through.",
+                    "Say what you want. I know where I stand.",
+                    "Easy talk from someone who wasn't there.",
+                    "Watch how you throw accusations around.",
+                },
+            },
+            {
+                id = "insult_kind_intelligence_noun",
+                when = { channel = "in_person", insultKind = "intelligence", insultForm = "noun" },
+                lines = {
+                    "Takes one to know one, {slot.insult_term}.",
+                    "Calling me {slot.insult_term|a}? Real clever.",
+                    "Keep that sharp tongue checked.",
+                    "Yeah, well, I'm still breathing, aren't I?",
+                    "If that's the best you've got, save your breath.",
+                    "Keep talking like that and see where it gets you.",
+                },
+            },
+            {
+                id = "insult_kind_competence_adj",
+                when = { channel = "in_person", insultKind = "competence", insultForm = "adj" },
+                lines = {
+                    "Sure - call me {slot.insult_term} while I watch your back.",
+                    "Call me {slot.insult_term} again and pull your own weight next time.",
+                    "Funny - I'm the one keeping things moving out here.",
+                    "You want it done better? Step up and do it yourself.",
+                    "Watch your tone. I've earned my keep.",
+                    "I'm not standing here to be talked down to.",
+                },
+            },
+            {
+                id = "insult_kind_phrase",
+                when = { channel = "in_person", insultForm = "phrase" },
+                lines = {
+                    "Calling me a {slot.insult_term}? Watch yourself.",
+                    "Big words from someone standing right in front of me.",
+                    "Say that again and we're going to have a real problem.",
+                    "Keep your mouth shut before you regret it.",
+                    "I'm not taking that kind of talk.",
+                },
+            },
+            {
+                id = "insult_form_noun",
+                when = { channel = "in_person", insultForm = "noun" },
+                lines = {
+                    "Look who's calling me {slot.insult_term|a}.",
+                    "Calling me {slot.insult_term|a}?",
+                    "Mind your tongue around me.",
+                    "Don't start with me.",
+                    "You're asking for trouble talking like that.",
+                },
+            },
+            {
+                id = "insult_form_adj",
+                when = { channel = "in_person", insultForm = "adj" },
+                lines = {
+                    "I'm not the {slot.insult_term} one here.",
+                    "Calling me {slot.insult_term}? Think again.",
+                    "Quit running your mouth at me.",
+                    "Say that to someone who cares.",
+                    "Keep that attitude to yourself.",
                 },
             },
             {
@@ -439,6 +534,7 @@ Dialogue.Define({
                 when = { channel = "in_person", stance = "negative" },
                 lines = {
                     "Say that again and see how far it gets you.",
+                    "Keep running your mouth. See what happens.",
                 },
             },
             {
@@ -446,6 +542,7 @@ Dialogue.Define({
                 when = { channel = "in_person", stance = "positive" },
                 lines = {
                     "Come on, I thought we were past talking like that.",
+                    "What's gotten into you? That's not like you.",
                 },
             },
             {
@@ -453,6 +550,7 @@ Dialogue.Define({
                 when = { voiceRegister = "rough" },
                 lines = {
                     "Watch your damn mouth.",
+                    "Keep that crap to yourself.",
                 },
             },
             {
@@ -461,6 +559,7 @@ Dialogue.Define({
                 lines = {
                     "Watch how you talk to me.",
                     "No need for that.",
+                    "Easy. Drop the attitude.",
                 },
             },
         },
