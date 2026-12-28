@@ -194,6 +194,17 @@ T.suite("social_conversation.unified_convo_foundation", function()
             ConvoHooks.Select = origSelect
         end
     end)
+
+    T.test("social_area_safety_pool_registered_and_grounded", function()
+        T.addPackagePaths({ { "PsychopatzCore", "common" }, { "PsychopatzCore", "shared" } })
+        require("PsychopatzCore/Dialogue/Social/social_beats")
+        local Dialogue = require("PsychopatzCore/ConvoEngine/Dialogue")
+        T.truthy(Dialogue.HasPool("social.area.safety"))
+        local clearLine = Dialogue.Select("social.area.safety", { areaThreatBand = "clear" }, {}, "area_c")
+        local heavyLine = Dialogue.Select("social.area.safety", { areaThreatBand = "heavy" }, {}, "area_h")
+        T.truthy(type(clearLine) == "string" and #clearLine > 10)
+        T.truthy(type(heavyLine) == "string" and #heavyLine > 10 and heavyLine ~= clearLine)
+    end)
 end)
 
 T.finish("unified_convo_foundation")

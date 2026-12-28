@@ -5,7 +5,7 @@
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 
 if type(Dialogue.RegisterKnownWhenKeys) == "function" then
-    Dialogue.RegisterKnownWhenKeys({ "beatEventType", "threatCount" })
+    Dialogue.RegisterKnownWhenKeys({ "beatEventType", "threatCount", "areaThreatBand" })
 end
 
 Dialogue.Define({
@@ -23,6 +23,11 @@ Dialogue.Define({
             { id = "core_bf_ev_breach", when = { beatEventType = "door_breach" }, lines = { "Something broke through the door {scene.location}.", "Door gave way {scene.location}." } },
             { id = "core_bf_ev_alarm", when = { beatEventType = "house_alarm" }, lines = { "House alarm tripped {scene.location} - we should move.", "Alarm went off {scene.location}." } },
             { id = "core_bf_ev_def", tier = "fallback", lines = { "Heard trouble {scene.location}.", "Something's going on {scene.location}." } },
+        },
+        ["social.area.safety"] = {
+            { id = "core_area_heavy", when = { areaThreatBand = "heavy" }, lines = { "Plenty of deadheads moving out there - keep your head down and stay ready.", "Too much movement outside right now. Don't step out blind." } },
+            { id = "core_area_present", when = { areaThreatBand = "present" }, lines = { "Spotted a few walkers nearby - keep your eyes up.", "Got movement outside. Stay sharp if you head out." } },
+            { id = "core_area_clear", tier = "fallback", lines = { "Quiet out there from what I can tell - still, keep your guard up.", "Haven't spotted any deadheads right outside, but never trust quiet for long." } },
         },
     },
 })

@@ -428,7 +428,10 @@ function Input.Submit(view, value, part)
     if type(session.tickAtmosphere) == "function" then
         local tick = session:tickAtmosphere(false, result and result.ir or nil)
         if type(tick) == "table" and tick.refused == true and type(tick.refusalText) == "string" then
-            responses = {}
+            if type(config.onPresented) == "function" then
+                invoke(config.onPresented, view, value, result, service)
+            end
+            return true
         end
     end
     local queued, queueReason = queueResponses(

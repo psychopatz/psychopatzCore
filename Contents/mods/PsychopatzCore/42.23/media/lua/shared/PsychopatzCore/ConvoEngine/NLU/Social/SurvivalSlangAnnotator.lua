@@ -158,6 +158,7 @@ function SlangAnnotator.Annotate(rawText, result, _options)
                     result.diagnostics.selectedPattern = sub.selected.patternID
                     result.diagnostics.selectedConfidence = sub.selected.confidence
                     selIR = result.selected.ir
+                    selConf = tonumber(sub.selected.confidence) or 0.85
                     canonWord = nil
                 end
             end
