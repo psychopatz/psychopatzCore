@@ -105,11 +105,8 @@ function Parser.ParseCandidates(text, options)
                     chosen = coreBundle
                 end
             end
-            if options._profanityAnnotated ~= true then
-                local okP, Pragmatics = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
-                if okP and type(Pragmatics) == "table" and type(Pragmatics.AnnotateResult) == "function" then
-                    Pragmatics.AnnotateResult(text, chosen, options)
-                end
+            if options._annotatorsApplied ~= true and options._profanityAnnotated ~= true then
+                chosen = Internal.RunPragmaticAnnotators(text, chosen, options)
             end
             recordMissedTelemetry(text, clauseFrame.coreText, chosen)
             if cacheKey and type(chosen) == "table" then
@@ -255,11 +252,8 @@ function Parser.ParseCandidates(text, options)
                     noMatch = false,
                 },
             }
-            if options._clauseCorePass ~= true and options._profanityAnnotated ~= true then
-                local okP, Pragmatics = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
-                if okP and type(Pragmatics) == "table" and type(Pragmatics.AnnotateResult) == "function" then
-                    Pragmatics.AnnotateResult(text, vfResult, options)
-                end
+            if options._clauseCorePass ~= true and options._annotatorsApplied ~= true and options._profanityAnnotated ~= true then
+                vfResult = Internal.RunPragmaticAnnotators(text, vfResult, options)
             end
             storeParseCache(cacheKey, IR.Clone(vfResult))
             return vfResult
@@ -415,36 +409,33 @@ function Parser.ParseCandidates(text, options)
     end
     result.diagnostics.playerTone = normalized.playerTone or "neutral"
     result.diagnostics.quantity = normalized.quantity
-    if options._clauseCorePass ~= true and options._profanityAnnotated ~= true then
-        local okP, Pragmatics = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
-        if okP and type(Pragmatics) == "table" and type(Pragmatics.AnnotateResult) == "function" then
-            local selConf = result.selected and tonumber(result.selected.confidence) or 0
-            local selIntent = result.selected and result.selected.ir and tostring(result.selected.ir.intent or "") or ""
-            if (not result.selected or selConf < 0.75 or selIntent == "" or selIntent == "ASK_CLARIFICATION")
-                and options._profanityStripped ~= true
-                and type(Pragmatics.StripProfaneIntensifiers) == "function"
-            then
-                local stripped, changed = Pragmatics.StripProfaneIntensifiers(text)
-                if changed and stripped and stripped ~= "" then
-                    local retryOpts = {}
-                    for k, v in pairs(options) do retryOpts[k] = v end
-                    retryOpts._profanityStripped = true
-                    retryOpts._profanityAnnotated = true
-                    local retryRes = Parser.ParseCandidates(stripped, retryOpts)
-                    if type(retryRes) == "table" and retryRes.selected and retryRes.selected.ir then
-                        retryRes.selected.ir.socialContext = type(retryRes.selected.ir.socialContext) == "table"
-                            and retryRes.selected.ir.socialContext or {}
-                        retryRes.selected.ir.socialContext.playerTone = "rough"
-                        retryRes.selected.ir.socialContext.profaneModifier = true
-                        retryRes.selected.ir.socialContext.playerRude = true
-                        retryRes.diagnostics = type(retryRes.diagnostics) == "table" and retryRes.diagnostics or {}
-                        retryRes.diagnostics.playerTone = "rough"
-                        result = retryRes
-                    end
+    if options._clauseCorePass ~= true and options._annotatorsApplied ~= true and options._profanityAnnotated ~= true then
+        local selConf = result.selected and tonumber(result.selected.confidence) or 0
+        local selIntent = result.selected and result.selected.ir and tostring(result.selected.ir.intent or "") or ""
+        if (not result.selected or selConf < 0.75 or selIntent == "" or selIntent == "ASK_CLARIFICATION")
+            and options._profanityStripped ~= true
+        then
+            local stripped, changed = Internal.TryPreStripWithAnnotators(text)
+            if changed and stripped and stripped ~= "" then
+                local retryOpts = {}
+                for k, v in pairs(options) do retryOpts[k] = v end
+                retryOpts._profanityStripped = true
+                retryOpts._profanityAnnotated = true
+                retryOpts._annotatorsApplied = true
+                local retryRes = Parser.ParseCandidates(stripped, retryOpts)
+                if type(retryRes) == "table" and retryRes.selected and retryRes.selected.ir then
+                    retryRes.selected.ir.socialContext = type(retryRes.selected.ir.socialContext) == "table"
+                        and retryRes.selected.ir.socialContext or {}
+                    retryRes.selected.ir.socialContext.playerTone = "rough"
+                    retryRes.selected.ir.socialContext.profaneModifier = true
+                    retryRes.selected.ir.socialContext.playerRude = true
+                    retryRes.diagnostics = type(retryRes.diagnostics) == "table" and retryRes.diagnostics or {}
+                    retryRes.diagnostics.playerTone = "rough"
+                    result = retryRes
                 end
             end
-            Pragmatics.AnnotateResult(text, result, options)
         end
+        result = Internal.RunPragmaticAnnotators(text, result, options)
     end
     if options._clauseCorePass ~= true then
         recordMissedTelemetry(text, nil, result)

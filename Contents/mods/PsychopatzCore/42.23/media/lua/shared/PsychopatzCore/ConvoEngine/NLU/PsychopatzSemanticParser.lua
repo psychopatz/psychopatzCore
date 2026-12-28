@@ -183,6 +183,27 @@ local function participantCacheSig(participants)
     return "|p=" .. table.concat(parts, ",")
 end
 
+local function needsCoreferenceKey(raw)
+    local low = string.lower(raw)
+    if string.find(low, "%f[%a]he%f[%A]")
+        or string.find(low, "%f[%a]she%f[%A]")
+        or string.find(low, "%f[%a]him%f[%A]")
+        or string.find(low, "%f[%a]her%f[%A]")
+        or string.find(low, "%f[%a]they%f[%A]")
+        or string.find(low, "%f[%a]his%f[%A]")
+        or string.find(low, "%f[%a]hers%f[%A]")
+        or string.find(low, "%f[%a]them%f[%A]")
+        or string.find(low, "not him", 1, true)
+        or string.find(low, "not her", 1, true)
+        or string.find(low, "not you", 1, true)
+        or string.find(low, "no, you", 1, true)
+        or string.find(low, "no you", 1, true)
+    then
+        return true
+    end
+    return false
+end
+
 function Internal.ParseCacheKey(text, options, limit)
     if options.bypassCache == true
         or options.context ~= nil
@@ -195,13 +216,19 @@ function Internal.ParseCacheKey(text, options, limit)
     if pSig == nil then return nil end
     local raw = tostring(text or "")
     if #raw > 256 then return nil end
+    local wmSig = ""
+    if options.workingMemory ~= nil and needsCoreferenceKey(raw) then
+        local wm = options.workingMemory
+        local lastActor = type(wm) == "table" and wm.lastActorName or nil
+        wmSig = "|wm=" .. tostring(lastActor or "")
+    end
     return raw .. "|" .. tostring(limit)
         .. "|" .. (options.enableFuzzy == false and "0" or "1")
         .. "|" .. (options.enableSurfaceRecovery == false and "0" or "1")
         .. "|" .. (options.enableVerbFrames == false and "0" or "1")
         .. "|" .. (options.enableClausePreParser == false and "0" or "1")
         .. "|" .. (options.negated == true and "1" or "0")
-        .. pSig
+        .. pSig .. wmSig
 end
 
 function Internal.GetCachedParse(key)
@@ -223,6 +250,87 @@ function Internal.StoreParseCache(key, value)
         end
     end
     parseCache[key] = value
+end
+
+Parser._annotators = Parser._annotators or {}
+Parser._sortedAnnotators = Parser._sortedAnnotators or {}
+Parser._annotatorSeq = Parser._annotatorSeq or 0
+
+local function annotatorComparator(a, b)
+    if a.priority ~= b.priority then return a.priority > b.priority end
+    if a.order ~= b.order then return a.order < b.order end
+    return a.id < b.id
+end
+
+local function rebuildSortedAnnotators()
+    local list = {}
+    for _, entry in pairs(Parser._annotators) do
+        list[#list + 1] = entry
+    end
+    PC_Util.sort(list, annotatorComparator)
+    Parser._sortedAnnotators = list
+end
+
+function Parser.RegisterPragmaticAnnotator(id, fn, opts)
+    if type(id) ~= "string" or id == "" or type(fn) ~= "function" then
+        return false, "invalid_annotator"
+    end
+    local prev = Parser._annotators[id]
+    local order = prev and prev.order or (Parser._annotatorSeq + 1)
+    if not prev then Parser._annotatorSeq = order end
+    opts = type(opts) == "table" and opts or {}
+    Parser._annotators[id] = {
+        id = id,
+        fn = fn,
+        priority = tonumber(opts.priority) or 50,
+        order = order,
+        stripFn = type(opts.stripFn) == "function" and opts.stripFn or nil,
+    }
+    rebuildSortedAnnotators()
+    return true, id
+end
+
+function Parser.UnregisterPragmaticAnnotator(id)
+    if Parser._annotators[id] == nil then return false end
+    Parser._annotators[id] = nil
+    rebuildSortedAnnotators()
+    return true
+end
+
+function Parser.ListPragmaticAnnotators()
+    local out = {}
+    for i = 1, #Parser._sortedAnnotators do
+        local a = Parser._sortedAnnotators[i]
+        out[i] = { id = a.id, priority = a.priority }
+    end
+    return out
+end
+
+function Internal.RunPragmaticAnnotators(text, result, options)
+    if type(options) == "table" and options._annotatorsApplied == true then return result end
+    local list = Parser._sortedAnnotators
+    for i = 1, #list do
+        local a = list[i]
+        local ok, out = PC_Util.safeBoundary("parser.annotator." .. a.id, a.fn, text, result, options)
+        if ok and type(out) == "table" then
+            result = out
+        end
+    end
+    return result
+end
+
+function Internal.TryPreStripWithAnnotators(text)
+    local list = Parser._sortedAnnotators
+    for i = 1, #list do
+        local a = list[i]
+        if a.stripFn then
+            local ok, stripped, changed = PC_Util.safeBoundary("parser.strip." .. a.id, a.stripFn, text)
+            if ok and changed and stripped and stripped ~= "" then
+                return stripped, true
+            end
+        end
+    end
+    return nil, false
 end
 
 function Parser.ResetCache()

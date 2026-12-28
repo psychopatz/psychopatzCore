@@ -337,6 +337,67 @@ T.suite("social_conversation.lexicon_framework_and_profanity", function()
         T.equal(LexReg.Lemmatize("mocking"), "mock")
         T.equal(LexReg.Lemmatize("insulted"), "insult")
     end)
+
+    T.test("self_registering_second_domain_annotator_and_coref_cache_key", function()
+        T.addPackagePaths({ { "PsychopatzCore", "common" }, { "PsychopatzCore", "shared" } })
+        local LexReg = require("PsychopatzCore/ConvoEngine/Social/LexiconRegistry")
+        local DialogueMod = require("PsychopatzCore/ConvoEngine/Dialogue")
+        local Parser = require("PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticParser")
+
+        -- 1. Register a synthetic 2nd domain with custom schema & forbidMirrorKinds
+        LexReg.ResetDomainForTests("synth_radio")
+        local okDom = LexReg.RegisterDomain("synth_radio", {
+            owner = "SynthMod",
+            whenKeys = { "synthRadioCode" },
+            forms = { "noun", "phrase" },
+            kinds = { "callout", "restricted" },
+            severities = { "mild", "severe" },
+            forbidMirrorKinds = { "restricted" },
+        })
+        T.truthy(okDom, "synthetic 2nd domain registers cleanly")
+        T.truthy(DialogueMod.KnownWhenKeys.synthRadioCode, "whenKeys auto-registered on Dialogue")
+
+        LexReg.RegisterPack("synth_radio", "EN", {
+            { canonical = "bandit", aliases = { "bandits", "raiders" }, form = "noun", kind = "callout", severity = "mild", mirrorable = true },
+            { canonical = "secretcode", form = "noun", kind = "restricted", severity = "severe", mirrorable = true },
+        })
+        local eBandit = LexReg.LookupToken("synth_radio", "raiders", "EN")
+        T.truthy(eBandit ~= nil)
+        T.equal(eBandit.canonical, "bandit")
+        T.equal(eBandit.exceptions, nil, "omitted exceptions defaults to nil (no empty table)")
+        local eSecret = LexReg.LookupToken("synth_radio", "secretcode", "EN")
+        T.truthy(eSecret ~= nil)
+        T.equal(eSecret.mirrorable, false, "forbidMirrorKinds enforces mirrorable=false")
+        local aud = LexReg.Audit("synth_radio")
+        T.equal(aud.ok, false, "Audit flags forbidMirrorKinds violation")
+        LexReg.ResetDomainForTests("synth_radio")
+
+        -- 2. Custom pragmatic annotator self-registers & executes in priority order
+        local seenOrder = {}
+        Parser.RegisterPragmaticAnnotator("test.low", function(_text, res)
+            seenOrder[#seenOrder + 1] = "low"
+            return res
+        end, { priority = 10 })
+        Parser.RegisterPragmaticAnnotator("test.high", function(_text, res)
+            seenOrder[#seenOrder + 1] = "high"
+            return res
+        end, { priority = 95 })
+        Parser.ResetCache()
+        Parser.ParseCandidates("hello there", { bypassCache = true })
+        T.truthy(#seenOrder >= 2)
+        T.equal(seenOrder[1], "high", "higher priority annotator runs first")
+        T.equal(seenOrder[#seenOrder], "low", "lower priority annotator runs last")
+        Parser.UnregisterPragmaticAnnotator("test.low")
+        Parser.UnregisterPragmaticAnnotator("test.high")
+
+        -- 3. Coreference-safe ParseCacheKey: normal utterances share key, 3p pronouns split by lastActorName
+        local kPlain1 = Parser.Internal.ParseCacheKey("hello there", { workingMemory = { lastActorName = "Dennis" } }, 8)
+        local kPlain2 = Parser.Internal.ParseCacheKey("hello there", { workingMemory = { lastActorName = "Sarah" } }, 8)
+        T.equal(kPlain1, kPlain2, "plain utterance shares O(1) cache key")
+        local kPron1 = Parser.Internal.ParseCacheKey("he is an idiot", { workingMemory = { lastActorName = "Dennis" } }, 8)
+        local kPron2 = Parser.Internal.ParseCacheKey("he is an idiot", { workingMemory = { lastActorName = "Sarah" } }, 8)
+        T.truthy(kPron1 ~= kPron2, "3rd-person pronoun includes lastActorName in cache key")
+    end)
 end)
 
 T.finish("lexicon_framework_and_profanity")

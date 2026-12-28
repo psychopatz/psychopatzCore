@@ -406,6 +406,8 @@ local function loadAllPacks(isReload)
 end
 
 loadAllPacks(false)
+pcall(require, "PsychopatzCore/Definitions/Lexicons/LoadBuiltins")
+pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
 
 -- In-memory sandbox state (strictly detached from disk).
 local function deepCopy(v, seen)
@@ -3199,7 +3201,7 @@ for line in io.stdin:lines() do
             if okLR and type(LexReg) == "table" and type(LexReg.ResetDomainForTests) == "function" then
                 LexReg.ResetDomainForTests("")
             end
-            pcall(require, "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN")
+            pcall(require, "PsychopatzCore/Definitions/Lexicons/LoadBuiltins")
             if PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU then
                 PsychopatzCore.ConvoEngine.NLU.ProfanityPragmatics = nil
                 local okPP, pp = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
@@ -3277,7 +3279,7 @@ for line in io.stdin:lines() do
             if not okL or type(LexReg) ~= "table" then
                 respond({ ok = false, error = "lexicon_registry_unavailable" })
             else
-                pcall(require, "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN")
+                pcall(require, "PsychopatzCore/Definitions/Lexicons/LoadBuiltins")
                 local aud = LexReg.Audit(req.domain or "all")
                 aud.domains = LexReg.ListDomains()
                 respond({ ok = true, audit = aud })
@@ -3287,7 +3289,7 @@ for line in io.stdin:lines() do
             if not okL or type(LexReg) ~= "table" then
                 respond({ ok = false, error = "lexicon_registry_unavailable" })
             else
-                pcall(require, "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN")
+                pcall(require, "PsychopatzCore/Definitions/Lexicons/LoadBuiltins")
                 local raw = tostring(req.text or "")
                 local domain = tostring(req.domain or "profanity")
                 local lang = tostring(req.lang or "EN")

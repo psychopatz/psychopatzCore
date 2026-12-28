@@ -1,95 +1,44 @@
 {
+  "schemaVersion": 1,
   "domain": "profanity",
   "lang": "EN",
+  "owner": "PsychopatzCore",
   "source": "curated_knox_1993 + dsojevic/profanity-list (MIT)",
+  "whenKeys": [
+    "insultForm",
+    "insultKind",
+    "insultSeverity",
+    "insultMirrorable",
+    "realityMismatch",
+    "factuality",
+    "repairGuarded"
+  ],
+  "enums": {
+    "forms": [
+      "noun",
+      "adj",
+      "phrase",
+      "expletive"
+    ],
+    "kinds": [
+      "intelligence",
+      "competence",
+      "character",
+      "trade",
+      "sanity",
+      "vulgar",
+      "hate_speech"
+    ],
+    "severities": [
+      "mild",
+      "moderate",
+      "severe"
+    ]
+  },
+  "forbidMirrorKinds": [
+    "hate_speech"
+  ],
   "entries": [
-    {
-      "canonical": "1m1j",
-      "aliases": [
-        "1 man 1 jar",
-        "1m1j",
-        "1man1jar",
-        "one jar one man",
-        "one man one jar"
-      ],
-      "form": "expletive",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "2g1c",
-      "aliases": [
-        "2 girls 1 cup",
-        "2g1c",
-        "2girls1cup",
-        "one cup two girls",
-        "two girls one cup"
-      ],
-      "form": "expletive",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "acrotomophilia",
-      "aliases": [
-        "acrotomophile",
-        "acrotomophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "alabama hot pocket",
-      "aliases": [
-        "alabama hot pocket"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "alabama tuna melt",
-      "aliases": [
-        "alabama tuna melt"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "alaskan pipeline",
-      "aliases": [
-        "alaskan pipeline"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "algophilia",
-      "aliases": [
-        "algophile",
-        "algophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
     {
       "canonical": "anal",
       "aliases": [
@@ -178,18 +127,6 @@
       "exceptions": []
     },
     {
-      "canonical": "apotemnophilia",
-      "aliases": [
-        "apotemnophile",
-        "apotemnophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "arrogant",
       "aliases": [
         "arrogant",
@@ -235,17 +172,6 @@
       "aliases": [
         "auto erotic",
         "autoerotic"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "babeland",
-      "aliases": [
-        "babeland"
       ],
       "form": "noun",
       "kind": "vulgar",
@@ -336,41 +262,6 @@
         "ball-sucking"
       ],
       "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "ballcuzi",
-      "aliases": [
-        "ballcuzi"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "bangbros",
-      "aliases": [
-        "bang bros",
-        "bangbros"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "bangbus",
-      "aliases": [
-        "bang bus",
-        "bangbus"
-      ],
-      "form": "noun",
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
@@ -522,17 +413,6 @@
       "exceptions": []
     },
     {
-      "canonical": "bellesa",
-      "aliases": [
-        "bellesa"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "bicon",
       "aliases": [
         "bicon"
@@ -630,29 +510,6 @@
       "exceptions": []
     },
     {
-      "canonical": "blue waffle",
-      "aliases": [
-        "blue waffle",
-        "bluewaffle"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "blumpkin",
-      "aliases": [
-        "blumpkin"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "bone smuggler",
       "aliases": [
         "bone smuggler",
@@ -681,17 +538,6 @@
       "canonical": "booty call",
       "aliases": [
         "booty call"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "boston george",
-      "aliases": [
-        "boston george"
       ],
       "form": "phrase",
       "kind": "vulgar",
@@ -968,17 +814,6 @@
       "exceptions": []
     },
     {
-      "canonical": "canadian porch swing",
-      "aliases": [
-        "canadian porch swing"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "carpet muncher",
       "aliases": [
         "carpet muncher",
@@ -1086,29 +921,6 @@
       "exceptions": []
     },
     {
-      "canonical": "cholerophilia",
-      "aliases": [
-        "cholerophile",
-        "cholerophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "cialis",
-      "aliases": [
-        "cialis"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "circlejerk",
       "aliases": [
         "circle-jerk",
@@ -1140,51 +952,6 @@
       "form": "noun",
       "kind": "hate_speech",
       "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "claustrophilia",
-      "aliases": [
-        "claustrophile",
-        "claustrophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "cleveland accordion",
-      "aliases": [
-        "cleveland accordion"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "cleveland hot waffle",
-      "aliases": [
-        "cleveland hot waffle"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "cleveland steamer",
-      "aliases": [
-        "cleveland steamer"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
     },
@@ -1288,18 +1055,6 @@
       "form": "phrase",
       "kind": "hate_speech",
       "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "coimetrophilia",
-      "aliases": [
-        "coimetrophile",
-        "coimetrophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
     },
@@ -1629,18 +1384,6 @@
       "exceptions": []
     },
     {
-      "canonical": "dendrophilia",
-      "aliases": [
-        "dendrophile",
-        "dendrophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "dickgirl",
       "aliases": [
         "dick girl",
@@ -1691,17 +1434,6 @@
       "exceptions": []
     },
     {
-      "canonical": "dipsea",
-      "aliases": [
-        "dipsea"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "dipshit",
       "aliases": [
         "dip-shit",
@@ -1739,17 +1471,6 @@
       "exceptions": []
     },
     {
-      "canonical": "dirty sanchez",
-      "aliases": [
-        "dirty sanchez"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "disgusting",
       "aliases": [
         "disgusting"
@@ -1758,18 +1479,6 @@
       "kind": "character",
       "severity": "moderate",
       "mirrorable": true,
-      "exceptions": []
-    },
-    {
-      "canonical": "dishabiliophilia",
-      "aliases": [
-        "dishabiliophile",
-        "dishabiliophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
       "exceptions": []
     },
     {
@@ -1947,17 +1656,6 @@
       "exceptions": []
     },
     {
-      "canonical": "dutch rudder",
-      "aliases": [
-        "dutch rudder"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "dyke",
       "aliases": [
         "dyke"
@@ -1971,18 +1669,6 @@
         "van*d",
         "van*s"
       ]
-    },
-    {
-      "canonical": "dystychiphilia",
-      "aliases": [
-        "dystychiphile",
-        "dystychiphilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
     },
     {
       "canonical": "edgeplay",
@@ -2023,18 +1709,6 @@
       "exceptions": []
     },
     {
-      "canonical": "emetophilia",
-      "aliases": [
-        "emetophile",
-        "emetophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "enby",
       "aliases": [
         "enby"
@@ -2061,17 +1735,6 @@
         "warr*",
         "wh*"
       ]
-    },
-    {
-      "canonical": "eskimo trebuchet",
-      "aliases": [
-        "eskimo trebuchet"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
     },
     {
       "canonical": "eyetie",
@@ -2255,17 +1918,6 @@
       "exceptions": []
     },
     {
-      "canonical": "french rudder",
-      "aliases": [
-        "french rudder"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "frogeater",
       "aliases": [
         "frog eater",
@@ -2275,18 +1927,6 @@
       "form": "noun",
       "kind": "hate_speech",
       "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "frolicme",
-      "aliases": [
-        "frolic me",
-        "frolicme"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
     },
@@ -2484,18 +2124,6 @@
       "exceptions": []
     },
     {
-      "canonical": "gerontophilia",
-      "aliases": [
-        "gerontophile",
-        "gerontophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "gin jockey",
       "aliases": [
         "gin jockey",
@@ -2513,30 +2141,6 @@
         "girl on top"
       ],
       "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "goatse",
-      "aliases": [
-        "goatcx",
-        "goatse"
-      ],
-      "form": "expletive",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "gokkun",
-      "aliases": [
-        "go-kun",
-        "gokkun"
-      ],
-      "form": "noun",
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
@@ -2587,17 +2191,6 @@
         "gobbledy*",
         "gobbledy*s"
       ]
-    },
-    {
-      "canonical": "goregasm",
-      "aliases": [
-        "goregasm"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
     },
     {
       "canonical": "greaseball",
@@ -2758,18 +2351,6 @@
       "exceptions": []
     },
     {
-      "canonical": "hippophilia",
-      "aliases": [
-        "hippophile",
-        "hippophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "homoerotic",
       "aliases": [
         "homoerotic"
@@ -2815,28 +2396,6 @@
       "form": "noun",
       "kind": "vulgar",
       "severity": "mild",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "hot carl",
-      "aliases": [
-        "hot carl"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "hot richard",
-      "aliases": [
-        "hot richard"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
     },
@@ -3028,17 +2587,6 @@
       ]
     },
     {
-      "canonical": "jelly donut",
-      "aliases": [
-        "jelly donut"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "jerk",
       "aliases": [
         "jerk",
@@ -3061,18 +2609,6 @@
       "form": "phrase",
       "kind": "vulgar",
       "severity": "mild",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "jerkmate",
-      "aliases": [
-        "jerk mate",
-        "jerkmate"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
     },
@@ -3107,39 +2643,6 @@
       "form": "phrase",
       "kind": "hate_speech",
       "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "kennebunkport surprise",
-      "aliases": [
-        "kennebunkport surprise"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "kentucky klondike",
-      "aliases": [
-        "kentucky klondike"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "kentucky tractor puller",
-      "aliases": [
-        "kentucky tractor puller"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
     },
@@ -3194,18 +2697,6 @@
       ]
     },
     {
-      "canonical": "kynophilia",
-      "aliases": [
-        "kynophile",
-        "kynophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "lady boy",
       "aliases": [
         "lady boy",
@@ -3244,29 +2735,6 @@
       "canonical": "leather straight jacket",
       "aliases": [
         "leather straight jacket"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "lemon party",
-      "aliases": [
-        "lemon party",
-        "lemonparty"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "leningrad steamer",
-      "aliases": [
-        "leningrad steamer"
       ],
       "form": "phrase",
       "kind": "vulgar",
@@ -3392,17 +2860,6 @@
       "exceptions": []
     },
     {
-      "canonical": "literotica",
-      "aliases": [
-        "literotica"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "loser",
       "aliases": [
         "loser",
@@ -3498,18 +2955,6 @@
       "exceptions": []
     },
     {
-      "canonical": "meatspin",
-      "aliases": [
-        "meat spin",
-        "meatspin"
-      ],
-      "form": "expletive",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "menage a trois",
       "aliases": [
         "menage a trois",
@@ -3524,54 +2969,9 @@
       "exceptions": []
     },
     {
-      "canonical": "menophilia",
-      "aliases": [
-        "menophile",
-        "menophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "mexican pancake",
-      "aliases": [
-        "mexican pancake"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "milwaukee blizzard",
-      "aliases": [
-        "milwaukee blizzard"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "missionary position",
       "aliases": [
         "missionary position"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "mississippi birdbath",
-      "aliases": [
-        "mississippi birdbath"
       ],
       "form": "phrase",
       "kind": "vulgar",
@@ -3603,19 +3003,6 @@
       "kind": "vulgar",
       "severity": "severe",
       "mirrorable": true,
-      "exceptions": []
-    },
-    {
-      "canonical": "mr. hands",
-      "aliases": [
-        "mr hands",
-        "mr. hands",
-        "mrhands"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
       "exceptions": []
     },
     {
@@ -3651,17 +3038,6 @@
       "form": "phrase",
       "kind": "hate_speech",
       "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "mvtube",
-      "aliases": [
-        "mvtube"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
     },
@@ -3709,17 +3085,6 @@
       "form": "noun",
       "kind": "hate_speech",
       "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "nigerian hurricane",
-      "aliases": [
-        "nigerian hurricane"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
     },
@@ -3846,18 +3211,6 @@
       "exceptions": []
     },
     {
-      "canonical": "onlyfans",
-      "aliases": [
-        "only fans",
-        "onlyfans"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "orgasm",
       "aliases": [
         "orgasm",
@@ -3910,17 +3263,6 @@
       ]
     },
     {
-      "canonical": "panamanian petting zoo",
-      "aliases": [
-        "panamanian petting zoo"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "pansy",
       "aliases": [
         "pansy"
@@ -3963,20 +3305,6 @@
       "kind": "competence",
       "severity": "moderate",
       "mirrorable": true,
-      "exceptions": []
-    },
-    {
-      "canonical": "pedobear",
-      "aliases": [
-        "paedo bear",
-        "paedobear",
-        "pedo bear",
-        "pedobear"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
       "exceptions": []
     },
     {
@@ -4026,18 +3354,6 @@
       "form": "phrase",
       "kind": "hate_speech",
       "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "phagophilia",
-      "aliases": [
-        "phagophile",
-        "phagophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
     },
@@ -4100,35 +3416,12 @@
       "exceptions": []
     },
     {
-      "canonical": "pleasure chest",
-      "aliases": [
-        "pleasure chest"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "pnigerophilia",
       "aliases": [
         "pnigerophile",
         "pnigerophilia",
         "pnigophile",
         "pnigophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "poinephilia",
-      "aliases": [
-        "poinephile",
-        "poinephilia"
       ],
       "form": "noun",
       "kind": "vulgar",
@@ -4276,18 +3569,6 @@
       "exceptions": []
     },
     {
-      "canonical": "pornhub",
-      "aliases": [
-        "porn hub",
-        "pornhub"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "pornography",
       "aliases": [
         "porn",
@@ -4333,18 +3614,6 @@
         "prince albert piercing"
       ],
       "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "proctophilia",
-      "aliases": [
-        "proctophile",
-        "proctophilia"
-      ],
-      "form": "noun",
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
@@ -4435,17 +3704,6 @@
       "exceptions": []
     },
     {
-      "canonical": "ramen yarmulke",
-      "aliases": [
-        "ramen yarmulke"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "rape",
       "aliases": [
         "rape"
@@ -4522,30 +3780,6 @@
       "exceptions": []
     },
     {
-      "canonical": "rhabdophilia",
-      "aliases": [
-        "rhabdophile",
-        "rhabdophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "rhypophilia",
-      "aliases": [
-        "rhypophile",
-        "rhypophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "rice queen",
       "aliases": [
         "rice queen"
@@ -4591,28 +3825,6 @@
       "kind": "trade",
       "severity": "mild",
       "mirrorable": true,
-      "exceptions": []
-    },
-    {
-      "canonical": "rusty trombone",
-      "aliases": [
-        "rusty trombone"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "santorum",
-      "aliases": [
-        "santorum"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
       "exceptions": []
     },
     {
@@ -4763,18 +3975,6 @@
       ]
     },
     {
-      "canonical": "seplophilia",
-      "aliases": [
-        "seplophile",
-        "seplophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "sex",
       "aliases": [
         "sex"
@@ -4874,17 +4074,6 @@
       "exceptions": []
     },
     {
-      "canonical": "shota",
-      "aliases": [
-        "shota"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "shrimping",
       "aliases": [
         "shrimping"
@@ -4912,18 +4101,6 @@
         "skeet"
       ],
       "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "skittles harvest",
-      "aliases": [
-        "skittle harvest",
-        "skittles harvest"
-      ],
-      "form": "phrase",
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
@@ -5142,17 +4319,6 @@
       ]
     },
     {
-      "canonical": "spicy gringo",
-      "aliases": [
-        "spicy gringo"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "spineless",
       "aliases": [
         "gutless",
@@ -5282,18 +4448,6 @@
       "exceptions": []
     },
     {
-      "canonical": "taphephilia",
-      "aliases": [
-        "taphephile",
-        "taphephilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "tea bagging",
       "aliases": [
         "tea bagged",
@@ -5302,18 +4456,6 @@
         "tea-bagging"
       ],
       "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "thanatophilia",
-      "aliases": [
-        "thanatophile",
-        "thanatophilia"
-      ],
-      "form": "noun",
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
@@ -5346,17 +4488,6 @@
       "canonical": "throating",
       "aliases": [
         "throating"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "thumbzilla",
-      "aliases": [
-        "thumbzilla"
       ],
       "form": "noun",
       "kind": "vulgar",
@@ -5455,18 +4586,6 @@
       ]
     },
     {
-      "canonical": "traumatophilia",
-      "aliases": [
-        "traumatophile",
-        "traumatophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "tribbing",
       "aliases": [
         "tribadism",
@@ -5475,18 +4594,6 @@
       "form": "noun",
       "kind": "vulgar",
       "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "tubgirl",
-      "aliases": [
-        "tub girl",
-        "tubgirl"
-      ],
-      "form": "expletive",
-      "kind": "vulgar",
-      "severity": "severe",
       "mirrorable": false,
       "exceptions": []
     },
@@ -5538,18 +4645,6 @@
       "exceptions": []
     },
     {
-      "canonical": "urophilia",
-      "aliases": [
-        "urophile",
-        "urophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "useless",
       "aliases": [
         "useless"
@@ -5584,17 +4679,6 @@
       "exceptions": []
     },
     {
-      "canonical": "viagra",
-      "aliases": [
-        "viagra"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "vibrator",
       "aliases": [
         "vibrator"
@@ -5611,29 +4695,6 @@
         "violet wand"
       ],
       "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "vorarephilia",
-      "aliases": [
-        "vorarephile",
-        "vorarephilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "voyeurweb",
-      "aliases": [
-        "voyeurweb"
-      ],
-      "form": "noun",
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
@@ -5726,17 +4787,6 @@
       "exceptions": []
     },
     {
-      "canonical": "wiitwd",
-      "aliases": [
-        "wiitwd"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "wog",
       "aliases": [
         "wog",
@@ -5758,28 +4808,6 @@
       ]
     },
     {
-      "canonical": "wolfbagging",
-      "aliases": [
-        "wolfbagging"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "worldsex",
-      "aliases": [
-        "worldsex"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "worthless",
       "aliases": [
         "worthless"
@@ -5788,72 +4816,6 @@
       "kind": "competence",
       "severity": "moderate",
       "mirrorable": true,
-      "exceptions": []
-    },
-    {
-      "canonical": "wrapping men",
-      "aliases": [
-        "wrapping men"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "wrinkled starfish",
-      "aliases": [
-        "wrinkled starfish"
-      ],
-      "form": "phrase",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "xhamster",
-      "aliases": [
-        "xhamster"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "xnxx",
-      "aliases": [
-        "xnxx"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "xtube",
-      "aliases": [
-        "xtube"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "xvideos",
-      "aliases": [
-        "xvideos"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
       "exceptions": []
     },
     {
@@ -5868,18 +4830,6 @@
       "exceptions": []
     },
     {
-      "canonical": "xyrophilia",
-      "aliases": [
-        "xyrophile",
-        "xyrophilia"
-      ],
-      "form": "noun",
-      "kind": "vulgar",
-      "severity": "moderate",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
       "canonical": "zipperhead",
       "aliases": [
         "zipper head",
@@ -5888,19 +4838,6 @@
       ],
       "form": "noun",
       "kind": "hate_speech",
-      "severity": "severe",
-      "mirrorable": false,
-      "exceptions": []
-    },
-    {
-      "canonical": "zippocat",
-      "aliases": [
-        "zippo cat",
-        "zippo-cat",
-        "zippocat"
-      ],
-      "form": "expletive",
-      "kind": "vulgar",
       "severity": "severe",
       "mirrorable": false,
       "exceptions": []

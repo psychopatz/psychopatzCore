@@ -66,10 +66,55 @@ local function isEditDistOne(a, b)
     return edits == 1
 end
 
+local function toSet(listOrMap)
+    if type(listOrMap) ~= "table" then return nil end
+    local set = {}
+    local any = false
+    for i = 1, #listOrMap do
+        local v = listOrMap[i]
+        if type(v) == "string" and v ~= "" then
+            set[string.lower(v)] = true
+            any = true
+        end
+    end
+    for k, v in pairs(listOrMap) do
+        if type(k) == "string" and v == true then
+            set[string.lower(k)] = true
+            any = true
+        end
+    end
+    return any and set or nil
+end
+
 function AuditMod.Attach(LexiconRegistry, helpers)
     local normalizeDomain = helpers.normalizeDomain
     local normalizeLang = helpers.normalizeLang
     local recordExceptionCheck = helpers.recordExceptionCheck
+    local getOrCreateDomain = helpers.getOrCreateDomain
+    local Dialogue = helpers.dialogue
+
+    function LexiconRegistry.RegisterDomain(domainID, schema)
+        local d = normalizeDomain(domainID)
+        if d == "" or type(schema) ~= "table" then return false, "invalid_schema" end
+        local state = getOrCreateDomain(d)
+        state.schema = {
+            owner = type(schema.owner) == "string" and schema.owner or "PsychopatzCore",
+            whenKeys = type(schema.whenKeys) == "table" and schema.whenKeys or nil,
+            forms = toSet(schema.forms),
+            kinds = toSet(schema.kinds),
+            severities = toSet(schema.severities),
+            forbidMirrorKinds = toSet(schema.forbidMirrorKinds),
+        }
+        if state.schema.whenKeys and Dialogue and type(Dialogue.RegisterKnownWhenKeys) == "function" then
+            Dialogue.RegisterKnownWhenKeys(state.schema.whenKeys)
+        end
+        return true, state.schema
+    end
+
+    function LexiconRegistry.GetDomainSchema(domainID)
+        local state = LexiconRegistry._domains[normalizeDomain(domainID)]
+        return state and state.schema or nil
+    end
 
     function LexiconRegistry.Lemmatize(token)
         if type(token) ~= "string" or #token < 4 then return token end
@@ -143,9 +188,12 @@ function AuditMod.Attach(LexiconRegistry, helpers)
                         counts.byForm[e.form] = (counts.byForm[e.form] or 0) + 1
                         if e.kind == "hate_speech" then
                             counts.hate_speech = counts.hate_speech + 1
-                            if e.mirrorable == true then
-                                errors[#errors + 1] = "hate_speech entry '" .. e.canonical .. "' is mirrorable"
-                            end
+                        end
+                        local forbidMirror = state.schema and state.schema.forbidMirrorKinds or nil
+                        local isForbidden = (forbidMirror and forbidMirror[e.kind] == true)
+                            or (forbidMirror == nil and e.kind == "hate_speech")
+                        if isForbidden and e.mirrorable == true then
+                            errors[#errors + 1] = e.kind .. " entry '" .. e.canonical .. "' is mirrorable"
                         end
                         if e.mirrorable then
                             counts.mirrorable = counts.mirrorable + 1

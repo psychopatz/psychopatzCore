@@ -337,4 +337,13 @@ function Pragmatics.AnnotateResult(rawText, result, options)
     return result
 end
 
+local Parser = PsychopatzCore.ConvoEngine.NLU.Parser
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticParser"
+if type(Parser) == "table" and type(Parser.RegisterPragmaticAnnotator) == "function" then
+    Parser.RegisterPragmaticAnnotator("core.profanity", Pragmatics.AnnotateResult, {
+        priority = 80,
+        stripFn = Matchers.StripProfaneIntensifiers,
+    })
+end
+
 return Pragmatics

@@ -26,14 +26,6 @@ if Dialogue and type(Dialogue.RegisterKnownWhenKeys) == "function" then
     })
 end
 
-local VALID_FORMS = { noun = true, adj = true, phrase = true, expletive = true }
-local VALID_SEVERITIES = { mild = true, moderate = true, severe = true }
-local DOMAIN_KINDS = {
-    profanity = {
-        intelligence = true, competence = true, character = true,
-        trade = true, sanity = true, vulgar = true, hate_speech = true,
-    },
-}
 local DEFAULT_LANG = "EN"
 local MAX_PHRASE_LEN = 5
 
@@ -153,9 +145,13 @@ function LexiconRegistry.RegisterPack(domain, lang, entries, opts)
     local l = normalizeLang(lang)
     local state = getOrCreateDomain(d)
     local idx = getOrCreateLangIndex(state, l)
-    local owner = (type(opts) == "table" and opts.owner) or "PsychopatzCore"
+    local schema = state.schema
+    local owner = (type(opts) == "table" and opts.owner) or (schema and schema.owner) or "PsychopatzCore"
     local added = 0
-    local validKinds = DOMAIN_KINDS[d]
+    local validForms = schema and schema.forms or nil
+    local validSeverities = schema and schema.severities or nil
+    local validKinds = schema and schema.kinds or nil
+    local forbidMirror = schema and schema.forbidMirrorKinds or nil
 
     for i = 1, #entries do
         local raw = entries[i]
@@ -166,18 +162,20 @@ function LexiconRegistry.RegisterPack(domain, lang, entries, opts)
             local severity = trimLower(raw.severity or "mild")
             local requestedMirror = raw.mirrorable == true
             local safeMirror = requestedMirror
-            if kind == "hate_speech" and requestedMirror then
+            local isForbiddenMirror = (forbidMirror and forbidMirror[kind] == true)
+                or (forbidMirror == nil and kind == "hate_speech")
+            if isForbiddenMirror and requestedMirror then
                 state.packErrors[#state.packErrors + 1] =
-                    "hard invariant violation: hate_speech entry '" .. canonical .. "' requested mirrorable=true"
+                    "hard invariant violation: " .. kind .. " entry '" .. canonical .. "' requested mirrorable=true"
                 safeMirror = false
             end
             if not isAscii(canonical) then
                 state.packErrors[#state.packErrors + 1] = "non-ASCII canonical '" .. canonical .. "'"
             end
-            if not VALID_FORMS[form] then
+            if validForms and not validForms[form] then
                 state.packErrors[#state.packErrors + 1] = "invalid form '" .. form .. "' on '" .. canonical .. "'"
             end
-            if not VALID_SEVERITIES[severity] then
+            if validSeverities and not validSeverities[severity] then
                 state.packErrors[#state.packErrors + 1] = "invalid severity '" .. severity .. "' on '" .. canonical .. "'"
             end
             if validKinds and not validKinds[kind] then
@@ -198,11 +196,12 @@ function LexiconRegistry.RegisterPack(domain, lang, entries, opts)
             pushAlias(canonical)
             for j = 1, #rawAliases do pushAlias(rawAliases[j]) end
 
+            local rawEx = raw.exceptions
             local entry = {
                 id = l .. ":" .. canonical, canonical = canonical, aliases = aliases,
                 form = form, kind = kind, severity = severity,
                 mirrorable = safeMirror, requestedMirrorable = requestedMirror,
-                exceptions = type(raw.exceptions) == "table" and raw.exceptions or {},
+                exceptions = (type(rawEx) == "table" and #rawEx > 0) and rawEx or nil,
                 lang = l, domain = d, owner = owner,
             }
             state.registry:Register(entry.id, entry, { owner = owner })
@@ -335,6 +334,8 @@ AuditMod.Attach(LexiconRegistry, {
     normalizeDomain = normalizeDomain,
     normalizeLang = normalizeLang,
     recordExceptionCheck = recordExceptionCheck,
+    getOrCreateDomain = getOrCreateDomain,
+    dialogue = Dialogue,
 })
 
 return LexiconRegistry

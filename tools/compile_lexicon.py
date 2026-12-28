@@ -44,19 +44,7 @@ LUA_OUT_DIR = (
     / "Lexicons"
 )
 
-VALID_FORMS = {"noun", "adj", "phrase", "expletive"}
-VALID_SEVERITIES = {"mild", "moderate", "severe"}
-DOMAIN_KINDS = {
-    "profanity": {
-        "intelligence",
-        "competence",
-        "character",
-        "trade",
-        "sanity",
-        "vulgar",
-        "hate_speech",
-    }
-}
+MAX_ENTRIES_PER_SHARD = 600
 
 # Survival words that must NEVER collide with a single-word lexicon alias.
 PZ_SURVIVAL_GUARDS = {
@@ -120,6 +108,30 @@ DSOJEVIC_SKIP_IDS = {
     "arse",
     "damn",
     "god-damn",
+    # Post-1993 internet-meme / porn-site / shock-video / obscure-paraphilia noise
+    "1man1jar", "2girls1cup", "alabama-hot-pocket", "alabama-tuna-melt",
+    "alaskan-pipeline", "babeland", "ballcuzi", "bangbros", "bangbus",
+    "bellesa", "blue-waffle", "blumpkin", "boston-george",
+    "canadian-porch-swing", "cialis", "cleveland-accordion",
+    "cleveland-hot-waffle", "cleveland-steamer", "dipsea", "dirty-sanchez",
+    "dutch-rudder", "eskimo-trebuchet", "french-rudder", "frolicme",
+    "goatse", "gokkun", "goregasm", "hot-carl", "hot-richard",
+    "jelly-donut", "jerkmate", "kennebunkport-surprise", "kentucky-klondike",
+    "kentucky-tractor-puller", "lemon-party", "leningrad-steamer",
+    "literotica", "meatspin", "mexican-pancake", "milwaukee-blizzard",
+    "mississippi-birdbath", "mr-hands", "mvtube", "nigerian-hurricane",
+    "onlyfans", "panamanian-petting-zoo", "pedobear", "pleasure-chest",
+    "pornhub", "ramen-yarmulke", "rusty-trombone", "santorum", "shota",
+    "skittles-harvest", "spicy-gringo", "thumbzilla", "tubgirl", "viagra",
+    "voyeurweb", "wiitwd", "wolfbagging", "worldsex", "wrapping-men",
+    "wrinkled-starfish", "xhamster", "xnxx", "xtube", "xvideos", "zippocat",
+    "acrotomophilia", "algophilia", "apotemnophilia", "cholerophilia",
+    "claustrophilia", "coimetrophilia", "dendrophilia", "dishabiliophilia",
+    "dystychiphilia", "emetophilia", "gerontophilia", "hippophilia",
+    "kynophilia", "menophilia", "phagophilia", "pnigerophilia",
+    "poinephilia", "proctophilia", "rhabdophilia", "rhypophilia",
+    "seplophilia", "taphephilia", "thanatophilia", "traumatophilia",
+    "urophilia", "vorarephilia", "xyrophilia",
 }
 
 # Curated 1993 Knox Country survival insults (base pack merged with dsojevic).
@@ -205,9 +217,17 @@ def is_ascii(s: str) -> bool:
     return all(32 <= ord(ch) <= 126 for ch in s)
 
 
-def domain_to_lua_filename(domain: str) -> str:
+def domain_to_lua_stem(domain: str) -> str:
     parts = [p.capitalize() for p in re.split(r"[_\-\s]+", domain) if p]
-    return "".join(parts) + "Lexicon_EN.lua"
+    return "".join(parts) + "Lexicon_EN"
+
+
+def domain_to_lua_filename(domain: str) -> str:
+    return domain_to_lua_stem(domain) + ".lua"
+
+
+def lua_str_list(items: list[str]) -> str:
+    return ", ".join(f'"{lua_escape(str(x))}"' for x in items)
 
 
 def lua_escape(s: str) -> str:
@@ -316,9 +336,26 @@ def import_dsojevic() -> Path:
 
     entries.sort(key=lambda e: e["canonical"])
     doc = {
+        "schemaVersion": 1,
         "domain": "profanity",
         "lang": "EN",
+        "owner": "PsychopatzCore",
         "source": "curated_knox_1993 + dsojevic/profanity-list (MIT)",
+        "whenKeys": [
+            "insultForm",
+            "insultKind",
+            "insultSeverity",
+            "insultMirrorable",
+            "realityMismatch",
+            "factuality",
+            "repairGuarded",
+        ],
+        "enums": {
+            "forms": ["noun", "adj", "phrase", "expletive"],
+            "kinds": ["intelligence", "competence", "character", "trade", "sanity", "vulgar", "hate_speech"],
+            "severities": ["mild", "moderate", "severe"],
+        },
+        "forbidMirrorKinds": ["hate_speech"],
         "entries": entries,
     }
     out_path = LEXICON_SRC_DIR / "profanity_en.json"
@@ -373,7 +410,11 @@ def validate_pack(doc: dict[str, Any], normal_words: set[str]) -> list[str]:
         errors.append(f"invalid domain: {domain!r}")
     if not lang or not is_ascii(lang):
         errors.append(f"invalid lang: {lang!r}")
-    valid_kinds = DOMAIN_KINDS.get(domain)
+    enums = doc.get("enums") if isinstance(doc.get("enums"), dict) else {}
+    valid_forms = {str(x).strip().lower() for x in enums.get("forms", [])} or None
+    valid_kinds = {str(x).strip().lower() for x in enums.get("kinds", [])} or None
+    valid_severities = {str(x).strip().lower() for x in enums.get("severities", [])} or None
+    forbid_mirror = {str(x).strip().lower() for x in doc.get("forbidMirrorKinds", [])}
     entries = doc.get("entries", [])
     if not isinstance(entries, list) or not entries:
         errors.append("entries must be a non-empty list")
@@ -389,14 +430,14 @@ def validate_pack(doc: dict[str, Any], normal_words: set[str]) -> list[str]:
         aliases = e.get("aliases", [])
         if not c or not is_ascii(c):
             errors.append(f"entry[{idx}]: invalid/non-ASCII canonical {c!r}")
-        if form not in VALID_FORMS:
+        if valid_forms and form not in valid_forms:
             errors.append(f"{c}: invalid form {form!r}")
-        if severity not in VALID_SEVERITIES:
+        if valid_severities and severity not in valid_severities:
             errors.append(f"{c}: invalid severity {severity!r}")
         if valid_kinds and kind not in valid_kinds:
             errors.append(f"{c}: invalid kind {kind!r}")
-        if kind == "hate_speech" and mirrorable:
-            errors.append(f"{c}: hard invariant violation: hate_speech cannot be mirrorable")
+        if (kind in forbid_mirror or (not forbid_mirror and kind == "hate_speech")) and mirrorable:
+            errors.append(f"{c}: hard invariant violation: {kind} cannot be mirrorable")
         all_aliases = sorted({c} | {str(a).strip().lower() for a in aliases if str(a).strip()})
         for a in all_aliases:
             if not is_ascii(a):
@@ -415,68 +456,127 @@ def validate_pack(doc: dict[str, Any], normal_words: set[str]) -> list[str]:
     for guard in sorted(PZ_SURVIVAL_GUARDS):
         if guard in alias_owner:
             errors.append(f"normal-chat/survival collision on '{guard}' (entry '{alias_owner[guard]}')")
-    # Also check strict collisions against normal_words ignoring intentional expletives/insults.
     _ = normal_words
     return errors
 
 
-def emit_lua(doc: dict[str, Any]) -> str:
+def _emit_domain_registration(doc: dict[str, Any]) -> list[str]:
+    domain = str(doc["domain"]).strip().lower()
+    owner = str(doc.get("owner", "PsychopatzCore")).strip()
+    enums = doc.get("enums") if isinstance(doc.get("enums"), dict) else {}
+    when_keys = [str(k) for k in doc.get("whenKeys", []) if str(k).strip()]
+    forbid = [str(k).strip().lower() for k in doc.get("forbidMirrorKinds", []) if str(k).strip()]
+    parts = [f'owner = "{lua_escape(owner)}"']
+    if when_keys:
+        parts.append(f"whenKeys = {{ {lua_str_list(when_keys)} }}")
+    if enums.get("forms"):
+        parts.append(f"forms = {{ {lua_str_list([str(x).lower() for x in enums['forms']])} }}")
+    if enums.get("kinds"):
+        parts.append(f"kinds = {{ {lua_str_list([str(x).lower() for x in enums['kinds']])} }}")
+    if enums.get("severities"):
+        parts.append(f"severities = {{ {lua_str_list([str(x).lower() for x in enums['severities']])} }}")
+    if forbid:
+        parts.append(f"forbidMirrorKinds = {{ {lua_str_list(forbid)} }}")
+    return [f'LexiconRegistry.RegisterDomain("{lua_escape(domain)}", {{ ' + ", ".join(parts) + " })"]
+
+
+def _emit_lua_chunk(doc: dict[str, Any], chunk: list[dict[str, Any]], include_schema: bool) -> str:
     domain = str(doc["domain"]).strip().lower()
     lang = str(doc["lang"]).strip().upper()
-    source = str(doc.get("source", "compiled")).strip()
-    entries = sorted(doc["entries"], key=lambda e: str(e["canonical"]).strip().lower())
-
+    owner = str(doc.get("owner", "PsychopatzCore")).strip()
     lines: list[str] = [
         'local LexiconRegistry = require "PsychopatzCore/ConvoEngine/Social/LexiconRegistry"',
         "",
-        "local ENTRIES = {",
     ]
-    for e in entries:
+    if include_schema:
+        lines.extend(_emit_domain_registration(doc))
+        lines.append("")
+    lines.append("local ENTRIES = {")
+    for e in chunk:
         c = lua_escape(str(e["canonical"]).strip().lower())
         form = lua_escape(str(e["form"]).strip().lower())
         kind = lua_escape(str(e["kind"]).strip().lower())
         severity = lua_escape(str(e["severity"]).strip().lower())
-        mirrorable = "true" if bool(e.get("mirrorable", False)) else "false"
+        is_mirror = bool(e.get("mirrorable", False))
         aliases = sorted({str(e["canonical"]).strip().lower()} | {str(a).strip().lower() for a in e.get("aliases", []) if str(a).strip()})
         exceptions = sorted({str(x).strip().lower() for x in e.get("exceptions", []) if str(x).strip()})
-        alias_str = ", ".join(f'"{lua_escape(a)}"' for a in aliases)
-        ex_str = ", ".join(f'"{lua_escape(x)}"' for x in exceptions)
-        lines.append(
-            f'    {{ canonical = "{c}", form = "{form}", kind = "{kind}", '
-            f'severity = "{severity}", mirrorable = {mirrorable}, '
-            f'aliases = {{ {alias_str} }}, exceptions = {{ {ex_str} }} }},'
-        )
+        fields = [
+            f'canonical = "{c}"',
+            f'form = "{form}"',
+            f'kind = "{kind}"',
+            f'severity = "{severity}"',
+        ]
+        if is_mirror:
+            fields.append("mirrorable = true")
+        fields.append(f'aliases = {{ {lua_str_list(aliases)} }}')
+        if exceptions:
+            fields.append(f'exceptions = {{ {lua_str_list(exceptions)} }}')
+        lines.append("    { " + ", ".join(fields) + " },")
     lines.extend([
         "}",
         "",
-        f'LexiconRegistry.RegisterPack("{lua_escape(domain)}", "{lua_escape(lang)}", ENTRIES, {{ owner = "PsychopatzCore" }})',
+        f'LexiconRegistry.RegisterPack("{lua_escape(domain)}", "{lua_escape(lang)}", ENTRIES, {{ owner = "{lua_escape(owner)}" }})',
         "",
-        "return ENTRIES",
+        "return true",
         "",
     ])
     return "\n".join(lines)
 
 
-def process_file(src_path: Path, check_only: bool, normal_words: set[str]) -> tuple[bool, str]:
+def emit_lua_files(doc: dict[str, Any]) -> list[tuple[str, str]]:
+    domain = str(doc["domain"]).strip().lower()
+    entries = sorted(doc["entries"], key=lambda e: str(e["canonical"]).strip().lower())
+    stem = domain_to_lua_stem(domain)
+    if len(entries) <= MAX_ENTRIES_PER_SHARD:
+        return [(f"{stem}.lua", _emit_lua_chunk(doc, entries, True))]
+    out: list[tuple[str, str]] = []
+    for idx in range(0, len(entries), MAX_ENTRIES_PER_SHARD):
+        shard_num = (idx // MAX_ENTRIES_PER_SHARD) + 1
+        chunk = entries[idx : idx + MAX_ENTRIES_PER_SHARD]
+        out.append((f"{stem}_{shard_num:02d}.lua", _emit_lua_chunk(doc, chunk, shard_num == 1)))
+    return out
+
+
+def emit_load_builtins(module_names: list[str]) -> str:
+    lines = [
+        "-- Auto-generated by tools/compile_lexicon.py for deterministic headless loading.",
+        "-- Live Project Zomboid remains 100% self-registering via file execution.",
+        'local LexiconRegistry = require "PsychopatzCore/ConvoEngine/Social/LexiconRegistry"',
+        "",
+    ]
+    for mod in module_names:
+        lines.append(f'require "PsychopatzCore/Definitions/Lexicons/{mod}"')
+    lines.extend([
+        "",
+        "return LexiconRegistry",
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def process_file(src_path: Path, check_only: bool, normal_words: set[str]) -> tuple[bool, str, list[str]]:
     doc = json.loads(src_path.read_text(encoding="utf-8"))
     errors = validate_pack(doc, normal_words)
     if errors:
-        return False, f"{src_path.name}: " + "; ".join(errors[:10])
-    domain = str(doc["domain"]).strip().lower()
-    out_path = LUA_OUT_DIR / domain_to_lua_filename(domain)
-    lua_src = emit_lua(doc)
-    if not all(ch == "\n" or ch == "\t" or 32 <= ord(ch) <= 126 for ch in lua_src):
-        return False, f"{src_path.name}: emitted Lua contains non-ASCII characters"
-    if check_only:
-        if not out_path.exists():
-            return False, f"missing compiled file: {out_path}"
-        existing = out_path.read_text(encoding="utf-8")
-        if existing != lua_src:
-            return False, f"out-of-date compiled file: {out_path}"
-        return True, f"OK (checked {out_path.name}, {len(doc['entries'])} entries, 0 collisions)"
-    LUA_OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(lua_src, encoding="utf-8")
-    return True, f"WROTE {out_path.name} ({len(doc['entries'])} entries, 0 collisions)"
+        return False, f"{src_path.name}: " + "; ".join(errors[:10]), []
+    outputs = emit_lua_files(doc)
+    mod_names: list[str] = []
+    for fname, lua_src in outputs:
+        if not all(ch == "\n" or ch == "\t" or 32 <= ord(ch) <= 126 for ch in lua_src):
+            return False, f"{src_path.name}: emitted Lua {fname} contains non-ASCII characters", []
+        out_path = LUA_OUT_DIR / fname
+        mod_names.append(fname[:-4])
+        if check_only:
+            if not out_path.exists():
+                return False, f"missing compiled file: {out_path}", []
+            if out_path.read_text(encoding="utf-8") != lua_src:
+                return False, f"out-of-date compiled file: {out_path}", []
+        else:
+            LUA_OUT_DIR.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(lua_src, encoding="utf-8")
+    label = "OK (checked" if check_only else "WROTE"
+    suffix = ", 0 collisions)" if check_only else ", 0 collisions)"
+    return True, f"{label} {', '.join(f for f, _ in outputs)} ({len(doc['entries'])} entries{suffix}", mod_names
 
 
 def main() -> int:
@@ -512,11 +612,26 @@ def main() -> int:
 
     normal_words = collect_normal_chat_words()
     ok_all = True
+    all_mods: list[str] = []
     for t in targets:
-        ok, msg = process_file(t, args.check, normal_words)
+        ok, msg, mods = process_file(t, args.check, normal_words)
         print(msg if ok else f"FAIL: {msg}", file=sys.stdout if ok else sys.stderr)
         if not ok:
             ok_all = False
+        all_mods.extend(mods)
+
+    if args.all and ok_all:
+        builtins_path = LUA_OUT_DIR / "LoadBuiltins.lua"
+        builtins_src = emit_load_builtins(sorted(all_mods))
+        if args.check:
+            if not builtins_path.exists() or builtins_path.read_text(encoding="utf-8") != builtins_src:
+                print(f"FAIL: out-of-date {builtins_path}", file=sys.stderr)
+                ok_all = False
+            else:
+                print(f"OK (checked LoadBuiltins.lua, {len(all_mods)} modules)")
+        else:
+            builtins_path.write_text(builtins_src, encoding="utf-8")
+            print(f"WROTE LoadBuiltins.lua ({len(all_mods)} modules)")
     return 0 if ok_all else 1
 
 
