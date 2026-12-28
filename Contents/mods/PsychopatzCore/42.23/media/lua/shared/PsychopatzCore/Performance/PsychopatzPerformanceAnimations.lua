@@ -285,6 +285,7 @@ function Animations.Register(id, spec)
         aliases = mergeAliases(prev and prev.aliases, spec.aliases),
         portrait = mergeTable(prev and prev.portrait, spec.portrait),
         live = mergeTable(prev and prev.live, spec.live),
+        player = mergeTable(prev and prev.player, spec.player),
         choreography = mergeTable(prev and prev.choreography, spec.choreography),
     }
 
@@ -344,7 +345,9 @@ function Animations.PickVariant(poolID, opts)
             local okLive = (opts.requireLive ~= true)
                 or (type(entry.live) == "table" and ((type(entry.live.bump) == "string" and entry.live.bump ~= "")
                     or (type(entry.live.sceneId) == "string" and entry.live.sceneId ~= "")))
-            if okPortrait and okLive then
+            local okPlayer = (opts.requirePlayer ~= true)
+                or (type(entry.player) == "table" and type(entry.player.style) == "string" and entry.player.style ~= "")
+            if okPortrait and okLive and okPlayer then
                 candidates[#candidates + 1] = entry
             end
         end
@@ -410,15 +413,30 @@ function Animations.Get(idOrAlias)
     local direct = Animations._entries[key]
     if direct then return direct end
     local target = Animations._aliases[key]
-    if target then if Events and Events.OnResetLua then
-    Events.OnResetLua.Add(Animations.ResetHistory)
-end
-if Events and Events.OnMainMenuEnter then
-    Events.OnMainMenuEnter.Add(Animations.ResetHistory)
+    if target then return Animations._entries[target] end
+    return nil
 end
 
-return Animations._entries[target] end
-    return nil
+function Animations.ResolvePlayer(idOrAlias, opts)
+    local entry = Animations.Get(idOrAlias)
+    if not entry then
+        local pickOpts = copyShallow(opts) or {}
+        pickOpts.requirePlayer = true
+        entry = Animations.PickVariant(idOrAlias, pickOpts)
+    end
+    if not entry or type(entry.player) ~= "table" then return nil end
+    local style = entry.player.style
+    if type(style) ~= "string" or style == "" then return nil end
+    return {
+        id = entry.id,
+        style = style,
+        role = entry.player.role or "Solo",
+        phase = entry.player.phase or "play",
+        durationMs = tonumber(entry.player.durationMs) or entry.durationMs or 2200,
+        voiceEvent = entry.voiceEvent,
+        pool = entry.pool,
+        intensity = entry.intensity,
+    }
 end
 
 function Animations.ResolvePortrait(idOrAlias, opts)

@@ -10,6 +10,51 @@ local I = Client.Internal
 local now, log, boundedText, copyMap, effectiveScorePriority, score =
     I.now, I.log, I.boundedText, I.copyMap, I.effectiveScorePriority, I.score
 
+local OVERHEAD_ANIM_COOLDOWN_MS = 6000
+local OVERHEAD_ANIM_MAX_SPEAKERS = 128
+S.overheadAnimCooldown = S.overheadAnimCooldown or {}
+S.overheadAnimOrder = S.overheadAnimOrder or {}
+
+local function canTriggerOverheadAnim(speakerID, current)
+    local key = tostring(speakerID or "")
+    if key == "" then return false end
+    local last = S.overheadAnimCooldown[key]
+    if last ~= nil and (current - last) < OVERHEAD_ANIM_COOLDOWN_MS then
+        return false
+    end
+    return true
+end
+
+local function markOverheadAnim(speakerID, current)
+    local key = tostring(speakerID or "")
+    if key == "" then return end
+    S.overheadAnimCooldown[key] = current
+    local order = S.overheadAnimOrder
+    for i = 1, #order do
+        if order[i] == key then
+            table.remove(order, i)
+            break
+        end
+    end
+    order[#order + 1] = key
+    while #order > OVERHEAD_ANIM_MAX_SPEAKERS do
+        local evict = table.remove(order, 1)
+        if evict then S.overheadAnimCooldown[evict] = nil end
+    end
+end
+
+function I.resetOverheadAnimCooldowns()
+    S.overheadAnimCooldown = {}
+    S.overheadAnimOrder = {}
+end
+
+if Events and Events.OnResetLua then
+    Events.OnResetLua.Add(I.resetOverheadAnimCooldowns)
+end
+if Events and Events.OnMainMenuEnter then
+    Events.OnMainMenuEnter.Add(I.resetOverheadAnimCooldowns)
+end
+
 local function isBridgeReady()
     local gw = PsychopatzCore and PsychopatzCore.VoiceGateway or nil
     if not gw or type(gw.IsBridgeReady) ~= "function" then return false end
@@ -110,6 +155,27 @@ function I.publish(item, text, isLLM, current)
         source = source, presentationState = presentation,
     })
     Message.Publish(message)
+    if presentation.conversationUI ~= true
+        and string.lower(tostring(item.speakerKind or "npc")) == "npc"
+        and canTriggerOverheadAnim(item.speakerID, current)
+    then
+        local pipe = PsychopatzCore and PsychopatzCore.Performance
+            and PsychopatzCore.Performance.Pipeline or nil
+        if pipe and type(pipe.HandleConversationMessage) == "function" then
+            local itemCtx = type(item.context) == "table" and item.context or {}
+            local feeling = itemCtx.feeling or source.feeling or item.feeling
+            local feelingIntensity = itemCtx.feelingIntensity or source.feelingIntensity or item.feelingIntensity
+            pipe.HandleConversationMessage(message, {
+                channelMedium = "in_person",
+                surfaceID = "overhead_world",
+                overheadOnly = true,
+                feeling = feeling,
+                feelingIntensity = feelingIntensity,
+                now = current,
+            })
+            markOverheadAnim(item.speakerID, current)
+        end
+    end
     S.delivered[item.eventID] = true
     S.deliveredOrder[#S.deliveredOrder + 1] = item.eventID
     while #S.deliveredOrder > Client.MAX_DELIVERED do

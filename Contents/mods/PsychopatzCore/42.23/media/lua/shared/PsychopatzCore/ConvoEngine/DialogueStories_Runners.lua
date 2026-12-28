@@ -7,6 +7,26 @@ local Director = ConvoEngine.ConversationDirector
 local Stories = ConvoEngine.DialogueStories
 local resolveChoiceSay = Stories.Internal.ResolveChoiceSay
 
+local function buildStoryMessageMeta(res, ctx, storyID, extra)
+    local pipe = PsychopatzCore and PsychopatzCore.Performance and PsychopatzCore.Performance.Pipeline or nil
+    local mergedExtra = type(extra) == "table" and extra or {}
+    mergedExtra.storyID = storyID
+    if pipe and type(pipe.BuildMessageMeta) == "function" then
+        return pipe.BuildMessageMeta(res, ctx, mergedExtra)
+    end
+    local meta = {
+        performance = type(res) == "table" and res.performance or nil,
+        feeling = (type(res) == "table" and res.feeling) or (type(ctx) == "table" and ctx.feeling) or nil,
+        feelingIntensity = (type(res) == "table" and res.feelingIntensity) or (type(ctx) == "table" and ctx.feelingIntensity) or nil,
+        feelingFamily = (type(res) == "table" and res.feelingFamily) or (type(ctx) == "table" and ctx.feelingFamily) or nil,
+        provenance = { storyID = storyID },
+    }
+    for k, v in pairs(mergedExtra) do
+        if meta[k] == nil then meta[k] = v end
+    end
+    return meta
+end
+
 function Stories.RunAutonomous(storyID, initiatorActor, responderActor, ctx, opts)
     opts = type(opts) == "table" and opts or {}
     local story = Stories.Get(storyID)
@@ -120,6 +140,7 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
                 text = displayText,
                 utterance = sayPreview or ch.label,
                 spokenText = sayPreview or ch.label,
+                playerPerformance = ch._playerPerformance or ch.playerPerformance,
                 variant = ui.variant,
                 requirement = ui.requirement,
                 requirementContext = ui.requirementContext,
@@ -145,10 +166,11 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
                         })
                     end
                     if type(step.reply) == "string" and step.reply ~= "" then
+                        local replyMeta = buildStoryMessageMeta(step, ctx, storyID)
                         if type(session.queueMessage) == "function" then
-                            session:queueMessage("npc", { text = step.reply, fallback = step.reply })
+                            session:queueMessage("npc", { text = step.reply, fallback = step.reply }, replyMeta)
                         elseif type(session.append) == "function" then
-                            session:append("npc", { text = step.reply, fallback = step.reply })
+                            session:append("npc", { text = step.reply, fallback = step.reply }, replyMeta)
                         end
                     end
                     if step.done or type(step.choices) ~= "table" or #step.choices == 0 then
@@ -212,10 +234,11 @@ function Stories.OpenInSession(session, storyID, rawCtx, opts)
     end
 
     if type(opened.opening) == "string" and opened.opening ~= "" then
+        local openMeta = buildStoryMessageMeta(opened, ctx, storyID)
         if type(session.queueMessage) == "function" then
-            session:queueMessage("npc", { text = opened.opening, fallback = opened.opening })
+            session:queueMessage("npc", { text = opened.opening, fallback = opened.opening }, openMeta)
         elseif type(session.append) == "function" then
-            session:append("npc", { text = opened.opening, fallback = opened.opening })
+            session:append("npc", { text = opened.opening, fallback = opened.opening }, openMeta)
         end
     end
     local rootUI = buildSessionChoices(opened.choices)

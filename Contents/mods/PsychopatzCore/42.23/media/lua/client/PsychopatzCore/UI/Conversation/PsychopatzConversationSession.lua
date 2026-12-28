@@ -578,8 +578,45 @@ function Session:tickAtmosphere(isRepeat)
     return tick
 end
 
+function Session:syncRestingMood()
+    local view = self.view
+    local overridePortraitPart = (view and view.host and view.host.activePortraitPart)
+        or (view and view.activePortraitPart) or nil
+    local activePortraitPart = (overridePortraitPart and overridePortraitPart.portrait) and overridePortraitPart
+        or (view and view.portraitPart and view.portraitPart.portrait) and view.portraitPart
+        or nil
+    if not activePortraitPart or not activePortraitPart.portrait
+        or type(activePortraitPart.portrait.setRestingMood) ~= "function"
+    then
+        return false
+    end
+    local ctx = type(self.context) == "table" and self.context or {}
+    local actorConvoCtx = type(ctx.actorConversationContext) == "table" and ctx.actorConversationContext or nil
+    local family = (actorConvoCtx and actorConvoCtx.feelingFamily) or ctx.feelingFamily
+    if type(family) ~= "string" or family == "" then
+        local rawFeeling = (actorConvoCtx and actorConvoCtx.feeling) or ctx.feeling
+        local feelingStr = type(rawFeeling) == "table"
+            and (rawFeeling.current or rawFeeling.primary or rawFeeling.feeling)
+            or (type(rawFeeling) == "string" and rawFeeling or nil)
+        if type(rawFeeling) == "table" and type(rawFeeling.family) == "string" and rawFeeling.family ~= "" then
+            family = rawFeeling.family
+        elseif type(feelingStr) == "string" and feelingStr ~= "" then
+            local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+            if Feeling and type(Feeling.FamilyOf) == "function" then
+                family = Feeling.FamilyOf(feelingStr)
+            end
+        end
+    end
+    if type(family) == "string" and family ~= "" then
+        pcall(activePortraitPart.portrait.setRestingMood, activePortraitPart.portrait, family)
+        return true
+    end
+    return false
+end
+
 function Session:start()
     self:loadHistory()
+    self:syncRestingMood()
     self:enterNode(self.spec.start or "start", self.spec.suppressStartPrompt == true)
 end
 
@@ -661,6 +698,9 @@ function Session:append(speaker, payload, metadata)
         },
         portraitAnimation = portraitAnimation,
         performance = metadata.performance,
+        feeling = metadata.feeling,
+        feelingIntensity = metadata.feelingIntensity,
+        feelingFamily = metadata.feelingFamily,
     })
     if self.persistHistory then
         History.Append(
@@ -671,10 +711,26 @@ function Session:append(speaker, payload, metadata)
     Message.Publish(message)
     self.view.historyPart:addMessage(message)
     trimActiveMessages(self)
-    if kind == "npc" then
+    if kind == "player" then
+        if PerformancePipeline and type(PerformancePipeline.HandleConversationMessage) == "function" then
+            PerformancePipeline.HandleConversationMessage(message, {
+                view = self.view,
+                session = self,
+                surfaceID = self.conversationID,
+            })
+        end
+    elseif kind == "npc" then
         self.lastNpcMessageAt = now()
     end
-    if kind == "npc" then
+    if kind == "player" then
+        if PerformancePipeline and type(PerformancePipeline.HandleConversationMessage) == "function" then
+            PerformancePipeline.HandleConversationMessage(message, {
+                view = self.view,
+                session = self,
+                surfaceID = self.conversationID,
+            })
+        end
+    elseif kind == "npc" then
         local overridePortraitPart = (self.view.host and self.view.host.activePortraitPart)
             or self.view.activePortraitPart or nil
         if PerformancePipeline and type(PerformancePipeline.HandleConversationMessage) == "function" then
@@ -907,6 +963,8 @@ function Session:setChoices(choices)
                 text = evaluate(choiceText, self.context, choice, self),
                 utterance = choice.utterance,
                 spokenText = choice.spokenText,
+                playerPerformance = choice.playerPerformance,
+                speechAct = choice.speechAct,
                 aliases = choice.aliases,
                 intent = choice.intent,
                 stance = choice.stance,
@@ -1059,9 +1117,18 @@ function Session:enterNode(nodeID, suppressPrompt)
     if not suppressPrompt then
         local npc = evaluate(node.npc or node.message, self.context, self)
         if npc then
-            self:queueMessage("npc", npc, {
-                portraitAnimation = node.portraitAnimation,
-            })
+            local npcPayload = npc
+            local npcMeta = { portraitAnimation = node.portraitAnimation }
+            if type(npc) == "table" and (npc.performance ~= nil or npc.portraitAnimation ~= nil or npc.branch ~= nil or npc.feeling ~= nil or npc.provenance ~= nil) then
+                npcPayload = npc.text ~= nil and { text = npc.text, fallback = npc.fallback or npc.text } or npc
+                if PerformancePipeline and type(PerformancePipeline.BuildMessageMeta) == "function" then
+                    npcMeta = PerformancePipeline.BuildMessageMeta(npc, self.context, npcMeta)
+                else
+                    npcMeta.performance = npc.performance
+                    npcMeta.portraitAnimation = npc.portraitAnimation or npcMeta.portraitAnimation
+                end
+            end
+            self:queueMessage("npc", npcPayload, npcMeta)
         end
     end
     self.pendingChoices = node.choices or {}
@@ -1092,6 +1159,19 @@ function Session:selectChoice(choice)
     end
     self:clearChoices("select_choice")
     if choice.log ~= false then
+        local playerMeta = nil
+        local pPerf = choice.playerPerformance or (type(choice.source) == "table" and choice.source.playerPerformance)
+        local pAct = choice.speechAct or choice.intent or (type(choice.source) == "table" and (choice.source.speechAct or choice.source.intent))
+        if pPerf ~= nil or pAct ~= nil then
+            if PerformancePipeline and type(PerformancePipeline.BuildMessageMeta) == "function" then
+                playerMeta = PerformancePipeline.BuildMessageMeta({
+                    performance = pPerf,
+                    speechAct = pAct,
+                }, self.context)
+            else
+                playerMeta = { performance = pPerf, provenance = { speechAct = pAct } }
+            end
+        end
         self:append(
             "player",
             evaluate(
@@ -1099,12 +1179,40 @@ function Session:selectChoice(choice)
                 self.context,
                 choice.source,
                 self
-            )
+            ),
+            playerMeta
         )
     end
     evaluate(choice.action, self.context, choice.source, self)
     local response = evaluate(choice.response, self.context, choice.source, self)
-    if response then self:queueMessage("npc", response) end
+    if response then
+        if type(response) == "table" and (
+            response.performance ~= nil
+            or response.portraitAnimation ~= nil
+            or response.branch ~= nil
+            or response.feeling ~= nil
+            or response.feelingIntensity ~= nil
+            or response.feelingFamily ~= nil
+            or response.provenance ~= nil
+        ) then
+            local respPayload = response.text ~= nil
+                and { text = response.text, fallback = response.fallback or response.text }
+                or response
+            local respMeta = (PerformancePipeline and type(PerformancePipeline.BuildMessageMeta) == "function")
+                and PerformancePipeline.BuildMessageMeta(response, self.context)
+                or {
+                    performance = response.performance,
+                    portraitAnimation = response.portraitAnimation,
+                    feeling = response.feeling,
+                    feelingIntensity = response.feelingIntensity,
+                    feelingFamily = response.feelingFamily,
+                    provenance = response.provenance or { branch = response.branch },
+                }
+            self:queueMessage("npc", respPayload, respMeta)
+        else
+            self:queueMessage("npc", response)
+        end
+    end
     if choice.isBackout ~= true and choice.close ~= true and choice.log ~= false then
         self:tickAtmosphere(false)
     end

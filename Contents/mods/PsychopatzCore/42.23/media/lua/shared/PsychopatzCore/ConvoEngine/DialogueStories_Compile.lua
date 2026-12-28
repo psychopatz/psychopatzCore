@@ -9,6 +9,24 @@ local Internal = Stories.Internal
 local diag = Internal.Diag
 local clampEffects = Internal.ClampEffects
 
+local function normalizeStoryPerformance(rawPerf)
+    if type(rawPerf) == "string" then
+        local s = string.gsub(string.gsub(rawPerf, "^%s+", ""), "%s+$", "")
+        if s == "" then return nil end
+        return { anim = s }
+    end
+    if type(rawPerf) ~= "table" then return nil end
+    local out = {}
+    local any = false
+    for k, v in pairs(rawPerf) do
+        if v ~= nil then
+            out[k] = v
+            any = true
+        end
+    end
+    return any and out or nil
+end
+
 local function cloneChoiceTemplate(src, prefix)
     local out = {}
     for k, v in pairs(src) do
@@ -110,6 +128,7 @@ local function registerChoiceReplies(storyID, choice, depth, maxDepth, seenIDs, 
             end
         end
         local clamped = clampEffects(r.effects)
+        local replyPerf = normalizeStoryPerformance(r.performance)
         poolVariants[#poolVariants + 1] = {
             id = r.id,
             tier = r.tier,
@@ -117,12 +136,14 @@ local function registerChoiceReplies(storyID, choice, depth, maxDepth, seenIDs, 
             weight = r.weight,
             lines = r.lines,
             facts = r.facts,
+            performance = replyPerf,
         }
         compiledReplies[r.id] = {
             id = r.id,
             effects = clamped,
             action = r.action,
             gotoEnding = gotoTarget,
+            performance = replyPerf,
             done = (r.done == true) or (gotoTarget ~= nil) or (not hasNext),
             choices = hasNext and r.choices or nil,
         }
@@ -130,6 +151,7 @@ local function registerChoiceReplies(storyID, choice, depth, maxDepth, seenIDs, 
     Dialogue.RegisterPool(poolID, poolVariants, { owner = storyID })
     choice._replyPoolID = poolID
     choice._replyMeta = compiledReplies
+    choice._playerPerformance = normalizeStoryPerformance(choice.playerPerformance)
     return true, nil
 end
 
@@ -162,10 +184,11 @@ function Stories.Define(def)
                 return false, "unknown_ending_action:" .. tostring(endDef.action)
             end
             local ePoolID = storyID .. ".ending." .. tostring(eid)
+            local endPerf = normalizeStoryPerformance(endDef.performance)
             local hasLines = type(endDef.lines) == "table" and #endDef.lines > 0
             if hasLines then
                 Dialogue.RegisterPool(ePoolID, {
-                    { id = tostring(eid) .. "_end", tier = "fallback", lines = endDef.lines },
+                    { id = tostring(eid) .. "_end", tier = "fallback", lines = endDef.lines, performance = endPerf },
                 }, { owner = def.owner or storyID })
             end
             endingsMap[tostring(eid)] = {
@@ -173,6 +196,7 @@ function Stories.Define(def)
                 poolID = hasLines and ePoolID or nil,
                 effects = clampEffects(endDef.effects),
                 action = endDef.action,
+                performance = endPerf,
                 done = true,
             }
         end

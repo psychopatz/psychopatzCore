@@ -112,7 +112,7 @@ def build_opera_blueprint_lua(
 ) -> str:
     """Emit a Kahlua2-safe PNC.Choreography.Blueprints.Register(...) Lua module."""
     ak = actor_a_kinds or ["local_player", "nearby_live_npc"]
-    bk = actor_b_kinds or ["nearby_live_npc"]
+    bk = actor_b_kinds or ["local_player", "nearby_live_npc"]
     ak_lua = "{ " + ", ".join(_lua_str(k) for k in ak) + " }"
     bk_lua = "{ " + ", ".join(_lua_str(k) for k in bk) + " }"
     off_r = float(coupling.get("offsetRight", 0.0))
@@ -610,6 +610,31 @@ def export_to_project_hoomans(
         )
         _plan_text(ph_common / "AnimSets" / "zombie" / "bumped" / f"{bump_node}.xml", live_xml, "live_xml")
 
+        player_node = f"PNC_Emo_{pascal}" if not pascal.startswith("Emo") else f"PNC_{pascal}"
+        player_style = p_state
+        player_phase = "play"
+        if "_" in p_state and p_state.startswith("emo_"):
+            parts = p_state.rsplit("_", 1)
+            if len(parts) == 2 and parts[1].startswith("v") and parts[1][1:].isdigit():
+                player_style = parts[0]
+                player_phase = parts[1]
+        player_xml = build_animset_xml(
+            node_name=player_node,
+            anim_name=loaded_a.name,
+            conditions=[
+                {"name": "PNC_AnimActive", "type": "BOOL", "value": True},
+                {"name": "PNC_AnimStyle", "type": "STRING", "value": player_style},
+                {"name": "PNC_AnimRole", "type": "STRING", "value": "Solo"},
+                {"name": "PNC_AnimPhase", "type": "STRING", "value": player_phase},
+            ],
+            looped=is_loop,
+            priority=100,
+            blend_time=0.15,
+            speed_scale="1.00",
+            early_transition_out=not is_loop,
+        )
+        _plan_text(ph_common / "AnimSets" / "player" / "idle" / f"{player_node}.xml", player_xml, "player_xml")
+
         if write_lua:
             lua_reg = (
                 "-- Auto-exported self-registering expression bundle by pz-anim-studio.\n"
@@ -634,6 +659,11 @@ def export_to_project_hoomans(
                 f"        repeatMode = {_lua_str('loop' if is_loop else 'once')},\n"
                 f"        blocking = {'true' if is_loop else 'false'},\n"
                 f"        keepManagedUseless = {'true' if is_loop else 'false'},\n"
+                "    },\n"
+                "    player = {\n"
+                f"        style = {_lua_str(player_style)},\n"
+                '        role = "Solo",\n'
+                f"        phase = {_lua_str(player_phase)},\n"
                 "    },\n"
                 "})\n\n"
                 "return true\n"

@@ -162,6 +162,13 @@ local ENTRIES = {
 
 for i = 1, #ENTRIES do
     local e = ENTRIES[i]
+    local playerSpec = e.player
+    if playerSpec == nil then
+        local emoName, emoVer = string.match(tostring(e.id or ""), "^emotion%.([^%.]+)%.(v%d+)$")
+        if emoName and emoVer then
+            playerSpec = { style = "emo_" .. emoName, role = "Solo", phase = emoVer }
+        end
+    end
     Animations.Register(e.id, {
         kind = "solo",
         pool = e.pool,
@@ -174,6 +181,7 @@ for i = 1, #ENTRIES do
         voiceEvent = e.voiceEvent,
         portrait = e.portrait,
         live = e.live,
+        player = playerSpec,
     })
 end
 

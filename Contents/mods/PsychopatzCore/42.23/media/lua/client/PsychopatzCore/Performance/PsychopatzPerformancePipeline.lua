@@ -6,6 +6,7 @@
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
+require "PsychopatzCore/Actors/PsychopatzFeeling"
 require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
 require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
 require "PsychopatzCore/Voice/PsychopatzVoicePlayback"
@@ -40,6 +41,32 @@ local LOUD_DOWNGRADE_EVENTS = {
     ["social.farewell"] = true,
     ["social.shout"] = true,
     ["social.shout_hey"] = true,
+}
+local NON_CALM_FEELINGS = {
+    angry = true,
+    disgust = true,
+    afraid = true,
+    annoyed = true,
+    sad = true,
+    guilty = true,
+    suspicious = true,
+    happy = true,
+    grateful = true,
+    flirty = true,
+    proud = true,
+}
+local PLAYER_SPEECH_ACT_EMOTIONS = {
+    INSULT = "emotion.angry",
+    ANTAGONIZE = "emotion.angry",
+    THREATEN = "emotion.angry",
+    FLIRT = "emotion.flirty",
+    APOLOGIZE = "emotion.guilty",
+    COMFORT = "emotion.happy",
+    THANK = "emotion.grateful",
+    GREET = "emotion.happy",
+    FAREWELL = "emotion.calm",
+    DEPART = "emotion.calm",
+    PRAISE = "emotion.proud",
 }
 local METRICS = {
     suppressedByTTS = 0,
@@ -218,6 +245,119 @@ local function markCooldown(actorID, eventID, now)
     LAST_CUE_BY_ACTOR[actorID][eventID] = now
 end
 
+local function unwrapFeelingFields(rawFeeling, rawIntensity, rawFamily)
+    local feeling = nil
+    local intensity = nil
+    local family = nil
+    if type(rawFeeling) == "table" then
+        local f = rawFeeling.current or rawFeeling.primary or rawFeeling.feeling
+        if type(f) == "string" and trim(f) ~= "" then
+            feeling = string.lower(trim(f))
+        end
+        local inten = rawFeeling.intensity or rawFeeling.feelingIntensity
+        if type(inten) == "string" and trim(inten) ~= "" then
+            intensity = string.lower(trim(inten))
+        end
+        local fam = rawFeeling.family or rawFeeling.feelingFamily
+        if type(fam) == "string" and trim(fam) ~= "" then
+            family = string.lower(trim(fam))
+        end
+    elseif type(rawFeeling) == "string" and trim(rawFeeling) ~= "" then
+        feeling = string.lower(trim(rawFeeling))
+    end
+    if not intensity and type(rawIntensity) == "string" and trim(rawIntensity) ~= "" then
+        intensity = string.lower(trim(rawIntensity))
+    end
+    if not family and type(rawFamily) == "string" and trim(rawFamily) ~= "" then
+        family = string.lower(trim(rawFamily))
+    end
+    return feeling, intensity, family
+end
+
+local function normalizePerformanceField(rawPerf)
+    if type(rawPerf) == "string" then
+        local s = trim(rawPerf)
+        return s ~= "" and { anim = s } or nil
+    end
+    if type(rawPerf) == "table" then
+        local copy = {}
+        local any = false
+        for k, v in pairs(rawPerf) do
+            if v ~= nil then
+                copy[k] = v
+                any = true
+            end
+        end
+        return any and copy or nil
+    end
+    return nil
+end
+
+-- Canonical lossless metadata builder for all ConvoEngine / UI / Adopter message queues.
+function Pipeline.BuildMessageMeta(res, ctx, extra)
+    res = type(res) == "table" and res or {}
+    ctx = type(ctx) == "table" and ctx or {}
+    extra = type(extra) == "table" and extra or {}
+
+    local perf = normalizePerformanceField(extra.performance or res.performance)
+    local portraitAnim = extra.portraitAnimation or res.portraitAnimation
+        or (perf and (perf.portraitAnim or perf.anim)) or nil
+
+    local f1, i1, fam1 = unwrapFeelingFields(
+        extra.feeling or res.feeling or (perf and perf.feeling),
+        extra.feelingIntensity or res.feelingIntensity or (perf and perf.feelingIntensity),
+        extra.feelingFamily or res.feelingFamily or (perf and perf.feelingFamily)
+    )
+    local actorConvoCtx = type(ctx.actorConversationContext) == "table" and ctx.actorConversationContext or nil
+    local f2, i2, fam2 = unwrapFeelingFields(
+        (actorConvoCtx and actorConvoCtx.feeling) or ctx.feeling,
+        (actorConvoCtx and actorConvoCtx.feelingIntensity) or ctx.feelingIntensity,
+        (actorConvoCtx and actorConvoCtx.feelingFamily) or ctx.feelingFamily
+    )
+    local feeling = f1 or f2
+    local feelingIntensity = i1 or i2
+    local feelingFamily = fam1 or fam2
+    if not feelingFamily and feeling then
+        local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+        if Feeling and type(Feeling.FamilyOf) == "function" then
+            feelingFamily = Feeling.FamilyOf(feeling)
+        end
+    end
+
+    local resProv = type(res.provenance) == "table" and res.provenance or {}
+    local extraProv = type(extra.provenance) == "table" and extra.provenance or {}
+    local branch = extraProv.branch or extra.branch or resProv.branch or res.branch or nil
+    local act = extraProv.act or extraProv.speechAct or extra.act or extra.speechAct
+        or resProv.act or resProv.speechAct or res.act or res.speechAct or res.intent or nil
+    local poolID = extraProv.poolID or extra.poolID or resProv.poolID or res.poolID or nil
+    local role = extraProv.role or extra.role or resProv.role or res.role or nil
+    local storyID = extraProv.storyID or extra.storyID or resProv.storyID or res.storyID or nil
+
+    local prov = {}
+    for k, v in pairs(resProv) do prov[k] = v end
+    for k, v in pairs(extraProv) do prov[k] = v end
+    if branch ~= nil then prov.branch = branch end
+    if act ~= nil then prov.act = act; prov.speechAct = act end
+    if poolID ~= nil then prov.poolID = poolID end
+    if role ~= nil then prov.role = role end
+    if storyID ~= nil then prov.storyID = storyID end
+    if feeling ~= nil and prov.feeling == nil then prov.feeling = feeling end
+    if feelingIntensity ~= nil and prov.feelingIntensity == nil then prov.feelingIntensity = feelingIntensity end
+    if feelingFamily ~= nil and prov.feelingFamily == nil then prov.feelingFamily = feelingFamily end
+
+    local meta = {}
+    for k, v in pairs(extra) do
+        meta[k] = v
+    end
+    meta.performance = perf
+    meta.portraitAnimation = portraitAnim
+    meta.feeling = feeling
+    meta.feelingIntensity = feelingIntensity
+    meta.feelingFamily = feelingFamily
+    meta.provenance = prov
+    return meta
+end
+
 local function extractActorContext(message, opts)
     opts = type(opts) == "table" and opts or {}
     local perf = type(message and message.performance) == "table" and message.performance or {}
@@ -273,27 +413,39 @@ local function extractActorContext(message, opts)
 
     local actorConvoCtx = viewCtx and type(viewCtx.actorConversationContext) == "table"
         and viewCtx.actorConversationContext or nil
-    local rawFeeling = opts.feeling or perf.feeling or prov.feeling
-        or (actorConvoCtx and actorConvoCtx.feeling)
-        or (viewCtx and viewCtx.feeling)
-    local feeling = nil
-    if type(rawFeeling) == "string" and trim(rawFeeling) ~= "" then
-        feeling = string.lower(trim(rawFeeling))
+    local feelingSources = {
+        { opts.feeling, opts.feelingIntensity, opts.feelingFamily },
+        { perf.feeling, perf.feelingIntensity, perf.feelingFamily },
+        { prov.feeling, prov.feelingIntensity, prov.feelingFamily },
+        { message and message.feeling, message and message.feelingIntensity, message and message.feelingFamily },
+        { actorConvoCtx and actorConvoCtx.feeling, actorConvoCtx and actorConvoCtx.feelingIntensity, actorConvoCtx and actorConvoCtx.feelingFamily },
+        { viewCtx and viewCtx.feeling, viewCtx and viewCtx.feelingIntensity, viewCtx and viewCtx.feelingFamily },
+    }
+    local feeling, feelingIntensity, feelingFamily = nil, nil, nil
+    for i = 1, #feelingSources do
+        local srcEntry = feelingSources[i]
+        local f, inten, fam = unwrapFeelingFields(srcEntry[1], srcEntry[2], srcEntry[3])
+        if not feeling and f then feeling = f end
+        if not feelingIntensity and inten then feelingIntensity = inten end
+        if not feelingFamily and fam then feelingFamily = fam end
     end
-    local rawIntensity = opts.feelingIntensity or perf.feelingIntensity or prov.feelingIntensity
-        or (actorConvoCtx and actorConvoCtx.feelingIntensity)
-        or (viewCtx and viewCtx.feelingIntensity)
-    local feelingIntensity = nil
-    if type(rawIntensity) == "string" and trim(rawIntensity) ~= "" then
-        feelingIntensity = string.lower(trim(rawIntensity))
+    if not feeling then
+        local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+        if Feeling and type(Feeling.Resolve) == "function" then
+            local liveCtx = actorConvoCtx or viewCtx
+            if type(liveCtx) == "table" and (liveCtx.relationship or liveCtx.mood or liveCtx.actor or liveCtx.approval ~= nil) then
+                local actorRef = type(liveCtx.actor) == "table" and liveCtx.actor or { actorID = actorID }
+                local okF, resolved = pcall(Feeling.Resolve, actorRef, liveCtx)
+                if okF and type(resolved) == "table" then
+                    local f, inten, fam = unwrapFeelingFields(resolved)
+                    feeling = f or feeling
+                    feelingIntensity = feelingIntensity or inten
+                    feelingFamily = feelingFamily or fam
+                end
+            end
+        end
     end
-    local rawFamily = opts.feelingFamily or perf.feelingFamily or prov.feelingFamily
-        or (actorConvoCtx and actorConvoCtx.feelingFamily)
-        or (viewCtx and viewCtx.feelingFamily)
-    local feelingFamily = nil
-    if type(rawFamily) == "string" and trim(rawFamily) ~= "" then
-        feelingFamily = string.lower(trim(rawFamily))
-    elseif feeling then
+    if not feelingFamily and feeling then
         local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
         if Feeling and type(Feeling.FamilyOf) == "function" then
             feelingFamily = Feeling.FamilyOf(feeling)
@@ -320,6 +472,7 @@ local function extractActorContext(message, opts)
         surfaceID = trim(opts.surfaceID or (message and message.conversationID) or "portrait_default"),
         eventID = trim(opts.eventID or extractEventID(message)),
         conversationToken = opts.conversationToken or extractConversationToken(message, viewCtx),
+        overheadOnly = opts.overheadOnly == true,
         body = opts.body,
         view = view,
         message = message,
@@ -334,7 +487,8 @@ local function resolveCueFromMessage(message, opts, ctx)
     local cue = Cues.ResolveCue({
         voiceEvent = perf.voiceEvent or perf.voice or (opts and opts.voiceEvent),
         bodyAnim = perf.bodyAnim or perf.anim or (message and message.liveAnimation) or pres.liveAnimation or (message and message.portraitAnimation) or pres.portraitAnimation,
-        portraitAnim = (message and message.portraitAnimation) or pres.portraitAnimation or perf.portraitAnim or (message and message.liveAnimation) or pres.liveAnimation,
+        portraitAnim = (message and message.portraitAnimation) or pres.portraitAnimation or perf.portraitAnim or perf.anim or (message and message.liveAnimation) or pres.liveAnimation,
+        playerAnim = perf.playerAnim,
         choreographyEvent = perf.choreographyEvent or (opts and opts.choreographyEvent),
         choreographyContext = perf.choreographyContext or (opts and opts.choreographyContext),
         requiresPhysicalContact = perf.requiresPhysicalContact,
@@ -364,11 +518,58 @@ local function animatePortraitPart(part, text, portraitAnim, durationMs)
     return played
 end
 
+local function handlePlayerConversationMessage(message, opts)
+    local ctx = extractActorContext(message, opts)
+    if not hasPhysicalContact(ctx) then
+        return { actorID = ctx.actorID, playedVoice = false, playedAnim = false, reason = "player_remote_channel" }
+    end
+    local perf = type(message.performance) == "table" and message.performance or {}
+    local prov = type(message.provenance) == "table" and message.provenance or {}
+    local animID = perf.playerAnim or perf.anim or perf.bodyAnim
+    if (not animID or animID == "") and type(perf.feeling) == "string" and trim(perf.feeling) ~= "" then
+        animID = "emotion." .. string.lower(trim(perf.feeling))
+    end
+    if not animID or animID == "" then
+        local act = string.upper(tostring(perf.speechAct or perf.act or prov.speechAct or prov.act or prov.intent or ""))
+        if act ~= "" then
+            animID = PLAYER_SPEECH_ACT_EMOTIONS[act]
+        end
+    end
+    if not animID or animID == "" then
+        return { actorID = ctx.actorID, playedVoice = false, playedAnim = false, reason = "player_no_anim" }
+    end
+    local PlayerAnim = PsychopatzCore and PsychopatzCore.Animation and PsychopatzCore.Animation.Player or nil
+    if not PlayerAnim then
+        local okP, modP = pcall(require, "PsychopatzCore/Animation/PsychopatzPlayerAnimationController")
+        if okP and type(modP) == "table" then PlayerAnim = modP end
+    end
+    if not PlayerAnim or type(PlayerAnim.PlayAnimVars) ~= "function" then
+        return { actorID = ctx.actorID, playedVoice = false, playedAnim = false, reason = "player_anim_controller_unavailable" }
+    end
+    local okPlay, resolvedOrReason = PlayerAnim.PlayAnimVars(animID, {
+        player = opts.player,
+        actorID = ctx.actorID,
+        intensity = perf.feelingIntensity or ctx.feelingIntensity,
+        durationMs = perf.durationMs,
+        now = opts.now,
+    })
+    return {
+        actorID = ctx.actorID,
+        playedVoice = false,
+        playedAnim = okPlay == true,
+        playerAnim = okPlay == true and resolvedOrReason or nil,
+        reason = okPlay == true and "player_solo_anim" or tostring(resolvedOrReason or "player_anim_failed"),
+    }
+end
+
 -- Unified entry point for any conversation message (PH, DTAbstract, DTLive, Core).
 function Pipeline.HandleConversationMessage(message, opts)
     if type(message) ~= "table" then return { playedVoice = false, playedAnim = false } end
     opts = type(opts) == "table" and opts or {}
     local speakerKind = string.lower(tostring(message.speakerKind or message.speaker or "npc"))
+    if speakerKind == "player" then
+        return handlePlayerConversationMessage(message, opts)
+    end
     if speakerKind ~= "npc" then
         return { playedVoice = false, playedAnim = false, reason = "non_npc_speaker" }
     end
@@ -390,26 +591,34 @@ function Pipeline.HandleConversationMessage(message, opts)
     local portraitAnim = (cue and cue.portraitAnim) or message.portraitAnimation
     local durationMs = cue and cue.durationMs
 
-    -- Automatic feeling-driven variant pool fallback (priority 3: after explicit inline & Cues).
-    -- Picks ONE concrete variation ID and passes it to BOTH Portrait and Live-Body sink in lockstep.
-    if (not portraitAnim or portraitAnim == "")
-        and ctx.feeling and ctx.feeling ~= ""
-        and Animations and type(Animations.PickVariant) == "function"
-    then
+    -- Smart feeling precedence:
+    -- 1. If cue has deferToFeeling == true AND actor has a non-"calm" canonical feeling,
+    --    let Animations.PickVariant("emotion." .. ctx.feeling) supply portrait & body anims
+    --    while keeping the cue's voiceEvent unless the emotion variant overrides/fills it.
+    -- 2. Otherwise, if no portraitAnim was resolved at all, fall back to feeling pool.
+    local shouldPickFeeling = false
+    if ctx.feeling and ctx.feeling ~= "" and Animations and type(Animations.PickVariant) == "function" then
+        if cue and cue.deferToFeeling == true and NON_CALM_FEELINGS[ctx.feeling] == true then
+            shouldPickFeeling = true
+        elseif not portraitAnim or portraitAnim == "" then
+            shouldPickFeeling = true
+        end
+    end
+
+    if shouldPickFeeling then
         local picked = Animations.PickVariant("emotion." .. ctx.feeling, {
             actorID = ctx.actorID,
             intensity = ctx.feelingIntensity,
-            requirePortrait = true,
+            requirePortrait = not ctx.overheadOnly,
+            requireLive = ctx.overheadOnly == true,
         })
         if picked then
             portraitAnim = picked.id
-            durationMs = durationMs or picked.durationMs
+            durationMs = picked.durationMs or durationMs
             cue = cue or {}
             cue.portraitAnim = picked.id
-            if not cue.bodyAnim or cue.bodyAnim == "" then
-                cue.bodyAnim = picked.id
-                cue.anim = picked.id
-            end
+            cue.bodyAnim = picked.id
+            cue.anim = picked.id
             cue.durationMs = durationMs or 2200
             cue.animDurationMs = cue.durationMs
             if (not cue.voiceEvent or cue.voiceEvent == "") and picked.voiceEvent then
@@ -421,31 +630,33 @@ function Pipeline.HandleConversationMessage(message, opts)
         end
     end
 
-    -- 1. Portrait / SquadStage animation (semantic cue first; feeling pool second; calm fallback if absent).
+    -- 1. Portrait / SquadStage animation (skipped for overheadOnly world banter).
     --    Any active secondary surface (e.g. TradeWindow) attached to the same host
     --    registers itself as `host.activePortraitPart` (or `view.activePortraitPart`)
     --    while open, keeping ONE single animation path with zero UI coupling.
-    local overridePortraitPart = (view and view.host and view.host.activePortraitPart)
-        or (view and view.activePortraitPart)
-        or nil
-    local activePortraitPart = (overridePortraitPart and overridePortraitPart.portrait) and overridePortraitPart
-        or (view and view.portraitPart and view.portraitPart.portrait) and view.portraitPart
-        or nil
-    if activePortraitPart and activePortraitPart.portrait and ctx.feelingFamily
-        and type(activePortraitPart.portrait.setRestingMood) == "function"
-    then
-        pcall(activePortraitPart.portrait.setRestingMood, activePortraitPart.portrait, ctx.feelingFamily)
-    end
-    if overridePortraitPart and overridePortraitPart.portrait then
-        if animatePortraitPart(overridePortraitPart, text, portraitAnim, durationMs) then
-            result.playedAnim = true
+    if not ctx.overheadOnly then
+        local overridePortraitPart = (view and view.host and view.host.activePortraitPart)
+            or (view and view.activePortraitPart)
+            or nil
+        local activePortraitPart = (overridePortraitPart and overridePortraitPart.portrait) and overridePortraitPart
+            or (view and view.portraitPart and view.portraitPart.portrait) and view.portraitPart
+            or nil
+        if activePortraitPart and activePortraitPart.portrait and ctx.feelingFamily
+            and type(activePortraitPart.portrait.setRestingMood) == "function"
+        then
+            pcall(activePortraitPart.portrait.setRestingMood, activePortraitPart.portrait, ctx.feelingFamily)
         end
-    elseif view and view.squadStage and type(view.squadStage.pulseSpeech) == "function" then
-        pcall(view.squadStage.pulseSpeech, view.squadStage, ctx.actorID, text, portraitAnim)
-        result.playedAnim = true
-    elseif view and view.portraitPart and view.portraitPart.portrait then
-        if animatePortraitPart(view.portraitPart, text, portraitAnim, durationMs) then
+        if overridePortraitPart and overridePortraitPart.portrait then
+            if animatePortraitPart(overridePortraitPart, text, portraitAnim, durationMs) then
+                result.playedAnim = true
+            end
+        elseif view and view.squadStage and type(view.squadStage.pulseSpeech) == "function" then
+            pcall(view.squadStage.pulseSpeech, view.squadStage, ctx.actorID, text, portraitAnim)
             result.playedAnim = true
+        elseif view and view.portraitPart and view.portraitPart.portrait then
+            if animatePortraitPart(view.portraitPart, text, portraitAnim, durationMs) then
+                result.playedAnim = true
+            end
         end
     end
 

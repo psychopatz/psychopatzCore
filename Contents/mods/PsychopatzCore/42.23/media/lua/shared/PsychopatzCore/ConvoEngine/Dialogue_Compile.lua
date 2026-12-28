@@ -105,6 +105,52 @@ local function computeAutoScore(when)
     return score, count
 end
 
+local function normalizePerformance(rawPerf)
+    if type(rawPerf) == "string" then
+        local s = trim(rawPerf)
+        if s == "" then return nil end
+        return { anim = s }
+    end
+    if type(rawPerf) ~= "table" then return nil end
+    local out = {}
+    local any = false
+    local fields = {
+        "anim", "portraitAnim", "bodyAnim", "playerAnim",
+        "voiceEvent", "voice", "feeling", "feelingIntensity",
+        "choreographyEvent", "choreographyContext",
+        "durationMs", "allowInCombat", "requiresPhysicalContact",
+    }
+    for i = 1, #fields do
+        local k = fields[i]
+        local v = rawPerf[k]
+        if v ~= nil then
+            if type(v) == "string" then
+                local sv = trim(v)
+                if sv ~= "" then
+                    out[k] = sv
+                    any = true
+                end
+            else
+                out[k] = v
+                any = true
+            end
+        end
+    end
+    return any and out or nil
+end
+
+local function inferWhenString(val)
+    if type(val) == "string" then
+        local s = string.lower(trim(val))
+        return s ~= "" and s or nil
+    end
+    if type(val) == "table" and #val == 1 and type(val[1]) == "string" then
+        local s = string.lower(trim(val[1]))
+        return s ~= "" and s or nil
+    end
+    return nil
+end
+
 local function compileVariant(poolID, raw, owner)
     if type(raw) ~= "table" then
         recordDiag("error", "pool " .. poolID .. ": variant must be a table")
@@ -172,6 +218,10 @@ local function compileVariant(poolID, raw, owner)
         for i = 1, #when.playerTraits do lowerPlayerTraits[i] = string.lower(tostring(when.playerTraits[i])) end
     end
 
+    local performance = normalizePerformance(raw.performance)
+    local inferredFeeling = when and inferWhenString(when.feeling) or nil
+    local inferredFeelingIntensity = when and inferWhenString(when.feelingIntensity) or nil
+
     return {
         id = id,
         poolID = poolID,
@@ -190,6 +240,9 @@ local function compileVariant(poolID, raw, owner)
         facts = type(raw.facts) == "table" and raw.facts or nil,
         tags = type(raw.tags) == "table" and raw.tags or nil,
         meta = type(raw.meta) == "table" and raw.meta or nil,
+        performance = performance,
+        inferredFeeling = inferredFeeling,
+        inferredFeelingIntensity = inferredFeelingIntensity,
         override = raw.override == true,
     }
 end

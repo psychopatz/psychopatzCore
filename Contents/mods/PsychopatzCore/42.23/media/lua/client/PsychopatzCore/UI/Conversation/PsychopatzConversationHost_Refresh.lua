@@ -82,6 +82,9 @@ function Host:refreshSpec(newSpec)
         self.session.context = spec.context or {}
         self.session.npcID = nextNpcID ~= "" and nextNpcID or self.session.npcID
         self.session.characterUUID = spec.characterUUID or self.session.characterUUID
+        if type(self.session.syncRestingMood) == "function" then
+            self.session:syncRestingMood()
+        end
 
         local nodeID = speakerChanged and (spec.start or "landing") or self.session.currentNodeID
         if speakerChanged and nodeID then

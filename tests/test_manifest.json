@@ -18,6 +18,7 @@
     "convo_engine_semantics": [
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
@@ -248,6 +249,7 @@
       "tests/domains/convo_engine_semantics/convo_session_test.lua"
     ],
     "CoreEmotions": [
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/social_conversation/core_performance_animations_test.lua"
     ],
     "CoreGestures": [
@@ -258,6 +260,7 @@
     ],
     "Dialogue": [
       "tests/domains/actors/feeling_primitive_test.lua",
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
@@ -270,6 +273,7 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "DialogueQualityAudit": [
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua"
     ],
@@ -282,6 +286,7 @@
     ],
     "DialogueStories": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
@@ -665,6 +670,7 @@
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua"
     ],
     "PsychopatzConversationSession": [
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua"
     ],
     "PsychopatzConversationSettings": [
@@ -887,12 +893,14 @@
       "tests/domains/world_survivors/perception_cache_and_danger_guard_test.lua"
     ],
     "PsychopatzPerformanceAnimations": [
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/social_conversation/core_performance_animations_test.lua"
     ],
     "PsychopatzPerformanceCues": [
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
     ],
     "PsychopatzPerformancePipeline": [
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/social_conversation/core_performance_animations_test.lua",
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua"
     ],
@@ -901,6 +909,9 @@
     ],
     "PsychopatzPlaceDebugMapContext": [
       "tests/domains/ui_preview_map/map_and_preview_test.lua"
+    ],
+    "PsychopatzPlayerAnimationController": [
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua"
     ],
     "PsychopatzPlayerIdentity": [
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
@@ -1039,6 +1050,7 @@
       "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua"
     ],
     "PsychopatzSocialFlavorClient": [
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
@@ -1289,6 +1301,7 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "TopicRegistry": [
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua",
@@ -1421,6 +1434,7 @@
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
+      "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
@@ -2300,6 +2314,13 @@
         "end": 117
       }
     ],
+    "defer_to_feeling_precedence_and_signature_cues_win": [
+      {
+        "file": "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+        "start": 116,
+        "end": 172
+      }
+    ],
     "deterministic_content": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -2319,6 +2340,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
         "start": 2061,
         "end": 2117
+      }
+    ],
+    "dialogue_and_stories_performance_schema_and_when_feeling_inference": [
+      {
+        "file": "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+        "start": 8,
+        "end": 114
       }
     ],
     "dialogue_stories_open_in_session_isolated_from_choicePresentation": [
@@ -2921,6 +2949,13 @@
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
         "start": 917,
         "end": 1253
+      }
+    ],
+    "player_solo_anim_vars_and_frame0_cancel": [
+      {
+        "file": "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+        "start": 174,
+        "end": 249
       }
     ],
     "pluggable_incoming_call_rf_gate_ham_relay_priority_dedupe_timeout_and_answer": [
@@ -3775,6 +3810,13 @@
         "file": "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua",
         "start": 312,
         "end": 357
+      }
+    ],
+    "topic_registry_session_resting_mood_overhead_banter_and_audit": [
+      {
+        "file": "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+        "start": 251,
+        "end": 371
       }
     ],
     "trade_ui_generic_hooks": [

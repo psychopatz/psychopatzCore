@@ -91,6 +91,34 @@ local function cancelActionPressed(player)
         and player:pressedCancelAction() == true
 end
 
+local function playerInterruptRequested(player)
+    if not player then return true, "no_player" end
+    if cancelActionPressed(player) then return true, "cancel_pressed" end
+    if player.isMoving and player:isMoving() == true then return true, "player_moving" end
+    if player.isPlayerMoving and player:isPlayerMoving() == true then return true, "player_moving" end
+    if player.isRunning and player:isRunning() == true then return true, "player_running" end
+    if player.isSprinting and player:isSprinting() == true then return true, "player_sprinting" end
+    if player.isAiming and player:isAiming() == true then return true, "player_aiming" end
+    if player.isAttacking and player:isAttacking() == true then return true, "player_attacking" end
+    if player.isHitReaction and player:isHitReaction() == true then return true, "player_hit_reaction" end
+    if player.isSeatedInVehicle and player:isSeatedInVehicle() == true then return true, "player_in_vehicle" end
+    if player.getMoveDelta then
+        local ok, delta = pcall(player.getMoveDelta, player)
+        if ok and tonumber(delta) and tonumber(delta) > 0.01 then
+            return true, "player_move_delta"
+        end
+    end
+    return false, nil
+end
+
+local function clearAnimVarsOnBody(player)
+    if not player or type(player.setVariable) ~= "function" then return end
+    player:setVariable("PNC_AnimActive", false)
+    player:setVariable("PNC_AnimStyle", "")
+    player:setVariable("PNC_AnimRole", "")
+    player:setVariable("PNC_AnimPhase", "")
+end
+
 local function markActionInactive(action, reason, ok)
     local active = Player.active
     if not active or active.action ~= action then return end
@@ -174,6 +202,13 @@ function PlayerAction:perform()
 end
 
 local function stopInternal(active, reason)
+    if active.mode == "player_anim_vars" then
+        clearAnimVarsOnBody(active.body)
+        Player.active = nil
+        setResult(true, reason or "stopped")
+        return true, tostring(reason or "stopped")
+    end
+
     if active.mode == "player_emote_state" then
         local player = Player.ResolveLocalPlayer()
         if player == active.body and currentEmote(player) == active.entry.emote
@@ -270,6 +305,101 @@ function Player.Play(player, entry, options)
     return true, "player_action_started", active.handle
 end
 
+-- Lightweight solo player AnimVars lane (used for in-person conversation emotions).
+-- Never queues a TimedAction; cancelled on frame 0 by WASD, Sprint, Aim, Attack,
+-- HitReaction, Vehicle, or Esc.
+function Player.PlayAnimVars(animID, opts)
+    opts = type(opts) == "table" and opts or {}
+    local player = opts.player or Player.ResolveLocalPlayer()
+    local valid, reason = Player.Validate(player)
+    if not valid then return fail(reason) end
+    if type(player.setVariable) ~= "function" then
+        return fail("player_anim_vars_unavailable")
+    end
+    local interrupted, intReason = playerInterruptRequested(player)
+    if interrupted then
+        return fail(intReason or "player_busy")
+    end
+
+    local style = opts.style
+    local role = opts.role or "Solo"
+    local phase = opts.phase
+    local durationMs = tonumber(opts.durationMs)
+    local resolvedID = tostring(animID or "")
+
+    if (not style or style == "") and resolvedID ~= "" then
+        local Anims = PsychopatzCore and PsychopatzCore.Performance
+            and PsychopatzCore.Performance.Animations or nil
+        if Anims and type(Anims.ResolvePlayer) == "function" then
+            local resolved = Anims.ResolvePlayer(resolvedID, {
+                actorID = opts.actorID or playerName(player),
+                intensity = opts.intensity,
+            })
+            if resolved then
+                style = resolved.style
+                role = resolved.role or role
+                phase = phase or resolved.phase
+                durationMs = durationMs or resolved.durationMs
+                resolvedID = resolved.id
+            end
+        end
+    end
+
+    if type(style) ~= "string" or style == "" then
+        return fail("player_anim_vars_unresolved")
+    end
+    phase = (type(phase) == "string" and phase ~= "") and phase or "play"
+    durationMs = math.max(250, math.min(10000, tonumber(durationMs) or 2200))
+
+    local owner = tostring(opts.owner or "PsychopatzCore.Conversation.PlayerEmotion")
+    if Player.active then
+        if Player.active.mode ~= "player_anim_vars" and Player.active.owner ~= owner then
+            return fail("animation_owned_by_other")
+        end
+        stopInternal(Player.active, "replaced")
+    end
+
+    local startedAt = tonumber(opts.now) or nowMillis()
+    player:setVariable("PNC_AnimActive", true)
+    player:setVariable("PNC_AnimStyle", style)
+    player:setVariable("PNC_AnimRole", role)
+    player:setVariable("PNC_AnimPhase", phase)
+
+    local active = {
+        mode = "player_anim_vars",
+        body = player,
+        playerName = playerName(player),
+        owner = owner,
+        startedAt = startedAt,
+        expiresAt = startedAt + durationMs,
+        entry = {
+            id = resolvedID,
+            style = style,
+            role = role,
+            phase = phase,
+            anim = resolvedID,
+            durationMs = durationMs,
+        },
+    }
+    active.handle = {
+        controller = Player,
+        owner = owner,
+        record = active,
+    }
+    Player.active = active
+    setResult(true, "player_anim_vars_started")
+    return true, resolvedID, active.handle
+end
+
+function Player.ClearAnimVars(player, reason)
+    local active = Player.active
+    if active and active.mode == "player_anim_vars" then
+        return stopInternal(active, reason or "cleared")
+    end
+    clearAnimVarsOnBody(player or Player.ResolveLocalPlayer())
+    return true, reason or "cleared"
+end
+
 function Player.Stop(handle, reason)
     local active = Player.active
     if not active then return fail("nothing_playing") end
@@ -338,12 +468,12 @@ function Player.SetHoldPose()
     return fail("action_context_has_no_safe_pose_hold")
 end
 
-function Player.Maintain()
+function Player.Maintain(nowOverride)
     local active = Player.active
     if not active then return false end
 
-    local player = Player.ResolveLocalPlayer()
-    if player ~= active.body then
+    local player = active.mode == "player_anim_vars" and active.body or Player.ResolveLocalPlayer()
+    if active.mode ~= "player_anim_vars" and player ~= active.body then
         stopInternal(active, "local_player_changed")
         return false
     end
@@ -351,6 +481,20 @@ function Player.Maintain()
     if not valid then
         stopInternal(active, reason)
         return false
+    end
+
+    if active.mode == "player_anim_vars" then
+        local interrupted, intReason = playerInterruptRequested(player)
+        if interrupted then
+            stopInternal(active, intReason or "player_interrupted")
+            return false
+        end
+        local current = tonumber(nowOverride) or nowMillis()
+        if current >= (tonumber(active.expiresAt) or 0) then
+            stopInternal(active, "player_anim_vars_finished")
+            return false
+        end
+        return true
     end
 
     if active.mode == "player_emote_state" then

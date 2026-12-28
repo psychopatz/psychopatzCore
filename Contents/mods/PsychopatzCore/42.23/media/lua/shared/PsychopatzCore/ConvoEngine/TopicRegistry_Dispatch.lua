@@ -237,6 +237,11 @@ local function dispatchActiveStory(ctx, ir)
                 storyID = step.storyID,
                 choiceID = step.choiceID,
                 playerSay = step.playerSay,
+                playerPerformance = step.playerPerformance,
+                performance = step.performance,
+                feeling = step.feeling,
+                feelingFamily = step.feelingFamily,
+                feelingIntensity = step.feelingIntensity,
                 effects = step.effects,
                 action = step.action,
                 actionExecuted = actionExecuted,
@@ -397,7 +402,12 @@ function TopicRegistry.BuildChoices(owner, ctx, options)
                             provenance = { pattern = record.patternID },
                         }
                         local res = TopicRegistry.Dispatch(fakeIR, ctx, { owner = owner })
-                        if type(res) == "table" then return res.text end
+                        if type(res) == "table" then
+                            if res.text ~= nil then
+                                return res
+                            end
+                            return res.text
+                        end
                         return res
                     end
                 end

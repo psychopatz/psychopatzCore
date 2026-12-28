@@ -188,6 +188,9 @@ function Dialogue.Compose(chainID, rawCtx, depth)
     local teammateRef = nil
     local regionDisclosed = false
     local envHookUsed = nil
+    local winningPerformance = nil
+    local winningFeeling = nil
+    local winningFeelingIntensity = nil
 
     local function evalStep(step, saltPrefix)
         if #clauses >= maxClauses or type(step) ~= "table" then return false end
@@ -213,6 +216,9 @@ function Dialogue.Compose(chainID, rawCtx, depth)
                 if sub.teammateRef then teammateRef = sub.teammateRef end
                 if sub.regionDisclosed then regionDisclosed = true end
                 if sub.envHookUsed then envHookUsed = sub.envHookUsed end
+                if not winningPerformance and sub.performance then winningPerformance = sub.performance end
+                if not winningFeeling and sub.feeling then winningFeeling = sub.feeling end
+                if not winningFeelingIntensity and sub.feelingIntensity then winningFeelingIntensity = sub.feelingIntensity end
                 if step.id then emittedStepIDs[step.id] = true end
                 return true
             end
@@ -246,6 +252,17 @@ function Dialogue.Compose(chainID, rawCtx, depth)
             if text and text ~= "" then
                 clauses[#clauses + 1] = text
                 if vid then usedIDs[#usedIDs + 1] = vid end
+                if vObj then
+                    if not winningPerformance and vObj.performance then
+                        winningPerformance = vObj.performance
+                    end
+                    if not winningFeeling then
+                        winningFeeling = (vObj.performance and vObj.performance.feeling) or vObj.inferredFeeling
+                    end
+                    if not winningFeelingIntensity then
+                        winningFeelingIntensity = (vObj.performance and vObj.performance.feelingIntensity) or vObj.inferredFeelingIntensity
+                    end
+                end
                 if vObj and vObj.facts then
                     for fi = 1, #vObj.facts do disclosedFacts[vObj.facts[fi]] = true end
                 end
@@ -289,6 +306,9 @@ function Dialogue.Compose(chainID, rawCtx, depth)
         regionDisclosed = regionDisclosed,
         envHookUsed = envHookUsed,
         effectiveFamiliarity = ctx.effectiveFamiliarity,
+        performance = winningPerformance,
+        feeling = winningFeeling or ctx.feeling,
+        feelingIntensity = winningFeelingIntensity or ctx.feelingIntensity,
     }
 end
 

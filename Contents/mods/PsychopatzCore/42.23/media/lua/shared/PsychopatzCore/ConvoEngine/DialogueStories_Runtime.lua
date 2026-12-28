@@ -197,17 +197,35 @@ local function ensureFeelingInContext(ctx)
     return ctx
 end
 
+local function mergePerformance(basePerf, overridePerf)
+    if type(overridePerf) ~= "table" then return basePerf end
+    if type(basePerf) ~= "table" then return overridePerf end
+    local merged = {}
+    for k, v in pairs(basePerf) do merged[k] = v end
+    for k, v in pairs(overridePerf) do merged[k] = v end
+    return merged
+end
+
 function Stories.Open(storyID, ctx)
     local story = Stories.Get(storyID)
     if not story then return nil, "story_not_found" end
     ctx = ensureFeelingInContext(type(ctx) == "table" and ctx or {})
-    local line, vid = Dialogue.Select(story.openingPoolID, ctx, ctx.tokens)
+    local line, vid, vObj = Dialogue.Select(story.openingPoolID, ctx, ctx.tokens)
+    local perf = vObj and vObj.performance or nil
+    local feeling = (perf and perf.feeling) or (vObj and vObj.inferredFeeling) or ctx.feeling
+    local feelingIntensity = (perf and perf.feelingIntensity) or (vObj and vObj.inferredFeelingIntensity) or ctx.feelingIntensity
+    local feelingFamily = ctx.feelingFamily
+    if (not feelingFamily or feelingFamily == "") and feeling and Feeling and type(Feeling.FamilyOf) == "function" then
+        feelingFamily = Feeling.FamilyOf(feeling)
+    end
     return {
         storyID = story.id,
         opening = line or "",
         variantID = vid,
-        feeling = ctx.feeling,
-        feelingFamily = ctx.feelingFamily,
+        performance = perf,
+        feeling = feeling,
+        feelingFamily = feelingFamily,
+        feelingIntensity = feelingIntensity,
         choices = filterChoices(story.choices, ctx) or {},
         depth = 0,
         done = false,
@@ -240,7 +258,7 @@ function Stories.ResolveChoice(storyID, choiceNode, ctx)
         return nil, "invalid_choice"
     end
     ctx = ensureFeelingInContext(type(ctx) == "table" and ctx or {})
-    local line, vid = Dialogue.Select(choiceNode._replyPoolID, ctx, ctx.tokens)
+    local line, vid, vObj = Dialogue.Select(choiceNode._replyPoolID, ctx, ctx.tokens)
     local meta = vid and choiceNode._replyMeta and choiceNode._replyMeta[vid] or nil
     local sayText = resolveChoiceSay(choiceNode.say, storyID, choiceNode.id, ctx)
     local endingID = meta and meta.gotoEnding or nil
@@ -248,6 +266,7 @@ function Stories.ResolveChoice(storyID, choiceNode, ctx)
     local ending = story and story.endings and story.endings[endingID] or nil
     local effects = meta and meta.effects or nil
     local action = meta and meta.action or nil
+    local perf = (meta and meta.performance) or (vObj and vObj.performance) or nil
     local reply = line or ""
     if ending then
         if ending.poolID then
@@ -255,6 +274,9 @@ function Stories.ResolveChoice(storyID, choiceNode, ctx)
             if type(endLine) == "string" and endLine ~= "" then
                 reply = (reply ~= "") and (reply .. " " .. endLine) or endLine
             end
+        end
+        if ending.performance then
+            perf = mergePerformance(perf, ending.performance)
         end
         if ending.effects then
             effects = effects and {} or ending.effects
@@ -265,14 +287,25 @@ function Stories.ResolveChoice(storyID, choiceNode, ctx)
         end
         if ending.action then action = ending.action end
     end
+    local feeling = (perf and perf.feeling) or (vObj and vObj.inferredFeeling) or ctx.feeling
+    local feelingIntensity = (perf and perf.feelingIntensity) or (vObj and vObj.inferredFeelingIntensity) or ctx.feelingIntensity
+    local feelingFamily = ctx.feelingFamily
+    if (not feelingFamily or feelingFamily == "") and feeling and Feeling and type(Feeling.FamilyOf) == "function" then
+        feelingFamily = Feeling.FamilyOf(feeling)
+    end
     local nextChoices = meta and filterChoices(meta.choices, ctx) or nil
     return {
         storyID = storyID,
         choiceID = choiceNode.id,
         playerSay = sayText,
+        playerPerformance = choiceNode._playerPerformance or choiceNode.playerPerformance,
         reply = reply,
         variantID = vid,
         endingID = endingID,
+        performance = perf,
+        feeling = feeling,
+        feelingFamily = feelingFamily,
+        feelingIntensity = feelingIntensity,
         effects = effects,
         action = action,
         choices = nextChoices,

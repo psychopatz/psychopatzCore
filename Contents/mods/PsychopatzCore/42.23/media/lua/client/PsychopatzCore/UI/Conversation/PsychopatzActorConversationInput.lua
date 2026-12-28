@@ -99,16 +99,38 @@ local function appendPlayerInput(view, value, result)
     if not session or type(session.append) ~= "function" then
         return false, "conversation_session_unavailable"
     end
-    return session:append("player", value, {
+    local pipe = PsychopatzCore and PsychopatzCore.Performance and PsychopatzCore.Performance.Pipeline or nil
+    local speechAct = type(result) == "table" and (
+        result.speechAct
+        or (type(result.ir) == "table" and result.ir.speechAct)
+        or (type(result.parts) == "table" and result.parts.speechAct)
+    ) or nil
+    local pPerf = type(result) == "table" and (result.playerPerformance or result.performance) or nil
+    local meta = {
         source = "actor_semantic_input",
         provenance = result and result.parts or nil,
-    }) ~= nil
+    }
+    if pPerf ~= nil or speechAct ~= nil then
+        if pipe and type(pipe.BuildMessageMeta) == "function" then
+            meta = pipe.BuildMessageMeta({
+                performance = pPerf,
+                speechAct = speechAct,
+                provenance = type(result and result.parts) == "table" and result.parts or nil,
+            }, session.context, { source = "actor_semantic_input" })
+        else
+            meta.performance = pPerf
+            meta.provenance = type(meta.provenance) == "table" and meta.provenance or {}
+            if speechAct ~= nil then meta.provenance.speechAct = speechAct end
+        end
+    end
+    return session:append("player", value, meta) ~= nil
 end
 
 local function queueResponses(view, value, result, responses)
     local session = view and view.session or nil
     if not session then return false, "conversation_session_unavailable" end
 
+    local pipe = PsychopatzCore and PsychopatzCore.Performance and PsychopatzCore.Performance.Pipeline or nil
     responses = type(responses) == "table" and responses or {}
     session.pendingChoices = session.currentNode
         and session.currentNode.choices or session.pendingChoices
@@ -119,24 +141,35 @@ local function queueResponses(view, value, result, responses)
     local queued = 0
     for _, response in ipairs(responses) do
         if response ~= nil then
-            local meta = {
+            local extra = {
                 source = "actor_semantic_response",
                 input = value,
                 actorID = result and result.actorID,
             }
             if type(response) == "table" then
                 if response.speakerID ~= nil then
-                    meta.speakerID = tostring(response.speakerID)
-                    meta.actorID = meta.speakerID
+                    extra.speakerID = tostring(response.speakerID)
+                    extra.actorID = extra.speakerID
                 end
                 if type(response.speakerName) == "string" and response.speakerName ~= "" then
-                    meta.speakerName = response.speakerName
+                    extra.speakerName = response.speakerName
                 end
-                if type(response.performance) == "table" then
-                    meta.performance = response.performance
-                end
-                if type(response.portraitAnimation) == "string" and response.portraitAnimation ~= "" then
-                    meta.portraitAnimation = response.portraitAnimation
+            end
+            local meta
+            if pipe and type(pipe.BuildMessageMeta) == "function" then
+                meta = pipe.BuildMessageMeta(type(response) == "table" and response or {}, session.context, extra)
+            else
+                meta = extra
+                if type(response) == "table" then
+                    if type(response.performance) == "table" then
+                        meta.performance = response.performance
+                    end
+                    if type(response.portraitAnimation) == "string" and response.portraitAnimation ~= "" then
+                        meta.portraitAnimation = response.portraitAnimation
+                    end
+                    if response.feeling ~= nil then meta.feeling = response.feeling end
+                    if response.feelingIntensity ~= nil then meta.feelingIntensity = response.feelingIntensity end
+                    if response.feelingFamily ~= nil then meta.feelingFamily = response.feelingFamily end
                 end
             end
             session:queueMessage("npc", response, meta)

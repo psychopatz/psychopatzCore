@@ -10,6 +10,55 @@ local isHighFrequencyPool = Internal.IsHighFrequencyPool
 local checkLineHygiene = Internal.CheckLineHygiene
 local checkChoiceLabelPerspective = Internal.CheckChoiceLabelPerspective
 
+local function getPerformanceAnimations()
+    local Anims = PsychopatzCore and PsychopatzCore.Performance
+        and PsychopatzCore.Performance.Animations or nil
+    if Anims and type(Anims.Get) == "function" then return Anims end
+    local ok, mod = pcall(require, "PsychopatzCore/Performance/PsychopatzPerformanceAnimations")
+    if ok and type(mod) == "table" then
+        pcall(require, "PsychopatzCore/Definitions/Animations/CoreGestures")
+        pcall(require, "PsychopatzCore/Definitions/Animations/CoreEmotions")
+        return mod
+    end
+    return nil
+end
+
+local function checkPerformanceAnimID(animID, location, outIssues)
+    local id = trim(animID)
+    if id == "" then return end
+    local Anims = getPerformanceAnimations()
+    if not Anims then return end
+    local found = Anims.Get(id)
+    if not found and type(Anims.GetPool) == "function" then
+        local pool = Anims.GetPool(id)
+        if type(pool) == "table" and #pool > 0 then found = pool[1] end
+    end
+    if not found then
+        outIssues[#outIssues + 1] = {
+            severity = "error",
+            kind = "unknown_performance_anim",
+            location = location,
+            detail = "unresolved animation id '" .. id .. "'",
+        }
+    end
+end
+
+local function checkPerformanceField(perf, location, outIssues)
+    if perf == nil then return end
+    if type(perf) == "string" then
+        checkPerformanceAnimID(perf, location, outIssues)
+        return
+    end
+    if type(perf) ~= "table" then return end
+    local keys = { "anim", "portraitAnim", "bodyAnim", "playerAnim" }
+    for i = 1, #keys do
+        local v = perf[keys[i]]
+        if type(v) == "string" and trim(v) ~= "" then
+            checkPerformanceAnimID(v, location .. "." .. keys[i], outIssues)
+        end
+    end
+end
+
 local function checkWhenKeys(when, knownKeys, location, outIssues)
     if type(when) ~= "table" or type(knownKeys) ~= "table" then return end
     for k in pairs(when) do
@@ -113,6 +162,9 @@ function Audit.ScorePool(poolID, options)
         local w = type(v.when) == "table" and v.when or {}
         if options.checkWhenKeys ~= false then
             checkWhenKeys(w, Dialogue.KnownWhenKeys, tostring(poolID) .. ":" .. tostring(v.id), issues)
+        end
+        if v.performance ~= nil then
+            checkPerformanceField(v.performance, tostring(poolID) .. ":" .. tostring(v.id) .. ".performance", issues)
         end
         local fAny, fPos, fNeg = checkFeelingValues(w, tostring(poolID) .. ":" .. tostring(v.id), issues, feelingsTargeted, familiesTargeted)
         if fAny then hasFeeling = true end
@@ -227,6 +279,9 @@ function Audit.ScoreStory(storyID)
         local ov = openVariants[oi]
         local ow = type(ov.when) == "table" and ov.when or {}
         checkWhenKeys(ow, Dialogue.KnownWhenKeys, storyID .. ".opening:" .. tostring(ov.id), issues)
+        if ov.performance ~= nil then
+            checkPerformanceField(ov.performance, storyID .. ".opening:" .. tostring(ov.id) .. ".performance", issues)
+        end
         if ow.bondClass or ow.relBond or ow.bondKind or ow.relationQuadrant or ow.isEstranged ~= nil then
             hasBond = true
         end
@@ -249,6 +304,9 @@ function Audit.ScoreStory(storyID)
             if type(c.label) == "string" and trim(c.label) ~= "" and type(checkChoiceLabelPerspective) == "function" then
                 checkChoiceLabelPerspective(c.label, c.kind, storyID .. ":" .. cPath .. ".label", issues)
             end
+            if c.playerPerformance ~= nil or c._playerPerformance ~= nil then
+                checkPerformanceField(c._playerPerformance or c.playerPerformance, storyID .. ":" .. cPath .. ".playerPerformance", issues)
+            end
             if type(c.aiBias) ~= "table" then
                 missingBias = missingBias + 1
                 issues[#issues + 1] = { severity = "error", kind = "missing_ai_bias", location = storyID .. ":" .. cPath, detail = "missing aiBias" }
@@ -268,6 +326,9 @@ function Audit.ScoreStory(storyID)
             for _, r in ipairs(c.replies or {}) do
                 local rw = type(r.when) == "table" and r.when or {}
                 checkWhenKeys(rw, Dialogue.KnownWhenKeys, storyID .. ":" .. cPath .. "->" .. tostring(r.id), issues)
+                if r.performance ~= nil then
+                    checkPerformanceField(r.performance, storyID .. ":" .. cPath .. "->" .. tostring(r.id) .. ".performance", issues)
+                end
                 if rw.bondClass or rw.relBond or rw.bondKind or rw.relationQuadrant or rw.isEstranged ~= nil then
                     hasBond = true
                 end
@@ -285,6 +346,13 @@ function Audit.ScoreStory(storyID)
     end
 
     walk(s.choices, 1, "root")
+    if type(s.endings) == "table" then
+        for eid, endDef in pairs(s.endings) do
+            if type(endDef) == "table" and endDef.performance ~= nil then
+                checkPerformanceField(endDef.performance, storyID .. ".ending:" .. tostring(eid) .. ".performance", issues)
+            end
+        end
+    end
 
     local score = 100
     if lowChoiceBranches > 0 then
