@@ -129,6 +129,52 @@ local function isHostileDismissal(text)
         or string.find(text, "^screw off") ~= nil
         or string.find(text, "^get lost") ~= nil
         or string.find(text, "^get the fuck out") ~= nil
+        or string.find(text, "^get out of my face") ~= nil
+        or string.find(text, "^nobody likes you") ~= nil
+        or string.find(text, "^no one likes you") ~= nil
+        or string.find(text, "^nobody cares") ~= nil
+        or string.find(text, "^no one cares") ~= nil
+        or string.find(text, "^who asked you") ~= nil
+        or string.find(text, "^did i ask") ~= nil
+        or string.find(text, "^mind your own business") ~= nil
+        or string.find(text, "waste of space") ~= nil
+        or string.find(text, "waste of oxygen") ~= nil
+        or string.find(text, "^you'?re nothing%f[%A]") ~= nil
+        or string.find(text, "^you are nothing%f[%A]") ~= nil
+        or string.find(text, "^you mean nothing%f[%A]") ~= nil
+end
+
+local function isMockingPhrase(text)
+    return string.find(text, "make fun of you") ~= nil
+        or string.find(text, "making fun of you") ~= nil
+        or string.find(text, "laughing at you") ~= nil
+        or string.find(text, "laugh at you") ~= nil
+        or string.find(text, "you'?re a joke") ~= nil
+        or string.find(text, "you are a joke") ~= nil
+        or string.find(text, "^what a joke") ~= nil
+        or string.find(text, "^nice try") ~= nil
+        or string.find(text, "^pathetic attempt") ~= nil
+        or string.find(text, "^you call that ") ~= nil
+        or string.find(text, "^cry about it") ~= nil
+        or string.find(text, "^cry me a river") ~= nil
+        or string.find(text, "^boo hoo") ~= nil
+        or string.find(text, "^keep dreaming") ~= nil
+        or string.find(text, "^are you even trying") ~= nil
+        or string.find(text, "^is that all you got") ~= nil
+        or string.find(text, "^is that all you've got") ~= nil
+end
+
+local function isNonProfaneThreat(text)
+    return string.find(text, "^i[' ]?ll kick your ass") ~= nil
+        or string.find(text, "^i[' ]?ll beat you up") ~= nil
+        or string.find(text, "^i[' ]?ll knock you out") ~= nil
+        or string.find(text, "^i[' ]?ll break your face") ~= nil
+        or string.find(text, "^i[' ]?ll end you") ~= nil
+        or string.find(text, "^i[' ]?ll make you regret") ~= nil
+        or string.find(text, "^you[' ]?ll regret that") ~= nil
+        or string.find(text, "^you'?re going to regret") ~= nil
+        or string.find(text, "^you'?re dead%f[%A]") ~= nil
+        or string.find(text, "^you'?re done for%f[%A]") ~= nil
 end
 
 local BARE_VENT_PHRASES = {
@@ -430,7 +476,25 @@ function Pragmatics.AnnotateResult(rawText, result)
         return result
     end
 
-    -- Rule 7: Hostile dismissal stays HOSTILE_REMARK
+    -- Rule 7: Non-profane threats, mocking, and hostile dismissals
+    if isNonProfaneThreat(clean) then
+        local ir = buildSocialIR("THREATEN", "THREATEN", "negative", "critical", {
+            directed = true,
+            playerTone = "hostile",
+            playerRude = true,
+        })
+        setSelected(result, "lexicon.threat_phrase", ir, 0.96)
+        return result
+    end
+    if isMockingPhrase(clean) then
+        local ir = buildSocialIR("MOCK", "MOCK", "negative", "moderate", {
+            directed = true,
+            playerTone = "mocking",
+            playerRude = true,
+        })
+        setSelected(result, "lexicon.mock_phrase", ir, 0.95)
+        return result
+    end
     if isHostileDismissal(clean) then
         local ir = buildSocialIR("HOSTILE_REMARK", "HOSTILE_REMARK", "negative", "high", {
             directed = true,

@@ -134,6 +134,32 @@
       "text": "i'll fuck you up",
       "expectIntent": "THREATEN",
       "expectBranch": "THREAT_RECEIVED"
+    },
+    {
+      "name": "mock_make_fun_of_you",
+      "category": "profanity",
+      "text": "i just want to make fun of you",
+      "expectIntent": "MOCK"
+    },
+    {
+      "name": "mock_youre_a_joke",
+      "category": "profanity",
+      "text": "you're a joke",
+      "expectIntent": "MOCK"
+    },
+    {
+      "name": "hostile_dismissal_nobody_likes_you",
+      "category": "profanity",
+      "text": "nobody likes you",
+      "expectIntent": "HOSTILE_REMARK",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "non_profane_threat_regret",
+      "category": "profanity",
+      "text": "you'll regret that",
+      "expectIntent": "THREATEN",
+      "expectBranch": "THREAT_RECEIVED"
     }
   ]
 }
