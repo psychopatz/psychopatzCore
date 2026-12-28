@@ -280,6 +280,7 @@
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
     ],
     "DialogueRouter": [
@@ -463,6 +464,12 @@
     ],
     "PlayerHas(player, ": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "ProfanityLexicon_EN": [
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
+    ],
+    "ProfanityPragmatics": [
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
     ],
     "Project(restored, ": [
       "tests/domains/actors/actor_services_providers_extended_test.lua"
@@ -775,6 +782,7 @@
     "PsychopatzFeeling": [
       "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/social_conversation/core_performance_animations_test.lua",
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
     ],
     "PsychopatzGiftOffer": [
@@ -1305,6 +1313,7 @@
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua"
     ],
     "SocialActRegistry": [
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
@@ -1579,6 +1588,7 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "social_acts": [
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
     "social_acts_love": [
@@ -1594,6 +1604,9 @@
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
+    ],
+    "social_profanity": [
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
     ],
     "state, ": [
       "tests/domains/actors/actor_services_providers_extended_test.lua"
@@ -1875,6 +1888,13 @@
         "file": "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
         "start": 35,
         "end": 100
+      }
+    ],
+    "audit_rejects_hate_speech_mirrorable_and_alias_collision": [
+      {
+        "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+        "start": 78,
+        "end": 106
       }
     ],
     "balance_distribution_audit_200_spawns": [
@@ -2386,6 +2406,13 @@
         "file": "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
         "start": 42,
         "end": 148
+      }
+    ],
+    "dialogue_quality_audit_profanity_matrix_clean": [
+      {
+        "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+        "start": 261,
+        "end": 270
       }
     ],
     "dialogue_stories_open_in_session_isolated_from_choicePresentation": [
@@ -2906,6 +2933,13 @@
         "end": 1004
       }
     ],
+    "o1_lookup_longest_match_and_exception_guards": [
+      {
+        "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+        "start": 20,
+        "end": 76
+      }
+    ],
     "object_name_debug_context": [
       {
         "file": "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -3032,11 +3066,25 @@
         "end": 259
       }
     ],
+    "pragmatic_7_context_router_and_slur_invariant": [
+      {
+        "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+        "start": 134,
+        "end": 226
+      }
+    ],
     "preset_extends_slot_overrides_false_removal_and_trait_grants": [
       {
         "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
         "start": 132,
         "end": 215
+      }
+    ],
+    "profanity_en_pack_loads_and_audits_cleanly": [
+      {
+        "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+        "start": 108,
+        "end": 132
       }
     ],
     "profiler": [
@@ -3212,6 +3260,13 @@
         "file": "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
         "start": 2261,
         "end": 2357
+      }
+    ],
+    "registers_known_dialogue_when_keys": [
+      {
+        "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+        "start": 13,
+        "end": 18
       }
     ],
     "registry_audit_window_snapshot": [
@@ -3415,6 +3470,13 @@
         "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
         "start": 687,
         "end": 767
+      }
+    ],
+    "social_act_registry_and_feeling_profanity_contracts": [
+      {
+        "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+        "start": 228,
+        "end": 259
       }
     ],
     "social_apology_grievance_outcomes_and_unforgivable_guard": [
