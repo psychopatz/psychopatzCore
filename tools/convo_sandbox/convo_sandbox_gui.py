@@ -906,7 +906,7 @@ class ConvoSandboxGUI:
 
         self._lex_search_var.trace_add("write", lambda *_: self._render_lexicon_rows())
 
-        self._lex_listbox = tk.Listbox(parent, bg=CARD, fg=FG, selectbackground=ACCENT, font=("Monospace", 8), height=14)
+        self._lex_listbox = tk.Listbox(parent, bg=INPUT_BG, fg=TEXT, selectbackground=ACCENT, font=("Monospace", 8), height=14)
         self._lex_listbox.pack(fill="both", expand=True, padx=6, pady=4)
 
         probe = ttk.LabelFrame(parent, text="Live Lexicon Test", padding=6)
@@ -978,6 +978,8 @@ class ConvoSandboxGUI:
             self._render_dynamic_fields()
         elif cur == str(self._tokens_tab) and self._tokens_dirty:
             self._render_dynamic_tokens()
+        elif hasattr(self, "_lexicons_tab") and cur == str(self._lexicons_tab) and not self._lex_entries:
+            self._refresh_lexicons()
 
     def _refresh_dynamic_tabs(self) -> None:
         self._fields_dirty = True
