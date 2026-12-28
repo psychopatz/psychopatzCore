@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "owner": "PsychopatzCore",
+  "description": "Proof Pack #2 (survival_slang) and multi-actor group/coreference/patience evaluation cases.",
+  "cases": [
+    {
+      "name": "slang_deadheads_query",
+      "category": "survival_slang",
+      "text": "any deadheads outside?",
+      "expectIntent": "QUESTION"
+    },
+    {
+      "name": "slang_shells_query",
+      "category": "survival_slang",
+      "text": "got any shells?",
+      "expectIntent": "QUESTION"
+    },
+    {
+      "name": "slang_follow_command_with_zeds",
+      "category": "survival_slang",
+      "text": "ignore the zeds, follow me",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "multi_actor_vocative_follow",
+      "category": "multi_actor",
+      "text": "Marcus, follow me",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "multi_actor_broadcast_stay",
+      "category": "multi_actor",
+      "text": "everyone stay here",
+      "expectAction": "STAY"
+    },
+    {
+      "name": "multi_actor_third_person_coref",
+      "category": "multi_actor",
+      "text": "he's an idiot",
+      "expectIntent": "INFORM"
+    }
+  ]
+}

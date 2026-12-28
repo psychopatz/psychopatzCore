@@ -3,5 +3,6 @@
 local LexiconRegistry = require "PsychopatzCore/ConvoEngine/Social/LexiconRegistry"
 
 require "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN"
+require "PsychopatzCore/Definitions/Lexicons/SurvivalSlangLexicon_EN"
 
 return LexiconRegistry

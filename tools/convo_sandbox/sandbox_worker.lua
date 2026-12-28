@@ -408,6 +408,7 @@ end
 loadAllPacks(false)
 pcall(require, "PsychopatzCore/Definitions/Lexicons/LoadBuiltins")
 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
+pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/SurvivalSlangAnnotator")
 
 -- In-memory sandbox state (strictly detached from disk).
 local function deepCopy(v, seen)
