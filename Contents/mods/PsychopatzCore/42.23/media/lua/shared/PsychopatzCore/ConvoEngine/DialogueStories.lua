@@ -46,6 +46,9 @@ Stories.ALLOWED_ACTIONS = {
     summon_caravan = true,
     offer_supply = true,
     recruit_pitch = true,
+    social_hug = true,
+    social_kiss = true,
+    social_kiss_forehead = true,
 }
 
 Stories._stories = Stories._stories or {}

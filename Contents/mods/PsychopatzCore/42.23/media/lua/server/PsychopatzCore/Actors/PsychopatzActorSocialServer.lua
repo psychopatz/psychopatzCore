@@ -24,6 +24,8 @@ local Personality = require "PsychopatzCore/Actors/PsychopatzActorPersonality"
 require "PsychopatzCore/Dialogue/Social/social_acts"
 require "PsychopatzCore/Dialogue/Social/feeling_openers"
 require "PsychopatzCore/Dialogue/Social/social_acts_emotional"
+require "PsychopatzCore/Dialogue/Social/social_acts_love"
+require "PsychopatzCore/Dialogue/Social/social_affection"
 
 PsychopatzCore.ActorSocialServer = PsychopatzCore.ActorSocialServer or {}
 local Server = PsychopatzCore.ActorSocialServer
@@ -146,6 +148,14 @@ local FALLBACK_REPLIES = {
     CONFESS = {
         radio = "Appreciate you saying it straight over the air.",
         in_person = "Fair enough - better out in the open.",
+    },
+    EXPRESS_LOVE = {
+        radio = "Stay safe out there - I mean it.",
+        in_person = "Appreciate you saying that. Means a lot out here.",
+    },
+    MISS_YOU = {
+        radio = "Good to hear your voice on the band. Stay in one piece.",
+        in_person = "Good to see you back in one piece.",
     },
 }
 
@@ -281,6 +291,11 @@ local function selectReactionText(act, channel, result, args, seed, resolvedFeel
             insultCount = hostility,
             topic = (extraFlags and extraFlags.topic) or (aggro and "aggro" or nil),
             traits = args and args.traits or nil,
+            bondClass = extraFlags and extraFlags.bondClass or nil,
+            bondKind = extraFlags and extraFlags.bondKind or nil,
+            isEstranged = extraFlags and extraFlags.isEstranged == true or false,
+            relTier = ctx.relationshipTier,
+            relationshipTier = ctx.relationshipTier,
         }
         if type(resolvedFeeling) == "table" then
             Feeling.ApplyToDialogueContext(dlgCtx, resolvedFeeling)
@@ -437,6 +452,11 @@ function Server.HandleSocialAct(player, args)
         end
     end
 
+    local relBond = (type(relBefore) == "table" and type(relBefore.bond) == "table") and relBefore.bond or nil
+    local bondClass = relBond and relBond.class or args.bondClass
+    local bondKind = relBond and relBond.kind or args.bondKind
+    local isEstranged = (relBond and relBond.estranged == true) or (args.isEstranged == true)
+
     local preThreshold = tonumber(act.escalationThreshold) or 0
     local preHostility = tonumber(res and res.hostilityCount) or 0
     local preFedUp = (not reconciled) and (preThreshold > 0 and preHostility >= preThreshold)
@@ -447,6 +467,9 @@ function Server.HandleSocialAct(player, args)
         respect = res.respect,
         familiarity = res.familiarity,
         state = res.state,
+        bondClass = bondClass,
+        bondKind = bondKind,
+        isEstranged = isEstranged,
         hostilityCount = preHostility,
         fedUp = preFedUp,
         patienceLevel = args.patienceLevel,
@@ -458,6 +481,8 @@ function Server.HandleSocialAct(player, args)
         respect = res.respect,
         familiarity = res.familiarity,
         relationshipState = res.state,
+        bondClass = bondClass,
+        bondKind = bondKind,
         hostilityCount = preHostility,
         fedUp = preFedUp,
         patienceLevel = args.patienceLevel,
@@ -468,6 +493,9 @@ function Server.HandleSocialAct(player, args)
     local replyText, fedUp, annoyed = selectReactionText(act, channel, res, args, seed, resolvedFeeling, {
         topic = dialogueTopic,
         fedUp = preFedUp,
+        bondClass = bondClass,
+        bondKind = bondKind,
+        isEstranged = isEstranged,
     })
     if reconciled then
         fedUp = false

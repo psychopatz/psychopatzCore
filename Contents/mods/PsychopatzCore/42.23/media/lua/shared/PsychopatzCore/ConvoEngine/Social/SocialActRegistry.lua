@@ -366,6 +366,32 @@ local function registerDefaults()
         saturationMax = 15,
         decayPerDay = 0.15,
     })
+
+    Registry.RegisterAct("EXPRESS_LOVE", {
+        poolID = "social.act.express_love",
+        memoryType = "affection_love",
+        valence = "positive",
+        approvalDelta = 4,
+        respectDelta = 1,
+        familiarityDelta = 2,
+        moraleDelta = 3,
+        cooldownHours = 0.25,
+        saturationMax = 25,
+        decayPerDay = 0.12,
+    })
+
+    Registry.RegisterAct("MISS_YOU", {
+        poolID = "social.act.miss_you",
+        memoryType = "affection_reunion",
+        valence = "positive",
+        approvalDelta = 3,
+        respectDelta = 1,
+        familiarityDelta = 2,
+        moraleDelta = 2,
+        cooldownHours = 0.25,
+        saturationMax = 20,
+        decayPerDay = 0.14,
+    })
 end
 
 registerDefaults()

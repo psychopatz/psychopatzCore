@@ -268,6 +268,45 @@ local function evaluateBuiltinStimulus(actID, axes, rel, opts)
         return "suspicious", "mild", "annoyed", "stimulus:flirt_guarded"
     end
 
+    if actID == "EXPRESS_LOVE" then
+        local bond = type(rel.bond) == "table" and rel.bond or nil
+        local bClass = normLower(opts.bondClass or (bond and bond.class) or "")
+        local bKind = normLower(opts.bondKind or (bond and bond.kind) or "")
+        local estranged = opts.isEstranged == true or (bond and bond.estranged == true)
+        if estranged or app <= -20 or normLower(rel.state or "") == "enemy" or bClass == "enmity" then
+            local inten = (app <= -50 or agg >= 65) and "strong" or "moderate"
+            return (agg >= 60 and "angry" or "annoyed"), inten, "suspicious", "stimulus:express_love_rejected"
+        end
+        if bClass == "lover" or bKind == "spouse" then
+            local inten = (app >= 65) and "strong" or "moderate"
+            return "flirty", inten, "happy", "stimulus:express_love_lover"
+        end
+        if bClass == "family" then
+            local inten = (app >= 60) and "strong" or "moderate"
+            return "happy", inten, "grateful", "stimulus:express_love_family"
+        end
+        if bClass == "friend" or app >= 35 then
+            return "grateful", "moderate", "happy", "stimulus:express_love_friend"
+        end
+        return "suspicious", "mild", "calm", "stimulus:express_love_stranger"
+    end
+
+    if actID == "MISS_YOU" then
+        local bond = type(rel.bond) == "table" and rel.bond or nil
+        local bClass = normLower(opts.bondClass or (bond and bond.class) or "")
+        local estranged = opts.isEstranged == true or (bond and bond.estranged == true)
+        if estranged or app <= -20 or normLower(rel.state or "") == "enemy" or bClass == "enmity" then
+            return "annoyed", "mild", "suspicious", "stimulus:miss_you_rejected"
+        end
+        if bClass == "lover" or bClass == "family" then
+            return "grateful", "strong", "happy", "stimulus:miss_you_close"
+        end
+        if bClass == "friend" or app >= 25 then
+            return "happy", "moderate", "grateful", "stimulus:miss_you_friend"
+        end
+        return "suspicious", "mild", "calm", "stimulus:miss_you_stranger"
+    end
+
     if actID == "COMFORT" then
         if app <= -30 then
             return "annoyed", "mild", "suspicious", "stimulus:comfort_rejected"

@@ -411,4 +411,165 @@ Stories.Define({
 })
 
 
+-- ============================================================================
+-- 4. CORE AFFECTION MOMENT (depth 2, >=3 1st-person choices, NPC<->NPC & Player)
+-- ============================================================================
+Stories.Define({
+    id = "core.social.affection_moment",
+    owner = "PsychopatzCore",
+    maxDepth = 2,
+    trigger = { intent = "SOCIAL_AFFECTION", subject = "AFFECTION" },
+    cooldownMs = 300000,
+
+    opening = {
+        {
+            id = "core_aff_open_lover",
+            when = { bondClass = "lover", isEstranged = false },
+            lines = {
+                "Quiet minute for once. Come here a second, hon?",
+                "Been a long stretch out there - don't walk past without checking on me.",
+            },
+        },
+        {
+            id = "core_aff_open_family",
+            when = { bondClass = "family", isEstranged = false },
+            lines = {
+                "Hey - got a quiet second? Just glad we're both still standing.",
+                "Rough week out here. Come here a second before we get back to it.",
+            },
+        },
+        {
+            id = "core_aff_open_friend",
+            when = { bondClass = "friend", isEstranged = false },
+            lines = {
+                "Long stretch out there. Good still having you around.",
+                "Quiet for once - take a second to breathe with me.",
+            },
+        },
+        {
+            id = "core_aff_open_def",
+            tier = "fallback",
+            lines = {
+                "Quiet minute for once. Glad we made it through the day.",
+            },
+        },
+    },
+
+    choices = {
+        {
+            id = "aff_accept_hug",
+            label = "Come here, give me a hug.",
+            say = {
+                "Come here, give me a hug.",
+                "Yeah - bring it in for a second.",
+            },
+            aiBias = { compassion = 3, family = 3, lover = 2, friend = 2, sad = 2, grateful = 2, happy = 1 },
+            replies = {
+                {
+                    id = "core_aff_hug_lover",
+                    when = { bondClass = "lover" },
+                    lines = { "Come here, you. Needed that more than I thought." },
+                    effects = { approval = 3, familiarity = 2, morale = 3 },
+                    action = "social_hug",
+                    done = true,
+                },
+                {
+                    id = "core_aff_hug_family",
+                    when = { bondClass = "family" },
+                    lines = { "Always got a hug for you. Glad you're still in one piece." },
+                    effects = { approval = 3, familiarity = 2, morale = 3 },
+                    action = "social_hug",
+                    done = true,
+                },
+                {
+                    id = "core_aff_hug_def",
+                    tier = "fallback",
+                    lines = { "Bring it in. Feels good to catch our breath." },
+                    effects = { approval = 2, familiarity = 1, morale = 2 },
+                    action = "social_hug",
+                    done = true,
+                },
+            },
+        },
+        {
+            id = "aff_accept_kiss",
+            label = "Come here, hon - give me a kiss.",
+            when = { bondClass = "lover", isEstranged = false },
+            say = {
+                "Come here, hon - give me a kiss.",
+                "Come here a second - been wanting to do that all day.",
+            },
+            aiBias = { lover = 4, flirty = 3, happy = 2, compassion = 1 },
+            replies = {
+                {
+                    id = "core_aff_kiss_lover",
+                    when = { bondClass = "lover" },
+                    lines = { "Come here, hon - just a second before the world gets loud again." },
+                    effects = { approval = 4, familiarity = 2, morale = 4 },
+                    action = "social_kiss",
+                    done = true,
+                },
+                {
+                    id = "core_aff_kiss_def",
+                    tier = "fallback",
+                    lines = { "Come here a second." },
+                    effects = { approval = 3, familiarity = 2, morale = 3 },
+                    action = "social_kiss",
+                    done = true,
+                },
+            },
+        },
+        {
+            id = "aff_say_love",
+            label = "I love you - glad you're still here.",
+            say = {
+                "I love you - glad you're still here.",
+                "I love you too. Stay close out here.",
+            },
+            aiBias = { lover = 3, family = 3, loyalty = 2, grateful = 2, happy = 2 },
+            replies = {
+                {
+                    id = "core_aff_love_lover",
+                    when = { bondClass = "lover" },
+                    lines = { "I love you too. Only thing keeping me steady out here." },
+                    effects = { approval = 3, familiarity = 2, morale = 3 },
+                    done = true,
+                },
+                {
+                    id = "core_aff_love_family",
+                    when = { bondClass = "family" },
+                    lines = { "Love you too. Family sticks together, no matter what." },
+                    effects = { approval = 3, familiarity = 2, morale = 3 },
+                    done = true,
+                },
+                {
+                    id = "core_aff_love_def",
+                    tier = "fallback",
+                    lines = { "Appreciate that. Glad we've got each other's backs." },
+                    effects = { approval = 2, familiarity = 1, morale = 2 },
+                    done = true,
+                },
+            },
+        },
+        {
+            id = "aff_rain_check",
+            label = "Rain check - not right now.",
+            say = {
+                "Rain check - not right now.",
+                "Later - let's keep our heads on straight first.",
+            },
+            aiBias = { caution = 2, tactical = 2, withdrawn = 2, stressed = 2, annoyed = 2 },
+            replies = {
+                {
+                    id = "core_aff_rain_def",
+                    tier = "fallback",
+                    lines = { "Alright - later then. Keep your eyes peeled." },
+                    effects = { respect = 1 },
+                    done = true,
+                },
+            },
+        },
+    },
+})
+
 require "PsychopatzCore/Dialogue/Stories/social_core_stories_extended"

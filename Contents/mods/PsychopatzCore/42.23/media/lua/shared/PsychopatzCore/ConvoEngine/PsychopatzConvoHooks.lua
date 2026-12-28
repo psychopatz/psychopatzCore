@@ -85,6 +85,18 @@ local MEMORY_TEMPLATES = {
         detail = "My crew doesn't vouch for strangers lightly, so you're starting on the right foot.",
         followUp = "Good to hear they spoke well of me.",
     },
+    affection_comfort = {
+        priority = 74,
+        line = "Still appreciate you taking a second to hold me steady back there.",
+        detail = "World's loud and ugly most days - having someone who actually checks on you keeps a person sane.",
+        followUp = "Always got you when things get heavy.",
+    },
+    affection_reunion = {
+        priority = 77,
+        line = "Still glad you made it back in one piece earlier - had me worried sick.",
+        detail = "Out here, every hour someone's overdue feels like a week. Good having you back.",
+        followUp = "Not going anywhere if I can help it.",
+    },
 }
 
 local function matchMemoryKind(mem)
@@ -108,6 +120,12 @@ local function matchMemoryKind(mem)
     if string.find(raw, "ripoff", 1, true) or string.find(raw, "scam", 1, true) then return "ripoff" end
     if string.find(raw, "trade", 1, true) then return "fair_trade" end
     if string.find(raw, "vouch", 1, true) or string.find(raw, "referral", 1, true) then return "vouch" end
+    if string.find(raw, "affection_comfort", 1, true) or string.find(raw, "affection_hug", 1, true) then
+        return "affection_comfort"
+    end
+    if string.find(raw, "affection_reunion", 1, true) or string.find(raw, "affection_love", 1, true) then
+        return "affection_reunion"
+    end
     return nil
 end
 

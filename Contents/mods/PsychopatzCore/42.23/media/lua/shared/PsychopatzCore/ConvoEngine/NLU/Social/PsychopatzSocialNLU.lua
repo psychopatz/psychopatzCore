@@ -201,6 +201,7 @@ function SocialNLU.Register(force)
         "INSULT", "HOSTILE_REMARK", "THREATEN", "SELF_REFLECTION",
         "COMPLIMENT", "COMPLAIN", "APOLOGIZE", "THANK", "FAREWELL",
         "FLIRT", "COMFORT", "JOKE", "BRAG", "MOCK", "CONFESS", "OFFER",
+        "EXPRESS_LOVE", "MISS_YOU",
     }) do
         registerSpeechAct(act)
     end
@@ -322,6 +323,21 @@ function SocialNLU.Register(force)
         "i lied earlier", "i wasn't honest", "i wasnt honest", "i hid something",
         "i owe you the truth", "to be honest i screwed up",
     }, 3)
+    registerConcept("EXPRESS_LOVE_PHRASE", {
+        "i love you", "love you", "love ya", "i love ya", "i love u", "love u",
+        "i love you too", "love you too", "love ya too", "i love u too",
+        "i love you so much", "love you so much", "i really love you",
+        "i adore you", "you mean the world to me", "you mean everything to me",
+        "always love you", "i will always love you", "i'll always love you",
+    }, 4)
+    registerConcept("MISS_YOU_PHRASE", {
+        "i missed you", "i miss you", "missed you", "miss you",
+        "i missed you so much", "missed you so much", "really missed you",
+        "i really missed you", "glad you're still alive", "glad youre still alive",
+        "so glad you're alive", "so glad youre alive", "glad you made it back",
+        "thought i lost you", "i thought i lost you", "thought we lost you",
+        "good to have you back", "glad you're back", "glad youre back",
+    }, 4)
 
     registerCompliments()
 
@@ -556,6 +572,8 @@ function SocialNLU.Register(force)
     registerDirectedPattern("core.social.brag", { optLead, "@BRAG_PHRASE" }, "BRAG", "mild", "neutral", 0.94, 120, false)
     registerDirectedPattern("core.social.mock", { "@MOCK_PHRASE" }, "MOCK", "moderate", "negative", 0.93, 108, false)
     registerDirectedPattern("core.social.confess", { optLead, "@CONFESS_PHRASE" }, "CONFESS", "moderate", "neutral", 0.95, 126, true)
+    registerDirectedPattern("core.social.express_love", { optLead, "@EXPRESS_LOVE_PHRASE" }, "EXPRESS_LOVE", "strong", "positive", 0.98, 148, true)
+    registerDirectedPattern("core.social.miss_you", { optLead, "@MISS_YOU_PHRASE" }, "MISS_YOU", "moderate", "positive", 0.97, 146, true)
     registerPattern("core.social.farewell_casual", {
         { kind = "concept", id = "FAREWELL" },
         { kind = "any_phrase", minTokens = 1, maxTokens = 6, allowVerbForms = true, optional = true },
