@@ -167,6 +167,18 @@ function Internal.BuildStepContext(selfObj, actor, extraTokens)
     if type(extraTokens) == "table" then
         for k, v in pairs(extraTokens) do tokens[k] = v end
     end
+    if type(ConvoEngine.BindTurnTokens) == "function" and type(actor) == "table" then
+        local speaker = actor.actor or actor
+        local listener = nil
+        for i = 1, #(selfObj.participantOrder or {}) do
+            local pid = selfObj.participantOrder[i]
+            if pid ~= actor.id then
+                local other = selfObj.participants and selfObj.participants[pid]
+                if other then listener = other.actor or other; break end
+            end
+        end
+        tokens = ConvoEngine.BindTurnTokens(speaker, speaker, listener, ctx.target, tokens)
+    end
     ctx.tokens = tokens
     return ctx
 end

@@ -66,6 +66,7 @@ function Coherency.ResolveCoreference(roles, workingMemory)
     end
     if roles.target == "THIRD_PARTY" and roles.thirdPartyPronoun and type(workingMemory) == "table" then
         local name = workingMemory.lastActorName
+            or workingMemory.lastPeerName
             or (type(workingMemory.lastMentionedPeer) == "table" and workingMemory.lastMentionedPeer.name)
             or (type(workingMemory.lastPeer) == "table" and workingMemory.lastPeer.name)
             or nil

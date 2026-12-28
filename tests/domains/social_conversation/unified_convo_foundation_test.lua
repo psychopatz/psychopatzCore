@@ -150,7 +150,25 @@ T.suite("social_conversation.unified_convo_foundation", function()
             RepeatHistory.ResetForTests()
         end
 
+        local hookTurnCalled = false
         local s1 = ConvoSession.Open({
+            storyID = "test_patience_story",
+            participants = { { id = "player", isPlayer = true, name = "You" }, { id = "npc_f2", name = "Cole" } },
+            actor = actor,
+            playerKey = pKey,
+            hooks = {
+                onTurn = function() hookTurnCalled = true end,
+            },
+            context = { raining = true, role = "guard", playerKey = pKey },
+            nowHours = 10,
+        })
+        T.truthy(s1 ~= nil)
+        T.equal(type(s1.hooks.onTurn), "function", "keyed callback spec.hooks must be preserved")
+        s1.hooks.onTurn()
+        T.truthy(hookTurnCalled, "preserved callback executes cleanly")
+        T.equal(#s1.openingHooks, 1, "duplicate hook id deduplicated on open into openingHooks")
+        -- Second session open for same player/npc/hook must be suppressed by RepeatHistory.Check/Commit
+        local s2 = ConvoSession.Open({
             storyID = "test_patience_story",
             participants = { { id = "player", isPlayer = true, name = "You" }, { id = "npc_f2", name = "Cole" } },
             actor = actor,
@@ -158,8 +176,7 @@ T.suite("social_conversation.unified_convo_foundation", function()
             context = { raining = true, role = "guard", playerKey = pKey },
             nowHours = 10,
         })
-        T.truthy(s1 ~= nil)
-        T.equal(#s1.hooks, 1, "duplicate hook id deduplicated on open")
+        T.equal(#s2.openingHooks, 0, "RepeatHistory.Check/Commit suppresses repeat hook across sessions")
         s1.patience.current = 1
 
         -- Small talk declined and closes conversation

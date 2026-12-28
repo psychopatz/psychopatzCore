@@ -2232,7 +2232,7 @@
       {
         "file": "tests/domains/social_conversation/unified_convo_foundation_test.lua",
         "start": 124,
-        "end": 179
+        "end": 196
       }
     ],
     "cooldown_gated_banter_records_overheard_quirk_into_knowledge_summary": [
@@ -4213,7 +4213,7 @@
       {
         "file": "tests/domains/social_conversation/event_beat_registry_and_wm_test.lua",
         "start": 35,
-        "end": 62
+        "end": 64
       }
     ],
     "world_and_role_reality_grounding": [

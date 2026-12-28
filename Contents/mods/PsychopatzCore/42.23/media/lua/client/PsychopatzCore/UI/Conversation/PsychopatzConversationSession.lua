@@ -1232,7 +1232,12 @@ function Session:selectChoice(choice)
         end
     end
     if choice.isBackout ~= true and choice.close ~= true and choice.log ~= false then
-        self:tickAtmosphere(false)
+        local turnIR = type(choice.ir) == "table" and choice.ir or {
+            intent = choice.intent or (type(choice.source) == "table" and choice.source.intent) or nil,
+            action = choice.action or (type(choice.source) == "table" and choice.source.action) or nil,
+            subject = choice.subject or (type(choice.source) == "table" and choice.source.subject) or nil,
+        }
+        self:tickAtmosphere(false, turnIR)
     end
     local jumpBranch = evaluate(choice.jumpBranch, self.context, choice.source, self)
     if type(jumpBranch) == "table" then

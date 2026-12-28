@@ -34,6 +34,81 @@ function SlangAnnotator.Annotate(rawText, result, _options)
 
     local selIR = result.selected and result.selected.ir or nil
     local selConf = result.selected and tonumber(result.selected.confidence) or 0
+    local selIntent = selIR and string.upper(tostring(selIR.intent or "")) or ""
+
+    -- Guard fatigue slang ("i'm wiped out", "i'm dead tired") from being stolen by BRAG.
+    if entry.kind == "fatigue"
+        and (string.find(clean, "^i'?m ") ~= nil or string.find(clean, "^i am ") ~= nil or string.find(clean, "^im ") ~= nil or string.find(clean, "^i feel ") ~= nil)
+        and (selIR == nil or selConf < 0.70 or selIntent == "BRAG" or selIntent == "ASK_CLARIFICATION")
+    then
+        local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
+        local fIR = IR.New({
+            intent = "INFORM",
+            speechAct = "INFORM",
+            subject = "FATIGUE",
+            confidence = 0.88,
+            rawText = rawText,
+            normalizedText = clean,
+            socialContext = { selfDirected = true, target = "SELF", directed = false },
+            slots = { state = { type = "FATIGUE", value = "tired" } },
+            provenance = { pattern = "lexicon.survival_slang_fatigue", parser = "survival_slang_annotator" },
+            diagnostics = { recommendedRoute = "DIRECT", matchedPattern = "lexicon.survival_slang_fatigue" },
+        })
+        local desc = {
+            patternID = "lexicon.survival_slang_fatigue",
+            pass = "exact", score = 0.88, confidence = 0.88,
+            selected = true, recovered = false, ir = fIR,
+        }
+        result.candidates = { desc }
+        result.selected = desc
+        result.selectedIndex = 1
+        result.diagnostics.candidateCount = 1
+        result.diagnostics.noMatch = false
+        result.diagnostics.selectedPattern = desc.patternID
+        result.diagnostics.selectedConfidence = desc.confidence
+        selIR = fIR
+        selConf = 0.88
+    end
+
+    -- Route weather slang statements ("it's pouring out here", "freezing out here") to COMPLAIN/WEATHER.
+    if entry.kind == "weather" and (selIR == nil or selConf < 0.65 or selIntent == "ASK_CLARIFICATION") then
+        local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
+        local WEATHER_LABELS = {
+            pouring = "this rain",
+            soaked = "this rain",
+            freezing = "this cold",
+            ["bitter cold"] = "this cold",
+            sweltering = "this heat",
+        }
+        local targetLabel = WEATHER_LABELS[entry.canonical] or "this weather"
+        local wIR = IR.New({
+            intent = "COMPLAIN",
+            speechAct = "COMPLAIN",
+            subject = "WEATHER",
+            confidence = 0.86,
+            rawText = rawText,
+            normalizedText = clean,
+            socialContext = { directed = false, worldDirected = true, target = "WORLD" },
+            slots = { complaintTarget = { type = "TEXT", value = targetLabel } },
+            provenance = { pattern = "lexicon.survival_slang_weather", parser = "survival_slang_annotator" },
+            diagnostics = { recommendedRoute = "DIRECT", matchedPattern = "lexicon.survival_slang_weather" },
+        })
+        local desc = {
+            patternID = "lexicon.survival_slang_weather",
+            pass = "exact", score = 0.86, confidence = 0.86,
+            selected = true, recovered = false, ir = wIR,
+        }
+        result.candidates = { desc }
+        result.selected = desc
+        result.selectedIndex = 1
+        result.diagnostics.candidateCount = 1
+        result.diagnostics.noMatch = false
+        result.diagnostics.selectedPattern = desc.patternID
+        result.diagnostics.selectedConfidence = desc.confidence
+        selIR = wIR
+        selConf = 0.86
+    end
+
     if (selIR == nil or selConf < 0.65) and string.find(rawText, ",", 1, true) then
         local tail = string.match(rawText, ",%s*(.+)$")
         if tail and #tail >= 3 then
@@ -60,35 +135,65 @@ function SlangAnnotator.Annotate(rawText, result, _options)
             or string.find(clean, "^got any ") ~= nil
             or string.find(clean, "^are there ") ~= nil)
     then
-        local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
-        local qIR = IR.New({
-            intent = "QUESTION",
-            speechAct = "QUESTION",
-            subject = string.upper(entry.kind),
-            confidence = 0.85,
-            rawText = rawText,
-            normalizedText = clean,
-            slots = {},
-            provenance = { pattern = "lexicon.survival_slang_question", parser = "survival_slang_annotator" },
-            diagnostics = { recommendedRoute = "DIRECT", matchedPattern = "lexicon.survival_slang_question" },
-        })
-        local desc = {
-            patternID = "lexicon.survival_slang_question",
-            pass = "exact",
-            score = 0.85,
-            confidence = 0.85,
-            selected = true,
-            recovered = false,
-            ir = qIR,
+        -- Try re-parsing with canonical English word first (e.g. "deadheads" -> "zombies")
+        local CANON_REPLACE = {
+            zombies = "zombies",
+            ammo = "ammo",
+            food = "food",
+            cigarettes = "cigarettes",
         }
-        result.candidates = { desc }
-        result.selected = desc
-        result.selectedIndex = 1
-        result.diagnostics.candidateCount = 1
-        result.diagnostics.noMatch = false
-        result.diagnostics.selectedPattern = desc.patternID
-        result.diagnostics.selectedConfidence = desc.confidence
-        selIR = qIR
+        local canonWord = CANON_REPLACE[entry.kind]
+        if canonWord and match.matchedText and match.matchedText ~= "" then
+            local replaced = string.gsub(clean, match.matchedText, canonWord)
+            if replaced ~= clean then
+                local Parser = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticParser"
+                local sub = Parser.ParseCandidates(replaced, { _annotatorsApplied = true })
+                if type(sub) == "table" and sub.selected and sub.selected.ir
+                    and (tonumber(sub.selected.confidence) or 0) >= 0.70
+                then
+                    result.candidates = sub.candidates
+                    result.selected = sub.selected
+                    result.selectedIndex = sub.selectedIndex
+                    result.diagnostics.noMatch = false
+                    result.diagnostics.selectedPattern = sub.selected.patternID
+                    result.diagnostics.selectedConfidence = sub.selected.confidence
+                    selIR = result.selected.ir
+                    canonWord = nil
+                end
+            end
+        end
+        if not selIR or selConf < 0.65 then
+            local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
+            local qSubject = (entry.kind == "zombies") and "AREA_SAFETY" or string.upper(entry.kind)
+            local qIR = IR.New({
+                intent = "QUESTION",
+                speechAct = "QUESTION",
+                subject = qSubject,
+                confidence = 0.85,
+                rawText = rawText,
+                normalizedText = clean,
+                slots = {},
+                provenance = { pattern = "lexicon.survival_slang_question", parser = "survival_slang_annotator" },
+                diagnostics = { recommendedRoute = "DIRECT", matchedPattern = "lexicon.survival_slang_question" },
+            })
+            local desc = {
+                patternID = "lexicon.survival_slang_question",
+                pass = "exact",
+                score = 0.85,
+                confidence = 0.85,
+                selected = true,
+                recovered = false,
+                ir = qIR,
+            }
+            result.candidates = { desc }
+            result.selected = desc
+            result.selectedIndex = 1
+            result.diagnostics.candidateCount = 1
+            result.diagnostics.noMatch = false
+            result.diagnostics.selectedPattern = desc.patternID
+            result.diagnostics.selectedConfidence = desc.confidence
+            selIR = qIR
+        end
     end
 
     if type(selIR) == "table" then

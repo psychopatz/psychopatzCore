@@ -882,14 +882,19 @@ class ConvoSandboxGUI:
         self._lex_search_var = tk.StringVar(value="")
         self._lex_kind_var = tk.StringVar(value="all")
         self._lex_sev_var = tk.StringVar(value="all")
+        self._lex_domain_var = tk.StringVar(value="profanity")
         self._lex_mirror_var = tk.StringVar(value="all")
         self._lex_probe_var = tk.StringVar(value="")
         self._lex_probe_out_var = tk.StringVar(value="Type a word/phrase and press Test.")
 
         hdr = tk.Frame(parent, bg=PANEL)
         hdr.pack(fill="x", padx=6, pady=(6, 2))
+        ttk.Label(hdr, text="Domain:", background=PANEL).pack(side="left")
+        self._lex_domain_cb = ttk.Combobox(hdr, textvariable=self._lex_domain_var, values=("profanity", "survival_slang"), width=14, state="readonly")
+        self._lex_domain_cb.pack(side="left", padx=(3, 6))
+        self._lex_domain_cb.bind("<<ComboboxSelected>>", lambda _e: self._refresh_lexicons())
         ttk.Label(hdr, text="Search:", background=PANEL).pack(side="left")
-        ttk.Entry(hdr, textvariable=self._lex_search_var, width=14).pack(side="left", fill="x", expand=True, padx=4)
+        ttk.Entry(hdr, textvariable=self._lex_search_var, width=10).pack(side="left", fill="x", expand=True, padx=4)
         ttk.Button(hdr, text="Load", command=self._refresh_lexicons).pack(side="right")
 
         flt = tk.Frame(parent, bg=PANEL)
@@ -923,7 +928,14 @@ class ConvoSandboxGUI:
         if not self.client:
             return
         try:
-            res = self.client.send({"cmd": "INSPECT_LEXICON", "domain": "profanity", "lang": "EN", "listEntries": True})
+            aud = self.client.send({"cmd": "AUDIT_LEXICON", "domain": "all"}).get("audit") or {}
+            domains = list(aud.get("domains") or [])
+            if domains and hasattr(self, "_lex_domain_cb"):
+                self._lex_domain_cb.configure(values=tuple(domains))
+                if self._lex_domain_var.get() not in domains:
+                    self._lex_domain_var.set(domains[0])
+            dom = self._lex_domain_var.get() or "profanity"
+            res = self.client.send({"cmd": "INSPECT_LEXICON", "domain": dom, "lang": "EN", "listEntries": True})
             self._lex_entries = res.get("entries") or []
             self._render_lexicon_rows()
         except Exception as exc:
@@ -951,14 +963,16 @@ class ConvoSandboxGUI:
                 continue
             self._lex_listbox.insert("end", f"{c:<18} {e.get('form'):<9} {e.get('kind'):<12} {e.get('severity'):<8} m={mir}")
             shown += 1
-        self._lex_probe_out_var.set(f"Showing {shown} / {len(self._lex_entries)} entries (profanity EN).")
+        dom = self._lex_domain_var.get() or "profanity"
+        self._lex_probe_out_var.set(f"Showing {shown} / {len(self._lex_entries)} entries ({dom} EN).")
 
     def _probe_lexicon(self) -> None:
         txt = self._lex_probe_var.get().strip()
         if not txt or not self.client:
             return
         try:
-            res = self.client.send({"cmd": "INSPECT_LEXICON", "domain": "profanity", "lang": "EN", "text": txt})
+            dom = self._lex_domain_var.get() or "profanity"
+            res = self.client.send({"cmd": "INSPECT_LEXICON", "domain": dom, "lang": "EN", "text": txt})
             if res.get("matched"):
                 e = res.get("entry") or {}
                 self._lex_probe_out_var.set(

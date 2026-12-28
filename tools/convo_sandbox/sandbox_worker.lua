@@ -1811,6 +1811,25 @@ local function selectReply(npc, text, wantExplain, opts)
     local salt = tostring(npc.id) .. ":" .. tostring(turn) .. ":" .. tostring(text or opts.eventType or opts.poolID or "turn")
 
     -- Path A: Direct pool or semantic event trigger (Events tab / CLI --event / --pool).
+    local WMMod = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
+    if not (opts.poolID and opts.poolID ~= "") and not (opts.eventType and opts.eventType ~= "")
+        and WMMod and type(WMMod.AnswerBeatFollowUp) == "function" and state.workingMemory
+    then
+        local beatAns = WMMod.AnswerBeatFollowUp(state.workingMemory, text or "", { now = 1000 })
+        if beatAns then
+            return {
+                npcName = npc.name or npc.id,
+                reply = beatAns.text,
+                route = "beat_followup",
+                branch = beatAns.kind,
+                intent = beatAns.intent,
+                subject = beatAns.subject,
+                confidence = 0.95,
+                source = "WorkingMemory+Dialogue",
+                rawText = text or "",
+            }
+        end
+    end
     if (opts.poolID and opts.poolID ~= "") or (opts.eventType and opts.eventType ~= "") then
         local poolID, intent
         if opts.poolID and opts.poolID ~= "" then
@@ -2719,7 +2738,8 @@ local function sweepPool(poolID, npc)
     local pool = Dialogue and Dialogue._pools and Dialogue._pools[poolID] or nil
     if not pool then return { poolID = poolID, error = "pool_not_found" } end
     if pool.dirty and Dialogue.Explain then pcall(Dialogue.Explain, poolID, {}, {}) end
-    local variants = (pool.sortedAll and #pool.sortedAll > 0) and pool.sortedAll or (pool.variants or {})
+    local variants = (pool.variants and #pool.variants > 0) and pool.variants
+        or ((pool.sortedAll and #pool.sortedAll > 0) and pool.sortedAll or {})
     local hit, shadowed, issues = {}, {}, {}
     local baseCtx = npc and buildContext(npc) or {}
     for _, v in ipairs(variants) do
@@ -2821,7 +2841,8 @@ local function auditPool(poolID)
     local pool = Dialogue and Dialogue._pools and Dialogue._pools[poolID] or nil
     if not pool then return { poolID = poolID, error = "pool_not_found" } end
     if pool.dirty and Dialogue.Explain then pcall(Dialogue.Explain, poolID, {}, {}) end
-    local variants = (pool.sortedAll and #pool.sortedAll > 0) and pool.sortedAll or (pool.variants or {})
+    local variants = (pool.variants and #pool.variants > 0) and pool.variants
+        or ((pool.sortedAll and #pool.sortedAll > 0) and pool.sortedAll or {})
     local findings, info = {}, {}
     local hasFallback = false
     local seenLines = {}
@@ -3207,6 +3228,8 @@ for line in io.stdin:lines() do
                 PsychopatzCore.ConvoEngine.NLU.ProfanityPragmatics = nil
                 local okPP, pp = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
                 if okPP then PsychopatzCore.ConvoEngine.NLU.ProfanityPragmatics = pp end
+                package.loaded["PsychopatzCore/ConvoEngine/NLU/Social/SurvivalSlangAnnotator"] = nil
+                pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/SurvivalSlangAnnotator")
                 local parser = PsychopatzCore.ConvoEngine.NLU.Parser
                 if type(parser) == "table" and type(parser.Internal) == "table"
                     and type(parser.Internal.ClearCache) == "function"
@@ -3481,28 +3504,12 @@ for line in io.stdin:lines() do
             if not npc then
                 respond({ ok = false, error = "npc_not_found" })
             else
-                local WM = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
-                local beatAns = (WM and type(WM.AnswerBeatFollowUp) == "function" and state.workingMemory)
-                    and WM.AnswerBeatFollowUp(state.workingMemory, req.text or "") or nil
-                if beatAns then
-                    respond({ ok = true, result = {
-                        reply = beatAns.text,
-                        route = "beat_followup",
-                        branch = beatAns.kind,
-                        intent = beatAns.intent,
-                        subject = beatAns.subject,
-                        confidence = 0.95,
-                        rawText = req.text or "",
-                        npcName = npc.name or npc.id,
-                    } })
-                else
-                    local opts = {
-                        poolID = req.poolID,
-                        overrides = req.overrides,
-                        auditContext = req.auditContext == true,
-                    }
-                    respond({ ok = true, result = selectReply(npc, req.text or "", req.explain == true, opts) })
-                end
+                local opts = {
+                    poolID = req.poolID,
+                    overrides = req.overrides,
+                    auditContext = req.auditContext == true,
+                }
+                respond({ ok = true, result = selectReply(npc, req.text or "", req.explain == true, opts) })
             end
         elseif cmd == "QUIT" then
             respond({ ok = true, bye = true })

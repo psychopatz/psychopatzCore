@@ -191,19 +191,56 @@ end
 
 -- Answers elliptical follow-ups ("where?", "how many?", "what was that?")
 -- strictly from the latest overhead beat/callout stamped into WorkingMemory.
-function WM.AnswerBeatFollowUp(wm, rawText)
+-- Enforces a <= 90s staleness TTL when `opts.now` and `wm.lastBeatAt` are present.
+WM.BEAT_TTL_MS = 90000
+
+local BEAT_EVENT_FALLBACKS = {
+    spatial_contact = "Spotted movement",
+    door_breach = "Something broke through the door",
+    house_alarm = "House alarm tripped",
+}
+
+local function selectBeatLine(poolID, ctx, fallbackText)
+    pcall(require, "PsychopatzCore/Dialogue/Social/social_beats")
+    local dlg = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
+    if dlg and type(dlg.Select) == "function" and type(dlg.HasPool) == "function" and dlg.HasPool(poolID) then
+        local line = dlg.Select(poolID, ctx)
+        if type(line) == "string" and line ~= "" then return line end
+    end
+    return fallbackText
+end
+
+function WM.AnswerBeatFollowUp(wm, rawText, opts)
     if type(wm) ~= "table" or wm.lastBeatEventType == nil then return nil end
+    opts = type(opts) == "table" and opts or {}
+    local now = tonumber(opts.now)
+    local beatAt = tonumber(wm.lastBeatAt)
+    local ttlMs = tonumber(opts.ttlMs) or WM.BEAT_TTL_MS
+    if now ~= nil and beatAt ~= nil and (now - beatAt) > ttlMs then
+        return nil
+    end
     local plain = normNoPunct(rawText)
     if plain == "" then return nil end
     local bearing = wm.lastThreatBearing or wm.lastPlace
     local count = tonumber(wm.lastThreatCount)
+    local evType = tostring(wm.lastBeatEventType or "")
+    local tokens = {
+        ["scene.location"] = bearing and tostring(bearing) or "nearby",
+        ["target.count"] = count and tostring(count) or "a few",
+    }
+    local ctx = {
+        beatEventType = evType,
+        threatCount = count,
+        tokens = tokens,
+    }
     if plain == "where" or plain == "where at" or plain == "which way" then
         if bearing then
+            local line = selectBeatLine("social.beat.followup.where", ctx, "Right there - " .. tostring(bearing) .. ".")
             return {
                 kind = "beat_followup_where",
                 intent = "QUESTION",
                 subject = "THREAT_LOCATION",
-                text = "Right there - " .. tostring(bearing) .. ".",
+                text = line,
                 bearing = bearing,
                 count = count,
             }
@@ -212,22 +249,25 @@ function WM.AnswerBeatFollowUp(wm, rawText)
         if count and count >= 1 then
             local noun = (count == 1) and "walker" or "walkers"
             local tail = bearing and (" " .. tostring(bearing)) or ""
+            local line = selectBeatLine("social.beat.followup.count", ctx, "Counted " .. tostring(count) .. " " .. noun .. tail .. ".")
             return {
                 kind = "beat_followup_count",
                 intent = "QUESTION",
                 subject = "THREAT_COUNT",
-                text = "Counted " .. tostring(count) .. " " .. noun .. tail .. ".",
+                text = line,
                 bearing = bearing,
                 count = count,
             }
         end
     elseif plain == "what was that" or plain == "what happened" then
+        local base = BEAT_EVENT_FALLBACKS[evType] or "Heard trouble"
         local tail = bearing and (" " .. tostring(bearing)) or ""
+        local line = selectBeatLine("social.beat.followup.event", ctx, base .. tail .. ".")
         return {
             kind = "beat_followup_event",
             intent = "QUESTION",
             subject = "BEAT_EVENT",
-            text = tostring(wm.lastBeatEventType) .. tail .. ".",
+            text = line,
             bearing = bearing,
             count = count,
         }
@@ -249,6 +289,7 @@ function WM.RecordTurn(wm, info)
     if peerID and peerName then
         wm.lastPeerID = peerID
         wm.lastPeerName = peerName
+        wm.lastActorName = peerName
     end
     if item then wm.lastItem = item end
     if place then wm.lastPlace = place end

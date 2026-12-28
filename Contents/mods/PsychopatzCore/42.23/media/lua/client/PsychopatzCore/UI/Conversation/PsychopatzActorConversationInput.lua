@@ -425,6 +425,12 @@ function Input.Submit(view, value, part)
     if type(responseOverride) == "table" then
         responses = responseOverride
     end
+    if type(session.tickAtmosphere) == "function" then
+        local tick = session:tickAtmosphere(false, result and result.ir or nil)
+        if type(tick) == "table" and tick.refused == true and type(tick.refusalText) == "string" then
+            responses = {}
+        end
+    end
     local queued, queueReason = queueResponses(
         view, value, result, responses)
     if not queued then return false, queueReason end

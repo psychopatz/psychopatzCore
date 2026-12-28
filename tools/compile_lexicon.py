@@ -574,6 +574,13 @@ def process_file(src_path: Path, check_only: bool, normal_words: set[str]) -> tu
         else:
             LUA_OUT_DIR.mkdir(parents=True, exist_ok=True)
             out_path.write_text(lua_src, encoding="utf-8")
+    # Prune stale shard files if a lexicon shrinks back below MAX_ENTRIES_PER_SHARD
+    if not check_only:
+        stem = domain_to_lua_stem(str(doc["domain"]).strip().lower())
+        expected = {fname for fname, _ in outputs}
+        for stale in sorted(LUA_OUT_DIR.glob(f"{stem}_*.lua")):
+            if stale.name not in expected:
+                stale.unlink()
     label = "OK (checked" if check_only else "WROTE"
     suffix = ", 0 collisions)" if check_only else ", 0 collisions)"
     return True, f"{label} {', '.join(f for f, _ in outputs)} ({len(doc['entries'])} entries{suffix}", mod_names

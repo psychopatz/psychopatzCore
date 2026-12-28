@@ -63,13 +63,22 @@ function ConvoSession.Open(spec)
         and Atmosphere.NewPatience(spec.actor, spec.context) or nil
 
     local openingHooks = {}
-    if type(spec.hooks) == "table" and #spec.hooks > 0 then
-        openingHooks = spec.hooks
+    if type(spec.openingHooks) == "table" and #spec.openingHooks > 0 then
+        openingHooks = spec.openingHooks
     elseif spec.collectHooks ~= false and spec.actor ~= nil then
         local ConvoHooks = PsychopatzCore.ConvoEngine.ConvoHooks
         if type(ConvoHooks) == "table" and type(ConvoHooks.Select) == "function" then
-            local rh = PsychopatzCore.Conversation and PsychopatzCore.Conversation.RepeatHistory or nil
+            local rh = PsychopatzCore.Conversation and PsychopatzCore.Conversation.RepeatHistory
+                or require "PsychopatzCore/Conversation/PsychopatzConversationRepeatHistory"
             local pKey = spec.playerKey or (type(spec.context) == "table" and spec.context.playerKey) or "player:default"
+            local actorID = spec.actor.id or spec.actor.actorId or "npc"
+            local rhCtx = {
+                characterUUID = pKey,
+                playerKey = pKey,
+                actorID = actorID,
+                worldAgeHours = tonumber(spec.nowHours) or 0,
+            }
+            local hookPolicy = { maxUses = 1, scope = "pair", persist = false }
             local rawHooks = ConvoHooks.Select(spec.actor, spec.context or {}, {
                 playerKey = pKey,
                 maxHooks = tonumber(spec.maxHooks) or 2,
@@ -80,17 +89,14 @@ function ConvoSession.Open(spec)
                 local hid = type(h) == "table" and tostring(h.id or "") or ""
                 if hid ~= "" and not seen[hid] then
                     seen[hid] = true
-                    local exhausted = false
-                    if rh and type(rh.IsExhausted) == "function" then
-                        exhausted = rh.IsExhausted(pKey, spec.actor.id or spec.actor.actorId or "npc", "hook:" .. hid, 1)
+                    local allowed = true
+                    if rh and type(rh.Check) == "function" then
+                        allowed = rh.Check("hook:" .. hid, hookPolicy, rhCtx) == true
                     end
-                    if not exhausted then
+                    if allowed then
                         openingHooks[#openingHooks + 1] = h
-                        if rh and type(rh.Record) == "function" then
-                            rh.Record(pKey, spec.actor.id or spec.actor.actorId or "npc", "hook:" .. hid, {
-                                maxUses = 1,
-                                worldAgeHours = tonumber(spec.nowHours) or 0,
-                            })
+                        if rh and type(rh.Commit) == "function" then
+                            rh.Commit("hook:" .. hid, hookPolicy, rhCtx, hid)
                         end
                     end
                 end
@@ -118,7 +124,8 @@ function ConvoSession.Open(spec)
         tokens = copyShallow(spec.tokens),
         working = working,
         patience = patience,
-        hooks = openingHooks,
+        hooks = type(spec.hooks) == "table" and spec.hooks or {},
+        openingHooks = openingHooks,
         lexicon = spec.lexicon,
         tokenFormatter = spec.tokenFormatter,
         _storiesMod = storiesMod,
