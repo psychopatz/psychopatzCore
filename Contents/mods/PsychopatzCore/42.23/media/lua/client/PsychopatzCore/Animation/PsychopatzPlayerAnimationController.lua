@@ -586,8 +586,95 @@ function Player.Dump()
     return runtime
 end
 
+local WATCHGUARD_INTERVAL_MS = 1500
+local WATCHGUARD_ORPHAN_GRACE_MS = 2500
+Player._animVarOwners = type(Player._animVarOwners) == "table" and Player._animVarOwners or {}
+Player._watchguardOrphanSince = Player._watchguardOrphanSince or nil
+Player._watchguardNextAt = Player._watchguardNextAt or 0
+
+function Player.RegisterAnimVarOwner(ownerID, checkFn)
+    if type(ownerID) ~= "string" or ownerID == "" or type(checkFn) ~= "function" then
+        return false
+    end
+    Player._animVarOwners[ownerID] = checkFn
+    return true
+end
+
+function Player.UnregisterAnimVarOwner(ownerID)
+    if type(ownerID) ~= "string" or ownerID == "" then return false end
+    Player._animVarOwners[ownerID] = nil
+    return true
+end
+
+local function hasAnimVarsActive(player)
+    if not player then return false end
+    if player.getVariableBoolean then
+        local ok, v = pcall(player.getVariableBoolean, player, "PNC_AnimActive")
+        if ok and v == true then return true end
+    end
+    if player.getVariableString then
+        local ok, s = pcall(player.getVariableString, player, "PNC_AnimActive")
+        if ok and tostring(s or "") == "true" then return true end
+    end
+    return false
+end
+
+local function isOwnedExternally(player)
+    for _, checkFn in pairs(Player._animVarOwners) do
+        if type(checkFn) == "function" then
+            local ok, owned = pcall(checkFn, player)
+            if ok and owned == true then return true end
+        end
+    end
+    return false
+end
+
+function Player.WatchguardCheck(nowOverride, playerOverride)
+    local now = tonumber(nowOverride) or nowMillis()
+    if nowOverride == nil and now < (tonumber(Player._watchguardNextAt) or 0) then
+        return false, "throttled"
+    end
+    Player._watchguardNextAt = now + WATCHGUARD_INTERVAL_MS
+
+    if Player.active ~= nil then
+        Player._watchguardOrphanSince = nil
+        return false, "owned_by_controller"
+    end
+
+    local player = playerOverride or Player.ResolveLocalPlayer()
+    if not player or not hasAnimVarsActive(player) then
+        Player._watchguardOrphanSince = nil
+        return false, "clean"
+    end
+
+    if isOwnedExternally(player) then
+        Player._watchguardOrphanSince = nil
+        return false, "owned_externally"
+    end
+
+    local since = tonumber(Player._watchguardOrphanSince)
+    if not since then
+        Player._watchguardOrphanSince = now
+        return false, "orphan_grace"
+    end
+    if (now - since) < WATCHGUARD_ORPHAN_GRACE_MS then
+        return false, "orphan_grace"
+    end
+
+    clearAnimVarsOnBody(player)
+    Player._watchguardOrphanSince = nil
+    setResult(true, "watchguard_cleared_orphan_anim_vars")
+    print("[PsychopatzCore][WATCHGUARD] cleared orphaned player AnimVars after "
+        .. tostring(now - since) .. "ms")
+    return true, "watchguard_cleared_orphan_anim_vars"
+end
+
 local function onTick()
-    Player.Maintain()
+    if Player.active ~= nil then
+        Player.Maintain()
+    else
+        Player.WatchguardCheck()
+    end
 end
 
 if not Player._tickHook then
@@ -595,7 +682,10 @@ if not Player._tickHook then
     if tickBus and type(tickBus.Subscribe) == "function" then
         tickBus.Subscribe("pc.player_animation", onTick, {
             priority = 30,
-            isActive = function() return Player.active ~= nil end,
+            isActive = function()
+                return Player.active ~= nil
+                    or nowMillis() >= (tonumber(Player._watchguardNextAt) or 0)
+            end,
         })
         Player._tickHook = true
     elseif Events and Events.OnTick and Events.OnTick.Add then
@@ -605,7 +695,12 @@ if not Player._tickHook then
 end
 
 local function onResetLua()
-    if Player.active then stopInternal(Player.active, "lua_reset") end
+    if Player.active then
+        stopInternal(Player.active, "lua_reset")
+    else
+        clearAnimVarsOnBody(Player.ResolveLocalPlayer())
+    end
+    Player._watchguardOrphanSince = nil
 end
 
 if Events and Events.OnResetLua and Events.OnResetLua.Add
