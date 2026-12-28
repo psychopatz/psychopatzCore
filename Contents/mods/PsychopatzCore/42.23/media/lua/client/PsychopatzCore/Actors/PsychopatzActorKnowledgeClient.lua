@@ -222,6 +222,78 @@ function Client.Get(actorID)
     return Client.Store[actorID]
 end
 
+local function nonPlaceholderString(value)
+    if type(value) ~= "string" then return nil end
+    local trimmed = string.gsub(value, "^%s*(.-)%s*$", "%1")
+    if trimmed == "" then return nil end
+    local lower = string.lower(trimmed)
+    if lower == "stranger" or lower == "unknown" or lower == "unknown survivor" then
+        return nil
+    end
+    return trimmed
+end
+
+-- Mirror canonical identity fields from a domain mod's knowledge snapshot
+-- (e.g. ProjectHoomans npcKnowledge) into PsychopatzCore.ActorKnowledgeClient
+-- so Core ConversationHost, Radio, Map, Foundation, and DynamicTrading share
+-- one consistent Named/Unnamed truth.
+function Client.ProjectFromExternal(actorID, externalSnapshot)
+    actorID = tostring(actorID or "")
+    if actorID == "" or type(externalSnapshot) ~= "table" then return nil end
+    local existing = type(Client.Store[actorID]) == "table" and Client.Store[actorID] or {}
+    local merged = {}
+    for k, v in pairs(existing) do merged[k] = v end
+    merged.actorID = actorID
+
+    local identity = type(externalSnapshot.identity) == "table"
+        and externalSnapshot.identity or {}
+    local knownName = nonPlaceholderString(externalSnapshot.knownName)
+        or nonPlaceholderString(identity.displayName)
+        or nonPlaceholderString(identity.firstName)
+        or nonPlaceholderString(identity.forename)
+    if externalSnapshot.nameKnown == true or knownName ~= nil then
+        merged.nameKnown = true
+        if knownName ~= nil then merged.knownName = knownName end
+    elseif merged.nameKnown == nil and externalSnapshot.nameKnown == false then
+        merged.nameKnown = false
+    end
+
+    local nick = nonPlaceholderString(externalSnapshot.knownNickname)
+        or nonPlaceholderString(identity.nickname)
+    if externalSnapshot.nicknameKnown == true or nick ~= nil then
+        merged.nicknameKnown = true
+        if nick ~= nil then merged.knownNickname = nick end
+    end
+
+    local surname = nonPlaceholderString(externalSnapshot.knownSurname)
+        or nonPlaceholderString(identity.surname)
+    if externalSnapshot.surnameKnown == true or surname ~= nil then
+        merged.surnameKnown = true
+        if surname ~= nil then merged.knownSurname = surname end
+    end
+
+    local factionName = nonPlaceholderString(externalSnapshot.factionName)
+        or nonPlaceholderString(identity.factionName)
+    if externalSnapshot.factionKnown == true or factionName ~= nil then
+        merged.factionKnown = true
+        if factionName ~= nil then merged.factionName = factionName end
+    end
+
+    local roleLabel = nonPlaceholderString(externalSnapshot.knownRoleLabel)
+        or nonPlaceholderString(identity.occupation)
+    if externalSnapshot.roleKnown == true or roleLabel ~= nil then
+        merged.roleKnown = true
+        if roleLabel ~= nil then merged.knownRoleLabel = roleLabel end
+    end
+
+    if externalSnapshot.revision ~= nil then
+        merged.revision = tonumber(externalSnapshot.revision) or merged.revision
+    end
+
+    Client.Store[actorID] = merged
+    return merged
+end
+
 function Client.ApplySnapshot(payload)
     if type(payload) ~= "table" or type(payload.knowledge) ~= "table" then
         return false

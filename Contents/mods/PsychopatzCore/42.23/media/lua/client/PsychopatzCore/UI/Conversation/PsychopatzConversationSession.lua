@@ -428,19 +428,28 @@ function Session:matchPresentedInput(rawText, ir)
     if normInput == "" and type(ir) ~= "table" then return nil, nil end
 
     local activeBranch = self:getActiveBranch()
+    local inBranch = self:isExclusiveBranchActive()
     local isMandatory = activeBranch ~= nil and activeBranch.mandatory == true
 
-    -- 1. Direct normalized label / utterance / alias match against presented rows
+    -- 1. Direct normalized label / utterance / alias match against presented rows.
+    --    Inside an exclusive branch (2-4 focused rows), short substrings (>=4)
+    --    are safe. On the Root Lander, require exact match or a substantial
+    --    phrase (>=8 chars) and never substring-match farewells so commands like
+    --    "stay here" or "are you safe?" cannot accidentally close the window.
     if normInput ~= "" then
+        local minSubLen = inBranch and 4 or 8
         for i = 1, #presented do
             local ch = presented[i]
             if type(ch) == "table" and ch.enabled ~= false then
+                local src = type(ch.source) == "table" and ch.source or nil
+                local isFarewell = (ch.isFarewell == true)
+                    or (src and src.isFarewell == true)
+                    or tostring(ch.id or "") == "goodbye"
                 local candidates = {
                     resolveChoiceDisplayString(ch),
                 }
                 if type(ch.text) == "string" then candidates[#candidates + 1] = ch.text end
                 if type(ch.utterance) == "string" then candidates[#candidates + 1] = ch.utterance end
-                local src = type(ch.source) == "table" and ch.source or nil
                 local aliases = (type(ch.aliases) == "table" and ch.aliases)
                     or (src and type(src.aliases) == "table" and src.aliases) or nil
                 if aliases then
@@ -448,11 +457,16 @@ function Session:matchPresentedInput(rawText, ir)
                 end
                 for j = 1, #candidates do
                     local normCand = normalizeTextForMatch(candidates[j])
-                    if normCand ~= "" and (normInput == normCand
-                        or (#normInput >= 4 and string.find(normCand, normInput, 1, true) ~= nil)
-                        or (#normCand >= 4 and string.find(normInput, normCand, 1, true) ~= nil))
-                    then
-                        return ch, "presented_text"
+                    if normCand ~= "" then
+                        if normInput == normCand then
+                            return ch, "presented_text"
+                        elseif not (not inBranch and isFarewell) then
+                            if (#normInput >= minSubLen and string.find(normCand, normInput, 1, true) ~= nil)
+                                or (#normCand >= minSubLen and string.find(normInput, normCand, 1, true) ~= nil)
+                            then
+                                return ch, "presented_text"
+                            end
+                        end
                     end
                 end
             end
