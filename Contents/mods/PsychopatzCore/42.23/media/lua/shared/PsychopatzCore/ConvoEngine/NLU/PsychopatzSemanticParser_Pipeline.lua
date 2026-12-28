@@ -108,7 +108,7 @@ function Parser.ParseCandidates(text, options)
             if options._profanityAnnotated ~= true then
                 local okP, Pragmatics = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
                 if okP and type(Pragmatics) == "table" and type(Pragmatics.AnnotateResult) == "function" then
-                    Pragmatics.AnnotateResult(text, chosen)
+                    Pragmatics.AnnotateResult(text, chosen, options)
                 end
             end
             recordMissedTelemetry(text, clauseFrame.coreText, chosen)
@@ -258,7 +258,7 @@ function Parser.ParseCandidates(text, options)
             if options._clauseCorePass ~= true and options._profanityAnnotated ~= true then
                 local okP, Pragmatics = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
                 if okP and type(Pragmatics) == "table" and type(Pragmatics.AnnotateResult) == "function" then
-                    Pragmatics.AnnotateResult(text, vfResult)
+                    Pragmatics.AnnotateResult(text, vfResult, options)
                 end
             end
             storeParseCache(cacheKey, IR.Clone(vfResult))
@@ -443,7 +443,7 @@ function Parser.ParseCandidates(text, options)
                     end
                 end
             end
-            Pragmatics.AnnotateResult(text, result)
+            Pragmatics.AnnotateResult(text, result, options)
         end
     end
     if options._clauseCorePass ~= true then

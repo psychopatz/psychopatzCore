@@ -5,9 +5,129 @@
 
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 
+if Dialogue and type(Dialogue.RegisterKnownWhenKeys) == "function" then
+    Dialogue.RegisterKnownWhenKeys({
+        "insultForm",
+        "insultKind",
+        "insultSeverity",
+        "insultMirrorable",
+        "realityMismatch",
+        "factuality",
+        "repairGuarded",
+    })
+end
+
 Dialogue.Define({
     owner = "PsychopatzCore",
     pools = {
+        ["social.act.complain"] = {
+            {
+                id = "complain_no_rain",
+                tier = "override",
+                when = { realityMismatch = "no_rain" },
+                lines = {
+                    "Rain? Sky's clear - you feeling alright?",
+                    "What rain? Ground's bone dry here.",
+                },
+            },
+            {
+                id = "complain_no_snow",
+                tier = "override",
+                when = { realityMismatch = "no_snow" },
+                lines = {
+                    "Snow? Haven't seen a flake all day.",
+                    "Check your eyes - no snow out here.",
+                },
+            },
+            {
+                id = "complain_no_zombies",
+                tier = "override",
+                when = { realityMismatch = "no_zombies" },
+                lines = {
+                    "What dead? Quiet as a grave right here.",
+                    "Easy - street's empty from what I see.",
+                },
+            },
+            {
+                id = "complain_protest",
+                tier = "override",
+                when = { factuality = "PROTEST" },
+                lines = {
+                    "Alright, alright - didn't mean to push your buttons.",
+                    "Fair enough, I'll dial it back.",
+                    "Relax - wasn't trying to start anything.",
+                },
+            },
+            {
+                id = "complain_world_target",
+                when = { channel = "in_person" },
+                lines = {
+                    "Yeah, screw {slot.complaint_target} - sick of it too.",
+                    "Tell me about {slot.complaint_target}. Never catches a break.",
+                    "I hear you - rough dealing with this mess.",
+                    "Can't blame you for venting about it.",
+                },
+            },
+        },
+
+        ["social.act.third_party_remark"] = {
+            {
+                id = "third_party_reported",
+                tier = "override",
+                when = { factuality = "REPORTED" },
+                lines = {
+                    "Appreciate the heads-up - good to know who's talking behind my back.",
+                    "They said that? Noted. I'll keep an eye on them.",
+                    "Thanks for telling me straight. Talk's cheap out here.",
+                },
+            },
+            {
+                id = "third_party_hypothetical",
+                tier = "override",
+                when = { factuality = "HYPOTHETICAL" },
+                lines = {
+                    "Well, don't - saves us both the headache.",
+                    "Good thing it's just talk then.",
+                    "Let's keep it hypothetical.",
+                },
+            },
+            {
+                id = "third_party_default",
+                tier = "fallback",
+                lines = {
+                    "Sounds like they're getting on your nerves.",
+                    "Yeah, folks are cracking left and right out here.",
+                    "Can't say I'm surprised - lot of idiots still walking around.",
+                    "Keep your distance from people like that.",
+                },
+            },
+        },
+
+        ["social.act.insult"] = {
+            {
+                id = "insult_not_trader",
+                tier = "override",
+                when = { realityMismatch = "not_trader" },
+                lines = {
+                    "Crook? I'm not even selling you anything.",
+                    "Wrong person - I don't run a stall here.",
+                },
+            },
+        },
+
+        ["social.act.apologize"] = {
+            {
+                id = "apologize_repair_guarded",
+                tier = "override",
+                when = { repairGuarded = true },
+                lines = {
+                    "Easy to say sorry after going off like that - prove it first.",
+                    "Heard you. Doesn't erase what you just pulled, though.",
+                    "Keep it civil from here and maybe I'll believe it.",
+                },
+            },
+        },
+
         ["social.act.hate_speech"] = {
             {
                 id = "hate_speech_radio",

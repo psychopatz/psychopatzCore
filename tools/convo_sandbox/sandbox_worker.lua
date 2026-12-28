@@ -3172,8 +3172,10 @@ for line in io.stdin:lines() do
             for modName in pairs(package.loaded) do
                 if type(modName) == "string" and (
                     string.find(modName, "LexiconRegistry", 1, true)
+                    or string.find(modName, "LexiconRegistry_Audit", 1, true)
                     or string.find(modName, "Definitions/Lexicons/", 1, true)
                     or string.find(modName, "ProfanityPragmatics", 1, true)
+                    or string.find(modName, "ProfanityPragmatics_Matchers", 1, true)
                     or string.find(modName, "PragmaticRoles", 1, true)
                     or string.find(modName, "PragmaticCoherency", 1, true)
                     or string.find(modName, "PsychopatzSocialNLU", 1, true)

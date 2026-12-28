@@ -11,6 +11,9 @@ if Dialogue and type(Dialogue.RegisterKnownWhenKeys) == "function" then
         "insultKind",
         "insultSeverity",
         "insultMirrorable",
+        "realityMismatch",
+        "factuality",
+        "repairGuarded",
     })
 end
 
