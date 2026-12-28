@@ -246,6 +246,11 @@ function Pragmatics.AnnotateResult(rawText, result, options)
 
     local isIdentityIntro = (selIR and (selIntent == "INTRODUCE" or selIR.subject == "IDENTITY" or tostring(selIR.action or "") == "INTRODUCE"))
         or (result.selected and string.find(tostring(result.selected.patternID or ""), "intro", 1, true) ~= nil)
+        or string.find(clean, "is my name", 1, true) ~= nil
+        or string.find(clean, "my name is", 1, true) ~= nil
+    if isIdentityIntro then
+        return result
+    end
     local hasSelfInsultCue = (match and match.entry and match.entry.form == "adj")
         or string.find(roles.mainClause, "%f[%a]a%f[%A]") ~= nil
         or string.find(roles.mainClause, "%f[%a]an%f[%A]") ~= nil
