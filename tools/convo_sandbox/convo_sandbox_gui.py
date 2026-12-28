@@ -405,7 +405,7 @@ class ConvoSandboxGUI:
         tab_events = make_scrollable_tab("Events")
         tab_stories = make_scrollable_tab("Stories")
         tab_lexicons_wrap = tk.Frame(nb, bg=PANEL)
-        nb.add(tab_lexicons_wrap, text="Lexicons")
+        nb.add(tab_lexicons_wrap, text="Lex")
         self._lexicons_tab = tab_lexicons_wrap
         self._build_lexicons_tab(tab_lexicons_wrap)
         nb.bind("<<NotebookTabChanged>>", lambda _e: self._on_tab_changed())

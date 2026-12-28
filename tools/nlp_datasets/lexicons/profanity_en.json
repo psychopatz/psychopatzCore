@@ -135,6 +135,17 @@
       "exceptions": []
     },
     {
+      "canonical": "annoying",
+      "aliases": [
+        "annoying"
+      ],
+      "form": "adj",
+      "kind": "character",
+      "severity": "mild",
+      "mirrorable": true,
+      "exceptions": []
+    },
+    {
       "canonical": "anus",
       "aliases": [
         "anus"
@@ -176,6 +187,18 @@
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
+      "exceptions": []
+    },
+    {
+      "canonical": "arrogant",
+      "aliases": [
+        "arrogant",
+        "cocky"
+      ],
+      "form": "adj",
+      "kind": "character",
+      "severity": "mild",
+      "mirrorable": true,
       "exceptions": []
     },
     {
@@ -1209,6 +1232,31 @@
       "exceptions": []
     },
     {
+      "canonical": "clown",
+      "aliases": [
+        "clown",
+        "clowns"
+      ],
+      "form": "noun",
+      "kind": "intelligence",
+      "severity": "mild",
+      "mirrorable": true,
+      "exceptions": []
+    },
+    {
+      "canonical": "clueless",
+      "aliases": [
+        "braindead",
+        "brainless",
+        "clueless"
+      ],
+      "form": "adj",
+      "kind": "intelligence",
+      "severity": "mild",
+      "mirrorable": true,
+      "exceptions": []
+    },
+    {
       "canonical": "clusterfuck",
       "aliases": [
         "cluster fuck",
@@ -1378,6 +1426,22 @@
       "severity": "moderate",
       "mirrorable": false,
       "exceptions": []
+    },
+    {
+      "canonical": "creep",
+      "aliases": [
+        "creep",
+        "creeps",
+        "creepy"
+      ],
+      "form": "noun",
+      "kind": "character",
+      "severity": "moderate",
+      "mirrorable": true,
+      "exceptions": [
+        "creeping",
+        "crept"
+      ]
     },
     {
       "canonical": "crook",
@@ -1651,6 +1715,19 @@
       "exceptions": []
     },
     {
+      "canonical": "dirtbag",
+      "aliases": [
+        "dirt bag",
+        "dirtbag",
+        "dirtbags"
+      ],
+      "form": "noun",
+      "kind": "character",
+      "severity": "moderate",
+      "mirrorable": true,
+      "exceptions": []
+    },
+    {
       "canonical": "dirty pillows",
       "aliases": [
         "dirty pillows"
@@ -1670,6 +1747,17 @@
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
+      "exceptions": []
+    },
+    {
+      "canonical": "disgusting",
+      "aliases": [
+        "disgusting"
+      ],
+      "form": "adj",
+      "kind": "character",
+      "severity": "moderate",
+      "mirrorable": true,
       "exceptions": []
     },
     {
@@ -1792,6 +1880,19 @@
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
+      "exceptions": []
+    },
+    {
+      "canonical": "douchebag",
+      "aliases": [
+        "douche",
+        "douchebag",
+        "douchebags"
+      ],
+      "form": "noun",
+      "kind": "vulgar",
+      "severity": "moderate",
+      "mirrorable": true,
       "exceptions": []
     },
     {
@@ -2130,6 +2231,18 @@
       "exceptions": []
     },
     {
+      "canonical": "fraud",
+      "aliases": [
+        "fraud",
+        "frauds"
+      ],
+      "form": "noun",
+      "kind": "trade",
+      "severity": "moderate",
+      "mirrorable": true,
+      "exceptions": []
+    },
+    {
       "canonical": "freak",
       "aliases": [
         "freak",
@@ -2267,11 +2380,10 @@
       "exceptions": []
     },
     {
-      "canonical": "fuckwit",
+      "canonical": "fuckwits",
       "aliases": [
         "fuck-wit",
         "fuckwhit",
-        "fuckwit",
         "fuckwits"
       ],
       "form": "noun",
@@ -2533,6 +2645,17 @@
       "exceptions": []
     },
     {
+      "canonical": "gross",
+      "aliases": [
+        "gross"
+      ],
+      "form": "adj",
+      "kind": "character",
+      "severity": "mild",
+      "mirrorable": true,
+      "exceptions": []
+    },
+    {
       "canonical": "group sex",
       "aliases": [
         "group sex"
@@ -2621,6 +2744,17 @@
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
+      "exceptions": []
+    },
+    {
+      "canonical": "hideous",
+      "aliases": [
+        "hideous"
+      ],
+      "form": "adj",
+      "kind": "character",
+      "severity": "mild",
+      "mirrorable": true,
       "exceptions": []
     },
     {
@@ -2826,6 +2960,20 @@
       "kind": "vulgar",
       "severity": "mild",
       "mirrorable": false,
+      "exceptions": []
+    },
+    {
+      "canonical": "jackass",
+      "aliases": [
+        "asshat",
+        "asshats",
+        "jackass",
+        "jackasses"
+      ],
+      "form": "noun",
+      "kind": "vulgar",
+      "severity": "moderate",
+      "mirrorable": true,
       "exceptions": []
     },
     {
@@ -3068,6 +3216,17 @@
       "kind": "hate_speech",
       "severity": "severe",
       "mirrorable": false,
+      "exceptions": []
+    },
+    {
+      "canonical": "lazy",
+      "aliases": [
+        "lazy"
+      ],
+      "form": "adj",
+      "kind": "competence",
+      "severity": "mild",
+      "mirrorable": true,
       "exceptions": []
     },
     {
@@ -3613,6 +3772,20 @@
       "exceptions": []
     },
     {
+      "canonical": "nutjob",
+      "aliases": [
+        "maniac",
+        "nutjob",
+        "nutjobs",
+        "wacko"
+      ],
+      "form": "noun",
+      "kind": "sanity",
+      "severity": "moderate",
+      "mirrorable": true,
+      "exceptions": []
+    },
+    {
       "canonical": "nutten",
       "aliases": [
         "nutten"
@@ -3815,6 +3988,19 @@
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
+      "exceptions": []
+    },
+    {
+      "canonical": "pervert",
+      "aliases": [
+        "perv",
+        "pervert",
+        "perverts"
+      ],
+      "form": "noun",
+      "kind": "character",
+      "severity": "severe",
+      "mirrorable": true,
       "exceptions": []
     },
     {
@@ -4663,15 +4849,28 @@
       "exceptions": []
     },
     {
-      "canonical": "shithead",
+      "canonical": "shit head",
       "aliases": [
-        "shit head",
-        "shithead"
+        "shit head"
       ],
-      "form": "noun",
+      "form": "phrase",
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
+      "exceptions": []
+    },
+    {
+      "canonical": "shithead",
+      "aliases": [
+        "asswipe",
+        "fuckwit",
+        "shithead",
+        "shitheads"
+      ],
+      "form": "noun",
+      "kind": "vulgar",
+      "severity": "severe",
+      "mirrorable": true,
       "exceptions": []
     },
     {
@@ -4954,6 +5153,18 @@
       "exceptions": []
     },
     {
+      "canonical": "spineless",
+      "aliases": [
+        "gutless",
+        "spineless"
+      ],
+      "form": "adj",
+      "kind": "character",
+      "severity": "moderate",
+      "mirrorable": true,
+      "exceptions": []
+    },
+    {
       "canonical": "splooge",
       "aliases": [
         "splooge",
@@ -5227,6 +5438,23 @@
       "exceptions": []
     },
     {
+      "canonical": "trash",
+      "aliases": [
+        "trash",
+        "trashy"
+      ],
+      "form": "noun",
+      "kind": "character",
+      "severity": "moderate",
+      "mirrorable": true,
+      "exceptions": [
+        "trash bag",
+        "trash bags",
+        "trash can",
+        "trashcan"
+      ]
+    },
+    {
       "canonical": "traumatophilia",
       "aliases": [
         "traumatophile",
@@ -5283,6 +5511,20 @@
         "*lings",
         "*ly"
       ]
+    },
+    {
+      "canonical": "ugly",
+      "aliases": [
+        "fugly",
+        "uglier",
+        "ugliest",
+        "ugly"
+      ],
+      "form": "adj",
+      "kind": "character",
+      "severity": "mild",
+      "mirrorable": true,
+      "exceptions": []
     },
     {
       "canonical": "urethra play",
@@ -5419,6 +5661,18 @@
       "kind": "vulgar",
       "severity": "moderate",
       "mirrorable": false,
+      "exceptions": []
+    },
+    {
+      "canonical": "weirdo",
+      "aliases": [
+        "weirdo",
+        "weirdos"
+      ],
+      "form": "noun",
+      "kind": "character",
+      "severity": "mild",
+      "mirrorable": true,
       "exceptions": []
     },
     {

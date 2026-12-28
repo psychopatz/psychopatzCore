@@ -113,6 +113,27 @@
       "category": "profanity",
       "text": "pass me the bandage",
       "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "insult_appearance_ugly",
+      "category": "profanity",
+      "text": "youre very ugly",
+      "expectIntent": "INSULT",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "directed_profanity_typo",
+      "category": "profanity",
+      "text": "ill fuck you in th eass",
+      "expectIntent": "HOSTILE_REMARK",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "profane_threat_fuck_you_up",
+      "category": "profanity",
+      "text": "i'll fuck you up",
+      "expectIntent": "THREATEN",
+      "expectBranch": "THREAT_RECEIVED"
     }
   ]
 }

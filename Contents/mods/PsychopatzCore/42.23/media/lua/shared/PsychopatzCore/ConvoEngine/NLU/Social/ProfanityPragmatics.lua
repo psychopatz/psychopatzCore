@@ -344,9 +344,30 @@ function Pragmatics.AnnotateResult(rawText, result)
         return result
     end
 
-    -- Rule 3: Preserve non-social commands when profanity is only an intensifier
+    -- Rule 3a: Explicit directed profane threats / "i'll fuck you ..." ALWAYS override bogus VerbFrame REQUESTs
     local selIR = result.selected and result.selected.ir
     local selIntent = selIR and string.upper(tostring(selIR.intent or "")) or ""
+    if match and match.entry and isSecondPerson(clean) and not isSelfDirected(clean)
+        and (string.find(clean, "%f[%a]fuck you up%f[%A]") ~= nil
+            or string.find(clean, "^i[' ]?ll fuck you") ~= nil
+            or string.find(clean, "^i will fuck you") ~= nil
+            or string.find(clean, "^im gonna fuck you") ~= nil
+            or string.find(clean, "^i'm gonna fuck you") ~= nil
+            or string.find(clean, "^gonna fuck you") ~= nil)
+    then
+        local isViolence = string.find(clean, "fuck you up") ~= nil
+        local act = isViolence and "THREATEN" or "HOSTILE_REMARK"
+        local ir = buildSocialIR(act, act, "negative", isViolence and "critical" or "high", {
+            directed = true,
+            playerTone = "hostile",
+            playerRude = true,
+        })
+        attachLexSlots(ir, match.entry, false)
+        setSelected(result, isViolence and "lexicon.profane_threat" or "lexicon.directed_profanity", ir, 0.97)
+        return result
+    end
+
+    -- Rule 3: Preserve non-social commands when profanity is only an intensifier
     if selIR and selIntent ~= "" and not SOCIAL_ACTS[selIntent] and match and match.entry and match.entry.form == "expletive" then
         selIR.socialContext = type(selIR.socialContext) == "table" and selIR.socialContext or {}
         selIR.socialContext.playerTone = "rough"
@@ -417,6 +438,22 @@ function Pragmatics.AnnotateResult(rawText, result)
             playerRude = true,
         })
         setSelected(result, "lexicon.hostile_dismissal", ir, 0.97)
+        return result
+    end
+
+    -- Rule 7b: Any other directed second-person expletive (e.g. "ill fuck you in th eass") -> HOSTILE_REMARK
+    -- Preserve an already-matched INSULT (e.g. "fuck you" -> INSULT).
+    if match and match.entry and isSecondPerson(clean) and not isSelfDirected(clean)
+        and match.entry.form == "expletive"
+        and (selIntent == "" or selIntent == "ASK_CLARIFICATION" or selIntent == "HOSTILE_REMARK")
+    then
+        local ir = buildSocialIR("HOSTILE_REMARK", "HOSTILE_REMARK", "negative", "high", {
+            directed = true,
+            playerTone = "hostile",
+            playerRude = true,
+        })
+        attachLexSlots(ir, match.entry, false)
+        setSelected(result, "lexicon.directed_profanity", ir, 0.96)
         return result
     end
 
