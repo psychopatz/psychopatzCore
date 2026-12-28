@@ -112,7 +112,15 @@ function Internal.ApplyClauseFrameToIR(ir, clauseFrame)
         ir.polarity = "negative"
         ir.extensions.negated = true
         ir.extensions.negationCue = clauseFrame.negationCue
-        if ir.action ~= nil
+        if ir.action == "SOCIAL_HUG"
+            or ir.action == "SOCIAL_KISS"
+            or ir.action == "SOCIAL_KISS_FOREHEAD"
+        then
+            ir.extensions.originalAction = ir.action
+            ir.action = nil
+            ir.intent = "REFUSE"
+            ir.speechAct = "REFUSE"
+        elseif ir.action ~= nil
             and ir.extensions.originalAction == nil
             and type(VerbFrameParser) == "table"
             and type(VerbFrameParser.ResolveNegatedAction) == "function"

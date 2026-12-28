@@ -670,7 +670,8 @@
     ],
     "PsychopatzConversationRepeatHistory": [
       "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
-      "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua"
+      "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua",
+      "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
     ],
     "PsychopatzConversationSession": [
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
@@ -2461,8 +2462,8 @@
     "express_love_and_miss_you_nlu_feeling_dialogue_tl_and_convo_hooks": [
       {
         "file": "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua",
-        "start": 158,
-        "end": 263
+        "start": 198,
+        "end": 325
       }
     ],
     "extensible_schema_registry_contributors_declarative_templates_and_session_runner": [
@@ -3428,7 +3429,7 @@
       {
         "file": "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua",
         "start": 91,
-        "end": 156
+        "end": 196
       }
     ],
     "social_consequences_1000_compute_deltas_within_performance_budget": [

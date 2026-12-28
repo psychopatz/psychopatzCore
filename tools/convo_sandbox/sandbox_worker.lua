@@ -500,8 +500,8 @@ local function computeStance(npc, bond)
         return Dialogue.ResolveStance({
             approval = approval,
             archetype = npc.archetypeID,
-            relBond = npc.relBond or (type(bond and bond.bond) == "table" and bond.bond.kind or nil),
-            bondClass = npc.bondClass or (type(bond and bond.bond) == "table" and bond.bond.class or nil),
+            relBond = npc.relBond or (type(bond) == "table" and (type(bond.bond) == "table" and bond.bond.kind or bond.kind) or nil),
+            bondClass = npc.bondClass or (type(bond) == "table" and (type(bond.bond) == "table" and bond.bond.class or bond.class) or nil),
             isEstranged = npc.isEstranged == true,
         })
     end
@@ -785,8 +785,8 @@ local function buildContext(npc, overrides)
     local nearbyZ = tonumber(w.nearbyZombies) or 0
     local groupSz = tonumber(w.groupSize) or 1
     local mood = npc.mood or "calm"
-    local relBond = npc.relBond or (type(bond.bond) == "table" and bond.bond.kind or nil)
-    local bondClass = npc.bondClass or (type(bond.bond) == "table" and bond.bond.class or nil)
+    local relBond = npc.relBond or (type(bond.bond) == "table" and bond.bond.kind or bond.kind)
+    local bondClass = npc.bondClass or (type(bond.bond) == "table" and bond.bond.class or bond.class)
     local ctx = {
         npcID = npc.id,
         role = role,
