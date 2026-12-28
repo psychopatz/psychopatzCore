@@ -160,6 +160,13 @@
       "text": "you'll regret that",
       "expectIntent": "THREATEN",
       "expectBranch": "THREAT_RECEIVED"
+    },
+    {
+      "name": "im_prefix_directed_profanity",
+      "category": "profanity",
+      "text": "im here to fuck your mom",
+      "expectIntent": "HOSTILE_REMARK",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
     }
   ]
 }

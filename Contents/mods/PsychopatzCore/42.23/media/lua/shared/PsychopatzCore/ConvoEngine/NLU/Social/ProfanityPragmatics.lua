@@ -41,13 +41,6 @@ local function stripPunct(s)
     return s
 end
 
-local function isSelfDirected(text)
-    return string.find(text, "^i[' ]?m ") ~= nil
-        or string.find(text, "^i am ") ~= nil
-        or string.find(text, "^im ") ~= nil
-        or string.find(text, "^i feel ") ~= nil
-end
-
 local function isSecondPerson(text)
     return string.find(text, "%f[%a]you%f[%A]") ~= nil
         or string.find(text, "%f[%a]you're%f[%A]") ~= nil
@@ -55,6 +48,14 @@ local function isSecondPerson(text)
         or string.find(text, "%f[%a]your%f[%A]") ~= nil
         or string.find(text, "%f[%a]yourself%f[%A]") ~= nil
         or string.find(text, "%f[%a]u%f[%A]") ~= nil
+end
+
+local function isSelfDirected(text)
+    if isSecondPerson(text) then return false end
+    return string.find(text, "^i[' ]?m ") ~= nil
+        or string.find(text, "^i am ") ~= nil
+        or string.find(text, "^im ") ~= nil
+        or string.find(text, "^i feel ") ~= nil
 end
 
 local function isNegatedCompliment(text)

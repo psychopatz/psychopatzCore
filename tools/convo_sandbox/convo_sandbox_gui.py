@@ -1544,6 +1544,10 @@ class ConvoSandboxGUI:
             res = self.client.send({"cmd": "RELOAD"})
             ld = res.get("loaded") or {}
             self.client.loaded = ld
+            if hasattr(self, "_lex_entries"):
+                self._lex_entries = []
+                if hasattr(self, "nb") and hasattr(self, "_lexicons_tab") and self.nb.select() == str(self._lexicons_tab):
+                    self._refresh_lexicons()
             err_count = len(ld.get("loadErrors") or [])
             nlu = ld.get("nlu") or {}
             if self.snapshot:

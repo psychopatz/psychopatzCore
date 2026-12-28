@@ -3166,10 +3166,50 @@ for line in io.stdin:lines() do
                 respond({ ok = false, error = result })
             end
         elseif cmd == "RELOAD" then
+            -- Evict NLU / Lexicon / Pragmatics / Suggestion modules AND Dialogue submodules
+            -- so Reload Lua hot-reloads code edits cleanly with 0 errors.
+            local toEvict = {}
+            for modName in pairs(package.loaded) do
+                if type(modName) == "string" and (
+                    string.find(modName, "LexiconRegistry", 1, true)
+                    or string.find(modName, "Definitions/Lexicons/", 1, true)
+                    or string.find(modName, "ProfanityPragmatics", 1, true)
+                    or string.find(modName, "PsychopatzSocialNLU", 1, true)
+                    or string.find(modName, "PsychopatzSemanticParser", 1, true)
+                    or string.find(modName, "GeneratedAffordanceProvider", 1, true)
+                    or string.find(modName, "ConvoEngine/Dialogue_Compile", 1, true)
+                    or string.find(modName, "ConvoEngine/Dialogue_Match", 1, true)
+                    or string.find(modName, "ConvoEngine/Dialogue_Select", 1, true)
+                    or string.find(modName, "ConvoEngine/DialogueStories_Compile", 1, true)
+                    or string.find(modName, "ConvoEngine/DialogueStories_Runtime", 1, true)
+                    or string.find(modName, "ConvoEngine/DialogueStories_Runners", 1, true)
+                ) then
+                    toEvict[#toEvict + 1] = modName
+                end
+            end
+            for i = 1, #toEvict do
+                package.loaded[toEvict[i]] = nil
+            end
             local summary = loadAllPacks(true)
+            local okLR, LexReg = pcall(require, "PsychopatzCore/ConvoEngine/Social/LexiconRegistry")
+            if okLR and type(LexReg) == "table" and type(LexReg.ResetDomainForTests) == "function" then
+                LexReg.ResetDomainForTests("")
+            end
+            pcall(require, "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN")
+            if PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU then
+                PsychopatzCore.ConvoEngine.NLU.ProfanityPragmatics = nil
+                local okPP, pp = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
+                if okPP then PsychopatzCore.ConvoEngine.NLU.ProfanityPragmatics = pp end
+                local parser = PsychopatzCore.ConvoEngine.NLU.Parser
+                if type(parser) == "table" and type(parser.Internal) == "table"
+                    and type(parser.Internal.ClearCache) == "function"
+                then
+                    parser.Internal.ClearCache()
+                end
+            end
             sessionsByNPC = {}
             activeStoriesByNPC = {}
-            respond({ ok = true, loaded = summary })
+            respond({ ok = true, loaded = summary, evicted = #toEvict })
         elseif cmd == "OPEN_SESSION" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             if not npc then
