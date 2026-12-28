@@ -125,11 +125,19 @@ def _format_reply(result: dict[str, Any], show_trace: bool, show_explain: bool =
             parts = [f"{k[:3]}={deltas[k]:+d}" for k in ("approval", "respect", "familiarity") if deltas.get(k)]
             if parts:
                 dtag = " delta(" + ",".join(parts) + ")"
+        ltag = ""
+        linfo = tr.get("lex") if isinstance(tr, dict) else None
+        if isinstance(linfo, dict) and linfo.get("canonical"):
+            ltag = (
+                f" lex=({linfo.get('canonical')}|{linfo.get('form')}|"
+                f"{linfo.get('kind')}|{linfo.get('severity')}|"
+                f"mirror={str(bool(linfo.get('mirrorable'))).lower()})"
+            )
         ctag = f" CLOSED({tr.get('closedReason') or 'end'})" if tr.get("closed") else ""
         lines.append(
             f"  [trace] branch={tr.get('branch') or '-'} pool={tr.get('chosenPool')} var={tr.get('variant')} "
             f"stance={tr.get('stance')} mood={tr.get('mood')} "
-            f"approval={tr.get('approval')} src={tr.get('source')}{ptag}{dtag}{ctag}"
+            f"approval={tr.get('approval')} src={tr.get('source')}{ptag}{dtag}{ltag}{ctag}"
         )
     if show_explain and isinstance(result.get("explain"), dict):
         ex = result["explain"]
@@ -231,6 +239,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--list-fields", action="store_true", help="list all auto-discovered dynamic when.* schema fields & tokens")
     parser.add_argument("--audit-pool", help="audit one Dialogue pool for empty/duplicate lines, unknown when.* keys, missing fallback")
     parser.add_argument("--audit-all", action="store_true", help="audit all auto-discovered Dialogue pools")
+    parser.add_argument("--audit-lexicon", nargs="?", const="all", default=None, help="audit compiled LexiconRegistry domain (or 'all')")
+    parser.add_argument("--inspect-lexicon", help="inspect a word or phrase against LexiconRegistry")
     parser.add_argument("--audit-ui", action="store_true", help="audit static 1st-person perspective & [Tag] contract across UI/Story choice sources")
     parser.add_argument("--audit-affordances", action="store_true", help="audit post-turn button coherence across speech acts")
     parser.add_argument("--eval-nlu", nargs="?", const="", default=None, help="run held-out NLU evaluation suite(s) + confusion matrix (optional JSON file/dir)")
@@ -614,6 +624,37 @@ def main(argv: Optional[list[str]] = None) -> int:
                         print(f"  [ending={step.get('endingID')} effects={step.get('effects')} action={step.get('action')}]")
                     for ch in step.get("choices") or []:
                         print(f"  {ch['index']}. {ch['id']} — {ch['label']}")
+            return 0
+        if args.audit_lexicon is not None:
+            res = client.send({"cmd": "AUDIT_LEXICON", "domain": args.audit_lexicon or "all"})
+            audit = res.get("audit") or {}
+            if args.json:
+                print(json.dumps(audit))
+            else:
+                cnt = audit.get("counts") or {}
+                status = "OK" if audit.get("ok") else "FAIL"
+                print(
+                    f"Lexicon Audit [{status}] domain={args.audit_lexicon}: "
+                    f"domains={cnt.get('domains', 0)} entries={cnt.get('entries', 0)} "
+                    f"aliases={cnt.get('aliases', 0)} hate_speech={cnt.get('hate_speech', 0)} "
+                    f"mirrorable={cnt.get('mirrorable', 0)} errors={len(audit.get('errors') or [])}"
+                )
+                for err in audit.get("errors") or []:
+                    print(f"  ERROR: {err}")
+            return 0 if audit.get("ok") else 1
+        if args.inspect_lexicon:
+            res = client.send({"cmd": "INSPECT_LEXICON", "text": args.inspect_lexicon, "domain": "profanity", "lang": "EN"})
+            if args.json:
+                print(json.dumps(res))
+            elif res.get("matched"):
+                e = res.get("entry") or {}
+                print(
+                    f"MATCH '{res.get('matchedText')}' -> canonical={e.get('canonical')} "
+                    f"form={e.get('form')} kind={e.get('kind')} severity={e.get('severity')} "
+                    f"mirrorable={str(bool(e.get('mirrorable'))).lower()} lang={e.get('lang')}"
+                )
+            else:
+                print(f"NO MATCH for '{args.inspect_lexicon}'")
             return 0
         if args.audit_all or args.audit_pool:
             res = client.send({"cmd": "AUDIT_POOL", "poolID": args.audit_pool or "", "owner": args.repo})

@@ -3213,6 +3213,67 @@ for line in io.stdin:lines() do
             else
                 respond({ ok = true, audit = auditAllPools(req.owner) })
             end
+        elseif cmd == "AUDIT_LEXICON" then
+            local okL, LexReg = pcall(require, "PsychopatzCore/ConvoEngine/Social/LexiconRegistry")
+            if not okL or type(LexReg) ~= "table" then
+                respond({ ok = false, error = "lexicon_registry_unavailable" })
+            else
+                pcall(require, "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN")
+                local aud = LexReg.Audit(req.domain or "all")
+                aud.domains = LexReg.ListDomains()
+                respond({ ok = true, audit = aud })
+            end
+        elseif cmd == "INSPECT_LEXICON" then
+            local okL, LexReg = pcall(require, "PsychopatzCore/ConvoEngine/Social/LexiconRegistry")
+            if not okL or type(LexReg) ~= "table" then
+                respond({ ok = false, error = "lexicon_registry_unavailable" })
+            else
+                pcall(require, "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN")
+                local raw = tostring(req.text or "")
+                local domain = tostring(req.domain or "profanity")
+                local lang = tostring(req.lang or "EN")
+                local tokens = {}
+                for w in string.gmatch(raw, "%S+") do tokens[#tokens + 1] = w end
+                local m = LexReg.MatchTokens(domain, tokens, lang, raw)
+                if req.listEntries == true then
+                    local all = LexReg.ListEntries(domain, lang)
+                    local out = {}
+                    for i = 1, #all do
+                        local e = all[i]
+                        out[#out + 1] = {
+                            canonical = e.canonical,
+                            form = e.form,
+                            kind = e.kind,
+                            severity = e.severity,
+                            mirrorable = e.mirrorable == true,
+                            aliases = e.aliases,
+                            exceptions = e.exceptions,
+                            lang = e.lang,
+                        }
+                    end
+                    respond({ ok = true, domain = domain, lang = lang, entries = out })
+                elseif m and m.entry then
+                    respond({
+                        ok = true,
+                        matched = true,
+                        matchedText = m.matchedText,
+                        startIdx = m.startIdx,
+                        endIdx = m.endIdx,
+                        entry = {
+                            canonical = m.entry.canonical,
+                            form = m.entry.form,
+                            kind = m.entry.kind,
+                            severity = m.entry.severity,
+                            mirrorable = m.entry.mirrorable == true,
+                            aliases = m.entry.aliases,
+                            exceptions = m.entry.exceptions,
+                            lang = m.entry.lang,
+                        },
+                    })
+                else
+                    respond({ ok = true, matched = false, text = raw })
+                end
+            end
         elseif cmd == "SET_FEELING" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             local okF, Feeling = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")

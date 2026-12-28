@@ -55,6 +55,7 @@
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
@@ -266,6 +267,7 @@
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
@@ -328,6 +330,9 @@
     ],
     "KnowledgeState, ": [
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "LexiconRegistry": [
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
     ],
     "Load({ now = 48 }), ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -1476,6 +1481,7 @@
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
+      "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",

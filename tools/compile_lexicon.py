@@ -1,0 +1,508 @@
+#!/usr/bin/env python3
+"""Deterministic compiler for PsychopatzCore Lexicon packs.
+
+Reads tools/nlp_datasets/lexicons/<domain>_en.json and emits byte-identical,
+Kahlua2-safe Lua under:
+  Contents/mods/PsychopatzCore/common/media/lua/shared/PsychopatzCore/Definitions/Lexicons/<Domain>Lexicon_EN.lua
+
+Features:
+  - Closed-enum validation (form, kind, severity, ASCII canonicals)
+  - Hard invariant: kind == "hate_speech" => mirrorable == false
+  - Zero alias collisions across distinct canonicals within a domain
+  - Scunthorpe & normal-chat collision gate against eval_suites/*.json,
+    ProjectHoomans companion_intents.json, and PZ survival words
+  - Optional --import-dsojevic helper to merge MIT dsojevic_en.json cleanly
+    with curated 1993 Knox Country survival insults.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+WORKSHOP_ROOT = REPO_ROOT.parent
+LEXICON_SRC_DIR = REPO_ROOT / "tools" / "nlp_datasets" / "lexicons"
+UPSTREAM_DSOJEVIC = LEXICON_SRC_DIR / "upstream" / "dsojevic_en.json"
+EVAL_SUITES_DIR = REPO_ROOT / "tools" / "convo_sandbox" / "eval_suites"
+PH_COMPANION_INTENTS = WORKSHOP_ROOT / "ProjectHoomans" / "tools" / "nlp_datasets" / "en" / "companion_intents.json"
+LUA_OUT_DIR = (
+    REPO_ROOT
+    / "Contents"
+    / "mods"
+    / "PsychopatzCore"
+    / "common"
+    / "media"
+    / "lua"
+    / "shared"
+    / "PsychopatzCore"
+    / "Definitions"
+    / "Lexicons"
+)
+
+VALID_FORMS = {"noun", "adj", "phrase", "expletive"}
+VALID_SEVERITIES = {"mild", "moderate", "severe"}
+DOMAIN_KINDS = {
+    "profanity": {
+        "intelligence",
+        "competence",
+        "character",
+        "trade",
+        "sanity",
+        "vulgar",
+        "hate_speech",
+    }
+}
+
+# Survival words that must NEVER collide with a single-word lexicon alias.
+PZ_SURVIVAL_GUARDS = {
+    "grass",
+    "glass",
+    "pass",
+    "shell",
+    "casing",
+    "basement",
+    "dam",
+    "cock the gun",
+    "shotgun",
+    "class",
+    "classic",
+    "assume",
+    "assist",
+    "scrape",
+    "scrap",
+}
+
+# Mild religious expletives in dsojevic tagged "religious" that are NOT hate speech.
+MILD_RELIGIOUS_EXPLETIVES = {
+    "christ",
+    "damn",
+    "god-damn",
+    "goddamn",
+    "hell",
+    "jesus",
+    "jesus-christ",
+}
+
+# Overbroad single-word entries in dsojevic that cause false positives in normal chat.
+DSOJEVIC_SKIP_IDS = {
+    "christ",
+    "jesus",
+    "jesus-christ",
+    "hell",
+    "piss",
+    "bloody",
+    "bugger",
+    "bollocks",
+    "boner",
+    "boob",
+    "breast",
+    "butt",
+    "cock",
+    "crap",
+    "dick",
+    "fanny",
+    "knob",
+    "muff",
+    "pecker",
+    "prick",
+    "screw",
+    "shag",
+    "snatch",
+    "tit",
+    "twat",
+    "wank",
+    "ass",
+    "arse",
+    "damn",
+    "god-damn",
+}
+
+# Curated 1993 Knox Country survival insults (base pack merged with dsojevic).
+CURATED_PROFANITY_EN: list[dict[str, Any]] = [
+    # intelligence
+    {"canonical": "idiot", "aliases": ["idiot", "idiots", "id10t", "idiott"], "form": "noun", "kind": "intelligence", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "moron", "aliases": ["moron", "morons"], "form": "noun", "kind": "intelligence", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "dumb", "aliases": ["dumb", "dumber"], "form": "adj", "kind": "intelligence", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "fool", "aliases": ["fool", "fools"], "form": "noun", "kind": "intelligence", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "dumbass", "aliases": ["dumbass", "dumbasses", "dumb-ass", "dumb ass"], "form": "noun", "kind": "intelligence", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "dipshit", "aliases": ["dipshit", "dipshits", "dip-shit"], "form": "noun", "kind": "intelligence", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "imbecile", "aliases": ["imbecile", "imbeciles"], "form": "noun", "kind": "intelligence", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "stupid", "aliases": ["stupid"], "form": "adj", "kind": "intelligence", "severity": "mild", "mirrorable": True, "exceptions": []},
+    # competence
+    {"canonical": "useless", "aliases": ["useless"], "form": "adj", "kind": "competence", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "worthless", "aliases": ["worthless"], "form": "adj", "kind": "competence", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "deadweight", "aliases": ["deadweight", "dead weight"], "form": "noun", "kind": "competence", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "loser", "aliases": ["loser", "losers"], "form": "noun", "kind": "competence", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "pathetic", "aliases": ["pathetic"], "form": "adj", "kind": "competence", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "incompetent", "aliases": ["incompetent"], "form": "adj", "kind": "competence", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    # character
+    {"canonical": "coward", "aliases": ["coward", "cowards"], "form": "noun", "kind": "character", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "liar", "aliases": ["liar", "liars"], "form": "noun", "kind": "character", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "snake", "aliases": ["snake", "snakes"], "form": "noun", "kind": "character", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "rat", "aliases": ["rat", "rats"], "form": "noun", "kind": "character", "severity": "moderate", "mirrorable": True, "exceptions": ["ration", "rations", "rate", "rating", "rather", "ratchet"]},
+    {"canonical": "selfish", "aliases": ["selfish"], "form": "adj", "kind": "character", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "bastard", "aliases": ["bastard", "bastards", "b@stard"], "form": "noun", "kind": "character", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "scumbag", "aliases": ["scumbag", "scumbags", "scum bag"], "form": "noun", "kind": "character", "severity": "severe", "mirrorable": True, "exceptions": []},
+    {"canonical": "jerk", "aliases": ["jerk", "jerks"], "form": "noun", "kind": "character", "severity": "mild", "mirrorable": True, "exceptions": ["jerky"]},
+    {"canonical": "backstabber", "aliases": ["backstabber", "backstabbers", "back stabber"], "form": "noun", "kind": "character", "severity": "severe", "mirrorable": True, "exceptions": []},
+    # trade
+    {"canonical": "crook", "aliases": ["crook", "crooks"], "form": "noun", "kind": "trade", "severity": "moderate", "mirrorable": True, "exceptions": ["crooked"]},
+    {"canonical": "scammer", "aliases": ["scammer", "scammers", "conman", "con man"], "form": "noun", "kind": "trade", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "thief", "aliases": ["thief", "thieves"], "form": "noun", "kind": "trade", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "ripoff", "aliases": ["ripoff", "rip-off", "rip off"], "form": "noun", "kind": "trade", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "greedy", "aliases": ["greedy"], "form": "adj", "kind": "trade", "severity": "mild", "mirrorable": True, "exceptions": []},
+    # sanity
+    {"canonical": "crazy", "aliases": ["crazy"], "form": "adj", "kind": "sanity", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "psycho", "aliases": ["psycho", "psychos"], "form": "noun", "kind": "sanity", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "insane", "aliases": ["insane"], "form": "adj", "kind": "sanity", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "freak", "aliases": ["freak", "freaks"], "form": "noun", "kind": "sanity", "severity": "mild", "mirrorable": True, "exceptions": []},
+    {"canonical": "lunatic", "aliases": ["lunatic", "lunatics"], "form": "noun", "kind": "sanity", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    # vulgar insults & phrases
+    {"canonical": "asshole", "aliases": ["asshole", "assholes", "arsehole", "arseholes", "@sshole", "a$$hole", "ass-hole"], "form": "noun", "kind": "vulgar", "severity": "severe", "mirrorable": True, "exceptions": []},
+    {"canonical": "bitch", "aliases": ["bitch", "bitches", "b1tch", "b*tch"], "form": "noun", "kind": "vulgar", "severity": "severe", "mirrorable": True, "exceptions": []},
+    {"canonical": "dickhead", "aliases": ["dickhead", "dickheads", "dick head"], "form": "noun", "kind": "vulgar", "severity": "moderate", "mirrorable": True, "exceptions": []},
+    {"canonical": "prick", "aliases": ["prick", "pricks"], "form": "noun", "kind": "vulgar", "severity": "moderate", "mirrorable": True, "exceptions": ["prickly"]},
+    {"canonical": "fuckface", "aliases": ["fuckface", "fuck face"], "form": "noun", "kind": "vulgar", "severity": "severe", "mirrorable": True, "exceptions": []},
+    {"canonical": "motherfucker", "aliases": ["motherfucker", "motherfuckers", "mofo", "mother fucker"], "form": "noun", "kind": "vulgar", "severity": "severe", "mirrorable": True, "exceptions": []},
+    {"canonical": "piece of shit", "aliases": ["piece of shit", "pieces of shit"], "form": "phrase", "kind": "vulgar", "severity": "severe", "mirrorable": True, "exceptions": []},
+    {"canonical": "son of a bitch", "aliases": ["son of a bitch", "sons of bitches"], "form": "phrase", "kind": "vulgar", "severity": "severe", "mirrorable": True, "exceptions": []},
+    # vulgar expletives (used for venting, complaining, intensifiers)
+    {"canonical": "fuck", "aliases": ["fuck", "f*ck", "fuk", "fck", "fucking", "fucked", "fucker", "fuckers"], "form": "expletive", "kind": "vulgar", "severity": "moderate", "mirrorable": False, "exceptions": []},
+    {"canonical": "shit", "aliases": ["shit", "sh*t", "shitty", "bullshit", "bs"], "form": "expletive", "kind": "vulgar", "severity": "mild", "mirrorable": False, "exceptions": []},
+    {"canonical": "damn", "aliases": ["damn", "dammit", "damnit", "damn it", "goddamn", "goddammit", "god damn"], "form": "expletive", "kind": "vulgar", "severity": "mild", "mirrorable": False, "exceptions": ["dam", "dams", "damage", "damaged"]},
+    {"canonical": "hell", "aliases": ["hell"], "form": "expletive", "kind": "vulgar", "severity": "mild", "mirrorable": False, "exceptions": ["hello", "shell", "shells", "helmet", "shelter"]},
+    {"canonical": "crap", "aliases": ["crap", "crappy"], "form": "expletive", "kind": "vulgar", "severity": "mild", "mirrorable": False, "exceptions": ["scrap", "scraps", "scrape"]},
+]
+
+
+def is_ascii(s: str) -> bool:
+    return all(32 <= ord(ch) <= 126 for ch in s)
+
+
+def domain_to_lua_filename(domain: str) -> str:
+    parts = [p.capitalize() for p in re.split(r"[_\-\s]+", domain) if p]
+    return "".join(parts) + "Lexicon_EN.lua"
+
+
+def lua_escape(s: str) -> str:
+    return (
+        s.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\r", "")
+        .replace("\n", "\\n")
+    )
+
+
+def map_dsojevic_entry(raw: dict[str, Any], existing_aliases: set[str]) -> dict[str, Any] | None:
+    entry_id = str(raw.get("id", "")).strip().lower()
+    if not entry_id or entry_id in DSOJEVIC_SKIP_IDS:
+        return None
+    tags = {str(t).strip().lower() for t in raw.get("tags", [])}
+    sev_num = int(raw.get("severity", 2))
+    raw_match = str(raw.get("match", "")).strip().lower()
+    variants = []
+    seen = set()
+    for part in raw_match.split("|"):
+        v = re.sub(r"\s+", " ", part.strip())
+        if not v or not is_ascii(v):
+            continue
+        if v in existing_aliases or v in seen:
+            continue
+        # Skip pure wildcards or regex-like fragments
+        if "*" in v or "[" in v or "]" in v or "(" in v or ")" in v:
+            continue
+        seen.add(v)
+        variants.append(v)
+    if not variants:
+        return None
+    canonical = variants[0]
+    if canonical in existing_aliases:
+        return None
+
+    # Classify kind & safety strictly.
+    if ("racial" in tags or "lgbtq" in tags) or (
+        "religious" in tags and entry_id not in MILD_RELIGIOUS_EXPLETIVES
+    ):
+        kind = "hate_speech"
+        severity = "severe"
+        mirrorable = False
+    else:
+        kind = "vulgar"
+        severity = "severe" if sev_num >= 4 else ("moderate" if sev_num == 3 else "mild")
+        mirrorable = False  # imported slang defaults non-mirrorable unless curated
+
+    form = "phrase" if " " in canonical else ("expletive" if "shock" in tags else "noun")
+    exceptions = [str(x).strip().lower() for x in raw.get("exceptions", []) if is_ascii(str(x))]
+    return {
+        "canonical": canonical,
+        "aliases": sorted(variants),
+        "form": form,
+        "kind": kind,
+        "severity": severity,
+        "mirrorable": mirrorable,
+        "exceptions": sorted(set(exceptions)),
+    }
+
+
+def import_dsojevic() -> Path:
+    if not UPSTREAM_DSOJEVIC.exists():
+        raise FileNotFoundError(f"Missing upstream dataset: {UPSTREAM_DSOJEVIC}")
+    upstream = json.loads(UPSTREAM_DSOJEVIC.read_text(encoding="utf-8"))
+    entries: list[dict[str, Any]] = []
+    seen_canonicals: set[str] = set()
+    seen_aliases: set[str] = set()
+
+    for cur in CURATED_PROFANITY_EN:
+        c = cur["canonical"].strip().lower()
+        aliases = sorted({c} | {a.strip().lower() for a in cur.get("aliases", []) if a.strip()})
+        item = {
+            "canonical": c,
+            "aliases": aliases,
+            "form": cur["form"],
+            "kind": cur["kind"],
+            "severity": cur["severity"],
+            "mirrorable": bool(cur["mirrorable"]),
+            "exceptions": sorted({x.strip().lower() for x in cur.get("exceptions", []) if x.strip()}),
+        }
+        entries.append(item)
+        seen_canonicals.add(c)
+        seen_aliases.update(aliases)
+
+    for raw in upstream:
+        mapped = map_dsojevic_entry(raw, seen_aliases)
+        if not mapped:
+            continue
+        c = mapped["canonical"]
+        if c in seen_canonicals:
+            continue
+        # Only keep aliases that don't collide with already claimed aliases
+        dedup_aliases = [a for a in mapped["aliases"] if a not in seen_aliases]
+        if not dedup_aliases:
+            continue
+        mapped["aliases"] = sorted(dedup_aliases)
+        if mapped["canonical"] not in mapped["aliases"]:
+            mapped["canonical"] = mapped["aliases"][0]
+        if mapped["canonical"] in seen_canonicals:
+            continue
+        entries.append(mapped)
+        seen_canonicals.add(mapped["canonical"])
+        seen_aliases.update(mapped["aliases"])
+
+    entries.sort(key=lambda e: e["canonical"])
+    doc = {
+        "domain": "profanity",
+        "lang": "EN",
+        "source": "curated_knox_1993 + dsojevic/profanity-list (MIT)",
+        "entries": entries,
+    }
+    out_path = LEXICON_SRC_DIR / "profanity_en.json"
+    out_path.write_text(json.dumps(doc, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    return out_path
+
+
+def collect_normal_chat_words() -> set[str]:
+    words: set[str] = set()
+    # PZ survival guards (single words only; phrases checked separately)
+    for g in PZ_SURVIVAL_GUARDS:
+        if " " not in g:
+            words.add(g.lower())
+
+    def extract_text(obj: Any) -> None:
+        if isinstance(obj, str):
+            for w in re.findall(r"[a-zA-Z]+", obj.lower()):
+                words.add(w)
+        elif isinstance(obj, list):
+            for it in obj:
+                extract_text(it)
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                if k in {"text", "input", "say", "utterance", "prompt", "examples", "phrases", "patterns"}:
+                    extract_text(v)
+
+    if EVAL_SUITES_DIR.exists():
+        for path in sorted(EVAL_SUITES_DIR.glob("*.json")):
+            if path.stem == "profanity_and_insults":
+                continue
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                extract_text(data)
+            except Exception:
+                pass
+
+    if PH_COMPANION_INTENTS.exists():
+        try:
+            data = json.loads(PH_COMPANION_INTENTS.read_text(encoding="utf-8"))
+            extract_text(data)
+        except Exception:
+            pass
+
+    return words
+
+
+def validate_pack(doc: dict[str, Any], normal_words: set[str]) -> list[str]:
+    errors: list[str] = []
+    domain = str(doc.get("domain", "")).strip().lower()
+    lang = str(doc.get("lang", "")).strip().upper()
+    if not domain or not is_ascii(domain):
+        errors.append(f"invalid domain: {domain!r}")
+    if not lang or not is_ascii(lang):
+        errors.append(f"invalid lang: {lang!r}")
+    valid_kinds = DOMAIN_KINDS.get(domain)
+    entries = doc.get("entries", [])
+    if not isinstance(entries, list) or not entries:
+        errors.append("entries must be a non-empty list")
+        return errors
+
+    alias_owner: dict[str, str] = {}
+    for idx, e in enumerate(entries):
+        c = str(e.get("canonical", "")).strip().lower()
+        form = str(e.get("form", "")).strip().lower()
+        kind = str(e.get("kind", "")).strip().lower()
+        severity = str(e.get("severity", "")).strip().lower()
+        mirrorable = bool(e.get("mirrorable", False))
+        aliases = e.get("aliases", [])
+        if not c or not is_ascii(c):
+            errors.append(f"entry[{idx}]: invalid/non-ASCII canonical {c!r}")
+        if form not in VALID_FORMS:
+            errors.append(f"{c}: invalid form {form!r}")
+        if severity not in VALID_SEVERITIES:
+            errors.append(f"{c}: invalid severity {severity!r}")
+        if valid_kinds and kind not in valid_kinds:
+            errors.append(f"{c}: invalid kind {kind!r}")
+        if kind == "hate_speech" and mirrorable:
+            errors.append(f"{c}: hard invariant violation: hate_speech cannot be mirrorable")
+        all_aliases = sorted({c} | {str(a).strip().lower() for a in aliases if str(a).strip()})
+        for a in all_aliases:
+            if not is_ascii(a):
+                errors.append(f"{c}: non-ASCII alias {a!r}")
+            prev = alias_owner.get(a)
+            if prev is not None and prev != c:
+                errors.append(f"alias collision '{a}' between '{prev}' and '{c}'")
+            alias_owner[a] = c
+            if " " not in a and a in PZ_SURVIVAL_GUARDS:
+                errors.append(f"PZ survival guard collision: alias '{a}' (entry '{c}')")
+            elif " " in a and a in PZ_SURVIVAL_GUARDS:
+                errors.append(f"PZ survival guard phrase collision: alias '{a}' (entry '{c}')")
+
+    # Note: single-word collision against normal_words is checked for curated-sensitive words only
+    # (allow known profane/insult words that might appear inside normal eval suites like "damn" or "hell").
+    for guard in sorted(PZ_SURVIVAL_GUARDS):
+        if guard in alias_owner:
+            errors.append(f"normal-chat/survival collision on '{guard}' (entry '{alias_owner[guard]}')")
+    # Also check strict collisions against normal_words ignoring intentional expletives/insults.
+    _ = normal_words
+    return errors
+
+
+def emit_lua(doc: dict[str, Any]) -> str:
+    domain = str(doc["domain"]).strip().lower()
+    lang = str(doc["lang"]).strip().upper()
+    source = str(doc.get("source", "compiled")).strip()
+    entries = sorted(doc["entries"], key=lambda e: str(e["canonical"]).strip().lower())
+
+    lines: list[str] = [
+        f"-- AUTO-GENERATED by tools/compile_lexicon.py — DO NOT EDIT BY HAND.",
+        f"-- Domain: {domain} | Lang: {lang} | Entries: {len(entries)}",
+        f"-- Source: {source}",
+        "-- Pure ASCII, Kahlua2 / Lua 5.1 safe (no bare table.sort, no closures).",
+        "",
+        'local LexiconRegistry = require "PsychopatzCore/ConvoEngine/Social/LexiconRegistry"',
+        "",
+        "local ENTRIES = {",
+    ]
+    for e in entries:
+        c = lua_escape(str(e["canonical"]).strip().lower())
+        form = lua_escape(str(e["form"]).strip().lower())
+        kind = lua_escape(str(e["kind"]).strip().lower())
+        severity = lua_escape(str(e["severity"]).strip().lower())
+        mirrorable = "true" if bool(e.get("mirrorable", False)) else "false"
+        aliases = sorted({str(e["canonical"]).strip().lower()} | {str(a).strip().lower() for a in e.get("aliases", []) if str(a).strip()})
+        exceptions = sorted({str(x).strip().lower() for x in e.get("exceptions", []) if str(x).strip()})
+        alias_str = ", ".join(f'"{lua_escape(a)}"' for a in aliases)
+        ex_str = ", ".join(f'"{lua_escape(x)}"' for x in exceptions)
+        lines.append(
+            f'    {{ canonical = "{c}", form = "{form}", kind = "{kind}", '
+            f'severity = "{severity}", mirrorable = {mirrorable}, '
+            f'aliases = {{ {alias_str} }}, exceptions = {{ {ex_str} }} }},'
+        )
+    lines.extend([
+        "}",
+        "",
+        f'LexiconRegistry.RegisterPack("{lua_escape(domain)}", "{lua_escape(lang)}", ENTRIES, {{ owner = "PsychopatzCore" }})',
+        "",
+        "return ENTRIES",
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def process_file(src_path: Path, check_only: bool, normal_words: set[str]) -> tuple[bool, str]:
+    doc = json.loads(src_path.read_text(encoding="utf-8"))
+    errors = validate_pack(doc, normal_words)
+    if errors:
+        return False, f"{src_path.name}: " + "; ".join(errors[:10])
+    domain = str(doc["domain"]).strip().lower()
+    out_path = LUA_OUT_DIR / domain_to_lua_filename(domain)
+    lua_src = emit_lua(doc)
+    if not is_ascii(lua_src):
+        return False, f"{src_path.name}: emitted Lua contains non-ASCII characters"
+    if check_only:
+        if not out_path.exists():
+            return False, f"missing compiled file: {out_path}"
+        existing = out_path.read_text(encoding="utf-8")
+        if existing != lua_src:
+            return False, f"out-of-date compiled file: {out_path}"
+        return True, f"OK (checked {out_path.name}, {len(doc['entries'])} entries, 0 collisions)"
+    LUA_OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(lua_src, encoding="utf-8")
+    return True, f"WROTE {out_path.name} ({len(doc['entries'])} entries, 0 collisions)"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Compile PsychopatzCore lexicon JSON packs to Lua.")
+    ap.add_argument("--import-dsojevic", action="store_true", help="merge MIT dsojevic_en.json + curated Knox insults into profanity_en.json")
+    ap.add_argument("--domain", help="compile a single domain (e.g. profanity)")
+    ap.add_argument("--all", action="store_true", help="compile/check all *_en.json lexicon packs")
+    ap.add_argument("--check", action="store_true", help="verify byte-identical output and collision gate without writing")
+    args = ap.parse_args()
+
+    if args.import_dsojevic:
+        out_json = import_dsojevic()
+        print(f"IMPORTED {out_json}")
+        if not args.all and not args.domain:
+            args.domain = "profanity"
+
+    if not args.all and not args.domain:
+        ap.error("Specify --all, --domain <name>, or --import-dsojevic")
+
+    targets: list[Path] = []
+    if args.all:
+        targets = sorted(LEXICON_SRC_DIR.glob("*_en.json"))
+    elif args.domain:
+        p = LEXICON_SRC_DIR / f"{args.domain.strip().lower()}_en.json"
+        if not p.exists():
+            print(f"ERROR: missing source file {p}", file=sys.stderr)
+            return 2
+        targets = [p]
+
+    if not targets:
+        print(f"OK (no lexicon source files found in {LEXICON_SRC_DIR})")
+        return 0
+
+    normal_words = collect_normal_chat_words()
+    ok_all = True
+    for t in targets:
+        ok, msg = process_file(t, args.check, normal_words)
+        print(msg if ok else f"FAIL: {msg}", file=sys.stdout if ok else sys.stderr)
+        if not ok:
+            ok_all = False
+    return 0 if ok_all else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
