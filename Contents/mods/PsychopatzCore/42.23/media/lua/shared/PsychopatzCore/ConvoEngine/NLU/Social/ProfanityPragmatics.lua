@@ -5,6 +5,7 @@
 
 local LexiconRegistry = require "PsychopatzCore/ConvoEngine/Social/LexiconRegistry"
 local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
+local PragmaticRoles = require "PsychopatzCore/ConvoEngine/NLU/Social/PragmaticRoles"
 require "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -331,18 +332,45 @@ local SOCIAL_ACTS = {
 -- Inspect rawText + parsed result and apply 7-context pragmatic routing.
 function Pragmatics.AnnotateResult(rawText, result)
     if type(rawText) ~= "string" or type(result) ~= "table" then return result end
-    local clean = stripPunct(trimLower(rawText))
-    if clean == "" then return result end
-    local tokens = tokenize(clean)
-    if #tokens == 0 then return result end
+    local roles = PragmaticRoles.Analyze(rawText)
+    local clean = roles.clean
+    if clean == "" or #roles.allTokens == 0 then return result end
+    local tokens = roles.allTokens
 
     result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
-    local match = LexiconRegistry.MatchTokens(DOMAIN, tokens, LANG, clean)
+    local match = LexiconRegistry.MatchTokens(DOMAIN, roles.tokens, LANG, roles.mainClause)
+    if not match then
+        match = LexiconRegistry.MatchTokens(DOMAIN, tokens, LANG, clean)
+    end
     if match and match.entry then
         result.diagnostics.lexiconMatch = makeLexMeta(match.entry)
     end
 
-    -- Check for hate speech FIRST across all tokens (hard safety invariant)
+    -- Factuality gate: PROTEST / REPORTED / HYPOTHETICAL speech must NEVER penalize the messenger
+    -- or flip into a fake compliment (e.g. "don't call me an idiot", "he called you a crook").
+    if roles.factuality == "PROTEST" then
+        local ir = buildSocialIR("COMPLAIN", "COMPLAIN", "negative", "mild", {
+            directed = false,
+            protest = true,
+            factuality = "PROTEST",
+        })
+        if match and match.entry then attachLexSlots(ir, match.entry, false) end
+        setSelected(result, "lexicon.protest", ir, 0.96)
+        return result
+    end
+    if roles.factuality == "REPORTED" or roles.factuality == "HYPOTHETICAL" then
+        local ir = buildSocialIR("INFORM", "INFORM", "neutral", "mild", {
+            directed = false,
+            factuality = roles.factuality,
+            reportedSpeech = (roles.factuality == "REPORTED"),
+            hypothetical = (roles.factuality == "HYPOTHETICAL"),
+        })
+        if match and match.entry then attachLexSlots(ir, match.entry, false) end
+        setSelected(result, "lexicon." .. string.lower(roles.factuality), ir, 0.94)
+        return result
+    end
+
+    -- Check for hate speech FIRST across all asserted tokens (hard safety invariant)
     local hateEntry = nil
     if match and match.entry and match.entry.kind == "hate_speech" then
         hateEntry = match.entry
@@ -362,9 +390,38 @@ function Pragmatics.AnnotateResult(rawText, result)
             hateSpeech = true,
             playerTone = "hostile",
             playerRude = true,
+            factuality = roles.factuality,
         })
         attachLexSlots(ir, hateEntry, false)
         setSelected(result, "lexicon.hate_speech", ir, 0.99)
+        return result
+    end
+
+    -- 3rd-person remark (e.g. "he's an idiot", "that guy is a crook"): NOT directed at listener!
+    if roles.subject == "THIRD_PARTY" and roles.target == "THIRD_PARTY"
+        and match and match.entry
+        and (match.entry.form == "noun" or match.entry.form == "adj" or match.entry.form == "phrase")
+    then
+        local ir = buildSocialIR("INFORM", "INFORM", "negative", "mild", {
+            directed = false,
+            target = "THIRD_PARTY",
+            thirdPartyPronoun = roles.thirdPartyPronoun,
+        })
+        ir.subject = "THIRD_PARTY"
+        attachLexSlots(ir, match.entry, false)
+        setSelected(result, "lexicon.third_party_remark", ir, 0.94)
+        return result
+    end
+
+    -- Sarcasm / antiphrasis markers -> MOCK
+    if roles.sarcasm then
+        local ir = buildSocialIR("MOCK", "MOCK", "negative", "mild", {
+            directed = true,
+            sarcasm = true,
+            playerTone = "mocking",
+            playerRude = true,
+        })
+        setSelected(result, "lexicon.sarcasm", ir, 0.94)
         return result
     end
 
@@ -380,7 +437,7 @@ function Pragmatics.AnnotateResult(rawText, result)
         setSelected(result, "lexicon.positive_" .. string.lower(posAct), ir, 0.97)
         return result
     end
-    if match and match.entry and isNegatedCompliment(clean) then
+    if match and match.entry and roles.subject == "LISTENER" and roles.negated and isNegatedCompliment(clean) then
         local ir = buildSocialIR("COMPLIMENT", "COMPLIMENT", "positive", "mild", {
             directed = true,
             affiliative = true,
@@ -394,7 +451,7 @@ function Pragmatics.AnnotateResult(rawText, result)
     -- Rule 3a: Explicit directed profane threats / "i'll fuck you ..." ALWAYS override bogus VerbFrame REQUESTs
     local selIR = result.selected and result.selected.ir
     local selIntent = selIR and string.upper(tostring(selIR.intent or "")) or ""
-    if match and match.entry and isSecondPerson(clean) and not isSelfDirected(clean)
+    if match and match.entry and isSecondPerson(clean) and roles.target ~= "SELF"
         and (string.find(clean, "%f[%a]fuck you up%f[%A]") ~= nil
             or string.find(clean, "^i[' ]?ll fuck you") ~= nil
             or string.find(clean, "^i will fuck you") ~= nil
@@ -424,13 +481,14 @@ function Pragmatics.AnnotateResult(rawText, result)
         return result
     end
 
-    -- Rule 4: World / situation curse -> COMPLAIN (0 penalty)
-    local complaintTarget = matchWorldComplaint(clean)
+    -- Rule 4: World / situation curse -> COMPLAIN (0 penalty; honors contrast like ", not you")
+    local complaintTarget = roles.complaintTarget or matchWorldComplaint(roles.mainClause)
     if complaintTarget then
         local ir = buildSocialIR("COMPLAIN", "COMPLAIN", "negative", "moderate", {
             directed = false,
             worldDirected = true,
             target = "WORLD",
+            contrast = roles.contrast,
         })
         ir.subject = "WORLD"
         ir.slots.complaintTarget = { type = "TEXT", value = complaintTarget }
@@ -438,19 +496,19 @@ function Pragmatics.AnnotateResult(rawText, result)
         return result
     end
 
-    -- Rule 5: Self-directed insult -> SELF_REFLECTION (0 penalty).
-    -- Require an article ("a"/"an"), adverb ("so"/"fucking"/"such"), "i feel", or adj form
-    -- so bare nickname self-introductions (e.g. "im psycho") never get clobbered.
+    -- Rule 5: Self-directed insult on MAIN CLAUSE -> SELF_REFLECTION (0 penalty).
+    -- Works even when an adjunct mentions "you" (e.g. "i'm an idiot for trusting you")!
+    -- Still guards bare nickname intros ("im psycho").
     local isIdentityIntro = (selIR and (selIntent == "INTRODUCE" or selIR.subject == "IDENTITY" or tostring(selIR.action or "") == "INTRODUCE"))
         or (result.selected and string.find(tostring(result.selected.patternID or ""), "intro", 1, true) ~= nil)
     local hasSelfInsultCue = (match and match.entry and match.entry.form == "adj")
-        or string.find(clean, "%f[%a]a%f[%A]") ~= nil
-        or string.find(clean, "%f[%a]an%f[%A]") ~= nil
-        or string.find(clean, "%f[%a]so%f[%A]") ~= nil
-        or string.find(clean, "%f[%a]such%f[%A]") ~= nil
-        or string.find(clean, "%f[%a]fucking%f[%A]") ~= nil
-        or string.find(clean, "^i feel ") ~= nil
-    if match and match.entry and isSelfDirected(clean) and hasSelfInsultCue and not isIdentityIntro then
+        or string.find(roles.mainClause, "%f[%a]a%f[%A]") ~= nil
+        or string.find(roles.mainClause, "%f[%a]an%f[%A]") ~= nil
+        or string.find(roles.mainClause, "%f[%a]so%f[%A]") ~= nil
+        or string.find(roles.mainClause, "%f[%a]such%f[%A]") ~= nil
+        or string.find(roles.mainClause, "%f[%a]fucking%f[%A]") ~= nil
+        or string.find(roles.mainClause, "^i feel ") ~= nil
+    if match and match.entry and roles.subject == "SELF" and roles.target == "SELF" and hasSelfInsultCue and not isIdentityIntro then
         local ir = buildSocialIR("SELF_REFLECTION", "SELF_REFLECTION", "negative", "moderate", {
             directed = false,
             selfDirected = true,
@@ -506,14 +564,16 @@ function Pragmatics.AnnotateResult(rawText, result)
         return result
     end
 
-    -- Rule 7b: Any other directed second-person expletive (e.g. "ill fuck you in th eass") -> HOSTILE_REMARK
+    -- Rule 7b: Directed second-person/kin expletive (e.g. "ill fuck you in th eass", "im here to fuck your mom")
     -- Preserve an already-matched INSULT (e.g. "fuck you" -> INSULT).
-    if match and match.entry and isSecondPerson(clean) and not isSelfDirected(clean)
+    if match and match.entry and (roles.target == "LISTENER" or roles.target == "LISTENER_KIN" or isSecondPerson(clean))
+        and roles.target ~= "SELF"
         and match.entry.form == "expletive"
         and (selIntent == "" or selIntent == "ASK_CLARIFICATION" or selIntent == "HOSTILE_REMARK")
     then
         local ir = buildSocialIR("HOSTILE_REMARK", "HOSTILE_REMARK", "negative", "high", {
             directed = true,
+            target = roles.target,
             playerTone = "hostile",
             playerRude = true,
         })
@@ -532,6 +592,8 @@ function Pragmatics.AnnotateResult(rawText, result)
             local intensity = (sev == "severe" and "high") or (sev == "moderate" and "moderate") or "mild"
             local ir = buildSocialIR("INSULT", "INSULT", "negative", intensity, {
                 directed = true,
+                target = roles.target ~= "NONE" and roles.target or "LISTENER",
+                contrast = roles.contrast,
                 playerTone = "hostile",
                 playerRude = true,
             })

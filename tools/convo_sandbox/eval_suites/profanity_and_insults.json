@@ -167,6 +167,47 @@
       "text": "im here to fuck your mom",
       "expectIntent": "HOSTILE_REMARK",
       "expectBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "srl_self_reflection_with_you_adjunct",
+      "category": "profanity",
+      "text": "i'm an idiot for trusting you",
+      "expectIntent": "SELF_REFLECTION",
+      "expectBranch": "SELF_REFLECTION_RECEIVED"
+    },
+    {
+      "name": "srl_third_party_not_insult",
+      "category": "profanity",
+      "text": "he's an idiot",
+      "expectIntent": "INFORM",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "factuality_reported_speech",
+      "category": "profanity",
+      "text": "he called you an idiot",
+      "expectIntent": "INFORM",
+      "forbidBranch": "HOSTILE_REMARK_RECEIVED"
+    },
+    {
+      "name": "factuality_protest_not_compliment",
+      "category": "profanity",
+      "text": "don't call me an idiot",
+      "expectIntent": "COMPLAIN",
+      "forbidBranch": "COMPLIMENT_RECEIVED"
+    },
+    {
+      "name": "sarcasm_thanks_for_nothing",
+      "category": "profanity",
+      "text": "thanks for nothing",
+      "expectIntent": "MOCK"
+    },
+    {
+      "name": "fuzzy_typo_uggly",
+      "category": "profanity",
+      "text": "youre very uggly",
+      "expectIntent": "INSULT",
+      "expectBranch": "HOSTILE_REMARK_RECEIVED"
     }
   ]
 }

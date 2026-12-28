@@ -50,6 +50,89 @@ local DOMAIN_KINDS = {
 local DEFAULT_LANG = "EN"
 local MAX_PHRASE_LEN = 5
 
+-- Survival/normal English words that must NEVER fuzzy-snap to a lexicon entry.
+local FUZZY_SKIP_WORDS = {
+    grass = true, glass = true, pass = true, shell = true, shells = true,
+    casing = true, basement = true, dam = true, dams = true, shotgun = true,
+    class = true, classic = true, assume = true, assist = true, scrape = true,
+    scrap = true, scraps = true, helmet = true, shelter = true, damage = true,
+    damaged = true, ration = true, rations = true, rate = true, rating = true,
+    rather = true, ratchet = true, jerky = true, crooked = true, prickly = true,
+    that = true, this = true, with = true, from = true, have = true, will = true,
+    your = true, here = true, there = true, what = true, when = true, good = true,
+    back = true, just = true, want = true, need = true, look = true, come = true,
+    move = true, stay = true, stop = true, wait = true, help = true, food = true,
+    water = true, gear = true, tool = true, ammo = true, guns = true, dead = true,
+    kill = true, hurt = true, rain = true, cold = true, warm = true, dark = true,
+    work = true, base = true, home = true, safe = true, calm = true, fine = true,
+    well = true, tell = true, talk = true, walk = true, call = true, fall = true,
+    make = true, take = true, give = true, keep = true, left = true, life = true,
+    live = true, love = true, hate = true, like = true, time = true, mind = true,
+    hard = true, fast = true, slow = true, sure = true, real = true,
+    part = true, past = true, last = true, next = true, very = true, much = true,
+    more = true, most = true, some = true, none = true, only = true, even = true,
+    over = true, into = true, down = true, away = true, know = true, think = true,
+    feel = true, seem = true, show = true, hear = true, mean = true, play = true,
+    read = true, hand = true, head = true, face = true, eyes = true, side = true,
+    door = true, wall = true, room = true, road = true, town = true, fire = true,
+    wood = true, iron = true, rope = true, tape = true, drug = true, pill = true,
+    care = true, cool = true, nice = true, kind = true, glad = true,
+}
+
+-- Lightweight English inflection folding for lookup (zero allocations on short words).
+function LexiconRegistry.Lemmatize(token)
+    if type(token) ~= "string" or #token < 4 then return token end
+    if string.sub(token, -3) == "ing" and #token >= 6 then
+        return string.sub(token, 1, -4)
+    end
+    if string.sub(token, -2) == "ed" and #token >= 5 then
+        return string.sub(token, 1, -3)
+    end
+    if string.sub(token, -2) == "es" and #token >= 5 then
+        return string.sub(token, 1, -3)
+    end
+    if string.sub(token, -1) == "s" and string.sub(token, -2) ~= "ss" and #token >= 4 then
+        return string.sub(token, 1, -2)
+    end
+    return token
+end
+
+-- Constrained Damerau-Levenshtein <= 1 distance check (no matrix allocation).
+local function isEditDistOne(a, b)
+    local la, lb = #a, #b
+    local diff = la - lb
+    if diff < -1 or diff > 1 then return false end
+    if a == b then return false end
+    local i, j = 1, 1
+    local edits = 0
+    while i <= la and j <= lb do
+        if string.byte(a, i) == string.byte(b, j) then
+            i = i + 1
+            j = j + 1
+        else
+            edits = edits + 1
+            if edits > 1 then return false end
+            -- Transposition check (e.g. "idoti" vs "idiot")
+            if i < la and j < lb
+                and string.byte(a, i) == string.byte(b, j + 1)
+                and string.byte(a, i + 1) == string.byte(b, j)
+            then
+                i = i + 2
+                j = j + 2
+            elseif la > lb then
+                i = i + 1
+            elseif lb > la then
+                j = j + 1
+            else
+                i = i + 1
+                j = j + 1
+            end
+        end
+    end
+    if i <= la or j <= lb then edits = edits + 1 end
+    return edits == 1
+end
+
 LexiconRegistry._domains = LexiconRegistry._domains or {}
 
 local function isAscii(s)
@@ -285,12 +368,40 @@ function LexiconRegistry.LookupToken(domain, token, lang, fullText)
     if not entry then
         local folded = LexiconRegistry.NormalizeToken(raw)
         entry = idx.exact[folded] or idx.folded[folded]
+        if not entry then
+            local lemma = LexiconRegistry.Lemmatize(folded)
+            if lemma ~= folded then
+                entry = idx.exact[lemma] or idx.folded[lemma]
+            end
+        end
     end
     if not entry then return nil end
     if recordExceptionCheck(raw, fullText or raw, entry.exceptions) then
         return nil
     end
     return entry
+end
+
+-- Guarded fuzzy lookup (Damerau-Levenshtein <= 1, length >= 4, survival-word safe).
+function LexiconRegistry.LookupFuzzy(domain, token, lang, fullText)
+    local state = LexiconRegistry._domains[normalizeDomain(domain)]
+    if not state or type(token) ~= "string" then return nil end
+    local idx = state.langs[normalizeLang(lang)]
+    if not idx then return nil end
+    local folded = LexiconRegistry.NormalizeToken(token)
+    if #folded < 4 or FUZZY_SKIP_WORDS[folded] then return nil end
+    for i = 1, #idx.entries do
+        local e = idx.entries[i]
+        -- Only fuzzy-match curated single-word insults/descriptors (never short expletives or slurs blindly)
+        if e.mirrorable == true and not string.find(e.canonical, " ", 1, true) and #e.canonical >= 4 then
+            if isEditDistOne(folded, e.canonical) then
+                if not recordExceptionCheck(folded, fullText or folded, e.exceptions) then
+                    return e
+                end
+            end
+        end
+    end
+    return nil
 end
 
 -- Longest-match phrase/bigram scan over a token array, falling back to single tokens.
@@ -332,6 +443,20 @@ function LexiconRegistry.MatchTokens(domain, tokens, lang, fullText)
                 matchedText = stripOuterPunct(trimLower(tokens[i])),
                 startIdx = i,
                 endIdx = i,
+            }
+        end
+    end
+
+    -- Fallback: guarded edit-distance <= 1 typo recovery on length >= 4 curated insults
+    for i = 1, n do
+        local entry = LexiconRegistry.LookupFuzzy(domain, tokens[i], lang, textForEx)
+        if entry then
+            return {
+                entry = entry,
+                matchedText = stripOuterPunct(trimLower(tokens[i])),
+                startIdx = i,
+                endIdx = i,
+                fuzzy = true,
             }
         end
     end

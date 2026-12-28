@@ -268,6 +268,75 @@ T.suite("social_conversation.lexicon_framework_and_profanity", function()
         T.equal(res.checked, 32)
         T.equal(#res.findings, 0)
     end)
+
+    T.test("nlp_foundations_srl_factuality_contrast_sarcasm_fuzzy_and_lemma", function()
+        T.addPackagePaths({ { "PsychopatzCore", "common" }, { "PsychopatzCore", "shared" } })
+        local LexReg = require("PsychopatzCore/ConvoEngine/Social/LexiconRegistry")
+        require("PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN")
+        local Pragmatics = require("PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
+        local function route(text)
+            local res = { candidates = {}, diagnostics = {} }
+            Pragmatics.AnnotateResult(text, res)
+            return res.selected and res.selected.ir or nil
+        end
+
+        -- 1. Clause-head SRL: main clause SELF survives "for trusting you" adjunct
+        local rSelfAdj = route("i'm an idiot for trusting you")
+        T.truthy(rSelfAdj ~= nil)
+        T.equal(rSelfAdj.speechAct, "SELF_REFLECTION")
+        T.equal(rSelfAdj.socialContext.target, "SELF")
+
+        -- 2. Main clause with LISTENER_KIN object ("your mom") is HOSTILE_REMARK
+        local rMom = route("im here to fuck your mom")
+        T.truthy(rMom ~= nil)
+        T.equal(rMom.speechAct, "HOSTILE_REMARK")
+        T.equal(rMom.socialContext.target, "LISTENER_KIN")
+
+        -- 3. 3rd-person remark is NOT directed at the listener
+        local r3p = route("he's an idiot")
+        T.truthy(r3p ~= nil)
+        T.equal(r3p.speechAct, "INFORM")
+        T.equal(r3p.socialContext.directed, false)
+        T.equal(r3p.socialContext.target, "THIRD_PARTY")
+
+        -- 4. Factuality: REPORTED, HYPOTHETICAL, and PROTEST
+        local rRep = route("he called you an idiot")
+        T.equal(rRep.speechAct, "INFORM")
+        T.equal(rRep.socialContext.factuality, "REPORTED")
+        T.equal(rRep.socialContext.directed, false)
+
+        local rHyp = route("if i called you a coward")
+        T.equal(rHyp.speechAct, "INFORM")
+        T.equal(rHyp.socialContext.factuality, "HYPOTHETICAL")
+        T.equal(rHyp.socialContext.directed, false)
+
+        local rPro = route("don't call me an idiot")
+        T.equal(rPro.speechAct, "COMPLAIN")
+        T.equal(rPro.socialContext.factuality, "PROTEST")
+
+        -- 5. Sarcasm cue -> MOCK
+        local rSarc = route("thanks for nothing")
+        T.equal(rSarc.speechAct, "MOCK")
+        T.equal(rSarc.socialContext.sarcasm, true)
+
+        -- 6. Guarded fuzzy typo recovery + survival-word protection
+        local fUgly = LexReg.LookupFuzzy("profanity", "uggly", "EN")
+        T.truthy(fUgly ~= nil)
+        T.equal(fUgly.canonical, "ugly")
+        local fIdiot = LexReg.LookupFuzzy("profanity", "idoit", "EN")
+        T.truthy(fIdiot ~= nil)
+        T.equal(fIdiot.canonical, "idiot")
+        T.equal(LexReg.LookupFuzzy("profanity", "grass", "EN"), nil)
+        T.equal(LexReg.LookupFuzzy("profanity", "glass", "EN"), nil)
+        T.equal(LexReg.LookupFuzzy("profanity", "pass", "EN"), nil)
+        T.equal(LexReg.LookupFuzzy("profanity", "damage", "EN"), nil)
+        T.equal(LexReg.LookupFuzzy("profanity", "helmet", "EN"), nil)
+
+        -- 7. Lightweight lemmatizer
+        T.equal(LexReg.Lemmatize("idiots"), "idiot")
+        T.equal(LexReg.Lemmatize("mocking"), "mock")
+        T.equal(LexReg.Lemmatize("insulted"), "insult")
+    end)
 end)
 
 T.finish("lexicon_framework_and_profanity")

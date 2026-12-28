@@ -3174,6 +3174,7 @@ for line in io.stdin:lines() do
                     string.find(modName, "LexiconRegistry", 1, true)
                     or string.find(modName, "Definitions/Lexicons/", 1, true)
                     or string.find(modName, "ProfanityPragmatics", 1, true)
+                    or string.find(modName, "PragmaticRoles", 1, true)
                     or string.find(modName, "PsychopatzSocialNLU", 1, true)
                     or string.find(modName, "PsychopatzSemanticParser", 1, true)
                     or string.find(modName, "GeneratedAffordanceProvider", 1, true)
