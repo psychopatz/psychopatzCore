@@ -141,6 +141,13 @@ function WM.New()
         lastBranch = nil,
         lastIntent = nil,
         lastHookTopic = nil,
+        lastActorName = nil,
+        -- Compact RAM-only overhead beat fields (0 persisted ModData bytes)
+        lastThreatBearing = nil,
+        lastThreatCount = nil,
+        lastBeatEventType = nil,
+        lastBeatSpeakerID = nil,
+        lastBeatAt = nil,
     }
 end
 
@@ -155,6 +162,77 @@ function WM.Clear(wm)
     wm.lastBranch = nil
     wm.lastIntent = nil
     wm.lastHookTopic = nil
+    wm.lastActorName = nil
+    wm.lastThreatBearing = nil
+    wm.lastThreatCount = nil
+    wm.lastBeatEventType = nil
+    wm.lastBeatSpeakerID = nil
+    wm.lastBeatAt = nil
+end
+
+function WM.RecordBeat(wm, info)
+    if type(wm) ~= "table" or type(info) ~= "table" then return end
+    local bearing = cleanScalar(info.threatBearing or info.bearing or info.location, 64)
+    local count = tonumber(info.threatCount or info.count)
+    local evType = cleanScalar(info.eventType, 48)
+    local spkID = cleanScalar(info.speakerID, 64)
+    local at = tonumber(info.at or info.timestamp)
+    local topic = cleanScalar(info.topic, 48)
+    local loc = cleanScalar(info.location, 64)
+
+    if bearing then wm.lastThreatBearing = bearing end
+    if count and count >= 1 then wm.lastThreatCount = math.floor(count) end
+    if evType then wm.lastBeatEventType = evType end
+    if spkID then wm.lastBeatSpeakerID = spkID end
+    if at then wm.lastBeatAt = at end
+    if topic then wm.lastTopic = topic end
+    if loc then wm.lastPlace = loc end
+end
+
+-- Answers elliptical follow-ups ("where?", "how many?", "what was that?")
+-- strictly from the latest overhead beat/callout stamped into WorkingMemory.
+function WM.AnswerBeatFollowUp(wm, rawText)
+    if type(wm) ~= "table" or wm.lastBeatEventType == nil then return nil end
+    local plain = normNoPunct(rawText)
+    if plain == "" then return nil end
+    local bearing = wm.lastThreatBearing or wm.lastPlace
+    local count = tonumber(wm.lastThreatCount)
+    if plain == "where" or plain == "where at" or plain == "which way" then
+        if bearing then
+            return {
+                kind = "beat_followup_where",
+                intent = "QUESTION",
+                subject = "THREAT_LOCATION",
+                text = "Right there - " .. tostring(bearing) .. ".",
+                bearing = bearing,
+                count = count,
+            }
+        end
+    elseif plain == "how many" or plain == "how many walkers" or plain == "how many zeds" then
+        if count and count >= 1 then
+            local noun = (count == 1) and "walker" or "walkers"
+            local tail = bearing and (" " .. tostring(bearing)) or ""
+            return {
+                kind = "beat_followup_count",
+                intent = "QUESTION",
+                subject = "THREAT_COUNT",
+                text = "Counted " .. tostring(count) .. " " .. noun .. tail .. ".",
+                bearing = bearing,
+                count = count,
+            }
+        end
+    elseif plain == "what was that" or plain == "what happened" then
+        local tail = bearing and (" " .. tostring(bearing)) or ""
+        return {
+            kind = "beat_followup_event",
+            intent = "QUESTION",
+            subject = "BEAT_EVENT",
+            text = tostring(wm.lastBeatEventType) .. tail .. ".",
+            bearing = bearing,
+            count = count,
+        }
+    end
+    return nil
 end
 
 function WM.RecordTurn(wm, info)

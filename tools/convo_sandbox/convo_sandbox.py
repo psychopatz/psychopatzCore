@@ -263,6 +263,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--click", action="append", default=[], help="click a live landing/story choice by ID or 1-based index (repeatable)")
     parser.add_argument("--end", action="store_true", help="end the conversation with role/stance-aware farewell exchange")
     parser.add_argument("--say", action="append", default=[], help="non-interactive utterance (repeatable)")
+    parser.add_argument("--beat", choices=["spatial_contact", "door_breach", "house_alarm"], help="inject a synthetic overhead beat into WorkingMemory before --say")
     parser.add_argument("--suggest", action="append", default=[], help="run live NLU Autocomplete.Suggest on prefix (repeatable)")
     parser.add_argument("--limit", type=int, default=4, help="max autocomplete suggestions (1..6, default 4)")
     parser.add_argument("--event", help="fire a semantic event (e.g. zombie_kill_witnessed, house_alarm, zombie_horde_detected)")
@@ -762,8 +763,15 @@ def main(argv: Optional[list[str]] = None) -> int:
             st = client.send({"cmd": "STATE", "npcId": active_npc["id"]})
             print(json.dumps({"meta": st["meta"], "loaded": client.loaded, "world": st["world"], "player": st["player"], "npc": st["npc"]}, indent=2))
             return 0
-        if args.open or args.click or args.end or args.say:
+        if args.beat or args.open or args.click or args.end or args.say:
             last_choices: list[dict[str, Any]] = []
+            if args.beat:
+                b_res = client.send({"cmd": "INJECT_BEAT", "npcId": active_npc["id"], "beat": args.beat})
+                b = b_res.get("result") or {}
+                if args.json:
+                    print(json.dumps(b))
+                else:
+                    print(f"[BEAT {b.get('eventType')}] {b.get('callout')} (bearing={b.get('threatBearing')}, count={b.get('threatCount')})")
             if args.open:
                 res = client.send({"cmd": "OPEN_SESSION", "npcId": active_npc["id"], "overrides": overrides or None, "auditContext": args.audit_context})
                 r = res["result"]

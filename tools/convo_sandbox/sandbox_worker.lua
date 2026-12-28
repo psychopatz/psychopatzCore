@@ -3428,17 +3428,81 @@ for line in io.stdin:lines() do
         elseif cmd == "SWEEP_POOL" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             respond({ ok = true, sweep = sweepPool(tostring(req.poolID or ""), npc) })
+        elseif cmd == "INJECT_BEAT" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            local beatKind = tostring(req.beat or "spatial_contact")
+            local presets = {
+                spatial_contact = {
+                    eventType = "spatial_contact",
+                    callout = "Heads up - 2 walkers to your left!",
+                    threatBearing = "to your left",
+                    threatCount = 2,
+                    topic = "threat",
+                    location = "to your left",
+                },
+                door_breach = {
+                    eventType = "door_breach",
+                    callout = "Watch it - they just broke through the front door!",
+                    threatBearing = "at the front door",
+                    threatCount = 3,
+                    topic = "breach",
+                    location = "at the front door",
+                },
+                house_alarm = {
+                    eventType = "house_alarm",
+                    callout = "Damn alarm just tripped next door - we need to move!",
+                    threatBearing = "next door",
+                    threatCount = 1,
+                    topic = "alarm",
+                    location = "next door",
+                },
+            }
+            local info = presets[beatKind] or presets.spatial_contact
+            local WM = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
+            if not WM then
+                local okW, wmMod = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
+                WM = (okW and type(wmMod) == "table") and wmMod or nil
+            end
+            state.workingMemory = state.workingMemory or (WM and WM.New and WM.New() or {})
+            if WM and type(WM.RecordBeat) == "function" then
+                WM.RecordBeat(state.workingMemory, {
+                    eventType = info.eventType,
+                    threatBearing = info.threatBearing,
+                    threatCount = info.threatCount,
+                    topic = info.topic,
+                    location = info.location,
+                    speakerID = npc and npc.id or "npc_sandbox",
+                    at = 1,
+                })
+            end
+            respond({ ok = true, result = info })
         elseif cmd == "SAY" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             if not npc then
                 respond({ ok = false, error = "npc_not_found" })
             else
-                local opts = {
-                    poolID = req.poolID,
-                    overrides = req.overrides,
-                    auditContext = req.auditContext == true,
-                }
-                respond({ ok = true, result = selectReply(npc, req.text or "", req.explain == true, opts) })
+                local WM = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
+                local beatAns = (WM and type(WM.AnswerBeatFollowUp) == "function" and state.workingMemory)
+                    and WM.AnswerBeatFollowUp(state.workingMemory, req.text or "") or nil
+                if beatAns then
+                    respond({ ok = true, result = {
+                        reply = beatAns.text,
+                        route = "beat_followup",
+                        branch = beatAns.kind,
+                        intent = beatAns.intent,
+                        subject = beatAns.subject,
+                        confidence = 0.95,
+                        rawText = req.text or "",
+                        npcName = npc.name or npc.id,
+                    } })
+                else
+                    local opts = {
+                        poolID = req.poolID,
+                        overrides = req.overrides,
+                        auditContext = req.auditContext == true,
+                    }
+                    respond({ ok = true, result = selectReply(npc, req.text or "", req.explain == true, opts) })
+                end
             end
         elseif cmd == "QUIT" then
             respond({ ok = true, bye = true })
