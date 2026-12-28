@@ -56,6 +56,7 @@
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+      "tests/domains/social_conversation/pragmatic_coherency_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
@@ -464,6 +465,12 @@
     ],
     "PlayerHas(player, ": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua"
+    ],
+    "PragmaticCoherency": [
+      "tests/domains/social_conversation/pragmatic_coherency_test.lua"
+    ],
+    "PragmaticRoles": [
+      "tests/domains/social_conversation/pragmatic_coherency_test.lua"
     ],
     "ProfanityLexicon_EN": [
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
@@ -1491,6 +1498,7 @@
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+      "tests/domains/social_conversation/pragmatic_coherency_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
@@ -2240,6 +2248,13 @@
         "end": 429
       }
     ],
+    "coreference_and_target_flip": [
+      {
+        "file": "tests/domains/social_conversation/pragmatic_coherency_test.lua",
+        "start": 16,
+        "end": 32
+      }
+    ],
     "corpse_items": [
       {
         "file": "tests/domains/inventory/inventory_framework_test.lua",
@@ -2476,6 +2491,13 @@
         "file": "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
         "start": 83,
         "end": 101
+      }
+    ],
+    "escalation_strategy_anti_repeat_and_repair_momentum": [
+      {
+        "file": "tests/domains/social_conversation/pragmatic_coherency_test.lua",
+        "start": 48,
+        "end": 63
       }
     ],
     "event_journal": [
@@ -2868,6 +2890,13 @@
         "file": "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
         "start": 10,
         "end": 149
+      }
+    ],
+    "nlp_foundations_srl_factuality_contrast_sarcasm_fuzzy_and_lemma": [
+      {
+        "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
+        "start": 272,
+        "end": 339
       }
     ],
     "nlu_phonetic_dash_normalization_and_ir_topic_preservation": [
@@ -3654,6 +3683,13 @@
         "end": 81
       }
     ],
+    "splits_compound_clauses_cleanly": [
+      {
+        "file": "tests/domains/social_conversation/pragmatic_coherency_test.lua",
+        "start": 6,
+        "end": 14
+      }
+    ],
     "square_rules": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -4107,6 +4143,13 @@
         "file": "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
         "start": 102,
         "end": 127
+      }
+    ],
+    "world_and_role_reality_grounding": [
+      {
+        "file": "tests/domains/social_conversation/pragmatic_coherency_test.lua",
+        "start": 34,
+        "end": 46
       }
     ],
     "world_era_classification_and_session_patience_lifecycle": [

@@ -6,6 +6,7 @@
 local LexiconRegistry = require "PsychopatzCore/ConvoEngine/Social/LexiconRegistry"
 local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
 local PragmaticRoles = require "PsychopatzCore/ConvoEngine/NLU/Social/PragmaticRoles"
+local PragmaticCoherency = require "PsychopatzCore/ConvoEngine/NLU/Social/PragmaticCoherency"
 require "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -330,9 +331,10 @@ local SOCIAL_ACTS = {
 }
 
 -- Inspect rawText + parsed result and apply 7-context pragmatic routing.
-function Pragmatics.AnnotateResult(rawText, result)
+function Pragmatics.AnnotateResult(rawText, result, options)
     if type(rawText) ~= "string" or type(result) ~= "table" then return result end
     local roles = PragmaticRoles.Analyze(rawText)
+    PragmaticCoherency.ResolveCoreference(roles, type(options) == "table" and options.workingMemory or nil)
     local clean = roles.clean
     if clean == "" or #roles.allTokens == 0 then return result end
     local tokens = roles.allTokens
@@ -398,7 +400,8 @@ function Pragmatics.AnnotateResult(rawText, result)
     end
 
     -- 3rd-person remark (e.g. "he's an idiot", "that guy is a crook"): NOT directed at listener!
-    if roles.subject == "THIRD_PARTY" and roles.target == "THIRD_PARTY"
+    -- Skip if an explicit target flip ("not him, you") redirected it to LISTENER.
+    if roles.subject == "THIRD_PARTY" and roles.target == "THIRD_PARTY" and not roles.targetFlipped
         and match and match.entry
         and (match.entry.form == "noun" or match.entry.form == "adj" or match.entry.form == "phrase")
     then
@@ -406,6 +409,7 @@ function Pragmatics.AnnotateResult(rawText, result)
             directed = false,
             target = "THIRD_PARTY",
             thirdPartyPronoun = roles.thirdPartyPronoun,
+            resolvedTargetName = roles.resolvedTargetName,
         })
         ir.subject = "THIRD_PARTY"
         attachLexSlots(ir, match.entry, false)
