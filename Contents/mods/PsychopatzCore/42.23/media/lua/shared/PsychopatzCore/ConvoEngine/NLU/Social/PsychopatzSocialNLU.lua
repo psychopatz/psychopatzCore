@@ -198,10 +198,10 @@ function SocialNLU.Register(force)
         return true, SocialNLU.registryRevision
     end
     for _, act in ipairs({
-        "INSULT", "HOSTILE_REMARK", "THREATEN", "SELF_REFLECTION",
-        "COMPLIMENT", "COMPLAIN", "APOLOGIZE", "THANK", "FAREWELL",
+        "INSULT", "HATE_SPEECH", "HOSTILE_REMARK", "THREATEN", "SELF_REFLECTION",
+        "SWEAR_VENT", "COMPLIMENT", "COMPLAIN", "APOLOGIZE", "THANK", "FAREWELL",
         "FLIRT", "COMFORT", "JOKE", "BRAG", "MOCK", "CONFESS", "OFFER",
-        "EXPRESS_LOVE", "MISS_YOU",
+        "EXPRESS_LOVE", "MISS_YOU", "AGREE",
     }) do
         registerSpeechAct(act)
     end

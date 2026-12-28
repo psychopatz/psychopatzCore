@@ -173,6 +173,34 @@ local function registerDefaults()
         decayPerDay = 0.12,
         escalationThreshold = 3,
     })
+    Registry.RegisterAct("HATE_SPEECH", {
+        poolID = "social.act.hate_speech",
+        memoryType = "social_hate_speech",
+        valence = "negative",
+        approvalDelta = -14,
+        respectDelta = -10,
+        familiarityDelta = 1,
+        moraleDelta = -4,
+        hostilityDelta = 2,
+        cooldownHours = 0.0,
+        saturationMax = 100,
+        decayPerDay = 0.04,
+        permanent = true,
+        shareable = true,
+        escalationThreshold = 1,
+    })
+    Registry.RegisterAct("SWEAR_VENT", {
+        poolID = "social.act.swear_vent",
+        memoryType = "social_swear_vent",
+        valence = "neutral",
+        approvalDelta = 0,
+        respectDelta = 0,
+        familiarityDelta = 0,
+        moraleDelta = 0,
+        directed = false,
+        cooldownHours = 0.2,
+        saturationMax = 5,
+    })
     Registry.RegisterAct("HOSTILE_REMARK", {
         poolID = "social.act.hostile_remark",
         memoryType = "social_hostile_remark",

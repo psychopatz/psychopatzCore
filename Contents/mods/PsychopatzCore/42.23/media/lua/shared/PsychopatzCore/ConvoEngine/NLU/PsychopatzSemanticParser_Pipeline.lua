@@ -403,6 +403,37 @@ function Parser.ParseCandidates(text, options)
     end
     result.diagnostics.playerTone = normalized.playerTone or "neutral"
     result.diagnostics.quantity = normalized.quantity
+    if options._clauseCorePass ~= true and options._profanityAnnotated ~= true then
+        local okP, Pragmatics = pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
+        if okP and type(Pragmatics) == "table" and type(Pragmatics.AnnotateResult) == "function" then
+            local selConf = result.selected and tonumber(result.selected.confidence) or 0
+            local selIntent = result.selected and result.selected.ir and tostring(result.selected.ir.intent or "") or ""
+            if (not result.selected or selConf < 0.75 or selIntent == "" or selIntent == "ASK_CLARIFICATION")
+                and options._profanityStripped ~= true
+                and type(Pragmatics.StripProfaneIntensifiers) == "function"
+            then
+                local stripped, changed = Pragmatics.StripProfaneIntensifiers(text)
+                if changed and stripped and stripped ~= "" then
+                    local retryOpts = {}
+                    for k, v in pairs(options) do retryOpts[k] = v end
+                    retryOpts._profanityStripped = true
+                    retryOpts._profanityAnnotated = true
+                    local retryRes = Parser.ParseCandidates(stripped, retryOpts)
+                    if type(retryRes) == "table" and retryRes.selected and retryRes.selected.ir then
+                        retryRes.selected.ir.socialContext = type(retryRes.selected.ir.socialContext) == "table"
+                            and retryRes.selected.ir.socialContext or {}
+                        retryRes.selected.ir.socialContext.playerTone = "rough"
+                        retryRes.selected.ir.socialContext.profaneModifier = true
+                        retryRes.selected.ir.socialContext.playerRude = true
+                        retryRes.diagnostics = type(retryRes.diagnostics) == "table" and retryRes.diagnostics or {}
+                        retryRes.diagnostics.playerTone = "rough"
+                        result = retryRes
+                    end
+                end
+            end
+            Pragmatics.AnnotateResult(text, result)
+        end
+    end
     if options._clauseCorePass ~= true then
         recordMissedTelemetry(text, nil, result)
     end

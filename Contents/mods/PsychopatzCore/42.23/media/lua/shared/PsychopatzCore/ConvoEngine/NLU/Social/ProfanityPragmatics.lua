@@ -1,0 +1,431 @@
+-- 7-context pragmatic router for profanity, survival insults, and hate speech.
+-- Reads strictly from LexiconRegistry + ProfanityLexicon_EN (zero duplicate word lists).
+-- Hard invariant: kind == "hate_speech" NEVER populates slots.insultTerm and NEVER mirrors.
+-- Kahlua2 / Lua 5.1 safe (no bare table.sort, no next(), no hot-path closures).
+
+local LexiconRegistry = require "PsychopatzCore/ConvoEngine/Social/LexiconRegistry"
+require "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN"
+
+PsychopatzCore = PsychopatzCore or {}
+PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
+PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
+
+local Pragmatics = PsychopatzCore.ConvoEngine.NLU.ProfanityPragmatics or {}
+PsychopatzCore.ConvoEngine.NLU.ProfanityPragmatics = Pragmatics
+
+local DOMAIN = "profanity"
+local LANG = "EN"
+
+local function trimLower(s)
+    if type(s) ~= "string" then return "" end
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    s = string.gsub(s, "%s+", " ")
+    return string.lower(s)
+end
+
+local function tokenize(s)
+    local out = {}
+    for w in string.gmatch(trimLower(s), "%S+") do
+        out[#out + 1] = w
+    end
+    return out
+end
+
+local function stripPunct(s)
+    s = string.gsub(s, "[%.%!%?%,%:%;]+", " ")
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    s = string.gsub(s, "%s+", " ")
+    return s
+end
+
+local function isSelfDirected(text)
+    return string.find(text, "^i[' ]?m ") ~= nil
+        or string.find(text, "^i am ") ~= nil
+        or string.find(text, "^im ") ~= nil
+        or string.find(text, "^i feel ") ~= nil
+end
+
+local function isSecondPerson(text)
+    return string.find(text, "%f[%a]you%f[%A]") ~= nil
+        or string.find(text, "%f[%a]you're%f[%A]") ~= nil
+        or string.find(text, "%f[%a]youre%f[%A]") ~= nil
+        or string.find(text, "%f[%a]your%f[%A]") ~= nil
+        or string.find(text, "%f[%a]yourself%f[%A]") ~= nil
+        or string.find(text, "%f[%a]u%f[%A]") ~= nil
+end
+
+local function isNegatedCompliment(text)
+    return string.find(text, "^you'?re not ") ~= nil
+        or string.find(text, "^you are not ") ~= nil
+        or string.find(text, "^you aren'?t ") ~= nil
+        or string.find(text, "^youre not ") ~= nil
+        or string.find(text, "^you aint ") ~= nil
+        or string.find(text, "^you ain't ") ~= nil
+end
+
+local function isPositiveProfanity(text)
+    if string.find(text, "^thank fuck") ~= nil
+        or string.find(text, "^thank fucking god") ~= nil
+        or string.find(text, "^thank god") ~= nil
+    then
+        return "THANK"
+    end
+    if string.find(text, "^hell yeah") ~= nil
+        or string.find(text, "^hell yes") ~= nil
+        or string.find(text, "^fuck yeah") ~= nil
+        or string.find(text, "^fuck yes") ~= nil
+        or string.find(text, "^damn right") ~= nil
+    then
+        return "AGREE"
+    end
+    if string.find(text, "fucking awesome") ~= nil
+        or string.find(text, "fucking great") ~= nil
+        or string.find(text, "fucking amazing") ~= nil
+        or string.find(text, "fucking brilliant") ~= nil
+        or string.find(text, "fucking legend") ~= nil
+        or string.find(text, "damn good") ~= nil
+        or string.find(text, "damn right you") ~= nil
+        or string.find(text, "badass") ~= nil
+    then
+        return "COMPLIMENT"
+    end
+    return nil
+end
+
+local function matchWorldComplaint(text)
+    local target = string.match(text, "^fuck this (.+)$")
+        or string.match(text, "^fuck these (.+)$")
+        or string.match(text, "^fuck that (.+)$")
+        or string.match(text, "^fuck the (.+)$")
+        or string.match(text, "^damn this (.+)$")
+        or string.match(text, "^damn these (.+)$")
+        or string.match(text, "^goddamn this (.+)$")
+        or string.match(text, "^this goddamn (.+)$")
+        or string.match(text, "^this fucking (.+)$")
+        or string.match(text, "^these fucking (.+)$")
+        or string.match(text, "^i fucking hate this (.+)$")
+        or string.match(text, "^i fucking hate these (.+)$")
+        or string.match(text, "^i hate this fucking (.+)$")
+        or string.match(text, "^i hate these fucking (.+)$")
+    if target and target ~= "" then
+        -- Make sure the target isn't directly attacking the listener ("fuck the you")
+        if not string.find(target, "^you%f[%A]") and target ~= "guy" then
+            return stripPunct(target)
+        end
+    end
+    return nil
+end
+
+local function isHostileDismissal(text)
+    return string.find(text, "^fuck off") ~= nil
+        or string.find(text, "^go fuck yourself") ~= nil
+        or string.find(text, "^shut up") ~= nil
+        or string.find(text, "^shut the fuck up") ~= nil
+        or string.find(text, "^go to hell") ~= nil
+        or string.find(text, "^piss off") ~= nil
+        or string.find(text, "^screw off") ~= nil
+        or string.find(text, "^get lost") ~= nil
+        or string.find(text, "^get the fuck out") ~= nil
+end
+
+local BARE_VENT_PHRASES = {
+    ["fuck"] = true,
+    ["f*ck"] = true,
+    ["shit"] = true,
+    ["sh*t"] = true,
+    ["damn"] = true,
+    ["dammit"] = true,
+    ["damnit"] = true,
+    ["damn it"] = true,
+    ["goddamn"] = true,
+    ["goddamn it"] = true,
+    ["goddammit"] = true,
+    ["god damn"] = true,
+    ["god damn it"] = true,
+    ["what the fuck"] = true,
+    ["what the hell"] = true,
+    ["wtf"] = true,
+    ["holy shit"] = true,
+    ["holy fuck"] = true,
+    ["holy hell"] = true,
+    ["oh shit"] = true,
+    ["oh fuck"] = true,
+    ["oh damn"] = true,
+    ["oh hell"] = true,
+    ["ah shit"] = true,
+    ["aw shit"] = true,
+    ["aw fuck"] = true,
+    ["bullshit"] = true,
+    ["crap"] = true,
+    ["oh crap"] = true,
+    ["bloody hell"] = true,
+    ["jesus christ"] = true,
+    ["christ"] = true,
+    ["for fucks sake"] = true,
+    ["for fuck's sake"] = true,
+    ["fucks sake"] = true,
+}
+
+local function attachLexSlots(ir, entry, allowMirror)
+    if type(ir) ~= "table" or type(entry) ~= "table" then return end
+    ir.slots = type(ir.slots) == "table" and ir.slots or {}
+    local safeMirror = (allowMirror == true) and (entry.mirrorable == true) and (entry.kind ~= "hate_speech")
+    ir.slots.insultForm = { type = "TEXT", value = entry.form }
+    ir.slots.insultKind = { type = "TEXT", value = entry.kind }
+    ir.slots.insultSeverity = { type = "TEXT", value = entry.severity }
+    ir.slots.insultMirrorable = { type = "BOOL", value = safeMirror }
+    if safeMirror then
+        ir.slots.insultTerm = { type = "TEXT", value = entry.canonical }
+    else
+        ir.slots.insultTerm = nil
+    end
+end
+
+local function makeLexMeta(entry)
+    return {
+        canonical = entry.canonical,
+        form = entry.form,
+        kind = entry.kind,
+        severity = entry.severity,
+        mirrorable = (entry.mirrorable == true) and (entry.kind ~= "hate_speech"),
+        lang = entry.lang or LANG,
+    }
+end
+
+local function setSelected(result, patternID, ir, confidence)
+    local desc = {
+        patternID = patternID,
+        pass = "lexicon_pragmatics",
+        score = confidence,
+        confidence = confidence,
+        selected = true,
+        recovered = false,
+        ir = ir,
+    }
+    result.candidates = type(result.candidates) == "table" and result.candidates or {}
+    if result.selected then
+        result.selected.selected = false
+    end
+    result.candidates[#result.candidates + 1] = desc
+    result.selected = desc
+    result.selectedIndex = #result.candidates
+    result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
+    result.diagnostics.candidateCount = #result.candidates
+    result.diagnostics.noMatch = false
+    result.diagnostics.selectedPattern = patternID
+    result.diagnostics.selectedPass = "lexicon_pragmatics"
+    result.diagnostics.selectedConfidence = confidence
+end
+
+local function buildSocialIR(intent, speechAct, valence, intensity, socialCtx)
+    return {
+        schemaVersion = 1,
+        intent = intent,
+        speechAct = speechAct,
+        confidence = 0.96,
+        confidenceBand = "HIGH",
+        emotionalState = { valence = valence, intensity = intensity },
+        modifiers = { directed = socialCtx.directed ~= false },
+        socialContext = socialCtx,
+        slots = {},
+        diagnostics = { recommendedRoute = "DIRECT" },
+    }
+end
+
+local INTENSIFIER_PATTERNS = {
+    "%f[%a]goddamn it%f[%A]",
+    "%f[%a]god damn it%f[%A]",
+    "%f[%a]damn it%f[%A]",
+    "%f[%a]dammit%f[%A]",
+    "%f[%a]damnit%f[%A]",
+    "%f[%a]goddamn%f[%A]",
+    "%f[%a]fucking%f[%A]",
+    "%f[%a]fuckin%f[%A]",
+    "%f[%a]for fucks sake%f[%A]",
+    "%f[%a]for fuck's sake%f[%A]",
+}
+
+-- Strip profane intensifiers so commands like "follow me goddamn it" can parse cleanly.
+function Pragmatics.StripProfaneIntensifiers(rawText)
+    local text = trimLower(rawText)
+    if text == "" then return nil, false end
+    local stripped = text
+    local changed = false
+    for i = 1, #INTENSIFIER_PATTERNS do
+        local nextText, n = string.gsub(stripped, INTENSIFIER_PATTERNS[i], " ")
+        if n > 0 then
+            stripped = nextText
+            changed = true
+        end
+    end
+    if not changed then return nil, false end
+    stripped = string.gsub(stripped, "%s+", " ")
+    stripped = string.gsub(stripped, "^%s+", "")
+    stripped = string.gsub(stripped, "%s+$", "")
+    stripped = string.gsub(stripped, "[,%.%!%?]+$", "")
+    if stripped == "" then return nil, false end
+    return stripped, true
+end
+
+local SOCIAL_ACTS = {
+    INSULT = true,
+    HOSTILE_REMARK = true,
+    SWEAR_VENT = true,
+    COMPLAIN = true,
+    SELF_REFLECTION = true,
+    HATE_SPEECH = true,
+    THREATEN = true,
+    ASK_CLARIFICATION = true,
+}
+
+-- Inspect rawText + parsed result and apply 7-context pragmatic routing.
+function Pragmatics.AnnotateResult(rawText, result)
+    if type(rawText) ~= "string" or type(result) ~= "table" then return result end
+    local clean = stripPunct(trimLower(rawText))
+    if clean == "" then return result end
+    local tokens = tokenize(clean)
+    if #tokens == 0 then return result end
+
+    result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
+    local match = LexiconRegistry.MatchTokens(DOMAIN, tokens, LANG, clean)
+    if match and match.entry then
+        result.diagnostics.lexiconMatch = makeLexMeta(match.entry)
+    end
+
+    -- Check for hate speech FIRST across all tokens (hard safety invariant)
+    local hateEntry = nil
+    if match and match.entry and match.entry.kind == "hate_speech" then
+        hateEntry = match.entry
+    else
+        for i = 1, #tokens do
+            local e = LexiconRegistry.LookupToken(DOMAIN, tokens[i], LANG, clean)
+            if e and e.kind == "hate_speech" then
+                hateEntry = e
+                result.diagnostics.lexiconMatch = makeLexMeta(e)
+                break
+            end
+        end
+    end
+    if hateEntry then
+        local ir = buildSocialIR("HATE_SPEECH", "HATE_SPEECH", "negative", "critical", {
+            directed = true,
+            hateSpeech = true,
+            playerTone = "hostile",
+            playerRude = true,
+        })
+        attachLexSlots(ir, hateEntry, false)
+        setSelected(result, "lexicon.hate_speech", ir, 0.99)
+        return result
+    end
+
+    -- Rule 2: Positive / negated profanity (never hostile)
+    local posAct = isPositiveProfanity(clean)
+    if posAct then
+        local val = "positive"
+        local ir = buildSocialIR(posAct, posAct, val, "moderate", {
+            directed = (posAct ~= "AGREE"),
+            affiliative = true,
+            profaneModifier = true,
+        })
+        setSelected(result, "lexicon.positive_" .. string.lower(posAct), ir, 0.97)
+        return result
+    end
+    if match and match.entry and isNegatedCompliment(clean) then
+        local ir = buildSocialIR("COMPLIMENT", "COMPLIMENT", "positive", "mild", {
+            directed = true,
+            affiliative = true,
+            negatedNegative = true,
+        })
+        ir.modifiers.negated = true
+        setSelected(result, "lexicon.negated_insult", ir, 0.98)
+        return result
+    end
+
+    -- Rule 3: Preserve non-social commands when profanity is only an intensifier
+    local selIR = result.selected and result.selected.ir
+    local selIntent = selIR and string.upper(tostring(selIR.intent or "")) or ""
+    if selIR and selIntent ~= "" and not SOCIAL_ACTS[selIntent] and match and match.entry and match.entry.form == "expletive" then
+        selIR.socialContext = type(selIR.socialContext) == "table" and selIR.socialContext or {}
+        selIR.socialContext.playerTone = "rough"
+        selIR.socialContext.profaneModifier = true
+        selIR.socialContext.playerRude = true
+        result.diagnostics.playerTone = "rough"
+        return result
+    end
+
+    -- Rule 4: World / situation curse -> COMPLAIN (0 penalty)
+    local complaintTarget = matchWorldComplaint(clean)
+    if complaintTarget then
+        local ir = buildSocialIR("COMPLAIN", "COMPLAIN", "negative", "moderate", {
+            directed = false,
+            worldDirected = true,
+            target = "WORLD",
+        })
+        ir.slots.complaintTarget = { type = "TEXT", value = complaintTarget }
+        setSelected(result, "lexicon.world_complaint", ir, 0.97)
+        return result
+    end
+
+    -- Rule 5: Self-directed insult -> SELF_REFLECTION (0 penalty)
+    if match and match.entry and isSelfDirected(clean) then
+        local ir = buildSocialIR("SELF_REFLECTION", "SELF_REFLECTION", "negative", "moderate", {
+            directed = false,
+            selfDirected = true,
+            target = "SELF",
+            reflectionType = "SELF_MOCKERY",
+        })
+        attachLexSlots(ir, match.entry, true)
+        setSelected(result, "lexicon.self_reflection", ir, 0.97)
+        return result
+    end
+
+    -- Rule 6: Bare venting / exclamation -> SWEAR_VENT (0 penalty)
+    if BARE_VENT_PHRASES[clean] then
+        local ir = buildSocialIR("SWEAR_VENT", "SWEAR_VENT", "neutral", "moderate", {
+            directed = false,
+            venting = true,
+            profaneModifier = true,
+        })
+        if match and match.entry then
+            attachLexSlots(ir, match.entry, false)
+        end
+        setSelected(result, "lexicon.swear_vent", ir, 0.96)
+        return result
+    end
+
+    -- Rule 7: Hostile dismissal stays HOSTILE_REMARK
+    if isHostileDismissal(clean) then
+        local ir = buildSocialIR("HOSTILE_REMARK", "HOSTILE_REMARK", "negative", "high", {
+            directed = true,
+            playerTone = "hostile",
+            playerRude = true,
+        })
+        setSelected(result, "lexicon.hostile_dismissal", ir, 0.97)
+        return result
+    end
+
+    -- Directed insult: capture canonical slot + closed primitives
+    if match and match.entry and (match.entry.form == "noun" or match.entry.form == "adj" or match.entry.form == "phrase") then
+        local shouldInsult = (selIntent == "INSULT")
+            or (selIntent == "" or selIntent == "ASK_CLARIFICATION" or selIntent == "HOSTILE_REMARK")
+            or isSecondPerson(clean)
+        if shouldInsult then
+            local sev = match.entry.severity
+            local intensity = (sev == "severe" and "high") or (sev == "moderate" and "moderate") or "mild"
+            local ir = buildSocialIR("INSULT", "INSULT", "negative", intensity, {
+                directed = true,
+                playerTone = "hostile",
+                playerRude = true,
+            })
+            attachLexSlots(ir, match.entry, true)
+            setSelected(result, "lexicon.directed_insult", ir, 0.97)
+            return result
+        end
+    end
+
+    return result
+end
+
+return Pragmatics

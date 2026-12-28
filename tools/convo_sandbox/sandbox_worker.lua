@@ -1953,6 +1953,20 @@ local function selectReply(npc, text, wantExplain, opts)
         }
     end
 
+    local lexTrace = nil
+    if type(ir) == "table" and type(ir.slots) == "table" and ir.slots.insultKind ~= nil then
+        local function slotVal(s)
+            if type(s) == "table" then return s.value end
+            return s
+        end
+        lexTrace = {
+            canonical = slotVal(ir.slots.insultTerm) or (ir.slots.insultKind and slotVal(ir.slots.insultKind)) or nil,
+            form = slotVal(ir.slots.insultForm),
+            kind = slotVal(ir.slots.insultKind),
+            severity = slotVal(ir.slots.insultSeverity),
+            mirrorable = slotVal(ir.slots.insultMirrorable) == true,
+        }
+    end
     local replyText = resp.text or resp.fallback
     local chosenPool = resp.sourcePoolID or resp.responsePool or resp.poolID or resp.templateID
     local variantID = resp.id or resp.templateID
@@ -2140,6 +2154,7 @@ local function selectReply(npc, text, wantExplain, opts)
             closedReason = closedReason,
             turn = turn,
             parse = parsed,
+            lex = lexTrace,
         },
         parse = parsed,
         explain = explain,

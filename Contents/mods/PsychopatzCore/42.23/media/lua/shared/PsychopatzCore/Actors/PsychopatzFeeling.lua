@@ -188,9 +188,21 @@ local function evaluateBuiltinStimulus(actID, axes, rel, opts)
     local fedUp = opts.fedUp == true
     local patience = normLower(opts.patienceLevel or "")
 
+    if actID == "HATE_SPEECH" then
+        return "disgust", "strong", "angry", "stimulus:hate_speech"
+    end
+
+    if actID == "SWEAR_VENT" then
+        if cmp >= 60 then
+            return "calm", "mild", "sad", "stimulus:swear_vent_empathy"
+        end
+        return "calm", "mild", nil, "stimulus:swear_vent"
+    end
+
     if actID == "INSULT" or actID == "HOSTILE_REMARK" or actID == "MOCK" then
-        if fedUp or hostility >= 2 or agg >= 60 then
-            local inten = (fedUp or agg >= 70 or hostility >= 3) and "strong" or "moderate"
+        local sev = normLower(opts.insultSeverity or opts.severity or "")
+        if fedUp or hostility >= 2 or agg >= 60 or sev == "severe" then
+            local inten = (fedUp or agg >= 70 or hostility >= 3 or sev == "severe") and "strong" or "moderate"
             return "angry", inten, "suspicious", "stimulus:" .. string.lower(actID)
         end
         if bra <= 35 and agg < 50 then
@@ -199,10 +211,11 @@ local function evaluateBuiltinStimulus(actID, axes, rel, opts)
             end
             return "afraid", "moderate", "sad", "stimulus:" .. string.lower(actID) .. "_timid"
         end
-        if frg >= 70 and hostility <= 1 then
+        if frg >= 70 and hostility <= 1 and sev ~= "moderate" then
             return "annoyed", "mild", nil, "stimulus:" .. string.lower(actID) .. "_forgiving"
         end
-        return "annoyed", "moderate", "angry", "stimulus:" .. string.lower(actID)
+        local baseInten = (sev == "mild" and "mild") or "moderate"
+        return "annoyed", baseInten, "angry", "stimulus:" .. string.lower(actID)
     end
 
     if actID == "THREATEN" then
