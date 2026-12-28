@@ -559,7 +559,7 @@ function Session.GetTimeGapGreeting(characterUUID, npcID, relationship, context)
     return (type(line) == "string" and line ~= "") and line or nil, gap
 end
 
-function Session:tickAtmosphere(isRepeat)
+function Session:tickAtmosphere(isRepeat, ir)
     local atmo = getAtmosphere()
     if not atmo or type(atmo.NewPatience) ~= "function" or type(atmo.TickTurn) ~= "function" then
         return nil
@@ -570,6 +570,24 @@ function Session:tickAtmosphere(isRepeat)
     local tick = atmo.TickTurn(self._atmospherePatience, self.context and self.context.actor or nil, self.context, {
         isRepeat = isRepeat == true,
     })
+    if type(tick) == "table" and tick.level == "exhausted" and ir ~= nil
+        and type(atmo.IsSmallTalkIntent) == "function" and atmo.IsSmallTalkIntent(ir)
+    then
+        pcall(require, "PsychopatzCore/Dialogue/Social/social_patience")
+        local dlg = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
+        local refusal = (dlg and type(dlg.Select) == "function")
+            and dlg.Select("social.patience.exhausted", self.context or {})
+            or "I've got a lot on my plate - let's pick up the chatting later."
+        self:queueMessage("npc", { text = refusal, fallback = refusal }, {
+            portraitAnimation = "shrug",
+        })
+        self.pendingClose = true
+        self.pendingCloseReason = "patience_exhausted"
+        tick.refused = true
+        tick.refusalText = refusal
+        tick.closeConversation = true
+        return tick
+    end
     if type(tick) == "table" and type(tick.wrapCue) == "string" and tick.wrapCue ~= "" then
         self:queueMessage("npc", { text = tick.wrapCue, fallback = tick.wrapCue }, {
             portraitAnimation = "shrug",

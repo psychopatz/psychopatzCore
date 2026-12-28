@@ -170,3 +170,32 @@ function Internal.BuildStepContext(selfObj, actor, extraTokens)
     ctx.tokens = tokens
     return ctx
 end
+
+-- Dynamic per-turn epistemic token binder shared by ConvoSession & adopter group turns.
+-- Ensures observer A (e.g. Mom) uses Marcus's real name while observer B (stranger)
+-- uses "your friend" / "that guy" from the exact same Dialogue pool.
+function ConvoEngine.BindTurnTokens(observer, speaker, listener, target, baseTokens)
+    local out = copyShallow(baseTokens)
+    local Epistemic = ConvoEngine.EpistemicReference
+    if type(Epistemic) ~= "table" or type(Epistemic.BuildTokens) ~= "function" then
+        local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/EpistemicReference")
+        Epistemic = (ok and type(mod) == "table") and mod or nil
+    end
+    if type(Epistemic) == "table" and type(Epistemic.BuildTokens) == "function" then
+        if speaker ~= nil then
+            local t = Epistemic.BuildTokens(observer, speaker, "speaker")
+            if type(t) == "table" then for k, v in pairs(t) do out[k] = v end end
+        end
+        if listener ~= nil then
+            local t = Epistemic.BuildTokens(observer, listener, "listener")
+            if type(t) == "table" then for k, v in pairs(t) do out[k] = v end end
+        end
+        if target ~= nil then
+            local t = Epistemic.BuildTokens(observer, target, "target")
+            if type(t) == "table" then for k, v in pairs(t) do out[k] = v end end
+        end
+    end
+    return out
+end
+
+Internal.BindTurnTokens = ConvoEngine.BindTurnTokens

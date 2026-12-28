@@ -5,14 +5,10 @@
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
-local Dialogue = PsychopatzCore.ConvoEngine.Dialogue
-    or require "PsychopatzCore/ConvoEngine/Dialogue"
-local DialogueStories = PsychopatzCore.ConvoEngine.DialogueStories
-    or require "PsychopatzCore/ConvoEngine/DialogueStories"
-local SessionMemory = PsychopatzCore.ConvoEngine.ConvoSessionMemory
-    or require "PsychopatzCore/ConvoEngine/ConvoSessionMemory"
-local SessionNLP = PsychopatzCore.ConvoEngine.ConvoSessionNLP
-    or require "PsychopatzCore/ConvoEngine/ConvoSessionNLP"
+local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
+local DialogueStories = require "PsychopatzCore/ConvoEngine/DialogueStories"
+local SessionMemory = require "PsychopatzCore/ConvoEngine/ConvoSessionMemory"
+local SessionNLP = require "PsychopatzCore/ConvoEngine/ConvoSessionNLP"
 
 local ConvoSession = PsychopatzCore.ConvoEngine.ConvoSession or {}
 PsychopatzCore.ConvoEngine.ConvoSession = ConvoSession
@@ -61,6 +57,47 @@ function ConvoSession.Open(spec)
         world = spec.world,
     })
 
+    local Atmosphere = PsychopatzCore.ConvoEngine.ConvoAtmosphere
+        or require "PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere"
+    local patience = (Atmosphere and type(Atmosphere.NewPatience) == "function")
+        and Atmosphere.NewPatience(spec.actor, spec.context) or nil
+
+    local openingHooks = {}
+    if type(spec.hooks) == "table" and #spec.hooks > 0 then
+        openingHooks = spec.hooks
+    elseif spec.collectHooks ~= false and spec.actor ~= nil then
+        local ConvoHooks = PsychopatzCore.ConvoEngine.ConvoHooks
+        if type(ConvoHooks) == "table" and type(ConvoHooks.Select) == "function" then
+            local rh = PsychopatzCore.Conversation and PsychopatzCore.Conversation.RepeatHistory or nil
+            local pKey = spec.playerKey or (type(spec.context) == "table" and spec.context.playerKey) or "player:default"
+            local rawHooks = ConvoHooks.Select(spec.actor, spec.context or {}, {
+                playerKey = pKey,
+                maxHooks = tonumber(spec.maxHooks) or 2,
+            }) or {}
+            local seen = {}
+            for i = 1, #rawHooks do
+                local h = rawHooks[i]
+                local hid = type(h) == "table" and tostring(h.id or "") or ""
+                if hid ~= "" and not seen[hid] then
+                    seen[hid] = true
+                    local exhausted = false
+                    if rh and type(rh.IsExhausted) == "function" then
+                        exhausted = rh.IsExhausted(pKey, spec.actor.id or spec.actor.actorId or "npc", "hook:" .. hid, 1)
+                    end
+                    if not exhausted then
+                        openingHooks[#openingHooks + 1] = h
+                        if rh and type(rh.Record) == "function" then
+                            rh.Record(pKey, spec.actor.id or spec.actor.actorId or "npc", "hook:" .. hid, {
+                                maxUses = 1,
+                                worldAgeHours = tonumber(spec.nowHours) or 0,
+                            })
+                        end
+                    end
+                end
+            end
+        end
+    end
+
     local session = {
         id = tostring(spec.id or ("convo_session:" .. tostring(_seq))),
         storyID = storyID,
@@ -80,7 +117,8 @@ function ConvoSession.Open(spec)
         context = copyShallow(spec.context),
         tokens = copyShallow(spec.tokens),
         working = working,
-        hooks = type(spec.hooks) == "table" and spec.hooks or {},
+        patience = patience,
+        hooks = openingHooks,
         lexicon = spec.lexicon,
         tokenFormatter = spec.tokenFormatter,
         _storiesMod = storiesMod,
@@ -91,6 +129,50 @@ function ConvoSession.Open(spec)
     }
 
     return setmetatable(session, _mt)
+end
+
+function Internal.Methods:TickPatience(ir, opts)
+    opts = type(opts) == "table" and opts or {}
+    local Atmosphere = PsychopatzCore.ConvoEngine.ConvoAtmosphere
+        or require "PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere"
+    if not Atmosphere or type(Atmosphere.TickTurn) ~= "function" then
+        return { level = "high", current = 8, wrapCue = nil, refused = false, closeConversation = false }
+    end
+    local ctx = opts.context or self.context or {}
+    local actor = opts.actor or (type(ctx) == "table" and ctx.actor) or nil
+    if not self.patience then
+        self.patience = Atmosphere.NewPatience(actor, ctx)
+    end
+    local tick = Atmosphere.TickTurn(self.patience, actor, ctx, {
+        isRepeat = opts.isRepeat == true,
+        cost = opts.cost,
+    })
+    local isSmallTalk = Atmosphere.IsSmallTalkIntent(ir)
+    if tick.level == "exhausted" and isSmallTalk then
+        local dlg = PsychopatzCore.ConvoEngine.Dialogue or Dialogue
+        if dlg and type(dlg.HasPool) == "function" and not dlg.HasPool("social.patience.exhausted") then
+            pcall(require, "PsychopatzCore/Dialogue/Social/social_patience")
+        end
+        local refusal = (dlg and type(dlg.Select) == "function")
+            and dlg.Select("social.patience.exhausted", ctx)
+            or "I've got a lot on my plate - let's pick up the chatting later."
+        return {
+            level = tick.level,
+            current = tick.current,
+            wrapCue = tick.wrapCue,
+            refused = true,
+            refusalText = refusal,
+            closeConversation = true,
+        }
+    end
+    return {
+        level = tick.level,
+        current = tick.current,
+        wrapCue = tick.wrapCue,
+        refused = false,
+        refusalText = nil,
+        closeConversation = false,
+    }
 end
 
 return ConvoSession

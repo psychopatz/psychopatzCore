@@ -206,6 +206,45 @@ function Atmosphere.ResolveInfectionTension(actor, context)
     return nil
 end
 
+local NON_SMALL_TALK_INTENTS = {
+    COMMAND = true, REQUEST = true, ORDER = true,
+    MEDICAL = true, HEAL = true, BANDAGE = true,
+    TRADE = true, BUY = true, SELL = true, HAGGLE = true, BARTER = true, RENDEZVOUS = true,
+    THREATEN = true, SURRENDER = true, COMBAT = true, ALERT = true, WARN = true,
+    APOLOGIZE = true, FAREWELL = true, GOODBYE = true, HATE_SPEECH = true,
+    INSULT = true, HOSTILE_REMARK = true,
+}
+
+local SMALL_TALK_INTENTS = {
+    GREET = true, JOKE = true, FLIRT = true, COMPLIMENT = true,
+    BRAG = true, SWEAR_VENT = true, COMPLAIN = true,
+    SOCIAL_CHAT = true, SMALL_TALK = true,
+}
+
+local SMALL_TALK_SUBJECTS = {
+    [""] = true, GENERIC = true, SOCIAL = true,
+    WEATHER = true, WHATS_UP = true, GOSSIP = true,
+    ABOUT_YOU = true, BACKSTORY = true, HOBBIES = true,
+    SMALL_TALK = true, RUMOR = true, NEWS = true,
+    MOOD = true, WORLD_STATE = true,
+}
+
+-- Returns true only for routine small talk that may be politely declined when
+-- patience is exhausted. Commands, medical aid, active trade, threats,
+-- apologies, and farewells ALWAYS return false so gameplay is never blocked.
+function Atmosphere.IsSmallTalkIntent(ir)
+    if type(ir) ~= "table" then return false end
+    if ir.action ~= nil and tostring(ir.action) ~= "" then return false end
+    local intent = string.upper(tostring(ir.intent or ir.speechAct or ""))
+    if intent == "" or NON_SMALL_TALK_INTENTS[intent] then return false end
+    if SMALL_TALK_INTENTS[intent] then return true end
+    if intent == "QUESTION" then
+        local subj = string.upper(tostring(ir.subject or ""))
+        return SMALL_TALK_SUBJECTS[subj] == true
+    end
+    return false
+end
+
 function Atmosphere.ApplyToDialogueContext(ctx, worldState, patience, actor)
     if type(ctx) ~= "table" then return nil end
     local era = Atmosphere.ClassifyWorldEra(worldState or ctx)

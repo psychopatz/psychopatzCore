@@ -6,8 +6,7 @@
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
-local Pronouns = PsychopatzCore.ConvoEngine.Pronouns
-    or require "PsychopatzCore/ConvoEngine/Pronouns"
+local Pronouns = require "PsychopatzCore/ConvoEngine/Pronouns"
 
 local Ref = PsychopatzCore.ConvoEngine.EpistemicReference or {}
 PsychopatzCore.ConvoEngine.EpistemicReference = Ref
@@ -51,6 +50,17 @@ function Ref.KnowsName(observer, target)
     for _, fn in pairs(Ref._providers) do
         local ok, known = pcall(fn, observer, target)
         if ok and known == true then return true end
+    end
+    if type(observer) == "table" and type(target) == "table" and target.id ~= nil then
+        local tid = tostring(target.id)
+        if type(observer.knownActors) == "table" and observer.knownActors[tid] == true then
+            return true
+        end
+        local rels = type(observer.relationships) == "table" and observer.relationships or nil
+        local rel = rels and rels[tid] or nil
+        if type(rel) == "table" and rel.knowsName == true then
+            return true
+        end
     end
     return false
 end
