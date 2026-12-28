@@ -386,9 +386,21 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
         assert(#groups == 2, "debug tools were not grouped by source")
         assert(groups[1].source == "Psychopatz Core", "core group order was incorrect")
         assert(groups[2].source == "Project Hoomans", "Hoomans group was missing")
-        assert(groups[1].expanded == true, "core group was not expanded by default")
-        assert(groups[2].expanded == true, "Hoomans group was not expanded by default")
+        assert(groups[1].expanded == false, "core group should be unexpanded by default")
+        assert(groups[2].expanded == false, "Hoomans group should be unexpanded by default")
         assert(#groups[2].tools == 2, "Hoomans tools were split into multiple groups")
+
+        local filteredGroups = Hub.GetToolGroups({ query = "hoomans" })
+        assert(#filteredGroups == 1 and filteredGroups[1].source == "Project Hoomans",
+            "search query did not filter groups")
+        assert(filteredGroups[1].expanded == true,
+            "matching search group did not auto-expand")
+
+        Hub.SetGroupExpanded("Psychopatz Core", true)
+        Hub.SetGroupExpanded("Project Hoomans", true)
+        groups = Hub.GetToolGroups()
+        assert(groups[1].expanded == true and groups[2].expanded == true,
+            "groups did not expand when toggled")
 
         Hub.SetGroupExpanded("Project Hoomans", false)
         groups = Hub.GetToolGroups()
@@ -478,6 +490,10 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
         window:rebuildCards()
         assert(#window.definitions == 1 and window.definitions[1].id == "map.one",
             "map debug window retained non-map tools")
+        assert(#list.items == 1 and list.items[1].item.kind == "group"
+            and list.items[1].item.expanded == false,
+            "map debug group should start unexpanded by default")
+        Hub.SetGroupExpanded("Map Tools", true)
         assert(#list.items == 2 and list.items[1].item.kind == "group"
             and list.items[2].item.id == "map.one",
             "map debug window rendered the wrong scoped rows")
@@ -544,11 +560,14 @@ T.suite("debug_profiler_kernel.debug_hub_tools", function()
             and #groups[1].tools == 1 and groups[2].source == "Registry"
             and #groups[2].tools == 2,
             "registry grouping changed")
-        assert(groups[1].expanded == true and groups[2].expanded == true,
-            "groups were not expanded by default")
+        assert(groups[1].expanded == false and groups[2].expanded == false,
+            "groups should be unexpanded by default")
+        Hub.SetGroupExpanded("Registry", true)
+        assert(Hub.GetToolGroups()[2].expanded == true,
+            "group expansion state was not persisted")
         Hub.SetGroupExpanded("Registry", false)
         assert(Hub.GetToolGroups()[2].expanded == false,
-            "group expansion state was not persisted")
+            "group collapse state was not persisted")
 
         Hub.tools["registry.second"].action()
         assert(launched == 1, "registered action was not retained")

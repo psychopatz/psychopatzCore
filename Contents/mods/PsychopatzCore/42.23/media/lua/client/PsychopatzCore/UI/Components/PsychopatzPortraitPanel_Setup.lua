@@ -35,10 +35,13 @@ function Window:ensureModelView()
     self.modelView:initialise()
     self.modelView:instantiate()
     self.modelView.animateEnabled = self.animate ~= false
+    -- Keep right/bottom anchors off: setPortraitBounds() and onResize()
+    -- explicitly size modelView. Leaving anchorRight/anchorBottom enabled
+    -- causes Java's UIElement.onResize() to double-apply parent size deltas.
     self.modelView:setAnchorLeft(true)
-    self.modelView:setAnchorRight(true)
+    self.modelView:setAnchorRight(false)
     self.modelView:setAnchorTop(true)
-    self.modelView:setAnchorBottom(true)
+    self.modelView:setAnchorBottom(false)
     self:addChild(self.modelView)
     -- A false anim-set value deliberately leaves the model on the engine's
     -- normal human avatar set. Descriptor-backed survivor portraits use this

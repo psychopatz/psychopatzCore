@@ -8,9 +8,97 @@ local Host = Conversation.Host
 local safeCall = Host.Internal.safeCall
 local MAX_MIRRORED_EVENTS = 32
 
-function Host:mirrorAmbientLine(actorID, speakerName, text, metadata)
+local function hasListEntries(list)
+    if type(list) ~= "table" then return false end
+    if #list > 0 then return true end
+    for k, v in pairs(list) do
+        if k ~= nil and v ~= nil and v ~= false then
+            return true
+        end
+    end
+    return false
+end
+
+local function matchesActorEntry(list, key)
+    if type(list) ~= "table" or key == "" then return false end
+    if list[key] == true then return true end
+    for i = 1, #list do
+        local raw = list[i]
+        local entry = type(raw) == "table"
+            and tostring(raw.actorID or raw.id or raw.npcID or "")
+            or tostring(raw or "")
+        if entry ~= "" and entry == key then return true end
+    end
+    for k, v in pairs(list) do
+        if type(k) == "string" and k == key and v ~= false and v ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
+function Host:getAmbientMirrorPolicy()
+    local spec = self.spec
+    local explicit = type(spec) == "table" and spec.ambientMirrorPolicy or nil
+    if explicit == "none" or explicit == "primary_only"
+        or explicit == "squad" or explicit == "group"
+    then
+        return explicit
+    end
+    if type(spec) == "table" then
+        if spec.sceneMode == "squad" or hasListEntries(spec.squadMembers) then
+            return "squad"
+        end
+        if hasListEntries(spec.groupActorIDs) then
+            return "group"
+        end
+    end
+    return "none"
+end
+
+function Host:canMirrorAmbient(actorID)
     if self.closed == true or self.closing == true then
         return false, "host_closed"
+    end
+    local policy = self:getAmbientMirrorPolicy()
+    if policy == "none" then
+        return false, "ambient_mirror_disabled"
+    end
+    local key = tostring(actorID or "")
+    if key == "" then
+        return false, "missing_speaker_id"
+    end
+    local spec = self.spec
+    local primaryID = tostring(
+        (self.session and self.session.npcID)
+        or (spec and (spec.npcID or spec.id))
+        or ""
+    )
+    if primaryID ~= "" and key == primaryID then
+        return true, policy
+    end
+    if policy == "primary_only" then
+        return false, "ambient_speaker_not_primary"
+    end
+    if policy == "squad" then
+        if spec and matchesActorEntry(spec.squadMembers, key) then
+            return true, policy
+        end
+        return false, "ambient_speaker_not_in_squad"
+    end
+    if policy == "group" then
+        if spec and matchesActorEntry(spec.groupActorIDs, key) then
+            return true, policy
+        end
+        return false, "ambient_speaker_not_in_group"
+    end
+    return false, "ambient_mirror_disabled"
+end
+
+function Host:mirrorAmbientLine(actorID, speakerName, text, metadata)
+    local allowed, denyReason = self:canMirrorAmbient(actorID)
+    if not allowed then
+        return false, denyReason
     end
     local clean = tostring(text or "")
     clean = string.gsub(string.gsub(clean, "^%s+", ""), "%s+$", "")

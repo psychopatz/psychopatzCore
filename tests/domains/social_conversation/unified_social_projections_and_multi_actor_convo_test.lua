@@ -497,6 +497,89 @@ T.suite("social_conversation.unified_social_projections_and_multi_actor_convo", 
         EventBus.clearOwner("tick_counter_regression_test")
         TickBusMod.TickBus.Reset()
     end)
+
+    T.test("ambient_mirror_policy_isolates_one_on_one_while_allowing_squad_and_group_surfaces", function()
+        T.addPackagePaths()
+        local nowBox = { t = 30000 }
+        local playerSpoken = {}
+        isServer = function() return false end
+        isClient = function() return false end
+        installMinimalUIStubs(nowBox, playerSpoken, { withOnTick = true })
+
+        local Host = require "PsychopatzCore/UI/Conversation/PsychopatzConversationHost"
+        local Conversation = PsychopatzCore.Conversation
+
+        -- 1. Standard 1-on-1 full conversation host defaults to "none" and rejects all ambient mirroring
+        local soloHost = Host.New({
+            npcID = "mitzi_1",
+            npcName = "Mitzi",
+            mode = "in_person",
+            persistHistory = false,
+            start = "start",
+            nodes = { start = { choices = {} } },
+        }, { surface = "full", skipLifecycle = true })
+
+        T.equal(soloHost:getAmbientMirrorPolicy(), "none", "1-on-1 full host defaults to ambientMirrorPolicy=none")
+        local canBystander, reasonBystander = soloHost:canMirrorAmbient("cyrus_2")
+        T.equal(canBystander, false, "1-on-1 host rejects bystander ambient line")
+        T.equal(reasonBystander, "ambient_mirror_disabled", "returns ambient_mirror_disabled for 1-on-1 host")
+        local okSoloMirror, soloReason = soloHost:mirrorAmbientLine("cyrus_2", "Cyrus", "Save the scary stories.", {
+            eventID = "ev_solo_bleed_1",
+        })
+        T.equal(okSoloMirror, false, "mirrorAmbientLine blocks bystander bleed into 1-on-1 log")
+        T.equal(soloReason, "ambient_mirror_disabled", "block reason is ambient_mirror_disabled")
+        local okTargetAmbient = soloHost:mirrorAmbientLine("mitzi_1", "Mitzi", "Ambient murmur", {
+            eventID = "ev_solo_bleed_2",
+        })
+        T.equal(okTargetAmbient, false, "mirrorAmbientLine also blocks ambient noise on 1-on-1 host with policy=none")
+        T.equal(#soloHost.historyPart.messages, 0, "1-on-1 conversation log remains completely clean")
+        soloHost:close("test_done")
+
+        -- 2. Squad stage host (DTAbstract bodyless equivalent of nameplates) defaults to "squad"
+        local squadHost = Host.New({
+            npcID = "ora_1",
+            npcName = "Ora",
+            mode = "in_person",
+            sceneMode = "squad",
+            persistHistory = false,
+            squadMembers = {
+                { actorID = "ora_1", displayName = "Ora" },
+                { actorID = "carroll_2", displayName = "Carroll" },
+            },
+            start = "start",
+            nodes = { start = { choices = {} } },
+        }, { surface = "full", skipLifecycle = true })
+        T.equal(squadHost:getAmbientMirrorPolicy(), "squad", "squad host defaults to ambientMirrorPolicy=squad")
+        local okSquadMember = squadHost:mirrorAmbientLine("carroll_2", "Carroll", "Watching the treeline.", {
+            eventID = "ev_squad_ok_1",
+        })
+        T.equal(okSquadMember, true, "squad host mirrors explicit squad member")
+        local okSquadOutsider, outsiderReason = squadHost:mirrorAmbientLine("outsider_99", "Outsider", "Passing by.", {
+            eventID = "ev_squad_block_1",
+        })
+        T.equal(okSquadOutsider, false, "squad host rejects non-squad outsider")
+        T.equal(outsiderReason, "ambient_speaker_not_in_squad", "returns ambient_speaker_not_in_squad")
+        T.equal(#squadHost.historyPart.messages, 1, "only explicit squad member appears in squad log")
+        squadHost:close("test_done")
+
+        -- 3. Explicit primary_only policy mirrors only primary npcID and blocks bystanders
+        local primaryHost = Host.New({
+            npcID = "mitzi_1",
+            npcName = "Mitzi",
+            mode = "in_person",
+            ambientMirrorPolicy = "primary_only",
+            persistHistory = false,
+            start = "start",
+            nodes = { start = { choices = {} } },
+        }, { surface = "full", skipLifecycle = true })
+        T.equal(primaryHost:getAmbientMirrorPolicy(), "primary_only", "respects explicit primary_only policy")
+        T.equal(primaryHost:mirrorAmbientLine("mitzi_1", "Mitzi", "Hold on.", { eventID = "ev_prim_1" }), true, "allows primary npcID")
+        local okPrimOther, primReason = primaryHost:mirrorAmbientLine("cyrus_2", "Cyrus", "Hey!", { eventID = "ev_prim_2" })
+        T.equal(okPrimOther, false, "blocks bystander under primary_only")
+        T.equal(primReason, "ambient_speaker_not_primary", "returns ambient_speaker_not_primary")
+        primaryHost:close("test_done")
+        T.equal(Conversation.GetActiveHost("mitzi_1"), nil, "all test hosts cleaned up")
+    end)
 end)
 
 return T.finish("social_conversation.unified_social_projections_and_multi_actor_convo")

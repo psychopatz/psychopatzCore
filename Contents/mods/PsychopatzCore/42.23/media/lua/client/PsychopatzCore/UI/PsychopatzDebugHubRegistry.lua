@@ -31,11 +31,29 @@ local function requestedSurface(filter)
     return filter ~= "" and filter or nil
 end
 
+local function requestedQuery(filter)
+    if type(filter) ~= "table" or filter.query == nil then return "" end
+    local query = string.lower(tostring(filter.query))
+    query = string.gsub(query, "^%s+", "")
+    query = string.gsub(query, "%s+$", "")
+    return query
+end
+
 function Hub.MatchesSurface(definition, filter)
     if type(definition) ~= "table" then return false end
     local surface = requestedSurface(filter)
     if not surface then return true end
     return tostring(definition.surface or Hub.DEFAULT_SURFACE) == surface
+end
+
+function Hub.MatchesQuery(definition, filter)
+    if type(definition) ~= "table" then return false end
+    local query = requestedQuery(filter)
+    if query == "" then return true end
+    return string.find(string.lower(tostring(definition.title or "")), query, 1, true) ~= nil
+        or string.find(string.lower(tostring(definition.description or "")), query, 1, true) ~= nil
+        or string.find(string.lower(tostring(definition.source or "")), query, 1, true) ~= nil
+        or string.find(string.lower(tostring(definition.id or "")), query, 1, true) ~= nil
 end
 
 function Hub.IsAvailable(definition)
@@ -82,7 +100,8 @@ end
 function Hub.GetTools(filter)
     local result = {}
     for _, definition in pairs(Hub.tools) do
-        if Hub.MatchesSurface(definition, filter) then
+        if Hub.MatchesSurface(definition, filter)
+            and Hub.MatchesQuery(definition, filter) then
             result[#result + 1] = definition
         end
     end
@@ -92,9 +111,6 @@ end
 
 function Hub.IsGroupExpanded(source)
     local key = tostring(source or Hub.DEFAULT_SOURCE)
-    if Hub.groupExpanded[key] == nil then
-        return true
-    end
     return Hub.groupExpanded[key] == true
 end
 
@@ -126,9 +142,10 @@ function Hub.GetToolGroups(filter)
         group.tools[#group.tools + 1] = definition
     end
 
+    local hasQuery = requestedQuery(filter) ~= ""
     PC_Util.sort(groups, compareByOrderThenSource)
     for _, group in ipairs(groups) do
-        group.expanded = Hub.IsGroupExpanded(group.source)
+        group.expanded = hasQuery or Hub.IsGroupExpanded(group.source)
     end
     return groups
 end

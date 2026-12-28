@@ -39,6 +39,12 @@ local CATEGORY_ICONS = {
     survivor = "friend.png",
     quest = "defend.png",
     objective = "defend.png",
+    event = "raid.png",
+    ambush = "raid.png",
+    trap = "thief.png",
+    sos = "defend.png",
+    distress = "defend.png",
+    signal = "raid.png",
 }
 
 local function nowMs()
@@ -174,9 +180,22 @@ function Nav.Update(force)
         end
     end
 
-    -- Auto-clear on arrival within ARRIVAL_DISTANCE
+    -- Auto-clear on arrival within ARRIVAL_DISTANCE (or pin-specific arrivalDistance)
     local dist = tonumber(resolved.distance)
-    if dist ~= nil and dist <= Nav.ARRIVAL_DISTANCE then
+    local arrivalDist = (type(pin.meta) == "table" and tonumber(pin.meta.arrivalDistance))
+        or Nav.ARRIVAL_DISTANCE
+    if dist ~= nil and dist <= arrivalDist then
+        local evtReg = PsychopatzCore and PsychopatzCore.MapEventTypes or nil
+        if evtReg and type(evtReg.Get) == "function" then
+            local evDef = (type(pin.meta) == "table" and pin.meta.eventType and evtReg.Get(pin.meta.eventType))
+                or evtReg.Get(resolved.category)
+            if evDef and type(evDef.onArrival) == "function" then
+                pcall(evDef.onArrival, pin, player)
+            end
+        end
+        if type(pin.meta) == "table" and pin.meta.unpinOnArrival == true then
+            MapTracking.Unpin(pinID)
+        end
         Nav.StopNavigation("arrived", true)
         return false
     end
@@ -184,9 +203,18 @@ function Nav.Update(force)
     local markers = PsychopatzCore and PsychopatzCore.EventMarkers or nil
     local setFn = markers and (markers.Set or markers.set) or nil
     if type(setFn) ~= "function" then return false end
-    local icon = (pin.meta and pin.meta.markerIcon)
-        or CATEGORY_ICONS[tostring(resolved.category or "place")]
-        or "roadblock.png"
+    local icon = (pin.meta and pin.meta.markerIcon) or nil
+    if not icon then
+        local evtReg = PsychopatzCore and PsychopatzCore.MapEventTypes or nil
+        if evtReg and type(evtReg.Get) == "function" then
+            local def = (pin.meta and pin.meta.eventType and evtReg.Get(pin.meta.eventType))
+                or evtReg.Get(resolved.category)
+            if def and def.markerIcon then
+                icon = def.markerIcon
+            end
+        end
+    end
+    icon = icon or CATEGORY_ICONS[tostring(resolved.category or "place")] or "roadblock.png"
     local color = resolved.color or { r = 0.45, g = 1.0, b = 0.55 }
     local label = tostring(resolved.label or pinID)
     local portraitSpec = (type(MapTracking.ResolvePortraitSpec) == "function")

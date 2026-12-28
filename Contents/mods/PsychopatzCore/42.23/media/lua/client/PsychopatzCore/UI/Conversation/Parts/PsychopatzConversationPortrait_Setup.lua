@@ -29,10 +29,14 @@ function Portrait:createChildren()
     )
     self.portrait:initialise()
     self.portrait:instantiate()
+    -- Keep right/bottom anchors off: Portrait:onPartResize() and onResize()
+    -- explicitly size self.portrait via setPortraitBounds(). Leaving Java's
+    -- anchorRight/anchorBottom enabled causes UIElement.onResize() to apply
+    -- the parent's width/height delta a second time on the next frame.
     self.portrait:setAnchorLeft(true)
-    self.portrait:setAnchorRight(true)
+    self.portrait:setAnchorRight(false)
     self.portrait:setAnchorTop(true)
-    self.portrait:setAnchorBottom(true)
+    self.portrait:setAnchorBottom(false)
     Input.InstallLayoutPointerBridge(self, self.portrait)
     Input.InstallLayoutPointerBridge(self, self.portrait.modelView)
 
@@ -97,6 +101,10 @@ function Portrait:onPartResize()
         self.portrait:setPortraitBounds(2, 2, self.width - 4, self.height - 4)
     end
     self:syncResizeGrip()
+end
+
+function Portrait:onResize()
+    self:onPartResize()
 end
 
 function Portrait:new(x, y, width, height, options)

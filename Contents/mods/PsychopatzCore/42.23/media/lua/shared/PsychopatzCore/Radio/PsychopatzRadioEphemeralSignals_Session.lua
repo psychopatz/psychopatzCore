@@ -62,6 +62,14 @@ function Role.attach(Ephemeral)
                 if ok and type(res) == "table" then custom = res; break end
             end
         end
+        if not custom then
+            local okR, eventRadio = pcall(require, "PsychopatzCore/World/MapEvents/PsychopatzMapEventRadio")
+            if okR and type(eventRadio) == "table" and type(eventRadio.BuildSessionSpec) == "function" then
+                local okS, built = pcall(eventRadio.BuildSessionSpec, entry, context, radioWindow, sigMeta)
+                if okS and type(built) == "table" then custom = built end
+                pcall(eventRadio.MaybePinOnTrigger, "hail", entry, sigMeta, context)
+            end
+        end
 
         local lines = type(entry.lines) == "table" and entry.lines or {}
         local opening = {}
@@ -86,6 +94,17 @@ function Role.attach(Ephemeral)
             },
         }
 
+        local startNode = (custom and custom.start) or "landing"
+        local nodes = nil
+        if custom and type(custom.nodes) == "table" then
+            nodes = custom.nodes
+            if type(nodes[startNode]) == "table" and (nodes[startNode].text == nil or nodes[startNode].text == "") then
+                nodes[startNode].text = opening[1]
+            end
+        else
+            nodes = { landing = { text = opening[1], choices = choices } }
+        end
+
         local player = (context and context.player) or I.currentPlayer()
         local spec = {
             namespace = tostring(entry.ownerModID or "PsychopatzCore") .. ".EphemeralRadio",
@@ -99,8 +118,8 @@ function Role.attach(Ephemeral)
                 ephemeralCategory = entry.category, signalInfo = sigMeta,
                 resolveSpeakerName = function() return speakerLabel end,
             },
-            start = "landing",
-            nodes = { landing = { text = opening[1], choices = choices } },
+            start = startNode,
+            nodes = nodes,
             onInlineSubmit = function(owner, value)
                 local text = tostring(value or "")
                 if text == "" then return false, "empty_text" end
@@ -146,6 +165,10 @@ function Role.attach(Ephemeral)
 
     function Ephemeral.NotifyIntercepted(entry, context, radioWindow, sigMeta)
         if type(entry) ~= "table" then return false end
+        local okR, eventRadio = pcall(require, "PsychopatzCore/World/MapEvents/PsychopatzMapEventRadio")
+        if okR and type(eventRadio) == "table" and type(eventRadio.MaybePinOnTrigger) == "function" then
+            pcall(eventRadio.MaybePinOnTrigger, "intercept", entry, sigMeta, context)
+        end
         local openedHost = Ephemeral.OpenInteractiveSession(entry, context, radioWindow, sigMeta)
         if not openedHost and radioWindow and type(radioWindow.emitRadioFlavor) == "function" then
             local lineText = entry.summary or (entry.lines and entry.lines[1] and entry.lines[1].text)
@@ -181,6 +204,10 @@ function Role.attach(Ephemeral)
         local entry = Ephemeral._signals[sigID]
         if not entry then return false, "ephemeral_not_found" end
         local actionID = tostring(args.actionID or "intercept")
+        local okR, eventRadio = pcall(require, "PsychopatzCore/World/MapEvents/PsychopatzMapEventRadio")
+        if okR and type(eventRadio) == "table" and type(eventRadio.DispatchServerAction) == "function" then
+            pcall(eventRadio.DispatchServerAction, actionID, entry, args.extra, player)
+        end
         for _, fn in pairs(Ephemeral._serverListeners) do
             if type(fn) == "function" then pcall(fn, player, entry, args) end
         end

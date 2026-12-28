@@ -121,7 +121,7 @@ end
 function Arch.DrawOpeningsOnWall(panel, doors, windows, zoneX, zoneW, wallBotY, wallH, panX, alpha, lr, lg, lb, sky, isHouseExterior, hasCurtains, weather, anchorZ, windowLit)
     local narrow = (zoneW < 340)
     if doors and #doors > 0 then
-        local dLim = (narrow or isHouseExterior) and 1 or min(#doors, #DOOR_SLOTS)
+        local dLim = min(#doors, (narrow or isHouseExterior) and 1 or #DOOR_SLOTS)
         for i = 1, dLim do
             local door = doors[i]
             local style = door.kind or "wood"
@@ -134,7 +134,7 @@ function Arch.DrawOpeningsOnWall(panel, doors, windows, zoneX, zoneW, wallBotY, 
         end
     end
     if windows and #windows > 0 then
-        local wLim = narrow and 1 or min(#windows, #WINDOW_SLOTS)
+        local wLim = min(#windows, narrow and 1 or #WINDOW_SLOTS)
         local sillY = wallBotY - floor(wallH * 0.28)
         for i = 1, wLim do
             local winH = max(26, floor(wallH * 0.46))
@@ -291,7 +291,7 @@ local function drawWallArt(panel, snap, backX, backW, wallBotY, wallH, panX, alp
     local narrow = (backW < 340)
     local hasWin = (snap.windows and #snap.windows > 0)
     local hasDoor = (snap.doors and #snap.doors > 0)
-    local lim = denseUpper and 1 or (narrow and 1 or min(#art, 3))
+    local lim = min(#art, (denseUpper or narrow) and 1 or 3)
     local slotCount, firstFreeX = 0, nil
     for s = 1, #WALL_ART_SLOTS do
         local frac = WALL_ART_SLOTS[s]
@@ -377,7 +377,7 @@ local function drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, w
     if upper and #upper > 0 then
         local cabH = max(24, floor(wallH * 0.30))
         local cabY = wallBotY - floor(wallH * 0.92)
-        local lim = narrow and 2 or min(#upper, 5)
+        local lim = min(#upper, narrow and 2 or 5)
         local slots = { 0.16, 0.30, 0.64, 0.78, 0.89 }
         local used = 0
         for s = 1, #slots do
@@ -386,6 +386,7 @@ local function drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, w
             if not isWallSlotBlocked(snap, frac, narrow) then
                 used = used + 1
                 local a = upper[used]
+                if not a then break end
                 local dw = max(26, floor(cabH * Mounts.AspectFor(a.kind)))
                 local dx = backX + floor(backW * frac - dw * 0.5 + panX * 0.22)
                 Mounts.Draw(panel, a.kind, dx, cabY, dw, cabH, lr, lg, lb, alpha)
@@ -397,7 +398,7 @@ local function drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, w
     if surf and #surf > 0 and snap.hasCounter then
         local cH = max(24, floor(wallH * 0.38))
         local counterTopY = wallBotY - cH - 3
-        local lim = narrow and 2 or min(#surf, 4)
+        local lim = min(#surf, narrow and 2 or 4)
         local slots = { 0.16, 0.30, 0.72, 0.86 }
         local used = 0
         for s = 1, #slots do
@@ -406,6 +407,7 @@ local function drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, w
             if not (snap.doors and #snap.doors > 0 and abs(frac - DOOR_SLOTS[1]) < 0.11) then
                 used = used + 1
                 local a = surf[used]
+                if not a then break end
                 local dh = max(16, floor(wallH * 0.18))
                 local dw = max(16, floor(dh * Mounts.AspectFor(a.kind)))
                 local dx = backX + floor(backW * frac - dw * 0.5 + panX * 0.24)
@@ -417,7 +419,7 @@ local function drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, w
     -- 3. MID_WALL_MOUNT tier (wall TVs, shelves, clocks, mirrors in collision-free slots!).
     local mounts = snap.wallMounts
     if mounts and #mounts > 0 then
-        local lim = narrow and 1 or min(#mounts, 4)
+        local lim = min(#mounts, narrow and 1 or 4)
         local slots = { 0.20, 0.38, 0.68, 0.84 }
         local used = 0
         for s = 1, #slots do
@@ -426,6 +428,7 @@ local function drawUpperCabinetsAndMounts(panel, snap, backX, backW, wallBotY, w
             if not isWallSlotBlocked(snap, frac, narrow) then
                 used = used + 1
                 local a = mounts[used]
+                if not a then break end
                 local dh = max(20, floor(wallH * ((a.kind == "clock") and 0.18 or 0.26)))
                 local dw = max(18, floor(dh * Mounts.AspectFor(a.kind)))
                 local cy = wallBotY - floor(wallH * 0.62)

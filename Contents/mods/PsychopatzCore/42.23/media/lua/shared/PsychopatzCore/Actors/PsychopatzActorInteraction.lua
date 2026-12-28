@@ -460,8 +460,12 @@ function Interaction.HandleClientResult(args)
                     outcome.view = viewOrBool
                     outcome.openReason = openReason or "opened"
                 else
+                    local reasonStr = tostring(openReason or viewOrBool or "open_failed")
                     outcome.opened = false
-                    outcome.openReason = tostring(openReason or viewOrBool or "open_failed")
+                    outcome.openReason = reasonStr
+                    if string.sub(reasonStr, -8) == "_pending" then
+                        outcome.pending = true
+                    end
                 end
                 break
             end
@@ -469,7 +473,7 @@ function Interaction.HandleClientResult(args)
     end
 
     Interaction.LastResult = outcome
-    if not outcome.accepted or not outcome.opened then
+    if not outcome.accepted or (not outcome.opened and outcome.pending ~= true) then
         local errReason = tostring((not outcome.accepted and outcome.reason)
             or outcome.openReason or "unavailable")
         print("[PsychopatzCore][ActorInteraction][WARN] target="

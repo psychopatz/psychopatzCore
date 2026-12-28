@@ -317,12 +317,7 @@ if Host and Host.Tools and Host.Tools.Register then
         order = 35,
         field = "psychopatzTrackingHubButton",
         width = 118,
-        visible = function()
-            local hubUI = getTrackingHub()
-            local pinned = hubUI and type(hubUI.IsPinnedOpen) == "function" and hubUI.IsPinnedOpen() == true
-            return trackedCount() > 0 or pinned
-                or (Client and Client.IsDebugPresentationEnabled and Client.IsDebugPresentationEnabled() == true)
-        end,
+        visible = function() return true end,
         title = function()
             local count = trackedCount()
             local base = count > 0

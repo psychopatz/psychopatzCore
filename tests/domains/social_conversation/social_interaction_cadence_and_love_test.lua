@@ -119,22 +119,62 @@ T.suite("social_conversation.social_interaction_cadence_and_love", function()
         T.equal(s2.poolID, "social.affection.spam_amused", "Amused maps to spam_amused pool")
         Cadence.Record("player:1", "npc_a", "love", 10.05, 2.0)
 
-        -- Stage 3: weirded_out (count == 2, tol=2 -> <= tol+1)
+        -- Stage 3: weirded_out (count == 2, tol=2 -> <= tol)
         ctx.worldAgeHours = 10.10
         local s3 = Cadence.Evaluate("player:1", "npc_a", "love", ctx)
         T.equal(s3.stage, "weirded_out", "Third rapid act is weirded_out")
         T.equal(s3.allowPhysical, false, "Weirded out declines physical contact")
         T.equal(s3.feeling, "suspicious", "Weirded out shifts feeling to suspicious")
         Cadence.Record("player:1", "npc_a", "love", 10.10, 2.0)
-        Cadence.Record("player:1", "npc_a", "love", 10.12, 2.0)
 
-        -- Stage 4: annoyed (count == 4 > tol+1)
+        -- Stage 4: annoyed (count == 3 > tol=2)
         ctx.worldAgeHours = 10.15
         local s4 = Cadence.Evaluate("player:1", "npc_a", "love", ctx)
-        T.equal(s4.stage, "annoyed", "Repeated spam reaches annoyed")
+        T.equal(s4.stage, "annoyed", "Fourth rapid act reaches annoyed for tol=2")
         T.equal(s4.approvalDelta, -2, "Annoyed applies -2 approval penalty")
         T.equal(s4.moraleDelta, -1, "Annoyed applies -1 morale penalty")
         T.equal(s4.allowPhysical, false, "Annoyed blocks physical contact")
+
+        -- High-tolerance spouse curve (tol=3): 0=genuine, 1-2=amused, 3=weirded_out, 4+=annoyed
+        local spouseCtx = { worldAgeHours = 20.0, windowHours = 2.0, baseTolerance = 2, bondClass = "lover" }
+        T.equal(Cadence.Evaluate("player:1", "npc_spouse", "love", spouseCtx).stage, "genuine", "Spouse 0=genuine")
+        Cadence.Record("player:1", "npc_spouse", "love", 20.0, 2.0)
+        spouseCtx.worldAgeHours = 20.05
+        T.equal(Cadence.Evaluate("player:1", "npc_spouse", "love", spouseCtx).stage, "amused", "Spouse 1=amused")
+        Cadence.Record("player:1", "npc_spouse", "love", 20.05, 2.0)
+        spouseCtx.worldAgeHours = 20.10
+        T.equal(Cadence.Evaluate("player:1", "npc_spouse", "love", spouseCtx).stage, "amused", "Spouse 2=amused")
+        Cadence.Record("player:1", "npc_spouse", "love", 20.10, 2.0)
+        spouseCtx.worldAgeHours = 20.15
+        T.equal(Cadence.Evaluate("player:1", "npc_spouse", "love", spouseCtx).stage, "weirded_out", "Spouse 3=weirded_out")
+        Cadence.Record("player:1", "npc_spouse", "love", 20.15, 2.0)
+        spouseCtx.worldAgeHours = 20.20
+        T.equal(Cadence.Evaluate("player:1", "npc_spouse", "love", spouseCtx).stage, "annoyed", "Spouse 4=annoyed")
+
+        -- Low-tolerance reserved/strained curve (tol=1): 0=genuine, 1=weirded_out, 2+=annoyed
+        local resCtx = { worldAgeHours = 20.0, windowHours = 2.0, baseTolerance = 2, sociability = 30 }
+        T.equal(Cadence.Evaluate("player:1", "npc_res", "love", resCtx).stage, "genuine", "Reserved 0=genuine")
+        Cadence.Record("player:1", "npc_res", "love", 20.0, 2.0)
+        resCtx.worldAgeHours = 20.05
+        T.equal(Cadence.Evaluate("player:1", "npc_res", "love", resCtx).stage, "weirded_out", "Reserved 1=weirded_out")
+        Cadence.Record("player:1", "npc_res", "love", 20.05, 2.0)
+        resCtx.worldAgeHours = 20.10
+        T.equal(Cadence.Evaluate("player:1", "npc_res", "love", resCtx).stage, "annoyed", "Reserved 2=annoyed")
+
+        -- 3-arg RepeatHistory reunion reset (>= 12h since last visit)
+        local RepeatHistory = require("PsychopatzCore/Conversation/PsychopatzConversationRepeatHistory")
+        RepeatHistory.Reset()
+        RepeatHistory.RecordVisit("player:1", "npc_spouse", 20.0)
+        local reunEval = Cadence.Evaluate("player:1", "npc_spouse", "love", {
+            worldAgeHours = 33.0, -- 13h gap since visit at 20.0
+            windowHours = 24.0,
+            checkRepeatHistory = true,
+            characterUUID = "player:1",
+            npcID = "npc_spouse",
+        })
+        T.equal(reunEval.stage, "genuine", "RepeatHistory 3-arg 12h+ visit gap resets cadence to genuine")
+        T.equal(reunEval.resetReason, "reunion", "Reset reason reports reunion")
+        RepeatHistory.Reset()
 
         -- Natural reset on post-combat survival
         ctx.postCombat = true
@@ -182,6 +222,20 @@ T.suite("social_conversation.social_interaction_cadence_and_love", function()
 
         local parseMiss = Semantic.Parse("I missed you so much")
         T.equal(parseMiss and parseMiss.speechAct, "MISS_YOU", "'I missed you so much' parses as MISS_YOU")
+
+        -- Negation guard: negated love/miss phrases must NEVER emit EXPRESS_LOVE or MISS_YOU
+        for _, negPhrase in ipairs({
+            "i don't love you",
+            "i dont love you",
+            "i never loved you",
+            "stop saying i love you",
+            "i don't miss you",
+        }) do
+            local pNeg = Semantic.Parse(negPhrase)
+            local act = pNeg and (pNeg.speechAct or pNeg.intent) or ""
+            T.truthy(act ~= "EXPRESS_LOVE" and act ~= "MISS_YOU",
+                "Negated phrase '" .. negPhrase .. "' must NOT emit EXPRESS_LOVE/MISS_YOU (got " .. tostring(act) .. ")")
+        end
 
         -- Feeling stimulus rules across bonds
         Feeling.Reset()

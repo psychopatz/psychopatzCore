@@ -9,6 +9,8 @@
 local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local SpatialRelation = PsychopatzCore and PsychopatzCore.SpatialRelation
     or require "PsychopatzCore/Spatial/PsychopatzSpatialRelation"
+local MapEventTypes = PsychopatzCore and PsychopatzCore.MapEventTypes
+    or require "PsychopatzCore/World/MapEvents/PsychopatzMapEventTypes"
 
 PsychopatzCore = PsychopatzCore or {}
 local Tracking = PsychopatzCore.MapTracking or {}
@@ -39,6 +41,7 @@ local DEFAULT_PIN_COLORS = {
     quest = { r = 0.98, g = 0.62, b = 0.20, a = 1.0 },
     objective = { r = 0.98, g = 0.62, b = 0.20, a = 1.0 },
     waypoint = { r = 0.82, g = 0.68, b = 0.98, a = 1.0 },
+    event = { r = 0.96, g = 0.38, b = 0.34, a = 1.0 },
 }
 
 Tracking.DEFAULT_RADIO_DURATION_HOURS = 2.0
@@ -70,11 +73,18 @@ end
 function Tracking.RequiresRadio(pin)
     if type(pin) ~= "table" then return false end
     if pin.meta and pin.meta.requiresRadio == false then return false end
+    if pin.meta and pin.meta.requiresRadio == true then return true end
+    if pin.kind == "event" then return false end
     local cat = string.lower(tostring(pin.category or ""))
     if cat == "base" or cat == "settlement" or cat == "place"
         or cat == "waypoint" or cat == "quest" or cat == "objective"
+        or cat == "event"
     then
         return false
+    end
+    if MapEventTypes and type(MapEventTypes.Has) == "function" and MapEventTypes.Has(cat) then
+        local def = MapEventTypes.Get(cat)
+        return def and def.requiresRadio == true or false
     end
     return pin.kind == "actor" or cat == "trader" or cat == "survivor" or cat == "colonist" or cat == "companion"
 end
@@ -216,7 +226,7 @@ local function normalizePinSpec(specOrID, options)
     local id = trim(raw.id or raw.actorID)
     if id == "" then return nil end
     local kind = string.lower(trim(raw.kind or options.kind or (raw.actorID and "actor" or "objective")))
-    if kind ~= "actor" and kind ~= "objective" and kind ~= "waypoint" then
+    if kind ~= "actor" and kind ~= "objective" and kind ~= "waypoint" and kind ~= "event" then
         kind = "objective"
     end
     local actorID = kind == "actor" and trim(raw.actorID or id) or (raw.actorID and trim(raw.actorID) or nil)
@@ -922,6 +932,144 @@ if Events and not Tracking._resetHooksInstalled then
     if Events.OnCreatePlayer and type(Events.OnCreatePlayer.Add) == "function" then
         Events.OnCreatePlayer.Add(hydrateSession)
     end
+end
+
+-- Self-registering map event type registry facade.
+-- Expansion mods can call either PsychopatzCore.MapEventTypes.Register(...)
+-- or PsychopatzCore.MapTracking.RegisterEventType(...) from split definition files.
+function Tracking.RegisterEventType(eventType, def)
+    return MapEventTypes.Register(eventType, def)
+end
+
+function Tracking.RegisterEventTypes(defsMap)
+    return MapEventTypes.RegisterMany(defsMap)
+end
+
+function Tracking.UnregisterEventType(eventType)
+    return MapEventTypes.Unregister(eventType)
+end
+
+function Tracking.ListEventTypes()
+    return MapEventTypes.List()
+end
+
+function Tracking.GetEventTypeDefaults(eventType)
+    return MapEventTypes.GetOrDefault(eventType)
+end
+
+-- Agnostic Core API for pinning ephemeral or persistent map events (ambushes, traps,
+-- distress/SOS signals, supply caches, roadblocks, future map-event expansion mods).
+-- Deduplicates by stable "event:<id>" pin ID, persists flat meta fields via ModData,
+-- and optionally focuses or starts HUD navigation via PsychopatzCore.MapTrackingNavigator.
+function Tracking.PinEvent(spec)
+    if type(spec) ~= "table" then return nil, "invalid_spec" end
+    local x = tonumber(spec.x)
+    local y = tonumber(spec.y)
+    if x == nil or y == nil then return nil, "missing_coords" end
+    local z = tonumber(spec.z) or 0
+
+    local rawEventType = string.lower(tostring(spec.eventType or spec.subtype or "event"))
+    local resolvedType = MapEventTypes.ResolveID(rawEventType) or rawEventType
+    local defaults = MapEventTypes.GetOrDefault(resolvedType)
+
+    local rawId = spec.id or spec.eventID or spec.signalID
+    if rawId == nil or tostring(rawId) == "" then
+        rawId = string.format("%s_%d_%d", resolvedType, math.floor(x + 0.5), math.floor(y + 0.5))
+    end
+    local pinID = tostring(rawId)
+    if not string.find(pinID, "^event:") then
+        pinID = "event:" .. pinID
+    end
+
+    local expiresAtHours = tonumber(spec.expiresAtHours)
+    local ttl = tonumber(spec.ttlHours)
+    if ttl == nil and tonumber(defaults.ttlHours) ~= nil then
+        ttl = tonumber(defaults.ttlHours)
+    end
+    if expiresAtHours == nil and ttl ~= nil and ttl > 0 then
+        local nowH = currentWorldAgeHours()
+        if nowH ~= nil then
+            expiresAtHours = nowH + ttl
+        end
+    end
+
+    local meta = {}
+    if type(spec.meta) == "table" then
+        for k, v in pairs(spec.meta) do
+            if type(v) == "string" or type(v) == "number" or type(v) == "boolean" then
+                meta[k] = v
+            end
+        end
+    end
+    meta.eventType = resolvedType
+    meta.markerIcon = tostring(spec.markerIcon or meta.markerIcon or defaults.markerIcon or "raid.png")
+    if spec.requiresRadio ~= nil then
+        meta.requiresRadio = spec.requiresRadio == true
+    elseif meta.requiresRadio == nil then
+        meta.requiresRadio = defaults.requiresRadio == true
+    end
+    local radius = tonumber(spec.radius)
+    if radius == nil and tonumber(defaults.radius) ~= nil then
+        radius = tonumber(defaults.radius)
+    end
+    if radius ~= nil and radius > 0 then
+        meta.radius = radius
+    end
+    if spec.arrivalDistance ~= nil and tonumber(spec.arrivalDistance) ~= nil then
+        meta.arrivalDistance = math.max(1, tonumber(spec.arrivalDistance))
+    elseif meta.arrivalDistance == nil then
+        meta.arrivalDistance = defaults.arrivalDistance or 18
+    end
+    if spec.unpinOnArrival ~= nil then
+        meta.unpinOnArrival = spec.unpinOnArrival == true
+    elseif meta.unpinOnArrival == nil then
+        meta.unpinOnArrival = defaults.unpinOnArrival ~= false
+    end
+    if spec.source ~= nil then
+        meta.source = tostring(spec.source)
+    elseif meta.source == nil and defaults.source ~= nil then
+        meta.source = tostring(defaults.source)
+    end
+
+    local color = type(spec.color) == "table" and spec.color or defaults.color or DEFAULT_PIN_COLORS.event
+    local resolvedLabel = (spec.label ~= nil and spec.label ~= "")
+        and MapEventTypes.ResolveText(spec.label)
+        or MapEventTypes.ResolveText(defaults.label)
+    local subtitle = spec.subtitle ~= nil
+        and MapEventTypes.ResolveText(spec.subtitle)
+        or MapEventTypes.ResolveText(defaults.subtitle)
+    local pin, err = Tracking.Pin({
+        id = pinID,
+        kind = "event",
+        category = "event",
+        label = resolvedLabel,
+        subtitle = subtitle,
+        status = spec.status and tostring(spec.status) or nil,
+        x = x,
+        y = y,
+        z = z,
+        color = color,
+        frequencyKhz = tonumber(spec.frequencyKhz),
+        pinnedBy = tostring(spec.pinnedBy or "event"),
+        expiresAtHours = expiresAtHours,
+        meta = meta,
+    })
+    if not pin then
+        return nil, err
+    end
+
+    if spec.focus == true then
+        Tracking.SetFocus(pin.id)
+    end
+
+    if spec.navigate == true then
+        local nav = PsychopatzCore and PsychopatzCore.MapTrackingNavigator or nil
+        if nav and type(nav.StartNavigation) == "function" then
+            pcall(nav.StartNavigation, pin.id)
+        end
+    end
+
+    return pin
 end
 
 return Tracking

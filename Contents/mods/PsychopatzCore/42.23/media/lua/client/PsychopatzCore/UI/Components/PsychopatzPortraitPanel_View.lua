@@ -383,4 +383,18 @@ function Window:setPortraitBounds(x, y, width, height)
     end
 end
 
+function Window:onResize()
+    if ISPanel.onResize then ISPanel.onResize(self) end
+    local padding = tonumber(self.padding) or 2
+    if self.modelView then
+        Layout.SetBounds(
+            self.modelView,
+            padding,
+            padding,
+            math.max(1, self.width - padding * 2),
+            math.max(1, self.height - padding * 2)
+        )
+    end
+end
+
 return Window

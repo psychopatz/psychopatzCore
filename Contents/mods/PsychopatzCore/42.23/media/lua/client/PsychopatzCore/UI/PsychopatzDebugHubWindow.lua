@@ -47,6 +47,12 @@ end
 
 function PsychopatzDebugHubWindow:createChildren()
     PsychopatzWindow.createChildren(self)
+    self.search = UI.CreateSearchEntry(self, {
+        width = 120,
+        height = Layout.Pixels(28, self.uiScale),
+        clearButton = true,
+        onTextChange = function() self:rebuildCards() end,
+    })
     self.toolList = UI.CreateList(self, { itemHeight = Layout.Pixels(58, self.uiScale), doDrawItem = Renderer.DrawItem })
     self.toolList.onMouseDown = function(list, x, y)
         return self:onToolListMouseDown(list, x, y)
@@ -74,11 +80,18 @@ end
 
 function PsychopatzDebugHubWindow:onResponsiveLayout()
     local rect = self:getContentRect({ top = 55, bottom = 48 })
-    Layout.SetBounds(self.toolList, rect.x, rect.y, rect.width, rect.height)
+    local gap = Layout.Pixels(8, self.uiScale)
+    local searchH = Layout.Pixels(28, self.uiScale)
+    if self.search then
+        Layout.SetBounds(self.search, rect.x, rect.y, rect.width, searchH)
+    end
+    local listY = self.search and (rect.y + searchH + gap) or rect.y
+    local listH = self.search and math.max(1, rect.height - searchH - gap) or rect.height
+    Layout.SetBounds(self.toolList, rect.x, listY, rect.width, listH)
     local buttons = { self.launchButton, self.hubCloseButton }
-    local buttonWidth = math.min(Layout.Pixels(180, self.uiScale), math.floor((rect.width - Layout.Pixels(8, self.uiScale)) / 2))
+    local buttonWidth = math.min(Layout.Pixels(180, self.uiScale), math.floor((rect.width - gap) / 2))
     for _, button in ipairs(buttons) do button.psychopatzPreferredWidth = buttonWidth end
-    Layout.Flow(buttons, { x = rect.x, y = rect.y + rect.height + Layout.Pixels(8, self.uiScale), width = rect.width }, { scale = self.uiScale })
+    Layout.Flow(buttons, { x = rect.x, y = rect.y + rect.height + gap, width = rect.width }, { scale = self.uiScale })
 end
 
 function PsychopatzDebugHubWindow:onCloseClick()

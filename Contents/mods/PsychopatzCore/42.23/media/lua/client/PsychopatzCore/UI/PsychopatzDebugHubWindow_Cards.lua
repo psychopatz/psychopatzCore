@@ -9,8 +9,10 @@ function Cards.Rebuild(window)
     local selectedId = window.selectedToolId or (selected and selected.item
         and selected.item.kind ~= "group" and selected.item.id or nil)
     local surface = window.surface or Hub.DEFAULT_SURFACE
-    window.definitions = Hub.GetTools(surface)
-    window.groups = Hub.GetToolGroups(surface)
+    local query = window.search and window.search.getText and window.search:getText() or ""
+    local filter = { surface = surface, query = query }
+    window.definitions = Hub.GetTools(filter)
+    window.groups = Hub.GetToolGroups(filter)
     window.toolList:clear()
     local restoredSelection = false
     for _, group in ipairs(window.groups) do

@@ -44,6 +44,12 @@ local CATEGORY_LABELS = {
     base = "SETTLEMENTS",
     place = "PLACES",
     waypoint = "PLACES",
+    event = "EVENTS",
+    ambush = "EVENTS",
+    trap = "EVENTS",
+    sos = "EVENTS",
+    distress = "EVENTS",
+    signal = "EVENTS",
     companion = "SQUAD",
     quest = "QUESTS",
     objective = "QUESTS",
@@ -56,8 +62,9 @@ local CATEGORY_ORDER = {
     survivor = 4,
     settlement = 5,
     place = 6,
-    quest = 7,
-    companion = 8,
+    event = 7,
+    quest = 8,
+    companion = 9,
 }
 
 local CATEGORY_ICON_FILES = {
@@ -65,6 +72,12 @@ local CATEGORY_ICON_FILES = {
     base = "tent.png",
     place = "roadblock.png",
     waypoint = "roadblock.png",
+    event = "raid.png",
+    ambush = "raid.png",
+    trap = "thief.png",
+    sos = "defend.png",
+    distress = "defend.png",
+    signal = "raid.png",
     colonist = "crew.png",
     companion = "crew.png",
     trader = "loot.png",
@@ -78,6 +91,14 @@ local function normalizeTabCategory(cat)
     if c == "base" then return "settlement" end
     if c == "waypoint" then return "place" end
     if c == "objective" then return "quest" end
+    if c == "event" then return "event" end
+    local evtReg = PsychopatzCore and PsychopatzCore.MapEventTypes or nil
+    if evtReg and type(evtReg.Has) == "function" and evtReg.Has(c) then
+        return "event"
+    end
+    if c == "ambush" or c == "trap" or c == "sos" or c == "distress" or c == "signal" then
+        return "event"
+    end
     if c == "" then return "place" end
     return c
 end
@@ -195,7 +216,19 @@ end
 
 local function resolveCategoryIconTexture(row)
     if type(getTexture) ~= "function" then return nil end
-    local iconName = (type(row.meta) == "table" and row.meta.markerIcon)
+    local meta = type(row.meta) == "table" and row.meta or nil
+    local iconName = meta and meta.markerIcon or nil
+    if not iconName then
+        local evtReg = PsychopatzCore and PsychopatzCore.MapEventTypes or nil
+        if evtReg and type(evtReg.Get) == "function" then
+            local def = (meta and meta.eventType and evtReg.Get(meta.eventType))
+                or evtReg.Get(row.category)
+            if def and def.markerIcon then
+                iconName = def.markerIcon
+            end
+        end
+    end
+    iconName = iconName
         or CATEGORY_ICON_FILES[tostring(row.category or "place")]
         or CATEGORY_ICON_FILES[normalizeTabCategory(row.category)]
         or "roadblock.png"
@@ -829,9 +862,25 @@ local function renderNonActorPins(map)
         if row.kind ~= "actor" and tonumber(row.x) ~= nil and tonumber(row.y) ~= nil then
             local sx = map.mapAPI:worldToUIX(tonumber(row.x), tonumber(row.y))
             local sy = map.mapAPI:worldToUIY(tonumber(row.x), tonumber(row.y))
-            local size = row.focused and 13 or 10
-            local half = size / 2
             local col = row.color or { r = 0.98, g = 0.62, b = 0.20, a = 1.0 }
+            local searchRadius = type(row.meta) == "table" and tonumber(row.meta.radius) or nil
+            if searchRadius and searchRadius > 0 then
+                local edgeX = map.mapAPI:worldToUIX(tonumber(row.x) + searchRadius, tonumber(row.y))
+                local uiRadius = math.max(12, math.abs(edgeX - sx))
+                if PIN_DOT_TEXTURE and map.drawTextureScaledAspect then
+                    map:drawTextureScaledAspect(
+                        PIN_DOT_TEXTURE,
+                        sx - uiRadius, sy - uiRadius, uiRadius * 2, uiRadius * 2,
+                        0.12 + 0.05 * pulse, col.r, col.g, col.b
+                    )
+                end
+                drawPinCircleRing(map, sx, sy, uiRadius, col.r, col.g, col.b, 0.55 + 0.20 * pulse)
+            end
+            local isIconPin = (row.kind == "event")
+                or (type(row.meta) == "table" and type(row.meta.markerIcon) == "string" and row.meta.markerIcon ~= "")
+            local iconTex = isIconPin and resolveCategoryIconTexture(row) or nil
+            local size = iconTex and (row.focused and 24 or 20) or (row.focused and 13 or 10)
+            local half = size / 2
             if row.focused then
                 local ring = half + 4 + math.floor(pulse * 4)
                 local ringAlpha = 0.65 + 0.30 * pulse
@@ -845,7 +894,18 @@ local function renderNonActorPins(map)
                     map:drawRectBorder(sx - ring, sy - ring, ring * 2, ring * 2, ringAlpha, col.r, col.g, col.b)
                 end
             end
-            if PIN_DOT_TEXTURE and map.drawTextureScaledAspect then
+            if iconTex and map.drawTextureScaledAspect then
+                local bgPad = 3
+                if PIN_DOT_TEXTURE then
+                    map:drawTextureScaledAspect(PIN_DOT_TEXTURE,
+                        sx - half - bgPad, sy - half - bgPad,
+                        size + bgPad * 2, size + bgPad * 2,
+                        0.88, 0.05, 0.06, 0.08)
+                end
+                drawPinCircleRing(map, sx, sy, half + bgPad, col.r, col.g, col.b, 0.90)
+                map:drawTextureScaledAspect(iconTex, sx - half, sy - half, size, size,
+                    col.a or 1, 1, 1, 1)
+            elseif PIN_DOT_TEXTURE and map.drawTextureScaledAspect then
                 local pad = 1.5
                 map:drawTextureScaledAspect(PIN_DOT_TEXTURE, sx - half - pad, sy - half - pad,
                     size + pad * 2, size + pad * 2, 0.95, 0.05, 0.05, 0.05)

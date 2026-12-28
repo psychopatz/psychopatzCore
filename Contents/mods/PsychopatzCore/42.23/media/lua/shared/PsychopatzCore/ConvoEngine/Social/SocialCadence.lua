@@ -132,7 +132,7 @@ function Cadence.ComputeTolerance(ctx)
     return tol
 end
 
-local function detectNaturalReset(ctx)
+local function detectNaturalReset(ctx, actorA, actorB, nowHours)
     if type(ctx) ~= "table" then return nil end
     if ctx.postCombat == true or (tonumber(ctx.inCombatAgoSec) ~= nil and tonumber(ctx.inCombatAgoSec) <= 30) then
         return "post_combat"
@@ -148,7 +148,9 @@ local function detectNaturalReset(ctx)
         local rh = PsychopatzCore and PsychopatzCore.Conversation
             and PsychopatzCore.Conversation.RepeatHistory or nil
         if rh and type(rh.GetLastVisitGapHours) == "function" then
-            reunionHours = tonumber(rh.GetLastVisitGapHours(ctx))
+            local charKey = ctx.characterUUID or ctx.playerKey or actorA
+            local npcKey = ctx.npcID or ctx.actorID or actorB
+            reunionHours = tonumber(rh.GetLastVisitGapHours(charKey, npcKey, nowHours))
         end
     end
     if reunionHours ~= nil and reunionHours >= Cadence.REUNION_HOURS then
@@ -186,7 +188,7 @@ function Cadence.Evaluate(actorA, actorB, category, ctx)
     local key = bucketKey(actorA, actorB, category)
     local bucket = Cadence._buckets[key]
 
-    local resetReason = detectNaturalReset(ctx)
+    local resetReason = detectNaturalReset(ctx, actorA, actorB, nowHours)
     if resetReason and bucket then
         bucket.times = {}
         bucket.lastResetReason = resetReason
@@ -209,7 +211,7 @@ function Cadence.Evaluate(actorA, actorB, category, ctx)
 
     if count == 0 then
         stage = "genuine"
-    elseif count == 1 and count <= tol then
+    elseif tol >= 2 and count <= (tol - 1) then
         stage = "amused"
         allowStatGain = false
         allowMemoryWrite = false
@@ -219,7 +221,7 @@ function Cadence.Evaluate(actorA, actorB, category, ctx)
         feeling = "happy"
         feelingIntensity = "mild"
         poolID = "social.affection.spam_amused"
-    elseif count <= tol + 1 then
+    elseif count <= tol then
         stage = "weirded_out"
         allowStatGain = false
         allowMemoryWrite = false

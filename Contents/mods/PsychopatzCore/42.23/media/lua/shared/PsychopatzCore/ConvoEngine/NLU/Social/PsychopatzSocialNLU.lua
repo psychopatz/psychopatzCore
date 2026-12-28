@@ -338,6 +338,15 @@ function SocialNLU.Register(force)
         "thought i lost you", "i thought i lost you", "thought we lost you",
         "good to have you back", "glad you're back", "glad youre back",
     }, 4)
+    registerConcept("AFFECTION_SAFE_LEAD", {
+        "hey", "hon", "honey", "babe", "baby", "mom", "dad", "mama", "papa",
+        "sis", "bro", "sweetheart", "darling", "look", "listen", "just",
+        "really", "so", "god", "oh", "man", "pal", "and",
+    }, 2)
+    registerConcept("NEGATE_AFFECTION_LEAD", {
+        "don't", "dont", "do not", "never", "didn't", "didnt", "did not",
+        "stop saying", "stop say", "quit saying", "quit say", "don't say", "dont say",
+    }, 4)
 
     registerCompliments()
 
@@ -572,8 +581,42 @@ function SocialNLU.Register(force)
     registerDirectedPattern("core.social.brag", { optLead, "@BRAG_PHRASE" }, "BRAG", "mild", "neutral", 0.94, 120, false)
     registerDirectedPattern("core.social.mock", { "@MOCK_PHRASE" }, "MOCK", "moderate", "negative", 0.93, 108, false)
     registerDirectedPattern("core.social.confess", { optLead, "@CONFESS_PHRASE" }, "CONFESS", "moderate", "neutral", 0.95, 126, true)
-    registerDirectedPattern("core.social.express_love", { optLead, "@EXPRESS_LOVE_PHRASE" }, "EXPRESS_LOVE", "strong", "positive", 0.98, 148, true)
-    registerDirectedPattern("core.social.miss_you", { optLead, "@MISS_YOU_PHRASE" }, "MISS_YOU", "moderate", "positive", 0.97, 146, true)
+    -- Negation guards outrank EXPRESS_LOVE / MISS_YOU so "i don't love you" /
+    -- "never loved you" / "stop saying i love you" / "i don't miss you" never fire positive affection.
+    local negAffEmit = directedEmit("HOSTILE_REMARK", "moderate", "negative", false)
+    negAffEmit.modifiers.negated = true
+    local optNegTail = { kind = "any_phrase", minTokens = 1, maxTokens = 6, allowVerbForms = true, optional = true }
+    local cNegLead = { kind = "concept", id = "NEGATE_AFFECTION_LEAD" }
+    local cLove = { kind = "concept", id = "EXPRESS_LOVE_PHRASE" }
+    local cMiss = { kind = "concept", id = "MISS_YOU_PHRASE" }
+    registerPattern("core.social.negated_express_love_direct", {
+        cNegLead, cLove, optNegTail,
+    }, negAffEmit, 0.99, 164)
+    registerPattern("core.social.negated_express_love_stop_say", {
+        { kind = "literal", value = "stop" }, { kind = "literal", value = "saying" }, cLove, optNegTail,
+    }, negAffEmit, 0.99, 165)
+    registerPattern("core.social.negated_express_love_quit_say", {
+        { kind = "literal", value = "quit" }, { kind = "literal", value = "saying" }, cLove, optNegTail,
+    }, negAffEmit, 0.99, 165)
+    registerPattern("core.social.negated_express_love", {
+        optLead, cNegLead, cLove, optNegTail,
+    }, negAffEmit, 0.99, 162)
+    registerPattern("core.social.negated_loved_you_direct", {
+        cNegLead, { kind = "literal", value = "loved" }, { kind = "literal", value = "you" }, optNegTail,
+    }, negAffEmit, 0.99, 164)
+    registerPattern("core.social.negated_loved_you", {
+        optLead, cNegLead,
+        { kind = "literal", value = "loved" }, { kind = "literal", value = "you" }, optNegTail,
+    }, negAffEmit, 0.99, 162)
+    registerPattern("core.social.negated_miss_you_direct", {
+        cNegLead, cMiss, optNegTail,
+    }, negAffEmit, 0.99, 164)
+    registerPattern("core.social.negated_miss_you", {
+        optLead, cNegLead, cMiss, optNegTail,
+    }, negAffEmit, 0.99, 162)
+    local cSafeLead = { kind = "concept", id = "AFFECTION_SAFE_LEAD", optional = true }
+    registerDirectedPattern("core.social.express_love", { cSafeLead, cLove }, "EXPRESS_LOVE", "strong", "positive", 0.98, 148, true)
+    registerDirectedPattern("core.social.miss_you", { cSafeLead, cMiss }, "MISS_YOU", "moderate", "positive", 0.97, 146, true)
     registerPattern("core.social.farewell_casual", {
         { kind = "concept", id = "FAREWELL" },
         { kind = "any_phrase", minTokens = 1, maxTokens = 6, allowVerbForms = true, optional = true },
