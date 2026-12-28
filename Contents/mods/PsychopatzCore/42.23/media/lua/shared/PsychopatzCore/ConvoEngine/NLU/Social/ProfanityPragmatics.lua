@@ -363,6 +363,7 @@ function Pragmatics.AnnotateResult(rawText, result)
             worldDirected = true,
             target = "WORLD",
         })
+        ir.subject = "WORLD"
         ir.slots.complaintTarget = { type = "TEXT", value = complaintTarget }
         setSelected(result, "lexicon.world_complaint", ir, 0.97)
         return result
@@ -376,6 +377,7 @@ function Pragmatics.AnnotateResult(rawText, result)
             target = "SELF",
             reflectionType = "SELF_MOCKERY",
         })
+        ir.subject = "SELF"
         attachLexSlots(ir, match.entry, true)
         setSelected(result, "lexicon.self_reflection", ir, 0.97)
         return result
