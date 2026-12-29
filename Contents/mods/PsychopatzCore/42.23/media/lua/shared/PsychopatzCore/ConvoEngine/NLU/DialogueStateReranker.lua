@@ -73,6 +73,7 @@ end
 local SALE_NEEDLES = { "for sale", "selling", "to sell", "sell me", "want to trade", "wanna trade", "let's trade", "lets trade", "got to buy", "to buy" }
 local COMBAT_TAKE_NEEDLES = { "take them", "take him", "take her", "take us", "take it on", "take those" }
 local NEGATE_SHOOT_NEEDLES = { "don't shoot", "dont shoot", "do not shoot", "don't fire", "dont fire", "do not fire", "hold your fire", "hold fire", "stop shooting", "stop firing", "no shooting" }
+local WATCH_ROAD_FAREWELL_NEEDLES = { "watch the road", "watch the roads", "watch yourself", "watch your back", "watch your six" }
 
 function Reranker.IsStockQueryBlockedFromGift(rawLower)
     if type(rawLower) ~= "string" or rawLower == "" then return false end
@@ -125,6 +126,25 @@ local function computePrior(cand, state, rawLower)
     if (topic == "buying_policy" or subject == "BUYING_POLICY")
         and Reranker.IsBuyingPolicyBlocked(rawLower)
     then
+        prior = prior - 0.50
+    end
+
+    if action == "GUARD" and hasAnyNeedle(rawLower, WATCH_ROAD_FAREWELL_NEEDLES) then
+        prior = prior - 0.50
+    end
+
+    if (action == "ATTACK" or intent == "ATTACK")
+        and (string.find(rawLower, "fight or run", 1, true) ~= nil
+            or string.find(rawLower, "should we fight", 1, true) ~= nil)
+    then
+        prior = prior - 0.50
+    end
+
+    if action == "DROP" and string.find(rawLower, "leave you behind", 1, true) ~= nil then
+        prior = prior - 0.50
+    end
+
+    if action == "FETCH" and string.find(rawLower, "radio frequency", 1, true) ~= nil then
         prior = prior - 0.50
     end
 

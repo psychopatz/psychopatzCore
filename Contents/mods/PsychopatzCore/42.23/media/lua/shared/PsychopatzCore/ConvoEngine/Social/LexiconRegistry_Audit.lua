@@ -32,6 +32,9 @@ local FUZZY_SKIP_WORDS = {
     door = true, wall = true, room = true, road = true, town = true, fire = true,
     wood = true, iron = true, rope = true, tape = true, drug = true, pill = true,
     care = true, cool = true, nice = true, kind = true, glad = true,
+    lower = true, pick = true, pack = true, price = true, cover = true,
+    power = true, tower = true, later = true, water = true, carry = true,
+    trade = true, deal = true, meet = true, watch = true, leave = true,
 }
 
 local function isEditDistOne(a, b)
@@ -139,7 +142,7 @@ function AuditMod.Attach(LexiconRegistry, helpers)
         local idx = state.langs[normalizeLang(lang)]
         if not idx then return nil end
         local folded = LexiconRegistry.NormalizeToken(token)
-        if #folded < 4 or FUZZY_SKIP_WORDS[folded] then return nil end
+        if #folded < 5 or FUZZY_SKIP_WORDS[folded] then return nil end
         for i = 1, #idx.entries do
             local e = idx.entries[i]
             if e.mirrorable == true and not string.find(e.canonical, " ", 1, true) and #e.canonical >= 4 then

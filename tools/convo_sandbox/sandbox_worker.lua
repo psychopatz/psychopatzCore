@@ -353,6 +353,9 @@ local function loadAllPacks(isReload)
     pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIntentClassifier")
     pcall(require, "PNC/ConvoEngine/Intents/IntentDataset_EN")
     pcall(require, "DTCommon/Conversation/IntentDataset_EN")
+    pcall(require, "PsychopatzCore/ConvoEngine/TurnPipeline")
+    pcall(require, "PNC/ConvoEngine/Facts/PHFactProviders")
+    pcall(require, "DTCommon/Conversation/DTFactProviders")
     pcall(require, "DTCommon/DTCommon_TraderArchetypes")
     pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoTopics")
     pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoStockQA")
@@ -2137,6 +2140,14 @@ local function selectReply(npc, text, wantExplain, opts)
     historyByNPC[npc.id] = historyByNPC[npc.id] or {}
     local hist = historyByNPC[npc.id]
     hist[#hist + 1] = { player = text, npc = replyText, pool = chosenPool, variant = variantID, branch = branch }
+    local tp = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TurnPipeline or nil
+    if tp and type(tp.PostDecision) == "function" then
+        local post = tp.PostDecision(text, parsed, { branch = branch, reason = reason }, sess and sess.workingMemory or nil, ctx, replyText)
+        if post and type(post.reply) == "string" and post.reply ~= "" then
+            replyText = post.reply
+        end
+    end
+
     if #hist > 30 then table.remove(hist, 1) end
 
     local newStance = computeStance(npc, bond)

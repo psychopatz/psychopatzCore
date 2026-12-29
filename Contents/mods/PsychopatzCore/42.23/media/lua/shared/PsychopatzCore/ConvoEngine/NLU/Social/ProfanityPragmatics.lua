@@ -312,6 +312,7 @@ function Pragmatics.AnnotateResult(rawText, result, options)
     end
 
     if match and match.entry and not Matchers.IsSelfDirected(clean)
+        and match.entry.kind ~= "trade"
         and not (roles.subject == "SELF" and roles.target ~= "LISTENER" and roles.target ~= "LISTENER_KIN")
         and (match.entry.form == "noun" or match.entry.form == "adj" or match.entry.form == "phrase")
     then

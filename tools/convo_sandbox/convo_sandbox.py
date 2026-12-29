@@ -599,23 +599,39 @@ def main(argv: Optional[list[str]] = None) -> int:
             failures = []
             for sc in scenarios:
                 sc_id = sc["id"]
+                client.send({"cmd": "RESET"})
+                for path, val in (sc.get("sets") or {}).items():
+                    client.send({"cmd": "SET", "npcId": active_npc["id"], "path": path, "value": val})
                 client.send({"cmd": "OPEN_SESSION", "npcId": active_npc["id"]})
                 if sc.get("beat"):
-                    client.send({"cmd": "INJECT_BEAT", "npcId": active_npc["id"], "eventType": sc["beat"]})
+                    client.send({"cmd": "INJECT_BEAT", "npcId": active_npc["id"], "beat": sc["beat"]})
                 sc_ok = True
                 prev_ood = None
                 for turn in sc.get("turns") or []:
                     res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": turn["text"]})["result"]
-                    reply = str(res.get("text") or "").strip()
-                    branch = str(res.get("branch") or "")
-                    pool = str(res.get("poolID") or "")
-                    intent = str((res.get("parse") or {}).get("intent") or "")
+                    reply = str(res.get("reply") or "").strip()
+                    tr = res.get("trace") or {}
+                    branch = str(tr.get("branch") or "")
+                    pool = str(tr.get("chosenPool") or "")
+                    parse_obj = tr.get("parse") or {}
+                    intent = str(parse_obj.get("intent") or "")
+                    conf = float(parse_obj.get("confidence") or 0.0)
+                    if not reply:
+                        sc_ok = False
+                        failures.append(f"{sc_id}: empty reply for {turn['text']!r}")
                     if reply in forbidden_replies:
                         sc_ok = False
                         failures.append(f"{sc_id}: forbidden reply {reply!r} for {turn['text']!r}")
                     if "{lex." in reply:
                         sc_ok = False
                         failures.append(f"{sc_id}: unexpanded token in {reply!r} for {turn['text']!r}")
+                    if turn.get("expectNotOOD") and (
+                        branch in ("ASK_CLARIFICATION", "OOD_DEFLECT")
+                        or pool.startswith("social.clarify.")
+                        or (conf == 0.0 and intent in ("", "?", "ASK_CLARIFICATION"))
+                    ):
+                        sc_ok = False
+                        failures.append(f"{sc_id}: OOD/clarify ({branch}/{pool}/{intent}@{int(conf*100)}%) for {turn['text']!r} -> {reply!r}")
                     if turn.get("forbidBranch") and branch == turn["forbidBranch"]:
                         sc_ok = False
                         failures.append(f"{sc_id}: forbidden branch {branch} for {turn['text']!r}")
@@ -625,6 +641,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                     if turn.get("forbidIntent") and intent == turn["forbidIntent"]:
                         sc_ok = False
                         failures.append(f"{sc_id}: forbidden intent {intent} for {turn['text']!r}")
+                    if turn.get("forbidReplyPrefix") and reply.startswith(turn["forbidReplyPrefix"]):
+                        sc_ok = False
+                        failures.append(f"{sc_id}: forbidden reply prefix {turn['forbidReplyPrefix']!r} in {reply!r} for {turn['text']!r}")
                     if branch in ("ASK_CLARIFICATION", "OOD_DEFLECT"):
                         if prev_ood == reply:
                             sc_ok = False

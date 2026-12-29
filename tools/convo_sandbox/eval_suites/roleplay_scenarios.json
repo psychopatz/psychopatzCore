@@ -19,9 +19,10 @@
     {
       "id": "rp_2_injured_companion",
       "title": "Injured Companion Tactical, Medical & Emotional Support",
+      "sets": { "npc.isCompanion": true, "npc.injured": true },
       "turns": [
         { "text": "are you hurt?", "expectNotOOD": true },
-        { "text": "hold still, let me patch you up", "expectNotOOD": true },
+        { "text": "hold still, let me patch you up", "expectNotOOD": true, "forbidReplyPrefix": "No thanks" },
         { "text": "i'm scared", "expectNotOOD": true },
         { "text": "i've got your back", "expectNotOOD": true }
       ]
@@ -29,17 +30,19 @@
     {
       "id": "rp_3_trader_negotiation",
       "title": "Trader Negotiation, Haggle & Road Intel",
+      "sets": { "npc.role": "trader" },
       "turns": [
         { "text": "got anything good for sale?", "expectNotOOD": true, "forbidBranch": "GIFT_SELECTION_REQUIRED" },
         { "text": "that's too expensive, cut me a deal", "expectNotOOD": true },
         { "text": "any bandits on the highway?", "expectNotOOD": true, "forbidPool": "core.social.role_inquiry" },
-        { "text": "which way are you headed?", "expectNotOOD": true }
+        { "text": "thanks for the trade, watch the roads", "expectNotOOD": true, "forbidReplyPrefix": "Not happening" }
       ]
     },
     {
       "id": "rp_4_combat_apology",
       "title": "Combat Beat + Slang + Conflict + Apology Repair",
       "beat": "spatial_contact",
+      "sets": { "npc.isCompanion": true },
       "turns": [
         { "text": "don't shoot, i'm friendly", "expectNotOOD": true, "forbidIntent": "ATTACK" },
         { "text": "can we take them or should we run?", "expectNotOOD": true, "forbidBranch": "GUARD_REFERRAL" },
@@ -50,6 +53,7 @@
     {
       "id": "rp_5_radio_rendezvous",
       "title": "Radio Call Rendezvous & Physical-Action Deflection",
+      "sets": { "npc.role": "trader", "ctx.channelMedium": "radio" },
       "turns": [
         { "text": "can i get your radio frequency?", "expectNotOOD": true },
         { "text": "where are you right now?", "expectNotOOD": true },
@@ -60,6 +64,7 @@
     {
       "id": "rp_6_group_vehicle_form",
       "title": "Multi-Actor Group Vocative, Typed Anaphora & Orders",
+      "sets": { "npc.isCompanion": true },
       "turns": [
         { "text": "forget the deadheads, get in the car", "expectNotOOD": true },
         { "text": "watch my six", "expectNotOOD": true },

@@ -31,6 +31,8 @@ local SOCIAL_LEAD_PATTERNS = {
     { needle = "my bad", act = "APOLOGIZE", tone = "contrite", prefix = true },
     { needle = "i'm sorry", act = "APOLOGIZE", tone = "contrite", prefix = true },
     { needle = "im sorry", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "thank you for ", act = "THANK", tone = "grateful", prefix = true },
+    { needle = "thanks for ", act = "THANK", tone = "grateful", prefix = true },
     { needle = "thank you", act = "THANK", tone = "grateful", prefix = true },
     { needle = "thanks", act = "THANK", tone = "grateful", prefix = true },
     { needle = "forget the ", act = "DISMISS", tone = "brisk", prefix = true },
@@ -100,6 +102,14 @@ function Parser.ParseCandidates(text, options)
     if options._socialLeadPass ~= true and options._clauseCorePass ~= true then
         socialLead, socialTail = splitSocialLead(text)
         if socialLead and socialTail then
+            local tailLow = string.lower(socialTail)
+            if socialLead.act == "THANK" and (
+                string.find(tailLow, "watch the road", 1, true) ~= nil
+                or string.find(tailLow, "stay safe", 1, true) ~= nil
+                or string.find(tailLow, "take care", 1, true) ~= nil
+            ) then
+                socialTail = socialLead.raw
+            end
             local tailOpts = {}
             for k, v in pairs(options) do tailOpts[k] = v end
             tailOpts._socialLeadPass = true
@@ -185,6 +195,31 @@ function Parser.ParseCandidates(text, options)
             end
             if options._annotatorsApplied ~= true and options._profanityAnnotated ~= true then
                 chosen = Internal.RunPragmaticAnnotators(text, chosen, options)
+                chosen = applyReranker(chosen, options)
+            end
+            if type(IntentClassifier) == "table" and type(IntentClassifier.Classify) == "function"
+                and options.enableIntentClassifier ~= false
+            then
+                local selConf = chosen and chosen.selected and tonumber(chosen.selected.confidence) or 0
+                local selPass = chosen and chosen.selected and tostring(chosen.selected.pass or "") or ""
+                if selConf < 0.50 or selPass == "verb_frame" or selPass == "intent_classifier" then
+                    local icFull = IntentClassifier.Classify(preNorm or Normalizer.Normalize(text, options), options)
+                    if type(icFull) == "table" and type(icFull.ir) == "table"
+                        and (tonumber(icFull.confidence) or 0) >= 0.85
+                    then
+                        icFull.pass = icFull.pass or "intent_classifier"
+                        icFull.patternID = icFull.patternID or icFull.patternId
+                        icFull.selected = true
+                        chosen.candidates = { icFull }
+                        chosen.selected = icFull
+                        chosen.selectedIndex = 1
+                        chosen.diagnostics = type(chosen.diagnostics) == "table" and chosen.diagnostics or {}
+                        chosen.diagnostics.noMatch = false
+                        chosen.diagnostics.selectedPattern = icFull.patternID
+                        chosen.diagnostics.selectedPass = icFull.pass
+                        chosen.diagnostics.selectedConfidence = icFull.confidence
+                    end
+                end
             end
             recordMissedTelemetry(text, clauseFrame.coreText, chosen)
             if cacheKey and type(chosen) == "table" then
@@ -300,6 +335,7 @@ function Parser.ParseCandidates(text, options)
                 not vfCandidate
                 or icExact
                 or (tonumber(icCandidate.score) or 0) > (tonumber(vfCandidate.score) or 0)
+                or (tonumber(icCandidate.confidence) or 0) >= (tonumber(vfCandidate.confidence) or 0)
             ) then
                 vfCandidate = icCandidate
             end
@@ -336,6 +372,7 @@ function Parser.ParseCandidates(text, options)
             }
             if options._clauseCorePass ~= true and options._annotatorsApplied ~= true and options._profanityAnnotated ~= true then
                 vfResult = Internal.RunPragmaticAnnotators(text, vfResult, options)
+                vfResult = applyReranker(vfResult, options)
             end
             storeParseCache(cacheKey, IR.Clone(vfResult))
             return vfResult
@@ -404,13 +441,25 @@ function Parser.ParseCandidates(text, options)
             and type(VerbFrameParser) == "table"
             and type(VerbFrameParser.Parse) == "function"
         then
-            local fused = VerbFrameParser.Parse(normalized, exactSymbols, options)
-            if not fused
-                and options.enableIntentClassifier ~= false
+            local vfFused = VerbFrameParser.Parse(normalized, exactSymbols, options)
+            local icFused = nil
+            if options.enableIntentClassifier ~= false
                 and type(IntentClassifier) == "table"
                 and type(IntentClassifier.Classify) == "function"
             then
-                fused = IntentClassifier.Classify(normalized, options)
+                icFused = IntentClassifier.Classify(normalized, options)
+            end
+            local icExact = type(icFused) == "table"
+                and type(icFused.ir) == "table"
+                and type(icFused.ir.diagnostics) == "table"
+                and icFused.ir.diagnostics.matchKind == "exact_phrase"
+            local fused = vfFused
+            if type(icFused) == "table" and (
+                not vfFused
+                or icExact
+                or (tonumber(icFused.score) or 0) > (tonumber(vfFused.score) or 0)
+            ) then
+                fused = icFused
             end
             if type(fused) == "table" and type(fused.ir) == "table" then
                 fused.pass = fused.pass or fused.source or "verb_frame"
@@ -519,6 +568,32 @@ function Parser.ParseCandidates(text, options)
         end
         result = Internal.RunPragmaticAnnotators(text, result, options)
         result = applyReranker(result, options)
+        local postSel = result and result.selected or nil
+        local postConf = postSel and tonumber(postSel.confidence) or 0
+        if (not postSel or postConf < 0.50)
+            and options.enableIntentClassifier ~= false
+            and type(IntentClassifier) == "table"
+            and type(IntentClassifier.Classify) == "function"
+        then
+            local rescue = IntentClassifier.Classify(normalized, options)
+            if type(rescue) == "table" and type(rescue.ir) == "table"
+                and (tonumber(rescue.confidence) or 0) >= 0.70
+            then
+                rescue.pass = rescue.pass or "intent_classifier"
+                rescue.patternID = rescue.patternID or rescue.patternId
+                rescue.selected = true
+                result.candidates = type(result.candidates) == "table" and result.candidates or {}
+                table.insert(result.candidates, 1, rescue)
+                result.selected = rescue
+                result.selectedIndex = 1
+                result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
+                result.diagnostics.noMatch = false
+                result.diagnostics.selectedPattern = rescue.patternID
+                result.diagnostics.selectedPass = rescue.pass
+                result.diagnostics.selectedConfidence = rescue.confidence
+                result.diagnostics.rerankRescued = true
+            end
+        end
     end
     if options._clauseCorePass ~= true then
         recordMissedTelemetry(text, nil, result)
