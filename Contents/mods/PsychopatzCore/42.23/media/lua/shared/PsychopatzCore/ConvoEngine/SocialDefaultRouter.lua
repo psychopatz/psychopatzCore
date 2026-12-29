@@ -84,6 +84,15 @@ local BUILTIN_ROUTES = {
     ["INFORM:PROMISE_HELP"]        = { poolID = "core.social.promise_help",      branch = "SOCIAL_PROMISE_HELP" },
     ["COMPLIMENT:PRAISE_COMBAT"]   = { poolID = "core.social.praise_combat",     branch = "SOCIAL_PRAISE_COMBAT" },
     ["INFORM:WARN_DANGER"]         = { poolID = "core.social.warn_danger",       branch = "SOCIAL_WARN_DANGER" },
+    -- K6-2 Distilled Affective Fallback & Survival Affordances
+    ["AFFECT:GRIEF"]            = { poolID = "core.social.affect.grief",     branch = "AFFECTIVE_FALLBACK" },
+    ["AFFECT:FEAR"]             = { poolID = "core.social.affect.fear",      branch = "AFFECTIVE_FALLBACK" },
+    ["AFFECT:ANGER"]            = { poolID = "core.social.affect.anger",     branch = "AFFECTIVE_FALLBACK" },
+    ["AFFECT:GRATITUDE"]        = { poolID = "core.social.affect.gratitude", branch = "AFFECTIVE_FALLBACK" },
+    ["AFFECT:WARMTH"]           = { poolID = "core.social.affect.warmth",    branch = "AFFECTIVE_FALLBACK" },
+    ["AFFECT:RELIEF"]           = { poolID = "core.social.affect.relief",    branch = "AFFECTIVE_FALLBACK" },
+    ["AFFECT:DESPAIR"]          = { poolID = "core.social.affect.despair",   branch = "AFFECTIVE_FALLBACK" },
+    ["SURVIVAL_AFFORDANCE"]     = { poolID = "core.social.survival_affordance", branch = "SURVIVAL_AFFORDANCE" },
     -- Clarification & OOD deflection
     ["CLARIFY_DISAMBIGUATE"]    = { poolID = "social.clarify.disambiguate", branch = "CLARIFY_DISAMBIGUATE" },
     ["OOD"]                     = { poolID = "social.clarify.ood",          branch = "OOD_DEFLECT" },
@@ -105,12 +114,14 @@ local function ensurePoolsLoaded()
     if dlg and type(dlg.HasPool) == "function"
         and dlg.HasPool("core.social.empathy")
         and dlg.HasPool("social.clarify.ood")
+        and dlg.HasPool("core.social.affect.grief")
     then
         return dlg
     end
     pcall(require, "PsychopatzCore/Dialogue/Social/social_everyday")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_clarify")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_survival_lore")
+    pcall(require, "PsychopatzCore/Dialogue/Social/social_affect_fallback")
     return PsychopatzCore.ConvoEngine.Dialogue
 end
 

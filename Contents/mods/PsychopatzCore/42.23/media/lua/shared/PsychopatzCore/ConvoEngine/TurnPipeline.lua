@@ -12,6 +12,9 @@ local Reranker = require "PsychopatzCore/ConvoEngine/NLU/DialogueStateReranker"
 local Facts = require "PsychopatzCore/ConvoEngine/Facts/ConvoFactsRegistry"
 local MI = require "PsychopatzCore/ConvoEngine/MixedInitiative"
 local Collector = require "PsychopatzCore/ConvoEngine/NLU/MissedUtteranceCollector"
+local AffectScorer = require "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer"
+local SocialRouter = require "PsychopatzCore/ConvoEngine/SocialDefaultRouter"
+local Normalizer = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -136,8 +139,69 @@ function Pipeline.ResolveGroundedFactReply(ir, ctx, wm)
     return nil
 end
 
+-- Affective & survival-affordance fallback strictly when no concrete intent matched (conf < 0.60).
+function Pipeline.ResolveAffectiveOrAffordanceFallback(rawText, ir, branch, ctx)
+    if type(rawText) ~= "string" or rawText == "" then return nil end
+    local conf = type(ir) == "table" and (tonumber(ir.confidence) or 0) or 0
+    if conf >= 0.60 and branch ~= "ASK_CLARIFICATION" and branch ~= "OOD_DEFLECT" then
+        return nil
+    end
+    if branch ~= "ASK_CLARIFICATION" and branch ~= "OOD_DEFLECT" and conf > 0 then
+        return nil
+    end
+    if not AffectScorer or not SocialRouter then return nil end
+
+    ctx = type(ctx) == "table" and ctx or {}
+    local norm = Normalizer and type(Normalizer.Normalize) == "function"
+        and Normalizer.Normalize(rawText, {}) or nil
+
+    -- 1. Survival symptom-to-need affordances ("I'm freezing out here", "I'm bleeding bad")
+    local affNeed = type(AffectScorer.MatchSurvivalAffordance) == "function"
+        and AffectScorer.MatchSurvivalAffordance(rawText, norm) or nil
+    if affNeed and affNeed.need then
+        local merged = {}
+        for k, v in pairs(ctx) do merged[k] = v end
+        merged.affordanceNeed = affNeed.need
+        local resolved = SocialRouter.Resolve({ intent = "SURVIVAL_AFFORDANCE", rawText = rawText }, merged, { salt = rawText })
+        if resolved and type(resolved.text) == "string" and resolved.text ~= "" then
+            return {
+                kind = "survival_affordance",
+                need = affNeed.need,
+                reply = resolved.text,
+                poolID = resolved.poolID,
+                variantID = resolved.variantID,
+                branch = "SURVIVAL_AFFORDANCE",
+                source = "TurnPipeline.SurvivalAffordance",
+            }
+        end
+    end
+
+    -- 2. Distilled MIT VADER + Apache-2.0 GoEmotions affective fallback
+    local aff = type(AffectScorer.Score) == "function" and AffectScorer.Score(rawText, norm) or nil
+    if aff and aff.affectKind then
+        local merged = {}
+        for k, v in pairs(ctx) do merged[k] = v end
+        merged.affectKind = aff.affectKind
+        local keySubj = string.upper(tostring(aff.affectKind))
+        local resolved = SocialRouter.Resolve({ intent = "AFFECT", subject = keySubj, rawText = rawText }, merged, { salt = rawText })
+        if resolved and type(resolved.text) == "string" and resolved.text ~= "" then
+            return {
+                kind = "affective_fallback",
+                affectKind = aff.affectKind,
+                valence = aff.valence,
+                reply = resolved.text,
+                poolID = resolved.poolID,
+                variantID = resolved.variantID,
+                branch = "AFFECTIVE_FALLBACK",
+                source = "TurnPipeline.AffectiveFallback",
+            }
+        end
+    end
+    return nil
+end
+
 -- Post-decision phase: spoken action bridge, radio deflections, mixed-initiative,
--- apology mood clearing, and opt-in missed-utterance recording.
+-- apology mood clearing, affective/affordance fallback, and opt-in miss logging.
 function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
     ctx = type(ctx) == "table" and ctx or {}
     decision = type(decision) == "table" and decision or {}
@@ -148,6 +212,7 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         followUp = nil,
         apologyEvaluation = nil,
         factReply = nil,
+        fallbackResult = nil,
     }
 
     -- 1. Opt-in missed-utterance collector (0 overhead when OFF)
@@ -193,6 +258,18 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         if fact then
             out.factReply = fact
             out.reply = fact
+        end
+    end
+
+    -- 3b. Survival affordance & distilled affective fallback (ONLY when no concrete intent matched)
+    if not out.factReply and not out.actionResult
+        and (branch == "ASK_CLARIFICATION" or branch == "OOD_DEFLECT")
+    then
+        local fb = Pipeline.ResolveAffectiveOrAffordanceFallback(rawText, ir, branch, ctx)
+        if fb and type(fb.reply) == "string" and fb.reply ~= "" then
+            out.fallbackResult = fb
+            out.reply = fb.reply
+            branch = fb.branch
         end
     end
 

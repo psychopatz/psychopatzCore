@@ -16,6 +16,7 @@
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
     ],
     "convo_engine_semantics": [
+      "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -240,6 +241,9 @@
     ],
     "ActionContract": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "AffectiveFallbackScorer": [
+      "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua"
     ],
     "Affordance": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
@@ -1099,6 +1103,7 @@
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
     "PsychopatzSemanticNormalizer": [
+      "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
@@ -1418,6 +1423,7 @@
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "TurnPipeline": [
+      "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua"
     ],
     "UnregisterApp(appID), ": [
@@ -1545,6 +1551,7 @@
       "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/actors/unified_loadout_factions_weather_test.lua",
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+      "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -1952,6 +1959,13 @@
         "file": "tests/domains/actors/actor_services_providers_extended_test.lua",
         "start": 128,
         "end": 227
+      }
+    ],
+    "affective_scorer_handles_unseen_emotion_negation_and_modifiers": [
+      {
+        "file": "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
+        "start": 6,
+        "end": 32
       }
     ],
     "all_12_canonical_feelings_reachable_and_personality_modulated": [
@@ -4038,6 +4052,13 @@
         "file": "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
         "start": 128,
         "end": 160
+      }
+    ],
+    "survival_affordances_and_personality_bond_grounded_replies": [
+      {
+        "file": "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
+        "start": 34,
+        "end": 76
       }
     ],
     "survivor_world_3tier_and_ledger": [

@@ -2183,6 +2183,19 @@ local function selectReply(npc, text, wantExplain, opts)
         if post and type(post.reply) == "string" and post.reply ~= "" then
             replyText = post.reply
         end
+        if post and type(post.fallbackResult) == "table" then
+            local fb = post.fallbackResult
+            branch = fb.branch or branch
+            chosenPool = fb.poolID or chosenPool
+            variantID = fb.variantID or variantID
+            source = fb.source or source
+            parsed = type(parsed) == "table" and parsed or {}
+            parsed.parser = fb.kind or "affective_fallback"
+            parsed.affectKind = fb.affectKind or fb.need
+            parsed.intent = (fb.kind == "survival_affordance") and "SURVIVAL_AFFORDANCE" or "AFFECT"
+            parsed.subject = string.upper(tostring(fb.affectKind or fb.need or ""))
+            parsed.confidence = 0.72
+        end
     end
 
     if #hist > 30 then table.remove(hist, 1) end
