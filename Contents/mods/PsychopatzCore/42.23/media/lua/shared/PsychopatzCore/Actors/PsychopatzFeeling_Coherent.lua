@@ -211,12 +211,14 @@ function Coherent.Attach(Feeling, PAD, Personality)
                 )
             then
                 stance = "positive"
-            elseif style == "hostile" or style == "guarded" or style == "withdrawn" or style == "cautious" then
+            elseif style == "hostile" then
                 stance = "negative"
             elseif (bondClass == "family" or bondClass == "lover" or bondClass == "friend") and approval >= 0 then
                 stance = "positive"
             elseif trust >= 20 or approval >= 20 or familiarity >= 35 then
                 stance = "positive"
+            elseif style == "guarded" or style == "withdrawn" or style == "cautious" then
+                stance = "negative"
             elseif opts.personalityAggression == "high" and familiarity < 25 then
                 stance = "negative"
             elseif opts.personalitySociability == "high" and familiarity >= 10 then

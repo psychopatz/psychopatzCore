@@ -60,6 +60,10 @@ local dataset = {
             topic = "navigation",
             subject = "SPATIAL_NAV",
             examples = {
+                "check upstairs",
+                "check upstairs for me",
+                "check downstairs",
+                "check the next room",
                 "check the next room for loot",
                 "sweep the back room",
                 "clear the upstairs bedrooms",

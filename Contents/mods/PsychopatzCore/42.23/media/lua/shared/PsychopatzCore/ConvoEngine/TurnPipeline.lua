@@ -247,6 +247,7 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         or string.lower(tostring(ctx.feelingFamily or "")) == "aversive"
     if not aversive and not out.grievanceGate and not out.factReply and wm and MI and type(MI.MaybeFollowUp) == "function"
         and branch ~= "ASK_CLARIFICATION" and branch ~= "OOD_DEFLECT"
+        and branch ~= "GUARD_REFERRAL" and branch ~= "ACTION_UNAVAILABLE" and branch ~= "FAREWELL_ACKNOWLEDGED"
         and not (out.actionResult and out.actionResult.deflected)
     then
         local q = MI.MaybeFollowUp(wm, ir, ctx)

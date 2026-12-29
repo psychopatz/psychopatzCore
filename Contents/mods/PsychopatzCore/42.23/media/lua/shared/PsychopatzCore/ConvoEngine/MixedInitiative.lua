@@ -29,6 +29,7 @@ local FOLLOWUPS_BY_TOPIC = {
     stock_query = {
         question = "Want me to open up my pack so you can look?",
         qud = { kind = "PROPOSAL", topic = "trade", action = "TRADE_OPEN", ttlTurns = 2 },
+        requiresTrader = true,
     },
     medical = {
         question = "You got any scratches I should know about?",
@@ -138,7 +139,14 @@ function MI.MaybeFollowUp(wm, ir, ctx)
     local spec = pickNeedOrWorldFollowUp(wm, ctx)
     if not spec then
         local topic = string.lower(tostring(ir.topic or ""))
-        spec = FOLLOWUPS_BY_TOPIC[topic]
+        local cand = FOLLOWUPS_BY_TOPIC[topic]
+        if cand then
+            local roleLow = string.lower(tostring(ctx.role or ctx.actorRole or ""))
+            local isTrader = (ctx.isTrader == true) or (roleLow == "trader") or (roleLow == "merchant")
+            if cand.requiresTrader ~= true or isTrader then
+                spec = cand
+            end
+        end
     end
     if not spec then return nil end
 
