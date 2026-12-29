@@ -56,6 +56,15 @@ function Stimuli.Evaluate(actID, axes, rel, opts)
 
     if actID == "INSULT" or actID == "HOSTILE_REMARK" or actID == "MOCK" then
         local sev = normLower(opts.insultSeverity or opts.severity or "")
+        local bClass = normLower(opts.bondClass or (type(rel.bond) == "table" and rel.bond.class) or "")
+        local bKind = normLower(opts.bondKind or (type(rel.bond) == "table" and rel.bond.kind) or "")
+        local estranged = opts.isEstranged == true or (type(rel.bond) == "table" and rel.bond.estranged == true)
+        if not estranged and (bKind == "son" or bKind == "daughter" or bKind == "grandson" or bKind == "granddaughter") and hostility <= 1 then
+            return (cmp >= 55 and "sad" or "angry"), "moderate", (cmp >= 55 and "angry" or "sad"), "stimulus:parent_hurt_authority"
+        end
+        if not estranged and bClass == "lover" and bKind ~= "ex_lover" and hostility <= 1 then
+            return "sad", "moderate", "angry", "stimulus:lover_hurt"
+        end
         if fedUp or hostility >= 2 or agg >= 60 or sev == "severe" then
             local inten = (fedUp or agg >= 70 or hostility >= 3 or sev == "severe") and "strong" or "moderate"
             return "angry", inten, "suspicious", "stimulus:" .. string.lower(actID)
@@ -84,6 +93,9 @@ function Stimuli.Evaluate(actID, axes, rel, opts)
         local out = normLower(opts.apologyOutcome or "")
         if out == "unforgivable" then
             return "disgust", "strong", "angry", "stimulus:apologize_unforgivable"
+        end
+        if out == "apology_spam" then
+            return "annoyed", "moderate", "suspicious", "stimulus:apology_spam"
         end
         if out == "generic_mismatch" or out == "needs_gift_or_deed" or opts.apologyAccepted == false then
             return "suspicious", "moderate", "annoyed", "stimulus:apologize_insufficient"

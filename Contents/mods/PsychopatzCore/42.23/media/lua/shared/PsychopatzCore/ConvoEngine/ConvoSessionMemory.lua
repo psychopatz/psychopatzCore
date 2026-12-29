@@ -8,6 +8,7 @@
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
 local DialogueState = PsychopatzCore.ConvoEngine.DialogueState
     or require "PsychopatzCore/ConvoEngine/DialogueState"
 local WorkingMemory = (PsychopatzCore.ConvoEngine.NLU and PsychopatzCore.ConvoEngine.NLU.WorkingMemory)
@@ -22,8 +23,8 @@ Memory.VERSION = 2
 Memory.MAX_EPISODIC_PER_ACTOR = 6
 Memory.MAX_TRACKED_ACTORS = 128
 
-Memory._episodicByActor = Memory._episodicByActor or {}
-Memory._actorOrder = Memory._actorOrder or {}
+Memory._actorCache = Memory._actorCache or RingCache.NewMap(Memory.MAX_TRACKED_ACTORS)
+Memory._episodicByActor = Memory._actorCache.map
 
 local function cleanStr(value, maxLen)
     if value == nil then return nil end
@@ -51,6 +52,7 @@ function Memory.NewWorking(spec)
         stancesByActor = {},
         suspended = nil,
         turnHistory = {},
+        _turnHead = 0,
         workingMemory = WorkingMemory.New(),
     }
 end
@@ -84,12 +86,19 @@ function Memory.RecordTurn(working, turn)
         }
     end
     local hist = working.turnHistory
-    hist[#hist + 1] = {
+    local entry = {
         speakerID = working.lastSpeakerID, nodeID = cleanStr(turn.nodeID, 64),
         intent = cleanStr(turn.intent, 48), stance = cleanStr(turn.stance, 32),
         topic = cleanStr(turn.topic, 64),
     }
-    while #hist > 12 do table.remove(hist, 1) end
+    if #hist < 12 then
+        hist[#hist + 1] = entry
+        working._turnHead = #hist
+    else
+        local nextSlot = ((tonumber(working._turnHead) or 0) % 12) + 1
+        hist[nextSlot] = entry
+        working._turnHead = nextSlot
+    end
     if type(working.workingMemory) == "table" then
         WorkingMemory.RecordTurn(working.workingMemory, {
             intent = turn.intent, branch = turn.branch, topic = turn.topic,
@@ -121,33 +130,28 @@ function Memory.AbandonSuspended(working)
     if type(working) == "table" then working.suspended = nil end
 end
 
--- Tier 2: Compact episodic ring buffer per actor (RAM-only).
+-- Tier 2: Compact O(1) episodic ring buffer per actor (RAM-only).
 function Memory.RecordEpisode(actorID, summary)
     actorID = cleanStr(actorID, 128)
     if not actorID or type(summary) ~= "table" then return false end
-    local list = Memory._episodicByActor[actorID]
-    if not list then
-        if #Memory._actorOrder >= Memory.MAX_TRACKED_ACTORS then
-            local oldest = table.remove(Memory._actorOrder, 1)
-            if oldest then Memory._episodicByActor[oldest] = nil end
-        end
-        list = {}
-        Memory._episodicByActor[actorID] = list
-        Memory._actorOrder[#Memory._actorOrder + 1] = actorID
+    local ring = Memory._actorCache:Get(actorID)
+    if not ring then
+        ring = RingCache.NewList(Memory.MAX_EPISODIC_PER_ACTOR)
+        Memory._actorCache:Put(actorID, ring)
     end
-    list[#list + 1] = {
+    ring:Push({
         storyID = cleanStr(summary.storyID, 128), topic = cleanStr(summary.topic, 64),
         outcome = cleanStr(summary.outcome, 48), stance = cleanStr(summary.stance, 32),
         location = cleanStr(summary.location, 96), atHours = tonumber(summary.atHours) or 0,
-    }
-    while #list > Memory.MAX_EPISODIC_PER_ACTOR do table.remove(list, 1) end
+    })
     return true
 end
 
 function Memory.GetRecentEpisodes(actorID)
     actorID = cleanStr(actorID, 128)
     if not actorID then return {} end
-    return Memory._episodicByActor[actorID] or {}
+    local ring = Memory._actorCache:Get(actorID)
+    return ring and ring:ToArray() or {}
 end
 
 function Memory.HasRecentlyDiscussed(actorID, topic, nowHours, maxAgeHours)
@@ -167,8 +171,8 @@ end
 attachGist(Memory)
 
 function Memory.ResetAll()
-    Memory._episodicByActor = {}
-    Memory._actorOrder = {}
+    Memory._actorCache:Clear()
+    Memory._episodicByActor = Memory._actorCache.map
     if type(Memory.ResetGists) == "function" then
         Memory.ResetGists()
     else

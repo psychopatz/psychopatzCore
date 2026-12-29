@@ -230,6 +230,48 @@ function Reranker.IsLetsTradePhrase(rawLower)
     return clean == "let's trade" or clean == "lets trade" or clean == "want to trade" or clean == "wanna trade"
 end
 
+local GRIEVANCE_REMEDY_NEEDLES = {
+    "make it up", "make things right", "make amends", "make peace",
+    "fix this", "fix things", "square this", "square things",
+    "patch things", "smooth things", "set things right",
+    "earn back", "earn your trust", "trust back", "between us",
+    "forgive", "apolog", "truce", "peace offering", "cool off",
+}
+
+function Reranker.IsGrievanceRemedyPhrase(rawLower)
+    if type(rawLower) ~= "string" or rawLower == "" then return false end
+    return hasAnyNeedle(rawLower, GRIEVANCE_REMEDY_NEEDLES)
+end
+
+function Reranker.RejectNonRemedyCandidates(result, cands)
+    local kept = {}
+    for i = 1, #cands do
+        local c = cands[i]
+        local subj = type(c) == "table" and type(c.ir) == "table" and string.upper(tostring(c.ir.subject or "")) or ""
+        if type(c) == "table" and subj ~= "GRIEVANCE_REMEDY" then
+            kept[#kept + 1] = c
+        end
+    end
+    result.candidates = kept
+    result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
+    result.diagnostics.rerankRejected = true
+    result.diagnostics.candidateCount = #kept
+    if #kept > 0 then
+        kept[1].selected = true
+        result.selected = kept[1]
+        result.selectedIndex = 1
+        result.diagnostics.selectedPattern = kept[1].patternID
+        result.diagnostics.selectedConfidence = kept[1].confidence
+    else
+        result.selected = nil
+        result.selectedIndex = nil
+        result.diagnostics.noMatch = true
+        result.diagnostics.selectedPattern = nil
+        result.diagnostics.selectedConfidence = 0
+    end
+    return result
+end
+
 function Reranker.IsOodActionGuard(rawLower)
     if type(rawLower) ~= "string" or rawLower == "" then return false end
     return hasAnyNeedle(rawLower, OOD_ACTION_NEEDLES)

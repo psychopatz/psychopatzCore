@@ -5,6 +5,18 @@
 -- Kahlua2-safe Lua 5.1 (zero hot-path closures).
 
 local Appraisal = {}
+local _dialogueFlowMod = nil
+
+local function getDialogueFlow()
+    if _dialogueFlowMod ~= nil then return _dialogueFlowMod or nil end
+    local flow = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueFlow or nil
+    if not flow then
+        local okF, modF = pcall(require, "PsychopatzCore/ConvoEngine/DialogueFlow")
+        flow = (okF and type(modF) == "table") and modF or false
+    end
+    _dialogueFlowMod = flow
+    return flow or nil
+end
 
 local BORDERLINE_TEASE_PHRASES = {
     ["you're crazy"] = true, ["youre crazy"] = true, ["you are crazy"] = true,
@@ -96,11 +108,7 @@ function Appraisal.TryAppraise(result, rawText, rawLower, state, options, Rerank
         or s.actor ~= nil or c.speakerActor ~= nil)
     if not hasSignal then return nil end
 
-    local flow = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueFlow or nil
-    if not flow then
-        local okF, modF = pcall(require, "PsychopatzCore/ConvoEngine/DialogueFlow")
-        if okF and type(modF) == "table" then flow = modF end
-    end
+    local flow = getDialogueFlow()
     if not (flow and type(flow.ResolveUtilityOutcome) == "function") then return nil end
 
     local feeling = string.lower(tostring(s.feeling or c.feeling or ""))

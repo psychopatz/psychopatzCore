@@ -22,6 +22,9 @@ local function lowerStr(v) return v == nil and "" or string.lower(tostring(v)) e
 
 local makePromotedCandidate = Reranker.MakePromotedCandidate
 local promoteCandidate = Reranker.PromoteCandidate
+local function promote(result, rawText, pat, intent, action, subject, topic, conf)
+    return promoteCandidate(result, makePromotedCandidate(rawText, pat, intent, intent, action, subject, topic, conf))
+end
 
 local function scoreComparator(a, b)
     local sa = tonumber(a.score) or 0
@@ -108,6 +111,10 @@ local function computePrior(cand, state, rawLower)
         prior = prior - 0.60
     end
 
+    if subject == "GRIEVANCE_REMEDY" and not Reranker.IsGrievanceRemedyPhrase(rawLower) then
+        prior = prior - 0.55
+    end
+
     if Reranker.IsOodActionGuard(rawLower) then
         prior = prior - 0.65
     end
@@ -190,17 +197,11 @@ function Reranker.Rerank(result, options)
             result.selectedIndex = 1
             return result
         end
-        return promoteCandidate(result, makePromotedCandidate(
-            rawText, "core.reranker.negated_fire_hold_fire",
-            "REQUEST", "REQUEST", "HOLD_FIRE", "CEASEFIRE", "safety", 0.90
-        ))
+        return promote(result, rawText, "core.reranker.negated_fire_hold_fire", "REQUEST", "HOLD_FIRE", "CEASEFIRE", "safety", 0.90)
     end
 
     if Reranker.IsFollowOverHere(rawLower) then
-        return promoteCandidate(result, makePromotedCandidate(
-            rawText, "core.reranker.follow_over_here",
-            "REQUEST", "REQUEST", "FOLLOW", nil, nil, 0.90
-        ))
+        return promote(result, rawText, "core.reranker.follow_over_here", "REQUEST", "FOLLOW", nil, nil, 0.90)
     end
 
     if Appraisal and type(Appraisal.TryAppraise) == "function" then
@@ -277,6 +278,12 @@ function Reranker.Rerank(result, options)
     end
 
     local top = result.selected
+    if type(top) == "table" and type(top.ir) == "table"
+        and upperStr(top.ir.subject) == "GRIEVANCE_REMEDY"
+        and not Reranker.IsGrievanceRemedyPhrase(rawLower)
+    then
+        return Reranker.RejectNonRemedyCandidates(result, cands)
+    end
     local topScore = type(top) == "table" and (tonumber(top.score) or tonumber(top.confidence) or 0) or 0
     if type(top) == "table" and Reranker.IsTacticalShortQuery(rawLower)
         and string.find(tostring(top.patternID or ""), "context_reference", 1, true) ~= nil
@@ -287,38 +294,20 @@ function Reranker.Rerank(result, options)
     end
     if topScore < 0.50 then
         if Reranker.IsVehicleBoardPhrase(rawLower) then
-            return promoteCandidate(result, makePromotedCandidate(
-                rawText, "core.reranker.board_vehicle",
-                "REQUEST", "REQUEST", "BOARD_VEHICLE", "VEHICLE", "vehicle", 0.90
-            ))
+            return promote(result, rawText, "core.reranker.board_vehicle", "REQUEST", "BOARD_VEHICLE", "VEHICLE", "vehicle", 0.90)
         elseif Reranker.IsVehicleExitPhrase(rawLower) then
-            return promoteCandidate(result, makePromotedCandidate(
-                rawText, "core.reranker.exit_vehicle",
-                "REQUEST", "REQUEST", "EXIT_VEHICLE", "VEHICLE", "vehicle", 0.90
-            ))
+            return promote(result, rawText, "core.reranker.exit_vehicle", "REQUEST", "EXIT_VEHICLE", "VEHICLE", "vehicle", 0.90)
         elseif Reranker.IsTacticalTakeQuestion(rawLower) or Reranker.IsTacticalShortQuery(rawLower) then
-            return promoteCandidate(result, makePromotedCandidate(
-                rawText, "core.reranker.tactical_assess",
-                "QUESTION", "QUESTION", "TACTICAL_ASSESS", "TACTICS", "tactics", 0.88
-            ))
+            return promote(result, rawText, "core.reranker.tactical_assess", "QUESTION", "TACTICAL_ASSESS", "TACTICS", "tactics", 0.88)
         elseif Reranker.IsLetsTradePhrase(rawLower)
             and not (options.strictCapabilities == true
                 and (type(options.capabilities) ~= "table" or options.capabilities["DT.trade"] ~= true))
         then
-            return promoteCandidate(result, makePromotedCandidate(
-                rawText, "core.reranker.trade_open",
-                "REQUEST", "REQUEST", "TRADE_OPEN", "TRADE", "trade", 0.88
-            ))
+            return promote(result, rawText, "core.reranker.trade_open", "REQUEST", "TRADE_OPEN", "TRADE", "trade", 0.88)
         elseif Reranker.IsBetterPricePhrase(rawLower) then
-            return promoteCandidate(result, makePromotedCandidate(
-                rawText, "core.reranker.haggle",
-                "REQUEST", "REQUEST", "HAGGLE", "PRICE", "haggle", 0.88
-            ))
+            return promote(result, rawText, "core.reranker.haggle", "REQUEST", "HAGGLE", "PRICE", "haggle", 0.88)
         elseif Reranker.IsExtraHourPhrase(rawLower) then
-            return promoteCandidate(result, makePromotedCandidate(
-                rawText, "core.reranker.delay_rendezvous",
-                "REQUEST", "REQUEST", "DELAY_RENDEZVOUS", "RENDEZVOUS", "rendezvous", 0.88
-            ))
+            return promote(result, rawText, "core.reranker.delay_rendezvous", "REQUEST", "DELAY_RENDEZVOUS", "RENDEZVOUS", "rendezvous", 0.88)
         end
     end
 

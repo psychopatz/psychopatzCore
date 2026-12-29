@@ -2,6 +2,7 @@
 -- Pure Lua 5.1 / Kahlua2-safe; PC_Util.sort with static comparator.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -14,17 +15,17 @@ local Internal = Parser.Internal or {}
 Parser.Internal = Internal
 
 local PARSE_CACHE_MAX = 64
-local parseCache = {}
-local parseCacheOrder = {}
-local parseCacheHead = 1
-local parseCacheCount = 0
+local parseCacheRing = RingCache.NewMap(PARSE_CACHE_MAX)
 local parseCacheRev = -1
 
+-- Bounded session/table-revision cache for capabilitiesSig (avoids per-turn pairs + sort).
+local CAPS_SIG_MAX = 32
+local capsSigRing = RingCache.NewMap(CAPS_SIG_MAX)
+local capsSortScratch = {}
+
 local function clearParseCache(rev)
-    parseCache = {}
-    parseCacheOrder = {}
-    parseCacheHead = 1
-    parseCacheCount = 0
+    parseCacheRing:Clear()
+    capsSigRing:Clear()
     parseCacheRev = rev
 end
 
@@ -68,13 +69,38 @@ end
 
 local function capabilitiesSig(caps)
     if type(caps) ~= "table" then return "" end
-    local keys = {}
-    for k, v in pairs(caps) do
-        if v == true then keys[#keys + 1] = tostring(k) end
+    local rev = caps._capRevision or caps._rev or caps.revision
+    local cached = capsSigRing:Get(caps)
+    if type(cached) == "table" and cached.rev == rev then
+        -- Fast validation for small unversioned tables: check count & first-changed flag only when rev is nil.
+        if rev ~= nil then return cached.sig end
+        local n = 0
+        local unchanged = true
+        for k, v in pairs(caps) do
+            if v == true then
+                n = n + 1
+                if cached.set[k] ~= true then unchanged = false; break end
+            end
+        end
+        if unchanged and n == cached.count then return cached.sig end
     end
-    if #keys == 0 then return "" end
-    PC_Util.sort(keys)
-    return "|c=" .. table.concat(keys, ",")
+    for i = #capsSortScratch, 1, -1 do capsSortScratch[i] = nil end
+    local set = {}
+    local n = 0
+    for k, v in pairs(caps) do
+        if v == true then
+            n = n + 1
+            capsSortScratch[n] = tostring(k)
+            set[k] = true
+        end
+    end
+    local sig = ""
+    if n > 0 then
+        PC_Util.sort(capsSortScratch)
+        sig = "|c=" .. table.concat(capsSortScratch, ",")
+    end
+    capsSigRing:Put(caps, { rev = rev, count = n, set = set, sig = sig })
+    return sig
 end
 
 local function dialogueStateSig(ds)
@@ -126,7 +152,7 @@ function Internal.ParseCacheKey(text, options, limit)
 end
 
 function Internal.GetCachedParse(key)
-    return parseCache[key]
+    return parseCacheRing:Get(key)
 end
 
 function Internal.StoreParseCache(key, value)
@@ -134,19 +160,7 @@ function Internal.StoreParseCache(key, value)
     if type(value.diagnostics) == "table" and value.diagnostics.ellipticalFollowUp == true then
         return
     end
-    if parseCache[key] == nil then
-        if parseCacheCount >= PARSE_CACHE_MAX then
-            local oldest = parseCacheOrder[parseCacheHead]
-            if oldest ~= nil then parseCache[oldest] = nil end
-            parseCacheOrder[parseCacheHead] = key
-            parseCacheHead = (parseCacheHead % PARSE_CACHE_MAX) + 1
-        else
-            local slot = ((parseCacheHead + parseCacheCount - 1) % PARSE_CACHE_MAX) + 1
-            parseCacheOrder[slot] = key
-            parseCacheCount = parseCacheCount + 1
-        end
-    end
-    parseCache[key] = value
+    parseCacheRing:Put(key, value)
 end
 
 Parser._annotators = Parser._annotators or {}

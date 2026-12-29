@@ -57,45 +57,55 @@ local WARM_TAIL_SUFFIXES = {
 }
 
 local function trim(s)
-    if type(s) ~= "string" then return "" end
-    s = string.gsub(s, "^%s+", "")
-    return (string.gsub(s, "%s+$", ""))
+    return type(s) == "string" and (string.gsub(string.gsub(s, "^%s+", ""), "%s+$", "")) or ""
 end
-
-local function normLower(s)
-    return string.lower(trim(tostring(s or "")))
-end
-
+local function normLower(s) return string.lower(trim(tostring(s or ""))) end
 local function countSentences(text)
     local count = 0
     for _ in string.gmatch(text, "[%.%!%?]+") do count = count + 1 end
     return count
 end
 
+local _dialogueMod, _grievanceLoaded, _repairLoaded, _atmosphereMod, _surfaceLexMod, _surfaceBuiltinsLoaded
+
 local function getDialogue()
-    local dlg = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
-    if dlg and type(dlg.Select) == "function" then
-        if type(dlg.HasPool) == "function" then
-            if not dlg.HasPool("social.grievance.interrupt") then
-                pcall(require, "PsychopatzCore/Dialogue/Social/social_grievance")
-            end
-            if not dlg.HasPool("social.act.deescalate") then
-                pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")
-            end
-        end
-        return dlg
+    if _dialogueMod == false then return nil end
+    local dlg = _dialogueMod or (PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue)
+    if not dlg then
+        local ok, loaded = pcall(require, "PsychopatzCore/ConvoEngine/Dialogue")
+        dlg = (ok and type(loaded) == "table") and loaded or (PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue) or false
     end
-    pcall(require, "PsychopatzCore/ConvoEngine/Dialogue")
-    pcall(require, "PsychopatzCore/Dialogue/Social/social_grievance")
-    pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")
-    return PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
+    _dialogueMod = dlg
+    if not dlg then return nil end
+    if _grievanceLoaded == nil then
+        _grievanceLoaded = (type(dlg.HasPool) == "function" and dlg.HasPool("social.grievance.interrupt")) or (pcall(require, "PsychopatzCore/Dialogue/Social/social_grievance") == true)
+    end
+    if _repairLoaded == nil then
+        _repairLoaded = (type(dlg.HasPool) == "function" and dlg.HasPool("social.act.deescalate")) or (pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair") == true)
+    end
+    return dlg
 end
 
 local function getAtmosphere()
-    local atm = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoAtmosphere or nil
-    if atm then return atm end
-    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere")
-    return (ok and type(mod) == "table") and mod or nil
+    if _atmosphereMod ~= nil then return _atmosphereMod or nil end
+    local atm = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoAtmosphere
+    if not atm then
+        local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere")
+        atm = (ok and type(mod) == "table") and mod or false
+    end
+    _atmosphereMod = atm
+    return atm or nil
+end
+
+local function getSurfaceLexicon()
+    if _surfaceLexMod ~= nil then return _surfaceLexMod or nil end
+    local lex = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.SurfaceLexicon
+    if not lex then
+        local okL, modL = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
+        lex = (okL and type(modL) == "table") and modL or false
+    end
+    _surfaceLexMod = lex
+    return lex or nil
 end
 
 local function resolveGist(ctx)
@@ -319,13 +329,10 @@ function MicroPlanner.RevoiceNeutralFallback(replyText, ctx, salt)
     )
     if not isAversive and not isVulnerable then return text, false end
 
-    local lex = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.SurfaceLexicon or nil
-    if not lex then
-        local okL, modL = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
-        if okL and type(modL) == "table" then lex = modL end
-    end
-    if lex and type(lex.Has) == "function" and not lex.Has("ack.aversive") then
-        pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
+    local lex = getSurfaceLexicon()
+    if lex and _surfaceBuiltinsLoaded == nil then
+        _surfaceBuiltinsLoaded = (type(lex.Has) == "function" and lex.Has("ack.aversive"))
+            or (pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins") == true)
     end
     local key = isAversive and "ack.aversive" or "ack.vulnerable"
     local picked = (lex and type(lex.Pick) == "function")

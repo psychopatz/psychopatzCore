@@ -5,6 +5,7 @@
 --
 -- Zero OnTick polling, zero persisted bytes, Kahlua2-safe Lua 5.1.
 
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
 local Interjections = require "PsychopatzCore/ConvoEngine/ConversationFloor_Interjections"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -19,21 +20,12 @@ Floor.MAX_FLOORS = 32
 Floor.MAX_HISTORY = 8
 Floor.MAX_RECENT_SPEAKERS = 6
 
-local floors = {}
-local ringKeys = {}
-local ringHead = 1
+local floorCache = RingCache.NewMap(Floor.MAX_FLOORS)
 
 local function touchFloor(groupID)
     local key = tostring(groupID or "default")
-    local existing = floors[key]
+    local existing = floorCache:Get(key)
     if existing then return existing end
-    local evicted = ringKeys[ringHead]
-    if evicted ~= nil and evicted ~= key then
-        floors[evicted] = nil
-    end
-    ringKeys[ringHead] = key
-    ringHead = ringHead + 1
-    if ringHead > Floor.MAX_FLOORS then ringHead = 1 end
     local fresh = {
         groupID = key,
         turnCount = 0,
@@ -53,23 +45,23 @@ local function touchFloor(groupID)
         lastSpeakerInjured = false,
         lastWasInterjection = false,
         recentSpeakers = {},
+        _recentSpeakersRing = RingCache.NewList(Floor.MAX_RECENT_SPEAKERS),
         spokeCounts = {},
         history = {},
+        _historyRing = RingCache.NewList(Floor.MAX_HISTORY),
     }
-    floors[key] = fresh
+    floorCache:Put(key, fresh)
     return fresh
 end
 
-local function pushRecentSpeaker(list, speakerID)
+local function pushRecentSpeaker(floorObj, speakerID)
     if speakerID == nil then return end
     local sid = tostring(speakerID)
-    for i = #list, 1, -1 do
-        if list[i] == sid then table.remove(list, i) end
+    local ring = floorObj._recentSpeakersRing
+    if ring:Last() ~= sid then
+        ring:Push(sid)
     end
-    list[#list + 1] = sid
-    while #list > Floor.MAX_RECENT_SPEAKERS do
-        table.remove(list, 1)
-    end
+    ring:ToArray(floorObj.recentSpeakers)
 end
 
 local function isExcluded(addressing, pid)
@@ -91,7 +83,7 @@ local function defaultIsRedundant(action, orderKind)
 end
 
 function Floor.Get(groupID)
-    return floors[tostring(groupID or "default")]
+    return floorCache:Get(tostring(groupID or "default"))
 end
 
 function Floor.RecordTurn(groupID, turn)
@@ -126,8 +118,8 @@ function Floor.RecordTurn(groupID, turn)
         local sid = tostring(turn.speakerID)
         f.spokeCounts[sid] = (f.spokeCounts[sid] or 0) + 1
     end
-    pushRecentSpeaker(f.recentSpeakers, turn.speakerID)
-    f.history[#f.history + 1] = {
+    pushRecentSpeaker(f, turn.speakerID)
+    f._historyRing:Push({
         speakerID = turn.speakerID,
         speakerName = f.lastSpeakerName,
         intent = turn.intent,
@@ -136,10 +128,8 @@ function Floor.RecordTurn(groupID, turn)
         outcome = turn.outcome,
         heat = f.lastHeat,
         isInterjection = f.lastWasInterjection,
-    }
-    while #f.history > Floor.MAX_HISTORY do
-        table.remove(f.history, 1)
-    end
+    })
+    f._historyRing:ToArray(f.history)
     return f
 end
 
@@ -270,9 +260,7 @@ function Floor.SelectResponders(groupID, participants, turn, opts)
 end
 
 function Floor.Reset()
-    floors = {}
-    ringKeys = {}
-    ringHead = 1
+    floorCache:Clear()
 end
 
 return Floor

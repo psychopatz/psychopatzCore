@@ -74,6 +74,7 @@ function Registry.RegisterRole(roleId, spec)
         voiceRegister = reg,
         choiceBias = bias,
         topicSeeds = seeds,
+        roleLeverage = type(spec.roleLeverage) == "string" and spec.roleLeverage ~= "" and spec.roleLeverage or nil,
     }
     Registry._aliases[id] = id
 
@@ -124,6 +125,16 @@ function Registry.ResolveRole(rawRole)
     if string.find(key, "comp", 1, true) or string.find(key, "follower", 1, true) then
         return "companion"
     end
+    if string.find(key, "lead", 1, true) or string.find(key, "chief", 1, true)
+        or string.find(key, "captain", 1, true) or string.find(key, "boss", 1, true)
+    then
+        return "leader"
+    end
+    if string.find(key, "farm", 1, true) or string.find(key, "cook", 1, true)
+        or string.find(key, "chef", 1, true)
+    then
+        return "farmer"
+    end
     if string.find(key, "colon", 1, true) or string.find(key, "settler", 1, true) then
         return "colonist"
     end
@@ -171,6 +182,12 @@ function Registry.GetTopicSeeds(rawRole)
     return spec.topicSeeds
 end
 
+function Registry.GetRoleLeverage(rawRole)
+    local spec = Registry.GetRoleSpec(rawRole)
+    return (spec and type(spec.roleLeverage) == "string" and spec.roleLeverage ~= "")
+        and spec.roleLeverage or nil
+end
+
 -- Seed canonical cross-mod defaults (idempotent, extensible by any mod via RegisterRole).
 local function registerDefaults()
     if Registry._defaultsLoaded == true then return end
@@ -178,6 +195,7 @@ local function registerDefaults()
 
     Registry.RegisterRole("looter", {
         voiceRegister = "rough",
+        roleLeverage = "the one holding the gun here",
         aliases = { "bandit", "raider", "marauder", "outlaw", "thug", "hostile" },
         choiceBias = {
             DISAGREE = 0.14,
@@ -196,6 +214,7 @@ local function registerDefaults()
 
     Registry.RegisterRole("trader", {
         voiceRegister = "mercantile",
+        roleLeverage = "the one keeping your pack stocked",
         aliases = { "merchant", "vendor", "broker", "caravan", "shopkeeper" },
         choiceBias = {
             NEGOTIATE = 0.18,
@@ -213,6 +232,7 @@ local function registerDefaults()
 
     Registry.RegisterRole("guard", {
         voiceRegister = "tactical",
+        roleLeverage = "the one standing watch while you sleep",
         aliases = { "soldier", "military", "police", "security", "patrol", "scout" },
         choiceBias = {
             CORROBORATE = 0.14,
@@ -229,6 +249,7 @@ local function registerDefaults()
 
     Registry.RegisterRole("medic", {
         voiceRegister = "warm",
+        roleLeverage = "the one stitching you up",
         aliases = { "doctor", "nurse", "healer", "surgeon" },
         choiceBias = {
             COMFORT = 0.18,
@@ -245,6 +266,7 @@ local function registerDefaults()
 
     Registry.RegisterRole("companion", {
         voiceRegister = "warm",
+        roleLeverage = "the one watching your back out here",
         aliases = { "follower", "ally", "squadmate" },
         choiceBias = {
             COMFORT = 0.12,
@@ -259,8 +281,23 @@ local function registerDefaults()
         },
     })
 
+    Registry.RegisterRole("leader", {
+        voiceRegister = "tactical",
+        roleLeverage = "the one keeping this camp together",
+        aliases = { "chief", "captain", "commander", "boss" },
+        choiceBias = { MEDIATE = 0.14, DEFEND = 0.12, ACKNOWLEDGE = 0.10 },
+    })
+
+    Registry.RegisterRole("farmer", {
+        voiceRegister = "warm",
+        roleLeverage = "the one keeping this camp fed",
+        aliases = { "cook", "chef", "gardener", "forager" },
+        choiceBias = { COMFORT = 0.12, VOLUNTEER = 0.14, AGREE = 0.10 },
+    })
+
     Registry.RegisterRole("colonist", {
         voiceRegister = "warm",
+        roleLeverage = "the one pulling shifts beside you",
         aliases = { "settler", "resident", "worker" },
         choiceBias = {
             AGREE = 0.08,
@@ -276,6 +313,7 @@ local function registerDefaults()
 
     Registry.RegisterRole("scavenger", {
         voiceRegister = "guarded",
+        roleLeverage = "the one hauling supplies through the dead",
         aliases = { "wanderer", "roamer", "drifter", "survivor" },
         choiceBias = {
             EXPRESS_UNCERTAINTY = 0.12,

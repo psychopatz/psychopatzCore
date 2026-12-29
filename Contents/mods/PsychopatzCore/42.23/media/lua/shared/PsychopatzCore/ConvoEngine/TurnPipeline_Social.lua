@@ -3,6 +3,7 @@
 -- pipeline shared by PsychopatzCore, ProjectHoomans, DynamicTrading, and sandbox_worker.
 -- Kahlua2-safe Lua 5.1 (zero bare table.sort, zero OnTick, zero split systems).
 
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
 local SocialActRegistry = require "PsychopatzCore/ConvoEngine/Social/SocialActRegistry"
 local SocialConsequences = require "PsychopatzCore/Actors/PsychopatzSocialConsequences"
 local SocialApology = require "PsychopatzCore/Actors/PsychopatzSocialApology"
@@ -13,27 +14,20 @@ local SocialUtility = require "PsychopatzCore/ConvoEngine/TurnPipeline_Social_Ut
 
 local SocialTurn = {}
 
-SocialTurn._recentTurnKeys = SocialTurn._recentTurnKeys or {}
-SocialTurn._recentTurnOrder = SocialTurn._recentTurnOrder or {}
 local MAX_RECENT_TURNS = 32
+SocialTurn._recentTurnCache = SocialTurn._recentTurnCache or RingCache.NewMap(MAX_RECENT_TURNS)
 
 local function seenTurnKey(key)
-    return type(key) == "string" and key ~= "" and SocialTurn._recentTurnKeys[key] == true
+    return type(key) == "string" and key ~= "" and SocialTurn._recentTurnCache:Has(key)
 end
 
 local function recordTurnKey(key)
-    if type(key) ~= "string" or key == "" or SocialTurn._recentTurnKeys[key] then return end
-    SocialTurn._recentTurnKeys[key] = true
-    local order = SocialTurn._recentTurnOrder
-    order[#order + 1] = key
-    while #order > MAX_RECENT_TURNS do
-        local old = table.remove(order, 1)
-        if old then SocialTurn._recentTurnKeys[old] = nil end
-    end
+    if type(key) ~= "string" or key == "" then return end
+    SocialTurn._recentTurnCache:Put(key, true)
 end
 
 function SocialTurn.ResetDedup()
-    SocialTurn._recentTurnKeys, SocialTurn._recentTurnOrder = {}, {}
+    SocialTurn._recentTurnCache:Clear()
 end
 
 local function clamp(v, lo, hi)
@@ -251,7 +245,10 @@ function SocialTurn.ApplyInteractiveSocialTurn(opts)
     if apologyEval and apologyEval.canClearFedUp == true then isFedUp = false end
 
     Feeling.RecordStimulus(actor or actorID, targetKey, {
-        actorID = actorID, actID = actID,
+        actor = actor, actorID = actorID, actID = actID,
+        bond = (rel and rel.bond) or opts.bond,
+        bondClass = opts.bondClass, bondKind = opts.bondKind, isEstranged = opts.isEstranged,
+        role = type(actor) == "table" and (actor.role or actor.archetypeID) or opts.role,
         insultKind = insultKind ~= "" and insultKind or nil,
         insultSeverity = insultSev ~= "" and insultSev or (spec and spec.sev or nil),
         offenseCount = gist and gist.offenseCount or curHostility,
@@ -287,14 +284,15 @@ function SocialTurn.ApplyInteractiveSocialTurn(opts)
     )
     local hostileCutoff = coherent.isCutoff == true or isFedUp or (padV <= -70) or (curApproval <= -40)
     local isRadio = (string.lower(tostring(opts.channelMedium or opts.channel or "in_person")) == "radio")
-    local escalationAction, escalationExit, threatOutcome = SocialUtility.ResolveEscalation(
+    local escalationAction, escalationExit, threatOutcome, filteredCutoff, bondProfile = SocialUtility.ResolveEscalation(
         actID, isRadio, hostileCutoff, actor, axes, resolvedFeeling and resolvedFeeling.pad, rel, gist, opts
     )
+    if filteredCutoff ~= nil then hostileCutoff = filteredCutoff end
 
     return {
         actID = actID, deltas = { approval = dApp, respect = dResp, familiarity = dFam },
         apologyEvaluation = apologyEval, deescalateOutcome = deescalateInfo and deescalateInfo.id or nil,
-        threatOutcome = threatOutcome, gist = gist, compactedToMemoryBank = compacted,
+        threatOutcome = threatOutcome, bondProfile = bondProfile, gist = gist, compactedToMemoryBank = compacted,
         feeling = resolvedFeeling, pad = resolvedFeeling and resolvedFeeling.pad or nil,
         legacyMood = coherent.legacyMood, stance = coherent.stance, route = coherent.route,
         canSmallTalk = coherent.canSmallTalk, fedUp = (coherent.legacyMood == "fed_up"),

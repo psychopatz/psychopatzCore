@@ -3,6 +3,7 @@
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
 local Dialogue = PsychopatzCore.ConvoEngine.Dialogue
 local Internal = Dialogue.Internal
 local clearArray = Internal.ClearArray
@@ -26,20 +27,35 @@ local SCRATCH_PLAYER_TRAITS = Internal.ScratchPlayerTraits
 local SCRATCH_KNOWS = Internal.ScratchKnows
 local SCRATCH_ELIGIBLE = Internal.ScratchEligible
 
--- Bounded last-picked line index per histKey (prevents consecutive exact duplicates).
-local LAST_LINE_KEY = {}
-local LAST_LINE_ORDER = {}
+-- Bounded O(1) last-picked line index per histKey (prevents consecutive exact duplicates).
 local LAST_LINE_MAX = 128
+local LAST_LINE_CACHE = RingCache.NewMap(LAST_LINE_MAX)
+local _surfaceLexiconMod = nil
+local _surfaceBuiltinsLoaded = nil
+
+local function getSurfaceLexicon()
+    if _surfaceLexiconMod ~= nil then return _surfaceLexiconMod or nil end
+    local sl = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.SurfaceLexicon or nil
+    if not sl then
+        local okS, modS = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
+        sl = (okS and type(modS) == "table") and modS or false
+    end
+    _surfaceLexiconMod = sl
+    return sl or nil
+end
+
+local function ensureSurfaceBuiltins(sl)
+    if _surfaceBuiltinsLoaded ~= nil then return end
+    if sl and type(sl.Stats) == "function" and (sl.Stats().keys or 0) == 0 then
+        local ok = pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
+        _surfaceBuiltinsLoaded = ok == true
+    else
+        _surfaceBuiltinsLoaded = true
+    end
+end
 
 local function recordLastLine(histKey, lineKey)
-    if LAST_LINE_KEY[histKey] == nil then
-        LAST_LINE_ORDER[#LAST_LINE_ORDER + 1] = histKey
-        if #LAST_LINE_ORDER > LAST_LINE_MAX then
-            local oldest = table.remove(LAST_LINE_ORDER, 1)
-            if oldest then LAST_LINE_KEY[oldest] = nil end
-        end
-    end
-    LAST_LINE_KEY[histKey] = lineKey
+    LAST_LINE_CACHE:Put(histKey, lineKey)
 end
 
 local function getVariantLines(variant)
@@ -141,7 +157,7 @@ local function selectFromPool(poolID, ctx, tokens, salt, traitSet, playerTraitSe
         local lnCount = #SCRATCH_LINES
         local baseIdx = (mixHash(hashString("ln:" .. tostring(salt))) % lnCount) + 1
         local lnHistKey = histKey .. ":ln"
-        local lastKey = LAST_LINE_KEY[lnHistKey]
+        local lastKey = LAST_LINE_CACHE:Get(lnHistKey)
         local pickedIdx = baseIdx
         if lnCount > 1 then
             local foundFresh = false
@@ -176,16 +192,12 @@ local function selectFromPool(poolID, ctx, tokens, salt, traitSet, playerTraitSe
 
     local text = pickedLineObj.text
     if type(text) == "string" and string.find(text, "{lex.", 1, true) then
-        local sl = PsychopatzCore.ConvoEngine.SurfaceLexicon
-        if not sl then
-            local okS, modS = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
-            if okS and type(modS) == "table" then sl = modS end
-        end
-        if sl and type(sl.Stats) == "function" and (sl.Stats().keys or 0) == 0 then
-            pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
-        end
-        if sl and type(sl.Expand) == "function" then
-            text = sl.Expand(text, ctx, tokens, { salt = salt })
+        local sl = getSurfaceLexicon()
+        if sl then
+            ensureSurfaceBuiltins(sl)
+            if type(sl.Expand) == "function" then
+                text = sl.Expand(text, ctx, tokens, { salt = salt })
+            end
         end
     end
     if pickedLineObj.hasTokens and type(text) == "string" and string.find(text, "{", 1, true) then

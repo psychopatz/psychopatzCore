@@ -8,6 +8,7 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
 local Pronouns = require "PsychopatzCore/ConvoEngine/Pronouns"
+local KinRoles = require "PsychopatzCore/ConvoEngine/EpistemicReference_KinRoles"
 
 local Ref = PsychopatzCore.ConvoEngine.EpistemicReference or {}
 PsychopatzCore.ConvoEngine.EpistemicReference = Ref
@@ -202,6 +203,11 @@ function Ref.ComputeListenerVocative(ctx, listenerName, nameKnown, existingVocat
         end
     end
 
+    local kinFallback = KinRoles.FallbackVocative(ctx, listenerName, nameKnown)
+    if kinFallback then
+        return kinFallback, (nameKnown and kinFallback == listenerName)
+    end
+
     return pickRegisterVocative(ctx, roll), false
 end
 
@@ -252,21 +258,28 @@ function Ref.HydrateTurnTokens(ctx, tokens)
         tokens["speaker.name"] = speakerFirst
     end
 
+    KinRoles.Hydrate(ctx, tokens, speakerObj)
+
     local rawListener = (type(listenerSrc) == "table" and (listenerSrc.firstName or listenerSrc.displayName or listenerSrc.name))
         or ctx.playerFirstName or ctx.playerName or ctx.playerAddressName or tokens["listener.name"]
     local listenerFirst = Ref.FirstTokenName(rawListener)
 
     local rel = type(ctx.relationship) == "table" and ctx.relationship or nil
-    local explicitUnknown = (ctx.knowsListenerName == false) or (ctx.listenerNameKnown == false)
+    local fam = tonumber(ctx.familiarity) or (rel and tonumber(rel.familiarity)) or 0
+    local explicitUnknown = (ctx.knowsListenerName == false)
+        or (ctx.listenerNameKnown == false)
+        or (ctx.knowsName == false)
+        or (rel and rel.knowsName == false)
+    local bClass = normLower(ctx.bondClass or (rel and type(rel.bond) == "table" and rel.bond.class) or "")
+    local bondedKnown = (bClass == "family" or bClass == "lover" or bClass == "friend")
     local explicitKnown = (ctx.knowsListenerName == true) or (ctx.listenerNameKnown == true)
         or (ctx.identityKnown == true) or (ctx.identityNameKnown == true) or (ctx.knowsName == true)
         or (rel and rel.knowsName == true)
         or (ctx.isCompanion == true) or (ctx.isColonist == true)
-        or (ctx.bondClass ~= nil and ctx.bondClass ~= "" and ctx.bondClass ~= "none")
-        or ((tonumber(ctx.familiarity) or (rel and tonumber(rel.familiarity)) or 0) >= 5)
+        or bondedKnown
+        or (fam >= 5)
         or Ref.KnowsName(speakerSrc, listenerSrc)
-    local nameKnown = (listenerFirst ~= nil) and (not explicitUnknown)
-        and (explicitKnown or (ctx.isFirstMeet ~= true and ctx.identityState ~= "unknown"))
+    local nameKnown = (listenerFirst ~= nil) and (not explicitUnknown) and explicitKnown
 
     local vocative, usedName = Ref.ComputeListenerVocative(ctx, listenerFirst, nameKnown, tokens["listener.vocative"])
     tokens["listener.vocative"] = vocative
@@ -316,5 +329,9 @@ function Ref.HydrateTurnTokens(ctx, tokens)
     ctx.tokens = tokens
     return tokens, vocative, usedName
 end
+
+Ref.ResolveSpeakerKinRole = KinRoles.ResolveSpeakerKinRole
+Ref.ResolveBondProfile = KinRoles.ResolveBondProfile
+Ref.ResolvePlayerVocativeForSpeaker = KinRoles.ResolvePlayerVocativeForSpeaker
 
 return Ref

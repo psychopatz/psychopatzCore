@@ -9,6 +9,40 @@ Dialogue.Define({
     pools = {
         ["actor.interject.back_up"] = {
             {
+                id = "int_backup_kin_parent",
+                tier = "override",
+                when = { defenseKind = "kin_parent", requiresTokens = { "floor.target_kin" } },
+                lines = {
+                    "Hey! Don't talk to {floor.target_kin} like that!",
+                    "Watch your damn mouth - that's {floor.target_kin} you're snapping at!",
+                },
+            },
+            {
+                id = "int_backup_kin_sibling",
+                tier = "override",
+                when = { defenseKind = "kin_sibling", requiresTokens = { "floor.target_kin" } },
+                lines = {
+                    "Watch your mouth - that's {floor.target_kin}!",
+                    "Hey! Knock it off - don't talk to {floor.target_kin} like that!",
+                },
+            },
+            {
+                id = "int_backup_kin_lover",
+                tier = "override",
+                when = { defenseKind = "kin_lover", requiresTokens = { "floor.speaker_name" } },
+                lines = {
+                    "Back off right now - you're not talking to {floor.speaker_name} like that!",
+                },
+            },
+            {
+                id = "int_backup_squad_named",
+                when = { defenseKind = "squad", requiresTokens = { "listener.name" } },
+                lines = {
+                    "Easy, {listener.name} - we're on the same side here.",
+                    "Dial it back, {listener.name} - we don't turn on our own.",
+                },
+            },
+            {
                 id = "int_backup_angry",
                 when = { feeling = "angry" },
                 lines = {
@@ -108,6 +142,40 @@ Dialogue.Define({
         },
 
         ["actor.interject.disagree"] = {
+            {
+                id = "int_disagree_tactical_bolder",
+                tier = "override",
+                when = { disagreeDomain = "tactical", disagreeReason = "bolder_than_speaker" },
+                lines = {
+                    "Hold on - we don't need to run from a handful of walkers. We can take 'em!",
+                    "No way we're backing down here - push through before they box us in!",
+                },
+            },
+            {
+                id = "int_disagree_tactical_cautious",
+                tier = "override",
+                when = { disagreeDomain = "tactical", disagreeReason = "cautious_than_speaker" },
+                lines = {
+                    "Easy, hotshot - charging in like that is how people get bit. Let's pull back!",
+                    "That's reckless. Too many blind corners out there - we should fall back.",
+                },
+            },
+            {
+                id = "int_disagree_rumor_cautious",
+                tier = "override",
+                when = { disagreeDomain = "rumor", disagreeReason = "cautious_than_speaker" },
+                lines = {
+                    "I wouldn't trust half the rumors bouncing over the airwaves. Keep your head down.",
+                },
+            },
+            {
+                id = "int_disagree_rumor_bolder",
+                tier = "override",
+                when = { disagreeDomain = "rumor", disagreeReason = "bolder_than_speaker" },
+                lines = {
+                    "Sounds like folks panicking over nothing - we've walked through worse.",
+                },
+            },
             {
                 id = "int_disagree_angry",
                 when = { feeling = "angry" },

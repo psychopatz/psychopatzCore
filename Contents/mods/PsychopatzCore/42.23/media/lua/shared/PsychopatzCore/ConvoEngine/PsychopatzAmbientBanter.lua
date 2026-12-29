@@ -9,6 +9,8 @@
 --     player's RelationshipPanel "Word of mouth" intel updates organically!
 -- Kahlua2-safe Lua 5.1 (zero bare table.sort, zero next(), zero circular requires).
 
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
@@ -19,8 +21,8 @@ Banter.VERSION = 1
 Banter.DEFAULT_COOLDOWN_SECONDS = 150
 Banter.MAX_COOLDOWN_PAIRS = 64
 
-Banter._pairCooldowns = Banter._pairCooldowns or {}
-Banter._pairOrder = Banter._pairOrder or {}
+Banter._cooldownCache = Banter._cooldownCache or RingCache.NewMap(Banter.MAX_COOLDOWN_PAIRS)
+Banter._pairCooldowns = Banter._cooldownCache.map
 
 local QUIRK_OPENERS = {
     smoker = {
@@ -68,28 +70,20 @@ local function normLower(s)
 end
 
 function Banter.ResetCooldowns()
-    Banter._pairCooldowns = {}
-    Banter._pairOrder = {}
+    Banter._cooldownCache:Clear()
+    Banter._pairCooldowns = Banter._cooldownCache.map
 end
 
 function Banter.IsOnCooldown(idA, idB, nowSec, cooldownSec)
     local key = pairKey(idA, idB)
-    local last = Banter._pairCooldowns[key]
+    local last = Banter._cooldownCache:Get(key)
     if last == nil then return false end
     local cd = tonumber(cooldownSec) or Banter.DEFAULT_COOLDOWN_SECONDS
     return (tonumber(nowSec) or 0) - last < cd
 end
 
 local function markCooldown(idA, idB, nowSec)
-    local key = pairKey(idA, idB)
-    if Banter._pairCooldowns[key] == nil then
-        while #Banter._pairOrder >= Banter.MAX_COOLDOWN_PAIRS do
-            local oldest = table.remove(Banter._pairOrder, 1)
-            if oldest then Banter._pairCooldowns[oldest] = nil end
-        end
-        Banter._pairOrder[#Banter._pairOrder + 1] = key
-    end
-    Banter._pairCooldowns[key] = tonumber(nowSec) or 0
+    Banter._cooldownCache:Put(pairKey(idA, idB), tonumber(nowSec) or 0)
 end
 
 -- Generates a cooldown-gated 2-line ambient NPC-to-NPC micro-exchange + any

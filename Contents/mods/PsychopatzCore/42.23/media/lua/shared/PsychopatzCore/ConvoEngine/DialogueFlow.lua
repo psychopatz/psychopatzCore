@@ -276,4 +276,7 @@ function Flow.ResolveUtilityOutcome(outcomes, ctx, seed)
     return last.outcome, { chosenID = last.id, chosenScore = last.score, totalWeight = totalWeight, scores = scoresMap }
 end
 
+local GameplayOutcomes = require "PsychopatzCore/ConvoEngine/DialogueFlow_GameplayOutcomes"
+GameplayOutcomes.Attach(Flow)
+
 return Flow

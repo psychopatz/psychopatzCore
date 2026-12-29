@@ -2,34 +2,15 @@
 -- Internal cohesive slice owned by PsychopatzCore.Feeling (0 save bytes, 0 OnTick).
 -- Kahlua2-safe Lua 5.1 (zero bare table.sort, zero next(), zero goto).
 
+local BondCurves = require "PsychopatzCore/Actors/PsychopatzFeeling_BondCurves"
+
 local PAD = {}
 PAD.VERSION = 1
 
-local function clamp(v, lo, hi)
-    local n = tonumber(v) or 0
-    if n < lo then return lo end
-    if n > hi then return hi end
-    return n
-end
-
-local function round1(v)
-    local n = tonumber(v) or 0
-    return (n >= 0) and (math.floor(n * 10 + 0.5) / 10) or (math.ceil(n * 10 - 0.5) / 10)
-end
-
-local function normLower(v)
-    if type(v) ~= "string" then return "" end
-    local s = string.lower(v)
-    s = string.gsub(s, "^%s+", "")
-    return (string.gsub(s, "%s+$", ""))
-end
-
-local function normUpper(v)
-    if type(v) ~= "string" then return "" end
-    local s = string.upper(v)
-    s = string.gsub(s, "^%s+", "")
-    return (string.gsub(s, "%s+$", ""))
-end
+local function clamp(v, lo, hi) local n = tonumber(v) or 0; return (n < lo and lo) or (n > hi and hi) or n end
+local function round1(v) local n = tonumber(v) or 0; return (n >= 0) and (math.floor(n * 10 + 0.5) / 10) or (math.ceil(n * 10 - 0.5) / 10) end
+local function normLower(v) return type(v) == "string" and (string.gsub(string.gsub(string.lower(v), "^%s+", ""), "%s+$", "")) or "" end
+local function normUpper(v) return type(v) == "string" and (string.gsub(string.gsub(string.upper(v), "^%s+", ""), "%s+$", "")) or "" end
 
 -- Deterministic resting baseline (V0, A0, D0) from 7-axis personality,
 -- physical condition (PNC_Mood / needs / injury), and directed social standing.
@@ -86,7 +67,7 @@ end
 
 -- Lazy WorldAgeHours decay toward (V0, A0, D0) modulated by forgiveness.
 -- High forgiveness cools fast (~2-3h); low forgiveness holds a grudge (18-30h).
-function PAD.Decay(entry, baseline, axes, nowHours)
+function PAD.Decay(entry, baseline, axes, nowHours, context)
     if type(entry) ~= "table" then
         return { v = baseline.v, a = baseline.a, d = baseline.d }, true
     end
@@ -98,8 +79,9 @@ function PAD.Decay(entry, baseline, axes, nowHours)
 
     local forg = clamp(tonumber(axes and axes.forgiveness) or 50, 0, 100)
     local grudgeRatio = (100 - forg) / 100
+    local bondMult = type(context) == "table" and BondCurves.DecayMultiplier(context, context.relationship, context.bond, context.actor) or 1.0
     local halfLifeV = ((tonumber(entry.v) or 0) < (tonumber(baseline.v) or 0))
-        and (2.0 + (grudgeRatio * grudgeRatio * 26.0))
+        and ((2.0 + (grudgeRatio * grudgeRatio * 26.0)) * bondMult)
         or (3.5 + ((forg / 100) * 2.5))
     local fV = 0.5 ^ (elapsed / halfLifeV)
     local fA = 0.5 ^ (elapsed / (1.5 + (grudgeRatio * 4.5)))
@@ -114,7 +96,7 @@ function PAD.Decay(entry, baseline, axes, nowHours)
 end
 
 -- Computes personality-modulated (dV, dA, dD, hintFeeling, reason) for a social act.
-function PAD.ComputeActImpulse(actID, axes, rel, opts)
+local function computeRawActImpulse(actID, axes, rel, opts)
     opts = type(opts) == "table" and opts or {}
     axes = type(axes) == "table" and axes or {}
     rel = type(rel) == "table" and rel or {}
@@ -210,6 +192,14 @@ function PAD.ComputeActImpulse(actID, axes, rel, opts)
     return 0, 0, 0, nil, nil
 end
 
+function PAD.ComputeActImpulse(actID, axes, rel, opts)
+    local dV, dA, dD, hint, reason = computeRawActImpulse(actID, axes, rel, opts)
+    if dV == 0 and dA == 0 and dD == 0 and not hint then return dV, dA, dD, hint, reason end
+    local id = normUpper(actID)
+    local mdV, mdA, mdD, mHint = BondCurves.ModulateImpulse(id, dV, dA, dD, hint, rel, opts)
+    return mdV, mdA, mdD, mHint, reason
+end
+
 -- Deterministic projection of (V, A, D) + optional hint/gist into the 12 canonical feelings.
 function PAD.Project(pad, axes, context, hintFeeling, gist)
     pad = type(pad) == "table" and pad or { v = 0, a = 18, d = 0 }
@@ -288,9 +278,7 @@ end
 -- Flat stride-5 SoA sparse PAD store (50 active entries <= 256 array slots = 4 KB in Lua 5.1).
 local PAD_STRIDE = 5
 
-function PAD.NewStore()
-    return { slot = {}, data = {}, free = {}, order = {}, nextSlot = 0 }
-end
+function PAD.NewStore() return { slot = {}, data = {}, free = {}, order = {}, nextSlot = 0 } end
 
 function PAD.FreeKey(st, key)
     local slot = st.slot[key]

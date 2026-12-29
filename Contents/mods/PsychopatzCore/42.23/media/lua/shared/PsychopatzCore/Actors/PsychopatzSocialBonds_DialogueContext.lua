@@ -2,6 +2,17 @@
 return function(SocialBonds, Internal)
     local normStr = Internal.normStr
     local firstNameOf = Internal.firstNameOf
+    local _feelingMod = nil
+    local function getFeeling()
+        if _feelingMod ~= nil then return _feelingMod or nil end
+        local mod = PsychopatzCore and PsychopatzCore.Feeling or nil
+        if not mod then
+            local okF, loadedF = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")
+            mod = (okF and type(loadedF) == "table") and loadedF or false
+        end
+        _feelingMod = mod
+        return mod or nil
+    end
 
     local function resolveQuadrant(approval, respect)
         local Graph = PsychopatzCore and PsychopatzCore.RelationshipGraph or nil
@@ -176,11 +187,7 @@ return function(SocialBonds, Internal)
         if bondDesc.bondClass ~= "none" or isColonist or isCompanion then isFirstMeet = false end
 
         local quadrant = resolveQuadrant(approval, respect)
-        local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
-        if not Feeling then
-            local okF, modF = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")
-            if okF and type(modF) == "table" then Feeling = modF end
-        end
+        local Feeling = getFeeling()
         local projected = (Feeling and type(Feeling.ProjectCoherentState) == "function")
             and Feeling.ProjectCoherentState(spec.pad, spec.gist, rel, bondDesc, actor, {
                 stance = spec.stance,

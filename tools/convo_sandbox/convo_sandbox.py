@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 from typing import Any, Optional
 
 HERE = Path(__file__).resolve().parent
@@ -268,6 +269,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--stress-bot", action="store_true", help="run automated multi-turn state-machine player journeys")
     parser.add_argument("--stress-autocomplete", action="store_true", help="round-trip every concrete Autocomplete suggestion through TurnPipeline")
     parser.add_argument("--stress-shortcuts", action="store_true", help="test every dynamic shortcut button across 7 live NPC states (1st-person, 0 OOD, 0 state contradictions)")
+    parser.add_argument("--ci-full", action="store_true", help="run all static audits, --eval-nlu, --eval-roleplay, --eval-emotion, and all 7 Stress Lab modes on one warm sandbox_worker process")
     parser.add_argument("--cluster-misses", default=None, help="group missed-utterance JSONL/log lines by role, channel, and normalized phrase")
     parser.add_argument("--triage-misses", default=None, help="replay missed-utterance JSONL/log through sandbox_worker and auto-bucket into PARAPHRASE_GAP/PRECEDENCE_COLLISION/REPLY_POOL_GAP/TRUE_OOD")
     parser.add_argument("--crawl-ui", action="store_true", help="crawl persona x surface landing/hub/story UI and emit Context-Card transcript pack")
@@ -634,6 +636,142 @@ def main(argv: Optional[list[str]] = None) -> int:
                 for (role, ch, txt), cnt in ordered:
                     print(f"  [{cnt:3d}] ({role}/{ch}) {txt}")
             return 0
+        if args.ci_full:
+            t_start = time.monotonic()
+            gates: list[tuple[str, bool, str]] = []
+            # 1. Static UI perspective audit (Python, zero worker calls)
+            ui_rep = run_static_ui_audit(WORKSHOP, args.repo)
+            ui_ok = int(ui_rep.get("findingCount", 1)) == 0
+            gates.append(("audit_ui", ui_ok, f"files={ui_rep.get('scannedFiles')} findings={ui_rep.get('findingCount')}"))
+            # 2. Lexicon audit
+            lex_a = client.send({"cmd": "AUDIT_LEXICON", "domain": "all"}).get("audit") or {}
+            lex_cnt = lex_a.get("counts") or {}
+            lex_ok = bool(lex_a.get("ok")) and len(lex_a.get("errors") or []) == 0
+            gates.append(("audit_lexicon", lex_ok, f"domains={lex_cnt.get('domains', 0)} entries={lex_cnt.get('entries', 0)} errors={len(lex_a.get('errors') or [])}"))
+            # 3. Shortcut audit (strict)
+            sh_a = client.send({"cmd": "AUDIT_SHORTCUTS"}).get("audit") or {}
+            sh_ok = int(sh_a.get("errorCount", 1)) == 0 and int(sh_a.get("warningCount", 1)) == 0
+            gates.append(("audit_shortcuts", sh_ok, f"errors={sh_a.get('errorCount', 0)} warnings={sh_a.get('warningCount', 0)}"))
+            # 4. All-pools Dialogue audit (strict)
+            pl_a = client.send({"cmd": "AUDIT_POOL", "poolID": "", "owner": args.repo}).get("audit") or {}
+            pl_ok = int(pl_a.get("totalFindings", 1)) == 0
+            gates.append(("audit_all", pl_ok, f"pools={pl_a.get('poolCount', 0)} findings={pl_a.get('totalFindings', 0)}"))
+            # 5. Affordances audit (strict)
+            client.send({"cmd": "RESET"})
+            af_rep = run_affordance_audit(client, active_npc["id"], repo_filter=args.repo)
+            af_ok = int(af_rep.get("failed", 1)) == 0
+            gates.append(("audit_affordances", af_ok, f"{af_rep.get('passed', 0)}/{af_rep.get('total', 0)}"))
+            # 6. Eval NLU (strict)
+            client.send({"cmd": "RESET"})
+            nlu_rep = run_nlu_eval(client, active_npc["id"], HERE / "eval_suites", repo_filter=args.repo, suite_filter=args.suite)
+            nlu_ok = int(nlu_rep.get("failed", 1)) == 0
+            gates.append(("eval_nlu", nlu_ok, f"{nlu_rep.get('passed', 0)}/{nlu_rep.get('total', 0)} ({nlu_rep.get('accuracyPct', 0)}%)"))
+            # 7. Eval Roleplay
+            rp_file = HERE / "eval_suites" / "roleplay_scenarios.json"
+            rp_data = json.loads(rp_file.read_text(encoding="utf-8"))
+            forbidden_replies = set(rp_data.get("forbiddenReplies") or [])
+            rp_scenarios = rp_data.get("scenarios") or []
+            rp_passed, rp_fails = 0, []
+            for sc in rp_scenarios:
+                client.send({"cmd": "RESET"})
+                for path, val in (sc.get("sets") or {}).items():
+                    client.send({"cmd": "SET", "npcId": active_npc["id"], "path": path, "value": val})
+                client.send({"cmd": "OPEN_SESSION", "npcId": active_npc["id"]})
+                if sc.get("beat"):
+                    client.send({"cmd": "INJECT_BEAT", "npcId": active_npc["id"], "beat": sc["beat"]})
+                sc_ok, prev_ood = True, None
+                for turn in sc.get("turns") or []:
+                    res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": turn["text"]})["result"]
+                    reply = str(res.get("reply") or "").strip()
+                    tr = res.get("trace") or {}
+                    branch = str(tr.get("branch") or "")
+                    pool = str(tr.get("chosenPool") or "")
+                    parse_obj = tr.get("parse") or {}
+                    intent = str(parse_obj.get("intent") or "")
+                    conf = float(parse_obj.get("confidence") or 0.0)
+                    if not reply or reply in forbidden_replies or "{lex." in reply:
+                        sc_ok = False
+                        rp_fails.append(f"{sc['id']}: bad reply {reply!r}")
+                    if turn.get("expectNotOOD") and (branch in ("ASK_CLARIFICATION", "OOD_DEFLECT") or pool.startswith("social.clarify.") or (conf == 0.0 and intent in ("", "?", "ASK_CLARIFICATION"))):
+                        sc_ok = False
+                        rp_fails.append(f"{sc['id']}: OOD on {turn['text']!r}")
+                    if turn.get("forbidBranch") and branch == turn["forbidBranch"]:
+                        sc_ok = False
+                        rp_fails.append(f"{sc['id']}: forbidBranch {branch}")
+                    if turn.get("forbidPool") and pool == turn["forbidPool"]:
+                        sc_ok = False
+                        rp_fails.append(f"{sc['id']}: forbidPool {pool}")
+                    if turn.get("forbidIntent") and intent == turn["forbidIntent"]:
+                        sc_ok = False
+                        rp_fails.append(f"{sc['id']}: forbidIntent {intent}")
+                    if turn.get("forbidReplyPrefix") and reply.startswith(turn["forbidReplyPrefix"]):
+                        sc_ok = False
+                        rp_fails.append(f"{sc['id']}: forbidReplyPrefix {reply!r}")
+                    if branch in ("ASK_CLARIFICATION", "OOD_DEFLECT"):
+                        if prev_ood == reply:
+                            sc_ok = False
+                            rp_fails.append(f"{sc['id']}: duplicate OOD {reply!r}")
+                        prev_ood = reply
+                    else:
+                        prev_ood = None
+                if sc_ok:
+                    rp_passed += 1
+            gates.append(("eval_roleplay", rp_passed == len(rp_scenarios), f"{rp_passed}/{len(rp_scenarios)}" + (f" ({rp_fails[0]})" if rp_fails else "")))
+            # 8. Stress Lab (all 7 modes on the same warm worker, RESET between each)
+            client.send({"cmd": "RESET"})
+            soak_rep = run_stress_soak(client, active_npc["id"], turns=100)
+            gates.append(("stress_soak", bool(soak_rep.get("gatePass")), f"bootRAM={soak_rep.get('bootRamKB')}KB maxDrift={soak_rep.get('maxDriftKB')}KB p50={soak_rep.get('p50Ms')}ms p95={soak_rep.get('p95Ms')}ms"))
+            client.send({"cmd": "RESET"})
+            sh_rep = run_stress_shortcuts(client, active_npc["id"])
+            gates.append(("stress_shortcuts", bool(sh_rep.get("gatePass")), f"{sh_rep.get('passed')}/{sh_rep.get('total')} ({sh_rep.get('parityPct')}%) 3rd={sh_rep.get('thirdPersonCount')} ood={sh_rep.get('oodBounceCount')} coh={sh_rep.get('coherenceViolationCount')}"))
+            client.send({"cmd": "RESET"})
+            oos_path = CORE_REPO / "tools" / "nlp_datasets" / "lexicons" / "upstream" / "clinc150_oos.json"
+            ood_rep = run_stress_ood(client, active_npc["id"], oos_path)
+            gates.append(("stress_ood", bool(ood_rep.get("gatePass")), f"{ood_rep.get('falsePositives')}/{ood_rep.get('total')} ({ood_rep.get('fpPct')}%) danger={ood_rep.get('dangerousFpCount')}"))
+            client.send({"cmd": "RESET"})
+            fuzz_rep = run_stress_fuzz(client, active_npc["id"], HERE / "eval_suites", seed=args.seed, repo_filter=args.repo)
+            gates.append(("stress_fuzz", bool(fuzz_rep.get("gatePass")), f"{fuzz_rep.get('passed')}/{fuzz_rep.get('total')} ({fuzz_rep.get('stabilityPct')}%) danger={fuzz_rep.get('falseDangerCount')}"))
+            client.send({"cmd": "RESET"})
+            surf_rep = run_stress_surface(client)
+            gates.append(("stress_surface", bool(surf_rep.get("gatePass")), f"expansions={surf_rep.get('linesExpanded')} issues={surf_rep.get('issueCount')}"))
+            client.send({"cmd": "RESET"})
+            bot_rep = run_stress_bot(client, active_npc["id"])
+            gates.append(("stress_bot", bool(bot_rep.get("gatePass")), f"{bot_rep.get('journeysPassed')}/{bot_rep.get('journeysTotal')} turns={bot_rep.get('totalTurns')} fails={bot_rep.get('failureCount')}"))
+            client.send({"cmd": "RESET"})
+            ac_rep = run_stress_autocomplete(client, active_npc["id"])
+            gates.append(("stress_autocomplete", bool(ac_rep.get("gatePass")), f"{ac_rep.get('passed')}/{ac_rep.get('total')} ({ac_rep.get('parityPct')}%)"))
+            # 9. Eval Emotion (reuses the SAME warm worker via LOAD_SNAPSHOT!)
+            emo_rep = run_eval_emotion(SandboxClient, HERE / "eval_suites", shared_client=client)
+            gates.append(("eval_emotion", bool(emo_rep.get("gatePass")), f"{emo_rep.get('passed')}/{emo_rep.get('total')}"))
+            # Restore original snapshot so worker state stays clean
+            client.send({"cmd": "LOAD_SNAPSHOT", "snapshot": snapshot})
+
+            elapsed = round(time.monotonic() - t_start, 2)
+            passed_cnt = sum(1 for _, ok, _ in gates if ok)
+            all_ok = passed_cnt == len(gates)
+            if args.json:
+                print(json.dumps({
+                    "mode": "ci_full",
+                    "ok": all_ok,
+                    "passed": passed_cnt,
+                    "total": len(gates),
+                    "elapsedSec": elapsed,
+                    "gates": [{"name": n, "ok": ok, "summary": s} for n, ok, s in gates],
+                }))
+            else:
+                tag = "PASS" if all_ok else "FAIL"
+                print(f"CI-FULL [{tag}] {passed_cnt}/{len(gates)} gates passed in {elapsed:.2f}s (1 warm lua5.1 worker)")
+                for gname, gok, gsum in gates:
+                    print(f"  [{'PASS' if gok else 'FAIL'}] {gname:20s} {gsum}")
+                if not emo_rep.get("gatePass"):
+                    print(format_stress_report(emo_rep))
+                if not sh_rep.get("gatePass"):
+                    print(format_stress_report(sh_rep))
+                if not soak_rep.get("gatePass"):
+                    print(format_stress_report(soak_rep))
+                if not nlu_ok:
+                    print(format_nlu_eval_text(nlu_rep))
+            return 0 if all_ok else 1
         if args.eval_roleplay:
             rp_file = HERE / "eval_suites" / "roleplay_scenarios.json"
             rp_data = json.loads(rp_file.read_text(encoding="utf-8"))

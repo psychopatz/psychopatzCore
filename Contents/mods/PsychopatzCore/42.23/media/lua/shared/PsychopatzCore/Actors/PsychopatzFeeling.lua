@@ -128,10 +128,13 @@ function Feeling.RegisterStimulusRule(actID, fn)
     return true
 end
 
-function Feeling.GetPAD(actor, targetKey, context, nowHours)
+function Feeling.GetPAD(actor, targetKey, context, nowHours, preAxes)
     local aKey = actorKeyOf(actor, type(context) == "table" and (context.actorID or context.actorId) or nil)
-    local prof = Personality.Resolve(actor, context)
-    local axes = prof and prof.axes or {}
+    local axes = type(preAxes) == "table" and preAxes or nil
+    if not axes then
+        local prof = Personality.Resolve(actor, context)
+        axes = prof and prof.axes or {}
+    end
     local base = PAD.Baseline(axes, context)
     if aKey == "" then return base, false, nil end
 
@@ -144,7 +147,7 @@ function Feeling.GetPAD(actor, targetKey, context, nowHours)
     if not entry then return base, false, nil end
 
     local now = getWorldAgeHours(nowHours or (type(context) == "table" and context.worldAgeHours or nil))
-    local cur, decayedToBase = PAD.Decay(entry, base, axes, now)
+    local cur, decayedToBase = PAD.Decay(entry, base, axes, now, context)
     if decayedToBase then
         PAD.FreeKey(Feeling._padStore, key)
         local order = Feeling._padStore.order
@@ -170,7 +173,7 @@ function Feeling.PushImpulse(actor, targetKey, spec)
     local base = PAD.Baseline(axes, spec)
     local key = stimKey(aKey, targetKey)
     local existing = PAD.ReadKey(Feeling._padStore, key)
-    local cur = existing and select(1, PAD.Decay(existing, base, axes, now)) or { v = base.v, a = base.a, d = base.d }
+    local cur = existing and select(1, PAD.Decay(existing, base, axes, now, spec)) or { v = base.v, a = base.a, d = base.d }
 
     local actID = normUpper(spec.actID or spec.stimulus or "")
     local dV, dA, dD, hint, reason = tonumber(spec.dV), tonumber(spec.dA), tonumber(spec.dD), spec.hintFeeling, spec.reason
@@ -255,7 +258,7 @@ function Feeling.Resolve(actor, context, opts)
     local now = getWorldAgeHours(opts.worldAgeHours or context.worldAgeHours)
     local aKey = actorKeyOf(actor, context.actorID or context.actorId or opts.actorID)
     local tKey = opts.targetKey or context.targetKey or "*"
-    local curPAD, hasActivePAD, padEntry = Feeling.GetPAD(actor, tKey, context, now)
+    local curPAD, hasActivePAD, padEntry = Feeling.GetPAD(actor, tKey, context, now, axes)
 
     local feeling, intensity, secondary, source = nil, "mild", nil, "baseline"
     if opts.overrideFeeling and Feeling.IsValid(opts.overrideFeeling) then

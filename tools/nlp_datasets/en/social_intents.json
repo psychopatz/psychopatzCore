@@ -629,7 +629,27 @@
         "cool it, i'm walking away",
         "alright, i'm stepping back",
         "okay, i'll leave you alone",
-        "backing off now"
+        "backing off now",
+        "give me a minute to cool off",
+        "give me a minute to cool off, i'll back off",
+        "give me a minute to cool off, mom",
+        "give me a minute to cool off, dad"
+      ]
+    },
+    {
+      "id": "conflict_apology_kin_repair",
+      "intent": "APOLOGIZE",
+      "speechAct": "APOLOGIZE",
+      "subject": "CONFLICT_REPAIR",
+      "topic": "apology",
+      "examples": [
+        "i'm sorry - i shouldn't have talked to you like that",
+        "i shouldn't have talked to you like that",
+        "i'm sorry, mom - i shouldn't have talked to you like that",
+        "i'm sorry, dad - i shouldn't have talked to you like that",
+        "i'm sorry for talking to you like that",
+        "sorry for how i talked to you",
+        "i shouldn't have snapped at you like that"
       ]
     },
     {
@@ -660,11 +680,12 @@
       "examples": [
         "how do i make it up to you",
         "how can i make it up to you",
-        "how do i fix this",
-        "how can i fix this",
+        "how do i fix things between us",
+        "how can i fix this between us",
         "how do we square this",
-        "what do i need to do to fix this",
-        "what will it take to make things right"
+        "what do i need to do to make amends",
+        "what will it take to make things right",
+        "how do i earn your trust back"
       ]
     },
     {

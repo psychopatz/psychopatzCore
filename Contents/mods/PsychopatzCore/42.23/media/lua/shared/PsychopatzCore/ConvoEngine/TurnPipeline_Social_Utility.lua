@@ -2,13 +2,20 @@
 -- Uses PsychopatzCore.ConvoEngine.DialogueFlow.ResolveUtilityOutcome (E5).
 -- Kahlua2-safe Lua 5.1 (zero bare table.sort, zero hot-path closures).
 
+local BondCurves = require "PsychopatzCore/Actors/PsychopatzFeeling_BondCurves"
+
 local Utility = {}
 
+local _flowMod = nil
 local function getFlow()
+    if _flowMod ~= nil then return _flowMod or nil end
     local f = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueFlow or nil
-    if type(f) == "table" and type(f.ResolveUtilityOutcome) == "function" then return f end
-    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/DialogueFlow")
-    return (ok and type(mod) == "table") and mod or nil
+    if not (type(f) == "table" and type(f.ResolveUtilityOutcome) == "function") then
+        local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/DialogueFlow")
+        f = (ok and type(mod) == "table") and mod or false
+    end
+    _flowMod = f
+    return f or nil
 end
 
 local THREAT_OUTCOMES = {
@@ -127,7 +134,10 @@ function Utility.ResolveDeescalateCooling(actor, axes, pad, rel, gist, opts)
 end
 
 function Utility.ResolveEscalation(actID, isRadio, hostileCutoff, actor, axes, pad, rel, gist, opts)
+    opts = type(opts) == "table" and opts or {}
     local escalationAction, escalationExit, threatOutcome = nil, nil, nil
+    local bondProfile = BondCurves.ResolveProfile(opts, rel, rel and rel.bond or opts.bond, actor)
+    local strikes = math.max(1, tonumber(gist and gist.offenseCount) or tonumber(rel and rel.hostilityCount) or 1)
     if actID == "THREATEN" and not isRadio then
         threatOutcome = Utility.ResolveThreatResponse(actor, axes, pad, rel, gist, opts)
     end
@@ -153,7 +163,10 @@ function Utility.ResolveEscalation(actID, isRadio, hostileCutoff, actor, axes, p
             escalationExit = "hostile_cutoff"
         end
     end
-    return escalationAction, escalationExit, threatOutcome
+    local filteredCutoff, filteredAction, filteredExit = BondCurves.FilterEscalation(
+        bondProfile, actID, strikes, hostileCutoff, escalationAction, escalationExit
+    )
+    return filteredAction, filteredExit, threatOutcome, filteredCutoff, bondProfile
 end
 
 return Utility

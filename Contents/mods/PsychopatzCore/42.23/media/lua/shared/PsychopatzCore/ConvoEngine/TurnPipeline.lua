@@ -27,33 +27,30 @@ PsychopatzCore.ConvoEngine.TurnPipeline = Pipeline
 Pipeline.VERSION = 2
 Pipeline.ResolveGroundedFactReply = TurnFacts.ResolveGroundedFactReply
 
+local _dialogueMod, _repairLoaded
 local function getDialogue()
-    local dlg = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
-    if dlg and type(dlg.Select) == "function" then return dlg end
-    pcall(require, "PsychopatzCore/ConvoEngine/Dialogue")
-    return PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
+    if _dialogueMod ~= nil then return _dialogueMod or nil end
+    local dlg = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue
+    if not dlg then
+        local ok, loaded = pcall(require, "PsychopatzCore/ConvoEngine/Dialogue")
+        dlg = (ok and type(loaded) == "table") and loaded or (PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue) or false
+    end
+    _dialogueMod = dlg
+    return dlg or nil
 end
 
--- Pre-parse phase: hydrate universal turn tokens, fuzzy entity linking, and form check.
 function Pipeline.PreParse(rawText, wm, ctx)
     ctx = type(ctx) == "table" and ctx or {}
     if EpistemicRef and type(EpistemicRef.HydrateTurnTokens) == "function" then
         EpistemicRef.HydrateTurnTokens(ctx, ctx.tokens)
     end
-    local out = {
-        rawText = tostring(rawText or ""),
-        entityLinks = nil,
-        formResult = nil,
-    }
+    local out = { rawText = tostring(rawText or ""), entityLinks = nil, formResult = nil }
     if type(ctx.entitySources) == "table" and Linker and type(Linker.LinkText) == "function" then
         local links = Linker.LinkText(out.rawText, ctx.entitySources, 2)
-        if type(links) == "table" and #links > 0 then
-            out.entityLinks = links
-        end
+        if type(links) == "table" and #links > 0 then out.entityLinks = links end
     end
     if wm and Forms and type(Forms.GetActiveForm) == "function" and Forms.GetActiveForm(wm) then
-        local isDigression = (string.find(out.rawText, "?", 1, true) ~= nil)
-        out.formResult = Forms.AdvanceForm(wm, out.rawText, isDigression)
+        out.formResult = Forms.AdvanceForm(wm, out.rawText, string.find(out.rawText, "?", 1, true) ~= nil)
     end
     return out
 end
@@ -265,8 +262,9 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
             end
             if type(apEval.topic) == "string" and apEval.topic ~= "" then
                 local dlg = getDialogue()
-                if dlg and type(dlg.HasPool) == "function" and not dlg.HasPool("social.act.deescalate") then
-                    pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")
+                if dlg and _repairLoaded == nil then
+                    _repairLoaded = (type(dlg.HasPool) == "function" and dlg.HasPool("social.act.deescalate"))
+                        or (pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair") == true)
                 end
                 if dlg and type(dlg.Select) == "function" then
                     local apCtx = {}

@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
-  "description": "4-scenario Living NPC Affect, ConversationGist, Pronouns, Vocative Cadence & 1,000-NPC Memory-Scale gate (--eval-emotion).",
+  "schemaVersion": 2,
+  "description": "7-scenario Living NPC Affect, ConversationGist, Pronouns, Vocative Cadence, 1,000-NPC Memory Scale, Kin/Role Nuance, Group Bystander Defense & Emergent Utility Outcomes gate (--eval-emotion).",
   "player": {
     "displayName": "Patz Reyes",
     "firstName": "Patz",
@@ -114,6 +114,74 @@
       "activeNpcs": 50,
       "repeatedInsults": 10,
       "maxSparseRamKB": 25.0
+    },
+    {
+      "id": "emo_5_kin_mother_and_spouse",
+      "title": "Mother->Son & Spouse Kin Nuance (Directional {speaker.kin_role}, No Strike-1 Cutoff, Bond Repair Chips & Reconciliation)",
+      "mother": {
+        "id": "martha_mom",
+        "name": "Martha Reyes",
+        "role": "survivor",
+        "gender": "female",
+        "personality": {
+          "compassion": 85, "sociability": 70, "forgiveness": 75,
+          "bravery": 65, "materialism": 30, "aggression": 35, "loyalty": 95
+        },
+        "relationships": {
+          "player:patz": { "approval": 55, "respect": 45, "familiarity": 85, "hostilityCount": 0, "knowsName": true }
+        }
+      },
+      "spouse": {
+        "id": "claire_spouse",
+        "name": "Claire Reyes",
+        "role": "companion",
+        "isCompanion": true,
+        "gender": "female",
+        "personality": {
+          "compassion": 78, "sociability": 68, "forgiveness": 65,
+          "bravery": 60, "materialism": 35, "aggression": 40, "loyalty": 92
+        },
+        "relationships": {
+          "player:patz": { "approval": 60, "respect": 50, "familiarity": 90, "hostilityCount": 0, "knowsName": true }
+        }
+      }
+    },
+    {
+      "id": "emo_6_role_and_group_kin_defense",
+      "title": "Companion Medic Role Leverage, Trader Blacklist Warning & 1-Hop Group Kin Defense / Disagreement Chimes",
+      "medic": {
+        "id": "elena_medic_e6",
+        "name": "Elena Vargas",
+        "role": "medic",
+        "isCompanion": true,
+        "gender": "female",
+        "personality": {
+          "compassion": 84, "sociability": 70, "forgiveness": 62,
+          "bravery": 58, "materialism": 30, "aggression": 28, "loyalty": 84
+        },
+        "relationships": {
+          "player:patz": { "approval": 20, "respect": 15, "familiarity": 45, "hostilityCount": 0, "knowsName": true }
+        }
+      },
+      "trader": {
+        "id": "hank_trader_e6",
+        "name": "Hank Mercer",
+        "role": "trader",
+        "isTrader": true,
+        "gender": "male",
+        "personality": {
+          "compassion": 40, "sociability": 62, "forgiveness": 40,
+          "bravery": 55, "materialism": 86, "aggression": 55, "loyalty": 50
+        },
+        "relationships": {
+          "player:patz": { "approval": 10, "respect": 10, "familiarity": 30, "hostilityCount": 0, "knowsName": true }
+        }
+      }
+    },
+    {
+      "id": "emo_7_emergent_utility_outcomes",
+      "title": "Emergent Utility Outcomes Across RECRUIT, HAGGLE (Greedy vs Generous + Hard Lockout), TACTICAL_ASSESS, SHARE/FAVOR & DISCLOSURE",
+      "trials": 60
     }
   ]
 }

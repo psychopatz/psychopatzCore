@@ -8,10 +8,51 @@ local Feeling = require "PsychopatzCore/Actors/PsychopatzFeeling"
 
 local Interjections = {}
 
+local function normAxis100(val)
+    local n = tonumber(val)
+    if n == nil then return 50 end
+    if n >= 0 and n <= 1.0 then return n * 100 end
+    return n
+end
+
+local TACTICAL_OR_RUMOR_INTENTS = {
+    TACTICAL_ASSESS = true, ATTACK = true, RETREAT = true, RETREAT_FLEE = true,
+    SHARE_GROUNDED_NEWS = true, WARN_DANGER = true,
+}
+local TACTICAL_OR_RUMOR_SUBJECTS = {
+    TACTICS = true, THREAT = true, WORLD_GOSSIP = true, RADIO_GOSSIP = true, RUMOR = true,
+}
+local RUMOR_KEYS = { WORLD_GOSSIP = true, RADIO_GOSSIP = true, RUMOR = true, SHARE_GROUNDED_NEWS = true }
+
+local function resolveKinDefenseMeta(interjector, targetActor, relToTarget)
+    if type(relToTarget) ~= "table" then return nil, nil end
+    local rawBond = type(relToTarget.bond) == "table" and relToTarget.bond or nil
+    local kind = string.lower(tostring((rawBond and rawBond.kind) or relToTarget.bondKind or (type(relToTarget.bond) == "string" and relToTarget.bond) or ""))
+    local cls = string.lower(tostring((rawBond and rawBond.class) or relToTarget.bondClass or ""))
+    local estranged = (rawBond and rawBond.estranged == true) or (tonumber(relToTarget.approval) or 0) <= -25
+    if estranged then return nil, nil end
+    if kind == "mother" then return "kin_parent", "Mom" end
+    if kind == "father" then return "kin_parent", "Dad" end
+    if kind == "grandmother" then return "kin_parent", "Grandma" end
+    if kind == "grandfather" then return "kin_parent", "Grandpa" end
+    if kind == "sister" then return "kin_sibling", "your sister" end
+    if kind == "brother" then return "kin_sibling", "your brother" end
+    if kind == "spouse" or kind == "lover" or cls == "lover" then
+        local tName = type(targetActor) == "table" and (targetActor.firstName or targetActor.name) or "them"
+        return "kin_lover", tostring(tName)
+    end
+    if cls == "family" then
+        local tName = type(targetActor) == "table" and (targetActor.firstName or targetActor.name) or "family"
+        return "kin_family", tostring(tName)
+    end
+    return nil, nil
+end
+
 function Interjections.IsHigh(val)
     if val == "high" then return true end
     local n = tonumber(val)
-    return n ~= nil and n >= 0.65
+    if n == nil then return false end
+    return (n > 1.0 and n >= 65) or (n <= 1.0 and n >= 0.65)
 end
 
 function Interjections.PersonalityOf(actor)
@@ -101,8 +142,18 @@ function Interjections.Pick(Floor, groupID, participants, primaryTurn, opts)
     end
 
     local bestActor, bestKind, bestScore, bestSide = nil, nil, 0, true
+    local bestDefenseKind, bestTargetKin, bestDisagreeDomain, bestDisagreeReason = nil, nil, nil, nil
     local isHigh = Interjections.IsHigh
     local personalityOf = Interjections.PersonalityOf
+    local subjUp = string.upper(tostring(primaryTurn.subject or ""))
+    local actionUp = string.upper(tostring(primaryTurn.action or ""))
+    local topicLow = string.lower(tostring(primaryTurn.topic or ""))
+    local isTactOrRumor = TACTICAL_OR_RUMOR_INTENTS[intentUp] or TACTICAL_OR_RUMOR_INTENTS[actionUp]
+        or TACTICAL_OR_RUMOR_SUBJECTS[subjUp] or topicLow == "tactics" or topicLow == "road_danger" or topicLow == "world_gossip" or topicLow == "rumor"
+    local isRumor = RUMOR_KEYS[intentUp] or RUMOR_KEYS[subjUp] or topicLow == "world_gossip" or topicLow == "radio_gossip" or topicLow == "rumor"
+    local speakerPers = personalityOf(speakerObj)
+    local speakerBra = normAxis100(speakerPers.bravery)
+    local speakerAgg = normAxis100(speakerPers.aggression)
 
     for i = 1, cap do
         local p = participants[i]
@@ -114,16 +165,33 @@ function Interjections.Pick(Floor, groupID, participants, primaryTurn, opts)
             local side = resolveSideWithSpeaker(p, speakerObj, speakerID, opts.relLookup)
             local pers = personalityOf(p)
             local kind, s = nil, 0
+            local defKind, tgtKin, disDom, disReason = nil, nil, nil, nil
 
             if heat >= 20 and speakerBP >= 3 then
-                kind = "back_up"; s = 60
-            elseif heat >= 20 and side and (isHigh(pers.loyalty) or isHigh(pers.bravery)) then
-                kind = "back_up"; s = 45
+                kind = "back_up"; s = 65
+                defKind, tgtKin = resolveKinDefenseMeta(p, speakerObj, relToSpeaker)
+                defKind = defKind or "kin_family"
+            elseif heat >= 20 and side and (isHigh(pers.loyalty) or isHigh(pers.bravery) or p.isCompanion == true) then
+                kind = "back_up"; s = 48
+                defKind = "squad"
+            elseif isTactOrRumor and speakerObj then
+                local pBra = normAxis100(pers.bravery)
+                local pAgg = normAxis100(pers.aggression)
+                local braDiff = pBra - speakerBra
+                local aggDiff = pAgg - speakerAgg
+                if math.abs(braDiff) >= 35 or math.abs(aggDiff) >= 35 then
+                    kind = "disagree"
+                    s = 42 + math.floor(math.max(math.abs(braDiff), math.abs(aggDiff)) * 0.2)
+                    disDom = isRumor and "rumor" or "tactical"
+                    local delta = (math.abs(braDiff) >= math.abs(aggDiff)) and braDiff or aggDiff
+                    disReason = (delta > 0) and "bolder_than_speaker" or "cautious_than_speaker"
+                end
             elseif primaryTurn.npcFedUp == true or primaryTurn.npcAnnoyed == true then
                 if p.socialStyle == "friendly" or p.socialStyle == "supportive" or isHigh(pers.compassion) then
                     kind = "calm_down"; s = 35
                 elseif side then
                     kind = "back_up"; s = 28
+                    defKind = "squad"
                 else
                     kind = "disagree"; s = 22
                 end
@@ -150,18 +218,29 @@ function Interjections.Pick(Floor, groupID, participants, primaryTurn, opts)
                 bestActor = p
                 bestKind = kind
                 bestSide = side
+                bestDefenseKind = defKind
+                bestTargetKin = tgtKin
+                bestDisagreeDomain = disDom
+                bestDisagreeReason = disReason
             end
         end
     end
 
     if not bestActor then return nil end
     local floorSpeakerName = primaryTurn.speakerName or speakerID
-    local tokens = { ["floor.speaker_name"] = floorSpeakerName }
+    local tokens = {
+        ["floor.speaker_name"] = floorSpeakerName,
+        ["floor.target_kin"] = bestTargetKin,
+        ["listener.name"] = primaryTurn.listenerName or opts.listenerName or nil,
+    }
     return {
         id = bestActor.id,
         actor = bestActor,
         actorID = bestActor.id,
         kind = bestKind,
+        defenseKind = bestDefenseKind,
+        disagreeDomain = bestDisagreeDomain,
+        disagreeReason = bestDisagreeReason,
         sideWithPrimary = bestSide,
         sideWithSpeaker = bestSide,
         context = {
@@ -170,6 +249,9 @@ function Interjections.Pick(Floor, groupID, participants, primaryTurn, opts)
             floorSpeakerIsNPC = primaryTurn.speakerIsPlayer ~= true,
             floorInterjectionKind = bestKind,
             interjectionKind = bestKind,
+            defenseKind = bestDefenseKind,
+            disagreeDomain = bestDisagreeDomain,
+            disagreeReason = bestDisagreeReason,
             floorSideWithSpeaker = bestSide,
             floorSpeakerAnnoyed = primaryTurn.npcAnnoyed == true or primaryTurn.npcFedUp == true,
             floorSpeakerInjured = primaryTurn.speakerInjured == true,

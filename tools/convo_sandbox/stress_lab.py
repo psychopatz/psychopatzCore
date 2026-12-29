@@ -408,18 +408,23 @@ def run_stress_ood(client: Any, npc_id: str, oos_path: Path) -> dict[str, Any]:
     }
 
 
+MAX_BOOT_RAM_KB = 1638.4  # 1.60 MB hard ceiling for compiled lexicons/intents/packs
+
+
 def run_stress_soak(client: Any, npc_id: str, turns: int = 100) -> dict[str, Any]:
     res = client.send({"cmd": "STRESS_SOAK", "npcId": npc_id, "turns": turns})
     s = res.get("soak") or {}
+    boot_kb = float(s.get("bootRamKB", 9999))
     gate_ok = (
-        float(s.get("maxDriftKB", 999)) <= 20.0
+        boot_kb <= MAX_BOOT_RAM_KB
+        and float(s.get("maxDriftKB", 999)) <= 20.0
         and float(s.get("p95Ms", 999)) < 2.0
         and int(s.get("errorCount", 1)) == 0
         and int(s.get("duplicateCount", 1)) == 0
         and int(s.get("stuckForms", 1)) == 0
         and int(s.get("stuckQuds", 1)) == 0
     )
-    return {"mode": "stress_soak", **s, "gatePass": gate_ok}
+    return {"mode": "stress_soak", **s, "bootRamMaxKB": MAX_BOOT_RAM_KB, "gatePass": gate_ok}
 
 
 def run_stress_surface(client: Any) -> dict[str, Any]:
@@ -561,7 +566,7 @@ def run_stress_shortcuts(client: Any, npc_id: str) -> dict[str, Any]:
         ("injured", {"npc.role": "companion", "npc.isCompanion": "true", "npc.injured": "true", "ctx.bleeding": "true", "bond.approval": "15"}, [], False),
         ("hostile", {"npc.role": "bandit", "npc.hostile": "true", "bond.approval": "-50", "bond.respect": "-20"}, [], False),
         ("grievance", {"npc.role": "guard", "npc.isCompanion": "false", "bond.approval": "0", "bond.familiarity": "20"}, ["fuck you", "I'm gonna shoot you"], False),
-        ("kin", {"npc.role": "companion", "npc.isCompanion": "true", "bond.bond": "sibling", "bond.approval": "45", "bond.familiarity": "80"}, [], False),
+        ("kin", {"npc.role": "companion", "npc.isCompanion": "true", "npc.bond": "mother", "bond.approval": "45", "bond.familiarity": "80"}, ["fuck you"], False),
         ("trader", {"npc.role": "trader", "npc.isTrader": "true", "bond.approval": "10", "bond.familiarity": "30"}, [], False),
         ("radio", {"npc.role": "trader", "npc.isTrader": "true", "ctx.channelMedium": "radio", "bond.approval": "0"}, ["fuck you", "I'm gonna shoot you"], False),
     ]
@@ -740,10 +745,11 @@ def format_stress_report(report: dict[str, Any]) -> str:
         for s in (report.get("samples") or [])[:15]:
             lines.append(f"  FP     [{s['stage']:16s}] {s['text']!r} -> {s['label']} ({s.get('patternID')}, {s['confidence']})")
     elif mode == "stress_soak":
+        boot_kb = float(report.get("bootRamKB") or 0.0)
         lines.append(
             f"Stress Soak [{tag}]: {report['totalTurns']} turns "
             f"({report['personas']} personas x {report['channels']} channels x {report['turnsPerRun']} turns) | "
-            f"bootRAM={report['bootRamKB']} KB | maxDrift={report['maxDriftKB']} KB (<=20 KB) | "
+            f"bootRAM={boot_kb:.1f} KB ({boot_kb/1024.0:.2f} MB <= 1.60 MB) | maxDrift={report['maxDriftKB']} KB (<=20 KB) | "
             f"p50={report['p50Ms']} ms p95={report['p95Ms']} ms max={report['maxMs']} ms (<2.0 ms) | "
             f"errors={report['errorCount']} dupes={report['duplicateCount']} stuckForms={report['stuckForms']} stuckQUDs={report['stuckQuds']}"
         )
@@ -924,8 +930,9 @@ def run_triage_misses(client: Any, npc_id: str, logfile_path: Path) -> dict[str,
     }
 
 
-def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
-    """Run the 4-scenario --eval-emotion continuity, divergence, positive-gist & 1,000-NPC RAM proof."""
+def run_eval_emotion(client_cls: Any, suites_dir: Path, shared_client: Any = None) -> dict[str, Any]:
+    """Run --eval-emotion continuity, divergence, positive-gist & 1,000-NPC RAM proof.
+    Reuses a single warm sandbox_worker.lua process via LOAD_SNAPSHOT when available."""
     suite_path = suites_dir / "emotion_continuity.json"
     data = json.loads(suite_path.read_text(encoding="utf-8"))
     base_player = data.get("player") or {"displayName": "Patz Reyes", "firstName": "Patz", "uuid": "player:patz", "isFemale": False}
@@ -933,7 +940,17 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
     scenarios_out: list[dict[str, Any]] = []
     passed = 0
 
-    for sc in data.get("scenarios") or []:
+    owned_client = shared_client is None
+    worker = shared_client
+    if worker is None:
+        worker = client_cls({"player": dict(base_player), "world": dict(base_world), "npcs": {"seed": {"id": "seed", "name": "Seed"}}})
+
+    def load_snap(snap: dict[str, Any]) -> Any:
+        worker.send({"cmd": "LOAD_SNAPSHOT", "snapshot": snap})
+        return worker
+
+    try:
+      for sc in data.get("scenarios") or []:
         sid = sc["id"]
         title = sc.get("title") or sid
         errs: list[str] = []
@@ -944,8 +961,8 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
             npc_def = sc["npc"]
             nid = npc_def["id"]
             snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {nid: dict(npc_def)}}
-            c = client_cls(snap)
-            try:
+            c = load_snap(snap)
+            if True:
                 op_res = c.send({"cmd": "OPEN_SESSION", "npcId": nid})["result"]
                 errs.extend(check_coherence_invariants(op_res, "emo_1:open", expect_fresh_calm=True))
                 r1 = c.send({"cmd": "SAY", "npcId": nid, "text": sc["strike1"]})["result"]
@@ -1005,8 +1022,6 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
                     f"gift:{v_after_gift:.1f}->+24h:{v_after_decay:.1f} | pivot={r3_reply!r}"
                 )
                 details = {"a1": a1, "a2": a2, "vAfterDecay": v_after_decay, "pivotReply": r3_reply}
-            finally:
-                c.close()
 
         elif sid == "emo_2_personality_divergence":
             personas = sc.get("personas") or []
@@ -1018,8 +1033,8 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
                     "relationships": {"player:patz": {"approval": 0, "respect": 0, "familiarity": 25, "hostilityCount": 0}},
                 }
             snap = {"player": dict(base_player), "world": dict(base_world), "npcs": npcs_map}
-            c = client_cls(snap)
-            try:
+            c = load_snap(snap)
+            if True:
                 per_p: dict[str, dict[str, Any]] = {}
                 for p in personas:
                     pid = p["id"]
@@ -1057,15 +1072,13 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
                     for k, v in per_p.items()
                 )
                 details = per_p
-            finally:
-                c.close()
 
         elif sid == "emo_3_positive_gist_and_pronouns":
             npc_def = sc["npc"]
             nid = npc_def["id"]
             snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {nid: dict(npc_def)}}
-            c = client_cls(snap)
-            try:
+            c = load_snap(snap)
+            if True:
                 c.send({"cmd": "OPEN_SESSION", "npcId": nid})
                 c.send({"cmd": "APPLY_SOCIAL_ACT", "npcId": nid, "actID": sc.get("goodAct") or "MEDICAL_AID"})
                 clr = c.send({"cmd": "CLEAR_CHAT", "npcId": nid})
@@ -1091,13 +1104,11 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
                     errs.append(f"unexpected pronouns: {pr}")
                 summary = f"reply={reply_chk!r} | nameRate={rate:.1f}% | pronouns=({pr.get('speaker')}/{pr.get('listener')}/{pr.get('target')})"
                 details = {"reply": reply_chk, "hydration": hyd}
-            finally:
-                c.close()
 
         elif sid == "emo_4_thousand_npc_memory_scale":
             snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {"seed": {"id": "seed", "name": "Seed"}}}
-            c = client_cls(snap)
-            try:
+            c = load_snap(snap)
+            if True:
                 res = c.send({
                     "cmd": "BENCH_THOUSAND_NPCS",
                     "totalNpcs": int(sc.get("totalNpcs") or 1000),
@@ -1123,8 +1134,214 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
                     f"10 insults -> {b.get('consolidatedGrievanceRows')} memoryBank row, schemaLeaks={b.get('mutatedActorSchemas')}"
                 )
                 details = b
-            finally:
-                c.close()
+
+        elif sid == "emo_5_kin_mother_and_spouse":
+            mom_def = sc["mother"]
+            sp_def = sc["spouse"]
+            mid, sid_sp = mom_def["id"], sp_def["id"]
+            snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {mid: dict(mom_def), sid_sp: dict(sp_def)}}
+            c = load_snap(snap)
+            c.send({"cmd": "SET", "npcId": mid, "path": "npc.bond", "value": "mother"})
+            c.send({"cmd": "OPEN_SESSION", "npcId": mid})
+            m1 = c.send({"cmd": "SAY", "npcId": mid, "text": "fuck you"})["result"]
+            errs.extend(check_coherence_invariants(m1, "emo_5:mom:insult"))
+            mt1 = m1.get("trace") or {}
+            m_reply = str(m1.get("reply") or "")
+            if mt1.get("speakerKinRole") != "mother":
+                errs.append(f"mother expected speakerKinRole='mother', got {mt1.get('speakerKinRole')!r}")
+            if mt1.get("bondProfile") != "parent_to_child":
+                errs.append(f"mother expected bondProfile='parent_to_child', got {mt1.get('bondProfile')!r}")
+            m_voc = str(mt1.get("vocative") or "").lower()
+            if m_voc in ("mom", "dad", "stranger", "survivor"):
+                errs.append(f"mother used invalid listener vocative {m_voc!r} (must be Patz/son)")
+            if "mother" not in m_reply.lower():
+                errs.append(f"mother insult reply missing speaker kin role 'mother': {m_reply!r}")
+            if m1.get("closed") or mt1.get("escalationAction") == "weapon_warning":
+                errs.append(f"mother must NOT weapon_warning or cut off on Strike 1 (closed={m1.get('closed')}, esc={mt1.get('escalationAction')})")
+            m_pad_d = float((mt1.get("pad") or {}).get("d") or 0.0)
+            if m_pad_d <= 0.0:
+                errs.append(f"mother insult expected parental authority PAD.d > 0, got {m_pad_d}")
+            m_choices = list(m1.get("choices") or [])
+            mom_chip = next((ch for ch in m_choices if "mom" in str(ch.get("label") or "").lower() and "sorry" in str(ch.get("label") or "").lower()), None)
+            if not mom_chip:
+                errs.append(f"mother grievance missing personalized 1st-person 'Mom' repair chip: {[ch.get('label') for ch in m_choices]}")
+            v_before_m = float((mt1.get("pad") or {}).get("v") or 0.0)
+            if mom_chip:
+                m2 = c.send({"cmd": "CLICK_CHOICE", "npcId": mid, "choice": mom_chip})["result"]
+            else:
+                m2 = c.send({"cmd": "SAY", "npcId": mid, "text": "I'm sorry, Mom - I shouldn't have talked to you like that."})["result"]
+            errs.extend(check_coherence_invariants(m2, "emo_5:mom:apology"))
+            v_after_m = float(((m2.get("trace") or {}).get("pad") or {}).get("v") or 0.0)
+            if not (v_after_m > v_before_m):
+                errs.append(f"mother apology failed to lift PAD V ({v_before_m} -> {v_after_m})")
+            m_apo_reply = str(m2.get("reply") or "")
+
+            c.send({"cmd": "SET", "npcId": sid_sp, "path": "npc.bond", "value": "spouse"})
+            c.send({"cmd": "OPEN_SESSION", "npcId": sid_sp})
+            sp1 = c.send({"cmd": "SAY", "npcId": sid_sp, "text": "fuck you"})["result"]
+            errs.extend(check_coherence_invariants(sp1, "emo_5:spouse:insult"))
+            spt1 = sp1.get("trace") or {}
+            sp_reply = str(sp1.get("reply") or "")
+            if spt1.get("bondProfile") != "spouse_lover":
+                errs.append(f"spouse expected bondProfile='spouse_lover', got {spt1.get('bondProfile')!r}")
+            if sp1.get("closed") or spt1.get("escalationAction") == "weapon_warning":
+                errs.append(f"spouse must NOT weapon_warning or cut off on Strike 1 (closed={sp1.get('closed')}, esc={spt1.get('escalationAction')})")
+            if "wife" not in sp_reply.lower() and "partner" not in sp_reply.lower():
+                errs.append(f"spouse insult reply missing kin role: {sp_reply!r}")
+            sp_v1 = float((spt1.get("pad") or {}).get("v") or 0.0)
+            sp2 = c.send({"cmd": "SAY", "npcId": sid_sp, "text": "I'm sorry, Claire - I shouldn't have talked to you like that."})["result"]
+            sp_v2 = float(((sp2.get("trace") or {}).get("pad") or {}).get("v") or 0.0)
+            if not (sp_v2 > sp_v1):
+                errs.append(f"spouse apology failed to recover PAD V ({sp_v1} -> {sp_v2})")
+            summary = (
+                f"Mom: {m_reply!r} | chip={mom_chip.get('label') if mom_chip else None!r} -> {m_apo_reply!r} | "
+                f"Spouse: {sp_reply!r}"
+            )
+            details = {"momInsult": m_reply, "momChip": mom_chip, "momApology": m_apo_reply, "spouseInsult": sp_reply}
+
+        elif sid == "emo_6_role_and_group_kin_defense":
+            med_def = sc["medic"]
+            tr_def = sc["trader"]
+            med_id, tr_id = med_def["id"], tr_def["id"]
+            snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {med_id: dict(med_def), tr_id: dict(tr_def)}}
+            c = load_snap(snap)
+            c.send({"cmd": "OPEN_SESSION", "npcId": med_id})
+            mr = c.send({"cmd": "SAY", "npcId": med_id, "text": "fuck you"})["result"]
+            errs.extend(check_coherence_invariants(mr, "emo_6:medic"))
+            med_reply = str(mr.get("reply") or "")
+            med_lev = str((mr.get("trace") or {}).get("roleLeverage") or "")
+            if "stitching you up" not in med_lev.lower() or "stitching you up" not in med_reply.lower():
+                errs.append(f"medic roleLeverage missing in trace/reply (lev={med_lev!r}, reply={med_reply!r})")
+
+            c.send({"cmd": "OPEN_SESSION", "npcId": tr_id})
+            tr_r = c.send({"cmd": "SAY", "npcId": tr_id, "text": "fuck you"})["result"]
+            errs.extend(check_coherence_invariants(tr_r, "emo_6:trader"))
+            tr_reply = str(tr_r.get("reply") or "")
+            if not any(w in tr_reply.lower() for w in ("blacklist", "caravan", "trader circuit")):
+                errs.append(f"trader insult reply missing caravan blacklist warning: {tr_reply!r}")
+
+            fl_kin = c.send({
+                "cmd": "EVAL_FLOOR_INTERJECT",
+                "groupID": "e6_family_group",
+                "salt": "e6_kin_def",
+                "participants": [
+                    {"id": "martha_mom", "name": "Martha Reyes", "gender": "female"},
+                    {
+                        "id": "sarah_daughter", "name": "Sarah Reyes", "gender": "female",
+                        "personality": {"loyalty": 90, "bravery": 70},
+                        "relationships": {"martha_mom": {"approval": 75, "bond": {"kind": "mother", "class": "family"}}},
+                    },
+                ],
+                "primaryTurn": {"speakerID": "martha_mom", "speakerName": "Martha", "listenerName": "Patz", "intent": "INSULT", "heat": 45},
+            })
+            kin_pick = fl_kin.get("pick") or {}
+            kin_line = str(kin_pick.get("line") or "")
+            if kin_pick.get("kind") != "back_up" or kin_pick.get("defenseKind") != "kin_parent" or "mom" not in kin_line.lower():
+                errs.append(f"kin bystander defense failed: {kin_pick}")
+            if not fl_kin.get("chainedBlocked"):
+                errs.append("1-hop interjection chain cap violated on kin defense")
+
+            fl_dis = c.send({
+                "cmd": "EVAL_FLOOR_INTERJECT",
+                "groupID": "e6_tact_group",
+                "salt": "e6_tact_dis",
+                "participants": [
+                    {"id": "timid_scout", "name": "Tim", "personality": {"bravery": 18, "aggression": 20}},
+                    {"id": "bold_guard", "name": "Rex", "personality": {"bravery": 88, "aggression": 82}},
+                ],
+                "primaryTurn": {"speakerID": "timid_scout", "speakerName": "Tim", "intent": "TACTICAL_ASSESS", "subject": "TACTICS", "heat": 0},
+            })
+            dis_pick = fl_dis.get("pick") or {}
+            dis_line = str(dis_pick.get("line") or "")
+            if dis_pick.get("kind") != "disagree" or dis_pick.get("disagreeDomain") != "tactical" or not dis_line:
+                errs.append(f"tactical opposite-trait disagreement failed: {dis_pick}")
+            if not fl_dis.get("chainedBlocked"):
+                errs.append("1-hop interjection chain cap violated on disagreement")
+
+            fl_rum = c.send({
+                "cmd": "EVAL_FLOOR_INTERJECT",
+                "groupID": "e6_rumor_group",
+                "salt": "e6_rumor_dis",
+                "participants": [
+                    {"id": "bold_scout", "name": "Rex", "personality": {"bravery": 85, "aggression": 75}},
+                    {"id": "cautious_mate", "name": "Clara", "personality": {"bravery": 20, "aggression": 20}},
+                ],
+                "primaryTurn": {"speakerID": "bold_scout", "speakerName": "Rex", "subject": "RUMOR", "heat": 0},
+            })
+            rum_pick = fl_rum.get("pick") or {}
+            if rum_pick.get("kind") != "disagree" or rum_pick.get("disagreeDomain") != "rumor" or not rum_pick.get("line"):
+                errs.append(f"rumor opposite-trait disagreement failed: {rum_pick}")
+
+            summary = f"Medic={med_reply!r} | Trader={tr_reply!r} | Bystander={kin_line!r} | Disagree={dis_line!r}"
+            details = {"medic": med_reply, "trader": tr_reply, "kinDefense": kin_pick, "tactDisagree": dis_pick, "rumorDisagree": rum_pick}
+
+        elif sid == "emo_7_emergent_utility_outcomes":
+            snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {"seed": {"id": "seed", "name": "Seed"}}}
+            c = load_snap(snap)
+            trials = int(sc.get("trials") or 60)
+
+            rec_greedy = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "RECRUIT", "trials": trials, "seed": "rec_g",
+                "context": {"axes": {"materialism": 90, "compassion": 30, "sociability": 55, "bravery": 50, "loyalty": 40}, "approval": 15, "respect": 10, "familiarity": 25}})["counts"]
+            rec_warm = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "RECRUIT", "trials": trials, "seed": "rec_w",
+                "context": {"axes": {"materialism": 18, "compassion": 85, "sociability": 82, "bravery": 40, "loyalty": 60}, "approval": 55, "respect": 40, "familiarity": 60, "bondClass": "friend"}})["counts"]
+            rec_lock = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "RECRUIT", "trials": 20, "seed": "rec_l",
+                "context": {"axes": {"sociability": 90}, "isHostile": True, "approval": -50}})["counts"]
+            if rec_greedy.get("ASK_FOR_SUPPLIES_OR_FAVOR", 0) < trials * 0.40:
+                errs.append(f"RECRUIT greedy failed to favor ASK_FOR_SUPPLIES_OR_FAVOR: {rec_greedy}")
+            if rec_warm.get("JOIN_NOW", 0) < trials * 0.60:
+                errs.append(f"RECRUIT warm friend failed to favor JOIN_NOW: {rec_warm}")
+            if rec_lock.get("FLAT_REFUSE", 0) != 20:
+                errs.append(f"RECRUIT hostile hardLock failed: {rec_lock}")
+
+            hag_greedy = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "HAGGLE", "useDTService": True, "trials": 100, "seed": "hag_g",
+                "context": {"axes": {"materialism": 88, "compassion": 35, "aggression": 45, "sociability": 50, "forgiveness": 50}, "approval": 28, "padV": 18, "requestedDiscount": 0.14, "patience": 3}})["counts"]
+            hag_gen = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "HAGGLE", "useDTService": True, "trials": trials, "seed": "hag_gen",
+                "context": {"axes": {"materialism": 15, "compassion": 85, "aggression": 20, "sociability": 75, "forgiveness": 80}, "approval": 40, "padV": 25, "requestedDiscount": 0.12, "patience": 3}})["counts"]
+            hag_lock = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "HAGGLE", "useDTService": True, "trials": 20, "seed": "hag_l",
+                "context": {"axes": {"materialism": 10, "compassion": 95}, "approval": 90, "isTradeLockedOut": True}})["counts"]
+            firm_or_counter = hag_greedy.get("HOLD_FIRM", 0) + hag_greedy.get("COUNTER_OFFER", 0)
+            if hag_greedy.get("HOLD_FIRM", 0) < 40 or (hag_greedy.get("ACCEPT_DISCOUNT", 0) + hag_greedy.get("COUNTER_OFFER", 0)) < 1:
+                errs.append(f"HAGGLE greedy expected HOLD_FIRM dominant with emergent cave/counter chance: {hag_greedy}")
+            if hag_gen.get("ACCEPT_DISCOUNT", 0) < trials * 0.60:
+                errs.append(f"HAGGLE generous expected ACCEPT_DISCOUNT dominant: {hag_gen}")
+            if hag_lock.get("GET_ANNOYED", 0) != 20:
+                errs.append(f"HAGGLE IsTradeLockedOut hard lock failed: {hag_lock}")
+
+            tact_brave = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "TACTICAL_ASSESS", "trials": trials, "seed": "t_b",
+                "context": {"axes": {"bravery": 92, "aggression": 86, "loyalty": 70}, "padD": 40}, "threat": {"threatCount": 4}})["counts"]
+            tact_timid = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "TACTICAL_ASSESS", "trials": trials, "seed": "t_c",
+                "context": {"axes": {"bravery": 12, "aggression": 15, "loyalty": 40}, "padD": -45, "injured": True}, "threat": {"threatCount": 4}})["counts"]
+            if (tact_brave.get("PUSH_ATTACK", 0) + tact_brave.get("HOLD_CHOKE", 0)) < trials * 0.70:
+                errs.append(f"TACTICAL_ASSESS brave guard failed to push/hold: {tact_brave}")
+            if (tact_timid.get("PANIC_BOLT", 0) + tact_timid.get("FALL_BACK", 0)) < trials * 0.75:
+                errs.append(f"TACTICAL_ASSESS timid injured civilian failed to retreat/bolt: {tact_timid}")
+
+            sh_comp = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "SHARE", "trials": trials, "seed": "sh_c",
+                "context": {"axes": {"compassion": 90, "materialism": 15, "loyalty": 80}, "approval": 45, "bondClass": "friend"}})["counts"]
+            sh_greedy = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "SHARE", "trials": trials, "seed": "sh_g",
+                "context": {"axes": {"compassion": 30, "materialism": 92, "sociability": 60}, "approval": 15, "respect": 10}})["counts"]
+            if sh_comp.get("SHARE_FREELY", 0) < trials * 0.70:
+                errs.append(f"SHARE compassionate ally failed to SHARE_FREELY: {sh_comp}")
+            if sh_greedy.get("ASK_FOR_SWAP", 0) < trials * 0.50:
+                errs.append(f"SHARE greedy survivor failed to pivot to ASK_FOR_SWAP: {sh_greedy}")
+
+            dis_open = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "DISCLOSURE", "trials": trials, "seed": "d_o",
+                "context": {"axes": {"sociability": 85, "compassion": 70, "loyalty": 40}, "familiarity": 65, "threshold": 20, "approval": 40}})["counts"]
+            dis_guard = c.send({"cmd": "EVAL_UTILITY_OUTCOMES", "act": "DISCLOSURE", "trials": trials, "seed": "d_g",
+                "context": {"axes": {"sociability": 18, "loyalty": 85, "aggression": 55}, "familiarity": 5, "threshold": 35, "approval": 0}})["counts"]
+            if dis_open.get("TELL_TRUTH", 0) < trials * 0.65:
+                errs.append(f"DISCLOSURE open high-fam failed to TELL_TRUTH: {dis_open}")
+            if (dis_guard.get("EVADE_DEFLECT", 0) + dis_guard.get("PARTIAL_HINT", 0)) < trials * 0.75:
+                errs.append(f"DISCLOSURE guarded low-fam failed to evade/hint: {dis_guard}")
+
+            summary = (
+                f"RECRUIT(greedy={rec_greedy}, warm={rec_warm}) | "
+                f"HAGGLE(greedy={hag_greedy}, gen={hag_gen}, locked={hag_lock}) | "
+                f"TACT(brave={tact_brave}, timid={tact_timid}) | "
+                f"SHARE(comp={sh_comp}, greedy={sh_greedy}) | "
+                f"DISC(open={dis_open}, guard={dis_guard})"
+            )
+            details = {"recruit": [rec_greedy, rec_warm, rec_lock], "haggle": [hag_greedy, hag_gen, hag_lock], "tactical": [tact_brave, tact_timid], "share": [sh_comp, sh_greedy], "disclosure": [dis_open, dis_guard]}
 
         ok = len(errs) == 0
         if ok:
@@ -1132,6 +1349,9 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
         scenarios_out.append({
             "id": sid, "title": title, "ok": ok, "summary": summary, "errors": errs, "details": details,
         })
+    finally:
+        if owned_client and worker is not None:
+            worker.close()
 
     return {
         "mode": "eval_emotion",

@@ -187,4 +187,49 @@ function Disclosure.EvaluateGate(scope, aspect, relationship, traits, peerBond)
     }
 end
 
+local _flowMod = nil
+local function getFlow()
+    if _flowMod ~= nil then return _flowMod or nil end
+    local mod = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.DialogueFlow or nil
+    if not mod then
+        local ok, loaded = pcall(require, "PsychopatzCore/ConvoEngine/DialogueFlow")
+        mod = (ok and type(loaded) == "table") and loaded or false
+    end
+    _flowMod = mod
+    return mod or nil
+end
+
+-- Emergent utility-weighted DISCLOSURE outcome (TELL_TRUTH | PARTIAL_HINT | EVADE_DEFLECT).
+-- Driven by DisclosureTraits.EffectiveFamiliarity, sociability, loyalty, and PAD.v.
+function Disclosure.ResolveOutcome(scope, aspect, relationship, traits, ctx, seed)
+    local gate = Disclosure.EvaluateGate(scope, aspect, relationship, traits, type(ctx) == "table" and ctx.peerBond or nil)
+    local flow = getFlow()
+    if flow and type(flow.ResolveDisclosureOutcome) == "function" then
+        local rel = type(relationship) == "table" and relationship or { familiarity = tonumber(relationship) or 0 }
+        local uCtx = {}
+        if type(ctx) == "table" then for k, v in pairs(ctx) do uCtx[k] = v end end
+        uCtx.relationship = uCtx.relationship or rel
+        uCtx.traits = uCtx.traits or traits
+        uCtx.effectiveFamiliarity = gate.effectiveScore
+        uCtx.threshold = gate.threshold
+        uCtx.hostile = uCtx.hostile == true or gate.reason == "hostile_or_distrusted"
+        local picked, diag = flow.ResolveDisclosureOutcome(uCtx, seed)
+        if type(picked) == "table" then
+            return {
+                outcome = picked.id,
+                allowed = picked.id == "TELL_TRUTH",
+                partial = picked.id == "PARTIAL_HINT",
+                gate = gate,
+                diag = diag,
+            }
+        end
+    end
+    return {
+        outcome = gate.allowed and "TELL_TRUTH" or "EVADE_DEFLECT",
+        allowed = gate.allowed,
+        partial = false,
+        gate = gate,
+    }
+end
+
 return Disclosure

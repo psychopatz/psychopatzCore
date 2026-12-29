@@ -202,8 +202,13 @@ function Coherent.Attach(Feeling, PAD, Personality)
             local explicit = type(opts.stance) == "string" and normLower(opts.stance) or nil
             if explicit == "positive" or explicit == "neutral" or explicit == "negative" then
                 stance = explicit
-            elseif style == "warm" or style == "friendly" or style == "protective"
-                or relTier == "friendly" or relTier == "trusted" or relTier == "ally"
+            elseif relTier == "friendly" or relTier == "trusted" or relTier == "ally" then
+                stance = "positive"
+            elseif (style == "warm" or style == "friendly" or style == "protective")
+                and (
+                    (opts.approval == nil and rel.approval == nil and trust == 0)
+                    or approval >= 10 or familiarity >= 15 or trust >= 10
+                )
             then
                 stance = "positive"
             elseif style == "hostile" or style == "guarded" or style == "withdrawn" or style == "cautious" then

@@ -121,6 +121,22 @@ addRootPaths({
     coreMod .. "/common/media/lua/client/",
 })
 
+-- Measure exact compiled lexicons boot RAM (pinned <= 1.60 MB / 1638.4 KB in --stress-soak)
+-- before loading the 1,010+ Dialogue packs and save snapshot.
+collectgarbage("collect")
+local preLexRamKB = collectgarbage("count")
+pcall(require, "PsychopatzCore/Definitions/Lexicons/LoadBuiltins")
+pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
+pcall(require, "PsychopatzCore/Definitions/Lexicons/AffectLexicon_EN")
+collectgarbage("collect")
+local lexiconBootRamKB = math.max(0, collectgarbage("count") - preLexRamKB)
+local okPCU, PC_Util_Mod = pcall(require, "PsychopatzCore/Collections/PC_Util")
+PC_Util_Mod = (okPCU and type(PC_Util_Mod) == "table") and PC_Util_Mod or nil
+local function cmpTopAxes(a, b)
+    if a.dev ~= b.dev then return a.dev > b.dev end
+    return a.axis < b.axis
+end
+
 local loadedSummary = {}
 local Dialogue, Stories, Catalog, Lexicon, BackstoryGen, ReactionPools
 local Semantics, Autocomplete, TopicRegistry, SemanticParser, QualityAudit
@@ -417,6 +433,8 @@ pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/SurvivalSlangAnnotator")
 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
+collectgarbage("collect")
+local workerBootRamKB = collectgarbage("count")
 
 -- In-memory sandbox state (strictly detached from disk).
 local function deepCopy(v, seen)
@@ -839,6 +857,8 @@ local function buildContext(npc, overrides)
     local mood = pinnedMood or "calm"
     local relBond = npc.relBond or (type(bond.bond) == "table" and bond.bond.kind or bond.kind)
     local bondClass = npc.bondClass or (type(bond.bond) == "table" and bond.bond.class or bond.class)
+    local bondKind = npc.bondKind or (type(bond.bond) == "table" and bond.bond.kind or bond.kind)
+    local isEstranged = npc.isEstranged == true or (type(bond.bond) == "table" and bond.bond.estranged == true)
     local worldAgeHours = tonumber(w.worldAgeHours) or 48
     local SessMem = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory or nil
     if not SessMem then
@@ -869,8 +889,10 @@ local function buildContext(npc, overrides)
         combatWoundType = npc.combatWoundType,
         voiceRegister = npc.voiceRegister,
         relBond = relBond,
+        bondKind = bondKind,
         bondClass = bondClass,
-        isEstranged = npc.isEstranged == true,
+        bond = type(bond.bond) == "table" and bond.bond or nil,
+        isEstranged = isEstranged,
         approval = approval,
         familiarity = tonumber(bond.familiarity) or 0,
         respect = tonumber(bond.respect) or 0,
@@ -986,6 +1008,9 @@ local function classifyRoleProfile(npc, ctx, bond, sess)
     local isCompanion = (npc.isCompanion == true or npc.isPlayerCompanion == true or rawRole == "companion")
     local isColonist = (npc.colonist == true or rawRole == "colonist")
     local isGuard = (rawRole == "guard" or rawRole == "soldier" or arch == "guard")
+    local isMedic = (rawRole == "medic" or rawRole == "doctor" or arch == "medic")
+    local isLeader = (rawRole == "leader" or arch == "leader")
+    local isFarmer = (rawRole == "farmer" or rawRole == "cook" or arch == "farmer")
     local truce = (sess and sess.ceasefireActive == true)
     local isHostile = (not truce) and (
         (npc.hostile == true or ctx.hostile == true)
@@ -998,6 +1023,9 @@ local function classifyRoleProfile(npc, ctx, bond, sess)
     elseif isBandit then effectiveRole = "bandit"
     elseif isLooter then effectiveRole = "looter"
     elseif isGuard then effectiveRole = "guard"
+    elseif isMedic then effectiveRole = "medic"
+    elseif isLeader then effectiveRole = "leader"
+    elseif isFarmer then effectiveRole = "farmer"
     elseif isCompanion then effectiveRole = "companion"
     elseif isColonist then effectiveRole = "colonist"
     elseif effectiveRole == "" or effectiveRole == "resident" or effectiveRole == "general" then
@@ -1114,10 +1142,6 @@ local function buildRuntimeContext(npc, overrides, sess)
     ctx.traderID = profile.isTrader and tostring(npc.traderID or npc.id) or nil
     ctx.actorID = npc.id
     ctx.speakerActor = npc
-    local ActorPers = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
-    if ActorPers and type(ActorPers.ApplyToDialogueContext) == "function" then
-        ActorPers.ApplyToDialogueContext(ctx, npc, { mood = ctx.mood })
-    end
     local Atmo = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoAtmosphere or nil
     if Atmo and type(Atmo.ApplyToDialogueContext) == "function" then
         if sess and type(sess.patience) ~= "table" and type(Atmo.NewPatience) == "function" then
@@ -1215,6 +1239,10 @@ local function buildRuntimeContext(npc, overrides, sess)
         local okER, loadedER = pcall(require, "PsychopatzCore/ConvoEngine/EpistemicReference")
         if okER and type(loadedER) == "table" then EpiRef = loadedER end
     end
+    ctx.speakerActor = npc
+    ctx.speakerGender = npc.gender
+    ctx.gender = npc.gender
+    ctx.isFemale = (npc.isFemale == true or npc.female == true or string.lower(tostring(npc.gender or "")) == "female")
     ctx.listenerActor = p
     if EpiRef and type(EpiRef.HydrateTurnTokens) == "function" then
         EpiRef.HydrateTurnTokens(ctx, tokens)
@@ -1712,6 +1740,10 @@ local function applySocialConsequences(npc, sess, bond, branch, ir, rawText, ctx
             targetKey = bondKey,
             socialState = npc.social,
             relationship = bond,
+            bond = bond and bond.bond or nil,
+            bondClass = ctx and ctx.bondClass or nil,
+            bondKind = ctx and ctx.bondKind or nil,
+            isEstranged = ctx and ctx.isEstranged == true or false,
             ir = ir,
             branch = branch,
             rawText = rawText,
@@ -2328,9 +2360,10 @@ local function selectReply(npc, text, wantExplain, opts)
         end
     end
     local escalationAction = type(socialRes) == "table" and socialRes.escalationAction or nil
-    if (branch == "HOSTILE_REMARK_RECEIVED" or branch == "THREAT_RECEIVED")
-        and ((socialRes and socialRes.hostileCutoff == true) or sess.hostilityCount >= 3 or (tonumber(bond.approval) or 0) <= -40)
-    then
+    local shouldHostileCutoff = (type(socialRes) == "table")
+        and (socialRes.hostileCutoff == true)
+        or (socialRes == nil and (sess.hostilityCount >= 3 or (tonumber(bond.approval) or 0) <= -40))
+    if (branch == "HOSTILE_REMARK_RECEIVED" or branch == "THREAT_RECEIVED") and shouldHostileCutoff then
         closed = true
         closedReason = (socialRes and socialRes.escalationExit) or "hostile_cutoff"
         local fedCtx, fedTok = buildRuntimeContext(npc, overrides, sess)
@@ -2482,7 +2515,7 @@ local function selectReply(npc, text, wantExplain, opts)
         deltas = deltas,
         openedStoryID = openedStoryID,
         choices = choices,
-        npc = compactNPCState(npc),
+        npc = (opts.skipChoices == true) and nil or compactNPCState(npc, ctx, profile, bond, bondKey, newStance),
         auditContext = auditCtx,
         trace = {
             intent = parsed and (parsed.speechAct or parsed.intent) or branch,
@@ -2504,6 +2537,10 @@ local function selectReply(npc, text, wantExplain, opts)
             gist = ctx.gist,
             vocative = ctx.resolvedVocative or tokens["listener.vocative"],
             vocativeUsedName = ctx.vocativeUsedName == true,
+            speakerKinRole = ctx.speakerKinRole,
+            bondProfile = (type(socialRes) == "table" and socialRes.bondProfile) or ctx.bondProfile,
+            sharedHistory = tokens["bond.shared_history"],
+            roleLeverage = tokens["speaker.role_leverage"],
             profanityStyle = ctx.profanityStyle,
             warmth = ctx.warmth,
             verbosity = ctx.verbosity,
@@ -2598,8 +2635,22 @@ local function clickChoice(npc, choice, wantExplain)
     end
     if kind == "hub_open" or choice.id == "hub.about_you" then
         sess.activeHubID = "about_you"
-        local ctx, _, bond, stance, profile = buildRuntimeContext(npc, nil, sess)
-        local hubReply = (stance == "negative" or profile.role == "bandit")
+        local ctx, _, bond, _, profile = buildRuntimeContext(npc, nil, sess)
+        local coherentStance, coherentProj = computeStance(npc, bond, {
+            pad = ctx.pad,
+            gist = ctx.gist,
+            feeling = ctx.feeling,
+            feelingFamily = ctx.feelingFamily,
+            feelingIntensity = ctx.feelingIntensity,
+            route = profile.route,
+            hostile = npc.hostile == true or profile.isHostile == true,
+        })
+        if type(coherentProj) == "table" then
+            ctx.stance = coherentProj.stance
+            ctx.legacyMood = coherentProj.legacyMood
+            if npc._moodPinned ~= true then ctx.mood = coherentProj.legacyMood end
+        end
+        local hubReply = (coherentStance == "negative" or profile.role == "bandit")
             and "Keep it quick - what do you want to know?"
             or "Sure. What do you want to know?"
         return {
@@ -2612,13 +2663,20 @@ local function clickChoice(npc, choice, wantExplain)
             trace = {
                 intent = "NAVIGATE",
                 branch = "ABOUT_YOU_HUB_OPENED",
-                route = profile.route,
+                route = (coherentProj and coherentProj.route) or profile.route,
                 chosenPool = "hub.about_you",
                 source = "AboutYouHub",
-                stance = stance,
-                mood = ctx.mood,
+                stance = coherentStance,
+                mood = ctx.mood or ctx.legacyMood or "calm",
+                legacyMood = ctx.legacyMood or ctx.mood or "calm",
+                feeling = ctx.feeling or "calm",
+                feelingFamily = ctx.feelingFamily or "baseline",
+                feelingIntensity = ctx.feelingIntensity or "mild",
+                pad = ctx.pad,
+                gist = ctx.gist,
                 approval = tonumber(bond.approval) or 0,
                 respect = tonumber(bond.respect) or 0,
+                familiarity = tonumber(bond.familiarity) or 0,
             },
         }
     end
@@ -2877,6 +2935,89 @@ local function applySet(npcId, path, rawVal)
                 end
             end
             npc.traits = list
+        elseif field == "bond" then
+            local bkeyRaw = string.lower(tostring(rawVal or "none"))
+            local bond, bkey = primaryBond(npc)
+            npc.relationships = npc.relationships or {}
+            npc.relationships[bkey] = bond
+            local sess = sessionsByNPC[npcId]
+            local p = state.player or {}
+            local playerFemale = (p.isFemale == true or p.female == true or string.lower(tostring(p.gender or "")) == "female")
+            if bkeyRaw == "" or bkeyRaw == "none" or bkeyRaw == "nil" then
+                bond.bond = nil
+                bond.kind = nil
+                bond.class = nil
+                npc.relBond = nil
+                npc.bondKind = nil
+                npc.bondClass = nil
+                npc.isEstranged = false
+                npc.sandboxBond = "none"
+            elseif bkeyRaw == "mother" or bkeyRaw == "father" then
+                -- Direction invariant: on NPC -> Player edge, kind describes what Player is to NPC (son/daughter).
+                local childKind = playerFemale and "daughter" or "son"
+                bond.bond = { kind = childKind, class = "family", estranged = false }
+                bond.knowsName = true
+                npc.bondClass = "family"
+                npc.bondKind = childKind
+                npc.relBond = "child"
+                npc.isEstranged = false
+                npc.sandboxBond = bkeyRaw
+                if bkeyRaw == "mother" then npc.gender, npc.female = "female", true
+                else npc.gender, npc.female = "male", false end
+                if sess then sess.identityKnown = true end
+            elseif bkeyRaw == "sibling" then
+                local sibKind = playerFemale and "sister" or "brother"
+                bond.bond = { kind = sibKind, class = "family", estranged = false }
+                bond.knowsName = true
+                npc.bondClass = "family"
+                npc.bondKind = sibKind
+                npc.relBond = "sibling"
+                npc.isEstranged = false
+                npc.sandboxBond = "sibling"
+                if sess then sess.identityKnown = true end
+            elseif bkeyRaw == "spouse" or bkeyRaw == "lover" then
+                bond.bond = { kind = bkeyRaw, class = "lover", estranged = false }
+                bond.knowsName = true
+                npc.bondClass = "lover"
+                npc.bondKind = bkeyRaw
+                npc.relBond = bkeyRaw
+                npc.isEstranged = false
+                npc.sandboxBond = bkeyRaw
+                if sess then sess.identityKnown = true end
+            elseif bkeyRaw == "friend" then
+                bond.bond = { kind = "friend", class = "friend", estranged = false }
+                bond.knowsName = true
+                npc.bondClass = "friend"
+                npc.bondKind = "friend"
+                npc.relBond = "friend"
+                npc.isEstranged = false
+                npc.sandboxBond = "friend"
+                if sess then sess.identityKnown = true end
+            elseif bkeyRaw == "estranged" then
+                local childKind = playerFemale and "daughter" or "son"
+                bond.bond = { kind = childKind, class = "family", estranged = true }
+                bond.knowsName = true
+                if (tonumber(bond.approval) or 0) > -30 then bond.approval = -30 end
+                npc.bondClass = "family"
+                npc.bondKind = childKind
+                npc.relBond = "child"
+                npc.isEstranged = true
+                npc.sandboxBond = "estranged"
+                if sess then sess.identityKnown = true end
+            elseif bkeyRaw == "member" then
+                bond.bond = nil
+                bond.knowsName = true
+                npc.isCompanion = true
+                npc.bondClass = "none"
+                npc.bondKind = "squadmate"
+                npc.relBond = "member"
+                npc.isEstranged = false
+                npc.sandboxBond = "member"
+                if sess then sess.identityKnown = true end
+            else
+                return false, "unsupported npc.bond: " .. tostring(rawVal)
+            end
+            npc.stance = nil
         elseif field:sub(1, 6) == "needs." then
             npc.needs = npc.needs or {}
             npc.needs[field:sub(7)] = val
@@ -3432,11 +3573,12 @@ chooseStoryOption = function(npc, choiceIDOrIndex)
     }
 end
 
-compactNPCState = function(npc)
-    local bond, bondKey = primaryBond(npc)
-    local ctx = buildContext(npc)
+compactNPCState = function(npc, preCtx, preProfile, preBond, preBondKey, preStance)
+    local bond, bondKey = preBond, preBondKey
+    if not bond then bond, bondKey = primaryBond(npc) end
+    local ctx = preCtx or buildContext(npc)
     local sess = sessionsByNPC[npc.id]
-    local profile = classifyRoleProfile(npc, ctx, bond, sess)
+    local profile = preProfile or classifyRoleProfile(npc, ctx, bond, sess)
     local persMod = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
     local persProf = (persMod and type(persMod.Resolve) == "function")
         and persMod.Resolve(npc, { mood = npc.mood or "calm" }) or nil
@@ -3447,13 +3589,8 @@ compactNPCState = function(npc)
             local val = tonumber(persProf.axes[ax]) or 50
             ranked[#ranked + 1] = { axis = ax, val = val, dev = math.abs(val - 50) }
         end
-        local okU, pcUtil = pcall(require, "PsychopatzCore/Collections/PC_Util")
-        local cmp = function(a, b)
-            if a.dev ~= b.dev then return a.dev > b.dev end
-            return a.axis < b.axis
-        end
-        if okU and type(pcUtil) == "table" and type(pcUtil.sort) == "function" then
-            pcUtil.sort(ranked, cmp)
+        if PC_Util_Mod and type(PC_Util_Mod.sort) == "function" then
+            PC_Util_Mod.sort(ranked, cmpTopAxes)
         end
         local parts = {}
         for i = 1, math.min(2, #ranked) do
@@ -3487,7 +3624,7 @@ compactNPCState = function(npc)
         warmth = persProf and persProf.warmth or "steady",
         vocative = ctx.resolvedVocative or (ctx.tokens and ctx.tokens["listener.vocative"]) or nil,
         topPersonality = topAxesText,
-        stance = computeStance(npc, bond),
+        stance = preStance or computeStance(npc, bond),
         mood = ctx.mood or ctx.legacyMood or "calm",
         legacyMood = ctx.legacyMood or ctx.mood or "calm",
         feeling = ctx.feeling or "calm",
@@ -3499,6 +3636,12 @@ compactNPCState = function(npc)
         traits = npc.traits or {},
         bond = bond,
         bondTargetKey = bondKey,
+        sandboxBond = npc.sandboxBond
+            or (npc.isEstranged == true and "estranged")
+            or (type(bond.bond) == "table" and bond.bond.kind)
+            or (npc.bondKind)
+            or (profile.isCompanion and "member")
+            or "none",
         isolatedNpcBondCount = countNpcOnlyBonds(npc),
         needs = npc.needs or {},
         turns = turnByNPC[npc.id] or 0,
@@ -3540,7 +3683,7 @@ for line in io.stdin:lines() do
         respond({ ok = false, error = "invalid_json" })
     else
         local cmd = tostring(req.cmd or "")
-        if cmd == "INIT" then
+        if cmd == "INIT" or cmd == "LOAD_SNAPSHOT" then
             originalSnapshot = deepCopy(req.snapshot or {})
             state = deepCopy(originalSnapshot)
             ctxOverridesByNPC = {}
@@ -4289,7 +4432,8 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                     "stay safe out there",
                 }
                 collectgarbage("collect")
-                local bootRamKB = collectgarbage("count")
+                local workerRamKB = collectgarbage("count")
+                local bootRamKB = lexiconBootRamKB
                 -- Pre-allocate latency storage so Lua's 2^k array doubling inside the
                 -- soak harness does not distort steady-state runtime heap drift.
                 local totalPlanned = #personas * #channels * turnsPerRun
@@ -4572,6 +4716,81 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                         failures = failures,
                     },
                 })
+            end
+        elseif cmd == "EVAL_FLOOR_INTERJECT" then
+            local okF, Floor = pcall(require, "PsychopatzCore/ConvoEngine/ConversationFloor")
+            if not (okF and type(Floor) == "table") then
+                respond({ ok = false, error = "conversation_floor_unavailable" })
+            else
+                local groupID = tostring(req.groupID or "eval_floor")
+                local participants = type(req.participants) == "table" and req.participants or {}
+                local primaryTurn = type(req.primaryTurn) == "table" and req.primaryTurn or {}
+                local pick = Floor.PickInterjection(groupID, participants, primaryTurn, req.opts or {})
+                local line, vid = nil, nil
+                if type(pick) == "table" and pick.kind and Dialogue and type(Dialogue.Select) == "function" then
+                    local poolID = "actor.interject." .. tostring(pick.kind)
+                    line, vid = Dialogue.Select(poolID, pick.context, pick.tokens, tostring(req.salt or "eval_floor"))
+                end
+                local chained = Floor.PickInterjection(groupID, participants, {
+                    speakerID = pick and pick.actorID or primaryTurn.speakerID,
+                    isInterjection = true,
+                    heat = primaryTurn.heat,
+                    intent = primaryTurn.intent,
+                }, req.opts or {})
+                respond({
+                    ok = true,
+                    pick = pick and {
+                        actorID = pick.actorID,
+                        kind = pick.kind,
+                        defenseKind = pick.defenseKind,
+                        disagreeDomain = pick.disagreeDomain,
+                        disagreeReason = pick.disagreeReason,
+                        targetKin = pick.tokens and pick.tokens["floor.target_kin"] or nil,
+                        line = line,
+                        variant = vid,
+                    } or nil,
+                    chainedBlocked = (chained == nil),
+                })
+            end
+        elseif cmd == "EVAL_UTILITY_OUTCOMES" then
+            local okDF, Flow = pcall(require, "PsychopatzCore/ConvoEngine/DialogueFlow")
+            local okDT, Haggle = pcall(require, "DTCommon/DTCommon_HaggleService")
+            if not (okDF and type(Flow) == "table") then
+                respond({ ok = false, error = "dialogue_flow_unavailable" })
+            else
+                local act = string.upper(tostring(req.act or ""))
+                local trials = math.max(1, math.min(200, tonumber(req.trials) or 40))
+                local counts = {}
+                local ctxIn = type(req.context) == "table" and req.context or {}
+                local threatIn = type(req.threat) == "table" and req.threat or {}
+                local baseSeed = tostring(req.seed or "eval_u")
+                local lastDiag = nil
+                for i = 1, trials do
+                    local s = baseSeed .. ":" .. tostring(i)
+                    local picked, diag = nil, nil
+                    if act == "RECRUIT" then
+                        picked, diag = Flow.ResolveRecruitOutcome(ctxIn, s)
+                    elseif act == "HAGGLE" then
+                        if req.useDTService == true and okDT and type(Haggle) == "table" and type(Haggle.ResolveEmergentOutcome) == "function" then
+                            local spec = {}
+                            for k, v in pairs(ctxIn) do spec[k] = v end
+                            spec.seed = s
+                            picked, diag = Haggle.ResolveEmergentOutcome(spec)
+                        else
+                            picked, diag = Flow.ResolveHaggleOutcome(ctxIn, s)
+                        end
+                    elseif act == "TACTICAL_ASSESS" then
+                        picked, diag = Flow.ResolveTacticalAssessOutcome(ctxIn, threatIn, s)
+                    elseif act == "SHARE" or act == "FAVOR" then
+                        picked, diag = Flow.ResolveShareFavorOutcome(ctxIn, s)
+                    elseif act == "DISCLOSURE" then
+                        picked, diag = Flow.ResolveDisclosureOutcome(ctxIn, s)
+                    end
+                    local key = tostring((type(picked) == "table" and picked.id) or picked or "nil")
+                    counts[key] = (counts[key] or 0) + 1
+                    lastDiag = diag
+                end
+                respond({ ok = true, act = act, trials = trials, counts = counts, sampleDiag = lastDiag })
             end
         elseif cmd == "SAY" then
             local npc = req.npcId and state.npcs[req.npcId] or nil

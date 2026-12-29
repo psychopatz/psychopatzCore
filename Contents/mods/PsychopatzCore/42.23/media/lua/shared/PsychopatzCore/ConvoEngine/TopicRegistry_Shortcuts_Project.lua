@@ -68,6 +68,14 @@ function TopicRegistry.IsCheerfulChitchatRow(row)
     return CHEERFUL_CHITCHAT_LABELS[lbl] == true
 end
 
+local _kinRolesMod = nil
+local function getKinRoles()
+    if _kinRolesMod ~= nil then return _kinRolesMod or nil end
+    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/EpistemicReference_KinRoles")
+    _kinRolesMod = (ok and type(mod) == "table") and mod or false
+    return _kinRolesMod or nil
+end
+
 function TopicRegistry.BuildGrievanceRepairChoices(ctx)
     local gist = resolveActiveGist(ctx)
     if not gist then return {} end
@@ -78,6 +86,24 @@ function TopicRegistry.BuildGrievanceRepairChoices(ctx)
     local apUtt = (offDef and offDef.utterance) or "Look, what I said was out of line - I'm sorry."
     if gist.unresolvedOffense == "profanity" then
         apLabel = "Sorry about my mouth earlier."
+    end
+    local backOffLabel = "Alright, I'll back off."
+    local backOffUtt = "Alright, I'll back off and give you space."
+
+    -- Bond-personalized 1st-person repair chips ("I'm sorry, Mom - I shouldn't have talked to you like that.").
+    local kr = getKinRoles()
+    local kinVoc = (kr and type(kr.ResolvePlayerVocativeForSpeaker) == "function")
+        and kr.ResolvePlayerVocativeForSpeaker(ctx, ctx and (ctx.speakerActor or ctx.npcRecord or ctx.actor)) or nil
+    if type(kinVoc) == "string" and kinVoc ~= "" then
+        if gist.unresolvedOffense == "threat" then
+            apLabel = "I'm sorry, " .. kinVoc .. " - I never should've threatened you."
+            apUtt = apLabel
+        else
+            apLabel = "I'm sorry, " .. kinVoc .. " - I shouldn't have talked to you like that."
+            apUtt = apLabel
+        end
+        backOffLabel = "Give me a minute to cool off, " .. kinVoc .. "."
+        backOffUtt = "Give me a minute to cool off, " .. kinVoc .. " - I'll back off."
     end
     local apTopic = "apology_" .. tostring(gist.unresolvedOffense or "general")
     local rows = {
@@ -97,9 +123,9 @@ function TopicRegistry.BuildGrievanceRepairChoices(ctx)
         },
         {
             id = "repair.back_off",
-            label = "Alright, I'll back off.",
-            text = "Alright, I'll back off.",
-            utterance = "Alright, I'll back off and give you space.",
+            label = backOffLabel,
+            text = backOffLabel,
+            utterance = backOffUtt,
             band = "urgent",
             salience = 95,
             variant = "quiet",

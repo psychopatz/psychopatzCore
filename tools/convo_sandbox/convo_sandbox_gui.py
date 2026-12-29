@@ -47,6 +47,7 @@ ROLES = ("settler", "trader", "looter", "bandit", "guard", "companion", "colonis
 MOODS = ("calm", "cheerful", "annoyed", "fed_up", "panicked", "tired", "stressed", "in_pain")
 STANCES = ("neutral", "positive", "negative")
 STYLES = ("neutral", "friendly", "withdrawn")
+BONDS = ("none", "mother", "father", "spouse", "lover", "sibling", "friend", "estranged", "member")
 WEATHERS = ("clear", "rain", "storm", "fog")
 
 
@@ -97,7 +98,8 @@ class ConvoSandboxGUI:
         self.combat_style_var = tk.StringVar(value="")
         self.weapon_var = tk.StringVar(value="")
         self.wound_var = tk.StringVar(value="")
-        self.bond_kind_var = tk.StringVar(value="")
+        self.bond_kind_var = tk.StringVar(value="none")
+        self._last_choices_wrap_w = 0
         self.power_var = tk.BooleanVar(value=True)
         self.water_var = tk.BooleanVar(value=True)
         self.night_var = tk.BooleanVar(value=False)
@@ -360,6 +362,7 @@ class ConvoSandboxGUI:
         tk.Label(choices_hdr, textvariable=self.choices_src_var, bg=PANEL, fg=MUTED, font=("Monospace", 7), anchor="e").pack(side="right", padx=(8, 0))
         self.live_choices_frame = tk.Frame(center, bg=PANEL)
         self.live_choices_frame.pack(fill="x", padx=8, pady=(0, 4))
+        self.live_choices_frame.bind("<Configure>", self._on_live_choices_configure)
 
         # Live NLU Autocomplete / Autofill strip (1:1 PsychopatzSemanticAutocomplete)
         self.ac_bar = tk.Frame(center, bg=PANEL)
@@ -429,6 +432,7 @@ class ConvoSandboxGUI:
         tk.Label(frow, textvariable=self.feeling_var, bg=PANEL, fg=ACCENT, font=("Monospace", 8), anchor="w").pack(side="left", fill="x", expand=True)
         self._combo_row(nf, "Stance", self.stance_var, STANCES, "npc.stance")
         self._combo_row(nf, "Style", self.style_var, STYLES, "npc.socialStyle")
+        self._combo_row(nf, "Bond", self.bond_kind_var, BONDS, "npc.bond")
         ttk.Checkbutton(
             nf, text="Injured", variable=self.injured_var,
             command=lambda: self._apply_set("npc.injured", self.injured_var.get())
@@ -1343,6 +1347,14 @@ class ConvoSandboxGUI:
             self.route_badge_var.set("FULL CONVO")
             self.route_badge_lbl.configure(style="Route.TLabel")
 
+    def _on_live_choices_configure(self, event: Any) -> None:
+        width = int(getattr(event, "width", 0) or 0)
+        if width < 120 or abs(width - self._last_choices_wrap_w) < 24:
+            return
+        self._last_choices_wrap_w = width
+        if self.live_choices:
+            self.root.after_idle(lambda: self._render_live_choices(self.live_choices))
+
     def _render_live_choices(self, choices: list[dict[str, Any]]) -> None:
         self.live_choices = list(choices or [])
         if not hasattr(self, "live_choices_frame"):
@@ -1361,22 +1373,30 @@ class ConvoSandboxGUI:
         if not self.live_choices:
             tk.Label(self.live_choices_frame, text="(no active choices)", bg=PANEL, fg=MUTED, font=("Sans", 8, "italic")).pack(anchor="w")
             return
+        avail_w = self.live_choices_frame.winfo_width()
+        if avail_w < 160:
+            avail_w = max(420, self.root.winfo_width() - 620)
+        self._last_choices_wrap_w = avail_w
+        max_row_px = max(260, avail_w - 8)
         row_frame = None
-        row_chars = 0
+        row_px = 0
         for ch in self.live_choices:
             lbl = str(ch.get("label") or ch.get("utterance") or ch.get("id") or "?")
-            if row_frame is None or (row_chars > 0 and row_chars + len(lbl) > 74):
-                row_frame = tk.Frame(self.live_choices_frame, bg=PANEL)
-                row_frame.pack(fill="x", pady=1)
-                row_chars = 0
             variant = str(ch.get("variant") or "default")
             st = {
                 "story": "Story.TButton",
                 "trader": "Trader.TButton",
                 "warn": "Warn.TButton",
+                "warning": "Warn.TButton",
                 "danger": "Danger.TButton",
                 "accent": "Accent.TButton",
             }.get(variant, "Chip.TButton")
+            # Measure actual button width accurately so 2-3 wrapped pill rows never clip.
+            est_px = max(64, len(lbl) * 7 + 26)
+            if row_frame is None or (row_px > 0 and row_px + est_px > max_row_px):
+                row_frame = tk.Frame(self.live_choices_frame, bg=PANEL)
+                row_frame.pack(fill="x", anchor="w", pady=1)
+                row_px = 0
             btn = ttk.Button(
                 row_frame,
                 text=lbl,
@@ -1384,7 +1404,22 @@ class ConvoSandboxGUI:
                 command=lambda c=ch: self._click_live_choice(c),
             )
             btn.pack(side="left", padx=2, pady=1)
-            row_chars += len(lbl) + 4
+            actual_px = btn.winfo_reqwidth() + 6
+            if row_px > 0 and row_px + actual_px > max_row_px:
+                btn.pack_forget()
+                row_frame = tk.Frame(self.live_choices_frame, bg=PANEL)
+                row_frame.pack(fill="x", anchor="w", pady=1)
+                btn = ttk.Button(
+                    row_frame,
+                    text=lbl,
+                    style=st,
+                    command=lambda c=ch: self._click_live_choice(c),
+                )
+                btn.pack(side="left", padx=2, pady=1)
+                row_px = actual_px
+            else:
+                row_px += actual_px
+        self.live_choices_frame.update_idletasks()
 
     def _refresh_live_choices(self) -> None:
         if not self.client or not self.active_npc_id:
@@ -1574,6 +1609,7 @@ class ConvoSandboxGUI:
         self._update_route_badge(npc.get("route"), bool(npc.get("sessionOpen", True)))
         self.stance_var.set(str(npc.get("stance") or "neutral"))
         self.style_var.set(str(npc.get("socialStyle") or "neutral"))
+        self.bond_kind_var.set(str(npc.get("sandboxBond") or "none"))
         self.injured_var.set(bool(npc.get("injured")))
         self.approval_var.set(int(round(float(bond.get("approval") or 0))))
         self.respect_var.set(int(round(float(bond.get("respect") or 0))))
