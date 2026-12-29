@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "domain": "tactics_and_vehicles",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "curated_knox_1993_tactics_and_vehicles",
+  "whenKeys": ["tacticsConcept", "tacticsKind"],
+  "enums": {
+    "forms": ["noun", "verb", "phrase"],
+    "kinds": ["vehicle", "maneuver", "fire_control", "stealth", "cover"],
+    "severities": ["mild", "moderate", "severe"]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    { "canonical": "car", "aliases": ["car", "sedan", "station wagon", "ride", "wheels"], "form": "noun", "kind": "vehicle", "severity": "mild" },
+    { "canonical": "truck", "aliases": ["truck", "pickup", "van", "cruiser", "rig"], "form": "noun", "kind": "vehicle", "severity": "mild" },
+    { "canonical": "trunk", "aliases": ["trunk", "tailgate", "glovebox", "back seat", "backseat"], "form": "noun", "kind": "vehicle", "severity": "mild" },
+    { "canonical": "retreat", "aliases": ["fall back", "pull back", "retreat", "disengage", "bug out", "bail out"], "form": "phrase", "kind": "maneuver", "severity": "severe" },
+    { "canonical": "flank", "aliases": ["flank", "go around", "circle around", "pinch them", "cut them off"], "form": "phrase", "kind": "maneuver", "severity": "moderate" },
+    { "canonical": "cover_me", "aliases": ["cover me", "watch my back", "watch my six", "got my six", "overwatch"], "form": "phrase", "kind": "cover", "severity": "moderate" },
+    { "canonical": "hold_fire", "aliases": ["hold fire", "hold your fire", "ceasefire", "cease fire", "stand down", "lower your gun"], "form": "phrase", "kind": "fire_control", "severity": "severe" },
+    { "canonical": "stealth", "aliases": ["stealth", "sneak", "stay quiet", "keep quiet", "quietly", "crouch", "keep low"], "form": "phrase", "kind": "stealth", "severity": "moderate" },
+    { "canonical": "regroup", "aliases": ["regroup", "rally", "form up", "on me", "tighten up"], "form": "phrase", "kind": "maneuver", "severity": "moderate" },
+    { "canonical": "push", "aliases": ["push up", "move up", "breach", "clear the room", "sweep"], "form": "phrase", "kind": "maneuver", "severity": "moderate" }
+  ]
+}

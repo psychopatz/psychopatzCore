@@ -16,7 +16,7 @@ local Annotator = {}
 
 local DOMAINS = {
     { domain = "roles_and_relations", intent = "QUESTION", speechAct = "QUESTION", subject = "ROLE_INQUIRY", slotKey = "roleConcept", kindKey = "relationKind" },
-    { domain = "emotions_and_states", intent = "INFORM", speechAct = "CONFIDE", subject = "EMOTION_STATE", slotKey = "emotionConcept", kindKey = "emotionFamily" },
+    { domain = "emotions_and_states", intent = "INFORM", speechAct = "INFORM", subject = "EMOTION_STATE", slotKey = "emotionConcept", kindKey = "emotionFamily" },
     { domain = "compliment_features", intent = "COMPLIMENT", speechAct = "COMPLIMENT", subject = "COMPLIMENT", slotKey = "complimentTerm", kindKey = "complimentKind" },
     { domain = "knox_world", intent = "QUESTION", speechAct = "QUESTION", subject = "WORLD_EVENT", slotKey = "knoxPlace", kindKey = "knoxEvent" },
 }
@@ -115,6 +115,10 @@ function Annotator.Annotate(rawText, result, _options)
                 severity = hit.entry.severity,
             }
             if isWeak and not promoted then
+                local skipEmotion = (d.domain == "emotions_and_states")
+                    and (string.find(lexClean, "at me", 1, true) ~= nil
+                        or string.find(lexClean, "with me", 1, true) ~= nil)
+                if not skipEmotion then
                 promoted = true
                 local slots = {
                     [eff.slotKey] = hit.entry.canonical,
@@ -124,6 +128,7 @@ function Annotator.Annotate(rawText, result, _options)
                     slots.threatKind = "hostile_human"
                 end
                 promoteResult(result, rawText, clean, eff, slots, "lexicon." .. d.domain .. "." .. tostring(hit.entry.canonical), 0.82)
+                end
             elseif selIR and type(selIR.slots) == "table" then
                 selIR.slots[eff.slotKey] = hit.entry.canonical
                 selIR.slots[eff.kindKey] = hit.entry.kind

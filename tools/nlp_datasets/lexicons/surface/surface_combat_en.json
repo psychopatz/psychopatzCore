@@ -1,0 +1,24 @@
+{
+  "pack": "surface_combat_en",
+  "lang": "EN",
+  "description": "Tone-locked 1993 Knox Country combat/tactical surface variations (<= 3 {lex.*} slots per line).",
+  "keys": {
+    "combat.retreat": [
+      { "when": { "feelingFamily": "vulnerable" }, "priority": 8, "words": ["Moving back now!", "Get out of here!", "Running!"] },
+      { "priority": 6, "words": ["Falling back!", "Pulling out - move!", "Disengaging, stay tight!"] }
+    ],
+    "combat.board_vehicle": [
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Fine, move over.", "Climbing in - drive."] },
+      { "priority": 6, "words": ["Hopping in.", "Getting in the ride.", "In the car - punch it."] }
+    ],
+    "combat.exit_vehicle": [
+      { "priority": 6, "words": ["Bailing out!", "Doors open, I'm out.", "Stepping out - eyes up."] }
+    ],
+    "combat.ceasefire": [
+      { "priority": 6, "words": ["Holding fire - lower yours.", "Safety on. Talk fast.", "Alright, I'm not shooting."] }
+    ],
+    "combat.medical_ack": [
+      { "priority": 6, "words": ["Holding still. Patch me up.", "Thanks - keep it steady.", "Appreciate it, hurts like hell."] }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "pack": "surface_survival_en",
+  "lang": "EN",
+  "description": "Tone-locked 1993 Knox Country survival, deposit & lore surface variations (<= 3 {lex.*} slots per line).",
+  "keys": {
+    "survival.deposit_ack": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Stashing the haul now.", "Got it, unloading to storage.", "Putting everything away neat."] },
+      { "priority": 6, "words": ["Dropping the loot off now.", "Stowing it in the crates.", "I'll get this gear put away."] }
+    ],
+    "survival.lore_hedge": [
+      { "priority": 6, "words": ["Nobody really knows the whole story.", "From what I heard on the radio", "All I know is what I saw"] }
+    ],
+    "survival.winter_hedge": [
+      { "priority": 6, "words": ["If we keep the stove fed", "Long as the walls hold", "One cold front at a time"] }
+    ],
+    "survival.promise_ack": [
+      { "priority": 6, "words": ["Good to know you're in my corner.", "Means a lot out here.", "Same goes - I got your six."] }
+    ]
+  }
+}

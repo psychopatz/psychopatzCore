@@ -76,6 +76,14 @@ local BUILTIN_ROUTES = {
     ["INFORM:FATIGUE"]          = { poolID = "core.social.emotion_state",  branch = "SOCIAL_EMOTION_STATE" },
     ["INFORM:FOOD"]             = { poolID = "core.social.emotion_state",  branch = "SOCIAL_EMOTION_STATE" },
     ["INFORM:FEAR"]             = { poolID = "core.social.emotion_state",  branch = "SOCIAL_EMOTION_STATE" },
+    -- K2 Survival lore, promises, combat praise & danger warnings
+    ["QUESTION:SURVIVAL_DURATION"] = { poolID = "core.social.survival_duration", branch = "SOCIAL_SURVIVAL_LORE" },
+    ["QUESTION:OTHER_SURVIVORS"]   = { poolID = "core.social.other_survivors",   branch = "SOCIAL_SURVIVAL_LORE" },
+    ["QUESTION:TOWN_HISTORY"]      = { poolID = "core.social.town_history",      branch = "SOCIAL_SURVIVAL_LORE" },
+    ["QUESTION:SEASON_OUTLOOK"]    = { poolID = "core.social.season_outlook",    branch = "SOCIAL_SURVIVAL_LORE" },
+    ["INFORM:PROMISE_HELP"]        = { poolID = "core.social.promise_help",      branch = "SOCIAL_PROMISE_HELP" },
+    ["COMPLIMENT:PRAISE_COMBAT"]   = { poolID = "core.social.praise_combat",     branch = "SOCIAL_PRAISE_COMBAT" },
+    ["INFORM:WARN_DANGER"]         = { poolID = "core.social.warn_danger",       branch = "SOCIAL_WARN_DANGER" },
     -- Clarification & OOD deflection
     ["CLARIFY_DISAMBIGUATE"]    = { poolID = "social.clarify.disambiguate", branch = "CLARIFY_DISAMBIGUATE" },
     ["OOD"]                     = { poolID = "social.clarify.ood",          branch = "OOD_DEFLECT" },
@@ -102,6 +110,7 @@ local function ensurePoolsLoaded()
     end
     pcall(require, "PsychopatzCore/Dialogue/Social/social_everyday")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_clarify")
+    pcall(require, "PsychopatzCore/Dialogue/Social/social_survival_lore")
     return PsychopatzCore.ConvoEngine.Dialogue
 end
 

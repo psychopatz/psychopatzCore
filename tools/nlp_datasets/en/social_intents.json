@@ -283,7 +283,7 @@
     {
       "id": "repair_never_mind",
       "intent": "INFORM",
-      "speechAct": "DISCOURSE_REPAIR",
+      "speechAct": "INFORM",
       "subject": "REPAIR",
       "examples": [
         "never mind",
@@ -325,7 +325,7 @@
     {
       "id": "repair_change_subject",
       "intent": "INFORM",
-      "speechAct": "DISCOURSE_REPAIR",
+      "speechAct": "INFORM",
       "subject": "REPAIR",
       "examples": [
         "change the subject",
@@ -352,7 +352,7 @@
     {
       "id": "fatigue_share",
       "intent": "INFORM",
-      "speechAct": "COMPLAIN",
+      "speechAct": "INFORM",
       "subject": "FATIGUE",
       "examples": [
         "i'm wiped out",
@@ -370,7 +370,7 @@
     {
       "id": "hunger_share",
       "intent": "INFORM",
-      "speechAct": "COMPLAIN",
+      "speechAct": "INFORM",
       "subject": "FOOD",
       "examples": [
         "i'm starving",
@@ -383,15 +383,235 @@
     {
       "id": "fear_share",
       "intent": "INFORM",
-      "speechAct": "CONFIDE",
+      "speechAct": "INFORM",
       "subject": "FEAR",
       "examples": [
         "i'm spooked",
         "this place gives me the creeps",
         "honestly i'm scared",
-        "feeling paranoid"
+        "feeling paranoid",
+        "i'm terrified",
+        "i'm scared",
+        "i'm afraid",
+        "i'm stressed",
+        "i'm stressed out",
+        "i'm anxious",
+        "i'm worried",
+        "i'm nervous",
+        "i'm panicking"
       ],
       "topic": "fear"
+    },
+    {
+      "id": "anger_share",
+      "intent": "INFORM",
+      "speechAct": "INFORM",
+      "subject": "EMOTION_STATE",
+      "examples": [
+        "i'm pissed off",
+        "i'm pissed",
+        "i'm angry",
+        "i'm mad",
+        "i'm fed up",
+        "i'm frustrated"
+      ],
+      "topic": "emotion_state"
+    },
+    {
+      "id": "relief_share",
+      "intent": "INFORM",
+      "speechAct": "INFORM",
+      "subject": "EMOTION_STATE",
+      "examples": [
+        "i'm relieved",
+        "huge relief",
+        "thank god we made it",
+        "glad that's over"
+      ],
+      "topic": "emotion_state"
+    },
+    {
+      "id": "sad_lonely_share",
+      "intent": "INFORM",
+      "speechAct": "INFORM",
+      "subject": "EMOTION_STATE",
+      "examples": [
+        "i'm sad",
+        "i'm lonely",
+        "feeling miserable",
+        "i'm depressed",
+        "i'm numb"
+      ],
+      "topic": "emotion_state"
+    },
+    {
+      "id": "survival_duration",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "SURVIVAL_DURATION",
+      "topic": "survival_lore",
+      "examples": [
+        "how long have you been out here",
+        "how long you survived",
+        "been on the road long",
+        "since when have you been out here",
+        "how many weeks you made it"
+      ]
+    },
+    {
+      "id": "other_survivors",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "OTHER_SURVIVORS",
+      "topic": "survival_lore",
+      "examples": [
+        "seen any other survivors around",
+        "any other folks out here",
+        "run into any other people lately",
+        "anyone else alive nearby",
+        "seen any camps around"
+      ]
+    },
+    {
+      "id": "town_history",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "TOWN_HISTORY",
+      "topic": "survival_lore",
+      "examples": [
+        "what happened to this town",
+        "how did this place fall",
+        "when did it get this bad here",
+        "what went down in this town",
+        "know anything about what happened here"
+      ]
+    },
+    {
+      "id": "season_outlook",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "SEASON_OUTLOOK",
+      "topic": "survival_lore",
+      "examples": [
+        "will we make it through winter",
+        "think we can survive the winter",
+        "ready for when it gets cold",
+        "how are we gonna handle winter",
+        "getting colder out there"
+      ]
+    },
+    {
+      "id": "promise_help",
+      "intent": "INFORM",
+      "speechAct": "INFORM",
+      "subject": "PROMISE_HELP",
+      "topic": "bond",
+      "examples": [
+        "i've got your back",
+        "i got your back",
+        "i won't leave you behind",
+        "count on me",
+        "you can trust me",
+        "we're in this together"
+      ]
+    },
+    {
+      "id": "ask_rumor",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "WORLD_EVENT",
+      "topic": "rumors",
+      "examples": [
+        "any news from the road",
+        "heard any rumors lately",
+        "what's the word on the radio",
+        "any news from louisville",
+        "anything happening out west"
+      ]
+    },
+    {
+      "id": "praise_combat",
+      "intent": "COMPLIMENT",
+      "speechAct": "COMPLIMENT",
+      "subject": "PRAISE_COMBAT",
+      "topic": "combat_praise",
+      "examples": [
+        "nice shot",
+        "you saved my life",
+        "good kill",
+        "hell of a shot",
+        "glad you were watching my six",
+        "you handled that well"
+      ]
+    },
+    {
+      "id": "warn_danger",
+      "intent": "INFORM",
+      "speechAct": "INFORM",
+      "subject": "WARN_DANGER",
+      "topic": "threat",
+      "examples": [
+        "quiet i heard something",
+        "shh i hear movement",
+        "watch out behind you",
+        "heads up walkers coming",
+        "something's moving out there",
+        "look alive trouble ahead"
+      ]
+    },
+    {
+      "id": "threat_bandits",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "THREAT",
+      "topic": "threat",
+      "examples": [
+        "any bandits on the highway",
+        "any raiders around here",
+        "seen any looters nearby",
+        "hostiles in the area",
+        "are there bandits out there"
+      ]
+    },
+    {
+      "id": "hope_reflection",
+      "intent": "INFORM",
+      "speechAct": "INFORM",
+      "subject": "HOPE",
+      "topic": "survival_lore",
+      "examples": [
+        "think things will get better",
+        "maybe rescue is still coming",
+        "do you think this ever ends",
+        "hanging in there somehow"
+      ]
+    },
+    {
+      "id": "rest_check",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "WELLBEING",
+      "topic": "wellbeing",
+      "examples": [
+        "you getting enough sleep",
+        "how are you holding up",
+        "need a breather",
+        "wanna take five"
+      ]
+    },
+    {
+      "id": "friendly_declare",
+      "intent": "INFORM",
+      "speechAct": "INFORM",
+      "subject": "CEASEFIRE",
+      "topic": "safety",
+      "examples": [
+        "i'm friendly",
+        "im friendly",
+        "easy i'm not hostile",
+        "chill we're on the same side",
+        "not here to fight"
+      ]
     }
   ]
 }
