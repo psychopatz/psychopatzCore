@@ -21,6 +21,7 @@
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+      "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
@@ -254,6 +255,12 @@
     "ConversationFloor": [
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
     ],
+    "ConvoFactsRegistry": [
+      "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
+    ],
+    "ConvoForms": [
+      "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
+    ],
     "ConvoLifecycle": [
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua"
     ],
@@ -308,7 +315,8 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "DialogueStateReranker": [
-      "tests/domains/convo_engine_semantics/k1_coherence_test.lua"
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+      "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
     ],
     "DialogueStories": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -339,6 +347,9 @@
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua"
+    ],
+    "FuzzyEntityLinker": [
+      "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
     ],
     "Get(": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -387,6 +398,9 @@
     ],
     "MicroPlanner": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua"
+    ],
+    "MixedInitiative": [
+      "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
     ],
     "NewQueue()\n        local notice, noticeReason = queue:Publish({\n            notificationID = ": [
       "tests/domains/actors/actor_services_providers_extended_test.lua"
@@ -754,6 +768,7 @@
     "PsychopatzConvoWorkingMemory": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+      "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
       "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
       "tests/domains/social_conversation/event_beat_registry_and_wm_test.lua"
@@ -1527,6 +1542,7 @@
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+      "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
@@ -2293,6 +2309,13 @@
         "end": 519
       }
     ],
+    "convo_forms_slot_fill_with_digression_recovery": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
+        "start": 5,
+        "end": 22
+      }
+    ],
     "convo_hooks_1000_selections_within_performance_budget": [
       {
         "file": "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
@@ -2340,6 +2363,13 @@
         "file": "tests/domains/actors/actor_services_providers_core_test.lua",
         "start": 1245,
         "end": 1277
+      }
+    ],
+    "core_fact_providers_and_epistemic_provenance": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
+        "start": 65,
+        "end": 78
       }
     ],
     "core_host_has_no_hardcoded_role_labels_and_unifies_full_and_world_inline": [
@@ -2706,6 +2736,13 @@
         "end": 628
       }
     ],
+    "fuzzy_entity_linker_matches_within_edit_distance_2": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
+        "start": 54,
+        "end": 63
+      }
+    ],
     "generated_semantic_assets": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
@@ -2746,6 +2783,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
         "start": 2362,
         "end": 2545
+      }
+    ],
+    "hostile_role_splits_to_threat_and_split_social_lead": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+        "start": 88,
+        "end": 102
       }
     ],
     "hotplug_save_matrix": [
@@ -3007,6 +3051,13 @@
         "end": 98
       }
     ],
+    "mixed_initiative_cooldown_and_combat_suppression": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
+        "start": 38,
+        "end": 52
+      }
+    ],
     "money_bundler": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -3068,6 +3119,13 @@
         "file": "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
         "start": 22,
         "end": 65
+      }
+    ],
+    "normalizer_emits_negation_modality_and_hedge": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+        "start": 5,
+        "end": 19
       }
     ],
     "npc_acceptance_matrix": [
@@ -3497,6 +3555,20 @@
         "end": 131
       }
     ],
+    "reranker_flags_close_ambiguity_margin": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
+        "start": 24,
+        "end": 36
+      }
+    ],
+    "reranker_guards_and_context_priors": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+        "start": 21,
+        "end": 40
+      }
+    ],
     "rule_based_4wall_stage_isolation_dedup_unshear_anchor_lock_and_zero_alloc": [
       {
         "file": "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
@@ -3733,6 +3805,13 @@
         "file": "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
         "start": 100,
         "end": 115
+      }
+    ],
+    "social_default_router_registry_extensible": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+        "start": 70,
+        "end": 86
       }
     ],
     "social_extension": [
@@ -4356,6 +4435,13 @@
         "file": "tests/domains/social_conversation/event_beat_registry_and_wm_test.lua",
         "start": 35,
         "end": 64
+      }
+    ],
+    "working_memory_typed_registers_and_clarify_streak": [
+      {
+        "file": "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+        "start": 42,
+        "end": 68
       }
     ],
     "world_and_role_reality_grounding": [
