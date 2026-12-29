@@ -31,7 +31,7 @@ VerbFrame.RegisterVerbFrame("MOVE", {
     speechAct = "REQUEST",
     bareAction = nil,
     spatialAction = "MOVE_TO",
-    confidence = 0.84,
+    confidence = 0.85,
 })
 
 VerbFrame.RegisterVerbFrame("FOLLOW", {

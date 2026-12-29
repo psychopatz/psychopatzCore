@@ -46,7 +46,11 @@ end
 local function resolveActID(ir, branch, explicitActID)
     if type(explicitActID) == "string" and explicitActID ~= "" then return string.upper(explicitActID) end
     local b = tostring(branch or "")
-    if b == "GIFT_SELECTION_REQUIRED" or b == "PEACE_OFFERING_RADIO" then return nil end
+    if b == "GIFT_SELECTION_REQUIRED" or b == "PEACE_OFFERING_RADIO"
+        or b == "GIFT_NOT_FOUND" or b == "GIFT_RADIO_BLOCKED"
+        or b == "GIFT_AMBIGUOUS" or b == "GIFT_PICKER"
+        or b == "GIFT_ROTTEN_BACKFIRE"
+    then return nil end
     if type(ir) == "table" then
         if ir.topic == "peace_offering" or ir.subject == "PEACE_OFFERING" then return nil end
         local sc = type(ir.socialContext) == "table" and ir.socialContext or nil

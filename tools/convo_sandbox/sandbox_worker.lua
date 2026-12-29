@@ -1005,7 +1005,7 @@ local function buildContext(npc, overrides)
     return ctx, tokens, bond, stance, hometown
 end
 
-local openStory, chooseStoryOption, compactNPCState
+local openStory, chooseStoryOption, compactNPCState, buildPlayerAdapter
 
 local function classifyRoleProfile(npc, ctx, bond, sess)
     local rawRole = tostring(ctx.role or npc.role or npc.archetypeID or "survivor"):lower()
@@ -3006,10 +3006,13 @@ local function applySet(npcId, path, rawVal)
                             if seg ~= "" then
                                 local parts = {}
                                 for p in seg:gmatch("[^:]+") do parts[#parts + 1] = (p:gsub("^%s+", ""):gsub("%s+$", "")) end
-                                local name = parts[1] or ""
+                                local rawName = parts[1] or ""
                                 local qty = math.max(1, math.floor(tonumber(parts[2]) or 1))
                                 local flags = string.lower(table.concat(parts, ":", 3))
-                                if name ~= "" then
+                                if rawName ~= "" then
+                                    local hasModule = rawName:find(".", 1, true) ~= nil
+                                    local ft = hasModule and rawName or ("Base." .. (rawName:gsub("%s+", "")))
+                                    local name = hasModule and (rawName:gsub("^[^%.]+%.", ""):gsub("(%l)(%u)", "%1 %2")) or rawName
                                     local isRotten = flags:find("rotten", 1, true) ~= nil or flags:find("stale", 1, true) ~= nil
                                     local isPoison = flags:find("poison", 1, true) ~= nil
                                     local isTainted = flags:find("tainted", 1, true) ~= nil
@@ -3020,7 +3023,6 @@ local function applySet(npcId, path, rawVal)
                                     local cat = flags:find("medical", 1, true) and "Medical"
                                         or (flags:find("ammo", 1, true) or nl:find("bullet", 1, true) or nl:find("shell", 1, true)) and "Ammo"
                                         or (isFood and "Food" or "Item")
-                                    local ft = "Base." .. (name:gsub("%s+", ""))
                                     for _ = 1, qty do
                                         parsedInv[#parsedInv + 1] = {
                                             name = name,
@@ -3194,7 +3196,7 @@ local function applyUnset(npcId, path)
     return false, "cannot unset scope: " .. tostring(scope)
 end
 
-local function buildPlayerAdapter(p)
+function buildPlayerAdapter(p)
     local raw = (type(p) == "table" and type(p.inventoryItems) == "table") and p.inventoryItems or {}
     if #raw == 0 and type(p) == "table" and type(p.inventorySample) == "table" then
         raw = p.inventorySample
