@@ -104,6 +104,15 @@ local BUILTIN_ROUTES = {
     ["QUESTION:GRIEVANCE_REMEDY"] = { poolID = "social.act.how_to_fix",      branch = "GRIEVANCE_HOW_TO_FIX" },
     ["PEACE_OFFERING"]          = { poolID = "social.act.peace_offering",    branch = "GIFT_SELECTION_REQUIRED" },
     ["OFFER:PEACE_OFFERING"]    = { poolID = "social.act.peace_offering",    branch = "GIFT_SELECTION_REQUIRED" },
+    -- E7B Context-aware Backchannel, 1993 Knox Lore, Campfire Banter & Base Chores
+    ["DISCOURSE_BACKCHANNEL"]           = { poolID = "core.social.backchannel", branch = "SOCIAL_BACKCHANNEL" },
+    ["ACT:DISCOURSE_BACKCHANNEL"]       = { poolID = "core.social.backchannel", branch = "SOCIAL_BACKCHANNEL" },
+    ["DISCOURSE_BACKCHANNEL:BACKCHANNEL"] = { poolID = "core.social.backchannel", branch = "SOCIAL_BACKCHANNEL" },
+    ["QUESTION:KNOX_LORE"]              = { poolID = "core.social.knox_lore",   branch = "SOCIAL_KNOX_LORE" },
+    ["INFORM:CAMPFIRE"]                 = { poolID = "core.social.campfire",    branch = "SOCIAL_CAMPFIRE" },
+    ["QUESTION:BASE_CHORE"]             = { poolID = "core.social.base_chores", branch = "SOCIAL_BASE_CHORE" },
+    ["REQUEST:BASE_CHORE"]              = { poolID = "core.social.base_chores", branch = "SOCIAL_BASE_CHORE" },
+    ["QUESTION:ABOUT_YOU"]              = { poolID = "core.social.backstory",   branch = "SOCIAL_BACKSTORY" },
     -- Clarification & OOD deflection
     ["CLARIFY_DISAMBIGUATE"]    = { poolID = "social.clarify.disambiguate", branch = "CLARIFY_DISAMBIGUATE" },
     ["OOD"]                     = { poolID = "social.clarify.ood",          branch = "OOD_DEFLECT" },
@@ -129,6 +138,7 @@ local function ensurePoolsLoaded()
         and dlg.HasPool("social.clarify.ood")
         and dlg.HasPool("core.social.affect.grief")
         and dlg.HasPool("social.act.deescalate")
+        and dlg.HasPool("core.social.backchannel")
     then
         _poolsLoaded = true
         return dlg
@@ -138,6 +148,7 @@ local function ensurePoolsLoaded()
     pcall(require, "PsychopatzCore/Dialogue/Social/social_survival_lore")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_affect_fallback")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")
+    pcall(require, "PsychopatzCore/Dialogue/Social/social_knox_and_banter")
     _poolsLoaded = true
     return PsychopatzCore.ConvoEngine.Dialogue
 end

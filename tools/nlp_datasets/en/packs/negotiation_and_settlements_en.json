@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "packID": "dt.negotiation_settlements.en",
+  "owner": "DynamicTrading",
+  "moduleName": "NegotiationAndSettlements_EN",
+  "lang": "EN",
+  "description": "DynamicTrading category browsing, bulk-deal haggling, settlement/faction intel, and caravan route rumors (E7B Batch B).",
+  "intents": [
+    {
+      "id": "e7b_dt_category_browse",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "topic": "stock_query",
+      "subject": "STOCK_QUERY",
+      "examples": [
+        "got any medical gear for barter",
+        "selling tools or hardware today",
+        "got any shotgun shells for barter",
+        "any canned goods left in your pack",
+        "got winter coats or warm boots to barter",
+        "what kind of ammo do you carry"
+      ]
+    },
+    {
+      "id": "e7b_dt_bulk_haggle",
+      "intent": "REQUEST",
+      "speechAct": "REQUEST",
+      "action": "HAGGLE",
+      "topic": "haggle",
+      "subject": "HAGGLE",
+      "examples": [
+        "give me a bulk discount on the lot",
+        "cut me a break if i barter for all of it",
+        "can you bundle these supplies cheaper",
+        "knock something off the barter price",
+        "give a regular customer a fair break",
+        "that markup is too steep for me"
+      ]
+    },
+    {
+      "id": "e7b_dt_settlement_intel",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "topic": "market_rumors",
+      "subject": "MARKET_RUMORS",
+      "examples": [
+        "how are the nearby settlements holding up",
+        "any safe trading posts down the highway",
+        "which settlement is running short on meds",
+        "where are survivors trading right now",
+        "what goods are scarce around the settlements"
+      ]
+    },
+    {
+      "id": "e7b_dt_faction_route_rumors",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "topic": "road_danger",
+      "subject": "THREAT",
+      "examples": [
+        "which faction controls the highway checkpoints",
+        "are the roads to riverside clear of hordes",
+        "hear any road rumors from other caravans",
+        "any bandit ambushes along the west point road",
+        "is the bridge out of muldraugh passable"
+      ]
+    },
+    {
+      "id": "e7b_dt_caravan_schedule",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "topic": "destination",
+      "subject": "DESTINATION",
+      "examples": [
+        "when does your caravan pack up and leave",
+        "how long is your caravan staying camped here",
+        "when will your trader crew swing back through",
+        "which town is on your next supply run",
+        "are you hauling supplies toward rosewood next"
+      ]
+    }
+  ]
+}

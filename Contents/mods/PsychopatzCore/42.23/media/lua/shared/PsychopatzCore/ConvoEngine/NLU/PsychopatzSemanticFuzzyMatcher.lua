@@ -293,9 +293,9 @@ function Fuzzy.Find(phrase, options)
             bestDistance = maximum
             for index = 1, #phoneHits do
                 local cand = phoneHits[index]
-                local skipPhoneHostile = HOSTILE_CONCEPT_IDS[cand.id] == true
-                    and (#phrase < 6 or string.byte(phrase, 1) ~= string.byte(cand.phrase, 1))
-                if not skipPhoneHostile and math.abs(cand.length - #phrase) <= 3 then
+                -- Never phonetically hallucinate hostile/insult concepts (e.g. "crouch" -> "crook");
+                -- real profanity typos are handled strictly by editDistance <= 1 + ProfanityPragmatics.
+                if not HOSTILE_CONCEPT_IDS[cand.id] and math.abs(cand.length - #phrase) <= 3 then
                     bestEntries[#bestEntries + 1] = cand
                     scanned = scanned + 1
                 end

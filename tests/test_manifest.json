@@ -28,6 +28,7 @@
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
+      "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
@@ -426,6 +427,9 @@
     ],
     "LoadFromStorage(), ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "LoadPacks_EN": [
+      "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua"
     ],
     "MAX_ACTIVE_THREADS,\n            ": [
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
@@ -1149,6 +1153,7 @@
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
     ],
     "PsychopatzSemantic": [
+      "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -1171,10 +1176,14 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
+    "PsychopatzSemanticIntentClassifier": [
+      "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua"
+    ],
     "PsychopatzSemanticNormalizer": [
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+      "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
@@ -1481,6 +1490,7 @@
     ],
     "SocialDefaultRouter": [
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+      "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "SocialInteractionRegistry": [
@@ -1662,6 +1672,7 @@
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
+      "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
@@ -2559,6 +2570,13 @@
         "file": "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
         "start": 411,
         "end": 455
+      }
+    ],
+    "core_modular_packs_classify_and_route_cleanly": [
+      {
+        "file": "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
+        "start": 7,
+        "end": 59
       }
     ],
     "core_qud_answers_provider_floats_urgent_chips": [
