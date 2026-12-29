@@ -241,6 +241,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--audit-all", action="store_true", help="audit all auto-discovered Dialogue pools")
     parser.add_argument("--audit-lexicon", nargs="?", const="all", default=None, help="audit compiled LexiconRegistry domain (or 'all')")
     parser.add_argument("--audit-shortcuts", action="store_true", help="audit TopicRegistry shortcuts (semanticKey collisions, 5-variant palette, surfaces, 3rd-person meta labels)")
+    parser.add_argument("--preview-surface", default=None, help="sample deterministic expanded {lex.*} lines across tones/moods for a poolID")
     parser.add_argument("--inspect-lexicon", help="inspect a word or phrase against LexiconRegistry")
     parser.add_argument("--audit-ui", action="store_true", help="audit static 1st-person perspective & [Tag] contract across UI/Story choice sources")
     parser.add_argument("--audit-affordances", action="store_true", help="audit post-turn button coherence across speech acts")
@@ -626,6 +627,17 @@ def main(argv: Optional[list[str]] = None) -> int:
                         print(f"  [ending={step.get('endingID')} effects={step.get('effects')} action={step.get('action')}]")
                     for ch in step.get("choices") or []:
                         print(f"  {ch['index']}. {ch['id']} — {ch['label']}")
+            return 0
+        if args.preview_surface:
+            res = client.send({"cmd": "PREVIEW_SURFACE", "poolID": args.preview_surface, "count": args.limit or 12})
+            if not res.get("ok"):
+                print(f"ERROR: {res.get('error')}", file=sys.stderr)
+                return 2
+            samples = res.get("samples") or []
+            stats = res.get("stats") or {}
+            print(f"Surface Preview [{res.get('poolID')}] ({len(samples)} samples | keys={stats.get('keys', 0)} words={stats.get('words', 0)})")
+            for s in samples:
+                print(f"  [{s.get('tone'):18s}] {s.get('text')}")
             return 0
         if args.audit_shortcuts:
             res = client.send({"cmd": "AUDIT_SHORTCUTS"})

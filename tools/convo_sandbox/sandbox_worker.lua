@@ -408,6 +408,7 @@ end
 
 loadAllPacks(false)
 pcall(require, "PsychopatzCore/Definitions/Lexicons/LoadBuiltins")
+pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/SurvivalSlangAnnotator")
 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
@@ -3301,6 +3302,29 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
             else
                 respond({ ok = true, audit = auditAllPools(req.owner) })
             end
+        elseif cmd == "PREVIEW_SURFACE" then
+            pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
+            local okS, SL = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
+            local poolID = tostring(req.poolID or "")
+            local samples = {}
+            local tones = {
+                { feelingFamily = "baseline", role = "survivor" },
+                { feelingFamily = "positive", role = "survivor" },
+                { feelingFamily = "vulnerable", role = "survivor" },
+                { feelingFamily = "aversive", role = "survivor" },
+                { feelingFamily = "baseline", role = "trader" },
+            }
+            if okS and SL and Dialogue and type(Dialogue.Select) == "function" then
+                for i = 1, (tonumber(req.count) or 12) do
+                    local t = tones[((i - 1) % #tones) + 1]
+                    local ctx = { npcID = "preview_" .. tostring(i), feelingFamily = t.feelingFamily, role = t.role }
+                    local line, vid = Dialogue.Select(poolID, ctx, {}, "prev:" .. tostring(i))
+                    if type(line) == "string" and line ~= "" then
+                        samples[#samples + 1] = { tone = t.feelingFamily .. "/" .. t.role, variant = vid, text = line }
+                    end
+                end
+            end
+            respond({ ok = true, poolID = poolID, samples = samples, stats = okS and SL and SL.Stats and SL.Stats() or {} })
         elseif cmd == "AUDIT_SHORTCUTS" then
             local okTR, TopicRegistry = pcall(require, "PsychopatzCore/ConvoEngine/TopicRegistry")
             if not okTR or type(TopicRegistry) ~= "table" or type(TopicRegistry.AuditShortcuts) ~= "function" then

@@ -57,7 +57,7 @@ Dialogue.RegisterPool("social.clarify.ood", {
         id = "clarify_ood_fallback",
         tier = "fallback",
         lines = {
-            "Lost me there. What do you mean?",
+            "{lex.clarify.prompt} - {lex.clarify.tail}",
             "Not sure what to make of that.",
             "Say that plain - noise is messing with my ears.",
         },

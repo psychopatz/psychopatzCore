@@ -134,6 +134,16 @@ local function selectFromPool(poolID, ctx, tokens, salt, traitSet, playerTraitSe
     local text = pickedLineObj.hasTokens
         and Dialogue.RenderTokens(pickedLineObj.text, tokens)
         or pickedLineObj.text
+    if type(text) == "string" and string.find(text, "{lex.", 1, true) then
+        local sl = PsychopatzCore.ConvoEngine.SurfaceLexicon
+        if not sl then
+            local okS, modS = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
+            if okS and type(modS) == "table" then sl = modS end
+        end
+        if sl and type(sl.Expand) == "function" then
+            text = sl.Expand(text, ctx, tokens, { salt = salt })
+        end
+    end
     return text, chosen.id, chosen
 end
 
