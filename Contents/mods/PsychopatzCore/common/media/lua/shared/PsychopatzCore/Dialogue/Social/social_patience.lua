@@ -84,9 +84,9 @@ Dialogue.Define({
                 id = "core_pat_ex_default",
                 tier = "fallback",
                 lines = {
-                    "I've got a lot on my plate - let's pick up the chatting later.",
-                    "Need a minute to focus right now. Let me know if it's urgent.",
-                    "All talked out for the moment. Catch me later.",
+                    "{lex.patience.warn} - let's pick up the chatting later.",
+                    "{lex.patience.warn}. Let me know if it's urgent.",
+                    "{lex.patience.warn} - catch me later.",
                 },
             },
         },

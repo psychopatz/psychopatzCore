@@ -27,6 +27,12 @@ SurfaceLexicon.Register("EN", "clarify.tail", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "I haven't got all day.", "Make it plain.", "Save my breath." } },
     { priority = 6, words = { "keep it plain.", "what do you need?", "say that another way." } },
 })
+SurfaceLexicon.Register("EN", "combat.clear", {
+    { priority = 6, words = { "Area looks clear", "Down for good", "That's the last of them", "All quiet for now" } },
+})
+SurfaceLexicon.Register("EN", "combat.heads_up", {
+    { priority = 6, words = { "Heads up", "Watch out", "Eyes up", "Look alive" } },
+})
 SurfaceLexicon.Register("EN", "farewell.signoff", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Keep moving.", "Whatever. Watch yourself.", "Don't bother me later." } },
     { when = { feelingFamily = "positive" }, priority = 8, words = { "Stay safe out there.", "Watch your back, friend.", "See you around." } },
@@ -36,6 +42,9 @@ SurfaceLexicon.Register("EN", "farewell.signoff", {
 SurfaceLexicon.Register("EN", "knox.time_hedge", {
     { priority = 6, words = { "out here", "in this mess", "these days", "since July" } },
 })
+SurfaceLexicon.Register("EN", "need.tired_hedge", {
+    { priority = 6, words = { "running on fumes", "barely keeping my eyes open", "dead on my feet", "need to crash soon" } },
+})
 SurfaceLexicon.Register("EN", "opening.greet", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "What do you want?", "Make it fast.", "Spit it out." } },
     { when = { feelingFamily = "positive" }, priority = 8, words = { "Good to see you.", "Hey there.", "Glad you're still breathing." } },
@@ -43,7 +52,7 @@ SurfaceLexicon.Register("EN", "opening.greet", {
     { priority = 6, words = { "What's on your mind?", "Need something?", "Go ahead.", "Yeah?" } },
 })
 SurfaceLexicon.Register("EN", "patience.warn", {
-    { priority = 6, words = { "Look, I've got things to do.", "We done talking?", "Wrap it up, alright?", "Gotta keep an eye on the perimeter." } },
+    { priority = 6, words = { "I've got a lot on my plate", "All talked out for the moment", "Need a minute to focus", "Gotta watch the perimeter" } },
 })
 SurfaceLexicon.Register("EN", "trade.deal_ok", {
     { priority = 6, words = { "Done deal", "Works for me", "Fair trade", "Pleasure trading with you" } },
@@ -52,8 +61,14 @@ SurfaceLexicon.Register("EN", "trade.farewell", {
     { when = { role = "trader" }, priority = 8, words = { "Pleasure doing business.", "Come back before dark.", "Keep your gear dry.", "Safe roads out there." } },
     { priority = 6, words = { "Safe travels.", "Catch you next run.", "Keep your powder dry." } },
 })
+SurfaceLexicon.Register("EN", "trade.haggle_hold", {
+    { priority = 6, words = { "That's my floor", "Can't go any lower", "Price stays where it is", "Best I can do" } },
+})
 SurfaceLexicon.Register("EN", "trade.no_deal", {
     { priority = 6, words = { "No deal", "Not enough on the table", "Can't swing that", "Pass on that offer" } },
+})
+SurfaceLexicon.Register("EN", "weather.rain_warn", {
+    { priority = 6, words = { "Coming down hard", "Soaking wet out here", "Rain's not letting up", "Mud's turning into soup" } },
 })
 
 return SurfaceLexicon

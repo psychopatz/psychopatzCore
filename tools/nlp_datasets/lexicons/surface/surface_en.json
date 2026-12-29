@@ -44,14 +44,29 @@
     "trade.no_deal": [
       { "priority": 6, "words": ["No deal", "Not enough on the table", "Can't swing that", "Pass on that offer"] }
     ],
+    "trade.haggle_hold": [
+      { "priority": 6, "words": ["That's my floor", "Can't go any lower", "Price stays where it is", "Best I can do"] }
+    ],
     "patience.warn": [
-      { "priority": 6, "words": ["Look, I've got things to do.", "We done talking?", "Wrap it up, alright?", "Gotta keep an eye on the perimeter."] }
+      { "priority": 6, "words": ["I've got a lot on my plate", "All talked out for the moment", "Need a minute to focus", "Gotta watch the perimeter"] }
     ],
     "opening.greet": [
       { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["What do you want?", "Make it fast.", "Spit it out."] },
       { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Good to see you.", "Hey there.", "Glad you're still breathing."] },
       { "when": { "feelingFamily": "vulnerable" }, "priority": 8, "words": ["Hey... everything okay?", "You look rattled.", "Quiet enough for a minute."] },
       { "priority": 6, "words": ["What's on your mind?", "Need something?", "Go ahead.", "Yeah?"] }
+    ],
+    "combat.heads_up": [
+      { "priority": 6, "words": ["Heads up", "Watch out", "Eyes up", "Look alive"] }
+    ],
+    "combat.clear": [
+      { "priority": 6, "words": ["Area looks clear", "Down for good", "That's the last of them", "All quiet for now"] }
+    ],
+    "weather.rain_warn": [
+      { "priority": 6, "words": ["Coming down hard", "Soaking wet out here", "Rain's not letting up", "Mud's turning into soup"] }
+    ],
+    "need.tired_hedge": [
+      { "priority": 6, "words": ["running on fumes", "barely keeping my eyes open", "dead on my feet", "need to crash soon"] }
     ],
     "knox.time_hedge": [
       { "priority": 6, "words": ["out here", "in this mess", "these days", "since July"] }

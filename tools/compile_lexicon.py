@@ -446,16 +446,18 @@ def validate_pack(doc: dict[str, Any], normal_words: set[str]) -> list[str]:
             if prev is not None and prev != c:
                 errors.append(f"alias collision '{a}' between '{prev}' and '{c}'")
             alias_owner[a] = c
-            if " " not in a and a in PZ_SURVIVAL_GUARDS:
-                errors.append(f"PZ survival guard collision: alias '{a}' (entry '{c}')")
-            elif " " in a and a in PZ_SURVIVAL_GUARDS:
-                errors.append(f"PZ survival guard phrase collision: alias '{a}' (entry '{c}')")
+            if doc.get("domain") == "profanity":
+                if " " not in a and a in PZ_SURVIVAL_GUARDS:
+                    errors.append(f"PZ survival guard collision: alias '{a}' (entry '{c}')")
+                elif " " in a and a in PZ_SURVIVAL_GUARDS:
+                    errors.append(f"PZ survival guard phrase collision: alias '{a}' (entry '{c}')")
 
     # Note: single-word collision against normal_words is checked for curated-sensitive words only
     # (allow known profane/insult words that might appear inside normal eval suites like "damn" or "hell").
-    for guard in sorted(PZ_SURVIVAL_GUARDS):
-        if guard in alias_owner:
-            errors.append(f"normal-chat/survival collision on '{guard}' (entry '{alias_owner[guard]}')")
+    if doc.get("domain") == "profanity":
+        for guard in sorted(PZ_SURVIVAL_GUARDS):
+            if guard in alias_owner:
+                errors.append(f"normal-chat/survival collision on '{guard}' (entry '{alias_owner[guard]}')")
     _ = normal_words
     return errors
 

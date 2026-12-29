@@ -39,8 +39,12 @@ end
 local function lineTokensPresent(lineObj, tokens)
     if not lineObj.hasTokens or not lineObj.tokens then return true end
     for i = 1, #lineObj.tokens do
-        local v = tokens and tokens[lineObj.tokens[i]]
-        if v == nil or trim(v) == "" then return false end
+        local tok = lineObj.tokens[i]
+        -- Exempt {lex.*} surface tokens; they are expanded by SurfaceLexicon before RenderTokens.
+        if type(tok) == "string" and string.sub(tok, 1, 4) ~= "lex." then
+            local v = tokens and tokens[tok]
+            if v == nil or trim(v) == "" then return false end
+        end
     end
     return true
 end
@@ -131,18 +135,22 @@ local function selectFromPool(poolID, ctx, tokens, salt, traitSet, playerTraitSe
     end
     recordHistory(histKey, chosen.id)
 
-    local text = pickedLineObj.hasTokens
-        and Dialogue.RenderTokens(pickedLineObj.text, tokens)
-        or pickedLineObj.text
+    local text = pickedLineObj.text
     if type(text) == "string" and string.find(text, "{lex.", 1, true) then
         local sl = PsychopatzCore.ConvoEngine.SurfaceLexicon
         if not sl then
             local okS, modS = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
             if okS and type(modS) == "table" then sl = modS end
         end
+        if sl and type(sl.Stats) == "function" and (sl.Stats().keys or 0) == 0 then
+            pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
+        end
         if sl and type(sl.Expand) == "function" then
             text = sl.Expand(text, ctx, tokens, { salt = salt })
         end
+    end
+    if pickedLineObj.hasTokens and type(text) == "string" and string.find(text, "{", 1, true) then
+        text = Dialogue.RenderTokens(text, tokens)
     end
     return text, chosen.id, chosen
 end

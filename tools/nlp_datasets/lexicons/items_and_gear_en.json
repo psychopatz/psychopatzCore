@@ -1,0 +1,499 @@
+{
+  "schemaVersion": 1,
+  "domain": "items_and_gear",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "ph_semantic_catalog_items_and_gear",
+  "whenKeys": [
+    "items_and_gearConcept"
+  ],
+  "enums": {
+    "forms": [
+      "noun",
+      "phrase"
+    ],
+    "kinds": [
+      "item"
+    ],
+    "severities": [
+      "mild",
+      "moderate",
+      "severe"
+    ]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    {
+      "canonical": "accessory",
+      "aliases": [
+        "accessory",
+        "accessories",
+        "jewelry",
+        "jewellery"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "ammunition",
+      "aliases": [
+        "ammo",
+        "ammunition",
+        "bullet",
+        "bullets",
+        "rounds"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "bandage",
+      "aliases": [
+        "bandage",
+        "bandages"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "battery",
+      "aliases": [
+        "battery",
+        "batteries"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "building",
+      "aliases": [
+        "building",
+        "buildings",
+        "building items",
+        "building supplies"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "building_furniture",
+      "aliases": [
+        "furniture",
+        "furniture items"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "carpentry_tool",
+      "aliases": [
+        "carpentry tool",
+        "carpentry tools",
+        "woodworking tool",
+        "woodworking tools"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "clothing",
+      "aliases": [
+        "clothing",
+        "clothes",
+        "clothing items"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "compost",
+      "aliases": [
+        "compost"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "container",
+      "aliases": [
+        "container",
+        "containers",
+        "bag",
+        "bags"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "cooking_supply",
+      "aliases": [
+        "cooking supplies",
+        "cooking tools",
+        "cooking utensils",
+        "kitchen utensils"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "electronics",
+      "aliases": [
+        "electronics",
+        "electronic items"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "explosive",
+      "aliases": [
+        "explosive",
+        "explosives",
+        "grenade",
+        "grenades"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "fertilizer",
+      "aliases": [
+        "fertilizer",
+        "fertilizers"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "firearm",
+      "aliases": [
+        "firearm",
+        "firearms",
+        "gun",
+        "guns"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "fishing_tool",
+      "aliases": [
+        "fishing gear",
+        "fishing equipment",
+        "fishing tool",
+        "fishing tools"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "flashlight",
+      "aliases": [
+        "flashlight",
+        "flashlights"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "fuel",
+      "aliases": [
+        "fuel",
+        "fuels",
+        "gasoline",
+        "petrol"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "gardening",
+      "aliases": [
+        "gardening",
+        "garden supplies",
+        "gardening supplies"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "gardening_tool",
+      "aliases": [
+        "garden tool",
+        "garden tools",
+        "gardening tool",
+        "gardening tools"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "generator",
+      "aliases": [
+        "generator",
+        "generators"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "handgun",
+      "aliases": [
+        "handgun",
+        "handguns",
+        "pistol",
+        "pistols"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "liquid",
+      "aliases": [
+        "liquid",
+        "liquids",
+        "fluid",
+        "fluids"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "literature",
+      "aliases": [
+        "literature",
+        "book",
+        "books",
+        "magazine",
+        "magazines"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "mechanics_tool",
+      "aliases": [
+        "mechanic tool",
+        "mechanic tools",
+        "mechanics tool",
+        "mechanics tools"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "medicine",
+      "aliases": [
+        "medicine",
+        "medicines",
+        "meds",
+        "medical supplies",
+        "first aid"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "melee_weapon",
+      "aliases": [
+        "melee weapon",
+        "melee weapons"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "memento",
+      "aliases": [
+        "memento",
+        "mementos",
+        "keepsake",
+        "keepsakes",
+        "souvenir",
+        "souvenirs"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "metal",
+      "aliases": [
+        "metal",
+        "metals"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "miscellaneous",
+      "aliases": [
+        "misc",
+        "miscellaneous",
+        "misc items",
+        "miscellaneous items"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "paper",
+      "aliases": [
+        "paper"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "protective_gear",
+      "aliases": [
+        "protective gear",
+        "protective equipment",
+        "armor",
+        "armour",
+        "helmet",
+        "helmets"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "radio",
+      "aliases": [
+        "radio",
+        "radios",
+        "walkie talkie"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "resource",
+      "aliases": [
+        "resource",
+        "resources",
+        "material",
+        "materials"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "rifle",
+      "aliases": [
+        "rifle",
+        "rifles"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "seed",
+      "aliases": [
+        "seed",
+        "seeds",
+        "seed packet",
+        "seed packets"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "shotgun",
+      "aliases": [
+        "shotgun",
+        "shotguns"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "skill_book",
+      "aliases": [
+        "skill book",
+        "skill books"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "tool",
+      "aliases": [
+        "tool",
+        "tools"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "weapon",
+      "aliases": [
+        "weapon",
+        "weapons"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "weapon_part",
+      "aliases": [
+        "weapon part",
+        "weapon parts",
+        "gun part",
+        "gun parts"
+      ],
+      "form": "phrase",
+      "kind": "item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "wood",
+      "aliases": [
+        "wood",
+        "lumber"
+      ],
+      "form": "noun",
+      "kind": "item",
+      "severity": "mild"
+    }
+  ]
+}

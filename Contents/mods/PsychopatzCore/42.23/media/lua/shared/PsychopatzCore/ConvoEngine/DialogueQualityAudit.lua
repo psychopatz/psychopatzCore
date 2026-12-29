@@ -503,51 +503,94 @@ function Audit.VerifyGate(options)
     }
 end
 
--- Combinatorial {lex.*} surface template grammar & anti-Mad-Libs auditor (S4).
--- Checks every registered Dialogue pool line containing {lex.*} tokens across
--- representative { feelingFamily, role } contexts for:
+-- Combinatorial {lex.*} surface template grammar & anti-Mad-Libs auditor (S4/S5).
+-- Validates both SurfaceLexicon.Expand(raw, ctx) AND real Dialogue.Select(poolID, ctx)
+-- rendering across representative { feelingFamily, role, socialStyle } contexts for:
 --   * > MAX_SLOTS_PER_LINE (3) {lex.*} tokens per line
 --   * unexpanded {lex.*} tokens
+--   * stripped punctuation-only outputs (e.g. ".", ". Lead the way.")
 --   * double spaces or broken "a <vowel>" articles
-function Audit.AuditSurfaceTemplates()
+function Audit.AuditSurfaceTemplates(ownerFilter)
     local SL = PsychopatzCore.ConvoEngine.SurfaceLexicon
     if not SL then
         local okS, modS = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
         if okS and type(modS) == "table" then SL = modS end
     end
+    if SL and type(SL.Stats) == "function" and (SL.Stats().keys or 0) == 0 then
+        pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
+    end
     local maxSlots = (SL and SL.MAX_SLOTS_PER_LINE) or 3
     local contexts = {
-        { npcID = "aud_base", feelingFamily = "baseline", role = "survivor" },
-        { npcID = "aud_pos", feelingFamily = "positive", role = "survivor" },
-        { npcID = "aud_vuln", feelingFamily = "vulnerable", role = "survivor" },
-        { npcID = "aud_aver", feelingFamily = "aversive", role = "survivor" },
-        { npcID = "aud_trad", feelingFamily = "baseline", role = "trader" },
+        { npcID = "aud_base", feelingFamily = "baseline", role = "survivor", socialStyle = "neutral" },
+        { npcID = "aud_pos", feelingFamily = "positive", role = "survivor", socialStyle = "warm" },
+        { npcID = "aud_vuln", feelingFamily = "vulnerable", role = "survivor", socialStyle = "warm" },
+        { npcID = "aud_aver", feelingFamily = "aversive", role = "survivor", socialStyle = "hostile" },
+        { npcID = "aud_trad", feelingFamily = "baseline", role = "trader", socialStyle = "neutral" },
     }
-    local checked, issues = 0, {}
+    local checked, issues, checkedPools = 0, {}, {}
+    local function isBrokenRendered(text)
+        if type(text) ~= "string" then return "non_string" end
+        local trimmed = (text:gsub("^%s+", ""):gsub("%s+$", ""))
+        if trimmed == "" or string.match(trimmed, "^[%p%s]+$") then
+            return "stripped_punctuation_only"
+        end
+        if string.match(trimmed, "^%.%s") then
+            return "leading_period_stripped_token"
+        end
+        if string.find(trimmed, "{lex.", 1, true) then
+            return "unexpanded_token"
+        end
+        if string.find(trimmed, "  ", 1, true) then
+            return "double_space"
+        end
+        return nil
+    end
     for pid, pool in pairs(Dialogue._pools or {}) do
-        for _, v in ipairs(pool.variants or {}) do
-            for _, lobj in ipairs(v.lines or {}) do
-                local raw = type(lobj) == "table" and lobj.text or lobj
-                if type(raw) == "string" and string.find(raw, "{lex.", 1, true) then
-                    checked = checked + 1
-                    local slotCount = (SL and type(SL.CountSlots) == "function") and SL.CountSlots(raw) or 0
-                    if slotCount > maxSlots then
-                        issues[#issues + 1] = string.format("surface_too_many_slots %s/%s: %d > %d", pid, tostring(v.id), slotCount, maxSlots)
-                    end
-                    if SL and type(SL.Expand) == "function" then
-                        for ci = 1, #contexts do
-                            local expanded = SL.Expand(raw, contexts[ci], {}, { salt = "audit:" .. tostring(ci) })
-                            if string.find(expanded, "{lex.", 1, true) then
-                                issues[#issues + 1] = string.format("surface_unexpanded_token %s/%s: %s", pid, tostring(v.id), expanded)
-                                break
-                            end
-                            if string.find(expanded, "  ", 1, true) then
-                                issues[#issues + 1] = string.format("surface_double_space %s/%s: %s", pid, tostring(v.id), expanded)
-                                break
+        local vars = pool.variants or {}
+        local pOwner = vars[1] and vars[1].owner or nil
+        if (not ownerFilter or ownerFilter == "" or pOwner == ownerFilter) then
+            for _, v in ipairs(vars) do
+                for _, lobj in ipairs(v.lines or {}) do
+                    local raw = type(lobj) == "table" and lobj.text or lobj
+                    if type(raw) == "string" and string.find(raw, "{lex.", 1, true) then
+                        checked = checked + 1
+                        checkedPools[pid] = v
+                        local slotCount = (SL and type(SL.CountSlots) == "function") and SL.CountSlots(raw) or 0
+                        if slotCount > maxSlots then
+                            issues[#issues + 1] = string.format("surface_too_many_slots %s/%s: %d > %d", pid, tostring(v.id), slotCount, maxSlots)
+                        end
+                        if SL and type(SL.Expand) == "function" then
+                            for ci = 1, #contexts do
+                                local expanded = SL.Expand(raw, contexts[ci], {}, { salt = "audit:" .. tostring(ci) })
+                                local bad = isBrokenRendered(expanded)
+                                if bad then
+                                    issues[#issues + 1] = string.format("surface_%s %s/%s: %q", bad, pid, tostring(v.id), tostring(expanded))
+                                    break
+                                end
                             end
                         end
                     end
                 end
+            end
+        end
+    end
+    -- Also prove real Dialogue.Select() output never strips {lex.*} tokens!
+    for pid, sampleVar in pairs(checkedPools) do
+        local probeCtx = { npcID = "aud_sel", feelingFamily = "baseline", role = "survivor" }
+        if type(sampleVar.when) == "table" then
+            for wk, wv in pairs(sampleVar.when) do
+                if type(wv) == "table" and wv[1] ~= nil then
+                    probeCtx[wk] = wv[1]
+                else
+                    probeCtx[wk] = wv
+                end
+            end
+        end
+        local rendered = Dialogue.Select(pid, probeCtx, {}, "audit_select:" .. pid)
+        if rendered ~= nil then
+            local bad = isBrokenRendered(rendered)
+            if bad then
+                issues[#issues + 1] = string.format("surface_select_%s %s: %q", bad, pid, tostring(rendered))
             end
         end
     end

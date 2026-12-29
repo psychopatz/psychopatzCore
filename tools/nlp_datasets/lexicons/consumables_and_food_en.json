@@ -1,0 +1,309 @@
+{
+  "schemaVersion": 1,
+  "domain": "consumables_and_food",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "ph_semantic_catalog_consumables",
+  "whenKeys": [
+    "consumables_and_foodConcept"
+  ],
+  "enums": {
+    "forms": [
+      "noun",
+      "phrase"
+    ],
+    "kinds": [
+      "consumable"
+    ],
+    "severities": [
+      "mild",
+      "moderate",
+      "severe"
+    ]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    {
+      "canonical": "baking_supply",
+      "aliases": [
+        "baking supplies",
+        "baking ingredients",
+        "baked goods"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "beer",
+      "aliases": [
+        "beer",
+        "beers"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "beverage",
+      "aliases": [
+        "beverage",
+        "beverages",
+        "drinks",
+        "something to drink"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "candy",
+      "aliases": [
+        "candy",
+        "candies",
+        "sweets"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "cheese",
+      "aliases": [
+        "cheese",
+        "cheeses"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "coffee",
+      "aliases": [
+        "coffee",
+        "coffee beans"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "egg",
+      "aliases": [
+        "egg",
+        "eggs"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "food",
+      "aliases": [
+        "food",
+        "foods",
+        "something to eat",
+        "meal",
+        "rations",
+        "foodstuff",
+        "foodstuffs",
+        "food stuff",
+        "food stuffs"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "fruit",
+      "aliases": [
+        "fruit",
+        "fruits"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "herb",
+      "aliases": [
+        "herb",
+        "herbs"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "juice",
+      "aliases": [
+        "juice",
+        "juices"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "meat",
+      "aliases": [
+        "meat",
+        "meats"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "milk",
+      "aliases": [
+        "milk"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "mushroom",
+      "aliases": [
+        "mushroom",
+        "mushrooms"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "nut",
+      "aliases": [
+        "nut",
+        "nuts"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pet_food",
+      "aliases": [
+        "pet food",
+        "animal food"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "preserved_food",
+      "aliases": [
+        "preserved food",
+        "canned food",
+        "canned goods"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "seafood",
+      "aliases": [
+        "seafood",
+        "sea foods",
+        "seafoods",
+        "seafood stuff",
+        "seafood stuffs",
+        "fish",
+        "shellfish"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "smoking_supply",
+      "aliases": [
+        "smoking supplies",
+        "cigarette",
+        "cigarettes",
+        "tobacco"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "snack",
+      "aliases": [
+        "snack",
+        "snacks"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "soda",
+      "aliases": [
+        "soda",
+        "sodas",
+        "soft drink",
+        "soft drinks"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "spice",
+      "aliases": [
+        "spice",
+        "spices",
+        "seasoning"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "tea",
+      "aliases": [
+        "tea",
+        "tea leaves"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "vegetable",
+      "aliases": [
+        "vegetable",
+        "vegetables",
+        "veggies"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "water",
+      "aliases": [
+        "water",
+        "drinking water"
+      ],
+      "form": "phrase",
+      "kind": "consumable",
+      "severity": "mild"
+    },
+    {
+      "canonical": "wine",
+      "aliases": [
+        "wine",
+        "wines"
+      ],
+      "form": "noun",
+      "kind": "consumable",
+      "severity": "mild"
+    }
+  ]
+}

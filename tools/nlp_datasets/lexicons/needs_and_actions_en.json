@@ -1,0 +1,408 @@
+{
+  "schemaVersion": 1,
+  "domain": "needs_and_actions",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "ph_semantic_catalog_needs_and_actions",
+  "whenKeys": [
+    "needs_and_actionsConcept"
+  ],
+  "enums": {
+    "forms": [
+      "noun",
+      "phrase"
+    ],
+    "kinds": [
+      "action"
+    ],
+    "severities": [
+      "mild",
+      "moderate",
+      "severe"
+    ]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    {
+      "canonical": "accept",
+      "aliases": [
+        "yes",
+        "yeah",
+        "yep",
+        "yup",
+        "sure",
+        "okay",
+        "ok",
+        "yes please",
+        "yeah please",
+        "of course",
+        "sure thing",
+        "go ahead",
+        "please do",
+        "you can have it"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "acknowledge",
+      "aliases": [
+        "i understand",
+        "i understand what you mean",
+        "i hear you",
+        "i see what you mean",
+        "understood"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "agree",
+      "aliases": [
+        "i agree",
+        "sounds good",
+        "that sounds good",
+        "that works",
+        "works for me",
+        "all right",
+        "fine by me"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "any_item",
+      "aliases": [
+        "anything",
+        "something",
+        "item",
+        "items",
+        "thing",
+        "things",
+        "stuff"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "apologize",
+      "aliases": [
+        "sorry",
+        "i'm sorry",
+        "i am sorry",
+        "apologies"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "camp",
+      "aliases": [
+        "camp",
+        "camping",
+        "rest here"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "disagree",
+      "aliases": [
+        "i disagree",
+        "i don't agree",
+        "i do not agree",
+        "not really",
+        "not this time",
+        "that doesn't work",
+        "that does not work",
+        "i'd rather not"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "farewell",
+      "aliases": [
+        "bye",
+        "goodbye",
+        "good bye",
+        "see you",
+        "see ya",
+        "see you later",
+        "see you around",
+        "see you soon",
+        "gotta go",
+        "got to go",
+        "have to go",
+        "i have to go",
+        "i gotta go",
+        "talk later",
+        "talk to you later",
+        "catch you later",
+        "farewell",
+        "heading out",
+        "i'm heading out",
+        "im heading out",
+        "take care",
+        "we're done",
+        "we are done"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "fatigue",
+      "aliases": [
+        "tired",
+        "exhausted",
+        "sleepy",
+        "worn out"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "fetch",
+      "aliases": [
+        "bring",
+        "get",
+        "fetch",
+        "grab"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "follow",
+      "aliases": [
+        "follow",
+        "follow me",
+        "come with me",
+        "come along",
+        "lets go",
+        "let's go",
+        "lets go guys",
+        "let's go guys",
+        "lets move",
+        "let's move",
+        "move out",
+        "come on",
+        "come on guys",
+        "with me",
+        "on me",
+        "roll out"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "gift",
+      "aliases": [
+        "gift",
+        "present"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "give",
+      "aliases": [
+        "give",
+        "hand",
+        "pass"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "greet",
+      "aliases": [
+        "hello",
+        "hello there",
+        "hi",
+        "hi there",
+        "hey",
+        "hey there",
+        "good morning",
+        "good afternoon",
+        "good evening",
+        "it's nice to see you",
+        "its nice to see you",
+        "it is nice to see you",
+        "it's good to see you",
+        "its good to see you",
+        "it is good to see you",
+        "it's nice to meet you",
+        "its nice to meet you",
+        "it is nice to meet you",
+        "good meeting you",
+        "happy to meet you"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "have",
+      "aliases": [
+        "have",
+        "got",
+        "carry",
+        "carrying"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "hear",
+      "aliases": [
+        "hear",
+        "heard"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "help",
+      "aliases": [
+        "help"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "hunger",
+      "aliases": [
+        "hungry",
+        "starving",
+        "famished"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "more",
+      "aliases": [
+        "more",
+        "anything else",
+        "what else",
+        "go on",
+        "continue",
+        "keep going"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "refuse",
+      "aliases": [
+        "no",
+        "nope",
+        "nah",
+        "no thanks",
+        "not now",
+        "keep it",
+        "leave it"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "skepticism",
+      "aliases": [
+        "yeah right",
+        "as if",
+        "sure you did",
+        "right sure",
+        "i don't believe that",
+        "i do not believe that"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "stop",
+      "aliases": [
+        "stop",
+        "halt"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "take",
+      "aliases": [
+        "take"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "thank",
+      "aliases": [
+        "thanks",
+        "thank you"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "thirst",
+      "aliases": [
+        "thirsty",
+        "parched"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "wait",
+      "aliases": [
+        "wait",
+        "stay",
+        "wait here",
+        "stay here",
+        "stay right here"
+      ],
+      "form": "phrase",
+      "kind": "action",
+      "severity": "mild"
+    },
+    {
+      "canonical": "want",
+      "aliases": [
+        "want",
+        "wants",
+        "need",
+        "needs"
+      ],
+      "form": "noun",
+      "kind": "action",
+      "severity": "mild"
+    }
+  ]
+}

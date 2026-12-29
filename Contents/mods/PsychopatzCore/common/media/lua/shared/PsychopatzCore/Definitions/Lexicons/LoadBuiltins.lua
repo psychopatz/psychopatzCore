@@ -3,8 +3,12 @@
 local LexiconRegistry = require "PsychopatzCore/ConvoEngine/Social/LexiconRegistry"
 
 require "PsychopatzCore/Definitions/Lexicons/ComplimentFeaturesLexicon_EN"
+require "PsychopatzCore/Definitions/Lexicons/ConsumablesAndFoodLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/EmotionsAndStatesLexicon_EN"
+require "PsychopatzCore/Definitions/Lexicons/ItemsAndGearLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/KnoxWorldLexicon_EN"
+require "PsychopatzCore/Definitions/Lexicons/NeedsAndActionsLexicon_EN"
+require "PsychopatzCore/Definitions/Lexicons/PlacesAndRoomsLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/ProfanityLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/RolesAndRelationsLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/SurvivalSlangLexicon_EN"

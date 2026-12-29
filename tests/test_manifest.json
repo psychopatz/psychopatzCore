@@ -23,6 +23,7 @@
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua"
     ],
     "debug_profiler_kernel": [
@@ -275,6 +276,7 @@
     "Dialogue": [
       "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+      "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
@@ -291,6 +293,7 @@
     ],
     "DialogueQualityAudit": [
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+      "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
@@ -351,10 +354,14 @@
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
     "LexiconRegistry": [
+      "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
     ],
     "Load({ now = 48 }), ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "LoadBuiltins": [
+      "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua"
     ],
     "LoadFromStorage(), ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -1362,6 +1369,9 @@
     "SpeechTransport": [
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
     ],
+    "SurfaceLexicon": [
+      "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua"
+    ],
     "TextBinding": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
@@ -1506,6 +1516,7 @@
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -1911,6 +1922,13 @@
         "end": 68
       }
     ],
+    "all_ten_input_lexicons_register_with_zero_collisions": [
+      {
+        "file": "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
+        "start": 65,
+        "end": 76
+      }
+    ],
     "ambient_mirror_policy_isolates_one_on_one_while_allowing_squad_and_group_surfaces": [
       {
         "file": "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
@@ -1951,6 +1969,13 @@
         "file": "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
         "start": 200,
         "end": 224
+      }
+    ],
+    "audit_surface_templates_detects_broken_lex_key_and_passes_clean": [
+      {
+        "file": "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
+        "start": 46,
+        "end": 63
       }
     ],
     "balance_distribution_audit_200_spawns": [
@@ -2518,6 +2543,13 @@
         "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
         "start": 261,
         "end": 270
+      }
+    ],
+    "dialogue_select_expands_lex_tokens_without_stripping": [
+      {
+        "file": "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
+        "start": 6,
+        "end": 44
       }
     ],
     "dialogue_stories_open_in_session_isolated_from_choicePresentation": [

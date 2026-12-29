@@ -2939,6 +2939,18 @@ local function auditAllPools(ownerFilter)
             end
         end
     end
+    if QualityAudit and type(QualityAudit.AuditSurfaceTemplates) == "function" then
+        local sa = QualityAudit.AuditSurfaceTemplates(normOwner)
+        if type(sa) == "table" and type(sa.issues) == "table" and #sa.issues > 0 then
+            totalFindings = totalFindings + #sa.issues
+            byKind["surface_template"] = (byKind["surface_template"] or 0) + #sa.issues
+            local sFindings = {}
+            for si = 1, #sa.issues do
+                sFindings[#sFindings + 1] = { kind = "surface_template", detail = sa.issues[si] }
+            end
+            flagged[#flagged + 1] = { poolID = "surface.lexicon.audit", owner = normOwner or "all", findingCount = #sa.issues, findings = sFindings }
+        end
+    end
     return {
         ownerFilter = normOwner,
         poolCount = #ids,

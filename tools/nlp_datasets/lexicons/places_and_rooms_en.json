@@ -1,0 +1,300 @@
+{
+  "schemaVersion": 1,
+  "domain": "places_and_rooms",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "ph_semantic_catalog_places_and_rooms",
+  "whenKeys": [
+    "places_and_roomsConcept"
+  ],
+  "enums": {
+    "forms": [
+      "noun",
+      "phrase"
+    ],
+    "kinds": [
+      "context"
+    ],
+    "severities": [
+      "mild",
+      "moderate",
+      "severe"
+    ]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    {
+      "canonical": "base_storage",
+      "aliases": [
+        "base",
+        "the base",
+        "base storage",
+        "the base storage",
+        "the storage",
+        "colony storage",
+        "stockpile",
+        "the stockpile"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "birthday",
+      "aliases": [
+        "birthday",
+        "birth date",
+        "date of birth"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "bite",
+      "aliases": [
+        "bite",
+        "bites",
+        "biting"
+      ],
+      "form": "noun",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "bitten",
+      "aliases": [
+        "bitten",
+        "got bitten",
+        "was bitten"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "day",
+      "aliases": [
+        "what day is it",
+        "what day",
+        "what is the date",
+        "what's the date",
+        "what date is it",
+        "today's date"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "education",
+      "aliases": [
+        "education",
+        "school",
+        "college",
+        "studies",
+        "studied"
+      ],
+      "form": "noun",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "family",
+      "aliases": [
+        "family",
+        "relatives",
+        "parents",
+        "siblings"
+      ],
+      "form": "noun",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "former_job",
+      "aliases": [
+        "job",
+        "work",
+        "occupation",
+        "profession",
+        "career"
+      ],
+      "form": "noun",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "health_status",
+      "aliases": [
+        "health",
+        "hurt",
+        "injured",
+        "wounded",
+        "wounds"
+      ],
+      "form": "noun",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "hobby",
+      "aliases": [
+        "hobby",
+        "hobbies",
+        "pastime",
+        "pastimes",
+        "free time"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "hometown",
+      "aliases": [
+        "hometown",
+        "home town",
+        "where i grew up",
+        "where i'm from"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "know",
+      "aliases": [
+        "know",
+        "knows",
+        "aware"
+      ],
+      "form": "noun",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "news",
+      "aliases": [
+        "news",
+        "gossip",
+        "gossips",
+        "rumor",
+        "rumors",
+        "rumour",
+        "rumours"
+      ],
+      "form": "noun",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "personal_fear",
+      "aliases": [
+        "afraid",
+        "fear",
+        "fears",
+        "scared",
+        "frightened"
+      ],
+      "form": "noun",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "personal_tragedy",
+      "aliases": [
+        "tragedy",
+        "loss",
+        "what happened",
+        "what i went through",
+        "what did you go through"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "personal_value",
+      "aliases": [
+        "values",
+        "value",
+        "beliefs",
+        "belief",
+        "principles"
+      ],
+      "form": "noun",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "residence",
+      "aliases": [
+        "house",
+        "residence",
+        "settlement",
+        "where i live"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "survival_origin",
+      "aliases": [
+        "survival",
+        "surviving",
+        "how i survived"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "time",
+      "aliases": [
+        "time",
+        "what time is it",
+        "today",
+        "date",
+        "morning",
+        "afternoon",
+        "evening",
+        "night"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "weather",
+      "aliases": [
+        "weather",
+        "what is the weather",
+        "what's the weather",
+        "is it raining",
+        "raining",
+        "rain",
+        "fog",
+        "foggy",
+        "mist",
+        "temperature"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    },
+    {
+      "canonical": "whats_up",
+      "aliases": [
+        "what's up",
+        "whats up",
+        "whatsup",
+        "what up"
+      ],
+      "form": "phrase",
+      "kind": "context",
+      "severity": "mild"
+    }
+  ]
+}
