@@ -3,6 +3,10 @@
 
 local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 
+if type(Dialogue.RegisterKnownWhenKeys) == "function" then
+    Dialogue.RegisterKnownWhenKeys({ "clarifyStreak" })
+end
+
 Dialogue.RegisterPool("social.clarify.disambiguate", {
     {
         id = "clarify_disambig_entity_normal",
@@ -25,6 +29,26 @@ Dialogue.RegisterPool("social.clarify.disambiguate", {
 })
 
 Dialogue.RegisterPool("social.clarify.ood", {
+    {
+        id = "clarify_ood_streak_3",
+        tier = "override",
+        when = { clarifyStreak = 3 },
+        lines = {
+            "Look, we're talking past each other. Let's keep moving and sort it out later.",
+            "Still not catching you. Tell me plain when you're ready.",
+            "We're going in circles - give me a clear order or let's roll.",
+        },
+    },
+    {
+        id = "clarify_ood_streak_2",
+        tier = "override",
+        when = { clarifyStreak = 2 },
+        lines = {
+            "Still lost me. Try asking for orders, checking supplies, or talking about what's ahead.",
+            "Say it simple - need me to follow, check gear, or watch the road?",
+            "Not clicking yet. Ask me about supplies, threats nearby, or where we're headed.",
+        },
+    },
     {
         id = "clarify_ood_aversive",
         tier = "normal",

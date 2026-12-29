@@ -24,17 +24,24 @@ local getCachedParse = Internal.GetCachedParse
 local storeParseCache = Internal.StoreParseCache
 
 local SOCIAL_LEAD_PATTERNS = {
-    { needle = "sorry about earlier", act = "APOLOGIZE", tone = "contrite" },
-    { needle = "my bad", act = "APOLOGIZE", tone = "contrite" },
-    { needle = "i'm sorry", act = "APOLOGIZE", tone = "contrite" },
-    { needle = "im sorry", act = "APOLOGIZE", tone = "contrite" },
-    { needle = "sorry", act = "APOLOGIZE", tone = "contrite" },
-    { needle = "thank you", act = "THANK", tone = "grateful" },
-    { needle = "thanks", act = "THANK", tone = "grateful" },
-    { needle = "fuck it", act = "RESOLVE", tone = "blunt" },
-    { needle = "screw it", act = "RESOLVE", tone = "blunt" },
-    { needle = "alright", act = "ACKNOWLEDGE", tone = "calm" },
-    { needle = "fine", act = "ACKNOWLEDGE", tone = "guarded" },
+    { needle = "sorry about earlier", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "sorry i ", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "sorry for ", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "sorry", act = "APOLOGIZE", tone = "contrite", prefix = false },
+    { needle = "my bad", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "i'm sorry", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "im sorry", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "thank you", act = "THANK", tone = "grateful", prefix = true },
+    { needle = "thanks", act = "THANK", tone = "grateful", prefix = true },
+    { needle = "forget the ", act = "DISMISS", tone = "brisk", prefix = true },
+    { needle = "forget about ", act = "DISMISS", tone = "brisk", prefix = true },
+    { needle = "never mind the ", act = "DISMISS", tone = "brisk", prefix = true },
+    { needle = "nevermind ", act = "DISMISS", tone = "brisk", prefix = true },
+    { needle = "never mind", act = "DISMISS", tone = "brisk", prefix = false },
+    { needle = "fuck it", act = "RESOLVE", tone = "blunt", prefix = false },
+    { needle = "screw it", act = "RESOLVE", tone = "blunt", prefix = false },
+    { needle = "alright", act = "ACKNOWLEDGE", tone = "calm", prefix = false },
+    { needle = "fine", act = "ACKNOWLEDGE", tone = "guarded", prefix = false },
 }
 
 local function splitSocialLead(rawText)
@@ -48,11 +55,23 @@ local function splitSocialLead(rawText)
     if tail == "" or #tail < 3 then return nil, nil end
     for i = 1, #SOCIAL_LEAD_PATTERNS do
         local p = SOCIAL_LEAD_PATTERNS[i]
-        if head == p.needle then
+        if head == p.needle or (p.prefix and string.sub(head, 1, #p.needle) == p.needle) then
             return { act = p.act, tone = p.tone, raw = head }, tail
         end
     end
     return nil, nil
+end
+
+local function applyReranker(bundle, options)
+    local Reranker = Semantics.DialogueStateReranker
+    if type(Reranker) ~= "table" then
+        local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/NLU/DialogueStateReranker")
+        if ok and type(mod) == "table" then Reranker = mod end
+    end
+    if type(Reranker) == "table" and type(Reranker.Rerank) == "function" then
+        return Reranker.Rerank(bundle, options)
+    end
+    return bundle
 end
 
 function Parser.ParseCandidates(text, options)
@@ -499,6 +518,7 @@ function Parser.ParseCandidates(text, options)
             end
         end
         result = Internal.RunPragmaticAnnotators(text, result, options)
+        result = applyReranker(result, options)
     end
     if options._clauseCorePass ~= true then
         recordMissedTelemetry(text, nil, result)

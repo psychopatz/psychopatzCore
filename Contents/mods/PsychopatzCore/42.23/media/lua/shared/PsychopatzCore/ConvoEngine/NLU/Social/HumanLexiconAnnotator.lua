@@ -57,7 +57,28 @@ local function promoteResult(result, rawText, clean, spec, slots, patID, conf)
     result.selected = desc
     result.candidates = type(result.candidates) == "table" and result.candidates or {}
     table.insert(result.candidates, 1, desc)
+    result.selectedIndex = 1
+    result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
+    result.diagnostics.noMatch = false
+    result.diagnostics.selectedPattern = patID
+    result.diagnostics.selectedPass = "exact"
+    result.diagnostics.selectedConfidence = fIR.confidence
+    result.diagnostics.candidateCount = #result.candidates
     return result
+end
+
+local function resolveDomainSpec(d, hit)
+    if d.domain == "roles_and_relations" and hit and hit.entry and hit.entry.kind == "hostile" then
+        return {
+            domain = d.domain,
+            intent = "QUESTION",
+            speechAct = "QUESTION",
+            subject = "THREAT",
+            slotKey = "threatEntity",
+            kindKey = "relationKind",
+        }
+    end
+    return d
 end
 
 function Annotator.Annotate(rawText, result, _options)
@@ -86,6 +107,7 @@ function Annotator.Annotate(rawText, result, _options)
         local d = DOMAINS[i]
         local hit = LexiconRegistry.MatchTokens(d.domain, lexTokens, "EN", lexClean)
         if hit and hit.entry then
+            local eff = resolveDomainSpec(d, hit)
             result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
             result.diagnostics[d.domain .. "Match"] = {
                 canonical = hit.entry.canonical,
@@ -95,13 +117,20 @@ function Annotator.Annotate(rawText, result, _options)
             if isWeak and not promoted then
                 promoted = true
                 local slots = {
-                    [d.slotKey] = hit.entry.canonical,
-                    [d.kindKey] = hit.entry.kind,
+                    [eff.slotKey] = hit.entry.canonical,
+                    [eff.kindKey] = hit.entry.kind,
                 }
-                promoteResult(result, rawText, clean, d, slots, "lexicon." .. d.domain .. "." .. tostring(hit.entry.canonical), 0.82)
+                if eff.subject == "THREAT" then
+                    slots.threatKind = "hostile_human"
+                end
+                promoteResult(result, rawText, clean, eff, slots, "lexicon." .. d.domain .. "." .. tostring(hit.entry.canonical), 0.82)
             elseif selIR and type(selIR.slots) == "table" then
-                selIR.slots[d.slotKey] = hit.entry.canonical
-                selIR.slots[d.kindKey] = hit.entry.kind
+                selIR.slots[eff.slotKey] = hit.entry.canonical
+                selIR.slots[eff.kindKey] = hit.entry.kind
+                if eff.subject == "THREAT" and (selIR.subject == "ROLE_INQUIRY" or selIR.subject == nil) then
+                    selIR.subject = "THREAT"
+                    selIR.slots.threatKind = "hostile_human"
+                end
             end
         end
     end

@@ -20,6 +20,7 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
@@ -306,6 +307,9 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
+    "DialogueStateReranker": [
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua"
+    ],
     "DialogueStories": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
@@ -349,6 +353,9 @@
     ],
     "HasDiscoveryFingerprint(": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
+    ],
+    "HumanLexiconAnnotator": [
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua"
     ],
     "KnowledgeState, ": [
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -746,6 +753,7 @@
     ],
     "PsychopatzConvoWorkingMemory": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
       "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
       "tests/domains/social_conversation/event_beat_registry_and_wm_test.lua"
@@ -1072,11 +1080,13 @@
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
     "PsychopatzSemanticNormalizer": [
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
     "PsychopatzSemanticParser": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
@@ -1363,6 +1373,9 @@
     "SocialCadence": [
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
     ],
+    "SocialDefaultRouter": [
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua"
+    ],
     "SocialInteractionRegistry": [
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
     ],
@@ -1513,6 +1526,7 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
@@ -1926,7 +1940,7 @@
       {
         "file": "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
         "start": 65,
-        "end": 76
+        "end": 77
       }
     ],
     "ambient_mirror_policy_isolates_one_on_one_while_allowing_squad_and_group_surfaces": [

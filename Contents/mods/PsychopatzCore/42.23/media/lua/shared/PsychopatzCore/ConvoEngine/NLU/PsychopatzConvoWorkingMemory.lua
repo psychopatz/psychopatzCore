@@ -136,8 +136,11 @@ function WM.New()
         turns = {},
         lastPeerID = nil,
         lastPeerName = nil,
+        lastPerson = nil,
         lastItem = nil,
         lastPlace = nil,
+        lastThreat = nil,
+        lastQuestionIR = nil,
         lastTopic = nil,
         lastBranch = nil,
         lastIntent = nil,
@@ -152,6 +155,10 @@ function WM.New()
         -- 2-slot QUD (Question Under Discussion) expectation stack (RAM-only, 0 save bytes)
         activeQUD = nil,
         previousQUD = nil,
+        -- Anti-loop clarify/OOD streak counter (0..3, reset on understood turn)
+        clarifyStreak = 0,
+        lastProactiveTurn = -99,
+        turnCount = 0,
     }
 end
 
@@ -160,8 +167,11 @@ function WM.Clear(wm)
     wm.turns = {}
     wm.lastPeerID = nil
     wm.lastPeerName = nil
+    wm.lastPerson = nil
     wm.lastItem = nil
     wm.lastPlace = nil
+    wm.lastThreat = nil
+    wm.lastQuestionIR = nil
     wm.lastTopic = nil
     wm.lastBranch = nil
     wm.lastIntent = nil
@@ -174,6 +184,23 @@ function WM.Clear(wm)
     wm.lastBeatAt = nil
     wm.activeQUD = nil
     wm.previousQUD = nil
+    wm.clarifyStreak = 0
+    wm.lastProactiveTurn = -99
+    wm.turnCount = 0
+end
+
+function WM.IncrementClarifyStreak(wm)
+    if type(wm) ~= "table" then return 1 end
+    local nextStreak = (tonumber(wm.clarifyStreak) or 0) + 1
+    if nextStreak > 3 then nextStreak = 3 end
+    wm.clarifyStreak = nextStreak
+    return nextStreak
+end
+
+function WM.ResetClarifyStreak(wm)
+    if type(wm) ~= "table" then return 0 end
+    wm.clarifyStreak = 0
+    return 0
 end
 
 -- QUD expectation stack (max depth 2, ttlTurns default 2, RAM-only).
@@ -420,19 +447,30 @@ function WM.RecordTurn(wm, info)
     local peerName = cleanScalar(info.peerName, 48)
     local item = cleanScalar(info.item, 48)
     local place = cleanScalar(info.place, 64)
+    local threat = cleanScalar(info.threat, 48)
     local hookTopic = cleanScalar(info.hookTopic, 48)
 
     if peerID and peerName then
         wm.lastPeerID = peerID
         wm.lastPeerName = peerName
+        wm.lastPerson = peerName
         wm.lastActorName = peerName
     end
     if item then wm.lastItem = item end
     if place then wm.lastPlace = place end
+    if threat then wm.lastThreat = threat end
     if topic then wm.lastTopic = topic end
     if branch then wm.lastBranch = branch end
     if intent then wm.lastIntent = intent end
     if hookTopic then wm.lastHookTopic = hookTopic end
+    if type(info.questionIR) == "table" then
+        wm.lastQuestionIR = {
+            intent = cleanScalar(info.questionIR.intent, 32),
+            subject = cleanScalar(info.questionIR.subject, 48),
+            topic = cleanScalar(info.questionIR.topic, 48),
+        }
+    end
+    wm.turnCount = (tonumber(wm.turnCount) or 0) + 1
 
     local turns = wm.turns
     if type(turns) ~= "table" then

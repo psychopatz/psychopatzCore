@@ -4,6 +4,8 @@
 -- without duplicating per-intent if/elseif chains.
 -- Kahlua2-safe Lua 5.1; pure data table, zero OnTick polling, zero closures.
 
+local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
@@ -12,8 +14,36 @@ PsychopatzCore.ConvoEngine.SocialDefaultRouter = Router
 
 Router.VERSION = 1
 
+local ROUTE_REGISTRY = PC_Registry.New("ConvoEngine.SocialDefaultRoutes", {
+    keyField = "key",
+    ownerField = "owner",
+    priorityField = "priority",
+    defaultPriority = 50,
+})
+Router._registry = ROUTE_REGISTRY
+
+function Router.RegisterRoute(key, spec)
+    if type(key) ~= "string" or key == "" or type(spec) ~= "table" then return false end
+    if type(spec.poolID) ~= "string" or spec.poolID == "" then return false end
+    return ROUTE_REGISTRY:Register(key, {
+        key = key,
+        poolID = spec.poolID,
+        branch = spec.branch or "SOCIAL_ACKNOWLEDGED",
+        owner = spec.owner or "PsychopatzCore",
+        priority = tonumber(spec.priority) or 50,
+    }, {
+        owner = spec.owner or "PsychopatzCore",
+        priority = tonumber(spec.priority) or 50,
+    })
+end
+
+function Router.UnregisterRoute(key)
+    if type(key) ~= "string" or key == "" then return false end
+    return ROUTE_REGISTRY:Unregister(key)
+end
+
 -- Canonical routes keyed by exact compound keys ("INTENT:SUBJECT", "ACT:SPEECHACT", "INTENT").
-local ROUTES_BY_KEY = {
+local BUILTIN_ROUTES = {
     -- Empathy / Comfort
     ["COMFORT:EMPATHY"]         = { poolID = "core.social.empathy",        branch = "SOCIAL_EMPATHY" },
     ["COMFORT"]                 = { poolID = "core.social.empathy",        branch = "SOCIAL_EMPATHY" },
@@ -51,6 +81,10 @@ local ROUTES_BY_KEY = {
     ["OOD"]                     = { poolID = "social.clarify.ood",          branch = "OOD_DEFLECT" },
 }
 
+for k, v in pairs(BUILTIN_ROUTES) do
+    Router.RegisterRoute(k, v)
+end
+
 local function upperTrim(v)
     if v == nil then return nil end
     local s = string.upper((tostring(v):gsub("^%s+", ""):gsub("%s+$", "")))
@@ -79,19 +113,19 @@ function Router.Lookup(ir)
     local speechAct = upperTrim(ir.speechAct)
 
     if intent and subject then
-        local hit = ROUTES_BY_KEY[intent .. ":" .. subject]
+        local hit = ROUTE_REGISTRY:Get(intent .. ":" .. subject)
         if hit then return hit end
     end
     if intent and topic then
-        local hit = ROUTES_BY_KEY[intent .. ":" .. topic]
+        local hit = ROUTE_REGISTRY:Get(intent .. ":" .. topic)
         if hit then return hit end
     end
     if speechAct then
-        local hit = ROUTES_BY_KEY["ACT:" .. speechAct]
+        local hit = ROUTE_REGISTRY:Get("ACT:" .. speechAct)
         if hit then return hit end
     end
     if intent then
-        local hit = ROUTES_BY_KEY[intent]
+        local hit = ROUTE_REGISTRY:Get(intent)
         if hit then return hit end
     end
     return nil
@@ -118,7 +152,7 @@ end
 
 function Router.ResolveClarify(kind, ctx, opts)
     local key = (kind == "disambiguate") and "CLARIFY_DISAMBIGUATE" or "OOD"
-    local route = ROUTES_BY_KEY[key]
+    local route = ROUTE_REGISTRY:Get(key)
     if not route then return nil end
     local dlg = ensurePoolsLoaded()
     if not dlg or type(dlg.Select) ~= "function" then return nil end
@@ -137,8 +171,10 @@ end
 
 function Router.ListRoutes()
     local out = {}
-    for k, v in pairs(ROUTES_BY_KEY) do
-        out[k] = { poolID = v.poolID, branch = v.branch }
+    local all = ROUTE_REGISTRY:List()
+    for i = 1, #all do
+        local v = all[i]
+        out[v.key] = { poolID = v.poolID, branch = v.branch, owner = v.owner }
     end
     return out
 end

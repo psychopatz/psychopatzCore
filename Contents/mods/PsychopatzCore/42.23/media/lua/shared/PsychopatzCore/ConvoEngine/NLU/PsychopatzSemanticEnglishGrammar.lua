@@ -267,7 +267,97 @@ function Grammar.AnalyzeTokens(tokens)
         subjectGender = subjectGender,
         pronouns = pronouns,
         kinship = kinship,
+        negatedSpan = Grammar.AnalyzeNegation(tokens),
+        modality = Grammar.AnalyzeModality(tokens),
+        hedge = Grammar.AnalyzeHedge(tokens),
     }
+end
+
+local NEGATION_CUES = {
+    ["not"] = true, ["don't"] = true, dont = true, ["do not"] = true,
+    ["can't"] = true, cant = true, ["won't"] = true, wont = true,
+    ["didn't"] = true, didnt = true, never = true, stop = true,
+    ["no"] = true, quit = true,
+}
+
+local HEDGE_CUES = {
+    maybe = true, perhaps = true, kinda = true, sorta = true,
+    probably = true, guess = true, suppose = true, might = true,
+}
+
+local ABILITY_CUES = { can = true, could = true, able = true }
+local CONDITIONAL_CUES = { ["if"] = true, unless = true, whenever = true }
+local HYPOTHETICAL_CUES = { would = true, should = true, suppose = true, imagine = true, wish = true }
+
+function Grammar.AnalyzeNegation(tokens)
+    tokens = type(tokens) == "table" and tokens or {}
+    for i = 1, #tokens do
+        local tok = string.lower(tostring(tokens[i] or ""))
+        if NEGATION_CUES[tok] then
+            local endIdx = i + 3
+            if endIdx > #tokens then endIdx = #tokens end
+            local targetTokens = {}
+            for j = i + 1, endIdx do
+                targetTokens[#targetTokens + 1] = string.lower(tostring(tokens[j] or ""))
+            end
+            return {
+                active = true,
+                cue = tok,
+                startIdx = i,
+                endIdx = endIdx,
+                targetTokens = targetTokens,
+            }
+        end
+    end
+    return { active = false, cue = nil, startIdx = nil, endIdx = nil, targetTokens = {} }
+end
+
+function Grammar.AnalyzeModality(tokens)
+    tokens = type(tokens) == "table" and tokens or {}
+    for i = 1, #tokens do
+        local tok = string.lower(tostring(tokens[i] or ""))
+        if CONDITIONAL_CUES[tok] then return "CONDITIONAL" end
+    end
+    for i = 1, #tokens do
+        local tok = string.lower(tostring(tokens[i] or ""))
+        if HYPOTHETICAL_CUES[tok] then return "HYPOTHETICAL" end
+    end
+    local first = string.lower(tostring(tokens[1] or ""))
+    if ABILITY_CUES[first] then return "ABILITY" end
+    local hasFirst = false
+    for i = 1, #tokens do
+        local tok = string.lower(tostring(tokens[i] or ""))
+        if tok == "i" or tok == "we" or tok == "you" or tok == "they" or tok == "he" or tok == "she" then
+            hasFirst = true
+            break
+        end
+    end
+    if not hasFirst and #tokens >= 1 and #tokens <= 5 then
+        return "IMPERATIVE"
+    end
+    if first == "don't" or first == "dont" or first == "stop" or first == "hold" or first == "follow"
+        or first == "wait" or first == "stay" or first == "come" or first == "get" or first == "fall"
+    then
+        return "IMPERATIVE"
+    end
+    return "DECLARATIVE"
+end
+
+function Grammar.AnalyzeHedge(tokens)
+    tokens = type(tokens) == "table" and tokens or {}
+    for i = 1, #tokens do
+        local tok = string.lower(tostring(tokens[i] or ""))
+        if HEDGE_CUES[tok] then return true end
+        if tok == "kind" or tok == "sort" then
+            local nxt = string.lower(tostring(tokens[i + 1] or ""))
+            if nxt == "of" then return true end
+        end
+        if tok == "i" then
+            local nxt = string.lower(tostring(tokens[i + 1] or ""))
+            if nxt == "guess" or nxt == "think" or nxt == "suppose" then return true end
+        end
+    end
+    return false
 end
 
 -- NLG Surface Inflection Helpers --------------------------------------------
