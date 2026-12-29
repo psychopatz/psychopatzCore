@@ -1,4 +1,6 @@
--- PsychopatzSemanticVerbFrameParser_Frames: built-in verb frame registrations.
+-- PsychopatzSemanticVerbFrameParser_Frames: concept-bound built-in verb frame registrations.
+-- English verb surface forms are authored once in tools/nlp_datasets/lexicons/verb_lexemes_en.json
+-- (compiled to VerbLexemesLexicon_EN.lua) and synced automatically via canonical PRED_* concepts.
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
@@ -6,8 +8,7 @@ PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 local VerbFrame = PsychopatzCore.ConvoEngine.NLU.VerbFrameParser
 
 VerbFrame.RegisterVerbFrame("WAIT", {
-    concepts = { "WAIT", "STAY" },
-    verbs = { "stay", "staying", "wait", "waiting", "hold", "holding", "remain", "stop", "hang" },
+    concepts = { "PRED_HOLD", "WAIT", "STAY" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "STAY",
@@ -16,8 +17,7 @@ VerbFrame.RegisterVerbFrame("WAIT", {
 })
 
 VerbFrame.RegisterVerbFrame("CAMP", {
-    concepts = { "CAMP" },
-    verbs = { "camp", "camping", "bivouac", "encamp" },
+    concepts = { "PRED_CAMP", "CAMP" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "CAMP",
@@ -26,18 +26,16 @@ VerbFrame.RegisterVerbFrame("CAMP", {
 })
 
 VerbFrame.RegisterVerbFrame("MOVE", {
-    concepts = { "MOVE", "GO" },
-    verbs = { "go", "going", "head", "heading", "walk", "walking", "move", "moving", "run", "running" },
+    concepts = { "PRED_MOVE", "MOVE", "GO" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = nil,
-    spatialAction = "WAIT_AT",
+    spatialAction = "MOVE_TO",
     confidence = 0.84,
 })
 
 VerbFrame.RegisterVerbFrame("FOLLOW", {
-    concepts = { "FOLLOW" },
-    verbs = { "follow", "following", "come", "coming", "stick", "accompany" },
+    concepts = { "PRED_FOLLOW", "FOLLOW" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "FOLLOW",
@@ -46,8 +44,7 @@ VerbFrame.RegisterVerbFrame("FOLLOW", {
 })
 
 VerbFrame.RegisterVerbFrame("GUARD", {
-    concepts = { "GUARD" },
-    verbs = { "guard", "guarding", "watch", "watching", "defend", "defending", "protect", "cover" },
+    concepts = { "PRED_GUARD", "GUARD" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "GUARD",
@@ -58,8 +55,7 @@ VerbFrame.RegisterVerbFrame("GUARD", {
 })
 
 VerbFrame.RegisterVerbFrame("SIT", {
-    concepts = { "SIT", "REST", "STAND", "SNEAK", "SLEEP" },
-    verbs = { "sit", "sitting", "rest", "resting", "stand", "standing", "crouch", "sneak", "sneaking", "sleep", "sleeping" },
+    concepts = { "PRED_POSTURE", "SIT", "REST", "STAND", "SNEAK", "SLEEP" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "POSTURE",
@@ -68,8 +64,7 @@ VerbFrame.RegisterVerbFrame("SIT", {
 })
 
 VerbFrame.RegisterVerbFrame("INTERACT", {
-    concepts = { "OPEN", "CLOSE", "BARRICADE", "TOGGLE", "LOCK" },
-    verbs = { "open", "close", "shut", "lock", "unlock", "barricade", "unbarricade", "turn", "switch", "toggle", "extinguish" },
+    concepts = { "PRED_WORLD_OP", "OPEN", "CLOSE", "BARRICADE", "TOGGLE", "LOCK" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     objectAction = "INTERACT",
@@ -79,8 +74,7 @@ VerbFrame.RegisterVerbFrame("INTERACT", {
 })
 
 VerbFrame.RegisterVerbFrame("EQUIP", {
-    concepts = { "EQUIP", "WIELD", "WEAR" },
-    verbs = { "equip", "wield", "wear", "arm", "holster", "unequip" },
+    concepts = { "PRED_EQUIP", "EQUIP", "WIELD", "WEAR" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     objectAction = "EQUIP",
@@ -88,8 +82,7 @@ VerbFrame.RegisterVerbFrame("EQUIP", {
 })
 
 VerbFrame.RegisterVerbFrame("USE_ITEM", {
-    concepts = { "EAT", "DRINK", "READ", "RELOAD", "USE" },
-    verbs = { "eat", "drink", "consume", "read", "smoke", "reload", "use" },
+    concepts = { "PRED_USE_ITEM", "EAT", "DRINK", "READ", "RELOAD", "USE" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "USE_ITEM",
@@ -98,11 +91,7 @@ VerbFrame.RegisterVerbFrame("USE_ITEM", {
 })
 
 VerbFrame.RegisterVerbFrame("FETCH", {
-    concepts = { "FETCH", "GET", "GRAB", "PICKUP", "LOOT", "SCAVENGE" },
-    verbs = {
-        "grab", "get", "fetch", "bring", "take", "pick", "pickup",
-        "collect", "gather", "loot", "scavenge", "search", "ransack", "empty",
-    },
+    concepts = { "PRED_TRANSFER_TAKE", "FETCH", "GET", "GRAB", "PICKUP", "LOOT", "SCAVENGE" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "FETCH",
@@ -114,8 +103,7 @@ VerbFrame.RegisterVerbFrame("FETCH", {
 })
 
 VerbFrame.RegisterVerbFrame("EMOTE", {
-    concepts = { "DANCE", "EMOTE" },
-    verbs = { "dance", "wave", "salute", "clap", "cheer" },
+    concepts = { "PRED_EMOTE", "DANCE", "EMOTE" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "EMOTE",
@@ -124,8 +112,7 @@ VerbFrame.RegisterVerbFrame("EMOTE", {
 })
 
 VerbFrame.RegisterVerbFrame("GIVE", {
-    concepts = { "GIVE", "HAND" },
-    verbs = { "give", "hand", "pass", "share", "toss", "gift", "offer" },
+    concepts = { "PRED_TRANSFER_GIVE", "GIVE", "HAND" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     objectAction = "GIVE",
@@ -134,9 +121,16 @@ VerbFrame.RegisterVerbFrame("GIVE", {
     confidence = 0.85,
 })
 
+VerbFrame.RegisterVerbFrame("GIFT_OFFER", {
+    concepts = { "PRED_GIFT_OFFER" },
+    intent = "OFFER",
+    speechAct = "OFFER",
+    objectAction = "GIFT",
+    confidence = 0.90,
+})
+
 VerbFrame.RegisterVerbFrame("PUT", {
-    concepts = { "STORE", "PUT" },
-    verbs = { "put", "store", "stash", "place", "pack", "stow" },
+    concepts = { "PRED_TRANSFER_STORE", "STORE", "PUT" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     objectAction = "STORE",
@@ -145,8 +139,7 @@ VerbFrame.RegisterVerbFrame("PUT", {
 })
 
 VerbFrame.RegisterVerbFrame("DROP", {
-    concepts = { "DROP" },
-    verbs = { "drop", "dump", "leave" },
+    concepts = { "PRED_TRANSFER_DROP", "DROP" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     objectAction = "DROP",
@@ -154,8 +147,7 @@ VerbFrame.RegisterVerbFrame("DROP", {
 })
 
 VerbFrame.RegisterVerbFrame("HEAL", {
-    concepts = { "HEAL", "BANDAGE" },
-    verbs = { "heal", "bandage", "patch", "treat", "fix" },
+    concepts = { "PRED_HEAL", "HEAL", "BANDAGE" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "HEAL",
@@ -164,13 +156,31 @@ VerbFrame.RegisterVerbFrame("HEAL", {
     confidence = 0.86,
 })
 
+VerbFrame.RegisterVerbFrame("VEHICLE", {
+    concepts = { "PRED_VEHICLE", "VEHICLE" },
+    intent = "REQUEST",
+    speechAct = "REQUEST",
+    bareAction = "VEHICLE",
+    objectAction = "VEHICLE",
+    spatialAction = "VEHICLE",
+    objectAsTarget = true,
+    confidence = 0.85,
+})
+
 VerbFrame.RegisterVerbFrame("ATTACK", {
-    concepts = { "ATTACK", "SHOOT" },
-    verbs = { "attack", "attacking", "shoot", "shooting", "kill", "killing", "fight", "fighting", "engage", "fire", "firing" },
+    concepts = { "PRED_COMBAT", "ATTACK", "SHOOT" },
     intent = "REQUEST",
     speechAct = "REQUEST",
     bareAction = "ATTACK",
     objectAction = "ATTACK",
     objectAsTarget = true,
+    confidence = 0.85,
+})
+
+VerbFrame.RegisterVerbFrame("CONTROL", {
+    concepts = { "PRED_CONTROL", "CONTROL" },
+    intent = "REQUEST",
+    speechAct = "REQUEST",
+    bareAction = "CONTROL",
     confidence = 0.85,
 })

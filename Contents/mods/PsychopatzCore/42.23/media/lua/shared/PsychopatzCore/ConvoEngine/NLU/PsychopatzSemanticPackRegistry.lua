@@ -60,7 +60,9 @@ end
 local function hasCapability(capabilities, capabilityID)
     if not capabilityID or capabilityID == "" then return true end
     if type(capabilities) ~= "table" then return false end
-    return capabilities[capabilityID] == true
+    if capabilities[capabilityID] == true then return true end
+    local low = string.lower(tostring(capabilityID))
+    return capabilities[low] == true
 end
 
 function PackRegistry.RegisterActionProvider(providerSpec)
@@ -256,7 +258,7 @@ function PackRegistry.SelectDialogueBlock(category, context, seed)
         if block.capabilitiesRequired and #block.capabilitiesRequired > 0 then
             if capabilities ~= nil then
                 for j = 1, #block.capabilitiesRequired do
-                    if capabilities[block.capabilitiesRequired[j]] ~= true then
+                    if not hasCapability(capabilities, block.capabilitiesRequired[j]) then
                         capsAllowed = false
                         break
                     end

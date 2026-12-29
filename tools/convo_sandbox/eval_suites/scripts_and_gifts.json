@@ -1,0 +1,202 @@
+{
+  "suite": "scripts_and_gifts",
+  "version": 1,
+  "player": {
+    "displayName": "Patz Reyes",
+    "firstName": "Patz",
+    "uuid": "player:patz",
+    "isFemale": false
+  },
+  "world": {
+    "worldAgeHours": 48.0,
+    "day": 2,
+    "hour": 14.0,
+    "power": true,
+    "water": true
+  },
+  "npc": {
+    "id": "npc_script_companion",
+    "name": "Meghan Reyes",
+    "role": "companion",
+    "tacticalClass": "colonist",
+    "colonist": true,
+    "recruited": true,
+    "alive": true,
+    "gender": "female",
+    "x": 10,
+    "y": 10,
+    "z": 0,
+    "homeX": 25,
+    "homeY": 25,
+    "homeZ": 0,
+    "personality": {
+      "compassion": 70,
+      "sociability": 65,
+      "materialism": 35,
+      "aggression": 35,
+      "loyalty": 80,
+      "forgiveness": 70,
+      "bravery": 65
+    }
+  },
+  "scenarios": [
+    {
+      "id": "script_1_trash_bin_anaphora",
+      "title": "Spatial anaphora & preposition fuzzy shield (0 EQUIP misparse)",
+      "utterance": "go near the trash bin and stay there",
+      "expectPrimitives": ["MOVE", "HOLD"],
+      "expectFirstTargetKind": "trash_bin",
+      "expectHoldMode": "wait",
+      "expectHoldAnchorKind": "trash_bin",
+      "forbidActions": ["EQUIP"]
+    },
+    {
+      "id": "script_2_loot_fridge_then_home",
+      "title": "Container loot all + home travel without infinite wait",
+      "utterance": "loot all the items on the fridge then go home",
+      "expectPrimitives": ["MOVE", "TRANSFER", "MOVE"],
+      "expectSource": "fridge",
+      "expectFilter": "all",
+      "expectLastTargetKind": "home"
+    },
+    {
+      "id": "script_3_room_pickup_to_crate",
+      "title": "Room-scoped pickup + object anaphora into crate storage",
+      "utterance": "pick up everything in this room and put it in the crate",
+      "expectPrimitives": ["TRANSFER", "MOVE", "TRANSFER"],
+      "expectFirstScope": "room",
+      "expectStoreDest": "crate",
+      "expectFilter": "all"
+    },
+    {
+      "id": "script_4_fridge_food_then_door",
+      "title": "3-clause chain with container carryover & 0 mid-plan deadlock",
+      "utterance": "go to the fridge, grab the food, then wait by the door",
+      "expectPrimitives": ["MOVE", "TRANSFER", "MOVE", "HOLD"],
+      "expectTransferSource": "fridge",
+      "expectTransferFilter": "food",
+      "expectHoldAnchorKind": "door"
+    },
+    {
+      "id": "script_5_exclusion_and_self_correction",
+      "title": "Exclusion filter (except rotten food) & self-correction (wait, no)",
+      "exclusionUtterance": "grab everything in the fridge except rotten food",
+      "expectExcludeFilter": "rotten food",
+      "correctionUtterance": "wait, no, guard the back door",
+      "expectCorrectionPrimitives": ["MOVE", "HOLD"],
+      "expectCorrectionHoldMode": "guard"
+    },
+    {
+      "id": "script_6_spoken_gifts_with_player_inv",
+      "title": "Spoken gift pipeline across exact, partial, empty, rotten, radio & compound peace-offering",
+      "cases": [
+        {
+          "id": "gift_heres_especially",
+          "inv": "Apple:2",
+          "text": "Heres an apple especially for you",
+          "channel": "in_person",
+          "expectStatus": "exact",
+          "expectQty": 1
+        },
+        {
+          "id": "gift_here_are_2",
+          "inv": "Apple:2",
+          "text": "Here are 2 apples for you",
+          "channel": "in_person",
+          "expectStatus": "exact",
+          "expectQty": 2
+        },
+        {
+          "id": "gift_partial_1_of_2",
+          "inv": "Apple:1",
+          "text": "Here are 2 apples for you",
+          "channel": "in_person",
+          "expectStatus": "partial",
+          "expectRequestedQty": 2,
+          "expectAcceptedQty": 1
+        },
+        {
+          "id": "gift_empty_0",
+          "inv": "",
+          "text": "Here are 2 apples for you",
+          "channel": "in_person",
+          "expectStatus": "empty",
+          "expectAcceptedQty": 0
+        },
+        {
+          "id": "gift_rotten_backfire",
+          "inv": "Apple:1:rotten",
+          "text": "Here's an apple for you",
+          "channel": "in_person",
+          "expectStatus": "backfire",
+          "expectFeeling": "disgust"
+        },
+        {
+          "id": "gift_radio_deflection",
+          "inv": "Apple:2",
+          "text": "Here's an apple for you",
+          "channel": "radio",
+          "expectStatus": "radio_blocked"
+        },
+        {
+          "id": "gift_take_these_two",
+          "inv": "Apple:3",
+          "text": "Take these two apples",
+          "channel": "in_person",
+          "expectStatus": "exact",
+          "expectQty": 2
+        },
+        {
+          "id": "gift_couple_bandages",
+          "inv": "Bandage:3",
+          "text": "Have a couple of bandages",
+          "channel": "in_person",
+          "expectStatus": "exact",
+          "expectQty": 2
+        },
+        {
+          "id": "gift_3_cans_beans",
+          "inv": "Canned Beans:4",
+          "text": "I brought you 3 cans of beans",
+          "channel": "in_person",
+          "expectStatus": "exact",
+          "expectQty": 3
+        },
+        {
+          "id": "gift_half_dozen_bullets",
+          "inv": "9mm Bullets:10",
+          "text": "Give you half a dozen bullets",
+          "channel": "in_person",
+          "expectStatus": "exact",
+          "expectQty": 6
+        },
+        {
+          "id": "gift_compound_peace_offering",
+          "inv": "Apple:3",
+          "text": "Sorry I yelled, here's 2 apples for you",
+          "channel": "in_person",
+          "expectStatus": "exact",
+          "expectQty": 2,
+          "expectPeaceOffering": true
+        }
+      ]
+    },
+    {
+      "id": "script_7_dt_standalone_autocomplete",
+      "title": "DT_STANDALONE radio autocomplete isolation (0 PH command leaks & prefix-first autocorrect)",
+      "capabilities": ["core.social", "dt.trade", "dt.haggle", "dt.market_intel"],
+      "channel": "radio",
+      "leakProbes": ["head up", "check ", "watch the", "crouch", "stay by", "pile ", "wait "],
+      "prefixProbes": [
+        { "prefix": "sor", "expectWordPrefix": "sorry", "forbidAutocorrect": ["~for", "~fog", "~hug"] },
+        { "prefix": "hag", "expectWordPrefix": "haggle", "forbidAutocorrect": ["~hug", "~for", "~fog"] }
+      ]
+    },
+    {
+      "id": "script_8_compliance_and_introspection",
+      "title": "Compliance utility gate (willing/grudging/refuse_need/refuse_danger) & ph.active_plan_state",
+      "activePrompt": "what are you doing?",
+      "stoppedPrompt": "why'd you stop?"
+    }
+  ]
+}

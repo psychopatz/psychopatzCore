@@ -66,11 +66,11 @@ end
 function Rules.matchesRule(rule, symbol)
     if not rule or not symbol then return false end
     if rule.kind == "any" then
-        return symbol.verbForm == nil or rule.allowVerbForms == true
+        return symbol.verbForm == nil or symbol.verbForm.form == "LEXEME" or rule.allowVerbForms == true
     end
     if rule.kind == "any_concept" then
         return symbol.kind == "concept"
-            and (symbol.verbForm == nil or rule.allowVerbForms == true)
+            and (symbol.verbForm == nil or symbol.verbForm.form == "LEXEME" or rule.allowVerbForms == true)
     end
     if rule.kind == "concept" then
         if symbol.kind ~= "concept" or symbol.id == nil then

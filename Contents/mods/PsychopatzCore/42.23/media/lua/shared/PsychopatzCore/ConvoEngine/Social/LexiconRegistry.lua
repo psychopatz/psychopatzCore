@@ -227,6 +227,9 @@ function LexiconRegistry.RegisterPack(domain, lang, entries, opts)
             added = added + 1
         end
     end
+    if d == "verb_lexemes" and type(LexiconRegistry.SyncVerbFormsToSemanticRegistry) == "function" then
+        LexiconRegistry.SyncVerbFormsToSemanticRegistry(nil, l)
+    end
     return true, added
 end
 

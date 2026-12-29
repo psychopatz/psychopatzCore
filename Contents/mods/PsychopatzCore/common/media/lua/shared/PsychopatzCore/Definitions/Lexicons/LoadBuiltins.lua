@@ -15,5 +15,6 @@ require "PsychopatzCore/Definitions/Lexicons/RolesAndRelationsLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/SurvivalSlangLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/TacticsAndVehiclesLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/TradeAndEconomyLexicon_EN"
+require "PsychopatzCore/Definitions/Lexicons/VerbLexemesLexicon_EN"
 
 return LexiconRegistry

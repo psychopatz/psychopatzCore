@@ -2264,6 +2264,29 @@ local function selectReply(npc, text, wantExplain, opts)
     local closedReason = closed and "farewell" or nil
     local openedStoryID = nil
 
+    -- Evaluate spoken gift offers directly against mock player.inv when player.inv was set.
+    if state and state.player and state.player._explicitInv == true then
+        local okG, GiftOffer = pcall(require, "PsychopatzCore/Actors/PsychopatzGiftOffer")
+        if okG and type(GiftOffer) == "table" and type(GiftOffer.EvaluateTurn) == "function" then
+            local eval = GiftOffer.EvaluateTurn(effectiveText, ir, buildPlayerAdapter(state.player), ctx.channelMedium or "in_person", {
+                parser = SemanticParser,
+                actor = npc,
+                actorID = npc.id,
+                targetKey = ctx.targetKey,
+                pad = ctx.pad,
+                rawText = effectiveText,
+                bypassCache = true,
+            })
+            if type(eval) == "table" and eval.handled == true then
+                replyText = eval.reply or replyText
+                branch = eval.branch or branch
+                chosenPool = "gift_offer:" .. tostring(eval.status or "handled")
+                variantID = eval.status
+                source = "PsychopatzGiftOffer.EvaluateTurn"
+            end
+        end
+    end
+
     -- Check real TopicRegistry dispatch (DTCommon trader topics, CoreSocialInquiry, domain topics, story openers).
     if TopicRegistry and type(TopicRegistry.Dispatch) == "function" and type(ir) == "table" then
         local isTopicPattern = type(parsed and parsed.patternID) == "string" and parsed.patternID:find("^pattern%.topic%.") ~= nil
@@ -2966,6 +2989,59 @@ local function applySet(npcId, path, rawVal)
         if field:sub(1, 6) == "needs." then
             state.player.needs = state.player.needs or {}
             state.player.needs[field:sub(7)] = val
+        elseif field == "inv" or field == "inventory" or field == "inventoryItems" then
+            local parsedInv = {}
+            if type(rawVal) == "table" then
+                parsedInv = rawVal
+            else
+                local specStr = tostring(rawVal or "")
+                specStr = (specStr:gsub("^%s+", ""):gsub("%s+$", ""))
+                if specStr ~= "" and specStr ~= "empty" and specStr ~= "none" and specStr ~= "nil" then
+                    if specStr:sub(1, 1) == "[" then
+                        local okJ, arr = pcall(jsonDecode, specStr)
+                        if okJ and type(arr) == "table" then parsedInv = arr end
+                    else
+                        for entry in specStr:gmatch("[^,]+") do
+                            local seg = (entry:gsub("^%s+", ""):gsub("%s+$", ""))
+                            if seg ~= "" then
+                                local parts = {}
+                                for p in seg:gmatch("[^:]+") do parts[#parts + 1] = (p:gsub("^%s+", ""):gsub("%s+$", "")) end
+                                local name = parts[1] or ""
+                                local qty = math.max(1, math.floor(tonumber(parts[2]) or 1))
+                                local flags = string.lower(table.concat(parts, ":", 3))
+                                if name ~= "" then
+                                    local isRotten = flags:find("rotten", 1, true) ~= nil or flags:find("stale", 1, true) ~= nil
+                                    local isPoison = flags:find("poison", 1, true) ~= nil
+                                    local isTainted = flags:find("tainted", 1, true) ~= nil
+                                    local nl = string.lower(name)
+                                    local isFood = flags:find("food", 1, true) ~= nil or isRotten
+                                        or nl:find("apple", 1, true) ~= nil or nl:find("bean", 1, true) ~= nil
+                                        or nl:find("food", 1, true) ~= nil or nl:find("berry", 1, true) ~= nil
+                                    local cat = flags:find("medical", 1, true) and "Medical"
+                                        or (flags:find("ammo", 1, true) or nl:find("bullet", 1, true) or nl:find("shell", 1, true)) and "Ammo"
+                                        or (isFood and "Food" or "Item")
+                                    local ft = "Base." .. (name:gsub("%s+", ""))
+                                    for _ = 1, qty do
+                                        parsedInv[#parsedInv + 1] = {
+                                            name = name,
+                                            displayName = name,
+                                            fullType = ft,
+                                            category = cat,
+                                            isFood = isFood,
+                                            isRotten = isRotten,
+                                            isPoison = isPoison,
+                                            isTaintedWater = isTainted,
+                                        }
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            state.player.inventoryItems = parsedInv
+            state.player._explicitInv = true
+            return true, { path = path, value = #parsedInv }
         else
             state.player[field] = val
         end
@@ -3125,12 +3201,52 @@ local function buildPlayerAdapter(p)
     end
     local items = {}
     for i = 1, #raw do
-        local label = tostring(raw[i] or "")
-        if label ~= "" then
-            items[#items + 1] = {
-                getDisplayName = function() return label end,
-                getName = function() return label end,
-            }
+        local entry = raw[i]
+        if type(entry) == "table" then
+            local label = tostring(entry.displayName or entry.name or "")
+            local ft = tostring(entry.fullType or ("Base." .. label:gsub("%s+", "")))
+            local cat = tostring(entry.category or (entry.isFood and "Food" or "Item"))
+            local isFood = entry.isFood == true or string.lower(cat) == "food"
+            local isRotten = entry.isRotten == true
+            local isPoison = entry.isPoison == true
+            local isTainted = entry.isTaintedWater == true or entry.isTainted == true
+            local itemId = entry.id or (1000 + i)
+            if label ~= "" then
+                items[#items + 1] = {
+                    getID = function() return itemId end,
+                    getDisplayName = function() return label end,
+                    getName = function() return label end,
+                    getFullType = function() return ft end,
+                    getType = function() return label:gsub("%s+", "") end,
+                    getCategory = function() return cat end,
+                    getDisplayCategory = function() return cat end,
+                    IsFood = function() return isFood end,
+                    isRotten = function() return isRotten end,
+                    isFresh = function() return not isRotten end,
+                    isPoison = function() return isPoison end,
+                    isTaintedWater = function() return isTainted end,
+                }
+            end
+        else
+            local label = tostring(entry or "")
+            if label ~= "" then
+                local ft = "Base." .. label:gsub("%s+", "")
+                local itemId = 1000 + i
+                items[#items + 1] = {
+                    getID = function() return itemId end,
+                    getDisplayName = function() return label end,
+                    getName = function() return label end,
+                    getFullType = function() return ft end,
+                    getType = function() return label:gsub("%s+", "") end,
+                    getCategory = function() return "Item" end,
+                    getDisplayCategory = function() return "Item" end,
+                    IsFood = function() return false end,
+                    isRotten = function() return false end,
+                    isFresh = function() return true end,
+                    isPoison = function() return false end,
+                    isTaintedWater = function() return false end,
+                }
+            end
         end
     end
     local list = {
@@ -4782,6 +4898,53 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                         failures[#failures + 1] = { text = ph.text, source = ph.source, branch = "LUA_ERROR", reason = tostring(res) }
                     end
                 end
+                -- Also verify DT_STANDALONE radio-trader autocomplete capability isolation & prefix-first autocorrect.
+                local dtLeakProbes = { "head up", "check ", "watch the", "crouch", "stay by", "pile ", "wait " }
+                local dtForbidSub = { "head up", "check the", "watch the", "crouch", "stay by", "pile ", "wait by", "follow me", "guard ", "sit down", "scavenge", "loot " }
+                local dtCaps = { "core.social", "dt.trade", "dt.haggle", "dt.market_intel" }
+                local dtLeaks, dtPrefixIssues = {}, {}
+                local dtCtx = {
+                    channelMedium = "radio",
+                    capabilities = { ["core.social"] = true, ["dt.trade"] = true, ["dt.haggle"] = true, ["dt.market_intel"] = true },
+                    isTrader = true,
+                    isCompanion = false,
+                }
+                for pi = 1, #dtLeakProbes do
+                    local pr = dtLeakProbes[pi]
+                    local okDT, dtItems = pcall(Autocomplete.Suggest, pr, {
+                        limit = 6, capabilities = dtCaps, context = dtCtx, channelMedium = "radio",
+                    })
+                    if okDT and type(dtItems) == "table" then
+                        for _, it in ipairs(dtItems) do
+                            local txt = string.lower(tostring(it.replacement or it.label or ""))
+                            local kind = tostring(it.kind or "")
+                            if kind ~= "word" and kind ~= "autocorrect" then
+                                for fi = 1, #dtForbidSub do
+                                    if string.find(txt, dtForbidSub[fi], 1, true) ~= nil then
+                                        dtLeaks[#dtLeaks + 1] = { probe = pr, text = txt, kind = kind }
+                                        break
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                for _, pp in ipairs({ { "sor", "sorry" }, { "hag", "haggle" } }) do
+                    local okP, pItems = pcall(Autocomplete.Suggest, pp[1], {
+                        limit = 6, capabilities = dtCaps, context = dtCtx, channelMedium = "radio",
+                    })
+                    local hasPrefix, badAuto = false, nil
+                    if okP and type(pItems) == "table" then
+                        for _, it in ipairs(pItems) do
+                            local lbl = string.lower(tostring(it.label or it.replacement or ""))
+                            if string.find(lbl, pp[2], 1, true) ~= nil then hasPrefix = true end
+                            if lbl == "~for" or lbl == "~fog" or lbl == "~hug" then badAuto = lbl end
+                        end
+                    end
+                    if not hasPrefix or badAuto then
+                        dtPrefixIssues[#dtPrefixIssues + 1] = { prefix = pp[1], hasPrefix = hasPrefix, badAuto = badAuto }
+                    end
+                end
                 respond({
                     ok = true,
                     autocompleteStress = {
@@ -4790,8 +4953,204 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                         failed = #failures,
                         parityPct = total > 0 and (math.floor((passed / total) * 1000 + 0.5) / 10) or 100.0,
                         failures = failures,
+                        dtStandalone = {
+                            checked = #dtLeakProbes + 2,
+                            leakCount = #dtLeaks,
+                            leaks = dtLeaks,
+                            prefixIssueCount = #dtPrefixIssues,
+                            prefixIssues = dtPrefixIssues,
+                            ok = (#dtLeaks == 0 and #dtPrefixIssues == 0),
+                        },
                     },
                 })
+            end
+        elseif cmd == "EVAL_SCRIPTS" then
+            local okC, Compiler = pcall(require, "PNC/ConvoEngine/BehaviorScriptCompiler")
+            local okG, GiftOffer = pcall(require, "PsychopatzCore/Actors/PsychopatzGiftOffer")
+            local okF, PHFacts = pcall(require, "PNC/ConvoEngine/Facts/PHFactProviders")
+            local okTP, TP = pcall(require, "PsychopatzCore/ConvoEngine/TurnPipeline")
+            local okNLU, Splitter = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticClauseSplitter")
+            if not (okC and type(Compiler) == "table" and okG and type(GiftOffer) == "table" and SemanticParser) then
+                respond({ ok = false, error = "eval_scripts_modules_unavailable" })
+            else
+                local spec = type(req.spec) == "table" and req.spec or {}
+                local rec = type(spec.npc) == "table" and deepCopy(spec.npc) or {
+                    id = "npc_eval", name = "Meghan Reyes", alive = true, tacticalClass = "colonist", colonist = true, recruited = true, x = 10, y = 10, z = 0, homeX = 25, homeY = 25, homeZ = 0,
+                }
+                local kitchenRoom = { getName = function() return "kitchen" end }
+                local mockPlayer = {
+                    getOnlineID = function() return 1 end,
+                    getUsername = function() return "Patz" end,
+                    getCurrentSquare = function()
+                        return { getRoom = function() return kitchenRoom end, getX = function() return 10 end, getY = function() return 10 end, getZ = function() return 0 end }
+                    end,
+                }
+                local results = {}
+                local function primsOf(plan)
+                    local out = {}
+                    for i = 1, #(plan and plan.steps or {}) do
+                        out[i] = tostring(plan.steps[i].primitive or plan.steps[i].kind or "")
+                    end
+                    return out
+                end
+                for _, sc in ipairs(spec.scenarios or {}) do
+                    local sid = tostring(sc.id or "")
+                    local out = { id = sid, title = sc.title or sid }
+                    if sid == "script_1_trash_bin_anaphora" then
+                        local plan, err = Compiler.CompileFromText(sc.utterance, rec, mockPlayer, {})
+                        local parsed = okNLU and Splitter.ParseScript(sc.utterance, SemanticParser, {}) or {}
+                        local actions = {}
+                        for _, st in ipairs(parsed.steps or {}) do actions[#actions + 1] = tostring(st.action or "") end
+                        out.primitives = primsOf(plan)
+                        out.actions = actions
+                        out.firstTargetKind = plan and plan.steps[1] and plan.steps[1].target and plan.steps[1].target.kind or nil
+                        out.holdMode = plan and plan.steps[2] and plan.steps[2].mode or nil
+                        out.holdAnchorKind = plan and plan.steps[2] and plan.steps[2].anchor and plan.steps[2].anchor.kind or nil
+                        out.summary = plan and plan.summary or err
+                    elseif sid == "script_2_loot_fridge_then_home" then
+                        local plan, err = Compiler.CompileFromText(sc.utterance, rec, mockPlayer, {})
+                        out.primitives = primsOf(plan)
+                        out.source = plan and plan.steps[2] and (plan.steps[2].source or (plan.steps[2].target and plan.steps[2].target.kind)) or nil
+                        out.filter = plan and plan.steps[2] and (plan.steps[2].itemFilter or plan.steps[2].filter) or nil
+                        out.lastTargetKind = plan and plan.steps[3] and plan.steps[3].targetKind or nil
+                        out.summary = plan and plan.summary or err
+                    elseif sid == "script_3_room_pickup_to_crate" then
+                        local plan, err = Compiler.CompileFromText(sc.utterance, rec, mockPlayer, {})
+                        out.primitives = primsOf(plan)
+                        out.firstScope = plan and plan.steps[1] and plan.steps[1].areaScope and plan.steps[1].areaScope.kind or nil
+                        out.storeDest = plan and plan.steps[3] and plan.steps[3].dest or nil
+                        out.filter = plan and plan.steps[1] and (plan.steps[1].itemFilter or plan.steps[1].filter) or nil
+                        out.summary = plan and plan.summary or err
+                    elseif sid == "script_4_fridge_food_then_door" then
+                        local plan, err = Compiler.CompileFromText(sc.utterance, rec, mockPlayer, {})
+                        out.primitives = primsOf(plan)
+                        out.transferSource = plan and plan.steps[2] and (plan.steps[2].source or (plan.steps[2].target and plan.steps[2].target.kind)) or nil
+                        out.transferFilter = plan and plan.steps[2] and (plan.steps[2].itemFilter or plan.steps[2].filter) or nil
+                        out.holdAnchorKind = plan and plan.steps[4] and plan.steps[4].anchor and plan.steps[4].anchor.kind or nil
+                        out.summary = plan and plan.summary or err
+                    elseif sid == "script_5_exclusion_and_self_correction" then
+                        local pEx, eEx = Compiler.CompileFromText(sc.exclusionUtterance, rec, mockPlayer, {})
+                        local pCor, eCor = Compiler.CompileFromText(sc.correctionUtterance, rec, mockPlayer, {})
+                        out.excludeFilter = pEx and pEx.steps[2] and pEx.steps[2].excludeFilter or (pEx and pEx.steps[1] and pEx.steps[1].excludeFilter) or nil
+                        out.exclusionSummary = pEx and pEx.summary or eEx
+                        out.selfCorrected = pCor and pCor.selfCorrected == true or false
+                        out.correctionPrimitives = primsOf(pCor)
+                        out.correctionHoldMode = pCor and pCor.steps[2] and pCor.steps[2].mode or nil
+                        out.correctionSummary = pCor and pCor.summary or eCor
+                    elseif sid == "script_6_spoken_gifts_with_player_inv" then
+                        local giftCases = {}
+                        for _, gc in ipairs(sc.cases or {}) do
+                            applySet(rec.id, "player.inv", gc.inv or "")
+                            local adapter = buildPlayerAdapter(state.player)
+                            local ir = SemanticParser.Parse(gc.text, {})
+                            local padTbl = { v = 0, a = 15, d = 0 }
+                            local eval = GiftOffer.EvaluateTurn(gc.text, ir, adapter, gc.channel or "in_person", {
+                                parser = SemanticParser,
+                                actor = rec,
+                                actorID = rec.id,
+                                pad = padTbl,
+                                bypassCache = true,
+                                rawText = gc.text,
+                            })
+                            giftCases[#giftCases + 1] = {
+                                id = gc.id,
+                                text = gc.text,
+                                status = eval and eval.status or "unhandled",
+                                branch = eval and eval.branch or nil,
+                                requestedQty = eval and eval.requestedQty or 0,
+                                acceptedQty = eval and eval.acceptedQty or 0,
+                                isPeaceOffering = eval and eval.isPeaceOffering == true or false,
+                                feeling = eval and eval.feeling or nil,
+                                padV = padTbl.v,
+                                reply = eval and eval.reply or nil,
+                            }
+                        end
+                        out.cases = giftCases
+                    elseif sid == "script_7_dt_standalone_autocomplete" then
+                        local caps = sc.capabilities or { "core.social", "dt.trade", "dt.haggle", "dt.market_intel" }
+                        local capSet = {}
+                        for _, c in ipairs(caps) do capSet[string.lower(c)] = true end
+                        local dtCtx = { channelMedium = sc.channel or "radio", capabilities = capSet, isTrader = true, isCompanion = false }
+                        local forbid = { "head up", "check the", "watch the", "crouch", "stay by", "pile ", "wait by", "follow me", "guard ", "sit down", "scavenge", "loot " }
+                        local leaks, prefixRes = {}, {}
+                        for _, pr in ipairs(sc.leakProbes or {}) do
+                            local items = Autocomplete.Suggest(pr, { limit = 6, capabilities = caps, context = dtCtx, channelMedium = sc.channel or "radio" })
+                            for _, it in ipairs(items or {}) do
+                                local txt = string.lower(tostring(it.replacement or it.label or ""))
+                                if it.kind ~= "word" and it.kind ~= "autocorrect" then
+                                    for _, fb in ipairs(forbid) do
+                                        if string.find(txt, fb, 1, true) ~= nil then
+                                            leaks[#leaks + 1] = { probe = pr, text = txt, kind = it.kind }
+                                            break
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        for _, pp in ipairs(sc.prefixProbes or {}) do
+                            local items = Autocomplete.Suggest(pp.prefix, { limit = 6, capabilities = caps, context = dtCtx, channelMedium = sc.channel or "radio" })
+                            local labels = {}
+                            for _, it in ipairs(items or {}) do
+                                labels[#labels + 1] = string.lower(tostring(it.label or it.replacement or ""))
+                            end
+                            prefixRes[#prefixRes + 1] = { prefix = pp.prefix, labels = labels }
+                        end
+                        out.leaks = leaks
+                        out.prefixResults = prefixRes
+                    elseif sid == "script_8_compliance_and_introspection" then
+                        local plan = Compiler.CompileFromText("loot all the items on the fridge then go home", rec, mockPlayer, {})
+                        local cWill = Compiler.EvaluateCompliance(rec, plan, { padV = 30, approval = 40, inCombat = false, injured = false, seed = "c_will" })
+                        local cGrud = Compiler.EvaluateCompliance(rec, plan, { padV = -35, approval = -20, inCombat = false, injured = false, seed = "c_grud" })
+                        local cNeed = Compiler.EvaluateCompliance(rec, plan, { padV = -40, injured = true, exhausted = true, inCombat = false, seed = "c_need" })
+                        local cDang = Compiler.EvaluateCompliance(rec, plan, { padV = -10, inCombat = true, inImmediateDanger = true, threatLevel = 0.9, seed = "c_dang" })
+                        local activeRec = deepCopy(rec)
+                        activeRec.runtime = {
+                            activeActionPlan = {
+                                status = "active", summary = "grab supplies from the fridge, then head home",
+                                currentStepIndex = 1, steps = plan and plan.steps or {},
+                            },
+                        }
+                        local pausedRec = deepCopy(rec)
+                        pausedRec.runtime = {
+                            activeActionPlan = {
+                                status = "paused", pausedForCombat = true, pauseReason = "combat_interrupt",
+                                currentStepIndex = 2, steps = plan and plan.steps or {},
+                            },
+                        }
+                        local stalledRec = deepCopy(rec)
+                        stalledRec.runtime = {
+                            lastActionPlan = {
+                                status = "stalled", stopReason = "movement_stalled",
+                                currentStepIndex = 1, steps = plan and plan.steps or {},
+                            },
+                        }
+                        local activeReply = (okTP and TP.ResolveGroundedFactReply) and TP.ResolveGroundedFactReply(
+                            { action = "PLAN_STATUS", rawText = sc.activePrompt or "what are you doing?" },
+                            { rec = activeRec, actor = activeRec }, nil, sc.activePrompt or "what are you doing?"
+                        ) or nil
+                        local pausedReply = (okTP and TP.ResolveGroundedFactReply) and TP.ResolveGroundedFactReply(
+                            { action = "PLAN_STATUS", rawText = sc.stoppedPrompt or "why'd you stop?" },
+                            { rec = pausedRec, actor = pausedRec }, nil, sc.stoppedPrompt or "why'd you stop?"
+                        ) or nil
+                        local stalledReply = (okTP and TP.ResolveGroundedFactReply) and TP.ResolveGroundedFactReply(
+                            { action = "PLAN_STATUS", rawText = sc.stoppedPrompt or "why'd you stop?" },
+                            { rec = stalledRec, actor = stalledRec }, nil, sc.stoppedPrompt or "why'd you stop?"
+                        ) or nil
+                        out.compliance = {
+                            willing = cWill and cWill.outcome or nil,
+                            grudging = cGrud and cGrud.outcome or nil,
+                            need = cNeed and cNeed.outcome or nil,
+                            danger = cDang and cDang.outcome or nil,
+                        }
+                        out.introspection = {
+                            activeReply = activeReply,
+                            pausedReply = pausedReply,
+                            stalledReply = stalledReply,
+                        }
+                    end
+                    results[#results + 1] = out
+                end
+                respond({ ok = true, results = results })
             end
         elseif cmd == "EVAL_FLOOR_INTERJECT" then
             local okF, Floor = pcall(require, "PsychopatzCore/ConvoEngine/ConversationFloor")

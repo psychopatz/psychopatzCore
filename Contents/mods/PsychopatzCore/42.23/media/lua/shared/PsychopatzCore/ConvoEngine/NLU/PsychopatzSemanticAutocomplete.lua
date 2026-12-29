@@ -52,19 +52,10 @@ end
 local trim = Internal.Trim
 
 function Autocomplete.RegisterSource(id, fn, priority)
-    if type(id) ~= "string" or id == "" or type(fn) ~= "function" then
-        return false, "invalid_source"
-    end
-    local rec = {
-        id = id,
-        fn = fn,
-        priority = tonumber(priority) or 50,
-    }
+    if type(id) ~= "string" or id == "" or type(fn) ~= "function" then return false, "invalid_source" end
     local existed = Autocomplete.Sources[id] ~= nil
-    Autocomplete.Sources[id] = rec
-    if not existed then
-        Autocomplete.SourceOrder[#Autocomplete.SourceOrder + 1] = id
-    end
+    Autocomplete.Sources[id] = { id = id, fn = fn, priority = tonumber(priority) or 50 }
+    if not existed then Autocomplete.SourceOrder[#Autocomplete.SourceOrder + 1] = id end
     PC_Util.sort(Autocomplete.SourceOrder, compareAutocompleteSources)
     return true, id
 end
@@ -73,9 +64,7 @@ function Autocomplete.UnregisterSource(id)
     if type(id) ~= "string" or not Autocomplete.Sources[id] then return false end
     Autocomplete.Sources[id] = nil
     for i = #Autocomplete.SourceOrder, 1, -1 do
-        if Autocomplete.SourceOrder[i] == id then
-            table.remove(Autocomplete.SourceOrder, i)
-        end
+        if Autocomplete.SourceOrder[i] == id then table.remove(Autocomplete.SourceOrder, i) end
     end
     return true
 end
@@ -161,6 +150,42 @@ end
 
 Autocomplete.NpcInventoryProviders = Autocomplete.NpcInventoryProviders or {}
 Autocomplete.NpcInventoryProviderOrder = Autocomplete.NpcInventoryProviderOrder or {}
+Autocomplete.ParticipantProviders = Autocomplete.ParticipantProviders or {}
+Autocomplete.ParticipantProviderOrder = Autocomplete.ParticipantProviderOrder or {}
+
+function Autocomplete.RegisterParticipantProvider(id, fn)
+    id = tostring(id or "")
+    if id == "" or type(fn) ~= "function" then return false end
+    local exists = Autocomplete.ParticipantProviders[id] ~= nil
+    Autocomplete.ParticipantProviders[id] = fn
+    if not exists then
+        Autocomplete.ParticipantProviderOrder[#Autocomplete.ParticipantProviderOrder + 1] = id
+    end
+    return true
+end
+
+function Autocomplete.UnregisterParticipantProvider(id)
+    id = tostring(id or "")
+    if id == "" or Autocomplete.ParticipantProviders[id] == nil then return false end
+    Autocomplete.ParticipantProviders[id] = nil
+    local nextOrder = {}
+    for i = 1, #Autocomplete.ParticipantProviderOrder do
+        if Autocomplete.ParticipantProviderOrder[i] ~= id then nextOrder[#nextOrder + 1] = Autocomplete.ParticipantProviderOrder[i] end
+    end
+    Autocomplete.ParticipantProviderOrder = nextOrder
+    return true
+end
+
+function Autocomplete.CollectParticipants(ownerOrCtx)
+    for i = 1, #Autocomplete.ParticipantProviderOrder do
+        local fn = Autocomplete.ParticipantProviders[Autocomplete.ParticipantProviderOrder[i]]
+        if type(fn) == "function" then
+            local ok, rows = pcall(fn, ownerOrCtx)
+            if ok and type(rows) == "table" and #rows > 0 then return rows end
+        end
+    end
+    return nil
+end
 
 function Autocomplete.RegisterNpcInventoryProvider(id, fn)
     id = tostring(id or "")
@@ -189,27 +214,19 @@ end
 
 local function collectNpcInventoryItems(options)
     if type(options) ~= "table" then return {} end
-    if type(options.npcInventoryItems) == "table" then
-        return options.npcInventoryItems
-    end
+    if type(options.npcInventoryItems) == "table" then return options.npcInventoryItems end
     local out, seen = {}, {}
     local function pushName(name)
-        local s = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        local s = trim(name)
         if s == "" then return end
         local key = string.lower(s)
-        if not seen[key] then
-            seen[key] = true
-            out[#out + 1] = s
-        end
+        if not seen[key] then seen[key] = true; out[#out + 1] = s end
     end
     for i = 1, #Autocomplete.NpcInventoryProviderOrder do
-        local pid = Autocomplete.NpcInventoryProviderOrder[i]
-        local fn = Autocomplete.NpcInventoryProviders[pid]
+        local fn = Autocomplete.NpcInventoryProviders[Autocomplete.NpcInventoryProviderOrder[i]]
         if type(fn) == "function" then
             local ok, rows = pcall(fn, options)
-            if ok and type(rows) == "table" then
-                for j = 1, #rows do pushName(rows[j]) end
-            end
+            if ok and type(rows) == "table" then for j = 1, #rows do pushName(rows[j]) end end
         end
     end
     if #out == 0 and options.npc and type(options.npc.getInventory) == "function" then
@@ -217,8 +234,7 @@ local function collectNpcInventoryItems(options)
         if okInv and inv and type(inv.getItems) == "function" then
             local okItems, list = pcall(inv.getItems, inv)
             if okItems and list and type(list.size) == "function" then
-                local n = math.min(list:size(), 120)
-                for i = 0, n - 1 do
+                for i = 0, math.min(list:size(), 120) - 1 do
                     local it = list:get(i)
                     if it and type(it.getDisplayName) == "function" then
                         local okN, dn = pcall(it.getDisplayName, it)

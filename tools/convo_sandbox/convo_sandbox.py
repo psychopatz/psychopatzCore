@@ -27,6 +27,7 @@ from nlu_eval import format_nlu_eval_text, run_nlu_eval  # noqa: E402
 from stress_lab import (  # noqa: E402
     format_stress_report,
     run_eval_emotion,
+    run_eval_scripts,
     run_stress_autocomplete,
     run_stress_bot,
     run_stress_fuzz,
@@ -261,6 +262,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--eval-nlu", nargs="?", const="", default=None, help="run held-out NLU evaluation suite(s) + confusion matrix (optional JSON file/dir)")
     parser.add_argument("--eval-roleplay", action="store_true", help="run 6 unscripted multi-turn roleplay quality scenarios")
     parser.add_argument("--eval-emotion", action="store_true", help="run 9-scenario emotional continuity, live TV/radio broadcast reactions, promises/hooks/unmount & 1,000-NPC sparse RAM proof")
+    parser.add_argument("--eval-scripts", action="store_true", help="run 8-scenario E8A 12-primitive scripts, spoken gifts, DT_STANDALONE autocomplete & compliance/introspection proof")
     parser.add_argument("--stress-fuzz", action="store_true", help="run 2,000+ deterministic mutated golden turns with per-stage attribution")
     parser.add_argument("--seed", type=int, default=42, help="deterministic PRNG seed for --stress-fuzz (default: 42)")
     parser.add_argument("--stress-ood", action="store_true", help="run 1,000 CC-BY 3.0 CLINC150 OOS queries through TurnPipeline")
@@ -332,6 +334,14 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.eval_emotion:
         rep = run_eval_emotion(SandboxClient, HERE / "eval_suites")
+        if args.json:
+            print(json.dumps(rep))
+        else:
+            print(format_stress_report(rep))
+        return 0 if rep.get("gatePass") else 1
+
+    if args.eval_scripts:
+        rep = run_eval_scripts(SandboxClient, HERE / "eval_suites")
         if args.json:
             print(json.dumps(rep))
         else:
@@ -744,6 +754,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             # 9. Eval Emotion (reuses the SAME warm worker via LOAD_SNAPSHOT!)
             emo_rep = run_eval_emotion(SandboxClient, HERE / "eval_suites", shared_client=client)
             gates.append(("eval_emotion", bool(emo_rep.get("gatePass")), f"{emo_rep.get('passed')}/{emo_rep.get('total')}"))
+            # 10. Eval Scripts & Gifts (16/16 gate, reuses SAME warm worker via LOAD_SNAPSHOT!)
+            scr_rep = run_eval_scripts(SandboxClient, HERE / "eval_suites", shared_client=client)
+            gates.append(("eval_scripts", bool(scr_rep.get("gatePass")), f"{scr_rep.get('passed')}/{scr_rep.get('total')}"))
             # Restore original snapshot so worker state stays clean
             client.send({"cmd": "LOAD_SNAPSHOT", "snapshot": snapshot})
 
@@ -766,6 +779,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                     print(f"  [{'PASS' if gok else 'FAIL'}] {gname:20s} {gsum}")
                 if not emo_rep.get("gatePass"):
                     print(format_stress_report(emo_rep))
+                if not scr_rep.get("gatePass"):
+                    print(format_stress_report(scr_rep))
                 if not sh_rep.get("gatePass"):
                     print(format_stress_report(sh_rep))
                 if not soak_rep.get("gatePass"):

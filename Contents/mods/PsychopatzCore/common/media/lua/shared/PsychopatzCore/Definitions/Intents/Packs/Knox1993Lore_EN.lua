@@ -3,6 +3,7 @@
 
 local dataset = {
     packID = "core.knox_1993_lore.en",
+    owner = "PsychopatzCore",
     intents = {
         {
             id = "e7b_lore_spiffos_gigamart",

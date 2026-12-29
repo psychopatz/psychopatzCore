@@ -440,7 +440,9 @@ def run_stress_autocomplete(client: Any, npc_id: str) -> dict[str, Any]:
     by_stage: Counter[str] = Counter()
     for f in ac.get("failures") or []:
         by_stage[attribute_stage(f)] += 1
-    gate_ok = int(ac.get("failed", 1)) == 0 and int(ac.get("total", 0)) > 0
+    dt = ac.get("dtStandalone") or {}
+    dt_ok = bool(dt.get("ok", True))
+    gate_ok = int(ac.get("failed", 1)) == 0 and int(ac.get("total", 0)) > 0 and dt_ok
     return {
         "mode": "stress_autocomplete",
         **ac,
@@ -772,9 +774,11 @@ def format_stress_report(report: dict[str, Any]) -> str:
         for fl in (report.get("failures") or [])[:15]:
             lines.append(f"  FAIL [{fl['journey']}] {fl['step']}: {fl['kind']} ({fl.get('branch')}) {fl.get('reply')!r}")
     elif mode == "stress_autocomplete":
+        dt = report.get("dtStandalone") or {}
+        dt_tag = f" | DT_STANDALONE leaks={dt.get('leakCount', 0)} prefixIssues={dt.get('prefixIssueCount', 0)}" if dt else ""
         lines.append(
             f"Stress Autocomplete [{tag}]: {report['passed']}/{report['total']} executed cleanly "
-            f"({report['parityPct']}%, gate 100.0%)"
+            f"({report['parityPct']}%, gate 100.0%){dt_tag}"
         )
         if report.get("byStage"):
             lines.append(f"  Bounce attribution by stage: {report['byStage']}")
@@ -783,6 +787,21 @@ def format_stress_report(report: dict[str, Any]) -> str:
                 f"  BOUNCE [{attribute_stage(fl):16s}] {fl['text']!r} ({fl['source']}) -> "
                 f"{fl['branch']} ({fl.get('reason')}, pat={fl.get('patternID')})"
             )
+        for lk in (dt.get("leaks") or [])[:10]:
+            lines.append(f"  DT_LEAK probe={lk.get('probe')!r} -> {lk.get('text')!r} ({lk.get('kind')})")
+        for pi in (dt.get("prefixIssues") or [])[:10]:
+            lines.append(f"  DT_PREFIX probe={pi.get('prefix')!r} hasPrefix={pi.get('hasPrefix')} badAuto={pi.get('badAuto')!r}")
+    elif mode == "eval_scripts":
+        lines.append(
+            f"Scripts & Gifts Eval [{tag}]: {report['passed']}/{report['total']} scenarios PASS"
+        )
+        for sc in report.get("scenarios") or []:
+            st = "PASS" if sc.get("ok") else "FAIL"
+            lines.append(f"  [{st}] {sc['id']}: {sc['title']}")
+            if sc.get("summary"):
+                lines.append(f"         {sc['summary']}")
+            for err in sc.get("errors") or []:
+                lines.append(f"         ERROR: {err}")
     elif mode == "stress_shortcuts":
         lines.append(
             f"Stress Shortcuts [{tag}]: {report['passed']}/{report['total']} passed ({report['parityPct']}%, gate 100.0%) | "
@@ -1504,6 +1523,181 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path, shared_client: Any = Non
 
     return {
         "mode": "eval_emotion",
+        "passed": passed,
+        "total": len(scenarios_out),
+        "scenarios": scenarios_out,
+        "gatePass": (passed == len(scenarios_out) and len(scenarios_out) > 0),
+    }
+
+
+def run_eval_scripts(client_cls: Any, suites_dir: Path, shared_client: Any = None) -> dict[str, Any]:
+    """Run --eval-scripts E8A suite (12-primitive scripts, spoken gifts, DT_STANDALONE autocomplete, compliance & introspection)."""
+    suite_path = suites_dir / "scripts_and_gifts.json"
+    spec = json.loads(suite_path.read_text(encoding="utf-8"))
+    base_player = spec.get("player") or {"displayName": "Patz Reyes", "firstName": "Patz", "uuid": "player:patz", "isFemale": False}
+    base_world = spec.get("world") or {"worldAgeHours": 48.0, "day": 2, "hour": 14.0, "power": True, "water": True}
+    npc_def = spec.get("npc") or {"id": "npc_script_companion", "name": "Meghan Reyes", "role": "companion", "colonist": True, "alive": True}
+    snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {npc_def["id"]: dict(npc_def)}}
+
+    owned_client = shared_client is None
+    worker = shared_client
+    if worker is None:
+        worker = client_cls(snap)
+    else:
+        worker.send({"cmd": "LOAD_SNAPSHOT", "snapshot": snap})
+
+    scenarios_out: list[dict[str, Any]] = []
+    passed = 0
+    try:
+        res = worker.send({"cmd": "EVAL_SCRIPTS", "spec": spec})
+        raw_results = {r["id"]: r for r in (res.get("results") or [])}
+        for sc in spec.get("scenarios") or []:
+            sid = sc["id"]
+            title = sc.get("title") or sid
+            r = raw_results.get(sid) or {}
+            errs: list[str] = []
+            summary = ""
+
+            if sid == "script_1_trash_bin_anaphora":
+                prims = r.get("primitives") or []
+                acts = r.get("actions") or []
+                if prims != sc["expectPrimitives"]:
+                    errs.append(f"expected primitives {sc['expectPrimitives']}, got {prims}")
+                if r.get("firstTargetKind") != sc["expectFirstTargetKind"]:
+                    errs.append(f"expected firstTargetKind={sc['expectFirstTargetKind']}, got {r.get('firstTargetKind')!r}")
+                if r.get("holdMode") != sc["expectHoldMode"]:
+                    errs.append(f"expected holdMode={sc['expectHoldMode']}, got {r.get('holdMode')!r}")
+                if r.get("holdAnchorKind") != sc["expectHoldAnchorKind"]:
+                    errs.append(f"expected holdAnchorKind={sc['expectHoldAnchorKind']}, got {r.get('holdAnchorKind')!r}")
+                for fb in sc.get("forbidActions") or []:
+                    if fb in acts:
+                        errs.append(f"forbidden misparsed action {fb} in {acts}")
+                summary = f"prims={prims} target={r.get('firstTargetKind')} anchor={r.get('holdAnchorKind')} actions={acts}"
+
+            elif sid == "script_2_loot_fridge_then_home":
+                prims = r.get("primitives") or []
+                if prims != sc["expectPrimitives"]:
+                    errs.append(f"expected primitives {sc['expectPrimitives']}, got {prims}")
+                if r.get("source") != sc["expectSource"]:
+                    errs.append(f"expected source={sc['expectSource']}, got {r.get('source')!r}")
+                if r.get("filter") != sc["expectFilter"]:
+                    errs.append(f"expected filter={sc['expectFilter']}, got {r.get('filter')!r}")
+                if r.get("lastTargetKind") != sc["expectLastTargetKind"]:
+                    errs.append(f"expected lastTargetKind={sc['expectLastTargetKind']}, got {r.get('lastTargetKind')!r}")
+                summary = f"prims={prims} source={r.get('source')} filter={r.get('filter')} lastTarget={r.get('lastTargetKind')}"
+
+            elif sid == "script_3_room_pickup_to_crate":
+                prims = r.get("primitives") or []
+                if prims != sc["expectPrimitives"]:
+                    errs.append(f"expected primitives {sc['expectPrimitives']}, got {prims}")
+                if r.get("firstScope") != sc["expectFirstScope"]:
+                    errs.append(f"expected firstScope={sc['expectFirstScope']}, got {r.get('firstScope')!r}")
+                if r.get("storeDest") != sc["expectStoreDest"]:
+                    errs.append(f"expected storeDest={sc['expectStoreDest']}, got {r.get('storeDest')!r}")
+                if r.get("filter") != sc["expectFilter"]:
+                    errs.append(f"expected filter={sc['expectFilter']}, got {r.get('filter')!r}")
+                summary = f"prims={prims} scope={r.get('firstScope')} dest={r.get('storeDest')} filter={r.get('filter')}"
+
+            elif sid == "script_4_fridge_food_then_door":
+                prims = r.get("primitives") or []
+                if prims != sc["expectPrimitives"]:
+                    errs.append(f"expected primitives {sc['expectPrimitives']}, got {prims}")
+                if r.get("transferSource") != sc["expectTransferSource"]:
+                    errs.append(f"expected transferSource={sc['expectTransferSource']}, got {r.get('transferSource')!r}")
+                if r.get("transferFilter") != sc["expectTransferFilter"]:
+                    errs.append(f"expected transferFilter={sc['expectTransferFilter']}, got {r.get('transferFilter')!r}")
+                if r.get("holdAnchorKind") != sc["expectHoldAnchorKind"]:
+                    errs.append(f"expected holdAnchorKind={sc['expectHoldAnchorKind']}, got {r.get('holdAnchorKind')!r}")
+                summary = f"prims={prims} source={r.get('transferSource')} filter={r.get('transferFilter')} anchor={r.get('holdAnchorKind')}"
+
+            elif sid == "script_5_exclusion_and_self_correction":
+                if r.get("excludeFilter") != sc["expectExcludeFilter"]:
+                    errs.append(f"expected excludeFilter={sc['expectExcludeFilter']!r}, got {r.get('excludeFilter')!r}")
+                if not r.get("selfCorrected"):
+                    errs.append("expected selfCorrected=true")
+                if r.get("correctionPrimitives") != sc["expectCorrectionPrimitives"]:
+                    errs.append(f"expected correctionPrimitives={sc['expectCorrectionPrimitives']}, got {r.get('correctionPrimitives')}")
+                if r.get("correctionHoldMode") != sc["expectCorrectionHoldMode"]:
+                    errs.append(f"expected correctionHoldMode={sc['expectCorrectionHoldMode']}, got {r.get('correctionHoldMode')!r}")
+                summary = f"exclude={r.get('excludeFilter')!r} | selfCorrected={r.get('selfCorrected')} prims={r.get('correctionPrimitives')} mode={r.get('correctionHoldMode')}"
+
+            elif sid == "script_6_spoken_gifts_with_player_inv":
+                got_by_id = {c["id"]: c for c in (r.get("cases") or [])}
+                ok_cnt = 0
+                for gc in sc.get("cases") or []:
+                    gr = got_by_id.get(gc["id"]) or {}
+                    c_ok = True
+                    if gr.get("status") != gc["expectStatus"]:
+                        errs.append(f"{gc['id']}: expected status={gc['expectStatus']}, got {gr.get('status')!r} (reply={gr.get('reply')!r})")
+                        c_ok = False
+                    if "expectQty" in gc and int(gr.get("acceptedQty") or 0) != int(gc["expectQty"]):
+                        errs.append(f"{gc['id']}: expected acceptedQty={gc['expectQty']}, got {gr.get('acceptedQty')}")
+                        c_ok = False
+                    if "expectRequestedQty" in gc and int(gr.get("requestedQty") or 0) != int(gc["expectRequestedQty"]):
+                        errs.append(f"{gc['id']}: expected requestedQty={gc['expectRequestedQty']}, got {gr.get('requestedQty')}")
+                        c_ok = False
+                    if "expectAcceptedQty" in gc and int(gr.get("acceptedQty") or 0) != int(gc["expectAcceptedQty"]):
+                        errs.append(f"{gc['id']}: expected acceptedQty={gc['expectAcceptedQty']}, got {gr.get('acceptedQty')}")
+                        c_ok = False
+                    if gc.get("expectFeeling") and gr.get("feeling") != gc["expectFeeling"]:
+                        errs.append(f"{gc['id']}: expected feeling={gc['expectFeeling']}, got {gr.get('feeling')!r}")
+                        c_ok = False
+                    if gc.get("expectFeeling") == "disgust" and float(gr.get("padV") or 0.0) >= 0.0:
+                        errs.append(f"{gc['id']}: expected rotten backfire PAD V < 0, got {gr.get('padV')}")
+                        c_ok = False
+                    if gc.get("expectPeaceOffering") and not gr.get("isPeaceOffering"):
+                        errs.append(f"{gc['id']}: expected isPeaceOffering=true")
+                        c_ok = False
+                    if c_ok:
+                        ok_cnt += 1
+                summary = f"{ok_cnt}/{len(sc.get('cases') or [])} spoken gift cases verified"
+
+            elif sid == "script_7_dt_standalone_autocomplete":
+                leaks = r.get("leaks") or []
+                if leaks:
+                    errs.append(f"DT_STANDALONE leaked {len(leaks)} PH physical command suggestions: {leaks[:5]}")
+                got_pref = {p["prefix"]: p.get("labels") or [] for p in (r.get("prefixResults") or [])}
+                for pp in sc.get("prefixProbes") or []:
+                    lbls = got_pref.get(pp["prefix"]) or []
+                    if not any(pp["expectWordPrefix"] in lbl for lbl in lbls):
+                        errs.append(f"prefix {pp['prefix']!r} missing {pp['expectWordPrefix']!r} in {lbls}")
+                    for fb in pp.get("forbidAutocorrect") or []:
+                        if fb in lbls:
+                            errs.append(f"prefix {pp['prefix']!r} emitted spurious autocorrect {fb!r} in {lbls}")
+                summary = f"leaks={len(leaks)} across {len(sc.get('leakProbes') or [])} probes | prefixes={got_pref}"
+
+            elif sid == "script_8_compliance_and_introspection":
+                comp = r.get("compliance") or {}
+                intr = r.get("introspection") or {}
+                if comp.get("willing") != "COMPLY_WILLINGLY":
+                    errs.append(f"expected COMPLY_WILLINGLY, got {comp.get('willing')!r}")
+                if comp.get("grudging") != "COMPLY_GRUDGINGLY":
+                    errs.append(f"expected COMPLY_GRUDGINGLY, got {comp.get('grudging')!r}")
+                if comp.get("need") != "REFUSE_NEED":
+                    errs.append(f"expected REFUSE_NEED, got {comp.get('need')!r}")
+                if comp.get("danger") != "REFUSE_DANGER":
+                    errs.append(f"expected REFUSE_DANGER, got {comp.get('danger')!r}")
+                ar = str(intr.get("activeReply") or "")
+                pr = str(intr.get("pausedReply") or "")
+                sr = str(intr.get("stalledReply") or "")
+                if "step 1 of" not in ar.lower():
+                    errs.append(f"active plan introspection failed: {ar!r}")
+                if "paused" not in pr.lower() or "hostiles" not in pr.lower():
+                    errs.append(f"combat-paused plan introspection failed: {pr!r}")
+                if "movement stalled" not in sr.lower():
+                    errs.append(f"stalled plan introspection failed: {sr!r}")
+                summary = f"compliance={comp} | active={ar!r} | paused={pr!r} | stalled={sr!r}"
+
+            ok = len(errs) == 0
+            if ok:
+                passed += 1
+            scenarios_out.append({"id": sid, "title": title, "ok": ok, "summary": summary, "errors": errs})
+    finally:
+        if owned_client and worker is not None:
+            worker.close()
+
+    return {
+        "mode": "eval_scripts",
         "passed": passed,
         "total": len(scenarios_out),
         "scenarios": scenarios_out,

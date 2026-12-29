@@ -3,6 +3,9 @@
 
 local dataset = {
     packID = "core.spatial_navigation.en",
+    owner = "PsychopatzCore",
+    capabilitiesRequired = { "hoomans.companion_orders" },
+    modes = { "in_person" },
     intents = {
         {
             id = "e7b_nav_follow_vertical",

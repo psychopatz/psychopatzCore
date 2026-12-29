@@ -12,8 +12,33 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 local Reset = PsychopatzCore.ConvoEngine.RuntimeReset or {}
 PsychopatzCore.ConvoEngine.RuntimeReset = Reset
 
-Reset.VERSION = 1
+Reset.VERSION = 2
 Reset.CALLBACK_ID = "core.convo_runtime_reset"
+Reset.Callbacks = Reset.Callbacks or {}
+Reset.CallbackOrder = Reset.CallbackOrder or {}
+
+function Reset.Register(id, fn)
+    local key = tostring(id or "")
+    if key == "" or type(fn) ~= "function" then return false end
+    if not Reset.Callbacks[key] then
+        Reset.CallbackOrder[#Reset.CallbackOrder + 1] = key
+    end
+    Reset.Callbacks[key] = fn
+    return true
+end
+
+function Reset.Unregister(id)
+    local key = tostring(id or "")
+    if not Reset.Callbacks[key] then return false end
+    Reset.Callbacks[key] = nil
+    for i = #Reset.CallbackOrder, 1, -1 do
+        if Reset.CallbackOrder[i] == key then
+            table.remove(Reset.CallbackOrder, i)
+            break
+        end
+    end
+    return true
+end
 
 function Reset.Run()
     local pc = PsychopatzCore or {}
@@ -41,6 +66,10 @@ function Reset.Run()
     local tp = ce.TurnPipeline
     if type(tp) == "table" and type(tp.ResetSocialDedup) == "function" then
         tp.ResetSocialDedup()
+    end
+    for i = 1, #Reset.CallbackOrder do
+        local fn = Reset.Callbacks[Reset.CallbackOrder[i]]
+        if type(fn) == "function" then pcall(fn) end
     end
     return true
 end

@@ -5,11 +5,15 @@
 
 local Contract = require "PsychopatzCore/Kernel/PC_CapabilityContract"
 local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
+local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
 
 local Catalog = {
     descriptors = {},
     packs = {},
 }
+Catalog.NormalizeCapabilities = Channel.NormalizeCapabilities
+Catalog.ResolveForContext = Channel.ResolveForContext
+Catalog.HasCapabilityInSet = Channel.HasCapabilityInSet
 
 Catalog.DescriptorRegistry = PC_Registry.GetOrCreate("PsychopatzCore.Capabilities", {
     onDuplicate = "replace",

@@ -3,6 +3,7 @@
 
 local dataset = {
     packID = "core.social_banter_bonds.en",
+    owner = "PsychopatzCore",
     intents = {
         {
             id = "e7b_banter_backchannel_ack",

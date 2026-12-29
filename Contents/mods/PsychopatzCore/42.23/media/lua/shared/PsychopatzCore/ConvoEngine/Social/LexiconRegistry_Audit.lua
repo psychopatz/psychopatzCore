@@ -283,6 +283,37 @@ function AuditMod.Attach(LexiconRegistry, helpers)
         return { ok = #errors == 0, counts = counts, errors = errors }
     end
 
+    function LexiconRegistry.SyncVerbFormsToSemanticRegistry(semanticRegistry, lang)
+        local reg = semanticRegistry
+            or (PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU
+                and PsychopatzCore.ConvoEngine.NLU.Registry)
+        if type(reg) ~= "table" or type(reg.VerbForms) ~= "table" then return 0 end
+        local entries = LexiconRegistry.ListEntries("verb_lexemes", lang or "EN")
+        local registered = 0
+        for i = 1, #entries do
+            local e = entries[i]
+            local conceptID = string.upper(tostring(e.canonical or ""))
+            if conceptID ~= "" then
+                for j = 1, #(e.aliases or {}) do
+                    local surface = e.aliases[j]
+                    if type(surface) == "string" and surface ~= "" and surface ~= e.canonical then
+                        if reg.VerbForms[surface] == nil then
+                            reg.VerbForms[surface] = {
+                                surface = surface,
+                                concept = conceptID,
+                                lemma = e.canonical,
+                                form = "LEXEME",
+                                owner = e.owner or "PsychopatzCore",
+                            }
+                            registered = registered + 1
+                        end
+                    end
+                end
+            end
+        end
+        return registered
+    end
+
     function LexiconRegistry.ResetDomainForTests(domain)
         local d = normalizeDomain(domain)
         if d == "" then

@@ -1,0 +1,452 @@
+{
+  "schemaVersion": 1,
+  "domain": "verb_lexemes",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "core_unified_verb_lexemes_en",
+  "whenKeys": [
+    "verbPredicate"
+  ],
+  "enums": {
+    "forms": [
+      "verb",
+      "phrase"
+    ],
+    "kinds": [
+      "move",
+      "hold",
+      "transfer",
+      "use_item",
+      "world_op",
+      "posture",
+      "vehicle",
+      "combat_stance",
+      "emote",
+      "social_act",
+      "control"
+    ],
+    "severities": [
+      "mild",
+      "moderate",
+      "severe"
+    ]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    {
+      "canonical": "pred_move",
+      "aliases": [
+        "go",
+        "going",
+        "head",
+        "heading",
+        "head home",
+        "walk",
+        "walking",
+        "move",
+        "moving",
+        "run",
+        "running",
+        "sprint",
+        "sprinting",
+        "jog",
+        "jogging",
+        "march",
+        "approach"
+      ],
+      "form": "verb",
+      "kind": "move",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_hold",
+      "aliases": [
+        "stay",
+        "staying",
+        "stay put",
+        "wait",
+        "waiting",
+        "hold",
+        "holding",
+        "hold up",
+        "remain",
+        "stop",
+        "hang",
+        "freeze"
+      ],
+      "form": "verb",
+      "kind": "hold",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_follow",
+      "aliases": [
+        "follow",
+        "following",
+        "come",
+        "coming",
+        "stick",
+        "accompany",
+        "tag along",
+        "come with"
+      ],
+      "form": "verb",
+      "kind": "hold",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_guard",
+      "aliases": [
+        "guard",
+        "guarding",
+        "watch",
+        "watching",
+        "defend",
+        "defending",
+        "protect",
+        "protecting",
+        "cover",
+        "covering",
+        "overwatch",
+        "keep watch"
+      ],
+      "form": "verb",
+      "kind": "hold",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_camp",
+      "aliases": [
+        "camp",
+        "camping",
+        "bivouac",
+        "encamp",
+        "set up camp",
+        "make camp"
+      ],
+      "form": "verb",
+      "kind": "hold",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_transfer_take",
+      "aliases": [
+        "grab",
+        "grabbing",
+        "get",
+        "getting",
+        "fetch",
+        "fetching",
+        "bring",
+        "bringing",
+        "take",
+        "taking",
+        "pick",
+        "picking",
+        "pickup",
+        "pick up",
+        "collect",
+        "collecting",
+        "gather",
+        "gathering",
+        "loot",
+        "looting",
+        "scavenge",
+        "scavenging",
+        "search",
+        "searching",
+        "ransack",
+        "ransacking",
+        "empty",
+        "emptying",
+        "clear out",
+        "scoop up",
+        "snag"
+      ],
+      "form": "verb",
+      "kind": "transfer",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_transfer_store",
+      "aliases": [
+        "put",
+        "putting",
+        "store",
+        "storing",
+        "stash",
+        "stashing",
+        "place",
+        "placing",
+        "pack",
+        "packing",
+        "stow",
+        "stowing",
+        "chuck in",
+        "toss in",
+        "dump in",
+        "deposit",
+        "put away",
+        "stash away"
+      ],
+      "form": "verb",
+      "kind": "transfer",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_transfer_give",
+      "aliases": [
+        "give",
+        "giving",
+        "hand",
+        "handing",
+        "hand over",
+        "pass",
+        "passing",
+        "share",
+        "sharing",
+        "toss",
+        "tossing",
+        "gift",
+        "gifting",
+        "offer",
+        "offering"
+      ],
+      "form": "verb",
+      "kind": "transfer",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_transfer_drop",
+      "aliases": [
+        "drop",
+        "dropping",
+        "dump",
+        "dumping",
+        "leave",
+        "leaving",
+        "discard",
+        "set down",
+        "put down"
+      ],
+      "form": "verb",
+      "kind": "transfer",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_gift_offer",
+      "aliases": [
+        "brought",
+        "brought you",
+        "gifted",
+        "give you",
+        "hand you",
+        "offer you"
+      ],
+      "form": "phrase",
+      "kind": "social_act",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_use_item",
+      "aliases": [
+        "eat",
+        "eating",
+        "drink",
+        "drinking",
+        "consume",
+        "consuming",
+        "read",
+        "reading",
+        "smoke",
+        "smoking",
+        "reload",
+        "reloading",
+        "use",
+        "using",
+        "refill",
+        "refilling",
+        "fill",
+        "filling"
+      ],
+      "form": "verb",
+      "kind": "use_item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_equip",
+      "aliases": [
+        "equip",
+        "equipping",
+        "wield",
+        "wielding",
+        "wear",
+        "wearing",
+        "arm",
+        "holster",
+        "holstering",
+        "unequip",
+        "unequipping"
+      ],
+      "form": "verb",
+      "kind": "use_item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_heal",
+      "aliases": [
+        "heal",
+        "healing",
+        "bandage",
+        "bandaging",
+        "patch",
+        "patching",
+        "patch up",
+        "treat",
+        "treating",
+        "fix",
+        "fixing",
+        "mend",
+        "stitch",
+        "tend"
+      ],
+      "form": "verb",
+      "kind": "use_item",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_world_op",
+      "aliases": [
+        "open",
+        "opening",
+        "close",
+        "closing",
+        "shut",
+        "shutting",
+        "lock",
+        "locking",
+        "unlock",
+        "unlocking",
+        "barricade",
+        "barricading",
+        "board up",
+        "boarding up",
+        "unbarricade",
+        "unboard",
+        "turn",
+        "switch",
+        "toggle",
+        "extinguish",
+        "refuel",
+        "repair",
+        "turn on",
+        "turn off",
+        "switch on",
+        "switch off"
+      ],
+      "form": "verb",
+      "kind": "world_op",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_posture",
+      "aliases": [
+        "sit",
+        "sitting",
+        "sit down",
+        "rest",
+        "resting",
+        "stand",
+        "standing",
+        "stand up",
+        "crouch",
+        "crouching",
+        "sneak",
+        "sneaking",
+        "duck",
+        "kneel",
+        "sleep",
+        "sleeping",
+        "lie down"
+      ],
+      "form": "verb",
+      "kind": "posture",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_vehicle",
+      "aliases": [
+        "board",
+        "boarding",
+        "get in",
+        "hop in",
+        "exit",
+        "get out",
+        "hop out"
+      ],
+      "form": "verb",
+      "kind": "vehicle",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_combat",
+      "aliases": [
+        "attack",
+        "attacking",
+        "shoot",
+        "shooting",
+        "kill",
+        "killing",
+        "fight",
+        "fighting",
+        "engage",
+        "engaging",
+        "fire",
+        "firing",
+        "retreat",
+        "retreating",
+        "fall back",
+        "hold fire",
+        "cease fire"
+      ],
+      "form": "verb",
+      "kind": "combat_stance",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_emote",
+      "aliases": [
+        "dance",
+        "dancing",
+        "wave",
+        "waving",
+        "salute",
+        "saluting",
+        "clap",
+        "clapping",
+        "cheer",
+        "cheering"
+      ],
+      "form": "verb",
+      "kind": "emote",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pred_control",
+      "aliases": [
+        "cancel",
+        "canceling",
+        "abort",
+        "aborting",
+        "pause",
+        "pausing",
+        "resume",
+        "resuming",
+        "halt"
+      ],
+      "form": "verb",
+      "kind": "control",
+      "severity": "mild"
+    }
+  ]
+}

@@ -210,6 +210,12 @@ def _render_intent_entries(entries: list[dict], indent: str = "        ") -> lis
             lines.append(f'{i2}topic = "{lua_escape(str(entry["topic"]))}",')
         if entry.get("subject"):
             lines.append(f'{i2}subject = "{lua_escape(str(entry["subject"]))}",')
+        if isinstance(entry.get("capabilitiesRequired"), list) and entry["capabilitiesRequired"]:
+            caps_str = ", ".join(f'"{lua_escape(str(c).lower())}"' for c in entry["capabilitiesRequired"])
+            lines.append(f"{i2}capabilitiesRequired = {{ {caps_str} }},")
+        if isinstance(entry.get("modes"), list) and entry["modes"]:
+            modes_str = ", ".join(f'"{lua_escape(str(m).lower())}"' for m in entry["modes"])
+            lines.append(f"{i2}modes = {{ {modes_str} }},")
         if isinstance(entry.get("socialContext"), dict):
             lines.append(f"{i2}socialContext = {{")
             for sk, sv in entry["socialContext"].items():
@@ -233,6 +239,19 @@ def _render_intent_entries(entries: list[dict], indent: str = "        ") -> lis
     return lines
 
 
+def _render_pack_metadata_lines(data: dict) -> list[str]:
+    out = []
+    if data.get("owner"):
+        out.append(f'    owner = "{lua_escape(str(data["owner"]))}",')
+    if isinstance(data.get("capabilitiesRequired"), list) and data["capabilitiesRequired"]:
+        caps_str = ", ".join(f'"{lua_escape(str(c).lower())}"' for c in data["capabilitiesRequired"])
+        out.append(f"    capabilitiesRequired = {{ {caps_str} }},")
+    if isinstance(data.get("modes"), list) and data["modes"]:
+        modes_str = ", ".join(f'"{lua_escape(str(m).lower())}"' for m in data["modes"])
+        out.append(f"    modes = {{ {modes_str} }},")
+    return out
+
+
 def render_lua(pack_id: str, data: dict, safe_guard: bool = False) -> str:
     """Emit a compact, Kahlua2-safe single-file Lua phrase dataset."""
     guard = (
@@ -246,8 +265,9 @@ def render_lua(pack_id: str, data: dict, safe_guard: bool = False) -> str:
         "",
         "local dataset = {",
         f'    packID = "{lua_escape(pack_id)}",',
-        "    intents = {",
     ]
+    lines.extend(_render_pack_metadata_lines(data))
+    lines.append("    intents = {")
     lines.extend(_render_intent_entries(data.get("intents", [])))
     lines.extend([
         "    },",
@@ -330,6 +350,9 @@ def render_sharded_lua(
         "",
         "local dataset = {",
         f'    packID = "{lua_escape(pack_id)}",',
+    ])
+    loader_lines.extend(_render_pack_metadata_lines(data))
+    loader_lines.extend([
         "    intents = merged,",
         "}",
         "",

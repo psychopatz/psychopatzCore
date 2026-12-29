@@ -50,7 +50,8 @@ end
 function Support.containsVerbForm(symbols, first, last)
     local index
     for index = first, last do
-        if symbols[index] and symbols[index].verbForm then return true end
+        local vf = symbols[index] and symbols[index].verbForm
+        if vf and vf.form ~= "LEXEME" then return true end
     end
     return false
 end

@@ -1,246 +1,39 @@
--- PsychopatzSemanticVerbFrameParser_Parse: fuzzy verb lookup and compositional frame parser.
+-- PsychopatzSemanticVerbFrameParser_Parse: compositional verb-frame & spoken-gift role parser.
+-- Kahlua2-safe Lua 5.1; <= 280 LOC.
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
 local Semantics = PsychopatzCore.ConvoEngine.NLU
 local IR = Semantics.IR
+local Quantity = Semantics.Quantity
+    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticQuantity"
 local VerbFrame = Semantics.VerbFrameParser
 local Internal = VerbFrame.Internal
 
-local TWO_WORD_PREPS = {
-    ["next to"]   = "spatial",
-    ["over by"]   = "spatial",
-    ["over at"]   = "spatial",
-    ["close to"]  = "spatial",
-    ["front of"]  = "spatial",
-    ["in front"]  = "spatial",
-    ["out of"]    = "source",
-}
-
-local ONE_WORD_PREPS = {
-    at      = "spatial",
-    by      = "spatial",
-    near    = "spatial",
-    beside  = "spatial",
-    around  = "spatial",
-    ["in"]  = "spatial",
-    inside  = "spatial",
-    on      = "spatial",
-    onto    = "spatial",
-    to      = "to",
-    toward  = "spatial",
-    towards = "spatial",
-    into    = "spatial",
-    behind  = "spatial",
-    from    = "source",
-    ["for"] = "recipient",
-}
-
-local LEADING_DETERMINERS = {
-    the = true, a = true, an = true, some = true, any = true,
-    this = true, that = true, these = true, those = true,
-    nearest = true, closest = true, my = true, our = true, your = true,
-}
-
-local RECIPIENT_PRONOUNS = {
-    me = true, us = true, him = true, her = true, them = true,
-}
-
-local DEICTIC_THERE = {
-    there = true,
-    ["over there"] = true,
-}
-
-local DEICTIC_HERE = {
-    here = true,
-    ["right here"] = true,
-    put = true,
-}
-
-local NON_IMPERATIVE_FORMS = {
-    THIRD_PERSON = true,
-    PAST = true,
-    PARTICIPLE = true,
-    PROGRESSIVE = true,
-}
-
-local function trim(s)
-    return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
-end
-
-local function cleanNounPhrase(tokens, startIdx, endIdx)
-    local out = {}
-    local idx = startIdx
-    while idx <= endIdx and LEADING_DETERMINERS[tokens[idx]] do
-        idx = idx + 1
-    end
-    for i = idx, endIdx do
-        if tokens[i] and tokens[i] ~= "" then
-            out[#out + 1] = tokens[i]
-        end
-    end
-    return trim(table.concat(out, " "))
-end
-
-local function isEditDistanceOne(a, b)
-    local la = #a
-    local lb = #b
-    local diff = la - lb
-    if diff < -1 or diff > 1 then return false end
-    if a == b then return false end
-    if diff == 0 then
-        local mismatches = 0
-        local firstIdx = nil
-        for i = 1, la do
-            if string.byte(a, i) ~= string.byte(b, i) then
-                mismatches = mismatches + 1
-                if mismatches == 1 then
-                    firstIdx = i
-                elseif mismatches == 2 then
-                    if i == firstIdx + 1
-                        and string.byte(a, firstIdx) == string.byte(b, i)
-                        and string.byte(a, i) == string.byte(b, firstIdx)
-                    then
-                        -- keep scanning to ensure no further mismatches
-                    else
-                        return false
-                    end
-                else
-                    return false
-                end
-            end
-        end
-        return mismatches == 1 or mismatches == 2
-    end
-    local shorter, longer = a, b
-    local ls, ll = la, lb
-    if la > lb then
-        shorter, longer = b, a
-        ls, ll = lb, la
-    end
-    local i = 1
-    local j = 1
-    local skipped = false
-    while i <= ls and j <= ll do
-        if string.byte(shorter, i) == string.byte(longer, j) then
-            i = i + 1
-            j = j + 1
-        elseif not skipped then
-            skipped = true
-            j = j + 1
-        else
-            return false
-        end
-    end
-    return true
-end
-
-local function fuzzyLookupVerbFrame(word)
-    local lw = string.lower(tostring(word or ""))
-    if #lw < 4 then return nil, nil end
-    local matchedFrameID = nil
-    local list = VerbFrame._wordList
-    for i = 1, #list do
-        local candidateWord = list[i]
-        if lw ~= (candidateWord .. "s") and isEditDistanceOne(lw, candidateWord) then
-            local fid = VerbFrame.VerbAliases["word:" .. candidateWord]
-            if fid then
-                if matchedFrameID and matchedFrameID ~= fid then
-                    return nil, nil
-                end
-                matchedFrameID = fid
-            end
-        end
-    end
-    if matchedFrameID and VerbFrame.Frames[matchedFrameID] then
-        return matchedFrameID, VerbFrame.Frames[matchedFrameID]
-    end
-    return nil, nil
-end
-
-local function resolveFrameAt(symbols, tokens, index, allowFuzzy)
-    local sym = symbols and symbols[index] or nil
-    if sym and sym.kind == "concept" and sym.id then
-        local form = type(sym.verbForm) == "table" and sym.verbForm.form or sym.form
-        if NON_IMPERATIVE_FORMS[form] then
-            return nil, nil, index, false
-        end
-        local fid = VerbFrame.VerbAliases["concept:" .. string.upper(tostring(sym.id))]
-        if fid and VerbFrame.Frames[fid] then
-            return fid, VerbFrame.Frames[fid], (sym.endToken or index), false
-        end
-    end
-    local w = tokens[index]
-    if w then
-        local fid = VerbFrame.VerbAliases["word:" .. string.lower(w)]
-        if fid and VerbFrame.Frames[fid] then
-            return fid, VerbFrame.Frames[fid], index, false
-        end
-        if allowFuzzy then
-            local fuzzyFid, fuzzySpec = fuzzyLookupVerbFrame(w)
-            if fuzzyFid and fuzzySpec then
-                return fuzzyFid, fuzzySpec, index, true
-            end
-        end
-    end
-    return nil, nil, index, false
-end
-
-local function matchParticipantWord(word, participants)
-    if not word then return nil end
-    local lw = string.lower(word)
-    if RECIPIENT_PRONOUNS[lw] then return lw end
-    if type(participants) ~= "table" then return nil end
-    for i = 1, #participants do
-        local p = participants[i]
-        if type(p) == "table" then
-            local names = { p.firstName, p.forename, p.name, p.nickname }
-            for j = 1, #names do
-                if type(names[j]) == "string" and string.lower(names[j]) == lw then
-                    return tostring(p.id or p.npcID or lw)
-                end
-            end
-        end
-    end
-    return nil
-end
-
-local function isPrepAt(tokens, i, frame)
-    if i + 1 <= #tokens then
-        local two = tokens[i] .. " " .. tokens[i + 1]
-        if TWO_WORD_PREPS[two] then
-            return TWO_WORD_PREPS[two], 2
-        end
-    end
-    local one = ONE_WORD_PREPS[tokens[i]]
-    if one then
-        if one == "to" then
-            return (frame and frame.toRole) or "spatial", 1
-        end
-        return one, 1
-    end
-    return nil, 0
-end
+local trim = Internal.Trim
+local cleanNounPhrase = Internal.CleanNounPhrase
+local resolveFrameAt = Internal.ResolveFrameAt
+local matchParticipantWord = Internal.MatchParticipantWord
+local isPrepAt = Internal.IsPrepAt
 
 local function buildCandidate(normalized, frameID, frame, suffix, action, slots, priority)
     local finalAction = action
     local negated = slots.negated == true
-    if negated then
-        finalAction = VerbFrame.ResolveNegatedAction(action)
-    end
+    if negated then finalAction = VerbFrame.ResolveNegatedAction(action) end
     local ir = (Semantics.IR or IR).New({
         rawText = normalized.rawText,
         normalizedText = normalized.normalizedText,
-        intent = frame.intent,
-        speechAct = frame.speechAct,
+        intent = slots.intent or frame.intent,
+        speechAct = slots.speechAct or frame.speechAct,
         action = finalAction,
+        subject = slots.subject,
         object = slots.object,
         target = slots.target,
         destination = slots.destination,
         source = slots.source,
         recipient = slots.recipient,
-        confidence = frame.confidence or 0.84,
+        confidence = slots.confidence or frame.confidence or 0.84,
         provenance = { provider = "lua", parser = "verb_frame", frameID = frameID },
         diagnostics = {
             parser = "lua_verb_frame",
@@ -249,6 +42,7 @@ local function buildCandidate(normalized, frameID, frame, suffix, action, slots,
             noMatch = false,
             negated = negated,
         },
+        extensions = slots.extensions,
     })
     if negated then
         ir.polarity = "negative"
@@ -259,8 +53,8 @@ local function buildCandidate(normalized, frameID, frame, suffix, action, slots,
     return {
         patternId = "core.verb_frame." .. string.lower(frameID) .. "." .. suffix,
         source = "verb_frame",
-        score = frame.confidence or 0.84,
-        confidence = frame.confidence or 0.84,
+        score = slots.confidence or frame.confidence or 0.84,
+        confidence = slots.confidence or frame.confidence or 0.84,
         priority = priority or 65,
         captures = {
             object = slots.object,
@@ -277,9 +71,95 @@ local function buildCandidate(normalized, frameID, frame, suffix, action, slots,
             recipient = slots.recipient,
         },
         metadata = { verbFrame = frameID, negated = negated },
-        match = { consumed = #(normalized.tokens or {}), skipped = 0, unresolvedCount = 0, ambiguousCount = 0, fuzzyCount = 0, unmatchedCount = 0, fullCoverage = true },
+        match = {
+            consumed = #(normalized.tokens or {}),
+            skipped = 0, unresolvedCount = 0, ambiguousCount = 0,
+            fuzzyCount = 0, unmatchedCount = 0, fullCoverage = true,
+        },
         ir = ir,
     }
+end
+
+local function cleanGiftModifierTail(rawItem)
+    local s = trim(rawItem)
+    s = s:gsub("%s+as%s+a%s+peace%s+offering%s*$", "")
+    s = s:gsub("%s+especially%s+for%s+you%s*$", "")
+    s = s:gsub("%s+just%s+for%s+you%s*$", "")
+    s = s:gsub("%s+for%s+you%s*$", "")
+    s = s:gsub("%s+especially%s*$", "")
+    return trim(s)
+end
+
+local function buildSpokenGiftCandidate(normalized, rawItemPhrase, isPeace)
+    local cleaned = cleanGiftModifierTail(rawItemPhrase)
+    if cleaned == "" then return nil end
+    local parsed = Quantity.Parse(cleaned)
+    local itemText = (parsed.singular ~= "" and parsed.singular) or parsed.item or cleaned
+    local qty = parsed.numeric or 1
+    local frame = VerbFrame.Frames.GIFT_OFFER or { intent = "OFFER", speechAct = "OFFER", confidence = 0.91 }
+    return buildCandidate(normalized, "GIFT_OFFER", frame, "spoken_gift", "GIFT", {
+        intent = "OFFER",
+        speechAct = "OFFER",
+        subject = "ITEM",
+        confidence = 0.91,
+        object = {
+            text = itemText,
+            value = itemText,
+            rawText = parsed.item ~= "" and parsed.item or cleaned,
+            quantity = qty,
+            unit = parsed.unit,
+        },
+        extensions = {
+            quantity = qty,
+            giftOffer = {
+                mode = "explicit",
+                channel = "semantic",
+                isPeaceOffering = isPeace == true,
+                unit = parsed.unit,
+                rawItem = parsed.item,
+            },
+        },
+    }, 75)
+end
+
+-- Flexible listener-directed spoken gift framing:
+-- "heres an apple especially for you", "here are 2 apples for you",
+-- "take these two apples", "have a couple of bandages",
+-- "i brought you 3 cans of beans", "give you half a dozen bullets"
+-- while preserving "take <item> from <container>" as REQUEST/FETCH.
+local function tryParseSpokenGift(normalized, tokens)
+    if normalized.isQuestion == true then return nil end
+    local n = #tokens
+    if n < 2 then return nil end
+    local t1, t2, t3 = tokens[1], tokens[2], tokens[3]
+    local rawLower = string.lower(tostring(normalized.normalizedText or table.concat(tokens, " ")))
+    local isPeace = string.find(rawLower, "peace offering", 1, true) ~= nil
+    local hasFrom = false
+    for i = 2, n do
+        if tokens[i] == "from" or tokens[i] == "out" then hasFrom = true; break end
+    end
+    local itemStart = nil
+    if t1 == "here" and (t2 == "is" or t2 == "are" or t2 == "have") and n >= 3 then
+        itemStart = 3
+    elseif (t1 == "heres" or t1 == "here's") and n >= 2 then
+        itemStart = 2
+    elseif t1 == "take" and (t2 == "this" or t2 == "these") and not hasFrom and n >= 3 then
+        itemStart = 3
+    elseif t1 == "have" and not hasFrom and n >= 3
+        and (t2 == "a" or t2 == "an" or t2 == "some" or t2 == "this" or t2 == "these"
+            or Quantity.ParseNumberWord(t2) ~= nil)
+    then
+        itemStart = 2
+    elseif t1 == "i" and (t2 == "brought" or t2 == "got" or t2 == "have") and t3 == "you" and n >= 4 then
+        itemStart = 4
+    elseif (t1 == "brought" or t1 == "give" or t1 == "hand" or t1 == "offer") and t2 == "you" and n >= 3 then
+        itemStart = 3
+    elseif t1 == "i" and (t2 == "give" or t2 == "offer" or t2 == "hand") and t3 == "you" and n >= 4 then
+        itemStart = 4
+    end
+    if not itemStart or itemStart > n then return nil end
+    local tail = trim(table.concat(tokens, " ", itemStart, n))
+    return buildSpokenGiftCandidate(normalized, tail, isPeace)
 end
 
 function Internal.ParseInner(normalized, symbols, parseOpts)
@@ -291,16 +171,19 @@ function Internal.ParseInner(normalized, symbols, parseOpts)
     local participants = parseOpts.groupParticipants
     local allowFuzzy = parseOpts.enableFuzzy ~= false
 
-    -- Never misread possession/trade stock queries ("got any bandages?",
-    -- "do you have food?", "buy seafood", or bare 1-word "bandages?") as imperative verb frames.
     local t1, t2, t3 = tokens[1], tokens[2], tokens[3]
     if (normalized.isQuestion == true and #tokens == 1)
         or (t1 == "got" and (t2 == "any" or t2 == "some" or t2 == "a"))
-        or (t1 == "have" and (t2 == "any" or t2 == "some" or t2 == "a"))
+        or (t1 == "have" and (t2 == "any" or t2 == "some" or t2 == "a") and normalized.isQuestion == true)
         or (t1 == "do" and t2 == "you" and (t3 == "have" or t3 == "sell" or t3 == "buy"))
         or t1 == "buy" or t1 == "buying" or t1 == "sell" or t1 == "selling"
     then
         return nil, false
+    end
+
+    if not negated then
+        local giftCand = tryParseSpokenGift(normalized, tokens)
+        if giftCand then return giftCand, false end
     end
 
     local frameID, frame, verbEndIdx, usedFuzzy = nil, nil, 0, false
@@ -308,18 +191,20 @@ function Internal.ParseInner(normalized, symbols, parseOpts)
     for i = 1, maxScan do
         local fid, spec, endIdx, fuzzyHit = resolveFrameAt(symbols, tokens, i, allowFuzzy)
         if fid and spec then
-            frameID, frame, verbEndIdx = fid, spec, endIdx
-            usedFuzzy = fuzzyHit == true
+            frameID, frame, verbEndIdx, usedFuzzy = fid, spec, endIdx, fuzzyHit == true
             if fid == "MOVE" then
-                local nextIdx = endIdx + 1
-                if nextIdx <= #tokens and tokens[nextIdx] == "and" then
-                    nextIdx = nextIdx + 1
+                local matchedPhrase = (endIdx > i) and string.lower(table.concat(tokens, " ", i, endIdx)) or ""
+                if matchedPhrase == "head home" then
+                    return buildCandidate(normalized, "MOVE", spec, "adverbial", "MOVE_TO", {
+                        target = "home", negated = negated,
+                    }, 66), usedFuzzy
                 end
+                local nextIdx = endIdx + 1
+                if nextIdx <= #tokens and tokens[nextIdx] == "and" then nextIdx = nextIdx + 1 end
                 if nextIdx <= #tokens then
                     local subFid, subSpec, subEnd, subFuzzy = resolveFrameAt(symbols, tokens, nextIdx, allowFuzzy)
                     if subFid and subSpec and subFid ~= "MOVE" then
-                        frameID, frame, verbEndIdx = subFid, subSpec, subEnd
-                        usedFuzzy = subFuzzy == true
+                        frameID, frame, verbEndIdx, usedFuzzy = subFid, subSpec, subEnd, subFuzzy == true
                     end
                 end
             end
@@ -329,8 +214,6 @@ function Internal.ParseInner(normalized, symbols, parseOpts)
     if not frame then return nil, usedFuzzy end
 
     local restStart = verbEndIdx + 1
-    -- Never let WAIT ("wait", "hold") steal elliptical interrogatives like
-    -- "wait why?" or "wait what?" that belong to FollowUp resolution.
     if frameID == "WAIT" and restStart <= #tokens then
         local nxt = tokens[restStart]
         if nxt == "why" or nxt == "what" or nxt == "who" or nxt == "where" or nxt == "when" or nxt == "how" or nxt == "huh" then
@@ -345,41 +228,35 @@ function Internal.ParseInner(normalized, symbols, parseOpts)
         }, 68), usedFuzzy
     end
     if restStart <= #tokens and (tokens[restStart] == "down" or tokens[restStart] == "up"
-        or tokens[restStart] == "still" or tokens[restStart] == "out"
-        or tokens[restStart] == "off")
+        or tokens[restStart] == "still" or tokens[restStart] == "out" or tokens[restStart] == "off")
     then
         restStart = restStart + 1
     end
 
     local bareTail = restStart <= #tokens and trim(table.concat(tokens, " ", restStart, #tokens)) or ""
-
-    if bareTail == "" or DEICTIC_HERE[bareTail]
+    if bareTail == "" or Internal.DEICTIC_HERE[bareTail]
         or (frame.bareAction == "FOLLOW" and (bareTail == "me" or bareTail == "with me" or bareTail == "us"))
     then
         if not frame.bareAction then return nil, usedFuzzy end
-        return buildCandidate(normalized, frameID, frame, "bare", frame.bareAction, {
-            negated = negated,
-        }, 60), usedFuzzy
+        return buildCandidate(normalized, frameID, frame, "bare", frame.bareAction, { negated = negated }, 60), usedFuzzy
     end
-
-    if DEICTIC_THERE[bareTail] and frame.spatialAction then
+    if Internal.DEICTIC_THERE[bareTail] and frame.spatialAction then
         return buildCandidate(normalized, frameID, frame, "there", frame.spatialAction, {
-            target = { reference = "THAT" },
-            negated = negated,
+            target = { reference = "THAT" }, negated = negated,
         }, 65), usedFuzzy
+    end
+    if frameID == "MOVE" and Internal.ADVERBIAL_LOCATIONS[bareTail] then
+        return buildCandidate(normalized, frameID, frame, "adverbial", frame.spatialAction or "MOVE_TO", {
+            target = Internal.ADVERBIAL_LOCATIONS[bareTail], negated = negated,
+        }, 66), usedFuzzy
     end
 
     local firstPrepIdx = nil
     for i = restStart, #tokens do
-        local role = isPrepAt(tokens, i, frame)
-        if role then
-            firstPrepIdx = i
-            break
-        end
+        if isPrepAt(tokens, i, frame) then firstPrepIdx = i; break end
     end
 
-    local directObj = nil
-    local ditransRecipient = nil
+    local directObj, ditransRecipient = nil, nil
     local objEnd = firstPrepIdx and (firstPrepIdx - 1) or #tokens
     if objEnd >= restStart then
         if frame.ditransitive == true and objEnd > restStart then
@@ -389,9 +266,7 @@ function Internal.ParseInner(normalized, symbols, parseOpts)
                 directObj = cleanNounPhrase(tokens, restStart + 1, objEnd)
             end
         end
-        if not directObj then
-            directObj = cleanNounPhrase(tokens, restStart, objEnd)
-        end
+        if not directObj then directObj = cleanNounPhrase(tokens, restStart, objEnd) end
         if directObj == "" then directObj = nil end
     end
 
@@ -401,19 +276,15 @@ function Internal.ParseInner(normalized, symbols, parseOpts)
         while i <= #tokens do
             local role, step = isPrepAt(tokens, i, frame)
             if role then
-                local npStart = i + step
-                local npEnd = npStart
+                local npStart, npEnd = i + step, i + step
                 while npEnd <= #tokens do
-                    local nextRole = isPrepAt(tokens, npEnd, frame)
-                    if npEnd > npStart and nextRole then break end
+                    if npEnd > npStart and isPrepAt(tokens, npEnd, frame) then break end
                     npEnd = npEnd + 1
                 end
                 npEnd = npEnd - 1
                 if npEnd >= npStart then
                     local phrase = cleanNounPhrase(tokens, npStart, npEnd)
-                    if phrase ~= "" and not roles[role] then
-                        roles[role] = phrase
-                    end
+                    if phrase ~= "" and not roles[role] then roles[role] = phrase end
                 end
                 i = npEnd + 1
             else
@@ -422,46 +293,35 @@ function Internal.ParseInner(normalized, symbols, parseOpts)
         end
     end
 
-    local recipient = ditransRecipient or roles.recipient
-    local spatial = roles.spatial
-    local source = roles.source
-
+    local recipient, spatial, source = ditransRecipient or roles.recipient, roles.spatial, roles.source
     if directObj and frame.objectAction then
         if type(symbols) == "table" and not string.find(directObj, " ", 1, true) then
-            for si = restStart, #tokens do
+            for si = 1, #symbols do
                 local s = symbols[si]
                 if type(s) == "table" and s.matchType == "verb_form"
+                    and (not s.verbForm or s.verbForm.form ~= "LEXEME")
+                    and (s.startToken == nil or s.startToken >= restStart)
                     and string.lower(tostring(s.text or "")) == string.lower(directObj)
                 then
                     return nil, usedFuzzy
                 end
             end
         end
-        local slots = {
-            negated = negated,
-            source = source,
-            recipient = recipient,
-        }
+        local slots = { negated = negated, source = source, recipient = recipient }
         if frame.objectAsTarget == true then
             slots.target = directObj
             if spatial then slots.destination = spatial end
         else
             slots.object = directObj
-            if spatial then
-                slots.destination = spatial
-                slots.target = spatial
-            end
+            if spatial then slots.destination = spatial; slots.target = spatial end
         end
         return buildCandidate(normalized, frameID, frame, "transitive", frame.objectAction, slots, 66), usedFuzzy
     end
 
     if spatial and frame.spatialAction then
-        local targetValue = DEICTIC_THERE[spatial] and { reference = "THAT" } or spatial
+        local targetValue = Internal.DEICTIC_THERE[spatial] and { reference = "THAT" } or spatial
         return buildCandidate(normalized, frameID, frame, "spatial", frame.spatialAction, {
-            target = targetValue,
-            source = source,
-            recipient = recipient,
-            negated = negated,
+            target = targetValue, source = source, recipient = recipient, negated = negated,
         }, 65), usedFuzzy
     end
 

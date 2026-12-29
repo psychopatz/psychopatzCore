@@ -29,6 +29,7 @@
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
       "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
@@ -247,6 +248,7 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "ActionContract": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "AffectiveFallbackScorer": [
@@ -367,6 +369,7 @@
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
     ],
     "DialogueTurn": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "EpistemicReference": [
@@ -412,6 +415,7 @@
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
     "LexiconRegistry": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
     ],
@@ -421,6 +425,7 @@
     "LoadBuiltins": [
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
@@ -778,6 +783,7 @@
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
     "PsychopatzConversationChannel": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua",
@@ -918,6 +924,7 @@
       "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
       "tests/domains/social_conversation/core_performance_animations_test.lua",
@@ -928,6 +935,7 @@
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua"
     ],
     "PsychopatzGiftOffer": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua"
     ],
     "PsychopatzGossip": [
@@ -1154,6 +1162,7 @@
     ],
     "PsychopatzSemantic": [
       "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -1164,10 +1173,14 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzSemanticAutocomplete": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua"
     ],
     "PsychopatzSemanticClausePreParser": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "PsychopatzSemanticClauseSplitter": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua"
     ],
     "PsychopatzSemanticEnglishNLP": [
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
@@ -1205,11 +1218,15 @@
     "PsychopatzSemanticPredicate": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
+    "PsychopatzSemanticQuantity": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua"
+    ],
     "PsychopatzSemanticRegistry": [
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "PsychopatzSemanticVerbFrameParser": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "PsychopatzSocial": [
@@ -1493,8 +1510,14 @@
       "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
+    "SocialIntents_EN": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua"
+    ],
     "SocialInteractionRegistry": [
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
+    ],
+    "SpatialAndNavigation_EN": [
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua"
     ],
     "SpeechTransport": [
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
@@ -1523,6 +1546,7 @@
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
@@ -1673,6 +1697,7 @@
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
       "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
+      "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
@@ -2297,6 +2322,13 @@
         "file": "tests/domains/social_conversation/core_performance_animations_test.lua",
         "start": 167,
         "end": 301
+      }
+    ],
+    "capabilities_fact_responders_autocomplete_and_ring_cache": [
+      {
+        "file": "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
+        "start": 158,
+        "end": 193
       }
     ],
     "capability_contract": [
@@ -3671,6 +3703,13 @@
         "end": 191
       }
     ],
+    "quantity_parser_units_and_singularization": [
+      {
+        "file": "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
+        "start": 31,
+        "end": 64
+      }
+    ],
     "qud_stack_bare_fragments_and_two_turn_expiry": [
       {
         "file": "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
@@ -4245,6 +4284,13 @@
         "end": 14
       }
     ],
+    "spoken_gift_pipeline_and_item_matcher": [
+      {
+        "file": "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
+        "start": 104,
+        "end": 156
+      }
+    ],
     "square_rules": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -4705,6 +4751,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
         "start": 2413,
         "end": 2561
+      }
+    ],
+    "verb_lexemes_fuzzy_shield_and_unified_clause_splitter": [
+      {
+        "file": "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
+        "start": 66,
+        "end": 102
       }
     ],
     "vile_harassment_classification_and_safety_invariant": [

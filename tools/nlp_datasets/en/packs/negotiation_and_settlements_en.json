@@ -4,6 +4,7 @@
   "owner": "DynamicTrading",
   "moduleName": "NegotiationAndSettlements_EN",
   "lang": "EN",
+  "capabilitiesRequired": ["dt.trade"],
   "description": "DynamicTrading category browsing, bulk-deal haggling, settlement/faction intel, and caravan route rumors (E7B Batch B).",
   "intents": [
     {

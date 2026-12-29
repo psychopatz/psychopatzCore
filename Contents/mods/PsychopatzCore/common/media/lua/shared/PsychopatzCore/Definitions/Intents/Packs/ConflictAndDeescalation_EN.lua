@@ -3,6 +3,7 @@
 
 local dataset = {
     packID = "core.conflict_deescalation.en",
+    owner = "PsychopatzCore",
     intents = {
         {
             id = "e7b_conflict_surrender_hands_up",

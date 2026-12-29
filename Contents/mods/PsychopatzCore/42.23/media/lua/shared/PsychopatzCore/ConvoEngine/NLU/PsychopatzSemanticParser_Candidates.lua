@@ -84,52 +84,32 @@ end
 local function hasCapability(caps, capName)
     if not caps then return false end
     if caps[capName] == true then return true end
-    for _, c in ipairs(caps) do
-        if c == capName then return true end
+    local low = string.lower(tostring(capName or ""))
+    if caps[low] == true then return true end
+    for i = 1, #caps do
+        local c = caps[i]
+        if c == capName or (type(c) == "string" and string.lower(c) == low) then return true end
     end
     return false
 end
 
-function Internal.CollectCandidates(
-    patterns,
-    symbols,
-    normalized,
-    pass,
-    analysis,
-    recovery,
-    options
-)
-    local pm = Semantics.PatternMatcher or PatternMatcher
-    local confMod = Semantics.Confidence or Confidence
-    local output = {}
-    local recoveryPenalty = recovery and tonumber(recovery.cost) or 0
+function Internal.CollectCandidates(patterns, symbols, normalized, pass, analysis, recovery, options)
+    local pm, confMod = Semantics.PatternMatcher or PatternMatcher, Semantics.Confidence or Confidence
+    local output, recoveryPenalty = {}, recovery and tonumber(recovery.cost) or 0
     local caps = options and (options.capabilities or (options.context and options.context.capabilities))
-    for _, candidatePattern in ipairs(patterns) do
-        local pattern = candidatePattern
-        local allowed = true
-        local req = pattern.capabilityRequired or pattern.capabilitiesRequired
+    for _, pattern in ipairs(patterns) do
+        local allowed, req = true, pattern.capabilityRequired or pattern.capabilitiesRequired
         if req then
             if type(req) == "string" then
-                if caps ~= nil then
-                    allowed = hasCapability(caps, req)
-                elseif options and options.strictCapabilities == true then
-                    allowed = false
-                end
+                allowed = (caps ~= nil) and hasCapability(caps, req) or not (options and options.strictCapabilities == true)
             elseif type(req) == "table" then
                 for _, capName in ipairs(req) do
                     if caps ~= nil then
-                        if not hasCapability(caps, capName) then
-                            allowed = false
-                            break
-                        end
-                    elseif options and options.strictCapabilities == true then
-                        allowed = false
-                        break
-                    end
+                        if not hasCapability(caps, capName) then allowed = false; break end
+                    elseif options and options.strictCapabilities == true then allowed = false; break end
                 end
             end
         end
-
         if allowed then
             local match = pm.Match(pattern, symbols, normalized)
             if match then
@@ -139,20 +119,11 @@ function Internal.CollectCandidates(
                     details.recoveryPenalty = recoveryPenalty
                 end
                 output[#output + 1] = {
-                    pattern = pattern,
-                    match = match,
-                    score = score,
-                    details = details,
-                    pass = pass,
+                    pattern = pattern, match = match, score = score, details = details, pass = pass,
                     exact = pass == "exact",
-                    fuzzy = pass == "fuzzy"
-                        or (tonumber(match.fuzzyCount) or 0) > 0
-                        or analysis.fuzzyMatch == true,
-                    recovered = recovery ~= nil,
-                    recovery = recovery,
-                    normalized = normalized,
-                    symbols = symbols,
-                    analysis = analysis,
+                    fuzzy = pass == "fuzzy" or (tonumber(match.fuzzyCount) or 0) > 0 or analysis.fuzzyMatch == true,
+                    recovered = recovery ~= nil, recovery = recovery, normalized = normalized,
+                    symbols = symbols, analysis = analysis,
                 }
             end
         end

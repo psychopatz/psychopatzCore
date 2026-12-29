@@ -4,6 +4,8 @@
   "owner": "PsychopatzCore",
   "moduleName": "SpatialAndNavigation_EN",
   "lang": "EN",
+  "capabilitiesRequired": ["hoomans.companion_orders"],
+  "modes": ["in_person"],
   "description": "1993 tactical spatial navigation orders: upstairs/downstairs, roof, back door, parking lot, next room, stay by the truck (E7B Batch B).",
   "intents": [
     {

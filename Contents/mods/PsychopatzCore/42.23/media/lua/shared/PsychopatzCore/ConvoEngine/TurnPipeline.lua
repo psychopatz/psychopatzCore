@@ -25,8 +25,11 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 local Pipeline = PsychopatzCore.ConvoEngine.TurnPipeline or {}
 PsychopatzCore.ConvoEngine.TurnPipeline = Pipeline
 
-Pipeline.VERSION = 3
+Pipeline.VERSION = 4
 Pipeline.ResolveGroundedFactReply = TurnFacts.ResolveGroundedFactReply
+Pipeline.RegisterFactResponder = TurnFacts.RegisterFactResponder
+Pipeline.UnregisterFactResponder = TurnFacts.UnregisterFactResponder
+Pipeline.ListFactResponders = TurnFacts.ListFactResponders
 Pipeline.ResetSocialDedup = SocialTurn.ResetDedup
 TurnBridges.attach(Pipeline)
 

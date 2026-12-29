@@ -3,6 +3,7 @@
 
 local dataset = {
     packID = "core.social_intents.en",
+    owner = "PsychopatzCore",
     intents = {
         {
             id = "empathy_hang_in",

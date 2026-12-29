@@ -207,7 +207,7 @@ return function(SocialApology)
         utterance = "Sorry about my mouth earlier - I shouldn't have snapped at you.",
         topic = "apology_profanity",
         memories = { "social_insult", "social_hostile_remark", "social_mock", "insult", "profanity" },
-        keywords = { "my mouth", "snapped", "insulted", "cursing", "swearing", "what i said", "rude", "being a jerk", "yelling" },
+        keywords = { "my mouth", "snapped", "insulted", "cursing", "swearing", "what i said", "rude", "being a jerk", "yelling", "yelled", "shouted" },
     })
 
     SocialApology.RegisterOffense("time_waster", {

@@ -86,6 +86,10 @@ local function buildIndexFromRaw(rawDataset)
     local classMeta = {}
     local numClasses = 0
 
+    local packCaps = type(rawDataset.capabilitiesRequired) == "table" and rawDataset.capabilitiesRequired or nil
+    local packModes = type(rawDataset.modes) == "table" and rawDataset.modes or nil
+    local packOwner = rawDataset.owner
+
     for i = 1, #rawList do
         local entry = rawList[i]
         if type(entry) == "table" and entry.id ~= nil then
@@ -99,6 +103,9 @@ local function buildIndexFromRaw(rawDataset)
                 topic = entry.topic,
                 subject = entry.subject,
                 socialContext = entry.socialContext,
+                capabilitiesRequired = type(entry.capabilitiesRequired) == "table" and entry.capabilitiesRequired or packCaps,
+                modes = type(entry.modes) == "table" and entry.modes or packModes,
+                owner = entry.owner or packOwner,
             }
             local phrases, seen, classFeats = {}, {}, {}
             local examples = type(entry.examples) == "table" and entry.examples or {}
@@ -152,10 +159,9 @@ local function buildIndexFromRaw(rawDataset)
     end
 
     return {
-        packID = rawDataset.packID,
-        exact = exact,
-        idf = idf,
-        intents = intents,
+        packID = rawDataset.packID, owner = packOwner,
+        capabilitiesRequired = packCaps, modes = packModes,
+        exact = exact, idf = idf, intents = intents,
     }
 end
 
@@ -262,22 +268,13 @@ function Classifier.Classify(normalized, options)
         local ds = Classifier.Datasets[Classifier.DatasetOrder[d]]
         if type(ds) == "table" and type(ds.exact) == "table" and type(ds.intents) == "table" then
             local exactKey = ds.exact[normText]
-            if not exactKey and type(Classifier.RepairTranspositions) == "function" then
-                local rep = Classifier.RepairTranspositions(normText, ds.idf)
-                if rep then
-                    repairedNorm = repairedNorm or rep
-                    exactKey = ds.exact[rep]
-                end
-            end
-            if exactKey and ds.intents[exactKey] then
-                return buildIRCandidate(
-                    normalized,
-                    ds.intents[exactKey],
-                    Classifier.EXACT_PHRASE_SCORE,
-                    "exact_phrase",
-                    negated
-                )
-            end
+        if not exactKey and type(Classifier.RepairTranspositions) == "function" then
+            local rep = Classifier.RepairTranspositions(normText, ds.idf)
+            if rep then repairedNorm = repairedNorm or rep; exactKey = ds.exact[rep] end
+        end
+        if exactKey and ds.intents[exactKey] then
+            return buildIRCandidate(normalized, ds.intents[exactKey], Classifier.EXACT_PHRASE_SCORE, "exact_phrase", negated)
+        end
         end
     end
 

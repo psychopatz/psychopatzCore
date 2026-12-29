@@ -3,6 +3,7 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Semantics = PsychopatzCore.ConvoEngine.NLU
 local Normalizer = Semantics.Normalizer
 local Registry = Semantics.Registry
@@ -11,6 +12,118 @@ local normalizeAlias = Registry.NormalizeAlias
 local copyValue = Internal.CopyValue
 local bumpRevision = Internal.BumpRevision
 local removeAlias = Internal.RemoveAlias
+
+function Registry.RegisterVerbForm(definition)
+    if type(definition) ~= "table"
+        or type(definition.surface) ~= "string"
+        or type(definition.concept) ~= "string"
+        or type(definition.lemma) ~= "string"
+        or type(definition.form) ~= "string"
+    then
+        return false, "invalid_verb_form"
+    end
+
+    local surface = Normalizer.NormalizePhrase(definition.surface)
+    local lemma = Normalizer.NormalizePhrase(definition.lemma)
+    local concept = definition.concept
+    local form = string.upper(definition.form)
+    if surface == "" or lemma == "" or form == "" then
+        return false, "invalid_verb_form"
+    end
+    if not Registry.Concepts[concept] then
+        return false, "unknown_verb_form_concept"
+    end
+
+    local existing = Registry.VerbForms[surface]
+    local predicateConcept = nil
+    if type(existing) == "table" then
+        if existing.form == "LEXEME" then
+            predicateConcept = existing.concept
+        elseif existing.concept ~= concept
+            or existing.lemma ~= lemma
+            or existing.form ~= form
+        then
+            return false, "verb_form_conflict"
+        else
+            return true, existing
+        end
+    end
+
+    local normalized = {
+        surface = surface,
+        concept = concept,
+        lemma = lemma,
+        form = form,
+        predicateConcept = predicateConcept,
+        owner = definition.owner,
+    }
+    Registry.VerbForms[surface] = normalized
+
+    local tokenCount = 0
+    for _ in string.gmatch(surface, "%S+") do tokenCount = tokenCount + 1 end
+    if tokenCount > Registry.MaxPhraseTokens then
+        Registry.MaxPhraseTokens = tokenCount
+    end
+    bumpRevision()
+    return true, normalized
+end
+
+function Registry.LookupVerbForm(surface)
+    return Registry.VerbForms[surface]
+end
+
+function Registry.RegisterSpeechAct(definition, metadata)
+    if type(definition) == "string" then
+        definition = { id = definition, metadata = metadata }
+    end
+    if type(definition) ~= "table"
+        or type(definition.id) ~= "string"
+        or definition.id == ""
+    then
+        return false, "invalid_speech_act"
+    end
+    local normalized = {
+        id = definition.id,
+        owner = definition.owner,
+        metadata = copyValue(definition.metadata) or {},
+    }
+    Registry.SpeechActs[normalized.id] = normalized
+    bumpRevision()
+    return true, normalized
+end
+
+function Registry.GetSpeechAct(id)
+    return Registry.SpeechActs[id]
+end
+
+function Registry.ListSpeechActs()
+    local output = {}
+    for id in pairs(Registry.SpeechActs) do output[#output + 1] = id end
+    PC_Util.sort(output)
+    return output
+end
+
+function Registry.ListConcepts()
+    local output = {}
+    for id in pairs(Registry.Concepts) do output[#output + 1] = id end
+    PC_Util.sort(output)
+    return output
+end
+
+function Registry.Reset()
+    Registry.Concepts = {}
+    Registry.Aliases = {}
+    Registry.VerbForms = {}
+    Registry.SpeechActs = {}
+    Registry.Patterns = {}
+    Registry.PatternOrder = {}
+    Registry.OrderedPatterns = {}
+    Registry._patternsDirty = false
+    Registry._patternIndex = nil
+    Registry._patternIndexRev = -1
+    Registry.MaxPhraseTokens = 1
+    bumpRevision()
+end
 
 function Registry.RegisterPattern(definition)
     if type(definition) ~= "table"

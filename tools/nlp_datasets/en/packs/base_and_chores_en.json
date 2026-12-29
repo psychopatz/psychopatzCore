@@ -4,6 +4,8 @@
   "owner": "ProjectHoomans",
   "moduleName": "BaseAndChores_EN",
   "lang": "EN",
+  "capabilitiesRequired": ["hoomans.companion_orders"],
+  "modes": ["in_person"],
   "description": "1993 safehouse barricading, generator fuel, farming/water, loot sorting, vehicle upkeep, and watch shift intents (E7B Batch B).",
   "intents": [
     {

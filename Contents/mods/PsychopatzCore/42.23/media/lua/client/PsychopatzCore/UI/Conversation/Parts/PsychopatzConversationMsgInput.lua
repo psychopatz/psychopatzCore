@@ -181,6 +181,7 @@ end
 end
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput_Controls"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput_Layout"
+require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput_Autocomplete"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput_Interaction"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput_Visuals"
 
