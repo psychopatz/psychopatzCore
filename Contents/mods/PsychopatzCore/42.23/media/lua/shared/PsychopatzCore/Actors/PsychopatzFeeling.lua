@@ -136,7 +136,7 @@ function Feeling.GetPAD(actor, targetKey, context, nowHours, preAxes)
         axes = prof and prof.axes or {}
     end
     local base = PAD.Baseline(axes, context)
-    if aKey == "" then return base, false, nil end
+    if aKey == "" or #Feeling._padStore.order == 0 then return base, false, nil end
 
     local key = stimKey(aKey, targetKey)
     local entry = PAD.ReadKey(Feeling._padStore, key)

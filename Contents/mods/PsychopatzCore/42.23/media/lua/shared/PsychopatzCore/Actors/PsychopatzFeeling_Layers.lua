@@ -144,7 +144,7 @@ function Layers.PurgeByPrefix(store, order, prefix)
 end
 
 function Layers.ReadActiveStimulus(Feeling, actorKey, targetKey, nowHours)
-    if actorKey == "" then return nil end
+    if actorKey == "" or #Feeling._stimulusOrder == 0 then return nil end
     local key = tostring(actorKey) .. "::" .. tostring(targetKey or "*")
     local entry = Feeling._stimuli[key]
     if not entry and targetKey and targetKey ~= "*" then

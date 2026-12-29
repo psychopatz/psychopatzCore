@@ -72,13 +72,16 @@ local function clampAxis(v)
     return math.floor(n + 0.5)
 end
 
-local function stableHash(text)
-    local h = 5381
+local function continueHash(h, text)
     local s = tostring(text or "")
     for i = 1, #s do
         h = ((h * 33) + string.byte(s, i)) % 2147483647
     end
     return h
+end
+
+local function stableHash(text)
+    return continueHash(5381, text)
 end
 
 local function normLower(v)
@@ -251,6 +254,7 @@ function Personality.Resolve(actor, options)
     local explicitSet = nil
     local axes = {}
     local nudges = ROLE_NUDGES[roleKey]
+    local seedPersHash = (not neutralBase) and continueHash(stableHash(seed), ":pers:") or 0
     for i = 1, #Personality.AXES do
         local axis = Personality.AXES[i]
         local expVal = explicit and readExplicitAxis(explicit, axis, unitScale) or nil
@@ -259,7 +263,7 @@ function Personality.Resolve(actor, options)
             explicitSet = explicitSet or {}
             explicitSet[axis] = true
         else
-            local base = neutralBase and 50 or (18 + (stableHash(seed .. ":pers:" .. axis) % 65))
+            local base = neutralBase and 50 or (18 + (continueHash(seedPersHash, axis) % 65))
             if nudges and nudges[axis] then base = base + nudges[axis] end
             axes[axis] = clampAxis(base)
         end
