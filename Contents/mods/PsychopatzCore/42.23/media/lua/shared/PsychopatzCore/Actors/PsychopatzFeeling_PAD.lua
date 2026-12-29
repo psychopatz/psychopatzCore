@@ -153,7 +153,12 @@ function PAD.ComputeActImpulse(actID, axes, rel, opts)
     if id == "APOLOGIZE" then
         local out = normLower(opts.apologyOutcome or "")
         if out == "unforgivable" or out == "no_grievance" then return 0, 0, 0, nil, "pad:apology_" .. out end
-        if out == "generic_mismatch" or opts.apologyAccepted == false then return 4, -4, 0, "suspicious", "pad:apology_insufficient" end
+        if out == "generic_mismatch" or opts.apologyAccepted == false then return 2, -2, 0, "suspicious", "pad:apology_insufficient" end
+        if out == "needs_gift_or_deed" then
+            local gradV = (opts.specificMatch == true) and (14 + (frg / 100) * 8) or 8
+            local gradA = (opts.specificMatch == true) and -14 or -8
+            return gradV, gradA, -2, (opts.specificMatch == true) and nil or "suspicious", "pad:apology_gradual"
+        end
         local recV = 18 + (frg / 100) * 12 + (out == "matched_specific" and 6 or 0)
         return recV, -20, -4, nil, "pad:apology_accepted"
     end

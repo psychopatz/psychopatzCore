@@ -26,6 +26,115 @@ local function isFarewellRow(row)
     return row.isFarewell == true or row.band == "farewell" or row.close == true
 end
 
+local CHEERFUL_CHITCHAT_IDS = {
+    ["question.whats_up"] = true, ["hub.whats_up"] = true, ["whats_up"] = true,
+    ["hub.about_you"] = true, ["about_you"] = true, ["tell_joke"] = true,
+    ["question.wellbeing"] = true, ["social.small_talk"] = true, ["i_hear_you"] = true,
+}
+
+local CHEERFUL_CHITCHAT_LABELS = {
+    ["what's up?"] = true, ["whats up?"] = true, ["i hear you."] = true,
+    ["how are you?"] = true, ["are you ok?"] = true, ["are you okay?"] = true,
+    ["tell me a joke."] = true, ["tell me a joke"] = true, ["tell me about yourself."] = true,
+}
+
+local function resolveActiveGist(ctx)
+    if type(ctx) ~= "table" then return nil end
+    if type(ctx.gist) == "table" and ctx.gist.unresolvedOffense then return ctx.gist end
+    local actorID = ctx.actorID or ctx.npcID or (type(ctx.actor) == "table" and (ctx.actor.actorID or ctx.actor.id))
+    if not actorID then return nil end
+    local mem = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.SessionMemory or nil
+    if mem and type(mem.GetGist) == "function" then
+        local g = mem.GetGist(actorID, ctx.targetKey or "player:local")
+        if type(g) == "table" and g.unresolvedOffense then return g end
+    end
+    return nil
+end
+
+function TopicRegistry.HasUnresolvedGrievance(ctx)
+    return resolveActiveGist(ctx) ~= nil
+end
+
+function TopicRegistry.IsCheerfulChitchatRow(row)
+    if type(row) ~= "table" then return false end
+    if isFarewellRow(row) or row.band == "urgent" then return false end
+    local sk = string.upper(tostring(row.semanticKey or ""))
+    if string.find(sk, "^REPAIR:") or string.find(sk, "^QUD:") or string.find(sk, "^HOOK:") then
+        return false
+    end
+    local id = string.lower(tostring(row.id or row.topicID or ""))
+    if CHEERFUL_CHITCHAT_IDS[id] then return true end
+    local lbl = string.lower(tostring(row.label or row.text or ""))
+    return CHEERFUL_CHITCHAT_LABELS[lbl] == true
+end
+
+function TopicRegistry.BuildGrievanceRepairChoices(ctx)
+    local gist = resolveActiveGist(ctx)
+    if not gist then return {} end
+    local Apology = PsychopatzCore and PsychopatzCore.SocialApology or nil
+    local offDef = (Apology and type(Apology.GetOffense) == "function")
+        and Apology.GetOffense(gist.unresolvedOffense) or nil
+    local apLabel = (offDef and offDef.label) or "Look, I crossed the line - I'm sorry."
+    local apUtt = (offDef and offDef.utterance) or "Look, what I said was out of line - I'm sorry."
+    if gist.unresolvedOffense == "profanity" then
+        apLabel = "Sorry about my mouth earlier."
+    end
+    local rows = {
+        {
+            id = "repair.apologize_specific",
+            label = apLabel,
+            text = apLabel,
+            utterance = apUtt,
+            band = "urgent",
+            salience = 98,
+            variant = "warning",
+            semanticKey = "REPAIR:APOLOGIZE",
+            intent = "APOLOGIZE",
+            speechAct = "APOLOGIZE",
+        },
+        {
+            id = "repair.back_off",
+            label = "Alright, I'll back off.",
+            text = "Alright, I'll back off.",
+            utterance = "Alright, I'll back off and give you space.",
+            band = "urgent",
+            salience = 95,
+            variant = "quiet",
+            semanticKey = "REPAIR:BACK_OFF",
+            intent = "FAREWELL",
+            speechAct = "FAREWELL",
+        },
+    }
+    local ch = string.lower(tostring(ctx and (ctx.channel or ctx.channelMedium) or "in_person"))
+    if gist.offenseSeverity == "severe" and ch ~= "radio" then
+        rows[#rows + 1] = {
+            id = "repair.peace_offering",
+            label = "Let me make it up to you.",
+            text = "Let me make it up to you.",
+            utterance = "Let me make it up to you - I've got something you can use.",
+            band = "urgent",
+            salience = 92,
+            variant = "primary",
+            semanticKey = "REPAIR:PEACE_OFFERING",
+            intent = "OFFER",
+            action = "GIFT",
+        }
+    end
+    return rows
+end
+
+TopicRegistry.RegisterShortcutProvider("core.grievance_repair", {
+    owner = "PsychopatzCore",
+    priority = 98,
+    surfaces = { "root", "inline", "radio" },
+    matches = function(ctx)
+        return TopicRegistry.HasUnresolvedGrievance(ctx)
+    end,
+    collect = function(ctx)
+        return TopicRegistry.BuildGrievanceRepairChoices(ctx)
+    end,
+})
+
 local function bandRank(row)
     if isFarewellRow(row) then return 999 end
     local bands = TopicRegistry.BAND_ORDER or {}
@@ -92,12 +201,14 @@ function TopicRegistry.ProjectShortcuts(ctx, opts)
         activeHub = nil
     end
 
+    local hasGrievance = TopicRegistry.HasUnresolvedGrievance(ctx)
     local filtered = {}
     for i = 1, #all do
         local row = all[i]
         local hideEmptyHub = (not flattenHubs) and row.opensHub and row.autoHideWhenEmpty ~= false
             and (childCountByHub[row.opensHub] or 0) == 0
-        if not hideEmptyHub and rowMatchesHub(row, activeHub, flattenHubs) then
+        local hideCheerful = hasGrievance and TopicRegistry.IsCheerfulChitchatRow(row)
+        if not hideEmptyHub and not hideCheerful and rowMatchesHub(row, activeHub, flattenHubs) then
             filtered[#filtered + 1] = row
         end
     end

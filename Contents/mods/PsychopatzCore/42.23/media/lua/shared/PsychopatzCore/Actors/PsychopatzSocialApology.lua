@@ -22,16 +22,6 @@ local SEVERITY_RANK = {
     severe = 3,
 }
 
-local UNFORGIVABLE_MEMORIES = {
-    killed_bonded_kin = true,
-    killed_family = true,
-    killed_lover = true,
-    killed_friend = true,
-    kin_killed = true,
-    murdered_bond = true,
-    player_killed_kin = true,
-}
-
 SocialApology._offenses = SocialApology._offenses or {}
 SocialApology._memoryToOffense = SocialApology._memoryToOffense or {}
 
@@ -76,74 +66,15 @@ function SocialApology.GetOffense(id)
     return SocialApology._offenses[id]
 end
 
--- Register canonical built-in offenses
-SocialApology.RegisterOffense("assault", {
-    severity = "severe",
-    label = "Apologize for hurting them",
-    utterance = "I'm sorry I hit you earlier - that was out of line.",
-    topic = "apology_assault",
-    memories = { "assault", "friendly_fire", "player_hit_npc" },
-    keywords = { "hit you", "shot you", "shooting you", "hurt you", "attacked you", "swung at you", "punched you" },
-})
-
-SocialApology.RegisterOffense("threat", {
-    severity = "severe",
-    label = "Apologize for threatening them",
-    utterance = "I'm sorry for threatening you - I crossed the line.",
-    topic = "apology_threat",
-    memories = { "social_threat", "threat" },
-    keywords = { "threatened you", "threatening you", "threat", "pointed my", "pulled a gun" },
-})
-
-SocialApology.RegisterOffense("betrayal", {
-    severity = "severe",
-    label = "Apologize for letting them down",
-    utterance = "I'm sorry I let you down back there - I shouldn't have done that.",
-    topic = "apology_betrayal",
-    memories = { "abandoned_in_combat", "lie_caught", "betrayal" },
-    keywords = { "abandoned", "left you", "lied", "betrayed", "ran off" },
-})
-
-SocialApology.RegisterOffense("profanity", {
-    severity = "moderate",
-    label = "Apologize for snapping at them",
-    utterance = "Sorry about my mouth earlier - I shouldn't have snapped at you.",
-    topic = "apology_profanity",
-    memories = { "social_insult", "social_hostile_remark", "social_mock", "insult" },
-    keywords = { "my mouth", "snapped", "insulted", "cursing", "swearing", "what i said", "rude", "being a jerk", "yelling" },
-})
-
-SocialApology.RegisterOffense("time_waster", {
-    severity = "moderate",
-    label = "Apologize for wasting their time",
-    utterance = "Sorry for wasting your time earlier.",
-    topic = "apology_time_waster",
-    memories = { "dt.player.time_waster", "rendezvous_wasted", "time_waster" },
-    keywords = { "wasting your time", "wasted your time", "kept you waiting", "standing you up", "no show" },
-})
-
-SocialApology.RegisterOffense("ripoff", {
-    severity = "moderate",
-    label = "Apologize for the bad deal",
-    utterance = "Sorry about shorting you on that deal earlier.",
-    topic = "apology_ripoff",
-    memories = { "ripoff", "fee_reneged" },
-    keywords = { "ripping you off", "ripped you off", "shorted you", "bad deal", "cheated you", "fee" },
-})
-
-SocialApology.RegisterOffense("general", {
-    severity = "mild",
-    label = "Apologize",
-    utterance = "Look, I'm sorry about earlier.",
-    topic = "apology_general",
-    memories = {},
-    keywords = {},
-})
+local registerDefaultOffenses = require "PsychopatzCore/Actors/PsychopatzSocialApology_Offenses"
+if type(registerDefaultOffenses) == "function" then
+    registerDefaultOffenses(SocialApology)
+end
 
 function SocialApology.ExtractTopicFromText(rawText)
     local lower = string.lower(tostring(rawText or ""))
     if lower == "" then return "general" end
-    local order = { "assault", "threat", "betrayal", "profanity", "time_waster", "ripoff" }
+    local order = { "assault", "threat", "betrayal", "vile_harassment", "profanity", "time_waster", "ripoff" }
     for i = 1, #order do
         local def = SocialApology._offenses[order[i]]
         if def and type(def.keywords) == "table" then
@@ -158,72 +89,10 @@ function SocialApology.ExtractTopicFromText(rawText)
 end
 
 local function lookupRelationship(actorSocial, targetKey)
-    if type(actorSocial) ~= "table" then return nil end
-    local rels = type(actorSocial.relationships) == "table" and actorSocial.relationships or nil
-    if not rels then return nil end
-    local key = tostring(targetKey or "player:local")
-    if type(rels[key]) == "table" then return rels[key] end
-    local alt = string.gsub(key, "^player:", "")
-    if type(rels[alt]) == "table" then return rels[alt] end
+    if type(SocialApology._lookupRelationship) == "function" then
+        return SocialApology._lookupRelationship(actorSocial, targetKey)
+    end
     return nil
-end
-
-local function matchesTargetKey(candidate, targetKey)
-    local c = tostring(candidate or "")
-    local t = tostring(targetKey or "")
-    if c == "" or t == "" then return false end
-    if c == t then return true end
-    local cStrip = string.gsub(c, "^player:", "")
-    local tStrip = string.gsub(t, "^player:", "")
-    return cStrip == tStrip
-end
-
--- Checks permanent kin-harm memories AND SocialBonds deceased-bond killer markers.
-function SocialApology.IsUnforgivable(actorSocial, targetKey, actor)
-    local social = actorSocial or (type(actor) == "table" and actor.social) or nil
-    local rel = lookupRelationship(social, targetKey)
-    local checkLists = {}
-    if rel and type(rel.memories) == "table" then
-        checkLists[#checkLists + 1] = rel.memories
-    end
-    if type(social) == "table" and type(social.memories) == "table" then
-        checkLists[#checkLists + 1] = social.memories
-    end
-    for li = 1, #checkLists do
-        local list = checkLists[li]
-        for i = 1, #list do
-            local m = list[i]
-            if type(m) == "table" then
-                local mType = string.lower(tostring(m.type or ""))
-                if UNFORGIVABLE_MEMORIES[mType] then
-                    if not m.aboutKey and not m.subjectKey
-                        or matchesTargetKey(m.aboutKey or m.subjectKey, targetKey)
-                    then
-                        return true, mType
-                    end
-                end
-            end
-        end
-    end
-
-    -- Check SocialBonds edges on actorSocial for bonded family/lover/friend killed by targetKey
-    if type(social) == "table" and type(social.relationships) == "table" then
-        for _, edge in pairs(social.relationships) do
-            if type(edge) == "table" and type(edge.bond) == "table" then
-                local cls = string.lower(tostring(edge.bond.class or ""))
-                if cls == "family" or cls == "lover" or cls == "friend" then
-                    local meta = type(edge.bond.meta) == "table" and edge.bond.meta or nil
-                    local killer = (meta and (meta.killedBy or meta.killerKey))
-                        or edge.killedBy or edge.killerKey
-                    if killer and matchesTargetKey(killer, targetKey) then
-                        return true, "killed_bonded_kin"
-                    end
-                end
-            end
-        end
-    end
-
-    return false, nil
 end
 
 function SocialApology.ResolveTopGrievance(actorSocial, targetKey, actor)
@@ -268,15 +137,35 @@ function SocialApology.ResolveTopGrievance(actorSocial, targetKey, actor)
         end
     end
 
+    local gist = nil
+    local actorID = type(actor) == "table" and (actor.actorID or actor.actorId or actor.id) or (type(actor) == "string" and actor or nil)
+    local memMod = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.SessionMemory or nil
+    if actorID and memMod and type(memMod.GetGist) == "function" then
+        gist = memMod.GetGist(actorID, targetKey)
+    end
+    if type(gist) == "table" and gist.unresolvedOffense then
+        local gOff = SocialApology._offenses[string.lower(tostring(gist.unresolvedOffense))]
+            or SocialApology._offenses[SocialApology._memoryToOffense["social_" .. string.lower(tostring(gist.unresolvedOffense))] or ""]
+            or SocialApology._offenses.profanity
+        local gRank = SEVERITY_RANK[gist.offenseSeverity or (gOff and gOff.severity) or "moderate"] or 2
+        if gOff and gRank >= bestRank then
+            bestOffense = gOff
+            bestRank = gRank
+            bestMemType = "social_" .. tostring(gist.unresolvedOffense)
+        end
+    end
+
     if bestOffense then
         return {
             hasGrievance = true,
             offenseID = bestOffense.id,
-            severity = bestOffense.severity,
+            severity = (type(gist) == "table" and gist.offenseSeverity) or bestOffense.severity,
             unforgivable = false,
             memoryType = bestMemType,
             label = bestOffense.label,
             utterance = bestOffense.utterance,
+            offenseCount = (type(gist) == "table" and tonumber(gist.offenseCount)) or (rel and tonumber(rel.hostilityCount)) or 1,
+            offenseRef = type(gist) == "table" and gist.offenseRef or nil,
         }
     end
 
@@ -368,8 +257,12 @@ function SocialApology.Evaluate(actor, socialRel, spokenTopic, options)
     local isUnforgiving = forgiveness <= 35
     local isFedUp = options.fedUp == true
 
-    -- 3. Generic casual "sorry" / "my bad" for a severe offense -> callout mismatch
-    if top.severity == "severe" and topic == "general" then
+    local offenseCount = tonumber(top.offenseCount) or (socialRel and tonumber(socialRel.hostilityCount)) or 1
+    local topicMatches = (topic == top.offenseID)
+        or (top.offenseID == "vile_harassment" and topic == "profanity")
+
+    -- 3. Generic casual "sorry" / "my bad" for a severe or repeated offense -> callout mismatch
+    if (top.severity == "severe" or offenseCount >= 2) and topic == "general" then
         return {
             outcome = "generic_mismatch",
             topic = "apology_mismatch",
@@ -383,24 +276,26 @@ function SocialApology.Evaluate(actor, socialRel, spokenTopic, options)
         }
     end
 
-    -- 4. Severe offense or fedUp on an unforgiving actor -> words alone aren't enough
+    -- 4. Severe offense or fedUp on an unforgiving actor -> gradual recovery; words alone don't instantly clear everything
     if top.severity == "severe" or (isFedUp and isUnforgiving) then
-        local mult = (topic == top.offenseID) and 0.65 or 0.50
+        local mult = topicMatches and 0.80 or 0.50
+        local def = SocialApology._offenses[top.offenseID]
         return {
             outcome = "needs_gift_or_deed",
-            topic = "apology_needs_gift",
+            topic = (topicMatches and top.offenseID == "vile_harassment" and def and def.topic) or "apology_needs_gift",
             approvalDelta = math.max(2, math.floor(baseApproval * mult + 0.5)),
             respectDelta = math.max(1, math.floor(baseRespect * mult + 0.5)),
             resetsHostility = false,
             canClearFedUp = false,
             canReconcile = false,
             needsGift = true,
+            specificMatch = topicMatches,
             topGrievance = top,
         }
     end
 
     -- 5. Matched specific offense -> 1.5x recovery + offense-specific topic
-    if topic == top.offenseID and topic ~= "general" then
+    if topicMatches and topic ~= "general" then
         local def = SocialApology._offenses[top.offenseID]
         return {
             outcome = "matched_specific",

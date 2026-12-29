@@ -276,6 +276,14 @@ function Client.ApplyResult(args)
             if type(host.markDirty) == "function" then
                 host:markDirty(actorID)
             end
+            local perfPipe = PsychopatzCore and PsychopatzCore.Performance and PsychopatzCore.Performance.Pipeline or nil
+            if not (perfPipe and type(perfPipe.SyncRestingMood) == "function") then
+                pcall(require, "PsychopatzCore/Performance/PsychopatzPerformancePipeline_MoodSync")
+                perfPipe = PsychopatzCore and PsychopatzCore.Performance and PsychopatzCore.Performance.Pipeline or nil
+            end
+            if perfPipe and type(perfPipe.SyncRestingMood) == "function" then
+                perfPipe.SyncRestingMood(host, actorID, Client.State[actorID] or args)
+            end
         end
     end
     notifyListeners(args)

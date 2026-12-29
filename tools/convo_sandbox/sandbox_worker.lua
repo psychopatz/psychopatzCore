@@ -876,9 +876,16 @@ local function buildContext(npc, overrides)
         playerFatigue = tonumber(pNeeds.fatigue) or 0,
         action = p.lastEmote,
     }
-    -- Reuse real Dialogue.ProjectPersonalityContext so personality* bands match live play 1:1.
-    if Dialogue and type(Dialogue.ProjectPersonalityContext) == "function" and type(npc.personality) == "table" then
-        Dialogue.ProjectPersonalityContext(npc.personality, ctx)
+    -- Apply canonical Core ActorPersonality bands (handles 0..100 axes, role nudges, traits, and cadence).
+    local ActorPersCtx = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
+    if ActorPersCtx and type(ActorPersCtx.ApplyToDialogueContext) == "function" then
+        ActorPersCtx.ApplyToDialogueContext(ctx, npc, { mood = mood })
+    elseif Dialogue and type(Dialogue.ProjectPersonalityContext) == "function" and type(npc.personality) == "table" then
+        local normP = {}
+        for pk, pv in pairs(npc.personality) do
+            normP[pk] = (type(pv) == "number" and pv > 1) and (pv / 100.0) or pv
+        end
+        Dialogue.ProjectPersonalityContext(normP, ctx)
     end
     -- Apply dynamic per-NPC ctx.* overrides (tri-state: unset vs true/false/value).
     local npcCtx = ctxOverridesByNPC[npc.id]
@@ -1436,6 +1443,26 @@ local function buildLiveChoices(npc, sess)
         ["about_you"] = true,
     }
 
+    -- Band 0.5: Active unresolved grievance -> surface repair/de-escalation chips first
+    -- and suppress cheerful chitchat pills ("What's up?", "I hear you.", "Tell me about yourself.").
+    local hasGrievance = TopicRegistry and type(TopicRegistry.HasUnresolvedGrievance) == "function"
+        and TopicRegistry.HasUnresolvedGrievance(ctx) or false
+    if hasGrievance and type(TopicRegistry.BuildGrievanceRepairChoices) == "function" then
+        local repairRows = TopicRegistry.BuildGrievanceRepairChoices(ctx)
+        for i = 1, #repairRows do
+            local rr = repairRows[i]
+            push({
+                id = tostring(rr.id or ("repair_" .. i)),
+                kind = "repair",
+                band = "band1_repair",
+                label = tostring(rr.label or rr.text or ""),
+                utterance = tostring(rr.utterance or rr.label or ""),
+                source = "Core.GrievanceRepair",
+                variant = tostring(rr.variant or "warning"),
+            })
+        end
+    end
+
     -- Band 1a: Discovered-peer social inquiry follow-up chips.
     local coreSocialInq = PsychopatzCore and PsychopatzCore.ConvoEngine
         and PsychopatzCore.ConvoEngine.CoreSocialInquiry or nil
@@ -1477,7 +1504,10 @@ local function buildLiveChoices(npc, sess)
                     local lbl = pickSpokenDisplay(rawLbl, utt, cKind)
                     local lowLbl = string.lower(lbl)
                     local isCoreDuplicate = CORE_ROOT_IDS[cid] or lowLbl == "what's up?" or lowLbl == "tell me about yourself." or lowLbl == "who are you?"
-                    if not ABOUT_YOU_FACETS[cid] and not isCoreDuplicate and reactionCount < 2 then
+                    local hideCheerful = hasGrievance and TopicRegistry
+                        and type(TopicRegistry.IsCheerfulChitchatRow) == "function"
+                        and TopicRegistry.IsCheerfulChitchatRow({ id = cid, label = lbl, text = utt, band = "band1_reaction" })
+                    if not ABOUT_YOU_FACETS[cid] and not isCoreDuplicate and not hideCheerful and reactionCount < 2 then
                         if lbl == "" then lbl = cid end
                         if lbl ~= "" then
                             push({
@@ -1522,8 +1552,8 @@ local function buildLiveChoices(npc, sess)
         end
     end
 
-    -- Band 2b: Stable non-hostile core check-in & About You hub entry.
-    if not profile.isHostile and not profile.isTrader then
+    -- Band 2b: Stable non-hostile core check-in & About You hub entry (suppressed while unresolved grievance active).
+    if not profile.isHostile and not profile.isTrader and not hasGrievance then
         if hasWhatsUpInSuggestions or true then
             push({
                 id = "question.whats_up",
@@ -1643,6 +1673,7 @@ local function applySocialConsequences(npc, sess, bond, branch, ir, rawText, ctx
             ir = ir,
             branch = branch,
             rawText = rawText,
+            channelMedium = (ctx and (ctx.channel or ctx.channelMedium)) or "in_person",
             worldAgeHours = tonumber(w.worldAgeHours) or 48,
             patienceLevel = ctx and ctx.patienceLevel or nil,
             fedUp = ctx and ctx.fed_up == true or false,
@@ -2189,6 +2220,7 @@ local function selectReply(npc, text, wantExplain, opts)
     -- Apply unified Core social consequences + PAD + ConversationGist & re-check escalation cutoff.
     local deltas, socialRes = applySocialConsequences(npc, sess, bond, branch, ir, text, ctx)
     if type(socialRes) == "table" then
+        ctx.socialTurnResult = socialRes
         if type(socialRes.feeling) == "table" then
             ctx.feeling = socialRes.feeling.feeling
             ctx.feelingFamily = socialRes.feeling.feelingFamily
@@ -2206,20 +2238,26 @@ local function selectReply(npc, text, wantExplain, opts)
             end
         end
         if type(socialRes.gist) == "table" then ctx.gist = socialRes.gist end
+        if socialRes.escalationAction then ctx.escalationAction = socialRes.escalationAction end
     end
+    local escalationAction = type(socialRes) == "table" and socialRes.escalationAction or nil
     if (branch == "HOSTILE_REMARK_RECEIVED" or branch == "THREAT_RECEIVED")
         and ((socialRes and socialRes.hostileCutoff == true) or sess.hostilityCount >= 3 or (tonumber(bond.approval) or 0) <= -40)
     then
         closed = true
-        closedReason = "hostile_cutoff"
-        -- Re-select fed_up cutoff line if the previous selection wasn't already fed_up.
+        closedReason = (socialRes and socialRes.escalationExit) or "hostile_cutoff"
         local fedCtx, fedTok = buildRuntimeContext(npc, overrides, sess)
-        local fedLine, fedVid = Dialogue and Dialogue.Select(
-            branch == "THREAT_RECEIVED" and "semantic.threat" or "semantic.hostile_remark",
-            fedCtx, fedTok, salt .. ":fed"
-        )
+        local cutoffPool = "semantic.hostile_remark"
+        if socialRes and socialRes.actID == "HATE_SPEECH" then
+            cutoffPool = "social.act.hate_speech"
+        elseif socialRes and socialRes.actID == "VILE_HARASSMENT" then
+            cutoffPool = "social.act.vile_harassment"
+        elseif branch == "THREAT_RECEIVED" then
+            cutoffPool = "semantic.threat"
+        end
+        local fedLine, fedVid = Dialogue and Dialogue.Select(cutoffPool, fedCtx, fedTok, salt .. ":fed")
         if type(fedLine) == "string" and fedLine ~= "" then
-            replyText, variantID = fedLine, fedVid
+            replyText, chosenPool, variantID = fedLine, cutoffPool, fedVid
         end
     end
 
@@ -2271,6 +2309,24 @@ local function selectReply(npc, text, wantExplain, opts)
         local post = tp.PostDecision(text, ir or parsed, { branch = branch, reason = reason }, sess and sess.workingMemory or state.workingMemory, ctx, replyText)
         if post and type(post.reply) == "string" and post.reply ~= "" then
             replyText = post.reply
+            if type(post.grievanceGate) == "table" and post.grievanceGate.intercepted then
+                branch = post.grievanceGate.branch or "GRIEVANCE_INTERRUPTION"
+                chosenPool = post.grievanceGate.poolID or chosenPool
+                variantID = post.grievanceGate.variantID or variantID
+                source = "MicroPlanner.GrievanceGate"
+            elseif type(post.positiveGist) == "table" and post.positiveGist.applied then
+                chosenPool = post.positiveGist.poolID or chosenPool
+                variantID = post.positiveGist.variantID or variantID
+                source = "MicroPlanner.PositiveGist"
+            end
+            sess.lastReply = replyText
+            if #sess.lastMessages > 0 then sess.lastMessages[#sess.lastMessages].text = replyText end
+            if #hist > 0 then
+                hist[#hist].npc = replyText
+                hist[#hist].pool = chosenPool
+                hist[#hist].variant = variantID
+                hist[#hist].branch = branch
+            end
         end
         if post and type(post.fallbackResult) == "table" then
             local fb = post.fallbackResult
@@ -2302,6 +2358,7 @@ local function selectReply(npc, text, wantExplain, opts)
         reply = replyText,
         closed = closed,
         closedReason = closedReason,
+        escalationAction = escalationAction,
         reopened = reopened,
         deltas = deltas,
         openedStoryID = openedStoryID,
@@ -2338,6 +2395,9 @@ local function selectReply(npc, text, wantExplain, opts)
             deltas = deltas,
             closed = closed,
             closedReason = closedReason,
+            escalationAction = escalationAction,
+            apologyOutcome = type(socialRes) == "table" and type(socialRes.apologyEvaluation) == "table"
+                and socialRes.apologyEvaluation.outcome or nil,
             turn = turn,
             parse = parsed,
             lex = lexTrace,
@@ -2886,6 +2946,8 @@ local function synthesizeVariantContext(when)
             ctx[k] = val
         elseif type(val) == "table" and val[1] ~= nil then
             ctx[k] = val[1]
+        elseif type(val) == "table" and (val.min ~= nil or val.max ~= nil) then
+            ctx[k] = tonumber(val.min) or tonumber(val.max) or 0
         end
     end
     ctx.tokens = tokens

@@ -7,6 +7,7 @@ local SocialActRegistry = require "PsychopatzCore/ConvoEngine/Social/SocialActRe
 local SocialConsequences = require "PsychopatzCore/Actors/PsychopatzSocialConsequences"
 local SocialApology = require "PsychopatzCore/Actors/PsychopatzSocialApology"
 local Feeling = require "PsychopatzCore/Actors/PsychopatzFeeling"
+local Personality = require "PsychopatzCore/Actors/PsychopatzActorPersonality"
 local SessionMemory = require "PsychopatzCore/ConvoEngine/ConvoSessionMemory"
 
 local SocialTurn = {}
@@ -78,7 +79,7 @@ local function resolveActID(ir, branch, explicitActID)
 end
 
 local CONSEQ_EVENT_BY_ACT = {
-    VILE_HARASSMENT = { id = "insult", app = -12, resp = -10, fam = 1, hostility = 2, offense = "vile_harassment", sev = "severe" },
+    VILE_HARASSMENT = { id = "insult", app = -12, resp = -10, fam = 1, hostility = 1, offense = "vile_harassment", sev = "severe" },
     HATE_SPEECH = { id = "insult", app = -14, resp = -10, fam = 1, hostility = 2, offense = "hate_speech", sev = "severe" },
     THREATEN = { id = "threat", app = -10, resp = -8, fam = 1, hostility = 2, offense = "threat", sev = "severe" },
     INSULT = { id = "insult", app = -4, resp = -3, fam = 1, hostility = 1, offense = "profanity", sev = "moderate" },
@@ -145,24 +146,6 @@ function SocialTurn.ApplyInteractiveSocialTurn(opts)
                 or (prevGist and prevGist.offenseSeverity == "severe"),
             baseApproval = 4, baseRespect = 2,
         })
-        if prevGist and prevGist.unresolvedOffense then
-            local topic = SocialApology.ExtractTopicFromText(opts.rawText or "")
-            local isSevere = (prevGist.offenseSeverity == "severe") or ((tonumber(prevGist.offenseCount) or 0) >= 2)
-            local topG = { hasGrievance = true, offenseID = prevGist.unresolvedOffense, severity = prevGist.offenseSeverity }
-            if isSevere and topic == "general" then
-                apologyEval = {
-                    outcome = "generic_mismatch", topic = "apology_mismatch", approvalDelta = 1, respectDelta = 0,
-                    resetsHostility = false, canClearFedUp = false, canReconcile = false, needsGift = true, topGrievance = topG,
-                }
-            elseif apologyEval.outcome == "no_grievance" then
-                apologyEval = {
-                    outcome = (topic ~= "general") and "matched_specific" or "accepted",
-                    topic = "apology_" .. tostring(prevGist.unresolvedOffense),
-                    approvalDelta = (topic ~= "general") and 6 or 4, respectDelta = (topic ~= "general") and 3 or 2,
-                    resetsHostility = true, canClearFedUp = not isSevere, canReconcile = not isSevere, needsGift = isSevere, topGrievance = topG,
-                }
-            end
-        end
         dApp, dResp = tonumber(apologyEval and apologyEval.approvalDelta) or 0, tonumber(apologyEval and apologyEval.respectDelta) or 0
         dFam = (apologyEval and apologyEval.outcome ~= "no_grievance" and apologyEval.outcome ~= "unforgivable") and 1 or 0
         if apologyEval and apologyEval.resetsHostility == true then hostDelta = -1 end
@@ -250,6 +233,7 @@ function SocialTurn.ApplyInteractiveSocialTurn(opts)
         fedUp = isFedUp,
         apologyOutcome = apologyEval and apologyEval.outcome or nil,
         apologyAccepted = apologyEval and (apologyEval.outcome == "accepted" or apologyEval.outcome == "matched_specific") or nil,
+        specificMatch = apologyEval and apologyEval.specificMatch == true or nil,
         isPeaceOffering = opts.isPeaceOffering == true or (actID == "GIFT" and prevGist and prevGist.unresolvedOffense ~= nil),
         spoiled = opts.spoiled == true,
         repulsive = opts.repulsive == true,
@@ -277,6 +261,30 @@ function SocialTurn.ApplyInteractiveSocialTurn(opts)
 
     local padV = resolvedFeeling and resolvedFeeling.pad and resolvedFeeling.pad.v or 0
     local hostileCutoff = isFedUp or (padV <= -70) or (curApproval <= -40)
+    local medium = string.lower(tostring(opts.channelMedium or opts.channel or "in_person"))
+    local isRadio = (medium == "radio")
+    local escalationAction, escalationExit = nil, nil
+    if hostileCutoff and (actID == "VILE_HARASSMENT" or actID == "HATE_SPEECH"
+        or actID == "THREATEN" or actID == "INSULT" or actID == "HOSTILE_REMARK")
+    then
+        if isRadio then
+            escalationExit = "radio_cutoff"
+        else
+            local prof = Personality and type(Personality.Resolve) == "function"
+                and Personality.Resolve(actor) or nil
+            local axes = (type(prof) == "table" and type(prof.axes) == "table") and prof.axes or {}
+            local agg = tonumber(axes.aggression) or 50
+            local bra = tonumber(axes.bravery) or 50
+            if agg >= 65 and bra >= 55 then
+                escalationAction = "weapon_warning"
+            elseif bra <= 35 then
+                escalationAction = "step_back"
+            else
+                escalationAction = "walk_away"
+            end
+            escalationExit = "hostile_cutoff"
+        end
+    end
 
     return {
         actID = actID,
@@ -289,6 +297,8 @@ function SocialTurn.ApplyInteractiveSocialTurn(opts)
         legacyMood = resolvedFeeling and resolvedFeeling.legacyMood or "calm",
         fedUp = isFedUp,
         hostileCutoff = hostileCutoff,
+        escalationAction = escalationAction,
+        escalationExit = escalationExit,
         hostilityCount = curHostility,
     }
 end

@@ -153,6 +153,103 @@ function Matchers.IsNonProfaneThreat(text)
         or string.find(text, "^you'?re done for%f[%A]") ~= nil
 end
 
+function Matchers.IsProfaneThreat(text)
+    return string.find(text, "%f[%a]fuck you up%f[%A]") ~= nil
+        or string.find(text, "^i[' ]?ll fuck you") ~= nil
+        or string.find(text, "^i will fuck you") ~= nil
+        or string.find(text, "^im gonna fuck you") ~= nil
+        or string.find(text, "^i'm gonna fuck you") ~= nil
+        or string.find(text, "^gonna fuck you") ~= nil
+end
+
+-- Classifies severe/vile accusations and abusive harassment (pedophile/necrophilia/sexual abuse)
+-- into the non-mirrorable vile_harassment tier without touching benign OOD sentences.
+function Matchers.IsVileHarassment(text)
+    if type(text) ~= "string" or text == "" then return false end
+    return string.find(text, "%f[%a]pedophile%f[%A]") ~= nil
+        or string.find(text, "%f[%a]paedophile%f[%A]") ~= nil
+        or string.find(text, "%f[%a]pedo%f[%A]") ~= nil
+        or string.find(text, "%f[%a]pedos%f[%A]") ~= nil
+        or string.find(text, "%f[%a]necrophile%f[%A]") ~= nil
+        or string.find(text, "%f[%a]necrophilia%f[%A]") ~= nil
+        or string.find(text, "sex with the dead", 1, true) ~= nil
+        or string.find(text, "sex with dead", 1, true) ~= nil
+        or string.find(text, "sex with a zombie", 1, true) ~= nil
+        or string.find(text, "sex with zombies", 1, true) ~= nil
+        or string.find(text, "sex with a corpse", 1, true) ~= nil
+        or string.find(text, "sex with corpses", 1, true) ~= nil
+        or string.find(text, "fuck the dead", 1, true) ~= nil
+        or string.find(text, "fucking the dead", 1, true) ~= nil
+        or string.find(text, "fucked the dead", 1, true) ~= nil
+        or string.find(text, "fuck a corpse", 1, true) ~= nil
+        or string.find(text, "fuck corpses", 1, true) ~= nil
+        or string.find(text, "fuck a zombie", 1, true) ~= nil
+        or string.find(text, "fuck zombies", 1, true) ~= nil
+        or string.find(text, "screw the dead", 1, true) ~= nil
+        or string.find(text, "screwing the dead", 1, true) ~= nil
+        or string.find(text, "%f[%a]rapist%f[%A]") ~= nil
+        or string.find(text, "rape you", 1, true) ~= nil
+        or string.find(text, "gonna rape", 1, true) ~= nil
+        or string.find(text, "%f[%a]molester%f[%A]") ~= nil
+        or string.find(text, "molest kids", 1, true) ~= nil
+        or string.find(text, "molest children", 1, true) ~= nil
+        or string.find(text, "touch kids", 1, true) ~= nil
+        or string.find(text, "touching kids", 1, true) ~= nil
+        or string.find(text, "sick pervert", 1, true) ~= nil
+        or string.find(text, "disgusting pervert", 1, true) ~= nil
+        or string.find(text, "creepy pervert", 1, true) ~= nil
+        or string.find(text, "you pervert", 1, true) ~= nil
+        or string.find(text, "you'?re a pervert") ~= nil
+        or string.find(text, "you are a pervert", 1, true) ~= nil
+        or string.find(text, "sick fuck", 1, true) ~= nil
+end
+
+function Matchers.HasSelfInsultCue(mainClause, entry)
+    if entry and entry.form == "adj" then return true end
+    return string.find(mainClause, "%f[%a]a%f[%A]") ~= nil
+        or string.find(mainClause, "%f[%a]an%f[%A]") ~= nil
+        or string.find(mainClause, "%f[%a]so%f[%A]") ~= nil
+        or string.find(mainClause, "%f[%a]such%f[%A]") ~= nil
+        or string.find(mainClause, "%f[%a]fucking%f[%A]") ~= nil
+        or string.find(mainClause, "^i feel ") ~= nil
+end
+
+function Matchers.IsIdentityIntro(clean, selIR, selIntent, result)
+    if selIR and (selIntent == "INTRODUCE" or selIR.subject == "IDENTITY" or tostring(selIR.action or "") == "INTRODUCE") then
+        return true
+    end
+    if result and result.selected and string.find(tostring(result.selected.patternID or ""), "intro", 1, true) ~= nil then
+        return true
+    end
+    return string.find(clean, "is my name", 1, true) ~= nil
+        or string.find(clean, "my name is", 1, true) ~= nil
+end
+
+-- Recognizes compound/offense-specific apologies ("Look, I crossed the line - I'm sorry.",
+-- "Sorry about my mouth earlier - I shouldn't have snapped at you.") while excluding sympathy.
+function Matchers.IsSpecificApology(clean)
+    if type(clean) ~= "string" or clean == "" then return false end
+    if string.find(clean, "sorry to hear", 1, true) ~= nil
+        or string.find(clean, "sorry for your loss", 1, true) ~= nil
+        or string.find(clean, "sorry you went through", 1, true) ~= nil
+        or string.find(clean, "sorry that happened", 1, true) ~= nil
+    then
+        return false
+    end
+    return string.find(clean, "%f[%a]i'?m really sorry%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]i'?m truly sorry%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]i'?m so sorry%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]i'?m sorry%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]i am sorry%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]i am really sorry%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]im sorry%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]im really sorry%f[%A]") ~= nil
+        or string.find(clean, "%f[%a]i apologize%f[%A]") ~= nil
+        or string.find(clean, "^sorry about ") ~= nil
+        or string.find(clean, "^sorry for ") ~= nil
+        or string.find(clean, "%f[%a]forgive me%f[%A]") ~= nil
+end
+
 Matchers.BARE_VENT_PHRASES = {
     ["fuck"] = true, ["f*ck"] = true, ["shit"] = true, ["sh*t"] = true,
     ["damn"] = true, ["dammit"] = true, ["damnit"] = true, ["damn it"] = true,

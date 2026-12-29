@@ -37,12 +37,9 @@ end
 
 local function makeLexMeta(entry)
     return {
-        canonical = entry.canonical,
-        form = entry.form,
-        kind = entry.kind,
-        severity = entry.severity,
+        canonical = entry.canonical, form = entry.form, kind = entry.kind,
+        severity = entry.severity, lang = entry.lang or LANG,
         mirrorable = (entry.mirrorable == true) and (entry.kind ~= "hate_speech"),
-        lang = entry.lang or LANG,
     }
 end
 
@@ -68,16 +65,12 @@ local function setSelected(result, patternID, ir, confidence)
         recovered = false,
         ir = ir,
     }
-    -- Pragmatic override replaces superseded raw candidates so downstream selectors
-    -- cannot resurrect the wrong pragmatic frame.
     result.candidates = { desc }
     result.selected = desc
     result.selectedIndex = 1
     result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
-    result.diagnostics.candidateCount = 1
-    result.diagnostics.noMatch = false
-    result.diagnostics.selectedPattern = patternID
-    result.diagnostics.selectedPass = "exact"
+    result.diagnostics.candidateCount, result.diagnostics.noMatch = 1, false
+    result.diagnostics.selectedPattern, result.diagnostics.selectedPass = patternID, "exact"
     result.diagnostics.selectedConfidence = confidence
 end
 
@@ -166,6 +159,16 @@ function Pragmatics.AnnotateResult(rawText, result, options)
         return result
     end
 
+    if Matchers.IsVileHarassment(clean) and not (roles.subject == "THIRD_PARTY" and roles.target == "THIRD_PARTY" and not roles.targetFlipped) then
+        local ir = buildSocialIR("INSULT", "INSULT", "negative", "critical", {
+            directed = true, vileHarassment = true, playerTone = "hostile",
+            playerRude = true, factuality = roles.factuality,
+        })
+        attachLexSlots(ir, { form = "phrase", kind = "vile_harassment", severity = "severe", mirrorable = false }, false)
+        setSelected(result, "lexicon.vile_harassment", ir, 0.98)
+        return result
+    end
+
     if roles.subject == "THIRD_PARTY" and roles.target == "THIRD_PARTY" and not roles.targetFlipped
         and match and match.entry
         and (match.entry.form == "noun" or match.entry.form == "adj" or match.entry.form == "phrase")
@@ -208,12 +211,7 @@ function Pragmatics.AnnotateResult(rawText, result, options)
     local selIR = result.selected and result.selected.ir
     local selIntent = selIR and string.upper(tostring(selIR.intent or "")) or ""
     if match and match.entry and Matchers.IsSecondPerson(clean) and roles.target ~= "SELF"
-        and (string.find(clean, "%f[%a]fuck you up%f[%A]") ~= nil
-            or string.find(clean, "^i[' ]?ll fuck you") ~= nil
-            or string.find(clean, "^i will fuck you") ~= nil
-            or string.find(clean, "^im gonna fuck you") ~= nil
-            or string.find(clean, "^i'm gonna fuck you") ~= nil
-            or string.find(clean, "^gonna fuck you") ~= nil)
+        and Matchers.IsProfaneThreat(clean)
     then
         local isViolence = string.find(clean, "fuck you up") ~= nil
         local act = isViolence and "THREATEN" or "HOSTILE_REMARK"
@@ -244,20 +242,9 @@ function Pragmatics.AnnotateResult(rawText, result, options)
         return result
     end
 
-    local isIdentityIntro = (selIR and (selIntent == "INTRODUCE" or selIR.subject == "IDENTITY" or tostring(selIR.action or "") == "INTRODUCE"))
-        or (result.selected and string.find(tostring(result.selected.patternID or ""), "intro", 1, true) ~= nil)
-        or string.find(clean, "is my name", 1, true) ~= nil
-        or string.find(clean, "my name is", 1, true) ~= nil
-    if isIdentityIntro then
-        return result
-    end
-    local hasSelfInsultCue = (match and match.entry and match.entry.form == "adj")
-        or string.find(roles.mainClause, "%f[%a]a%f[%A]") ~= nil
-        or string.find(roles.mainClause, "%f[%a]an%f[%A]") ~= nil
-        or string.find(roles.mainClause, "%f[%a]so%f[%A]") ~= nil
-        or string.find(roles.mainClause, "%f[%a]such%f[%A]") ~= nil
-        or string.find(roles.mainClause, "%f[%a]fucking%f[%A]") ~= nil
-        or string.find(roles.mainClause, "^i feel ") ~= nil
+    local isIdentityIntro = Matchers.IsIdentityIntro(clean, selIR, selIntent, result)
+    if isIdentityIntro then return result end
+    local hasSelfInsultCue = Matchers.HasSelfInsultCue(roles.mainClause, match and match.entry or nil)
     if match and match.entry and roles.subject == "SELF" and roles.target == "SELF" and hasSelfInsultCue and not isIdentityIntro then
         local ir = buildSocialIR("SELF_REFLECTION", "SELF_REFLECTION", "negative", "moderate", {
             directed = false, selfDirected = true, target = "SELF", reflectionType = "SELF_MOCKERY",
@@ -333,6 +320,14 @@ function Pragmatics.AnnotateResult(rawText, result, options)
             setSelected(result, "lexicon.directed_insult", ir, 0.97)
             return result
         end
+    end
+
+    if (selIntent == "" or selIntent == "ASK_CLARIFICATION") and Matchers.IsSpecificApology(clean) then
+        local ir = buildSocialIR("APOLOGIZE", "APOLOGIZE", "positive", "moderate", {
+            directed = true, playerPolite = true, factuality = roles.factuality,
+        })
+        setSelected(result, "lexicon.specific_apology", ir, 0.95)
+        return result
     end
 
     return result

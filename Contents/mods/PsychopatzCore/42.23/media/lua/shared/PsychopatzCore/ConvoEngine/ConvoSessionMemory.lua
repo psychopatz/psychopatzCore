@@ -16,6 +16,7 @@ local attachGist = require "PsychopatzCore/ConvoEngine/ConvoSessionMemory_Gist"
 
 local Memory = PsychopatzCore.ConvoEngine.ConvoSessionMemory or {}
 PsychopatzCore.ConvoEngine.ConvoSessionMemory = Memory
+PsychopatzCore.ConvoEngine.SessionMemory = Memory
 
 Memory.VERSION = 2
 Memory.MAX_EPISODIC_PER_ACTOR = 6
