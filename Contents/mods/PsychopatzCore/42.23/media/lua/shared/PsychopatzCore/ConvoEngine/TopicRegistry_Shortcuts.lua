@@ -451,6 +451,39 @@ function TopicRegistry.AuditShortcuts(options)
 end
 
 -- Built-in Core dynamic shortcut providers
+TopicRegistry.RegisterShortcutProvider("core.qud_answers", {
+    owner = "PsychopatzCore",
+    priority = 100,
+    surfaces = { "root", "inline", "radio" },
+    matches = function(ctx)
+        local wm = type(ctx) == "table" and ctx.workingMemory or nil
+        return type(wm) == "table" and type(wm.activeQUD) == "table"
+            and (tonumber(wm.activeQUD.ttlTurns) or 0) > 0
+            and type(wm.activeQUD.choices) == "table" and #wm.activeQUD.choices > 0
+    end,
+    collect = function(ctx)
+        local q = ctx.workingMemory.activeQUD
+        local out = {}
+        local cap = math.min(3, #q.choices)
+        for i = 1, cap do
+            local ch = q.choices[i]
+            if type(ch) == "table" then
+                out[#out + 1] = {
+                    id = ch.id or ("qud." .. tostring(i)),
+                    label = tostring(ch.label or ch.utterance or ""),
+                    text = tostring(ch.label or ch.utterance or ""),
+                    utterance = tostring(ch.utterance or ch.label or ""),
+                    band = "urgent",
+                    salience = 100 - i,
+                    variant = ch.variant or "primary",
+                    semanticKey = "QUD:" .. tostring(q.kind or "ACTIVE") .. ":" .. tostring(ch.id or i),
+                }
+            end
+        end
+        return out
+    end,
+})
+
 TopicRegistry.RegisterShortcutProvider("core.convo_hooks", {
     owner = "PsychopatzCore",
     priority = 95,

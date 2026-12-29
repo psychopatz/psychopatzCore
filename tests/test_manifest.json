@@ -16,6 +16,7 @@
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
     ],
     "convo_engine_semantics": [
+      "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
@@ -369,6 +370,9 @@
     ],
     "ManifestMod": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
+    ],
+    "MicroPlanner": [
+      "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua"
     ],
     "NewQueue()\n        local notice, noticeReason = queue:Publish({\n            notificationID = ": [
       "tests/domains/actors/actor_services_providers_extended_test.lua"
@@ -734,6 +738,7 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
     ],
     "PsychopatzConvoWorkingMemory": [
+      "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
       "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
       "tests/domains/social_conversation/event_beat_registry_and_wm_test.lua"
@@ -1064,6 +1069,7 @@
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
     "PsychopatzSemanticParser": [
+      "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
@@ -1360,6 +1366,7 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "TopicRegistry": [
+      "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
@@ -1492,6 +1499,7 @@
       "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/actors/unified_loadout_factions_weather_test.lua",
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
+      "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
@@ -2120,6 +2128,13 @@
         "end": 135
       }
     ],
+    "compound_social_lead_and_action_splitting": [
+      {
+        "file": "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+        "start": 65,
+        "end": 73
+      }
+    ],
     "container_sync_authority": [
       {
         "file": "tests/domains/inventory/inventory_framework_test.lua",
@@ -2293,6 +2308,13 @@
         "file": "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
         "start": 411,
         "end": 455
+      }
+    ],
+    "core_qud_answers_provider_floats_urgent_chips": [
+      {
+        "file": "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+        "start": 47,
+        "end": 63
       }
     ],
     "core_social_projections_snapshot_and_character_window_tabs_sp_and_mp": [
@@ -2932,6 +2954,13 @@
         "end": 199
       }
     ],
+    "micro_planner_compose_tone_lock_and_contradiction_guard": [
+      {
+        "file": "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+        "start": 75,
+        "end": 98
+      }
+    ],
     "money_bundler": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -3070,6 +3099,13 @@
         "file": "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
         "start": 7,
         "end": 39
+      }
+    ],
+    "partial_entity_disambiguation_returns_human_clarify": [
+      {
+        "file": "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+        "start": 100,
+        "end": 114
       }
     ],
     "pc_registry_plug_and_play": [
@@ -3259,6 +3295,13 @@
         "file": "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
         "start": 171,
         "end": 191
+      }
+    ],
+    "qud_stack_bare_fragments_and_two_turn_expiry": [
+      {
+        "file": "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+        "start": 7,
+        "end": 45
       }
     ],
     "radio_actions": [

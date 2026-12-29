@@ -23,6 +23,38 @@ local parseCacheKey = Internal.ParseCacheKey
 local getCachedParse = Internal.GetCachedParse
 local storeParseCache = Internal.StoreParseCache
 
+local SOCIAL_LEAD_PATTERNS = {
+    { needle = "sorry about earlier", act = "APOLOGIZE", tone = "contrite" },
+    { needle = "my bad", act = "APOLOGIZE", tone = "contrite" },
+    { needle = "i'm sorry", act = "APOLOGIZE", tone = "contrite" },
+    { needle = "im sorry", act = "APOLOGIZE", tone = "contrite" },
+    { needle = "sorry", act = "APOLOGIZE", tone = "contrite" },
+    { needle = "thank you", act = "THANK", tone = "grateful" },
+    { needle = "thanks", act = "THANK", tone = "grateful" },
+    { needle = "fuck it", act = "RESOLVE", tone = "blunt" },
+    { needle = "screw it", act = "RESOLVE", tone = "blunt" },
+    { needle = "alright", act = "ACKNOWLEDGE", tone = "calm" },
+    { needle = "fine", act = "ACKNOWLEDGE", tone = "guarded" },
+}
+
+local function splitSocialLead(rawText)
+    if type(rawText) ~= "string" then return nil, nil end
+    local sepIdx = string.find(rawText, ",", 1, true)
+        or string.find(rawText, ";", 1, true)
+        or string.find(rawText, " - ", 1, true)
+    if not sepIdx or sepIdx < 3 then return nil, nil end
+    local head = string.lower((string.sub(rawText, 1, sepIdx - 1):gsub("^%s+", ""):gsub("%s+$", "")))
+    local tail = (string.sub(rawText, sepIdx + 1):gsub("^[%s%-]+", ""):gsub("%s+$", ""))
+    if tail == "" or #tail < 3 then return nil, nil end
+    for i = 1, #SOCIAL_LEAD_PATTERNS do
+        local p = SOCIAL_LEAD_PATTERNS[i]
+        if head == p.needle then
+            return { act = p.act, tone = p.tone, raw = head }, tail
+        end
+    end
+    return nil, nil
+end
+
 function Parser.ParseCandidates(text, options)
     local IR = Semantics.IR
     local Normalizer = Semantics.Normalizer
@@ -43,6 +75,33 @@ function Parser.ParseCandidates(text, options)
     if cacheKey then
         local cached = getCachedParse(cacheKey)
         if cached ~= nil then return IR.Clone(cached) end
+    end
+
+    local socialLead, socialTail = nil, nil
+    if options._socialLeadPass ~= true and options._clauseCorePass ~= true then
+        socialLead, socialTail = splitSocialLead(text)
+        if socialLead and socialTail then
+            local tailOpts = {}
+            for k, v in pairs(options) do tailOpts[k] = v end
+            tailOpts._socialLeadPass = true
+            local tailBundle = Parser.ParseCandidates(socialTail, tailOpts)
+            if type(tailBundle) == "table" and type(tailBundle.selected) == "table" then
+                tailBundle.rawText = tostring(text or "")
+                tailBundle.selected.rawText = tostring(text or "")
+                tailBundle.selected.socialLead = socialLead
+                if type(tailBundle.candidates) == "table" then
+                    for i = 1, #tailBundle.candidates do
+                        local c = tailBundle.candidates[i]
+                        if type(c) == "table" and type(c.ir) == "table" then
+                            c.ir.rawText = tostring(text or "")
+                            c.ir.socialLead = socialLead
+                        end
+                    end
+                end
+                if cacheKey then storeParseCache(cacheKey, IR.Clone(tailBundle)) end
+                return tailBundle
+            end
+        end
     end
 
     local reusedNormalized = nil

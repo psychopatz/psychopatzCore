@@ -127,7 +127,8 @@ end
 local function getSocialInquiry()
     local mod = PsychopatzCore and PsychopatzCore.SocialInquiry or nil
     if type(mod) == "table" then return mod end
-    return nil
+    local ok, loaded = pcall(require, "PsychopatzCore/Actors/PsychopatzSocialInquiry")
+    return (ok and type(loaded) == "table") and loaded or nil
 end
 
 function WM.New()
@@ -148,6 +149,9 @@ function WM.New()
         lastBeatEventType = nil,
         lastBeatSpeakerID = nil,
         lastBeatAt = nil,
+        -- 2-slot QUD (Question Under Discussion) expectation stack (RAM-only, 0 save bytes)
+        activeQUD = nil,
+        previousQUD = nil,
     }
 end
 
@@ -168,6 +172,138 @@ function WM.Clear(wm)
     wm.lastBeatEventType = nil
     wm.lastBeatSpeakerID = nil
     wm.lastBeatAt = nil
+    wm.activeQUD = nil
+    wm.previousQUD = nil
+end
+
+-- QUD expectation stack (max depth 2, ttlTurns default 2, RAM-only).
+local QUD_DEFAULT_CHOICES = {
+    YES_NO = {
+        { id = "qud.yes", label = "Yeah, let's do it.", utterance = "Yeah", variant = "success" },
+        { id = "qud.no", label = "No, not right now.", utterance = "Nah", variant = "quiet" },
+    },
+    HEALTH_CHECK = {
+        { id = "qud.fine", label = "Just a scratch.", utterance = "Just a scratch.", variant = "primary" },
+        { id = "qud.bad", label = "Could be better.", utterance = "Could be better.", variant = "warning" },
+    },
+    PROPOSAL = {
+        { id = "qud.agree", label = "Yeah, let's go.", utterance = "Yeah, let's go.", variant = "success" },
+        { id = "qud.risky", label = "Nah, too risky.", utterance = "Nah, too risky.", variant = "warning" },
+        { id = "qud.later", label = "Maybe later.", utterance = "Maybe later.", variant = "quiet" },
+    },
+    TOPIC_OFFER = {
+        { id = "qud.tell_more", label = "Tell me more.", utterance = "Tell me more.", variant = "primary" },
+        { id = "qud.skip", label = "Maybe later.", utterance = "Maybe later.", variant = "quiet" },
+    },
+}
+
+local QUD_IDENTITY_STOPWORDS = {
+    yes = true, yeah = true, yep = true, no = true, nope = true, nah = true,
+    ok = true, okay = true, maybe = true, what = true, who = true, where = true,
+    why = true, when = true, how = true, stop = true, wait = true, help = true,
+    hi = true, hey = true, hello = true, bye = true, thanks = true, sorry = true,
+}
+
+function WM.PushQUD(wm, spec)
+    if type(wm) ~= "table" or type(spec) ~= "table" then return nil end
+    local kind = cleanScalar(spec.kind, 32)
+    if not kind then return nil end
+    kind = string.upper(kind)
+    local ttl = tonumber(spec.ttlTurns) or 2
+    if ttl < 1 then ttl = 1 end
+    local choices = type(spec.choices) == "table" and spec.choices or QUD_DEFAULT_CHOICES[kind]
+    local q = {
+        kind = kind,
+        topic = cleanScalar(spec.topic, 48),
+        action = cleanScalar(spec.action, 48),
+        subject = cleanScalar(spec.subject, 48),
+        expectedSlots = type(spec.expectedSlots) == "table" and spec.expectedSlots or nil,
+        ttlTurns = math.floor(ttl),
+        choices = choices,
+    }
+    wm.previousQUD = wm.activeQUD
+    wm.activeQUD = q
+    return q
+end
+
+function WM.GetActiveQUD(wm)
+    if type(wm) ~= "table" then return nil end
+    local q = wm.activeQUD
+    if type(q) ~= "table" or (tonumber(q.ttlTurns) or 0) <= 0 then return nil end
+    return q
+end
+
+function WM.ClearQUD(wm)
+    if type(wm) ~= "table" then return end
+    wm.activeQUD = nil
+    wm.previousQUD = nil
+end
+
+function WM.DecayQUD(wm)
+    if type(wm) ~= "table" then return nil end
+    local q = wm.activeQUD
+    if type(q) ~= "table" then return nil end
+    local nextTTL = (tonumber(q.ttlTurns) or 0) - 1
+    if nextTTL <= 0 then
+        wm.activeQUD = wm.previousQUD
+        wm.previousQUD = nil
+        if wm.activeQUD and (tonumber(wm.activeQUD.ttlTurns) or 0) <= 0 then
+            wm.activeQUD = nil
+        end
+    else
+        q.ttlTurns = nextTTL
+    end
+    return wm.activeQUD
+end
+
+function WM.ResolveQUD(wm, rawText)
+    local q = WM.GetActiveQUD(wm)
+    if not q then return nil end
+    local plain = normNoPunct(rawText)
+    if plain == "" then return nil end
+
+    if q.kind == "HEALTH_CHECK" then
+        if string.find(plain, "scratch", 1, true) or string.find(plain, "fine", 1, true)
+            or string.find(plain, "good", 1, true) or string.find(plain, "okay", 1, true)
+            or string.find(plain, "alright", 1, true)
+        then
+            WM.ClearQUD(wm)
+            return { kind = q.kind, polarity = "OK", intent = "INFORM", speechAct = "INFORM", subject = "HEALTH", rawText = rawText }
+        end
+        if string.find(plain, "bleed", 1, true) or string.find(plain, "bitten", 1, true)
+            or string.find(plain, "hurt", 1, true) or string.find(plain, "rough", 1, true)
+            or string.find(plain, "bad", 1, true)
+        then
+            WM.ClearQUD(wm)
+            return { kind = q.kind, polarity = "INJURED", intent = "INFORM", speechAct = "INFORM", subject = "HEALTH", rawText = rawText }
+        end
+    elseif q.kind == "YES_NO" or q.kind == "PROPOSAL" or q.kind == "TOPIC_OFFER" then
+        if string.find(plain, "^maybe") or string.find(plain, "later") or string.find(plain, "not now") then
+            WM.ClearQUD(wm)
+            return { kind = q.kind, polarity = "DEFER", intent = "DEFER", speechAct = "DEFER", topic = q.topic, action = q.action, rawText = rawText }
+        end
+        if string.find(plain, "^yeah") or string.find(plain, "^yes") or string.find(plain, "^yep")
+            or string.find(plain, "^sure") or string.find(plain, "^alright") or string.find(plain, "let's go")
+            or string.find(plain, "lets go") or string.find(plain, "tell me more")
+        then
+            WM.ClearQUD(wm)
+            return { kind = q.kind, polarity = "CONFIRM", intent = "AGREE", speechAct = "CONFIRM", topic = q.topic, action = q.action, rawText = rawText }
+        end
+        if string.find(plain, "^nah") or string.find(plain, "^no%f[%A]") or string.find(plain, "^nope")
+            or string.find(plain, "too risky") or string.find(plain, "pass")
+        then
+            WM.ClearQUD(wm)
+            return { kind = q.kind, polarity = "DENY", intent = "REFUSE", speechAct = "DENY", topic = q.topic, action = q.action, rawText = rawText }
+        end
+    elseif q.kind == "IDENTITY_CLAIM" then
+        local toks = {}
+        for tok in string.gmatch(plain, "[%a][%a'%-]*") do toks[#toks + 1] = tok end
+        if #toks >= 1 and #toks <= 3 and not QUD_IDENTITY_STOPWORDS[toks[1]] then
+            WM.ClearQUD(wm)
+            return { kind = q.kind, polarity = "NAME", intent = "INFORM", speechAct = "INFORM", subject = "IDENTITY", value = rawText, rawText = rawText }
+        end
+    end
+    return nil
 end
 
 function WM.RecordBeat(wm, info)
@@ -537,20 +673,22 @@ function WM.RecoverPartial(wm, rawText, ctx)
         end
     end
 
-    -- 2. Mentioned a known/discovered peer name directly (e.g., player typed "Hollis" or "how's Marcus?")
+    -- 2. Mentioned a known/discovered peer name directly (e.g., player typed "what about Dennis?")
     local peer = matchKnownPeer(plain, ctx)
     if peer then
         if type(ctx) == "table" then
             ctx.activeInquiryPeer = peer
         end
+        local pronoun = (peer.isFemale == true or peer.gender == "female") and "she" or "he"
         return {
-            kind = "partial_peer",
-            intent = "QUESTION",
+            kind = "clarify_disambiguate",
+            intent = "CLARIFY_DISAMBIGUATE",
             subject = "SOCIAL_INQUIRY",
-            branch = "SOCIAL_INQUIRY_HINT",
+            branch = "CLARIFY_DISAMBIGUATE",
             peer = peer,
-            text = "You asking about " .. tostring(peer.name)
-                .. "? Ask what they're like, what they handle, or how we get along.",
+            entityName = tostring(peer.name),
+            text = "You asking where " .. tostring(peer.name)
+                .. " is, or how " .. pronoun .. "'s holding up?",
             suppressDebate = true,
         }
     end
