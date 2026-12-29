@@ -1934,12 +1934,42 @@ local function selectReply(npc, text, wantExplain, opts)
     if nm ~= "" then
         participants[#participants + 1] = { id = npc.id, name = nm, fullName = nm, firstName = first }
     end
+    -- Mirror injected beat from state.workingMemory into sess.workingMemory
+    -- so TurnPipeline & core.perception_threat see the exact same beat state.
+    if type(state.workingMemory) == "table" and type(sess.workingMemory) == "table"
+        and state.workingMemory.lastBeatEventType ~= nil
+        and sess.workingMemory.lastBeatEventType == nil
+    then
+        sess.workingMemory.lastBeatEventType = state.workingMemory.lastBeatEventType
+        sess.workingMemory.lastThreatCount = state.workingMemory.lastThreatCount
+        sess.workingMemory.lastThreatBearing = state.workingMemory.lastThreatBearing
+        sess.workingMemory.lastBeatSpeakerID = state.workingMemory.lastBeatSpeakerID
+        sess.workingMemory.lastBeatAt = state.workingMemory.lastBeatAt
+        sess.workingMemory.lastPlace = state.workingMemory.lastPlace
+        sess.workingMemory.recentBeat = {
+            eventType = state.workingMemory.lastBeatEventType,
+            threatCount = state.workingMemory.lastThreatCount,
+            bearing = state.workingMemory.lastThreatBearing,
+            at = state.workingMemory.lastBeatAt,
+        }
+    end
     local routerOpts = {
         capabilities = profile.capabilities,
         groupParticipants = participants,
         context = ctx,
         maxCandidates = 3,
         enableSurfaceRecovery = false,
+        dialogueState = {
+            inCombat = (ctx.inCombat == true)
+                or (sess.workingMemory and (sess.workingMemory.lastBeatEventType == "spatial_contact"
+                    or sess.workingMemory.lastBeatEventType == "door_breach"
+                    or sess.workingMemory.lastBeatEventType == "horde"))
+                or false,
+            recentBeatType = sess.workingMemory and sess.workingMemory.lastBeatEventType or nil,
+            actorRole = profile.role or ctx.role,
+            npcInjured = (ctx.injured == true or ctx.isInjured == true),
+            channelMedium = ctx.channelMedium or "face_to_face",
+        },
     }
 
     local routerRes = nil
@@ -2142,7 +2172,7 @@ local function selectReply(npc, text, wantExplain, opts)
     hist[#hist + 1] = { player = text, npc = replyText, pool = chosenPool, variant = variantID, branch = branch }
     local tp = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TurnPipeline or nil
     if tp and type(tp.PostDecision) == "function" then
-        local post = tp.PostDecision(text, parsed, { branch = branch, reason = reason }, sess and sess.workingMemory or nil, ctx, replyText)
+        local post = tp.PostDecision(text, ir or parsed, { branch = branch, reason = reason }, sess and sess.workingMemory or state.workingMemory, ctx, replyText)
         if post and type(post.reply) == "string" and post.reply ~= "" then
             replyText = post.reply
         end

@@ -65,12 +65,36 @@ end
 Facts.RegisterProvider("core.perception_threat", {
     owner = "PsychopatzCore",
     priority = 50,
-    query = function(ctx)
+    query = function(ctx, req)
         local snap = type(ctx.threatSnapshot) == "table" and ctx.threatSnapshot or nil
         if not snap then
             local cache = PsychopatzCore and PsychopatzCore.PerceptionCache or nil
             if cache and type(cache.GetThreatSnapshot) == "function" then
                 snap = cache.GetThreatSnapshot(ctx.actor)
+            end
+        end
+        if not snap then
+            local wm = (type(ctx.workingMemory) == "table" and ctx.workingMemory)
+                or (type(ctx.wm) == "table" and ctx.wm)
+                or (type(req) == "table" and type(req.workingMemory) == "table" and req.workingMemory)
+                or nil
+            if wm then
+                local recent = type(wm.recentBeat) == "table" and wm.recentBeat or nil
+                local evType = (recent and (recent.eventType or recent.kind)) or wm.lastBeatEventType
+                local bCount = tonumber((recent and (recent.threatCount or recent.count)) or wm.lastThreatCount)
+                local bBearing = (recent and (recent.bearing or recent.threatBearing or recent.location))
+                    or wm.lastThreatBearing or wm.lastPlace
+                local beatAt = tonumber((recent and (recent.at or recent.timestamp)) or wm.lastBeatAt)
+                local now = tonumber(ctx.now)
+                local isStale = (now ~= nil and beatAt ~= nil and (now - beatAt) > 90000)
+                if not isStale and (evType ~= nil or bCount ~= nil) then
+                    snap = {
+                        count = bCount or 1,
+                        bearing = bBearing,
+                        eventType = evType,
+                        fromRecentBeat = true,
+                    }
+                end
             end
         end
         if type(snap) ~= "table" then
@@ -94,6 +118,7 @@ Facts.RegisterProvider("core.perception_threat", {
             urgency = urgency,
             bearing = snap.bearing,
             recommendation = rec,
+            fromRecentBeat = snap.fromRecentBeat == true,
             provenance = "witnessed",
         }
     end,

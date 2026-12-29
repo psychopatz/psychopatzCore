@@ -94,6 +94,20 @@ function Normalizer.Normalize(value, options)
         end
     end
 
+    local indirectRequest = false
+    local indirectPrefix = nil
+    local litotes = nil
+    if options.expandIndirect ~= false and EnglishNLP and type(EnglishNLP.NormalizeIndirectAndLitotes) == "function" then
+        local stripped, isInd, prefix, lit = EnglishNLP.NormalizeIndirectAndLitotes(normalized, lang)
+        litotes = lit
+        if isInd and type(stripped) == "string" and stripped ~= "" and stripped ~= normalized then
+            normalized = stripped
+            tokens = Normalizer.Tokenize(normalized, options)
+            indirectRequest = true
+            indirectPrefix = prefix
+        end
+    end
+
     local lemmas = (EnglishNLP and type(EnglishNLP.LemmatizeTokens) == "function")
         and EnglishNLP.LemmatizeTokens(tokens, lang) or tokens
     local cleanTokens = (EnglishNLP and type(EnglishNLP.StripFillers) == "function")
@@ -103,6 +117,10 @@ function Normalizer.Normalize(value, options)
         playerTone, isQuestion, isExclamation, toneFlags = EnglishNLP.DetectTone(rawText, tokens, lang)
     end
     toneFlags = type(toneFlags) == "table" and toneFlags or {}
+    if indirectRequest and toneFlags.isRude ~= true then
+        toneFlags.isPolite = true
+        if playerTone == "neutral" then playerTone = "polite" end
+    end
     local dialogueAct = (EnglishNLP and type(EnglishNLP.ClassifyDialogueAct) == "function")
         and EnglishNLP.ClassifyDialogueAct(cleanTokens, rawText, lang) or nil
     local quantity = (EnglishNLP and type(EnglishNLP.ExtractQuantity) == "function")
@@ -120,6 +138,10 @@ function Normalizer.Normalize(value, options)
         negatedSpan = type(grammar) == "table" and grammar.negatedSpan or nil,
         modality = type(grammar) == "table" and grammar.modality or "DECLARATIVE",
         hedge = type(grammar) == "table" and grammar.hedge == true or false,
+        indirectRequest = indirectRequest,
+        indirectPrefix = indirectPrefix,
+        litotes = litotes,
+        litotesValence = type(litotes) == "table" and litotes.valence or nil,
         playerTone = playerTone,
         playerRude = toneFlags.isRude == true,
         playerShouting = toneFlags.isShouting == true,

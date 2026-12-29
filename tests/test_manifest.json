@@ -20,6 +20,7 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+      "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
@@ -256,6 +257,7 @@
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
     ],
     "ConvoFactsRegistry": [
+      "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
     ],
     "ConvoForms": [
@@ -315,6 +317,7 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "DialogueStateReranker": [
+      "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
     ],
@@ -767,6 +770,7 @@
     ],
     "PsychopatzConvoWorkingMemory": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
@@ -1095,6 +1099,7 @@
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
     "PsychopatzSemanticNormalizer": [
+      "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
@@ -1412,6 +1417,9 @@
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
+    "TurnPipeline": [
+      "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua"
+    ],
     "UnregisterApp(appID), ": [
       "tests/domains/radio_os/radio_os_core_test.lua"
     ],
@@ -1541,6 +1549,7 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+      "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
@@ -2806,6 +2815,13 @@
         "end": 2706
       }
     ],
+    "indirect_request_wrappers_and_litotes_preserve_raw_text": [
+      {
+        "file": "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
+        "start": 6,
+        "end": 35
+      }
+    ],
     "inline_radio_relative_docking": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
@@ -3567,6 +3583,13 @@
         "file": "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
         "start": 21,
         "end": 40
+      }
+    ],
+    "reranker_promotes_negated_fire_and_board_vehicle": [
+      {
+        "file": "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
+        "start": 37,
+        "end": 69
       }
     ],
     "rule_based_4wall_stage_isolation_dedup_unshear_anchor_lock_and_zero_alloc": [
@@ -4421,6 +4444,13 @@
         "file": "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
         "start": 202,
         "end": 284
+      }
+    ],
+    "wm_recent_beat_bridges_to_perception_threat_and_grounded_fallbacks": [
+      {
+        "file": "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
+        "start": 71,
+        "end": 98
       }
     ],
     "working_memory_1000_iterations_within_performance_budget": [

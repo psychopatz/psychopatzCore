@@ -43,7 +43,7 @@ function Pipeline.PreParse(rawText, wm, ctx)
 end
 
 -- Fact-first grounded reply helper for live world-truth subjects/actions.
-function Pipeline.ResolveGroundedFactReply(ir, ctx)
+function Pipeline.ResolveGroundedFactReply(ir, ctx, wm)
     if type(ir) ~= "table" then return nil end
     ctx = type(ctx) == "table" and ctx or {}
     local action = string.upper(tostring(ir.action or ""))
@@ -51,16 +51,23 @@ function Pipeline.ResolveGroundedFactReply(ir, ctx)
     local topic = string.lower(tostring(ir.topic or ""))
 
     if action == "TACTICAL_ASSESS" or subject == "TACTICS" then
-        local threat = Facts.Query("core.perception_threat", ctx, ir)
+        local threat = Facts.Query("core.perception_threat", ctx, { ir = ir, workingMemory = wm })
         if threat and threat.available then
+            local count = tonumber(threat.threatCount) or 0
+            local bearingSuffix = (type(threat.bearing) == "string" and threat.bearing ~= "")
+                and (" " .. threat.bearing) or ""
             if threat.recommendation == "retreat" then
-                return "Too many out there (" .. tostring(threat.threatCount) .. ") - we should fall back."
+                return "Too many out there (" .. tostring(count) .. bearingSuffix .. ") - we should fall back."
             elseif threat.recommendation == "cautious" then
-                return "Counted " .. tostring(threat.threatCount) .. " nearby. We can take them if we stay sharp."
+                return "Counted " .. tostring(count) .. " nearby" .. bearingSuffix .. ". We can take them if we stay sharp."
+            elseif threat.recommendation == "hold" then
+                local noun = (count == 1) and "walker" or "walkers"
+                return "Just " .. tostring(count) .. " " .. noun .. bearingSuffix .. " - we can handle that if we stay sharp."
             elseif threat.recommendation == "clear" then
                 return "Looks clear for now - keep your eyes open."
             end
         end
+        return "Quiet from where I'm standing - stay sharp and keep your eyes on the corners."
     end
 
     if subject == "THREAT" or topic == "road_danger" then
@@ -77,15 +84,32 @@ function Pipeline.ResolveGroundedFactReply(ir, ctx)
     if action == "AMMO_CHECK" or subject == "AMMO" then
         local rd = Facts.Query("ph.inventory_readiness", ctx, ir)
         if rd and rd.available then
-            return "Got " .. tostring(rd.ammoCount) .. " rounds left for my " .. tostring(rd.primaryWeapon) .. "."
+            local ammo = tonumber(rd.ammoCount) or 0
+            local weapon = tostring(rd.primaryWeapon or "none")
+            if weapon == "none" or weapon == "" then
+                if ammo > 0 then
+                    return "Got " .. tostring(ammo) .. " spare rounds on me, though I don't have a firearm readied."
+                end
+                return "Not carrying a firearm right now - no ammo on me."
+            end
+            if ammo <= 0 then
+                return "Running dry on ammo for my " .. weapon .. " - nothing left in reserve."
+            end
+            return "Got " .. tostring(ammo) .. " rounds left for my " .. weapon .. "."
         end
+        return "Haven't counted my spare rounds - assume I'm running light and save your shots."
     end
 
     if action == "WEAPON_CHECK" or subject == "WEAPON" then
         local rd = Facts.Query("ph.inventory_readiness", ctx, ir)
         if rd and rd.available then
-            return "Running with my " .. tostring(rd.primaryWeapon) .. " right now."
+            local weapon = tostring(rd.primaryWeapon or "none")
+            if weapon ~= "none" and weapon ~= "" then
+                return "Running with my " .. weapon .. " right now."
+            end
+            return "Nothing drawn right now - traveling light."
         end
+        return "Just whatever I can swing if trouble gets close."
     end
 
     if action == "DIRECT_NEEDS_CHECK" then
@@ -165,7 +189,7 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         or out.reply == "Hard to say right now."
         or branch == "ASK_CLARIFICATION")
     if isGeneric then
-        local fact = Pipeline.ResolveGroundedFactReply(ir, ctx)
+        local fact = Pipeline.ResolveGroundedFactReply(ir, ctx, wm)
         if fact then
             out.factReply = fact
             out.reply = fact
