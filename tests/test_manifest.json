@@ -21,7 +21,8 @@
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua"
     ],
     "debug_profiler_kernel": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -249,6 +250,9 @@
     ],
     "ConversationFloor": [
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
+    ],
+    "ConvoLifecycle": [
+      "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua"
     ],
     "ConvoSession": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -700,6 +704,7 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PsychopatzConversationRepeatHistory": [
+      "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
       "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua",
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua",
@@ -729,6 +734,7 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
     ],
     "PsychopatzConvoWorkingMemory": [
+      "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
       "tests/domains/social_conversation/convo_working_memory_and_perf_test.lua",
       "tests/domains/social_conversation/event_beat_registry_and_wm_test.lua"
     ],
@@ -1356,6 +1362,7 @@
     "TopicRegistry": [
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
+      "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
       "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
@@ -1491,6 +1498,7 @@
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -1626,6 +1634,9 @@
     ],
     "social_affection_tl": [
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
+    ],
+    "social_beats": [
+      "tests/domains/social_conversation/unified_convo_foundation_test.lua"
     ],
     "social_core_stories": [
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
@@ -1927,6 +1938,13 @@
         "end": 106
       }
     ],
+    "audit_shortcuts_flags_invalid_palette_and_duplicate_semantic_key": [
+      {
+        "file": "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
+        "start": 200,
+        "end": 224
+      }
+    ],
     "balance_distribution_audit_200_spawns": [
       {
         "file": "tests/domains/actors/unified_loadout_factions_weather_test.lua",
@@ -2226,6 +2244,13 @@
         "file": "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
         "start": 286,
         "end": 314
+      }
+    ],
+    "convo_lifecycle_opening_and_farewell_visit_gap": [
+      {
+        "file": "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
+        "start": 151,
+        "end": 198
       }
     ],
     "convo_session_tick_patience_and_hook_dedup": [
@@ -3488,6 +3513,13 @@
         "end": 59
       }
     ],
+    "semantic_key_dedup_keeps_highest_salience_across_sources": [
+      {
+        "file": "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
+        "start": 81,
+        "end": 121
+      }
+    ],
     "semantic_pack": [
       {
         "file": "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
@@ -3551,6 +3583,13 @@
         "end": 912
       }
     ],
+    "shortcut_click_commits_through_working_memory": [
+      {
+        "file": "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
+        "start": 123,
+        "end": 149
+      }
+    ],
     "sidebar": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -3577,6 +3616,13 @@
         "file": "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
         "start": 135,
         "end": 202
+      }
+    ],
+    "social_area_safety_pool_registered_and_grounded": [
+      {
+        "file": "tests/domains/social_conversation/unified_convo_foundation_test.lua",
+        "start": 198,
+        "end": 207
       }
     ],
     "social_autonomy_seam": [
@@ -3997,6 +4043,13 @@
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
         "start": 1028,
         "end": 1237
+      }
+    ],
+    "synthetic_mission_npc_provider_and_nested_hub_drop_in": [
+      {
+        "file": "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
+        "start": 7,
+        "end": 79
       }
     ],
     "toggle_button": [

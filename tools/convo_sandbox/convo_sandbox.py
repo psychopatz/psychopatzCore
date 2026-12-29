@@ -240,6 +240,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--audit-pool", help="audit one Dialogue pool for empty/duplicate lines, unknown when.* keys, missing fallback")
     parser.add_argument("--audit-all", action="store_true", help="audit all auto-discovered Dialogue pools")
     parser.add_argument("--audit-lexicon", nargs="?", const="all", default=None, help="audit compiled LexiconRegistry domain (or 'all')")
+    parser.add_argument("--audit-shortcuts", action="store_true", help="audit TopicRegistry shortcuts (semanticKey collisions, 5-variant palette, surfaces, 3rd-person meta labels)")
     parser.add_argument("--inspect-lexicon", help="inspect a word or phrase against LexiconRegistry")
     parser.add_argument("--audit-ui", action="store_true", help="audit static 1st-person perspective & [Tag] contract across UI/Story choice sources")
     parser.add_argument("--audit-affordances", action="store_true", help="audit post-turn button coherence across speech acts")
@@ -626,6 +627,22 @@ def main(argv: Optional[list[str]] = None) -> int:
                     for ch in step.get("choices") or []:
                         print(f"  {ch['index']}. {ch['id']} — {ch['label']}")
             return 0
+        if args.audit_shortcuts:
+            res = client.send({"cmd": "AUDIT_SHORTCUTS"})
+            audit = res.get("audit") or {}
+            if args.json:
+                print(json.dumps(audit))
+            else:
+                status = "OK" if audit.get("ok") else "FAIL"
+                print(
+                    f"Shortcut Audit [{status}]: "
+                    f"errors={audit.get('errorCount', 0)} warnings={audit.get('warningCount', 0)}"
+                )
+                for iss in audit.get("issues") or []:
+                    print(f"  [{iss.get('severity')}] {iss.get('kind')} id={iss.get('id')} {iss.get('detail')}")
+            if args.strict:
+                return 0 if (audit.get("errorCount", 0) == 0 and audit.get("warningCount", 0) == 0) else 1
+            return 0 if audit.get("ok") else 1
         if args.audit_lexicon is not None:
             res = client.send({"cmd": "AUDIT_LEXICON", "domain": args.audit_lexicon or "all"})
             audit = res.get("audit") or {}

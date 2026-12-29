@@ -341,7 +341,7 @@ function SocialNLU.Register(force)
     registerConcept("AFFECTION_SAFE_LEAD", {
         "hey", "hon", "honey", "babe", "baby", "mom", "dad", "mama", "papa",
         "sis", "bro", "sweetheart", "darling", "listen", "just",
-        "really", "so", "god", "oh", "and",
+        "god", "oh", "and",
     }, 1)
     registerConcept("NEGATE_AFFECTION_LEAD", {
         "don't", "dont", "do not", "never", "didn't", "didnt", "did not",

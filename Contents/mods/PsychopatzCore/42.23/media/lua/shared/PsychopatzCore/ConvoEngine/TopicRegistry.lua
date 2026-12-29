@@ -39,6 +39,9 @@ Internal.AllowedSpecKeys = {
     gates = true, when = true,
     onBlocked = true, handler = true, pool = true, storyID = true, fallback = true,
     nodes = true, entryNode = true, choiceRepeat = true, knowledgeFacet = true, band = true,
+    archetypes = true, factionTypes = true, tags = true, surfaces = true,
+    semanticKey = true, salience = true, opensHub = true, parentHub = true,
+    autoHideWhenEmpty = true, autoExitWhenEmpty = true,
 }
 
 TopicRegistry.BAND_ORDER = {
@@ -247,8 +250,41 @@ local function resolveContextMode(ctx)
     return "in_person"
 end
 
+Internal.ResolveContextRoles = resolveContextRoles
+Internal.ResolveContextMode = resolveContextMode
+
+local function matchesTagSet(wantSet, ctx, rec)
+    if not wantSet then return true end
+    local function checkTable(tbl)
+        if type(tbl) ~= "table" then return false end
+        if #tbl > 0 then
+            for i = 1, #tbl do
+                if wantSet[string.lower(tostring(tbl[i] or ""))] then return true end
+            end
+        else
+            for k, v in pairs(tbl) do
+                if v == true and wantSet[string.lower(tostring(k or ""))] then return true end
+            end
+        end
+        return false
+    end
+    if type(ctx) == "table" and checkTable(ctx.tags) then return true end
+    if type(rec) == "table" and checkTable(rec.tags) then return true end
+    return false
+end
+
+local function matchesSingleSet(wantSet, v1, v2, v3, v4)
+    if not wantSet then return true end
+    if v1 and wantSet[string.lower(tostring(v1))] then return true end
+    if v2 and wantSet[string.lower(tostring(v2))] then return true end
+    if v3 and wantSet[string.lower(tostring(v3))] then return true end
+    if v4 and wantSet[string.lower(tostring(v4))] then return true end
+    return false
+end
+
 function Internal.EvaluateTopicAccess(record, ctx, options)
     ctx = type(ctx) == "table" and ctx or {}
+    local rec = type(ctx.npcRecord) == "table" and ctx.npcRecord or nil
     if record.roles or record.excludeRoles then
         local activeRoles = resolveContextRoles(ctx)
         if record.roles then
@@ -269,6 +305,21 @@ function Internal.EvaluateTopicAccess(record, ctx, options)
                     return false, "role_excluded"
                 end
             end
+        end
+    end
+    if record.archetypes then
+        if not matchesSingleSet(record.archetypes, ctx.archetype, ctx.archetypeID, ctx.npcArchetype, rec and rec.archetype) then
+            return false, "archetype_blocked"
+        end
+    end
+    if record.factionTypes then
+        if not matchesSingleSet(record.factionTypes, ctx.factionType, ctx.factionKind, ctx.factionID, rec and rec.factionType) then
+            return false, "faction_type_blocked"
+        end
+    end
+    if record.tags then
+        if not matchesTagSet(record.tags, ctx, rec) then
+            return false, "tag_blocked"
         end
     end
     if record.modes then
@@ -440,6 +491,7 @@ end
 local _u = PC_Util
 require "PsychopatzCore/ConvoEngine/TopicRegistry_Register"
 require "PsychopatzCore/ConvoEngine/TopicRegistry_Dispatch"
+require "PsychopatzCore/ConvoEngine/TopicRegistry_Shortcuts"
 require "PsychopatzCore/ConvoEngine/TopicRegistry_Audit"
 
 return TopicRegistry

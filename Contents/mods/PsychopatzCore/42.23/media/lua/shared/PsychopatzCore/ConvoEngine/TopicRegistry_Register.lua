@@ -235,6 +235,16 @@ function TopicRegistry.Register(spec)
         choiceRepeat = type(spec.choiceRepeat) == "table" and spec.choiceRepeat or nil,
         knowledgeFacet = cleanString(spec.knowledgeFacet),
         band = cleanString(spec.band) or (choiceSpec and cleanString(choiceSpec.band)) or nil,
+        archetypes = normalizeSet(spec.archetypes),
+        factionTypes = normalizeSet(spec.factionTypes),
+        tags = normalizeSet(spec.tags),
+        surfaces = normalizeSet(spec.surfaces),
+        semanticKey = cleanString(spec.semanticKey) or (choiceSpec and cleanString(choiceSpec.semanticKey)) or nil,
+        salience = tonumber(spec.salience) or (choiceSpec and tonumber(choiceSpec.salience)) or 50,
+        opensHub = cleanString(spec.opensHub) or (choiceSpec and cleanString(choiceSpec.opensHub)) or nil,
+        parentHub = cleanString(spec.parentHub) or (choiceSpec and cleanString(choiceSpec.parentHub)) or nil,
+        autoHideWhenEmpty = spec.autoHideWhenEmpty ~= false,
+        autoExitWhenEmpty = spec.autoExitWhenEmpty ~= false,
     }
 
     TopicRegistry.Topics[id] = record

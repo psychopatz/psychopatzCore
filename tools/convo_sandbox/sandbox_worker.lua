@@ -3298,6 +3298,14 @@ for line in io.stdin:lines() do
             else
                 respond({ ok = true, audit = auditAllPools(req.owner) })
             end
+        elseif cmd == "AUDIT_SHORTCUTS" then
+            local okTR, TopicRegistry = pcall(require, "PsychopatzCore/ConvoEngine/TopicRegistry")
+            if not okTR or type(TopicRegistry) ~= "table" or type(TopicRegistry.AuditShortcuts) ~= "function" then
+                respond({ ok = false, error = "topic_registry_audit_shortcuts_unavailable" })
+            else
+                local aud = TopicRegistry.AuditShortcuts({})
+                respond({ ok = true, audit = aud })
+            end
         elseif cmd == "AUDIT_LEXICON" then
             local okL, LexReg = pcall(require, "PsychopatzCore/ConvoEngine/Social/LexiconRegistry")
             if not okL or type(LexReg) ~= "table" then
