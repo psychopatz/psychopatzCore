@@ -10,6 +10,7 @@
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua",
       "tests/domains/actors/feeling_primitive_test.lua",
+      "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/actors/unified_loadout_factions_weather_test.lua"
     ],
     "bridge_compat": [
@@ -275,6 +276,7 @@
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
     ],
     "ConvoSessionMemory": [
+      "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua"
     ],
     "CoreEmotions": [
@@ -853,6 +855,7 @@
     ],
     "PsychopatzFeeling": [
       "tests/domains/actors/feeling_primitive_test.lua",
+      "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/social_conversation/core_performance_animations_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
@@ -1423,6 +1426,7 @@
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "TurnPipeline": [
+      "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua"
     ],
@@ -1549,6 +1553,7 @@
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/actors/actor_services_providers_extended_test.lua",
       "tests/domains/actors/feeling_primitive_test.lua",
+      "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/actors/unified_loadout_factions_weather_test.lua",
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
@@ -2780,6 +2785,13 @@
         "end": 133
       }
     ],
+    "gist_survives_clear_chat_and_consolidates_into_one_memory_bank_row": [
+      {
+        "file": "tests/domains/actors/pad_affect_and_gist_test.lua",
+        "start": 38,
+        "end": 74
+      }
+    ],
     "grid_region": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -3233,6 +3245,13 @@
         "file": "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
         "start": 7,
         "end": 39
+      }
+    ],
+    "pad_continuous_escalation_forgiveness_decay_and_zero_save_bytes": [
+      {
+        "file": "tests/domains/actors/pad_affect_and_gist_test.lua",
+        "start": 7,
+        "end": 36
       }
     ],
     "partial_entity_disambiguation_returns_human_clarify": [
@@ -4353,6 +4372,13 @@
         "file": "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua",
         "start": 1239,
         "end": 1387
+      }
+    ],
+    "turn_pipeline_accumulates_approval_and_deduplicates_sp_commits": [
+      {
+        "file": "tests/domains/actors/pad_affect_and_gist_test.lua",
+        "start": 76,
+        "end": 124
       }
     ],
     "ui_components": [

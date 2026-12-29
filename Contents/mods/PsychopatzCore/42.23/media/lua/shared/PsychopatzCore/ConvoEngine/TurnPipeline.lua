@@ -15,6 +15,7 @@ local Collector = require "PsychopatzCore/ConvoEngine/NLU/MissedUtteranceCollect
 local AffectScorer = require "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer"
 local SocialRouter = require "PsychopatzCore/ConvoEngine/SocialDefaultRouter"
 local Normalizer = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
+local SocialTurn = require "PsychopatzCore/ConvoEngine/TurnPipeline_Social"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -323,7 +324,8 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
     return out
 end
 
--- Expose reranker hook cleanly for callers using TurnPipeline as single entrypoint.
+-- Expose reranker and unified interactive social-turn authority on TurnPipeline.
 Pipeline.Rerank = Reranker and Reranker.Rerank or nil
+Pipeline.ApplyInteractiveSocialTurn = SocialTurn.ApplyInteractiveSocialTurn
 
 return Pipeline

@@ -455,7 +455,12 @@ local function countNpcOnlyBonds(npc)
 end
 
 local function primaryBond(npc)
-    local rels = type(npc.relationships) == "table" and npc.relationships or {}
+    npc.relationships = type(npc.relationships) == "table" and npc.relationships or {}
+    local rels = npc.relationships
+    npc.social = type(npc.social) == "table" and npc.social or { relationships = rels, memoryBank = {} }
+    npc.social.relationships = rels
+    npc.social.memoryBank = type(npc.social.memoryBank) == "table" and npc.social.memoryBank or {}
+
     local p = state.player or {}
     local keys = {}
     if p.accountKey and p.uuid then
@@ -466,7 +471,10 @@ local function primaryBond(npc)
     keys[#keys + 1] = "player:local"
     keys[#keys + 1] = "player:sandbox"
     for i = 1, #keys do
-        if type(rels[keys[i]]) == "table" then return rels[keys[i]], keys[i] end
+        if type(rels[keys[i]]) == "table" then
+            rels[keys[i]].targetKey = rels[keys[i]].targetKey or keys[i]
+            return rels[keys[i]], keys[i]
+        end
     end
     -- Strictly restrict fallback to player:* keys; NEVER bleed npc:* family/friend bonds into player speech.
     local playerKeys = {}
@@ -477,9 +485,13 @@ local function primaryBond(npc)
     end
     if #playerKeys > 0 then
         table.sort(playerKeys, function(a, b) return a < b end)
+        rels[playerKeys[1]].targetKey = rels[playerKeys[1]].targetKey or playerKeys[1]
         return rels[playerKeys[1]], playerKeys[1]
     end
-    return { approval = 0, respect = 0, familiarity = 0, targetKey = "player:sandbox" }, "player:sandbox"
+    local fallbackKey = keys[1] or "player:sandbox"
+    local created = { approval = 0, respect = 0, familiarity = 0, hostilityCount = 0, targetKey = fallbackKey }
+    rels[fallbackKey] = created
+    return created, fallbackKey
 end
 
 local function normalizeOwnerFilter(raw)
@@ -777,7 +789,7 @@ local function buildDynamicCatalog()
 end
 
 local function buildContext(npc, overrides)
-    local bond = primaryBond(npc)
+    local bond, bondKey = primaryBond(npc)
     local approval = tonumber(bond.approval) or 0
     local stance = computeStance(npc, bond)
     local traits = type(npc.traits) == "table" and deepCopy(npc.traits) or {}
@@ -795,17 +807,27 @@ local function buildContext(npc, overrides)
     local weather = tostring(w.weather or "clear")
     local nearbyZ = tonumber(w.nearbyZombies) or 0
     local groupSz = tonumber(w.groupSize) or 1
-    local mood = npc.mood or "calm"
+    local pinnedMood = (npc._moodPinned == true and type(npc.mood) == "string" and npc.mood ~= "") and npc.mood or nil
+    local mood = pinnedMood or "calm"
     local relBond = npc.relBond or (type(bond.bond) == "table" and bond.bond.kind or bond.kind)
     local bondClass = npc.bondClass or (type(bond.bond) == "table" and bond.bond.class or bond.class)
+    local worldAgeHours = tonumber(w.worldAgeHours) or 48
+    local SessMem = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory or nil
+    if not SessMem then
+        local okSM, loadedSM = pcall(require, "PsychopatzCore/ConvoEngine/ConvoSessionMemory")
+        if okSM and type(loadedSM) == "table" then SessMem = loadedSM end
+    end
+    local gist = (SessMem and type(SessMem.GetGist) == "function") and SessMem.GetGist(npc.id, bondKey) or nil
     local ctx = {
         npcID = npc.id,
+        actorID = npc.id,
+        targetKey = bondKey,
         role = role,
         archetype = npc.archetypeID,
         socialRole = socialRole,
         socialStyle = npc.socialStyle or "neutral",
         stance = stance,
-        mood = mood,
+        mood = pinnedMood,
         traits = traits,
         injured = npc.injured == true,
         healthState = npc.healthState or (npc.injured and "injured" or nil),
@@ -824,10 +846,13 @@ local function buildContext(npc, overrides)
         approval = approval,
         familiarity = tonumber(bond.familiarity) or 0,
         respect = tonumber(bond.respect) or 0,
+        hostilityCount = tonumber(bond.hostilityCount) or 0,
+        relationship = bond,
+        gist = gist,
         isNightOrDusk = isNight,
         timeOfDay = todEnum,
         hour = tod or (isNight and 22.0 or 12.0),
-        day = tonumber(w.day) or math.floor((tonumber(w.worldAgeHours) or 48) / 24),
+        day = tonumber(w.day) or math.floor(worldAgeHours / 24),
         powerOn = w.power ~= false,
         waterOn = w.water ~= false,
         weather = weather,
@@ -838,17 +863,12 @@ local function buildContext(npc, overrides)
         hot = w.hot == true,
         cold = w.cold == true,
         placeInSettlement = w.placeInSettlement == true,
-        worldAgeHours = tonumber(w.worldAgeHours) or 48,
+        worldAgeHours = worldAgeHours,
         nearbyZombies = nearbyZ,
         hordePhase = (w.hordePhase and w.hordePhase ~= "" and w.hordePhase ~= "none") and w.hordePhase or nil,
         groupSize = groupSz,
         hasBondedGroupKin = w.hasBondedGroupKin == true,
         interjectionKind = npc.interjectionKind,
-        moodCheerful = (mood == "cheerful"),
-        annoyed = (mood == "annoyed" or mood == "fed_up"),
-        npcAnnoyed = (mood == "annoyed" or mood == "fed_up"),
-        fed_up = (mood == "fed_up"),
-        npcFedUp = (mood == "fed_up"),
         tired = (mood == "tired" or (tonumber(nNeeds.fatigue) or 0) >= 0.7),
         milestoneStage = w.milestoneStage,
         playerHunger = tonumber(pNeeds.hunger) or 0,
@@ -879,12 +899,22 @@ local function buildContext(npc, overrides)
     end
     if Feeling and type(Feeling.Resolve) == "function" then
         local resolved = Feeling.Resolve(npc, ctx, {
+            targetKey = bondKey,
+            worldAgeHours = worldAgeHours,
+            gist = gist,
             overrideFeeling = (type(ctx.feeling) == "string" and ctx.feeling ~= "") and ctx.feeling or nil,
             overrideIntensity = ctx.feelingIntensity,
         })
         Feeling.ApplyToDialogueContext(ctx, resolved)
         ctx.feelingTrace = Feeling.FormatTrace(resolved)
     end
+    mood = ctx.mood or ctx.legacyMood or "calm"
+    ctx.mood = mood
+    ctx.moodCheerful = (mood == "cheerful")
+    ctx.annoyed = (mood == "annoyed" or mood == "fed_up" or ctx.feelingFamily == "aversive")
+    ctx.npcAnnoyed = ctx.annoyed
+    ctx.fed_up = (mood == "fed_up" or (tonumber(ctx.padV) ~= nil and tonumber(ctx.padV) <= -55))
+    ctx.npcFedUp = ctx.fed_up
     local tokens = {
         ["speaker.name"] = npc.name or npc.id,
         ["npc.name"] = npc.name or npc.id,
@@ -994,7 +1024,7 @@ local function getOrCreateSession(npc, reset)
         state = router and router.state or (DialogueState and DialogueState.New and DialogueState.New() or {}),
         open = true,
         closedReason = nil,
-        hostilityCount = 0,
+        hostilityCount = tonumber(bond and bond.hostilityCount) or 0,
         insultCount = 0,
         identityKnown = (fam >= 20 or npc.isCompanion == true or npc.colonist == true),
         lastResult = nil,
@@ -1558,81 +1588,66 @@ local function buildLiveChoices(npc, sess)
     return choices
 end
 
-local function applySocialConsequences(npc, sess, bond, branch, ir)
+local function applySocialConsequences(npc, sess, bond, branch, ir, rawText, ctx)
+    local _, bondKey = primaryBond(npc)
     local deltas = nil
-    local speechAct = string.upper(tostring((ir and (ir.speechAct or ir.intent)) or ""))
     local function addDelta(app, resp, fam)
         bond.approval = math.max(-100, math.min(100, (tonumber(bond.approval) or 0) + (app or 0)))
         bond.respect = math.max(-100, math.min(100, (tonumber(bond.respect) or 0) + (resp or 0)))
         bond.familiarity = math.max(0, math.min(100, (tonumber(bond.familiarity) or 0) + (fam or 0)))
-        -- Keep stance dynamic unless user explicitly pinned a stance override in ctx.
         npc.stance = nil
         deltas = { approval = app or 0, respect = resp or 0, familiarity = fam or 0 }
     end
 
-    local SocialConseq = PsychopatzCore and PsychopatzCore.SocialConsequences or nil
-    local function scaledEvent(evID, fallbackApp, fallbackResp, fallbackFam)
-        if SocialConseq and type(SocialConseq.ComputeDelta) == "function" then
-            local d = SocialConseq.ComputeDelta(npc, evID, {
-                approval = fallbackApp, respect = fallbackResp, familiarity = fallbackFam,
-            })
-            if type(d) == "table" then
-                return d.approval, d.respect, d.familiarity
-            end
-        end
-        return fallbackApp, fallbackResp, fallbackFam
-    end
-
-    if branch == "HOSTILE_REMARK_RECEIVED" then
-        local a, r, f = scaledEvent("insult", speechAct == "INSULT" and -4 or -2, speechAct == "INSULT" and -3 or -2, 1)
-        addDelta(a, r, f)
-        sess.hostilityCount = (sess.hostilityCount or 0) + 1
-        if speechAct == "INSULT" then sess.insultCount = (sess.insultCount or 0) + 1 end
-        if sess.hostilityCount >= 3 or (tonumber(bond.approval) or 0) <= -35 then
-            npc.mood = "fed_up"
-        elseif sess.hostilityCount >= 1 then
-            npc.mood = "annoyed"
-        end
-    elseif branch == "THREAT_RECEIVED" then
-        local a, r, f = scaledEvent("threat", -10, -8, 1)
-        addDelta(a, r, f)
-        sess.hostilityCount = (sess.hostilityCount or 0) + 2
-        if sess.hostilityCount >= 2 or (tonumber(bond.approval) or 0) <= -20 then
-            npc.hostile = true
-            npc.mood = "fed_up"
-        else
-            npc.mood = "annoyed"
-        end
-    elseif branch == "COMPLIMENT_RECEIVED" then
-        local a, r, f = scaledEvent("compliment", 3, 1, 1)
-        addDelta(a, r, f)
-    elseif branch == "SOCIAL_ACKNOWLEDGED" then
-        if speechAct == "APOLOGIZE" then
-            local a, r, f = scaledEvent("apology", 4, 2, 1)
-            addDelta(a, r, f)
-            sess.hostilityCount = math.max(0, (sess.hostilityCount or 0) - 1)
-            if npc.mood == "fed_up" then npc.mood = "annoyed"
-            elseif npc.mood == "annoyed" and sess.hostilityCount == 0 then npc.mood = "calm" end
-        elseif speechAct == "THANK" then
-            local a, r, f = scaledEvent("thank", 2, 1, 1)
-            addDelta(a, r, f)
-        end
-    elseif branch == "QUESTION_RECEIVED" and ir and ir.subject == "IDENTITY" then
-        -- Asking "Who are you?" when name is unknown initiates an identity exchange
-        -- ("Tell me your name first and I'll give you mine.") rather than instantly
-        -- revealing the NPC's name; identityKnown flips only after the exchange resolves.
+    if branch == "QUESTION_RECEIVED" and ir and ir.subject == "IDENTITY" then
         if sess.identityKnown ~= true then
             if sess.state and not sess.state.pendingIdentityExchange then
                 sess.state.pendingIdentityExchange = { kind = "PLAYER_NAME", requestedAt = sess.turnCount or 1 }
             end
             addDelta(0, 0, 1)
         end
+        return deltas, nil
     elseif branch == "IDENTITY_CLAIM_RECEIVED" then
         if sess.state then sess.state.pendingIdentityExchange = nil end
         sess.identityKnown = true
         addDelta(1, 0, 3)
+        return deltas, nil
     end
-    return deltas
+
+    local tp = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TurnPipeline or nil
+    if not tp then
+        local okTP, loadedTP = pcall(require, "PsychopatzCore/ConvoEngine/TurnPipeline")
+        if okTP and type(loadedTP) == "table" then tp = loadedTP end
+    end
+    if tp and type(tp.ApplyInteractiveSocialTurn) == "function" then
+        local w = state.world or {}
+        local res = tp.ApplyInteractiveSocialTurn({
+            actor = npc,
+            actorID = npc.id,
+            targetKey = bondKey,
+            socialState = npc.social,
+            relationship = bond,
+            ir = ir,
+            branch = branch,
+            rawText = rawText,
+            worldAgeHours = tonumber(w.worldAgeHours) or 48,
+            patienceLevel = ctx and ctx.patienceLevel or nil,
+            fedUp = ctx and ctx.fed_up == true or false,
+            applyStatMutation = true,
+        })
+        if type(res) == "table" then
+            npc.stance = nil
+            sess.hostilityCount = tonumber(bond.hostilityCount) or (tonumber(res.hostilityCount) or 0)
+            if res.actID == "INSULT" or res.actID == "VILE_HARASSMENT" then
+                sess.insultCount = (sess.insultCount or 0) + 1
+            end
+            if res.actID == "THREATEN" and (sess.hostilityCount >= 2 or (tonumber(bond.approval) or 0) <= -20) then
+                npc.hostile = true
+            end
+            return res.deltas, res
+        end
+    end
+    return deltas, nil
 end
 
 local function buildAuditContext(npc, ctx, tokens, bond, bondKey, profile, chosenPool, variantID, choices)
@@ -2158,10 +2173,29 @@ local function selectReply(npc, text, wantExplain, opts)
         })
     end
 
-    -- Apply real social consequences (PNC_SocialEventDefinitions) & re-check escalation cutoff.
-    local deltas = applySocialConsequences(npc, sess, bond, branch, ir)
+    -- Apply unified Core social consequences + PAD + ConversationGist & re-check escalation cutoff.
+    local deltas, socialRes = applySocialConsequences(npc, sess, bond, branch, ir, text, ctx)
+    if type(socialRes) == "table" then
+        if type(socialRes.feeling) == "table" then
+            ctx.feeling = socialRes.feeling.feeling
+            ctx.feelingFamily = socialRes.feeling.feelingFamily
+            ctx.feelingIntensity = socialRes.feeling.feelingIntensity
+            ctx.secondaryFeeling = socialRes.feeling.secondaryFeeling
+            ctx.pad = socialRes.pad
+            ctx.padV = socialRes.pad and socialRes.pad.v or ctx.padV
+            ctx.padA = socialRes.pad and socialRes.pad.a or ctx.padA
+            ctx.padD = socialRes.pad and socialRes.pad.d or ctx.padD
+            ctx.legacyMood = socialRes.legacyMood
+            if npc._moodPinned ~= true then ctx.mood = socialRes.legacyMood end
+            local FeelingMod = PsychopatzCore and PsychopatzCore.Feeling or nil
+            if FeelingMod and type(FeelingMod.FormatTrace) == "function" then
+                ctx.feelingTrace = FeelingMod.FormatTrace(socialRes.feeling)
+            end
+        end
+        if type(socialRes.gist) == "table" then ctx.gist = socialRes.gist end
+    end
     if (branch == "HOSTILE_REMARK_RECEIVED" or branch == "THREAT_RECEIVED")
-        and (sess.hostilityCount >= 3 or (tonumber(bond.approval) or 0) <= -40)
+        and ((socialRes and socialRes.hostileCutoff == true) or sess.hostilityCount >= 3 or (tonumber(bond.approval) or 0) <= -40)
     then
         closed = true
         closedReason = "hostile_cutoff"
@@ -2271,13 +2305,17 @@ local function selectReply(npc, text, wantExplain, opts)
             variant = variantID,
             source = source,
             stance = newStance,
-            mood = npc.mood or ctx.mood,
+            mood = ctx.mood or ctx.legacyMood or "calm",
+            legacyMood = ctx.legacyMood or ctx.mood or "calm",
             feeling = ctx.feeling,
             feelingFamily = ctx.feelingFamily,
             feelingIntensity = ctx.feelingIntensity,
             feelingTrace = ctx.feelingTrace,
+            pad = ctx.pad,
+            gist = ctx.gist,
             approval = tonumber(bond.approval) or 0,
             respect = tonumber(bond.respect) or 0,
+            familiarity = tonumber(bond.familiarity) or 0,
             hostilityCount = sess.hostilityCount or 0,
             deltas = deltas,
             closed = closed,
@@ -2637,6 +2675,9 @@ local function applySet(npcId, path, rawVal)
             npc.needs[field:sub(7)] = val
         else
             npc[field] = val
+            if field == "mood" then
+                npc._moodPinned = (val ~= nil and val ~= "")
+            end
         end
         return true, { path = path, value = val }
     elseif scope == "bond" then
@@ -3235,7 +3276,13 @@ compactNPCState = function(npc)
         verbosity = persProf and persProf.verbosity or "normal",
         topPersonality = topAxesText,
         stance = computeStance(npc, bond),
-        mood = npc.mood or "calm",
+        mood = ctx.mood or ctx.legacyMood or "calm",
+        legacyMood = ctx.legacyMood or ctx.mood or "calm",
+        feeling = ctx.feeling or "calm",
+        feelingFamily = ctx.feelingFamily or "baseline",
+        feelingIntensity = ctx.feelingIntensity or "mild",
+        pad = ctx.pad or { v = 0, a = 18, d = 0 },
+        gist = ctx.gist,
         injured = npc.injured == true,
         traits = npc.traits or {},
         bond = bond,
@@ -3244,7 +3291,7 @@ compactNPCState = function(npc)
         needs = npc.needs or {},
         turns = turnByNPC[npc.id] or 0,
         sessionOpen = sess and sess.open ~= false or false,
-        hostilityCount = sess and sess.hostilityCount or 0,
+        hostilityCount = tonumber(bond.hostilityCount) or (sess and sess.hostilityCount or 0),
     }
 end
 
@@ -3264,6 +3311,14 @@ local function resetNpcState(npcId)
     sessionsByNPC[npcId] = nil
     historyByNPC[npcId] = nil
     turnByNPC[npcId] = nil
+    local FeelingMod = PsychopatzCore and PsychopatzCore.Feeling or nil
+    if FeelingMod and type(FeelingMod.ClearActor) == "function" then
+        FeelingMod.ClearActor(npcId)
+    end
+    local SessMem = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory or nil
+    if SessMem and type(SessMem.ClearActorGist) == "function" then
+        SessMem.ClearActorGist(npcId)
+    end
     return state.npcs[npcId]
 end
 
@@ -3282,6 +3337,14 @@ for line in io.stdin:lines() do
             sessionsByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
+            if PsychopatzCore and PsychopatzCore.Feeling and type(PsychopatzCore.Feeling.Reset) == "function" then
+                PsychopatzCore.Feeling.Reset()
+            end
+            if PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory
+                and type(PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll) == "function"
+            then
+                PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll()
+            end
             if Autocomplete and type(Autocomplete.ResetCache) == "function" then
                 pcall(Autocomplete.ResetCache)
             end
@@ -3294,10 +3357,56 @@ for line in io.stdin:lines() do
             sessionsByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
+            if PsychopatzCore and PsychopatzCore.Feeling and type(PsychopatzCore.Feeling.Reset) == "function" then
+                PsychopatzCore.Feeling.Reset()
+            end
+            if PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory
+                and type(PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll) == "function"
+            then
+                PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll()
+            end
             if Autocomplete and type(Autocomplete.ResetCache) == "function" then
                 pcall(Autocomplete.ResetCache)
             end
             respond({ ok = true, reset = true })
+        elseif cmd == "CLEAR_CHAT" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local _, bondKey = primaryBond(npc)
+                historyByNPC[npc.id] = {}
+                local sess = sessionsByNPC[npc.id]
+                if sess then
+                    sess.lastMessages = {}
+                end
+                local SessMem = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory or nil
+                local keptGist = (SessMem and type(SessMem.ClearChatKeepGist) == "function")
+                    and SessMem.ClearChatKeepGist(sess and sess.working or nil, npc.id, bondKey) or nil
+                respond({
+                    ok = true,
+                    cleared = true,
+                    npcId = npc.id,
+                    gist = keptGist,
+                    npc = compactNPCState(npc),
+                })
+            end
+        elseif cmd == "ADVANCE_TIME" then
+            local hours = tonumber(req.hours) or 0
+            state.world = state.world or {}
+            local curHours = tonumber(state.world.worldAgeHours) or 48
+            local nextHours = math.max(0, curHours + hours)
+            state.world.worldAgeHours = nextHours
+            state.world.day = math.floor(nextHours / 24)
+            state.world.timeOfDay = nextHours % 24
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            respond({
+                ok = true,
+                worldAgeHours = nextHours,
+                day = state.world.day,
+                timeOfDay = state.world.timeOfDay,
+                npc = npc and compactNPCState(npc) or nil,
+            })
         elseif cmd == "STATE" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             local effCtx, effTok = nil, nil
@@ -3345,6 +3454,9 @@ for line in io.stdin:lines() do
                     or string.find(modName, "ConvoEngine/DialogueStories_Compile", 1, true)
                     or string.find(modName, "ConvoEngine/DialogueStories_Runtime", 1, true)
                     or string.find(modName, "ConvoEngine/DialogueStories_Runners", 1, true)
+                    or string.find(modName, "Actors/PsychopatzFeeling", 1, true)
+                    or string.find(modName, "ConvoEngine/ConvoSessionMemory", 1, true)
+                    or string.find(modName, "ConvoEngine/TurnPipeline", 1, true)
                 ) then
                     toEvict[#toEvict + 1] = modName
                 end
