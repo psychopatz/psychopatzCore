@@ -1,10 +1,18 @@
 -- Compact 8-field ConversationGist + consolidated memoryBank write-through.
--- Internal cohesive slice attached directly onto ConvoSessionMemory (MAX_TRACKED_ACTORS = 128).
--- Kahlua2 / Lua 5.1 safe (zero bare table.sort, zero OnTick, zero new ModStorage schemas).
+-- Flat stride-5 bit-packed SoA storage attached onto ConvoSessionMemory (MAX_TRACKED_ACTORS = 128)
+-- so 50 active actors occupy <= 256 Lua 5.1 array slots (~4 KB), guaranteeing <= 25 KB total PAD + Gist
+-- RAM across 1,000 NPCs (0 save bytes for PAD, zero OnTick, zero new ModStorage schemas).
+-- Kahlua2 / Lua 5.1 safe.
 
 local Retention = require "PsychopatzCore/Actors/PsychopatzSocialRetention"
 
 local SEVERITY_RANK = { mild = 1, moderate = 2, severe = 3 }
+local RANK_TO_SEVERITY = { [1] = "mild", [2] = "moderate", [3] = "severe" }
+local TONE_TO_ID = { neutral = 0, hostile = 1, tense = 2, apologetic = 3, warm = 4 }
+local ID_TO_TONE = { [0] = "neutral", [1] = "hostile", [2] = "tense", [3] = "apologetic", [4] = "warm" }
+local STANCE_TO_ID = { neutral = 0, antagonistic = 1, polite = 2, cooperative = 3 }
+local ID_TO_STANCE = { [0] = "neutral", [1] = "antagonistic", [2] = "polite", [3] = "cooperative" }
+local GIST_STRIDE = 5
 
 local DEFAULT_OFFENSE_REFS = {
     vile_harassment = "the sick garbage you just said",
@@ -45,9 +53,76 @@ local function gistKey(actorID, targetKey)
     return a .. "::" .. (cleanStr(targetKey, 128) or "player:local")
 end
 
+local function packFlags(sevStr, toneStr, stanceStr, offCount, tension)
+    local s = SEVERITY_RANK[sevStr or ""] or 0
+    local tn = TONE_TO_ID[toneStr or "neutral"] or 0
+    local st = STANCE_TO_ID[stanceStr or "neutral"] or 0
+    local cnt = math.max(0, math.min(99, math.floor(tonumber(offCount) or 0)))
+    local ten = math.max(0, math.min(100, math.floor(tonumber(tension) or 0)))
+    return (s * 10000000) + (tn * 1000000) + (st * 100000) + (cnt * 1000) + ten
+end
+
+local function unpackFlags(p)
+    p = tonumber(p) or 0
+    local s = math.floor(p / 10000000)
+    local rem = p - (s * 10000000)
+    local tn = math.floor(rem / 1000000)
+    rem = rem - (tn * 1000000)
+    local st = math.floor(rem / 100000)
+    rem = rem - (st * 100000)
+    local cnt = math.floor(rem / 1000)
+    local ten = rem - (cnt * 1000)
+    return RANK_TO_SEVERITY[s], ID_TO_TONE[tn] or "neutral", ID_TO_STANCE[st] or "neutral", cnt, ten
+end
+
 return function(Memory)
-    Memory._gists = Memory._gists or {}
+    Memory._gistSlot = Memory._gistSlot or {}
+    Memory._gistData = Memory._gistData or {}
+    Memory._gistCustomRef = Memory._gistCustomRef or {}
+    Memory._gistFree = Memory._gistFree or {}
+    Memory._gistNextSlot = Memory._gistNextSlot or 0
     Memory._gistOrder = Memory._gistOrder or {}
+
+    local function freeGistSlot(key)
+        local slot = Memory._gistSlot[key]
+        if not slot then return end
+        Memory._gistSlot[key] = nil
+        Memory._gistCustomRef[slot] = nil
+        local b = (slot - 1) * GIST_STRIDE
+        local d = Memory._gistData
+        for i = 1, GIST_STRIDE do d[b + i] = nil end
+        Memory._gistFree[#Memory._gistFree + 1] = slot
+    end
+
+    local function readGistSlot(slot)
+        local b = (slot - 1) * GIST_STRIDE
+        local d = Memory._gistData
+        local off, goodTag, updatedAt, packed, customGood = d[b + 1], d[b + 2], d[b + 3] or 0, d[b + 4] or 0, d[b + 5]
+        local sev, tone, stance, cnt, tension = unpackFlags(packed)
+        local oref = off and (Memory._gistCustomRef[slot] or DEFAULT_OFFENSE_REFS[off] or "what you said earlier") or nil
+        local gref = goodTag and (customGood or DEFAULT_GOOD_DEED_REFS[goodTag] or "helping me out earlier") or nil
+        return {
+            lastTone = tone, unresolvedOffense = off, offenseCount = cnt,
+            offenseSeverity = sev, offenseRef = oref, playerStance = stance,
+            lastGoodTurnTag = goodTag, lastGoodTurnRef = gref, tension = tension,
+            updatedAtHours = updatedAt,
+        }
+    end
+
+    local function writeGistSlot(slot, g)
+        local b = (slot - 1) * GIST_STRIDE
+        local d = Memory._gistData
+        local off = g.unresolvedOffense
+        local goodTag = g.lastGoodTurnTag
+        local customOff = (off and g.offenseRef and g.offenseRef ~= DEFAULT_OFFENSE_REFS[off]) and g.offenseRef or nil
+        local customGood = (goodTag and g.lastGoodTurnRef and g.lastGoodTurnRef ~= DEFAULT_GOOD_DEED_REFS[goodTag]) and g.lastGoodTurnRef or nil
+        Memory._gistCustomRef[slot] = customOff
+        d[b + 1] = off
+        d[b + 2] = goodTag
+        d[b + 3] = g.updatedAtHours or 0
+        d[b + 4] = packFlags(g.offenseSeverity, g.lastTone, g.playerStance, g.offenseCount, g.tension)
+        d[b + 5] = customGood
+    end
 
     local function touchGistOrder(key)
         local order = Memory._gistOrder
@@ -57,13 +132,19 @@ return function(Memory)
         order[#order + 1] = key
         while #order > Memory.MAX_TRACKED_ACTORS do
             local oldest = table.remove(order, 1)
-            if oldest then Memory._gists[oldest] = nil end
+            if oldest then freeGistSlot(oldest) end
         end
+    end
+
+    function Memory.ResetGists()
+        Memory._gistSlot, Memory._gistData, Memory._gistCustomRef = {}, {}, {}
+        Memory._gistFree, Memory._gistOrder, Memory._gistNextSlot = {}, {}, 0
     end
 
     function Memory.GetGist(actorID, targetKey)
         local key = gistKey(actorID, targetKey)
-        return key and Memory._gists[key] or nil
+        local slot = key and Memory._gistSlot[key] or nil
+        return slot and readGistSlot(slot) or nil
     end
 
     function Memory.CountGists() return #Memory._gistOrder end
@@ -72,14 +153,25 @@ return function(Memory)
         local key = gistKey(actorID, targetKey)
         if not key or type(patch) ~= "table" then return nil end
 
-        local g = Memory._gists[key]
-        if not g then
+        local slot = Memory._gistSlot[key]
+        local g
+        if slot then
+            g = readGistSlot(slot)
+        else
+            local nFree = #Memory._gistFree
+            if nFree > 0 then
+                slot = Memory._gistFree[nFree]
+                Memory._gistFree[nFree] = nil
+            else
+                Memory._gistNextSlot = Memory._gistNextSlot + 1
+                slot = Memory._gistNextSlot
+            end
+            Memory._gistSlot[key] = slot
             g = {
                 lastTone = "neutral", unresolvedOffense = nil, offenseCount = 0,
                 offenseSeverity = nil, offenseRef = nil, playerStance = "neutral",
                 lastGoodTurnTag = nil, lastGoodTurnRef = nil, tension = 0, updatedAtHours = 0,
             }
-            Memory._gists[key] = g
         end
         touchGistOrder(key)
 
@@ -133,6 +225,7 @@ return function(Memory)
         if tonumber(patch.updatedAtHours or patch.worldAgeHours) ~= nil then
             g.updatedAtHours = tonumber(patch.updatedAtHours or patch.worldAgeHours)
         end
+        writeGistSlot(slot, g)
         return g
     end
 
@@ -150,8 +243,6 @@ return function(Memory)
         return Memory.GetGist(actorID, targetKey)
     end
 
-    -- Compacts ONLY significant grievances (moderate/severe) or major good deeds into
-    -- PsychopatzSocial.memoryBank via consolidationKey. Small talk NEVER writes!
     function Memory.CompactGistToSocial(actorID, targetKey, socialState, nowHours)
         if type(socialState) ~= "table" then return false, "social_state_required" end
         local g = Memory.GetGist(actorID, targetKey)
@@ -203,7 +294,7 @@ return function(Memory)
         if not a then return end
         if targetKey then
             local k = gistKey(a, targetKey)
-            Memory._gists[k] = nil
+            freeGistSlot(k)
             for i = #Memory._gistOrder, 1, -1 do
                 if Memory._gistOrder[i] == k then table.remove(Memory._gistOrder, i); break end
             end
@@ -213,7 +304,7 @@ return function(Memory)
         for i = #Memory._gistOrder, 1, -1 do
             local k = Memory._gistOrder[i]
             if string.sub(k, 1, #prefix) == prefix then
-                Memory._gists[k] = nil; table.remove(Memory._gistOrder, i)
+                freeGistSlot(k); table.remove(Memory._gistOrder, i)
             end
         end
     end

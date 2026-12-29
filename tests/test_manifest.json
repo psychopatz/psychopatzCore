@@ -1582,6 +1582,7 @@
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
+      "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
@@ -1749,9 +1750,6 @@
     ],
     "state, ": [
       "tests/domains/actors/actor_services_providers_extended_test.lua"
-    ],
-    "test_assert": [
-      "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua"
     ],
     "trader_social": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
@@ -2023,6 +2021,13 @@
         "file": "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua",
         "start": 501,
         "end": 582
+      }
+    ],
+    "angelita_progression_grievance_gate_repair_chips_and_earned_apology": [
+      {
+        "file": "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
+        "start": 47,
+        "end": 169
       }
     ],
     "animation_player": [
@@ -2716,6 +2721,13 @@
         "file": "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
         "start": 83,
         "end": 101
+      }
+    ],
+    "escalation_channel_gating_tail_stripper_positive_gist_and_mood_sync": [
+      {
+        "file": "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
+        "start": 171,
+        "end": 247
       }
     ],
     "escalation_strategy_anti_repeat_and_repair_momentum": [
@@ -4508,6 +4520,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
         "start": 2413,
         "end": 2561
+      }
+    ],
+    "vile_harassment_classification_and_safety_invariant": [
+      {
+        "file": "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
+        "start": 25,
+        "end": 45
       }
     ],
     "walkie_hotbar_guard": [

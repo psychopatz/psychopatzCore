@@ -169,8 +169,12 @@ attachGist(Memory)
 function Memory.ResetAll()
     Memory._episodicByActor = {}
     Memory._actorOrder = {}
-    Memory._gists = {}
-    Memory._gistOrder = {}
+    if type(Memory.ResetGists) == "function" then
+        Memory.ResetGists()
+    else
+        Memory._gists = {}
+        Memory._gistOrder = {}
+    end
 end
 
 return Memory

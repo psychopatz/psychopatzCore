@@ -53,8 +53,8 @@ Dialogue.RegisterConditionField("notFeelingFamily")
 
 Feeling._stimuli = Feeling._stimuli or {}
 Feeling._stimulusOrder = Feeling._stimulusOrder or {}
-Feeling._pad = Feeling._pad or {}
-Feeling._padOrder = Feeling._padOrder or {}
+Feeling._padStore = Feeling._padStore or PAD.NewStore()
+Feeling._padOrder = Feeling._padStore.order
 Feeling._customRules = Feeling._customRules or {}
 
 local function normLower(v)
@@ -111,21 +111,28 @@ function Feeling.NormalizeIntensity(intensity, fallback)
     return Feeling.INTENSITY_RANK[low] and low or (fallback or "mild")
 end
 function Feeling.Reset()
-    Feeling._stimuli, Feeling._stimulusOrder, Feeling._pad, Feeling._padOrder = {}, {}, {}, {}
+    Feeling._stimuli, Feeling._stimulusOrder = {}, {}
+    Feeling._padStore = PAD.NewStore()
+    Feeling._padOrder = Feeling._padStore.order
 end
-function Feeling.CountActivePAD() return #Feeling._padOrder end
+function Feeling.CountActivePAD() return #Feeling._padStore.order end
 
 function Feeling.ClearActor(actor, targetKey)
     local aKey = actorKeyOf(actor)
     if aKey == "" then return end
     if targetKey then
         local k = stimKey(aKey, targetKey)
-        Feeling._stimuli[k], Feeling._pad[k] = nil, nil
+        Feeling._stimuli[k] = nil
+        PAD.FreeKey(Feeling._padStore, k)
+        local order = Feeling._padStore.order
+        for i = #order, 1, -1 do
+            if order[i] == k then table.remove(order, i); break end
+        end
         return
     end
     local prefix = aKey .. "::"
     purgeByPrefix(Feeling._stimuli, Feeling._stimulusOrder, prefix)
-    purgeByPrefix(Feeling._pad, Feeling._padOrder, prefix)
+    PAD.PurgePrefix(Feeling._padStore, prefix)
 end
 
 function Feeling.RegisterStimulusRule(actID, fn)
@@ -143,19 +150,20 @@ function Feeling.GetPAD(actor, targetKey, context, nowHours)
     if aKey == "" then return base, false, nil end
 
     local key = stimKey(aKey, targetKey)
-    local entry = Feeling._pad[key]
+    local entry = PAD.ReadKey(Feeling._padStore, key)
     if not entry and targetKey and targetKey ~= "*" then
         key = stimKey(aKey, "*")
-        entry = Feeling._pad[key]
+        entry = PAD.ReadKey(Feeling._padStore, key)
     end
     if not entry then return base, false, nil end
 
     local now = getWorldAgeHours(nowHours or (type(context) == "table" and context.worldAgeHours or nil))
     local cur, decayedToBase = PAD.Decay(entry, base, axes, now)
     if decayedToBase then
-        Feeling._pad[key] = nil
-        for i = #Feeling._padOrder, 1, -1 do
-            if Feeling._padOrder[i] == key then table.remove(Feeling._padOrder, i); break end
+        PAD.FreeKey(Feeling._padStore, key)
+        local order = Feeling._padStore.order
+        for i = #order, 1, -1 do
+            if order[i] == key then table.remove(order, i); break end
         end
         return base, false, nil
     end
@@ -175,7 +183,7 @@ function Feeling.PushImpulse(actor, targetKey, spec)
     local now = getWorldAgeHours(spec.worldAgeHours)
     local base = PAD.Baseline(axes, spec)
     local key = stimKey(aKey, targetKey)
-    local existing = Feeling._pad[key]
+    local existing = PAD.ReadKey(Feeling._padStore, key)
     local cur = existing and select(1, PAD.Decay(existing, base, axes, now)) or { v = base.v, a = base.a, d = base.d }
 
     local actID = normUpper(spec.actID or spec.stimulus or "")
@@ -189,15 +197,11 @@ function Feeling.PushImpulse(actor, targetKey, spec)
     local nextV = math.max(-100, math.min(100, math.floor((cur.v + dV) * 10 + 0.5) / 10))
     local nextA = math.max(0, math.min(100, math.floor((cur.a + dA) * 10 + 0.5) / 10))
     local nextD = math.max(-100, math.min(100, math.floor((cur.d + dD) * 10 + 0.5) / 10))
-    local entry = {
-        v = nextV, a = nextA, d = nextD, updatedAt = now,
-        hintFeeling = hint or (existing and nextV <= -20 and existing.hintFeeling) or nil,
-        lastActID = actID ~= "" and actID or (existing and existing.lastActID or nil),
-        reason = reason or ("pad:" .. string.lower(actID ~= "" and actID or "impulse")),
-    }
-    Feeling._pad[key] = entry
-    touchOrder(Feeling._pad, Feeling._padOrder, key, Feeling.MAX_STIMULUS_ENTRIES)
-    return entry
+    local nextHint = hint or (existing and nextV <= -20 and existing.hintFeeling) or nil
+    local nextAct = actID ~= "" and actID or nil
+    local nextReason = reason or ("pad:" .. string.lower(actID ~= "" and actID or "impulse"))
+    PAD.WriteKey(Feeling._padStore, key, nextV, nextA, nextD, now, nextHint, Feeling.MAX_STIMULUS_ENTRIES)
+    return { v = nextV, a = nextA, d = nextD, updatedAt = now, hintFeeling = nextHint, lastActID = nextAct, reason = nextReason }
 end
 
 function Feeling.ProjectPAD(pad, actor, context, hintFeeling, gist)

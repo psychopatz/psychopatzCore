@@ -573,6 +573,17 @@ def format_stress_report(report: dict[str, Any]) -> str:
                 f"  BOUNCE [{attribute_stage(fl):16s}] {fl['text']!r} ({fl['source']}) -> "
                 f"{fl['branch']} ({fl.get('reason')}, pat={fl.get('patternID')})"
             )
+    elif mode == "eval_emotion":
+        lines.append(
+            f"Emotion Continuity Eval [{tag}]: {report['passed']}/{report['total']} scenarios PASS"
+        )
+        for sc in report.get("scenarios") or []:
+            st = "PASS" if sc.get("ok") else "FAIL"
+            lines.append(f"  [{st}] {sc['id']}: {sc['title']}")
+            if sc.get("summary"):
+                lines.append(f"         {sc['summary']}")
+            for err in sc.get("errors") or []:
+                lines.append(f"         ERROR: {err}")
     elif mode == "triage_misses":
         lines.append(
             f"Triage Misses ({report['uniqueCount']} unique from {report['totalLines']} log entries): "
@@ -690,4 +701,216 @@ def run_triage_misses(client: Any, npc_id: str, logfile_path: Path) -> dict[str,
         "bucketCounts": dict(bucket_counts.most_common()),
         "items": items,
         "gatePass": True,
+    }
+
+
+def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
+    """Run the 4-scenario --eval-emotion continuity, divergence, positive-gist & 1,000-NPC RAM proof."""
+    suite_path = suites_dir / "emotion_continuity.json"
+    data = json.loads(suite_path.read_text(encoding="utf-8"))
+    base_player = data.get("player") or {"displayName": "Patz Reyes", "firstName": "Patz", "uuid": "player:patz", "isFemale": False}
+    base_world = data.get("world") or {"worldAgeHours": 48.0, "day": 2, "hour": 14.0, "power": True, "water": True}
+    scenarios_out: list[dict[str, Any]] = []
+    passed = 0
+
+    for sc in data.get("scenarios") or []:
+        sid = sc["id"]
+        title = sc.get("title") or sid
+        errs: list[str] = []
+        summary = ""
+        details: dict[str, Any] = {}
+
+        if sid == "emo_1_angelita_regression":
+            npc_def = sc["npc"]
+            nid = npc_def["id"]
+            snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {nid: dict(npc_def)}}
+            c = client_cls(snap)
+            try:
+                c.send({"cmd": "OPEN_SESSION", "npcId": nid})
+                r1 = c.send({"cmd": "SAY", "npcId": nid, "text": sc["strike1"]})["result"]
+                r2 = c.send({"cmd": "SAY", "npcId": nid, "text": sc["strike2"]})["result"]
+                r3 = c.send({"cmd": "SAY", "npcId": nid, "text": sc["casualPivot"]})["result"]
+                t1, t2, t3 = r1.get("trace") or {}, r2.get("trace") or {}, r3.get("trace") or {}
+
+                a1, a2 = int(t1.get("approval") or 0), int(t2.get("approval") or 0)
+                if not (a1 < 0 and a2 < a1):
+                    errs.append(f"approval must drop cumulatively (got strike1={a1}, strike2={a2})")
+                if str(t2.get("feeling") or "") not in ("disgust", "angry") or str(t2.get("feelingIntensity") or "") != "strong":
+                    errs.append(f"strike2 expected disgust/angry(strong), got {t2.get('feeling')}({t2.get('feelingIntensity')})")
+                r3_reply = str(r3.get("reply") or "")
+                if "how about you" in r3_reply.lower() or "i'm okay" in r3_reply.lower():
+                    errs.append(f"casual pivot leaked cheerful fallback: {r3_reply!r}")
+                if str(t3.get("branch") or "") != "GRIEVANCE_INTERRUPTION":
+                    errs.append(f"casual pivot expected GRIEVANCE_INTERRUPTION, got {t3.get('branch')!r}")
+                r3_labels = [str(ch.get("label") or "") for ch in (r3.get("choices") or [])]
+                if any(lbl.lower() in ("what's up?", "i hear you.") for lbl in r3_labels):
+                    errs.append(f"cheerful pills not suppressed during grievance: {r3_labels}")
+                if not any("sorry" in lbl.lower() or "back off" in lbl.lower() for lbl in r3_labels):
+                    errs.append(f"repair chips missing during grievance: {r3_labels}")
+
+                clr = c.send({"cmd": "CLEAR_CHAT", "npcId": nid})
+                kept_gist = clr.get("gist") or {}
+                if kept_gist.get("unresolvedOffense") != "vile_harassment":
+                    errs.append(f"CLEAR_CHAT failed to preserve vile_harassment gist: {kept_gist}")
+
+                r4 = c.send({"cmd": "SAY", "npcId": nid, "text": sc["bareApology"]})["result"]
+                t4 = r4.get("trace") or {}
+                if str(t4.get("apologyOutcome") or "") != "generic_mismatch":
+                    errs.append(f"bare sorry expected generic_mismatch, got {t4.get('apologyOutcome')!r}")
+
+                v_before_spec = float((t4.get("pad") or {}).get("v") or 0.0)
+                r5 = c.send({"cmd": "SAY", "npcId": nid, "text": sc["specificApology"]})["result"]
+                t5 = r5.get("trace") or {}
+                v_after_spec = float((t5.get("pad") or {}).get("v") or 0.0)
+                if not (v_after_spec > v_before_spec):
+                    errs.append(f"specific apology failed to recover V ({v_before_spec} -> {v_after_spec})")
+
+                gift_res = c.send({"cmd": "APPLY_SOCIAL_ACT", "npcId": nid, "actID": "GIFT", "isPeaceOffering": True})
+                v_after_gift = float(((gift_res.get("npc") or {}).get("pad") or {}).get("v") or 0.0)
+                if not (v_after_gift > v_after_spec):
+                    errs.append(f"peace offering gift failed to continue recovery ({v_after_spec} -> {v_after_gift})")
+
+                adv = c.send({"cmd": "ADVANCE_TIME", "npcId": nid, "hours": int(sc.get("decayHours") or 24)})
+                v_after_decay = float(((adv.get("npc") or {}).get("pad") or {}).get("v") or 0.0)
+                if not (v_after_decay > v_after_gift):
+                    errs.append(f"+24h decay failed to cool negative PAD V ({v_after_gift} -> {v_after_decay})")
+
+                summary = (
+                    f"app: 0->{a1}->{a2}, V: {float((t1.get('pad') or {}).get('v') or 0):.1f}->"
+                    f"{float((t2.get('pad') or {}).get('v') or 0):.1f}->spec:{v_after_spec:.1f}->"
+                    f"gift:{v_after_gift:.1f}->+24h:{v_after_decay:.1f} | pivot={r3_reply!r}"
+                )
+                details = {"a1": a1, "a2": a2, "vAfterDecay": v_after_decay, "pivotReply": r3_reply}
+            finally:
+                c.close()
+
+        elif sid == "emo_2_personality_divergence":
+            personas = sc.get("personas") or []
+            npcs_map = {}
+            for p in personas:
+                npcs_map[p["id"]] = {
+                    "id": p["id"], "name": p["name"], "role": p["role"], "gender": p.get("gender", "female"),
+                    "personality": dict(p["personality"]),
+                    "relationships": {"player:patz": {"approval": 0, "respect": 0, "familiarity": 25, "hostilityCount": 0}},
+                }
+            snap = {"player": dict(base_player), "world": dict(base_world), "npcs": npcs_map}
+            c = client_cls(snap)
+            try:
+                per_p: dict[str, dict[str, Any]] = {}
+                for p in personas:
+                    pid = p["id"]
+                    c.send({"cmd": "OPEN_SESSION", "npcId": pid})
+                    replies = []
+                    tr_s2 = {}
+                    for idx, utt in enumerate(sc.get("transcript") or []):
+                        r = c.send({"cmd": "SAY", "npcId": pid, "text": utt})["result"]
+                        replies.append(str(r.get("reply") or ""))
+                        if idx == 1:
+                            tr_s2 = r.get("trace") or {}
+                    exp_esc = p.get("expectEscalation")
+                    if exp_esc and str(tr_s2.get("escalationAction") or "") != exp_esc:
+                        errs.append(f"{pid}: expected escalationAction={exp_esc}, got {tr_s2.get('escalationAction')!r}")
+                    per_p[pid] = {
+                        "s1": replies[0] if replies else "",
+                        "s2": replies[1] if len(replies) > 1 else "",
+                        "pad": tr_s2.get("pad") or {},
+                        "feeling": tr_s2.get("feeling"),
+                        "esc": tr_s2.get("escalationAction"),
+                    }
+                s1_set = {v["s1"] for v in per_p.values()}
+                d_vals = [float((v["pad"] or {}).get("d") or 0.0) for v in per_p.values()]
+                esc_set = {v["esc"] for v in per_p.values()}
+                if len(s1_set) < 3:
+                    errs.append(f"expected 3 distinct Strike-1 replies across personalities, got {len(s1_set)}: {s1_set}")
+                if len(esc_set) < 3:
+                    errs.append(f"expected 3 distinct escalation actions, got {esc_set}")
+                if not (max(d_vals) - min(d_vals) >= 40.0):
+                    errs.append(f"expected strong PAD Dominance divergence across personas, got D={d_vals}")
+                summary = " | ".join(
+                    f"{k}: esc={v['esc']} feel={v['feeling']} D={float((v['pad'] or {}).get('d') or 0):+.1f}"
+                    for k, v in per_p.items()
+                )
+                details = per_p
+            finally:
+                c.close()
+
+        elif sid == "emo_3_positive_gist_and_pronouns":
+            npc_def = sc["npc"]
+            nid = npc_def["id"]
+            snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {nid: dict(npc_def)}}
+            c = client_cls(snap)
+            try:
+                c.send({"cmd": "OPEN_SESSION", "npcId": nid})
+                c.send({"cmd": "APPLY_SOCIAL_ACT", "npcId": nid, "actID": sc.get("goodAct") or "MEDICAL_AID"})
+                clr = c.send({"cmd": "CLEAR_CHAT", "npcId": nid})
+                kept = clr.get("gist") or {}
+                if kept.get("lastGoodTurnTag") != "healed_me":
+                    errs.append(f"CLEAR_CHAT lost positive gist healed_me: {kept}")
+                r_chk = c.send({"cmd": "SAY", "npcId": nid, "text": sc.get("checkInPrompt") or "are you ok?"})["result"]
+                reply_chk = str(r_chk.get("reply") or "")
+                if "patching me up" not in reply_chk.lower():
+                    errs.append(f"positive gist check-in did not reference good_deed_ref: {reply_chk!r}")
+                if "{" in reply_chk or "}" in reply_chk:
+                    errs.append(f"unexpanded token in positive gist reply: {reply_chk!r}")
+                hyd = c.send({"cmd": "SAMPLE_HYDRATION", "npcId": nid, "turns": int(sc.get("vocativeSampleTurns") or 40)})
+                rate = float(hyd.get("nameRatePct") or 0.0)
+                if not (15.0 <= rate <= 60.0):
+                    errs.append(f"expected ~35% known-name vocative cadence (15-60%), got {rate}%")
+                if int(hyd.get("roboticHits") or 0) > 0:
+                    errs.append(f"robotic 'Survivor' vocative leaked ({hyd.get('roboticHits')} times)")
+                if int(hyd.get("unexpandedHits") or 0) > 0:
+                    errs.append(f"unexpanded pronoun/vocative tokens detected ({hyd.get('unexpandedHits')} times)")
+                pr = hyd.get("pronouns") or {}
+                if pr.get("speaker") != "she" or pr.get("listener") != "he" or pr.get("target") != "he":
+                    errs.append(f"unexpected pronouns: {pr}")
+                summary = f"reply={reply_chk!r} | nameRate={rate:.1f}% | pronouns=({pr.get('speaker')}/{pr.get('listener')}/{pr.get('target')})"
+                details = {"reply": reply_chk, "hydration": hyd}
+            finally:
+                c.close()
+
+        elif sid == "emo_4_thousand_npc_memory_scale":
+            snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {"seed": {"id": "seed", "name": "Seed"}}}
+            c = client_cls(snap)
+            try:
+                res = c.send({
+                    "cmd": "BENCH_THOUSAND_NPCS",
+                    "totalNpcs": int(sc.get("totalNpcs") or 1000),
+                    "activeNpcs": int(sc.get("activeNpcs") or 50),
+                    "repeatedInsults": int(sc.get("repeatedInsults") or 10),
+                })
+                b = res.get("benchmark") or {}
+                ram_kb = float(b.get("sparseRamKB") or 0.0)
+                max_kb = float(sc.get("maxSparseRamKB") or 25.0)
+                if ram_kb > max_kb:
+                    errs.append(f"sparse PAD+Gist RAM {ram_kb:.2f} KB exceeded budget {max_kb:.1f} KB")
+                if int(b.get("padEntries") or 0) != int(sc.get("activeNpcs") or 50):
+                    errs.append(f"expected {sc.get('activeNpcs')} sparse PAD entries, got {b.get('padEntries')}")
+                if int(b.get("gistEntries") or 0) != int(sc.get("activeNpcs") or 50):
+                    errs.append(f"expected {sc.get('activeNpcs')} sparse Gist entries, got {b.get('gistEntries')}")
+                if int(b.get("consolidatedGrievanceRows") or 0) != 1:
+                    errs.append(f"expected 10 insults to consolidate into 1 grievance row, got {b.get('consolidatedGrievanceRows')}")
+                if int(b.get("mutatedActorSchemas") or 0) != 0:
+                    errs.append(f"new fields leaked onto actor schemas: {b.get('mutatedActorSchemas')}")
+                summary = (
+                    f"{b.get('totalNpcs')} NPCs ({b.get('uncontactedNpcs')} idle, {b.get('activeNpcs')} active): "
+                    f"sparseRAM={ram_kb:.2f} KB (<= {max_kb:.0f} KB), pad={b.get('padEntries')}, gist={b.get('gistEntries')}, "
+                    f"10 insults -> {b.get('consolidatedGrievanceRows')} memoryBank row, schemaLeaks={b.get('mutatedActorSchemas')}"
+                )
+                details = b
+            finally:
+                c.close()
+
+        ok = len(errs) == 0
+        if ok:
+            passed += 1
+        scenarios_out.append({
+            "id": sid, "title": title, "ok": ok, "summary": summary, "errors": errs, "details": details,
+        })
+
+    return {
+        "mode": "eval_emotion",
+        "passed": passed,
+        "total": len(scenarios_out),
+        "scenarios": scenarios_out,
+        "gatePass": (passed == len(scenarios_out) and len(scenarios_out) > 0),
     }

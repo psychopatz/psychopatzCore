@@ -75,6 +75,7 @@ class ConvoSandboxGUI:
         self.status_var = tk.StringVar(value="Discovering saves...")
         self.header_var = tk.StringVar(value="No NPC selected")
         self.subheader_var = tk.StringVar(value="Select a save to begin")
+        self.affect_strip_var = tk.StringVar(value="PAD: V=+0.0 A=18.0 D=+0.0 | calm (mild) | gist: none | voc: -")
         self.route_badge_var = tk.StringVar(value="READY")
         self.live_choices: list[dict[str, Any]] = []
         self.opened_npcs: set[str] = set()
@@ -84,6 +85,7 @@ class ConvoSandboxGUI:
         # Editable state vars
         self.npc_role_var = tk.StringVar(value="settler")
         self.mood_var = tk.StringVar(value="calm")
+        self.feeling_var = tk.StringVar(value="calm (mild)")
         self.stance_var = tk.StringVar(value="neutral")
         self.style_var = tk.StringVar(value="neutral")
         self.injured_var = tk.BooleanVar(value=False)
@@ -315,7 +317,11 @@ class ConvoSandboxGUI:
         self.route_badge_lbl.pack(side="left", padx=(8, 4))
         ttk.Button(hdr_top, text="End (Farewell)", style="Danger.TButton", command=self._end_session).pack(side="right", padx=(4, 0))
         ttk.Button(hdr_top, text="Re-Open", style="Chip.TButton", command=self._reopen_session).pack(side="right", padx=2)
-        tk.Label(hdr, textvariable=self.subheader_var, bg=PANEL_ALT, fg=MUTED, font=("Sans", 8)).pack(anchor="w", padx=10, pady=(2, 7))
+        ttk.Button(hdr_top, text="+24h", style="Chip.TButton", command=lambda: self._advance_time(24)).pack(side="right", padx=2)
+        ttk.Button(hdr_top, text="+2h", style="Chip.TButton", command=lambda: self._advance_time(2)).pack(side="right", padx=2)
+        ttk.Button(hdr_top, text="Clear Chat (Keep Gist)", style="Chip.TButton", command=self._clear_chat_keep_gist).pack(side="right", padx=2)
+        tk.Label(hdr, textvariable=self.subheader_var, bg=PANEL_ALT, fg=MUTED, font=("Sans", 8)).pack(anchor="w", padx=10, pady=(2, 2))
+        tk.Label(hdr, textvariable=self.affect_strip_var, bg=PANEL_ALT, fg=ACCENT, font=("Monospace", 8)).pack(anchor="w", padx=10, pady=(0, 6))
 
         chat_wrap = tk.Frame(center, bg=BG)
         chat_wrap.pack(fill="both", expand=True, padx=8, pady=8)
@@ -415,6 +421,10 @@ class ConvoSandboxGUI:
         nf.pack(fill="x", padx=6, pady=4)
         self._combo_row(nf, "Role / Type", self.npc_role_var, ROLES, "npc.role")
         self._combo_row(nf, "Mood", self.mood_var, MOODS, "npc.mood")
+        frow = tk.Frame(nf, bg=PANEL)
+        frow.pack(fill="x", pady=2)
+        tk.Label(frow, text="Feeling", bg=PANEL, fg=MUTED, font=("Sans", 8), width=11, anchor="w").pack(side="left")
+        tk.Label(frow, textvariable=self.feeling_var, bg=PANEL, fg=ACCENT, font=("Monospace", 8), anchor="w").pack(side="left", fill="x", expand=True)
         self._combo_row(nf, "Stance", self.stance_var, STANCES, "npc.stance")
         self._combo_row(nf, "Style", self.style_var, STYLES, "npc.socialStyle")
         ttk.Checkbutton(
@@ -1452,6 +1462,88 @@ class ConvoSandboxGUI:
             return
         self._record_reply(str(r.get("playerSay") or choice.get("utterance") or choice.get("label") or ""), r)
 
+    def _format_affect_strip(self, npc: dict[str, Any], trace: Optional[dict[str, Any]] = None) -> str:
+        tr = trace if isinstance(trace, dict) else {}
+        pad = tr.get("pad") or npc.get("pad") or {}
+        v = float(pad.get("v") or 0.0)
+        a = float(pad.get("a") or 18.0)
+        d = float(pad.get("d") or 0.0)
+        feel = str(tr.get("feeling") or npc.get("feeling") or "calm")
+        inten = str(tr.get("feelingIntensity") or npc.get("feelingIntensity") or "mild")
+        gist = tr.get("gist") if isinstance(tr.get("gist"), dict) else (npc.get("gist") if isinstance(npc.get("gist"), dict) else None)
+        if gist and gist.get("unresolvedOffense"):
+            gtxt = f"{gist.get('unresolvedOffense')} x{int(gist.get('offenseCount') or 1)} (t={int(gist.get('tension') or 0)})"
+        elif gist and gist.get("lastGoodTurnTag"):
+            gtxt = f"+{gist.get('lastGoodTurnTag')}"
+        else:
+            gtxt = "none"
+        voc = tr.get("vocative") or npc.get("vocative") or "-"
+        esc = tr.get("escalationAction")
+        esc_bit = f" | esc={esc}" if esc else ""
+        return f"PAD: V={v:+.1f} A={a:.1f} D={d:+.1f} | {feel} ({inten}) | gist: {gtxt} | voc: {voc!r}{esc_bit}"
+
+    def _apply_live_npc_telemetry(self, npc: dict[str, Any], trace: Optional[dict[str, Any]] = None) -> None:
+        if not isinstance(npc, dict):
+            return
+        tr = trace if isinstance(trace, dict) else {}
+        bond = npc.get("bond") if isinstance(npc.get("bond"), dict) else {}
+        app_val = tr.get("approval") if tr.get("approval") is not None else bond.get("approval", 0)
+        resp_val = tr.get("respect") if tr.get("respect") is not None else bond.get("respect", 0)
+        fam_val = tr.get("familiarity") if tr.get("familiarity") is not None else bond.get("familiarity", 0)
+        self.approval_var.set(int(round(float(app_val or 0))))
+        self.respect_var.set(int(round(float(resp_val or 0))))
+        self.familiarity_var.set(int(round(float(fam_val or 0))))
+        mood_val = str(tr.get("mood") or npc.get("mood") or npc.get("legacyMood") or "calm")
+        self.mood_var.set(mood_val)
+        feel = str(tr.get("feeling") or npc.get("feeling") or "calm")
+        inten = str(tr.get("feelingIntensity") or npc.get("feelingIntensity") or "mild")
+        self.feeling_var.set(f"{feel} ({inten})")
+        if tr.get("stance") or npc.get("stance"):
+            self.stance_var.set(str(tr.get("stance") or npc.get("stance")))
+        self.affect_strip_var.set(self._format_affect_strip(npc, tr))
+
+    def _clear_chat_keep_gist(self) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        try:
+            res = self.client.send({"cmd": "CLEAR_CHAT", "npcId": self.active_npc_id})
+        except RuntimeError as exc:
+            self._append_transcript("sys", f"clear chat error: {exc}", None)
+            return
+        self.transcripts[self.active_npc_id] = []
+        gist = res.get("gist") if isinstance(res.get("gist"), dict) else None
+        ginfo = (
+            f"retained gist={gist.get('unresolvedOffense')} x{gist.get('offenseCount')}"
+            if (gist and gist.get("unresolvedOffense"))
+            else (f"retained goodDeed={gist.get('lastGoodTurnTag')}" if (gist and gist.get("lastGoodTurnTag")) else "no active gist")
+        )
+        self._append_transcript("sys", f"— Chat cleared (Keep Gist: {ginfo}) —", None)
+        if isinstance(res.get("npc"), dict):
+            self._apply_live_npc_telemetry(res["npc"], {"gist": gist})
+        self._sync_inspector()
+        self._refresh_live_choices()
+
+    def _advance_time(self, hours: int) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        try:
+            res = self.client.send({"cmd": "ADVANCE_TIME", "npcId": self.active_npc_id, "hours": hours})
+        except RuntimeError as exc:
+            self._append_transcript("sys", f"advance time error: {exc}", None)
+            return
+        npc = res.get("npc") if isinstance(res.get("npc"), dict) else {}
+        pad = npc.get("pad") if isinstance(npc.get("pad"), dict) else {}
+        self._append_transcript(
+            "sys",
+            f"— Advanced +{hours}h (Day {res.get('day')}, {float(res.get('timeOfDay') or 0):.1f}h) · "
+            f"PAD V={float(pad.get('v') or 0):+.1f} A={float(pad.get('a') or 18):.1f} D={float(pad.get('d') or 0):+.1f} · "
+            f"feeling={npc.get('feeling', 'calm')}({npc.get('feelingIntensity', 'mild')}) —",
+            None,
+        )
+        self._apply_live_npc_telemetry(npc)
+        self._sync_inspector()
+        self._refresh_live_choices()
+
     def _sync_inspector(self) -> None:
         if not self.client or not self.active_npc_id:
             return
@@ -1484,6 +1576,7 @@ class ConvoSandboxGUI:
         self.approval_var.set(int(round(float(bond.get("approval") or 0))))
         self.respect_var.set(int(round(float(bond.get("respect") or 0))))
         self.familiarity_var.set(int(round(float(bond.get("familiarity") or 0))))
+        self._apply_live_npc_telemetry(npc)
         traits = npc.get("traits") or []
         self.traits_var.set(", ".join(str(t) for t in traits) if isinstance(traits, list) else "")
         self.power_var.set(bool(world.get("power", True)))
@@ -1792,9 +1885,16 @@ class ConvoSandboxGUI:
             dparts = [f"{k[:3]}={int(deltas[k]):+d}" for k in ("approval", "respect", "familiarity") if deltas.get(k)]
             if dparts:
                 dtag = "  Δ(" + ",".join(dparts) + ")"
+        pad_info = tr.get("pad") if isinstance(tr.get("pad"), dict) else None
+        pad_tag = (
+            f"  PAD({float(pad_info.get('v') or 0):+.1f},{float(pad_info.get('a') or 0):.0f},{float(pad_info.get('d') or 0):+.1f})"
+            if pad_info else ""
+        )
+        feel_tag = f"  feel={tr.get('feeling')}({tr.get('feelingIntensity') or 'mild'})" if tr.get("feeling") else ""
+        esc_tag = f"  esc={tr.get('escalationAction')}" if tr.get("escalationAction") else ""
         trace_line = (
             f"branch={tr.get('branch') or '-'}  pool={tr.get('chosenPool')}  var={tr.get('variant')}  "
-            f"stance={tr.get('stance')}  mood={tr.get('mood')}  approval={tr.get('approval')}  "
+            f"stance={tr.get('stance')}  mood={tr.get('mood')}  approval={tr.get('approval')}{feel_tag}{pad_tag}{esc_tag}  "
             f"src={tr.get('source')}{ptag}{dtag}"
         )
         explain_lines = []
@@ -1819,8 +1919,10 @@ class ConvoSandboxGUI:
             self._render_live_choices(r["choices"])
         npc_state = r.get("npc")
         if isinstance(npc_state, dict):
+            self._apply_live_npc_telemetry(npc_state, tr)
             self._update_route_badge(npc_state.get("route"), bool(npc_state.get("sessionOpen", not r.get("closed"))))
             self._sync_inspector()
+            self._apply_live_npc_telemetry(npc_state, tr)
         if self.field_active_pool_var.get():
             self._fields_dirty = True
             if hasattr(self, "nb") and self.nb.select() == str(self._fields_tab):

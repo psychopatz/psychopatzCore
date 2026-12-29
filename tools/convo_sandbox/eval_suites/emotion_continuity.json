@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "description": "4-scenario Living NPC Affect, ConversationGist, Pronouns, Vocative Cadence & 1,000-NPC Memory-Scale gate (--eval-emotion).",
+  "player": {
+    "displayName": "Patz Reyes",
+    "firstName": "Patz",
+    "uuid": "player:patz",
+    "isFemale": false
+  },
+  "world": {
+    "worldAgeHours": 48.0,
+    "day": 2,
+    "hour": 14.0,
+    "power": true,
+    "water": true
+  },
+  "scenarios": [
+    {
+      "id": "emo_1_angelita_regression",
+      "title": "Angelita Screenshot Regression (Vile Insult x2 -> Interception -> Repair Chips -> Clear Chat -> Earned Apology -> +24h Decay)",
+      "npc": {
+        "id": "angelita",
+        "name": "Angelita Miller",
+        "role": "guard",
+        "gender": "female",
+        "personality": {
+          "compassion": 82,
+          "sociability": 65,
+          "forgiveness": 55,
+          "bravery": 70,
+          "materialism": 40,
+          "aggression": 30,
+          "loyalty": 80
+        },
+        "relationships": {
+          "player:patz": { "approval": 0, "respect": 0, "familiarity": 25, "hostilityCount": 0 }
+        }
+      },
+      "strike1": "are you a pedophile?",
+      "strike2": "you have sex with the dead",
+      "casualPivot": "are you ok?",
+      "bareApology": "sorry",
+      "specificApology": "Look, what I said was sick and crossed the line - I'm really sorry.",
+      "decayHours": 24
+    },
+    {
+      "id": "emo_2_personality_divergence",
+      "title": "3-Personality Divergence (High Compassion Guard vs High Aggression Bandit vs Low Bravery Civilian)",
+      "transcript": [
+        "are you a pedophile?",
+        "you have sex with the dead",
+        "are you ok?"
+      ],
+      "personas": [
+        {
+          "id": "guard_compassion",
+          "name": "Angelita Miller",
+          "role": "guard",
+          "gender": "female",
+          "personality": {
+            "compassion": 82, "sociability": 65, "forgiveness": 55,
+            "bravery": 70, "materialism": 40, "aggression": 30, "loyalty": 80
+          },
+          "expectEscalation": "walk_away"
+        },
+        {
+          "id": "bandit_aggression",
+          "name": "Vince Harlan",
+          "role": "bandit",
+          "gender": "male",
+          "personality": {
+            "compassion": 15, "sociability": 30, "forgiveness": 15,
+            "bravery": 75, "materialism": 80, "aggression": 88, "loyalty": 30
+          },
+          "expectEscalation": "weapon_warning"
+        },
+        {
+          "id": "civilian_timid",
+          "name": "Clara Boone",
+          "role": "civilian",
+          "gender": "female",
+          "personality": {
+            "compassion": 75, "sociability": 40, "forgiveness": 60,
+            "bravery": 20, "materialism": 35, "aggression": 20, "loyalty": 65
+          },
+          "expectEscalation": "step_back"
+        }
+      ]
+    },
+    {
+      "id": "emo_3_positive_gist_and_pronouns",
+      "title": "Positive Gist Across Clear Chat + Universal Pronouns & ~35% Natural Vocative Cadence",
+      "npc": {
+        "id": "elena_medic",
+        "name": "Elena Vargas",
+        "role": "medic",
+        "gender": "female",
+        "personality": {
+          "compassion": 85, "sociability": 72, "forgiveness": 70,
+          "bravery": 60, "materialism": 30, "aggression": 20, "loyalty": 85
+        },
+        "relationships": {
+          "player:patz": { "approval": 10, "respect": 5, "familiarity": 30, "hostilityCount": 0 }
+        }
+      },
+      "goodAct": "MEDICAL_AID",
+      "checkInPrompt": "are you ok?",
+      "vocativeSampleTurns": 40
+    },
+    {
+      "id": "emo_4_thousand_npc_memory_scale",
+      "title": "1,000-NPC Sparse PAD + Gist RAM Proof (<= 25 KB) & consolidationKey Memory Merging",
+      "totalNpcs": 1000,
+      "activeNpcs": 50,
+      "repeatedInsults": 10,
+      "maxSparseRamKB": 25.0
+    }
+  ]
+}

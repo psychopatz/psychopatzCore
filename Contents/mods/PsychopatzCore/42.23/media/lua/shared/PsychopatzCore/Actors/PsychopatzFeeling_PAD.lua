@@ -276,4 +276,66 @@ function PAD.ResolveLegacyMood(pad, feeling, context)
     return "calm"
 end
 
+-- Flat stride-5 SoA sparse PAD store (50 active entries <= 256 array slots = 4 KB in Lua 5.1).
+local PAD_STRIDE = 5
+
+function PAD.NewStore()
+    return { slot = {}, data = {}, free = {}, order = {}, nextSlot = 0 }
+end
+
+function PAD.FreeKey(st, key)
+    local slot = st.slot[key]
+    if not slot then return end
+    st.slot[key] = nil
+    local b = (slot - 1) * PAD_STRIDE
+    for i = 1, PAD_STRIDE do st.data[b + i] = nil end
+    st.free[#st.free + 1] = slot
+end
+
+function PAD.WriteKey(st, key, v, a, d, updatedAt, hint, maxEntries)
+    local slot = st.slot[key]
+    if not slot then
+        local nFree = #st.free
+        if nFree > 0 then
+            slot = st.free[nFree]
+            st.free[nFree] = nil
+        else
+            st.nextSlot = st.nextSlot + 1
+            slot = st.nextSlot
+        end
+        st.slot[key] = slot
+    end
+    local b = (slot - 1) * PAD_STRIDE
+    local data = st.data
+    data[b + 1], data[b + 2], data[b + 3], data[b + 4], data[b + 5] = v, a, d, updatedAt, hint
+    local order = st.order
+    for i = 1, #order do
+        if order[i] == key then table.remove(order, i); break end
+    end
+    order[#order + 1] = key
+    while #order > (maxEntries or 128) do
+        local evict = table.remove(order, 1)
+        if evict then PAD.FreeKey(st, evict) end
+    end
+end
+
+function PAD.ReadKey(st, key)
+    local slot = st.slot[key]
+    if not slot then return nil end
+    local b = (slot - 1) * PAD_STRIDE
+    local data = st.data
+    return { v = data[b + 1], a = data[b + 2], d = data[b + 3], updatedAt = data[b + 4], hintFeeling = data[b + 5] }
+end
+
+function PAD.PurgePrefix(st, prefix)
+    local order = st.order
+    for i = #order, 1, -1 do
+        local k = order[i]
+        if string.sub(k, 1, #prefix) == prefix then
+            PAD.FreeKey(st, k)
+            table.remove(order, i)
+        end
+    end
+end
+
 return PAD

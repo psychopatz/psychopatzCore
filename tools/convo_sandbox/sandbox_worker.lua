@@ -3490,6 +3490,213 @@ for line in io.stdin:lines() do
                 timeOfDay = state.world.timeOfDay,
                 npc = npc and compactNPCState(npc) or nil,
             })
+        elseif cmd == "APPLY_SOCIAL_ACT" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local bond, bondKey = primaryBond(npc)
+                local w = state.world or {}
+                local tp = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TurnPipeline or nil
+                if not tp then
+                    local okTP, loadedTP = pcall(require, "PsychopatzCore/ConvoEngine/TurnPipeline")
+                    if okTP and type(loadedTP) == "table" then tp = loadedTP end
+                end
+                local res = tp and type(tp.ApplyInteractiveSocialTurn) == "function" and tp.ApplyInteractiveSocialTurn({
+                    actor = npc,
+                    actorID = npc.id,
+                    targetKey = bondKey,
+                    socialState = npc.social,
+                    relationship = bond,
+                    actID = tostring(req.actID or ""),
+                    isPeaceOffering = req.isPeaceOffering == true,
+                    rawText = req.rawText,
+                    channelMedium = req.channelMedium or "in_person",
+                    worldAgeHours = tonumber(w.worldAgeHours) or 48,
+                    applyStatMutation = true,
+                }) or nil
+                local sess = sessionsByNPC[npc.id]
+                if sess then sess.hostilityCount = tonumber(bond.hostilityCount) or 0 end
+                respond({
+                    ok = true,
+                    socialResult = res,
+                    npc = compactNPCState(npc),
+                    choices = buildLiveChoices(npc, sess),
+                })
+            end
+        elseif cmd == "SAMPLE_HYDRATION" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local turns = math.max(10, math.min(200, tonumber(req.turns) or 40))
+                local EpiRef = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.EpistemicReference or nil
+                local nameHits = 0
+                local roboticHits = 0
+                local unexpandedHits = 0
+                local lastPronouns = nil
+                local targetActor = { id = "npc_peer_dennis", name = "Dennis Cole", gender = "male", role = "guard" }
+                for t = 1, turns do
+                    local sess = getOrCreateSession(npc, false)
+                    sess.turnCount = t
+                    local ctx, tokens = buildRuntimeContext(npc, nil, sess)
+                    ctx.targetActor = targetActor
+                    ctx.identityKnown = true
+                    ctx.feeling = "calm"
+                    ctx.feelingFamily = "baseline"
+                    ctx.feelingIntensity = "mild"
+                    local toks, voc, usedName = EpiRef.HydrateTurnTokens(ctx, tokens)
+                    if usedName then nameHits = nameHits + 1 end
+                    if voc == "Survivor" then roboticHits = roboticHits + 1 end
+                    local sampleLine = Dialogue.RenderTokens(
+                        "Check on {target.name} - {target.he_she} told {listener.vocative} {speaker.he_she} was fine.",
+                        toks
+                    )
+                    if string.find(sampleLine, "{", 1, true) ~= nil then
+                        unexpandedHits = unexpandedHits + 1
+                    end
+                    lastPronouns = {
+                        speaker = toks["speaker.he_she"],
+                        listener = toks["listener.he_she"],
+                        target = toks["target.he_she"],
+                        sample = sampleLine,
+                    }
+                end
+                respond({
+                    ok = true,
+                    turns = turns,
+                    nameHits = nameHits,
+                    nameRatePct = math.floor((nameHits / turns) * 1000 + 0.5) / 10,
+                    roboticHits = roboticHits,
+                    unexpandedHits = unexpandedHits,
+                    pronouns = lastPronouns,
+                })
+            end
+        elseif cmd == "BENCH_THOUSAND_NPCS" then
+            local totalNpcs = math.max(100, tonumber(req.totalNpcs) or 1000)
+            local activeNpcs = math.max(1, math.min(totalNpcs, tonumber(req.activeNpcs) or 50))
+            local repeatedInsults = math.max(2, tonumber(req.repeatedInsults) or 10)
+            local FeelingMod = PsychopatzCore and PsychopatzCore.Feeling or nil
+            local SessMem = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory or nil
+            local PersMod = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
+            local tp = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TurnPipeline or nil
+
+            if FeelingMod and type(FeelingMod.Reset) == "function" then FeelingMod.Reset() end
+            if SessMem and type(SessMem.ResetAll) == "function" then SessMem.ResetAll() end
+            if PersMod and type(PersMod.ClearCache) == "function" then PersMod.ClearCache() end
+
+            -- Build 1,000 lightweight actor tables (matching actors_hot_b* shape, 0 PAD/cadence save keys).
+            local actors = {}
+            local keysBefore = {}
+            for i = 1, totalNpcs do
+                local id = "npc_scale_" .. tostring(i)
+                actors[i] = {
+                    id = id,
+                    actorID = id,
+                    name = "Survivor " .. tostring(i),
+                    role = (i % 4 == 0) and "guard" or "settler",
+                    social = {
+                        relationships = { ["player:patz"] = { approval = 0, respect = 0, familiarity = 10, hostilityCount = 0 } },
+                        memoryBank = {},
+                    },
+                }
+                local kc = 0
+                for _ in pairs(actors[i]) do kc = kc + 1 end
+                keysBefore[i] = kc
+            end
+
+            -- Warm up lazy module tables once so one-time module loading isn't miscounted as sparse state.
+            local warmActor = actors[1]
+            tp.ApplyInteractiveSocialTurn({
+                actor = warmActor, actorID = warmActor.id, targetKey = "player:patz",
+                socialState = warmActor.social, relationship = warmActor.social.relationships["player:patz"],
+                actID = "INSULT", worldAgeHours = 47.0,
+            })
+            warmActor.social.memoryBank = {}
+            warmActor.social.relationships["player:patz"] = { approval = 0, respect = 0, familiarity = 10, hostilityCount = 0 }
+            if FeelingMod and type(FeelingMod.Reset) == "function" then FeelingMod.Reset() end
+            if SessMem and type(SessMem.ResetAll) == "function" then SessMem.ResetAll() end
+            if PersMod and type(PersMod.ClearCache) == "function" then PersMod.ClearCache() end
+
+            -- Measure heap strictly around sparse PAD + Gist across 1,000 NPCs
+            -- (950 uncontacted resolved read-only + 50 active allocated in sparse PAD + Gist).
+            collectgarbage("collect")
+            collectgarbage("collect")
+            local kbBefore = collectgarbage("count")
+
+            for i = activeNpcs + 1, totalNpcs do
+                local a = actors[i]
+                if FeelingMod and type(FeelingMod.Resolve) == "function" then
+                    FeelingMod.Resolve(a, { actorID = a.id, targetKey = "player:patz", worldAgeHours = 48 })
+                end
+            end
+
+            for i = 1, activeNpcs do
+                local a = actors[i]
+                FeelingMod.PushImpulse(a, "player:patz", {
+                    actorID = a.id, actID = (i % 2 == 0) and "INSULT" or "VILE_HARASSMENT",
+                    worldAgeHours = 48.0 + (i * 0.01),
+                })
+                SessMem.UpdateGist(a.id, "player:patz", {
+                    offense = (i % 2 == 0) and "profanity" or "vile_harassment",
+                    severity = (i % 2 == 0) and "moderate" or "severe",
+                    worldAgeHours = 48.0 + (i * 0.01),
+                })
+            end
+
+            -- Evict bounded personality LRU cache so measurement captures strictly PAD + Gist RAM.
+            if PersMod and type(PersMod.ClearCache) == "function" then PersMod.ClearCache() end
+            collectgarbage("collect")
+            collectgarbage("collect")
+            local kbAfter = collectgarbage("count")
+            local sparseDeltaKB = math.max(0, math.floor((kbAfter - kbBefore) * 100 + 0.5) / 100)
+
+            -- Verify consolidationKey merges repeated insults on actor[1] into exactly 1 grievance row.
+            local sampleActor = actors[1]
+            local sampleRel = sampleActor.social.relationships["player:patz"]
+            for r = 1, repeatedInsults do
+                tp.ApplyInteractiveSocialTurn({
+                    actor = sampleActor, actorID = sampleActor.id, targetKey = "player:patz",
+                    socialState = sampleActor.social, relationship = sampleRel,
+                    actID = "VILE_HARASSMENT", worldAgeHours = 50.0 + (r * 0.05),
+                })
+            end
+            local grievanceRows = 0
+            local mb = sampleActor.social.memoryBank or {}
+            for m = 1, #mb do
+                local row = mb[m]
+                if type(row) == "table" and tostring(row.consolidationKey or ""):find("^grievance:") then
+                    grievanceRows = grievanceRows + 1
+                end
+            end
+
+            -- Verify 0 new save keys added onto any of the 1,000 actor tables.
+            local mutatedActorSchemas = 0
+            for i = 1, totalNpcs do
+                local kc = 0
+                for _ in pairs(actors[i]) do kc = kc + 1 end
+                if kc ~= keysBefore[i] then mutatedActorSchemas = mutatedActorSchemas + 1 end
+            end
+
+            local padEntries = 0
+            if FeelingMod and type(FeelingMod._padOrder) == "table" then padEntries = #FeelingMod._padOrder end
+            local gistEntries = (SessMem and type(SessMem.CountGists) == "function") and SessMem.CountGists() or 0
+
+            respond({
+                ok = true,
+                benchmark = {
+                    totalNpcs = totalNpcs,
+                    activeNpcs = activeNpcs,
+                    uncontactedNpcs = totalNpcs - activeNpcs,
+                    padEntries = padEntries,
+                    gistEntries = gistEntries,
+                    sparseRamKB = sparseDeltaKB,
+                    repeatedInsults = repeatedInsults,
+                    consolidatedGrievanceRows = grievanceRows,
+                    totalMemoryBankRows = #mb,
+                    mutatedActorSchemas = mutatedActorSchemas,
+                },
+            })
         elseif cmd == "STATE" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             local effCtx, effTok = nil, nil

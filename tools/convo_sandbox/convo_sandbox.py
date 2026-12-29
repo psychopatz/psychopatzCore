@@ -25,6 +25,7 @@ from ui_perspective_audit import audit_live_choices, run_static_ui_audit  # noqa
 from nlu_eval import format_nlu_eval_text, run_nlu_eval  # noqa: E402
 from stress_lab import (  # noqa: E402
     format_stress_report,
+    run_eval_emotion,
     run_stress_autocomplete,
     run_stress_bot,
     run_stress_fuzz,
@@ -257,6 +258,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--audit-affordances", action="store_true", help="audit post-turn button coherence across speech acts")
     parser.add_argument("--eval-nlu", nargs="?", const="", default=None, help="run held-out NLU evaluation suite(s) + confusion matrix (optional JSON file/dir)")
     parser.add_argument("--eval-roleplay", action="store_true", help="run 6 unscripted multi-turn roleplay quality scenarios")
+    parser.add_argument("--eval-emotion", action="store_true", help="run 4-scenario emotional continuity, 3-personality divergence, positive gist/pronouns & 1,000-NPC sparse RAM proof")
     parser.add_argument("--stress-fuzz", action="store_true", help="run 2,000+ deterministic mutated golden turns with per-stage attribution")
     parser.add_argument("--seed", type=int, default=42, help="deterministic PRNG seed for --stress-fuzz (default: 42)")
     parser.add_argument("--stress-ood", action="store_true", help="run 1,000 CC-BY 3.0 CLINC150 OOS queries through TurnPipeline")
@@ -323,6 +325,15 @@ def main(argv: Optional[list[str]] = None) -> int:
                 print(f"{s.save_name:24s}  {s.world_uuid}  shards={s.shard_count:3d}  dir={s.save_dir or '-'}")
         return 0
 
+    if args.eval_emotion:
+        rep = run_eval_emotion(SandboxClient, HERE / "eval_suites")
+        if args.json:
+            print(json.dumps(rep))
+        else:
+            print(format_stress_report(rep))
+        return 0 if rep.get("gatePass") else 1
+
+    ui_audit_failed = False
     if args.audit_ui:
         rep = run_static_ui_audit(WORKSHOP, args.repo)
         if args.json:
@@ -338,7 +349,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                 print("Sample findings:")
                 for f in rep["findings"][:20]:
                     print(f"  [{f['owner']}] {f['source']} ({f['code']}): {f['text']!r}")
-        return 1 if (args.strict and rep["findingCount"] > 0) else 0
+        ui_audit_failed = bool(args.strict and rep["findingCount"] > 0)
+        if not args.audit_affordances:
+            return 1 if ui_audit_failed else 0
 
     if args.run_scenarios:
         target = Path(args.run_scenarios)
@@ -741,7 +754,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 for p in rep["probes"]:
                     tag = "PASS" if p["ok"] else "FAIL"
                     print(f"  [{tag}] {p['id']:28s} ({p['owner']}) branch={p['branch']}" + (f" | {'; '.join(p['errors'])}" if p["errors"] else ""))
-            return 1 if (args.strict and rep["failed"] > 0) else 0
+            return 1 if (ui_audit_failed or (args.strict and rep["failed"] > 0)) else 0
         if args.crawl_ui:
             rep = run_ui_crawl(
                 client,
