@@ -8,6 +8,8 @@
 --   * Pure integer arithmetic + bounded 64-entry LRU cache keyed with traitFingerprint.
 -- Kahlua2-safe Lua 5.1 (zero bare table.sort, zero next(), zero circular requires).
 
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
+
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ActorPersonality = PsychopatzCore.ActorPersonality or {}
 
@@ -60,8 +62,8 @@ local EXPLICIT_PROBE_KEYS = {
     "materialism", "aggression", "loyalty", "greed", "caution", "empathy",
 }
 
-Personality._cache = Personality._cache or {}
-Personality._cacheOrder = Personality._cacheOrder or {}
+Personality._cacheRing = Personality._cacheRing or RingCache.NewMap(Personality.MAX_CACHE)
+Personality._cache = Personality._cacheRing.map
 
 local function clampAxis(v)
     local n = tonumber(v) or 50
@@ -193,19 +195,12 @@ function Personality.Band(v)
 end
 
 local function cachePut(key, value)
-    if Personality._cache[key] == nil then
-        if #Personality._cacheOrder >= Personality.MAX_CACHE then
-            local oldest = table.remove(Personality._cacheOrder, 1)
-            if oldest ~= nil then Personality._cache[oldest] = nil end
-        end
-        Personality._cacheOrder[#Personality._cacheOrder + 1] = key
-    end
-    Personality._cache[key] = value
+    Personality._cacheRing:Put(key, value)
 end
 
 function Personality.ClearCache()
-    Personality._cache = {}
-    Personality._cacheOrder = {}
+    Personality._cacheRing:Clear()
+    Personality._cache = Personality._cacheRing.map
 end
 
 local function registerPersonalityFields()

@@ -2,6 +2,7 @@
 -- Kahlua2-safe Lua 5.1: zero pcall, zero next(), zero per-tick polling.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local Fact = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldFact"
 local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
@@ -85,8 +86,8 @@ function I.pushHistory(reg, ev, reason, nowHours)
     local entry = Util.clone(ev)
     entry.archiveReason = reason
     entry.archivedAt = nowHours
-    reg._history[#reg._history + 1] = entry
-    while #reg._history > reg.maxHistory do table.remove(reg._history, 1) end
+    reg._historyRing:Push(entry)
+    reg._historyRing:ToArray(reg._history)
 end
 
 local function removeActive(reg, eventID, reason, nowHours, notify)
@@ -197,15 +198,17 @@ do local _m = require "PsychopatzCore/WorldEvents/PsychopatzScopedWorldEvents_Qu
 
 function ScopedWorldEvents.NewRegistry(options)
     options = type(options) == "table" and options or {}
+    local maxHistory = math.max(1, math.min(ScopedWorldEvents.MAX_HISTORY,
+        math.floor(tonumber(options.maxHistory) or ScopedWorldEvents.MAX_HISTORY)))
     local reg = {
         maxActive = math.max(1, math.min(ScopedWorldEvents.MAX_ACTIVE_EVENTS,
             math.floor(tonumber(options.maxActive) or ScopedWorldEvents.MAX_ACTIVE_EVENTS))),
-        maxHistory = math.max(1, math.min(ScopedWorldEvents.MAX_HISTORY,
-            math.floor(tonumber(options.maxHistory) or ScopedWorldEvents.MAX_HISTORY))),
+        maxHistory = maxHistory,
         _settlementResolver = options.settlementResolver,
         _activeByID = {}, _activeOrder = {},
         _byScopeGlobal = {}, _byRegion = {}, _byFaction = {},
         _bySettlement = {}, _byLocalArea = {}, _byEffectTag = {},
+        _historyRing = RingCache.NewList(maxHistory),
         _history = {},
         _listeners = { registered = {}, expired = {}, state_loaded = {} },
         _nextListenerToken = 0,

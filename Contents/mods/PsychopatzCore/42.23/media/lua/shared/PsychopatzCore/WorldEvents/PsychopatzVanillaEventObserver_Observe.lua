@@ -152,10 +152,7 @@ function Role.attach(Observer)
                     reason = "cooldown_active", observation = normalized,
                 }
             end
-            I.recordBoundedLRU(
-                self._cooldowns, self._cooldownOrder,
-                cooldownKey, observedAt + cooldownHours, self.maxCooldowns
-            )
+            self._cooldownRing:Put(cooldownKey, observedAt + cooldownHours)
         end
 
         if fingerprint then self:MarkDiscoveryFingerprint(fingerprint) end

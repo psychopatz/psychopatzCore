@@ -18,6 +18,7 @@
     ],
     "convo_engine_semantics": [
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -248,7 +249,8 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
     "AffectiveFallbackScorer": [
-      "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua"
+      "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua"
     ],
     "Affordance": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
@@ -266,6 +268,7 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
     ],
     "ConversationFloor": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
     ],
@@ -279,12 +282,16 @@
     "ConvoLifecycle": [
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua"
     ],
+    "ConvoRuntimeReset": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua"
+    ],
     "ConvoSession": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
     ],
     "ConvoSessionMemory": [
       "tests/domains/actors/pad_affect_and_gist_test.lua",
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
@@ -303,6 +310,7 @@
     ],
     "Dialogue": [
       "tests/domains/actors/feeling_primitive_test.lua",
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
@@ -347,6 +355,7 @@
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "DialogueStories": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
@@ -436,6 +445,7 @@
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "MixedInitiative": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
     ],
     "NewQueue()\n        local notice, noticeReason = queue:Publish({\n            notificationID = ": [
@@ -511,6 +521,7 @@
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PC_RingCache": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua"
     ],
     "PC_RuntimeRole": [
@@ -649,6 +660,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzActorPersonality": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
@@ -724,6 +736,7 @@
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
     "PsychopatzAmbientBanter": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/social_conversation/ambient_banter_and_hearsay_test.lua"
     ],
     "PsychopatzBinaryPrimitives": [
@@ -737,6 +750,9 @@
     ],
     "PsychopatzBridgeProtocol": [
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua"
+    ],
+    "PsychopatzBroadcastDigest": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua"
     ],
     "PsychopatzCharacterWindow": [
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
@@ -781,6 +797,7 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PsychopatzConversationRepeatHistory": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
       "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua",
@@ -800,6 +817,7 @@
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
     ],
     "PsychopatzConvoHooks": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/social_conversation/conversation_repeat_history_and_declutter_test.lua",
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
       "tests/domains/social_conversation/social_consequences_and_ripple_test.lua",
@@ -811,6 +829,7 @@
       "tests/domains/social_conversation/convo_inspector_providers_and_live_feed_test.lua"
     ],
     "PsychopatzConvoWorkingMemory": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
@@ -893,6 +912,7 @@
     "PsychopatzFeeling": [
       "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/actors/pad_affect_and_gist_test.lua",
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
@@ -1158,6 +1178,9 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua"
     ],
+    "PsychopatzSemanticPackRegistry": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua"
+    ],
     "PsychopatzSemanticParser": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
@@ -1166,9 +1189,6 @@
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
-    ],
-    "PsychopatzSemanticParser_Cache": [
-      "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua"
     ],
     "PsychopatzSemanticPatternMatcher": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
@@ -1230,6 +1250,7 @@
       "tests/domains/social_conversation/unified_social_projections_and_multi_actor_convo_test.lua"
     ],
     "PsychopatzSocialPromises": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/social_conversation/social_promises_and_bluff_test.lua"
     ],
     "PsychopatzSocialRetention": [
@@ -1259,6 +1280,7 @@
     ],
     "PsychopatzStoreManager": [
       "tests/domains/actors/actor_services_providers_core_test.lua",
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzSurvivorWorld": [
@@ -1404,6 +1426,7 @@
       "tests/domains/actors/actor_lifecycle_gc_test.lua"
     ],
     "PsychopatzWorldKnowledge": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
@@ -1487,6 +1510,7 @@
     "TurnPipeline": [
       "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
@@ -1628,6 +1652,7 @@
       "tests/domains/actors/unified_loadout_factions_weather_test.lua",
       "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -2098,8 +2123,8 @@
     "apology_spam_mood_guard_and_stranger_name_guard": [
       {
         "file": "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
-        "start": 46,
-        "end": 80
+        "start": 50,
+        "end": 84
       }
     ],
     "audio_settings": [
@@ -2221,6 +2246,13 @@
         "end": 330
       }
     ],
+    "broadcast_digest_pipeline_hidden_arcs_and_score_broadcast": [
+      {
+        "file": "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
+        "start": 56,
+        "end": 125
+      }
+    ],
     "broken_radio_physical_controls": [
       {
         "file": "tests/domains/radio_os/radio_os_core_test.lua",
@@ -2245,8 +2277,8 @@
     "bystander_kin_defense_and_opposite_trait_disagreement": [
       {
         "file": "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
-        "start": 168,
-        "end": 205
+        "start": 172,
+        "end": 209
       }
     ],
     "canonical_12_feelings_variant_pools_anti_repeat_and_resting_mood_idles": [
@@ -2756,8 +2788,8 @@
     "directional_kin_roles_bond_curves_and_bond_repair_chips": [
       {
         "file": "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
-        "start": 82,
-        "end": 166
+        "start": 86,
+        "end": 170
       }
     ],
     "disclosure_traits_gossip_openness_topic_modifiers_and_bond_modulation": [
@@ -2784,8 +2816,8 @@
     "emergent_utility_outcomes_across_all_five_acts": [
       {
         "file": "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
-        "start": 207,
-        "end": 258
+        "start": 211,
+        "end": 262
       }
     ],
     "encounter_mode_offer_filter_and_domain_hook": [
@@ -3418,11 +3450,18 @@
         "end": 2969
       }
     ],
+    "pc_ring_cache_delete_slot_guard_and_peek_helpers": [
+      {
+        "file": "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
+        "start": 8,
+        "end": 54
+      }
+    ],
     "pc_ring_cache_o1_eviction_and_capabilities_sig_cache": [
       {
         "file": "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
         "start": 7,
-        "end": 44
+        "end": 48
       }
     ],
     "personality_1000_lookups_within_performance_budget": [
@@ -4606,6 +4645,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
         "start": 1986,
         "end": 2226
+      }
+    ],
+    "unmount_reset_spoken_bridge_stories_pad_and_living_primitives": [
+      {
+        "file": "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
+        "start": 127,
+        "end": 223
       }
     ],
     "utility_selector_forgiveness_curve_threat_response_and_listener_appraisal": [

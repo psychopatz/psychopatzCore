@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "description": "7-scenario Living NPC Affect, ConversationGist, Pronouns, Vocative Cadence, 1,000-NPC Memory Scale, Kin/Role Nuance, Group Bystander Defense & Emergent Utility Outcomes gate (--eval-emotion).",
+  "description": "9-scenario Living NPC Affect, ConversationGist, Pronouns, Vocative Cadence, 1,000-NPC Memory Scale, Kin/Role Nuance, Group Bystander Defense, Emergent Utility Outcomes, Live TV/Radio Broadcast NLP Reactions & Living Narrative Primitives gate (--eval-emotion).",
   "player": {
     "displayName": "Patz Reyes",
     "firstName": "Patz",
@@ -182,6 +182,59 @@
       "id": "emo_7_emergent_utility_outcomes",
       "title": "Emergent Utility Outcomes Across RECRUIT, HAGGLE (Greedy vs Generous + Hard Lockout), TACTICAL_ASSESS, SHARE/FAVOR & DISCLOSURE",
       "trials": 60
+    },
+    {
+      "id": "emo_8_live_tv_broadcast_reaction",
+      "title": "Live TV/Radio BroadcastDigest (Triple-N Louisville Collapse -> Divergent Timid vs Brave PAD, Epistemic Honesty, Interactive Q&A, Player-Told Rumor Propagation & Unknown-Channel ScoreBroadcast Fallback)",
+      "channel": "Triple-N",
+      "line": "Reports indicate the military perimeter near Louisville has collapsed.",
+      "askPrompt": "Did you hear what they just said on the TV?",
+      "tellPrompt": "Triple-N just said the military perimeter near Louisville collapsed.",
+      "unknownChannel": "Knox Underground 104.5",
+      "unknownLine": "Evacuation convoy overrun on highway south of Muldraugh, heavy casualties reported.",
+      "timid": {
+        "id": "clara_timid_tv",
+        "name": "Clara Boone",
+        "role": "civilian",
+        "gender": "female",
+        "personality": {
+          "compassion": 78, "sociability": 55, "forgiveness": 65,
+          "bravery": 18, "materialism": 35, "aggression": 18, "loyalty": 65
+        },
+        "relationships": {
+          "player:patz": { "approval": 25, "respect": 20, "familiarity": 35, "hostilityCount": 0, "knowsName": true }
+        }
+      },
+      "brave": {
+        "id": "rex_brave_tv",
+        "name": "Rex Dalton",
+        "role": "guard",
+        "gender": "male",
+        "personality": {
+          "compassion": 40, "sociability": 45, "forgiveness": 40,
+          "bravery": 88, "materialism": 45, "aggression": 76, "loyalty": 75
+        },
+        "relationships": {
+          "player:patz": { "approval": 20, "respect": 25, "familiarity": 35, "hostilityCount": 0, "knowsName": true }
+        }
+      },
+      "unexposed": {
+        "id": "sam_unexposed_tv",
+        "name": "Sam Holloway",
+        "role": "survivor",
+        "gender": "male",
+        "personality": {
+          "compassion": 70, "sociability": 72, "forgiveness": 60,
+          "bravery": 50, "materialism": 40, "aggression": 30, "loyalty": 70
+        },
+        "relationships": {
+          "player:patz": { "approval": 55, "respect": 50, "familiarity": 50, "hostilityCount": 0, "knowsName": true }
+        }
+      }
+    },
+    {
+      "id": "emo_9_promises_hooks_and_unmount",
+      "title": "Quirk Micro-Favor Promise + Fulfillment, Cross-NPC Alias Contradiction (lie_caught), Voice-Conditioned ConvoHooks + Retirement, DialogueStories PAD Sync & StoreManager Unmount Clean Reset"
     }
   ]
 }

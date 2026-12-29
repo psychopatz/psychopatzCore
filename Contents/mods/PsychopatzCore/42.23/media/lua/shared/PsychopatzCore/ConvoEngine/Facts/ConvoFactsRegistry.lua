@@ -124,12 +124,126 @@ Facts.RegisterProvider("core.perception_threat", {
     end,
 })
 
--- Built-in provider 2: core.world_events_intel
+local function extractActorID(ctx)
+    if type(ctx) ~= "table" then return nil end
+    local id = ctx.actorID or ctx.npcID or ctx.actorId
+        or (type(ctx.actor) == "table" and (ctx.actor.actorID or ctx.actor.actorId or ctx.actor.id))
+    return (id ~= nil and tostring(id) ~= "") and tostring(id) or nil
+end
+
+local function isBroadcastQuery(req)
+    if type(req) ~= "table" then return false end
+    local raw = string.lower(tostring(req.rawText or req.text or ""))
+    local topic = string.lower(tostring(req.topic or ""))
+    local subj = string.upper(tostring(req.subject or ""))
+    if topic == "broadcast" or topic == "tv_news" or topic == "radio_news" or subj == "WORLD_EVENT" or subj == "NEWS" then
+        return true
+    end
+    if string.find(raw, "tv", 1, true) or string.find(raw, "television", 1, true)
+        or string.find(raw, "radio", 1, true) or string.find(raw, "broadcast", 1, true)
+        or string.find(raw, "news", 1, true) or string.find(raw, "triple-n", 1, true)
+    then
+        return true
+    end
+    return false
+end
+
+local function findActorKnowledgeFact(wkg, actorID, wantBroadcast, placeNeedle, nowHours)
+    local ks = type(wkg.KnowledgeState) == "table" and wkg.KnowledgeState.byActor or nil
+    local entry = (ks and actorID) and ks[actorID] or nil
+    if type(entry) ~= "table" or type(entry.order) ~= "table" or #entry.order == 0 then
+        return nil, nil
+    end
+    local ledger = wkg.LedgerState
+    local peek = wkg.Ledger and wkg.Ledger.Peek
+    if type(peek) ~= "function" then return nil, nil end
+    local lowPlace = (type(placeNeedle) == "string" and placeNeedle ~= "") and string.lower(placeNeedle) or nil
+    for i = #entry.order, 1, -1 do
+        local fid = entry.order[i]
+        local ref = entry.refs and entry.refs[fid] or nil
+        local fact = ref and peek(ledger, fid) or nil
+        if type(fact) == "table" then
+            local exp = tonumber(fact.expiresAt)
+            local expired = (nowHours ~= nil and exp ~= nil and nowHours >= exp)
+            if not expired then
+                local isBcast = (fact.kind == "media.broadcast" or string.sub(tostring(fact.kind or ""), 1, 6) == "radio.")
+                local p = type(fact.payload) == "table" and fact.payload or {}
+                local placeMatch = true
+                if lowPlace then
+                    local fPlace = string.lower(tostring(p.place or (type(fact.location) == "table" and fact.location.name) or ""))
+                    local fClaim = string.lower(tostring(p.claim or p.excerpt or ""))
+                    placeMatch = (string.find(fPlace, lowPlace, 1, true) ~= nil or string.find(fClaim, lowPlace, 1, true) ~= nil)
+                end
+                if (not wantBroadcast or isBcast) and placeMatch then
+                    return fact, ref
+                end
+            end
+        end
+    end
+    return nil, nil
+end
+
+-- Built-in provider 2: core.world_events_intel (live WorldKnowledge + ActorWorldKnowledge
+-- via zero-copy Ledger.Peek with strict epistemic honesty for unexposed NPCs).
 Facts.RegisterProvider("core.world_events_intel", {
     owner = "PsychopatzCore",
     priority = 50,
     query = function(ctx, req)
-        local topic = tostring((req and (req.place or req.topic)) or "")
+        ctx = type(ctx) == "table" and ctx or {}
+        req = type(req) == "table" and req or {}
+        local topic = tostring(req.place or req.topic or "")
+        local wantBroadcast = isBroadcastQuery(req)
+        local actorID = extractActorID(ctx)
+        local nowHours = tonumber(ctx.worldAgeHours or req.worldAgeHours)
+        local wkg = PsychopatzCore and PsychopatzCore.WorldKnowledge or nil
+
+        if wkg and actorID then
+            local fact, ref = findActorKnowledgeFact(wkg, actorID, wantBroadcast, req.place, nowHours)
+            if not fact and wantBroadcast then
+                fact, ref = findActorKnowledgeFact(wkg, actorID, true, nil, nowHours)
+            end
+            if fact and ref then
+                local p = type(fact.payload) == "table" and fact.payload or {}
+                local digest = PsychopatzCore and PsychopatzCore.BroadcastDigest or nil
+                local recency = (digest and type(digest.ClassifyRecency) == "function")
+                    and select(1, digest.ClassifyRecency(fact, nowHours)) or "settled_news"
+                local prov = tostring(ref.provenance or fact.provenance or "radio")
+                local summary = tostring(p.excerpt or p.claim or p.detail or "Trouble reported nearby.")
+                return {
+                    available = true,
+                    exposed = true,
+                    factID = fact.factID,
+                    channel = p.channel,
+                    show = p.show,
+                    theme = p.theme,
+                    place = tostring(p.place or topic),
+                    claim = tostring(p.claim or summary),
+                    excerpt = p.excerpt,
+                    valence = tonumber(p.valence) or 0,
+                    emotion = p.emotion,
+                    recency = recency,
+                    summary = summary,
+                    kind = tostring(fact.kind or "event"),
+                    provenance = prov,
+                }
+            end
+            local lastBcast = (type(wkg.PeekLastBroadcast) == "function") and wkg.PeekLastBroadcast() or nil
+            if wantBroadcast or lastBcast ~= nil then
+                if wantBroadcast then
+                    return {
+                        available = false,
+                        exposed = false,
+                        missedBroadcast = true,
+                        lastBroadcastFactID = lastBcast and lastBcast.factID or nil,
+                        summary = "Missed it - wasn't near a set.",
+                        place = topic,
+                        kind = "media.broadcast",
+                        provenance = "unknown",
+                    }
+                end
+            end
+        end
+
         local events = type(ctx.worldEvents) == "table" and ctx.worldEvents or nil
         local gossip = type(ctx.gossip) == "table" and ctx.gossip or nil
         if type(events) == "table" and #events > 0 then
@@ -137,6 +251,7 @@ Facts.RegisterProvider("core.world_events_intel", {
             local prov = (top.witnessed == true) and "witnessed" or "rumor"
             return {
                 available = true,
+                exposed = true,
                 summary = tostring(top.summary or top.label or "Trouble reported nearby."),
                 place = tostring(top.place or topic),
                 kind = tostring(top.kind or "event"),
@@ -147,6 +262,7 @@ Facts.RegisterProvider("core.world_events_intel", {
             local g = gossip[1]
             return {
                 available = true,
+                exposed = true,
                 summary = tostring(g.summary or g.text or "Word on the radio sounds grim."),
                 place = tostring(g.place or topic),
                 kind = "rumor",
@@ -155,6 +271,7 @@ Facts.RegisterProvider("core.world_events_intel", {
         end
         return {
             available = false,
+            exposed = false,
             summary = "Haven't seen or heard anything solid about that.",
             place = topic,
             kind = "none",

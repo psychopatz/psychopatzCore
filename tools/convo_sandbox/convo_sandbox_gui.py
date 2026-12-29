@@ -121,6 +121,9 @@ class ConvoSandboxGUI:
         self.p_thirst_var = tk.DoubleVar(value=0.0)
         self.p_fatigue_var = tk.DoubleVar(value=0.0)
         self.emote_var = tk.StringVar(value="clap")
+        self.broadcast_preset_var = tk.StringVar(value="Triple-N: Louisville perimeter collapsed")
+        self.broadcast_channel_var = tk.StringVar(value="Triple-N")
+        self.broadcast_line_var = tk.StringVar(value="Reports indicate the military perimeter near Louisville has collapsed.")
         self.pool_filter_var = tk.StringVar(value="")
         self.pool_var = tk.StringVar(value="")
         self.role_var = tk.StringVar(value="")
@@ -529,6 +532,31 @@ class ConvoSandboxGUI:
         evf.pack(fill="x", padx=6, pady=4)
         self.event_buttons_frame = tk.Frame(evf, bg=PANEL)
         self.event_buttons_frame.pack(fill="x")
+
+        bcf = ttk.LabelFrame(tab_events, text="Live TV / Radio Broadcast (E7A)", padding=8)
+        bcf.pack(fill="x", padx=6, pady=4)
+        self._broadcast_presets = {
+            "Triple-N: Louisville perimeter collapsed": ("Triple-N", "Reports indicate the military perimeter near Louisville has collapsed."),
+            "AEBS: Air Activity Detected": ("Automated Emergency Broadcast System", "Air Activity Detected. Heavy storm approaching Knox Country."),
+            "M1A1: Numbers Station (Hidden Arc)": ("M1A1", "7 14 23 8 19 4 repeat 7 14 23 8."),
+            "Civilian Radio: Cannibals (Hidden Arc)": ("Civilian Radio", "They're hunting people off the highway - stay away from the barn, they're eating folks."),
+            "NNR: Doomsday Pastor (Hidden Arc)": ("NNR", "Repent now, brothers and sisters, the judgment and end times are upon Knox Country."),
+            "Life & Living: Woodcraft": ("Life and Living TV", "Today on Woodcraft we are building a sturdy barricade frame."),
+        }
+        cb_bc = ttk.Combobox(
+            bcf,
+            textvariable=self.broadcast_preset_var,
+            values=tuple(self._broadcast_presets.keys()),
+            state="readonly",
+        )
+        cb_bc.pack(fill="x", pady=(0, 4))
+        cb_bc.bind("<<ComboboxSelected>>", self._on_broadcast_preset_selected)
+        brow_ch = tk.Frame(bcf, bg=PANEL)
+        brow_ch.pack(fill="x", pady=(0, 3))
+        tk.Label(brow_ch, text="Channel", bg=PANEL, fg=MUTED, font=("Sans", 8), width=8, anchor="w").pack(side="left")
+        ttk.Entry(brow_ch, textvariable=self.broadcast_channel_var).pack(side="left", fill="x", expand=True)
+        ttk.Entry(bcf, textvariable=self.broadcast_line_var).pack(fill="x", pady=(0, 4))
+        ttk.Button(bcf, text="Inject Broadcast", style="Accent.TButton", command=self._fire_broadcast).pack(fill="x")
 
         pf_direct = ttk.LabelFrame(tab_events, text="Direct Pool & Role Runner", padding=8)
         pf_direct.pack(fill="x", padx=6, pady=4)
@@ -1889,6 +1917,47 @@ class ConvoSandboxGUI:
         self.msg_entry.icursor("end")
         self.msg_entry.focus_set()
         self._refresh_autocomplete()
+
+    def _on_broadcast_preset_selected(self, _event: Any = None) -> None:
+        preset = self._broadcast_presets.get(self.broadcast_preset_var.get())
+        if preset:
+            self.broadcast_channel_var.set(preset[0])
+            self.broadcast_line_var.set(preset[1])
+
+    def _fire_broadcast(self) -> None:
+        if not self.client or not self.active_npc_id:
+            return
+        ch = self.broadcast_channel_var.get().strip() or "Triple-N"
+        line = self.broadcast_line_var.get().strip()
+        if not line:
+            return
+        try:
+            res = self.client.send({
+                "cmd": "INJECT_BROADCAST",
+                "npcId": self.active_npc_id,
+                "channel": ch,
+                "line": line,
+                "immediate": True,
+                "force": True,
+            })
+        except RuntimeError as exc:
+            self._append_transcript("sys", f"broadcast error: {exc}", None)
+            return
+        dig = res.get("digest") or {}
+        reacts = res.get("reactions") or {}
+        r0 = reacts.get(self.active_npc_id) if isinstance(reacts, dict) else None
+        pad = (r0.get("pad") if isinstance(r0, dict) else None) or {}
+        feel = (r0.get("feeling") or r0.get("hintFeeling") or "calm") if isinstance(r0, dict) else "calm"
+        self._append_transcript(
+            "sys",
+            f"— [BROADCAST {dig.get('channel') or ch}] theme={dig.get('theme')} place={dig.get('place') or '-'} "
+            f"| {dig.get('excerpt') or line} | feel={feel} "
+            f"PAD({float(pad.get('v') or 0):+.1f},{float(pad.get('a') or 0):.0f},{float(pad.get('d') or 0):+.1f}) —",
+            None,
+        )
+        if isinstance(res.get("npc"), dict):
+            self._apply_live_npc_telemetry(res["npc"])
+        self._sync_inspector()
 
     def _send_from_entry(self) -> None:
         text = self.msg_entry.get().strip()

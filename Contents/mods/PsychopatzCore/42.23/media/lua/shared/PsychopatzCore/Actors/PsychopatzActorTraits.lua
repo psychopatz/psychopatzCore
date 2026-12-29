@@ -8,6 +8,7 @@
 -- via bounded LRU (`MAX = 128`). Kahlua2-safe Lua 5.1, zero bare table.sort.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
 
 local function compareByPriorityThenId(a, b)
     local pa = tonumber(a.priority) or 100
@@ -31,8 +32,8 @@ Traits.Aliases = Traits.Aliases or {}
 Traits.GenerationGroups = Traits.GenerationGroups or {}
 Traits.GenerationGroupOrder = Traits.GenerationGroupOrder or {}
 Traits.Revision = tonumber(Traits.Revision) or 0
-Traits._aggCache = Traits._aggCache or {}
-Traits._aggOrder = Traits._aggOrder or {}
+Traits._aggRing = Traits._aggRing or RingCache.NewMap(Traits.MAX_AGG_CACHE)
+Traits._aggCache = Traits._aggRing.map
 
 local function copy(value, seen)
     if type(value) ~= "table" then return value end
@@ -56,8 +57,8 @@ end
 Internal.NormalizeID = normalizeID
 
 local function invalidateAggCache()
-    Traits._aggCache = {}
-    Traits._aggOrder = {}
+    Traits._aggRing:Clear()
+    Traits._aggCache = Traits._aggRing.map
 end
 
 local function scalePersonalityDelta(num)
@@ -290,14 +291,7 @@ function Traits.AggregateModifiers(traitIDs, channel)
         end
     end
 
-    if Traits._aggCache[cacheKey] == nil then
-        if #Traits._aggOrder >= Traits.MAX_AGG_CACHE then
-            local oldest = table.remove(Traits._aggOrder, 1)
-            if oldest ~= nil then Traits._aggCache[oldest] = nil end
-        end
-        Traits._aggOrder[#Traits._aggOrder + 1] = cacheKey
-    end
-    Traits._aggCache[cacheKey] = out
+    Traits._aggRing:Put(cacheKey, out)
     return out
 end
 

@@ -6,12 +6,149 @@ local DialogueFlow = require "PsychopatzCore/ConvoEngine/DialogueFlow"
 
 local TurnFacts = {}
 
-function TurnFacts.ResolveGroundedFactReply(ir, ctx, wm)
+local function isBroadcastOrNewsQuery(ir, rawLower)
+    local subj = string.upper(tostring(ir.subject or ""))
+    local topic = string.lower(tostring(ir.topic or ""))
+    if subj == "WORLD_EVENT" or subj == "NEWS"
+        or topic == "broadcast" or topic == "tv_news" or topic == "radio_news"
+    then
+        return true
+    end
+    if string.find(rawLower, "triple-n", 1, true)
+        or string.find(rawLower, "hear what they", 1, true)
+        or string.find(rawLower, "did you hear", 1, true)
+        or string.find(rawLower, "what did they say", 1, true)
+        or string.find(rawLower, "heard on the tv", 1, true)
+        or string.find(rawLower, "heard on the radio", 1, true)
+        or ((string.find(rawLower, "on the tv", 1, true) or string.find(rawLower, "on tv", 1, true)
+            or string.find(rawLower, "on the radio", 1, true) or string.find(rawLower, "broadcast", 1, true))
+            and (string.find(rawLower, "hear", 1, true) or string.find(rawLower, "said", 1, true)
+                or string.find(rawLower, "say", 1, true) or string.find(rawLower, "catch", 1, true)
+                or string.find(rawLower, "report", 1, true)))
+    then
+        return true
+    end
+    return false
+end
+
+local function isPlayerTellingBroadcast(_ir, rawLower)
+    if string.find(rawLower, "?", 1, true) ~= nil then return false end
+    local firstWord = string.match(rawLower, "^%s*(%a+)")
+    if firstWord == "did" or firstWord == "do" or firstWord == "have" or firstWord == "has"
+        or firstWord == "what" or firstWord == "who" or firstWord == "where" or firstWord == "when"
+        or firstWord == "why" or firstWord == "how" or firstWord == "hear"
+    then
+        return false
+    end
+    if string.find(rawLower, "tv just said", 1, true) or string.find(rawLower, "radio just said", 1, true)
+        or string.find(rawLower, "news said", 1, true) or string.find(rawLower, "they just said on", 1, true)
+        or string.find(rawLower, "triple-n just said", 1, true) or string.find(rawLower, "triple-n said", 1, true)
+        or string.find(rawLower, "heard on the radio", 1, true) or string.find(rawLower, "heard on tv", 1, true)
+        or (string.find(rawLower, "just said", 1, true) and (string.find(rawLower, "tv", 1, true) or string.find(rawLower, "radio", 1, true) or string.find(rawLower, "broadcast", 1, true)))
+        or (string.find(rawLower, "perimeter", 1, true) and string.find(rawLower, "collaps", 1, true))
+    then
+        return true
+    end
+    return false
+end
+
+local function formatBroadcastReply(intel, ctx)
+    local ch = tostring(intel.channel or "the broadcast")
+    local claim = tostring(intel.claim or intel.summary or "bad news")
+    local place = (type(intel.place) == "string" and intel.place ~= "") and intel.place or nil
+    local excerpt = (type(intel.excerpt) == "string" and intel.excerpt ~= "") and intel.excerpt or nil
+    local feeling = string.lower(tostring(ctx.feeling or ""))
+    local bra = tonumber(ctx.personalityBraveryNum)
+    if bra == nil then
+        local pers = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
+        local prof = (pers and ctx.actor) and pers.Resolve(ctx.actor) or nil
+        bra = (prof and prof.axes and tonumber(prof.axes.bravery)) or 50
+    end
+    local fresh = (intel.recency == "fresh_shock")
+    local prov = tostring(intel.provenance or "radio")
+    local lead
+    if prov == "told" then
+        lead = "Only what you told me about " .. claim .. "."
+    elseif prov == "witnessed" then
+        lead = "Saw it myself: " .. tostring(intel.summary)
+    elseif (tonumber(intel.valence) or 0) <= -0.25 then
+        if feeling == "afraid" or (feeling ~= "angry" and feeling ~= "suspicious" and bra <= 42) then
+            lead = (fresh and "Yeah, I just heard " or "Yeah, I heard ") .. ch .. " - "
+                .. (excerpt or claim) .. " God, if " .. (place or "the line") .. " fell, nowhere's safe."
+        elseif feeling == "angry" or feeling == "suspicious" or bra >= 60 then
+            lead = (fresh and "Caught it on " or "Heard it on ") .. ch .. " - "
+                .. (excerpt or claim) .. " Means we lock down our own perimeter and don't wait on cavalry."
+        else
+            lead = "Yeah, caught " .. ch .. " - " .. (excerpt or claim) .. " Doesn't sound good."
+        end
+    else
+        lead = "Yeah, caught " .. ch .. " talking about " .. claim .. "."
+    end
+    return lead
+end
+
+function TurnFacts.ResolveBroadcastOrEventReply(ir, ctx, _wm, rawText)
+    -- O(1) zero-alloc fast-path: skip completely when no live broadcast exists in WorldKnowledge.
+    local wkg = PsychopatzCore and PsychopatzCore.WorldKnowledge or nil
+    if not (wkg and wkg.lastBroadcastFactID ~= nil) then return nil end
+
+    local irTbl = type(ir) == "table" and ir or {}
+    ctx = type(ctx) == "table" and ctx or {}
+    local rawStr = tostring(rawText or irTbl.rawText or irTbl.normalizedText or "")
+    local rawLower = string.lower(rawStr)
+    if rawLower == "" and type(ir) ~= "table" then return nil end
+    local digest = PsychopatzCore and PsychopatzCore.BroadcastDigest or nil
+
+    if isPlayerTellingBroadcast(irTbl, rawLower) and digest and type(digest.PropagatePlayerTold) == "function" and type(ctx.actor) == "table" then
+        local prop = digest.PropagatePlayerTold(ctx.actor, nil, {
+            actorID = ctx.actorID or ctx.npcID,
+            targetKey = ctx.targetKey or ctx.playerKey or "player:local",
+            playerKey = ctx.playerKey or ctx.targetKey or "player:local",
+            relationship = ctx.relationship,
+            approval = ctx.approval,
+            respect = ctx.respect,
+            trust = ctx.trust,
+            worldAgeHours = ctx.worldAgeHours,
+        })
+        if type(prop) == "table" then
+            ctx.lastBroadcastPropagation = prop
+            if prop.appraisal == "BELIEVE" then
+                return "Damn... if that's really what came over the air, we need to be ready. Thanks for telling me."
+            elseif prop.appraisal == "SKEPTICAL" then
+                return "Hard to tell what's real on the airwaves anymore, though I'll keep an ear out."
+            else
+                return "Yeah, sure. People spread rumors all day - I'll believe it when I see it."
+            end
+        end
+    end
+
+    if isBroadcastOrNewsQuery(irTbl, rawLower) then
+        local queryReq = {
+            rawText = rawStr,
+            topic = irTbl.topic,
+            subject = irTbl.subject,
+        }
+        local intel = Facts.Query("core.world_events_intel", ctx, queryReq)
+        if type(intel) == "table" then
+            if intel.available and intel.exposed ~= false then
+                return formatBroadcastReply(intel, ctx)
+            elseif intel.missedBroadcast == true then
+                return "Missed it - wasn't near a set. What did they say?"
+            end
+        end
+    end
+    return nil
+end
+
+function TurnFacts.ResolveGroundedFactReply(ir, ctx, wm, rawText)
     if type(ir) ~= "table" then return nil end
     ctx = type(ctx) == "table" and ctx or {}
     local action = string.upper(tostring(ir.action or ""))
     local subject = string.upper(tostring(ir.subject or ""))
     local topic = string.lower(tostring(ir.topic or ""))
+
+    local bcastReply = TurnFacts.ResolveBroadcastOrEventReply(ir, ctx, wm, rawText)
+    if bcastReply then return bcastReply end
 
     if action == "TACTICAL_ASSESS" or subject == "TACTICS" then
         local threat = Facts.Query("core.perception_threat", ctx, { ir = ir, workingMemory = wm })
@@ -60,11 +197,7 @@ function TurnFacts.ResolveGroundedFactReply(ir, ctx, wm)
     if subject == "THREAT" or topic == "road_danger" then
         local intel = Facts.Query("core.world_events_intel", ctx, ir)
         if intel and intel.available then
-            if intel.provenance == "witnessed" then
-                return "Saw it myself: " .. tostring(intel.summary)
-            elseif intel.provenance == "rumor" then
-                return "Word going around is: " .. tostring(intel.summary)
-            end
+            return formatBroadcastReply(intel, ctx)
         end
     end
 

@@ -210,10 +210,16 @@ local function handleWeatherPeriodSignal(sig)
 end
 
 function Adapter.InstallHooks()
-    if Adapter._hooksInstalled then return true end
     if type(Events) ~= "table" then return false, "events_unavailable" end
     if not I.isAuthorityAllowed() then return false, "server_authority_required" end
+    if Adapter._hooksInstalled and Adapter._hookedEventsRef == Events then
+        if EngineSignals and type(EngineSignals.InstallHooks) == "function" then
+            EngineSignals.InstallHooks()
+        end
+        return true
+    end
     Adapter._hooksInstalled = true
+    Adapter._hookedEventsRef = Events
 
     if WorldReadiness and type(WorldReadiness.OnWorldAnchored) == "function" then
         WorldReadiness.OnWorldAnchored("core.world_event_adapter.initial_pump", function()

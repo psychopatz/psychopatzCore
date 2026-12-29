@@ -27,17 +27,21 @@ function MAP_M:Put(key, value)
     local cap = self.cap
     local evictK, evictV = nil, nil
     if self.count >= cap then
-        local oldK = self.keys[self.head]
-        if oldK ~= nil and self.map[oldK] ~= nil then
+        local head = self.head
+        local oldK = self.keys[head]
+        if oldK ~= nil and self.slot[oldK] == head and self.map[oldK] ~= nil then
             evictK, evictV = oldK, self.map[oldK]
             self.map[oldK] = nil
-            self.live = self.live - 1
+            self.slot[oldK] = nil
+            if self.live > 0 then self.live = self.live - 1 end
         end
-        self.keys[self.head] = key
-        self.head = (self.head % cap) + 1
+        self.keys[head] = key
+        self.slot[key] = head
+        self.head = (head % cap) + 1
     else
         local slot = ((self.head + self.count - 1) % cap) + 1
         self.keys[slot] = key
+        self.slot[key] = slot
         self.count = self.count + 1
     end
     self.map[key] = value
@@ -48,19 +52,27 @@ end
 function MAP_M:Delete(key)
     if key == nil or self.map[key] == nil then return false end
     self.map[key] = nil
+    local oldSlot = self.slot[key]
+    if oldSlot ~= nil then
+        if self.keys[oldSlot] == key then
+            self.keys[oldSlot] = nil
+        end
+        self.slot[key] = nil
+    end
     if self.live > 0 then self.live = self.live - 1 end
     return true
 end
 
 function MAP_M:Clear()
     for k in pairs(self.map) do self.map[k] = nil end
+    for k in pairs(self.slot) do self.slot[k] = nil end
     for i = 1, self.cap do self.keys[i] = nil end
     self.head, self.count, self.live = 1, 0, 0
 end
 
 function RingCache.NewMap(maxSize)
     local cap = math.max(1, math.floor(tonumber(maxSize) or 64))
-    return setmetatable({ cap = cap, head = 1, count = 0, live = 0, map = {}, keys = {} }, MAP_MT)
+    return setmetatable({ cap = cap, head = 1, count = 0, live = 0, map = {}, keys = {}, slot = {} }, MAP_MT)
 end
 
 local LIST_M = {}

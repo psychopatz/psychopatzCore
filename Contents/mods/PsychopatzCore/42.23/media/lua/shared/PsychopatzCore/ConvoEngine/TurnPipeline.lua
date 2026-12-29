@@ -1,8 +1,8 @@
--- Unified Core Turn Pipeline Orchestrator (K5 + E1/E2/E3).
--- Wires coherence, entity-linking, fact-provider, spoken-action, mixed-initiative,
--- apology, Grievance Interruption Gate, positive-gist callback, warm-tail stripping,
--- and missed-utterance modules through ONE shared entrypoint across Core/PH/DT/sandbox.
--- Kahlua2-safe Lua 5.1; zero OnTick polling, zero extra ModData save bytes.
+-- Unified Core Turn Pipeline Orchestrator (K5 + E1..E7A).
+-- Wires coherence, entity-linking, fact-provider, pluggable spoken-action bridges,
+-- mixed-initiative, apology, Grievance Interruption Gate, positive-gist callbacks,
+-- warm-tail stripping, and missed-utterance collection through ONE shared entrypoint.
+-- Kahlua2-safe Lua 5.1; <= 280 LOC (bridges/fallback in TurnPipeline_Bridges.lua).
 
 local WM = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory"
 local Forms = require "PsychopatzCore/ConvoEngine/NLU/ConvoForms"
@@ -10,13 +10,14 @@ local Linker = require "PsychopatzCore/ConvoEngine/NLU/FuzzyEntityLinker"
 local Reranker = require "PsychopatzCore/ConvoEngine/NLU/DialogueStateReranker"
 local MI = require "PsychopatzCore/ConvoEngine/MixedInitiative"
 local Collector = require "PsychopatzCore/ConvoEngine/NLU/MissedUtteranceCollector"
-local AffectScorer = require "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer"
 local SocialRouter = require "PsychopatzCore/ConvoEngine/SocialDefaultRouter"
-local Normalizer = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
 local SocialTurn = require "PsychopatzCore/ConvoEngine/TurnPipeline_Social"
 local TurnFacts = require "PsychopatzCore/ConvoEngine/TurnPipeline_Facts"
+local TurnBridges = require "PsychopatzCore/ConvoEngine/TurnPipeline_Bridges"
+local TurnPromises = require "PsychopatzCore/ConvoEngine/TurnPipeline_Social_Promises"
 local MicroPlanner = require "PsychopatzCore/ConvoEngine/MicroPlanner"
 local EpistemicRef = require "PsychopatzCore/ConvoEngine/EpistemicReference"
+require "PsychopatzCore/ConvoEngine/ConvoRuntimeReset"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -24,8 +25,10 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 local Pipeline = PsychopatzCore.ConvoEngine.TurnPipeline or {}
 PsychopatzCore.ConvoEngine.TurnPipeline = Pipeline
 
-Pipeline.VERSION = 2
+Pipeline.VERSION = 3
 Pipeline.ResolveGroundedFactReply = TurnFacts.ResolveGroundedFactReply
+Pipeline.ResetSocialDedup = SocialTurn.ResetDedup
+TurnBridges.attach(Pipeline)
 
 local _dialogueMod, _repairLoaded
 local function getDialogue()
@@ -55,56 +58,6 @@ function Pipeline.PreParse(rawText, wm, ctx)
     return out
 end
 
--- Affective & survival-affordance fallback strictly when no concrete intent matched (conf < 0.60).
-function Pipeline.ResolveAffectiveOrAffordanceFallback(rawText, ir, branch, ctx)
-    if type(rawText) ~= "string" or rawText == "" then return nil end
-    local conf = type(ir) == "table" and (tonumber(ir.confidence) or 0) or 0
-    if conf >= 0.60 and branch ~= "ASK_CLARIFICATION" and branch ~= "OOD_DEFLECT" then
-        return nil
-    end
-    if branch ~= "ASK_CLARIFICATION" and branch ~= "OOD_DEFLECT" and conf > 0 then
-        return nil
-    end
-    if not AffectScorer or not SocialRouter then return nil end
-
-    ctx = type(ctx) == "table" and ctx or {}
-    local norm = Normalizer and type(Normalizer.Normalize) == "function"
-        and Normalizer.Normalize(rawText, {}) or nil
-
-    local affNeed = type(AffectScorer.MatchSurvivalAffordance) == "function"
-        and AffectScorer.MatchSurvivalAffordance(rawText, norm) or nil
-    if affNeed and affNeed.need then
-        local merged = {}
-        for k, v in pairs(ctx) do merged[k] = v end
-        merged.affordanceNeed = affNeed.need
-        local resolved = SocialRouter.Resolve({ intent = "SURVIVAL_AFFORDANCE", rawText = rawText }, merged, { salt = rawText })
-        if resolved and type(resolved.text) == "string" and resolved.text ~= "" then
-            return {
-                kind = "survival_affordance", need = affNeed.need, reply = resolved.text,
-                poolID = resolved.poolID, variantID = resolved.variantID,
-                branch = "SURVIVAL_AFFORDANCE", source = "TurnPipeline.SurvivalAffordance",
-            }
-        end
-    end
-
-    local aff = type(AffectScorer.Score) == "function" and AffectScorer.Score(rawText, norm) or nil
-    if aff and aff.affectKind then
-        local merged = {}
-        for k, v in pairs(ctx) do merged[k] = v end
-        merged.affectKind = aff.affectKind
-        local keySubj = string.upper(tostring(aff.affectKind))
-        local resolved = SocialRouter.Resolve({ intent = "AFFECT", subject = keySubj, rawText = rawText }, merged, { salt = rawText })
-        if resolved and type(resolved.text) == "string" and resolved.text ~= "" then
-            return {
-                kind = "affective_fallback", affectKind = aff.affectKind, valence = aff.valence,
-                reply = resolved.text, poolID = resolved.poolID, variantID = resolved.variantID,
-                branch = "AFFECTIVE_FALLBACK", source = "TurnPipeline.AffectiveFallback",
-            }
-        end
-    end
-    return nil
-end
-
 local CONFLICT_INTENT_SET = { DEESCALATE = true, WHY_MAD = true, HOW_TO_FIX = true, PEACE_OFFERING = true }
 
 local function resolveConflictIntent(ir, branch)
@@ -128,31 +81,22 @@ local function resolveConflictIntent(ir, branch)
 end
 
 local function isApologyTurn(ir, ctx)
-    if type(ctx.socialTurnResult) == "table" and ctx.socialTurnResult.actID == "APOLOGIZE" then
-        return true
-    end
+    if type(ctx.socialTurnResult) == "table" and ctx.socialTurnResult.actID == "APOLOGIZE" then return true end
     if type(ir) ~= "table" then return false end
     local act = string.upper(tostring(ir.speechAct or ir.intent or ""))
     if act == "APOLOGIZE" or act == "APOLOGY" then return true end
     return type(ir.socialLead) == "table" and string.upper(tostring(ir.socialLead.act or "")) == "APOLOGIZE"
 end
 
--- Post-decision phase: spoken actions, fact overrides, grievance interruption gate,
--- positive gist callbacks, apology reply resolution, warm-tail stripping, MI follow-up.
 function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
     ctx = type(ctx) == "table" and ctx or {}
     decision = type(decision) == "table" and decision or {}
     local branch = tostring(decision.branch or "")
     local out = {
-        reply = replyText,
-        actionResult = nil,
-        followUp = nil,
+        reply = replyText, actionResult = nil, followUp = nil,
         apologyEvaluation = type(ctx.socialTurnResult) == "table" and ctx.socialTurnResult.apologyEvaluation or nil,
-        factReply = nil,
-        fallbackResult = nil,
-        grievanceGate = nil,
-        positiveGist = nil,
-        strippedWarmTail = false,
+        factReply = nil, fallbackResult = nil, grievanceGate = nil,
+        positiveGist = nil, strippedWarmTail = false,
     }
 
     if EpistemicRef and type(EpistemicRef.HydrateTurnTokens) == "function" then
@@ -169,28 +113,20 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         })
     end
 
-    local phBridge = PNC and PNC.ConvoEngine and PNC.ConvoEngine.SpokenActionBridge or nil
-    if phBridge and type(phBridge.ResolveSpokenAction) == "function" then
-        local res = phBridge.ResolveSpokenAction(ir, ctx)
-        if res then
-            out.actionResult = res
-            if res.deflected and type(res.text) == "string" and res.text ~= "" then
-                out.reply = res.text
-            end
-        end
-    end
-    local dtBridge = DTCommon and DTCommon.Conversation and DTCommon.Conversation.SpokenActionBridge or nil
-    if not out.actionResult and dtBridge and type(dtBridge.ResolveSpokenAction) == "function" then
-        local res = dtBridge.ResolveSpokenAction(ir, ctx)
-        if res then
-            out.actionResult = res
-            if res.allowed == false and type(res.text) == "string" and res.text ~= "" then
-                out.reply = res.text
-            end
+    local bridgeRes = Pipeline.ResolveSpokenAction(ir, ctx)
+    if bridgeRes then
+        out.actionResult = bridgeRes
+        if (bridgeRes.deflected == true or bridgeRes.allowed == false)
+            and type(bridgeRes.text) == "string" and bridgeRes.text ~= ""
+        then
+            out.reply = bridgeRes.text
         end
     end
 
-    -- Grievance Interruption Gate runs BEFORE generic/wellbeing fallbacks.
+    if TurnPromises and type(TurnPromises.EvaluatePostDecision) == "function" then
+        TurnPromises.EvaluatePostDecision(rawText, ir, ctx, out)
+    end
+
     if not out.actionResult and branch ~= "GRIEVANCE_INTERRUPTION"
         and MicroPlanner and type(MicroPlanner.EvaluateGrievanceGate) == "function"
     then
@@ -202,20 +138,29 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         end
     end
 
-    -- Live world-truth fact override for weak/generic replies.
+    -- Live broadcast/world-event Q&A & player-told propagation override canned lines.
+    if not out.grievanceGate and not out.actionResult
+        and type(TurnFacts.ResolveBroadcastOrEventReply) == "function"
+    then
+        local bcast = TurnFacts.ResolveBroadcastOrEventReply(ir, ctx, wm, rawText)
+        if type(bcast) == "string" and bcast ~= "" then
+            out.factReply = bcast
+            out.reply = bcast
+        end
+    end
+
     local isGeneric = (out.reply == nil or out.reply == ""
         or out.reply == "Let me think about that."
         or out.reply == "Hard to say right now."
         or branch == "ASK_CLARIFICATION")
-    if not out.grievanceGate and isGeneric then
-        local fact = TurnFacts.ResolveGroundedFactReply(ir, ctx, wm)
+    if not out.grievanceGate and not out.factReply and isGeneric then
+        local fact = TurnFacts.ResolveGroundedFactReply(ir, ctx, wm, rawText)
         if fact then
             out.factReply = fact
             out.reply = fact
         end
     end
 
-    -- Survival affordance & distilled affective fallback (ONLY when no concrete intent matched).
     if not out.grievanceGate and not out.factReply and not out.actionResult
         and (branch == "ASK_CLARIFICATION" or branch == "OOD_DEFLECT")
     then
@@ -227,32 +172,25 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         end
     end
 
-    -- Closed 5-act conflict-repair routing (DEESCALATE, WHY_MAD, HOW_TO_FIX, PEACE_OFFERING).
     local conflictIntent = resolveConflictIntent(ir, branch)
     if conflictIntent and SocialRouter and type(SocialRouter.Resolve) == "function" then
-        local cIR = { intent = conflictIntent, rawText = rawText }
-        local resolved = SocialRouter.Resolve(cIR, ctx, {
+        local resolved = SocialRouter.Resolve({ intent = conflictIntent, rawText = rawText }, ctx, {
             tokens = ctx.tokens,
             salt = tostring(ctx.actorID or ctx.npcID or "npc") .. ":" .. tostring(rawText or conflictIntent),
         })
         if resolved and type(resolved.text) == "string" and resolved.text ~= "" then
             out.reply = resolved.text
-            out.conflictPoolID = resolved.poolID
-            out.conflictVariantID = resolved.variantID
-            out.conflictBranch = resolved.branch
+            out.conflictPoolID, out.conflictVariantID, out.conflictBranch = resolved.poolID, resolved.variantID, resolved.branch
             if conflictIntent == "DEESCALATE" then out.closeConversation = true end
             branch = resolved.branch or branch
         end
     end
 
-    -- Earned apology evaluation & reply selection (prevents bare "sorry" getting generic accept).
     local Apology = PsychopatzCore and PsychopatzCore.SocialApology or nil
     if not conflictIntent and isApologyTurn(ir, ctx) then
         local apEval = out.apologyEvaluation
         if not apEval and Apology and type(Apology.Evaluate) == "function" then
-            apEval = Apology.Evaluate(ctx.actor, ctx.relationship, nil, {
-                rawText = rawText, targetKey = ctx.targetKey,
-            })
+            apEval = Apology.Evaluate(ctx.actor, ctx.relationship, nil, { rawText = rawText, targetKey = ctx.targetKey })
         end
         if type(apEval) == "table" and apEval.outcome ~= "no_grievance" then
             out.apologyEvaluation = apEval
@@ -273,27 +211,22 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
                     local salt = tostring(ctx.actorID or ctx.npcID or "npc") .. ":" .. tostring(rawText or "apology")
                     local line, vid = dlg.Select("social.act.apologize", apCtx, ctx.tokens, salt)
                     if type(line) == "string" and line ~= "" then
-                        out.reply = line
-                        out.apologyPoolID = "social.act.apologize"
-                        out.apologyVariantID = vid
+                        out.reply, out.apologyPoolID, out.apologyVariantID = line, "social.act.apologize", vid
                     end
                 end
             end
         end
     end
 
-    -- Positive gist callback on warm wellbeing / greeting check-ins.
     if not conflictIntent and not out.grievanceGate and not out.actionResult and not out.apologyEvaluation
         and MicroPlanner and type(MicroPlanner.ApplyPositiveGistCallback) == "function"
     then
         local pos = MicroPlanner.ApplyPositiveGistCallback(out.reply, ir, ctx, ctx.tokens, rawText)
         if pos and pos.applied and type(pos.reply) == "string" and pos.reply ~= "" then
-            out.positiveGist = pos
-            out.reply = pos.reply
+            out.positiveGist, out.reply = pos, pos.reply
         end
     end
 
-    -- Universal fallback tail-stripper, consistency guard & aversive/vulnerable re-voicing.
     if type(out.reply) == "string" and out.reply ~= "" and MicroPlanner then
         if type(MicroPlanner.StripWarmTails) == "function" then
             local stripped, didStrip = MicroPlanner.StripWarmTails(out.reply, ctx)
@@ -309,11 +242,10 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         end
     end
 
-    -- Mixed-initiative proactive follow-up (suppressed when aversive or unresolved grievance).
     local aversive = (type(ctx.gist) == "table" and ctx.gist.unresolvedOffense ~= nil)
         or (tonumber(ctx.padV) ~= nil and tonumber(ctx.padV) <= -15)
         or string.lower(tostring(ctx.feelingFamily or "")) == "aversive"
-    if not aversive and not out.grievanceGate and wm and MI and type(MI.MaybeFollowUp) == "function"
+    if not aversive and not out.grievanceGate and not out.factReply and wm and MI and type(MI.MaybeFollowUp) == "function"
         and branch ~= "ASK_CLARIFICATION" and branch ~= "OOD_DEFLECT"
         and not (out.actionResult and out.actionResult.deflected)
     then

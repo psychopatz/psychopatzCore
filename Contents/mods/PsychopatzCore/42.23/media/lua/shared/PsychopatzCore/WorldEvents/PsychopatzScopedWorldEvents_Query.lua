@@ -224,15 +224,17 @@ function Role.attach(ScopedWorldEvents)
         self._activeByID, self._activeOrder = {}, {}
         self._byScopeGlobal, self._byRegion, self._byFaction = {}, {}, {}
         self._bySettlement, self._byLocalArea, self._byEffectTag = {}, {}, {}
+        self._historyRing:Clear()
         self._history = {}
 
         local hist = type(payload.history) == "table" and payload.history or {}
         local startIdx = math.max(1, #hist - self.maxHistory + 1)
         for i = startIdx, #hist do
             if type(hist[i]) == "table" then
-                self._history[#self._history + 1] = Util.clone(hist[i])
+                self._historyRing:Push(Util.clone(hist[i]))
             end
         end
+        self._historyRing:ToArray(self._history)
 
         local events = type(payload.events) == "table" and payload.events or {}
         for i = 1, #events do

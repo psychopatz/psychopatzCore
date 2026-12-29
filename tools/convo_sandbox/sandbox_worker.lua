@@ -382,6 +382,12 @@ local function loadAllPacks(isReload)
     pcall(require, "PsychopatzCore/Dialogue/Social/social_inquiry")
     pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoHooks")
     pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere")
+    pcall(require, "PsychopatzCore/ConvoEngine/MixedInitiative")
+    pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzAmbientBanter")
+    pcall(require, "PsychopatzCore/Actors/PsychopatzSocialPromises")
+    pcall(require, "PsychopatzCore/WorldKnowledge/PsychopatzWorldKnowledge")
+    pcall(require, "PsychopatzCore/WorldKnowledge/PsychopatzBroadcastDigest")
+    pcall(require, "PsychopatzCore/ConvoEngine/ConvoRuntimeReset")
     pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
     pcall(require, "PsychopatzCore/ConvoEngine/Topics/CoreSocialInquiry")
     pcall(require, "DTCommon/Conversation/DTCommon_SocialInquiryAdapter")
@@ -1141,7 +1147,13 @@ local function buildRuntimeContext(npc, overrides, sess)
     }
     ctx.traderID = profile.isTrader and tostring(npc.traderID or npc.id) or nil
     ctx.actorID = npc.id
+    ctx.actor = npc
     ctx.speakerActor = npc
+    ctx.socialState = npc.social
+    ctx.roster = state.npcs or {}
+    ctx.targetKey = ctx.targetKey or (bond and bond.targetKey) or ((state.player and state.player.uuid) or "player:sandbox")
+    ctx.playerKey = ctx.playerKey or ctx.targetKey
+    ctx.worldAgeHours = tonumber((state.world and state.world.worldAgeHours) or ctx.worldAgeHours) or 48
     local Atmo = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoAtmosphere or nil
     if Atmo and type(Atmo.ApplyToDialogueContext) == "function" then
         if sess and type(sess.patience) ~= "table" and type(Atmo.NewPatience) == "function" then
@@ -2287,7 +2299,10 @@ local function selectReply(npc, text, wantExplain, opts)
     end
 
     -- Graceful partial-intent recovery (ONLY when main pipeline landed on ASK_CLARIFICATION).
-    if branch == "ASK_CLARIFICATION" and WM and type(WM.RecoverPartial) == "function" then
+    local RerankerMod = Semantics and Semantics.DialogueStateReranker or nil
+    local oodGuarded = (RerankerMod and type(RerankerMod.IsOodActionGuard) == "function"
+        and RerankerMod.IsOodActionGuard(string.lower(tostring(text or ""))) == true)
+    if branch == "ASK_CLARIFICATION" and not oodGuarded and WM and type(WM.RecoverPartial) == "function" then
         local rec = WM.RecoverPartial(sess.workingMemory, tostring(text or ""), ctx)
         if type(rec) == "table" and type(rec.text) == "string" and rec.text ~= "" then
             replyText = rec.text
@@ -2447,6 +2462,43 @@ local function selectReply(npc, text, wantExplain, opts)
                 chosenPool = post.positiveGist.poolID or chosenPool
                 variantID = post.positiveGist.variantID or variantID
                 source = "MicroPlanner.PositiveGist"
+            elseif type(post.aliasContradiction) == "table" then
+                branch = "ALIAS_CONTRADICTION"
+                chosenPool = "social.promise.alias_contradiction"
+                source = "TurnPipeline.SocialPromises"
+            elseif type(post.promiseFulfilled) == "table" then
+                branch = "PROMISE_FULFILLED"
+                chosenPool = "social.promise.fulfilled"
+                source = "TurnPipeline.SocialPromises"
+            elseif type(post.factReply) == "string" and post.factReply ~= "" then
+                branch = (type(ctx.lastBroadcastPropagation) == "table") and "BROADCAST_PROPAGATED" or "BROADCAST_INTEL"
+                chosenPool = "core.world_events_intel"
+                source = "TurnPipeline.BroadcastIntel"
+            end
+            if type(ctx.lastBroadcastPropagation) == "table" or type(post.aliasContradiction) == "table" or type(post.promiseFulfilled) == "table" then
+                local FeelingMod = PsychopatzCore and PsychopatzCore.Feeling or nil
+                local SessMem = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory or nil
+                local wNow = tonumber(ctx.worldAgeHours or (state.world and state.world.worldAgeHours)) or 48
+                if SessMem and type(SessMem.GetGist) == "function" then
+                    ctx.gist = SessMem.GetGist(npc.id, ctx.targetKey)
+                end
+                if FeelingMod and type(FeelingMod.Resolve) == "function" then
+                    local rf = FeelingMod.Resolve(npc, {
+                        actor = npc, actorID = npc.id, targetKey = ctx.targetKey,
+                        worldAgeHours = wNow, gist = ctx.gist, relationship = bond,
+                    })
+                    if type(rf) == "table" then
+                        ctx.feeling = rf.feeling
+                        ctx.feelingFamily = rf.feelingFamily
+                        ctx.feelingIntensity = rf.feelingIntensity
+                        ctx.pad = rf.pad
+                        ctx.padV = rf.pad and rf.pad.v or ctx.padV
+                        ctx.padA = rf.pad and rf.pad.a or ctx.padA
+                        ctx.padD = rf.pad and rf.pad.d or ctx.padD
+                        ctx.legacyMood = rf.legacyMood
+                        if npc._moodPinned ~= true then ctx.mood = rf.legacyMood end
+                    end
+                end
             end
             if post.revoicedFallback == true then
                 source = tostring(source) .. "+MicroPlanner.Revoice"
@@ -3692,13 +3744,20 @@ for line in io.stdin:lines() do
             sessionsByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
-            if PsychopatzCore and PsychopatzCore.Feeling and type(PsychopatzCore.Feeling.Reset) == "function" then
-                PsychopatzCore.Feeling.Reset()
+            if PsychopatzCore and PsychopatzCore.ConvoEngine and type(PsychopatzCore.ConvoEngine.ResetAllRuntime) == "function" then
+                PsychopatzCore.ConvoEngine.ResetAllRuntime()
+            else
+                if PsychopatzCore and PsychopatzCore.Feeling and type(PsychopatzCore.Feeling.Reset) == "function" then
+                    PsychopatzCore.Feeling.Reset()
+                end
+                if PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory
+                    and type(PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll) == "function"
+                then
+                    PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll()
+                end
             end
-            if PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory
-                and type(PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll) == "function"
-            then
-                PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll()
+            if PsychopatzCore and PsychopatzCore.WorldKnowledge and type(PsychopatzCore.WorldKnowledge.Reset) == "function" then
+                PsychopatzCore.WorldKnowledge.Reset()
             end
             if Autocomplete and type(Autocomplete.ResetCache) == "function" then
                 pcall(Autocomplete.ResetCache)
@@ -3712,13 +3771,20 @@ for line in io.stdin:lines() do
             sessionsByNPC = {}
             historyByNPC = {}
             turnByNPC = {}
-            if PsychopatzCore and PsychopatzCore.Feeling and type(PsychopatzCore.Feeling.Reset) == "function" then
-                PsychopatzCore.Feeling.Reset()
+            if PsychopatzCore and PsychopatzCore.ConvoEngine and type(PsychopatzCore.ConvoEngine.ResetAllRuntime) == "function" then
+                PsychopatzCore.ConvoEngine.ResetAllRuntime()
+            else
+                if PsychopatzCore and PsychopatzCore.Feeling and type(PsychopatzCore.Feeling.Reset) == "function" then
+                    PsychopatzCore.Feeling.Reset()
+                end
+                if PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory
+                    and type(PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll) == "function"
+                then
+                    PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll()
+                end
             end
-            if PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory
-                and type(PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll) == "function"
-            then
-                PsychopatzCore.ConvoEngine.ConvoSessionMemory.ResetAll()
+            if PsychopatzCore and PsychopatzCore.WorldKnowledge and type(PsychopatzCore.WorldKnowledge.Reset) == "function" then
+                PsychopatzCore.WorldKnowledge.Reset()
             end
             if Autocomplete and type(Autocomplete.ResetCache) == "function" then
                 pcall(Autocomplete.ResetCache)
@@ -4022,6 +4088,12 @@ for line in io.stdin:lines() do
                     or string.find(modName, "ConvoEngine/SurfaceLexicon", 1, true)
                     or string.find(modName, "ConvoEngine/ConvoSessionMemory", 1, true)
                     or string.find(modName, "ConvoEngine/TurnPipeline", 1, true)
+                    or string.find(modName, "WorldKnowledge/PsychopatzBroadcastDigest", 1, true)
+                    or string.find(modName, "ConvoEngine/ConvoRuntimeReset", 1, true)
+                    or string.find(modName, "ConvoEngine/PsychopatzConvoHooks", 1, true)
+                    or string.find(modName, "ConvoEngine/MixedInitiative", 1, true)
+                    or string.find(modName, "Actors/PsychopatzSocialPromises", 1, true)
+                    or string.find(modName, "ConvoEngine/PsychopatzAmbientBanter", 1, true)
                 ) then
                     toEvict[#toEvict + 1] = modName
                 end
@@ -4792,6 +4864,255 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                 end
                 respond({ ok = true, act = act, trials = trials, counts = counts, sampleDiag = lastDiag })
             end
+        elseif cmd == "INJECT_BROADCAST" then
+            local Digest = PsychopatzCore and PsychopatzCore.BroadcastDigest or nil
+            if not Digest then
+                local okBD, bd = pcall(require, "PsychopatzCore/WorldKnowledge/PsychopatzBroadcastDigest")
+                Digest = (okBD and type(bd) == "table") and bd or nil
+            end
+            if not Digest or type(Digest.Ingest) ~= "function" then
+                respond({ ok = false, error = "broadcast_digest_unavailable" })
+            else
+                local channel = tostring(req.channel or "Triple-N")
+                local rawLine = tostring(req.line or "")
+                local nowH = tonumber(req.worldAgeHours or (state.world and state.world.worldAgeHours)) or 48
+                local info = Digest.Ingest(nil, "", 0, 0, 0, rawLine, nil, {
+                    channelName = channel,
+                    frequency = tonumber(req.frequency),
+                    isTV = req.isTV,
+                    isEmergency = req.isEmergency,
+                    worldAgeHours = nowH,
+                    immediate = (req.immediate ~= false),
+                })
+                local exposedList = {}
+                if type(req.exposedNpcIds) == "table" then
+                    for i = 1, #req.exposedNpcIds do
+                        exposedList[#exposedList + 1] = tostring(req.exposedNpcIds[i])
+                    end
+                elseif req.applyToActive ~= false and req.npcId and state.npcs[req.npcId] then
+                    exposedList[1] = tostring(req.npcId)
+                end
+                local reactions = {}
+                local FeelingMod = PsychopatzCore and PsychopatzCore.Feeling or nil
+                for i = 1, #exposedList do
+                    local tid = exposedList[i]
+                    local targetNpc = state.npcs and state.npcs[tid] or nil
+                    if targetNpc and info and info.isStatic ~= true then
+                        local _, bKey = primaryBond(targetNpc)
+                        local react = Digest.ApplyListeningReaction(targetNpc, info, {
+                            actorID = targetNpc.id,
+                            targetKey = bKey or "*",
+                            worldAgeHours = nowH,
+                            force = req.force == true,
+                        })
+                        local resolved = (FeelingMod and type(FeelingMod.Resolve) == "function")
+                            and FeelingMod.Resolve(targetNpc, { actor = targetNpc, actorID = targetNpc.id, targetKey = bKey, worldAgeHours = nowH })
+                            or nil
+                        reactions[tid] = {
+                            actorID = targetNpc.id,
+                            factID = react and react.factID or (info and info.factID),
+                            provenance = react and react.provenance or "radio",
+                            dV = react and react.dV or 0,
+                            dA = react and react.dA or 0,
+                            dD = react and react.dD or 0,
+                            hintFeeling = react and react.hintFeeling or nil,
+                            feeling = resolved and resolved.feeling or nil,
+                            feelingFamily = resolved and resolved.feelingFamily or nil,
+                            pad = resolved and resolved.pad or (react and react.pad),
+                        }
+                    end
+                end
+                local activeNpc = req.npcId and state.npcs and state.npcs[req.npcId] or nil
+                local WKG = PsychopatzCore and PsychopatzCore.WorldKnowledge or nil
+                local fact = (WKG and info and info.factID and type(WKG.Peek) == "function") and WKG.Peek(info.factID) or (info and info.fact) or nil
+                respond({
+                    ok = true,
+                    digest = info and {
+                        channel = info.channel,
+                        show = info.show,
+                        theme = info.theme,
+                        place = info.place,
+                        claim = info.claim,
+                        excerpt = info.excerpt,
+                        valence = info.valence,
+                        emotion = info.emotion,
+                        factID = info.factID,
+                        isStatic = info.isStatic == true,
+                        usedFallbackScorer = info.usedFallbackScorer == true,
+                    } or nil,
+                    fact = fact and {
+                        factID = fact.factID,
+                        kind = fact.kind,
+                        ttlHours = fact.ttlHours,
+                        payload = fact.payload,
+                    } or nil,
+                    reactions = reactions,
+                    npc = activeNpc and compactNPCState(activeNpc) or nil,
+                })
+            end
+        elseif cmd == "EVAL_E7A_PRIMITIVES" then
+            local okPr, Promises = pcall(require, "PsychopatzCore/Actors/PsychopatzSocialPromises")
+            local okHk, Hooks = pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoHooks")
+            local okFl, FeelingMod = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")
+            local okSM, SessMem = pcall(require, "PsychopatzCore/ConvoEngine/ConvoSessionMemory")
+            local okCF, Floor = pcall(require, "PsychopatzCore/ConvoEngine/ConversationFloor")
+            local okAB, Banter = pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzAmbientBanter")
+            local okAP, Pers = pcall(require, "PsychopatzCore/Actors/PsychopatzActorPersonality")
+            local okBD, Digest = pcall(require, "PsychopatzCore/WorldKnowledge/PsychopatzBroadcastDigest")
+            local okSt, StoreMgr = pcall(require, "PsychopatzCore/Storage/PsychopatzStoreManager")
+            pcall(require, "PsychopatzCore/ConvoEngine/ConvoRuntimeReset")
+            local tp = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TurnPipeline or nil
+
+            local pKey = "player:patz"
+            local nowH = 60.0
+
+            -- 1. Micro-favor promise offer (48h TTL, max 1/pair) + fulfillment (PAD + standing bonus).
+            local favorActor = {
+                id = "e7a_favor_npc", actorID = "e7a_favor_npc", name = "Nora Vance", role = "survivor",
+                traits = { "Smoker" },
+                personality = { compassion = 75, sociability = 70, forgiveness = 65, bravery = 55, materialism = 35, aggression = 25, loyalty = 75 },
+                social = { relationships = { [pKey] = { approval = 10, respect = 5, familiarity = 25, hostilityCount = 0 } } },
+            }
+            local padBefore = FeelingMod.Resolve(favorActor, { actor = favorActor, actorID = favorActor.id, targetKey = pKey, worldAgeHours = nowH })
+            local pr1 = Promises.OfferMicroFavor(favorActor, pKey, "trust", { nowHours = nowH })
+            local pr2, pr2Err = Promises.OfferMicroFavor(favorActor, pKey, "trust", { nowHours = nowH + 1 })
+            local okFul, fulRes = Promises.FulfillPromise(favorActor, pKey, { nowHours = nowH + 2 })
+            local padAfter = FeelingMod.Resolve(favorActor, { actor = favorActor, actorID = favorActor.id, targetKey = pKey, worldAgeHours = nowH + 2 })
+
+            -- 2. Cross-NPC alias contradiction (`lie_caught` across <= 4 direct peers).
+            local peerA = {
+                id = "e7a_peer_a", actorID = "e7a_peer_a", name = "Dale Mercer",
+                social = { relationships = { e7a_peer_b = { approval = 50 }, [pKey] = { approval = 15, respect = 10 } } },
+            }
+            local peerB = {
+                id = "e7a_peer_b", actorID = "e7a_peer_b", name = "Carla Vance",
+                social = { relationships = { e7a_peer_a = { approval = 50 }, [pKey] = { approval = 15, respect = 10 } } },
+            }
+            local roster = { e7a_peer_a = peerA, e7a_peer_b = peerB }
+            Promises.RecordPlayerClaim(peerA, pKey, "Patz", false, nowH)
+            local postAlias = tp.PostDecision("Call me Marcus", { intent = "INTRODUCE", speechAct = "INTRODUCE", rawText = "Call me Marcus" },
+                { branch = "IDENTITY_CLAIM_RECEIVED" }, nil,
+                { actor = peerB, actorID = peerB.id, playerKey = pKey, targetKey = pKey, roster = roster, worldAgeHours = nowH + 1, tokens = {} },
+                "Nice to meet you.")
+            local aliasGist = SessMem.GetGist(peerB.id, pKey)
+            local aliasPad = FeelingMod.Resolve(peerB, { actor = peerB, actorID = peerB.id, targetKey = pKey, worldAgeHours = nowH + 1 })
+
+            -- 3. Voice-conditioned ConvoHooks (`social.hook.*`) + RepeatHistory retirement after ack.
+            local warmNpc = {
+                id = "e7a_hook_warm", actorID = "e7a_hook_warm", name = "Elena", role = "medic",
+                personality = { compassion = 90, sociability = 85, bravery = 55, aggression = 15 },
+                social = {
+                    relationships = { [pKey] = { approval = 40, respect = 30, familiarity = 50 } },
+                    memoryBank = { { kind = "saved", label = "pulling you out of that alley", recordedAt = nowH - 2 } },
+                },
+            }
+            local gruffNpc = {
+                id = "e7a_hook_gruff", actorID = "e7a_hook_gruff", name = "Vince", role = "guard",
+                personality = { compassion = 18, sociability = 22, bravery = 80, aggression = 82 },
+                social = {
+                    relationships = { [pKey] = { approval = 0, respect = 10, familiarity = 25 } },
+                    memoryBank = { { kind = "saved", label = "pulling you out of that alley", recordedAt = nowH - 2 } },
+                },
+            }
+            local hookCtxWarm = { actor = warmNpc, actorID = warmNpc.id, characterUUID = pKey, playerKey = pKey, worldAgeHours = nowH }
+            local hookCtxGruff = { actor = gruffNpc, actorID = gruffNpc.id, characterUUID = pKey, playerKey = pKey, worldAgeHours = nowH }
+            local warmList = Hooks.Select(warmNpc, hookCtxWarm, { playerKey = pKey })
+            local gruffList = Hooks.Select(gruffNpc, hookCtxGruff, { playerKey = pKey })
+            local hookWarm = warmList and warmList[1] or nil
+            local hookGruff = gruffList and gruffList[1] or nil
+            local ackOk = hookWarm and Hooks.Acknowledge(hookWarm, hookCtxWarm) or false
+            local afterList = Hooks.Select(warmNpc, hookCtxWarm, { playerKey = pKey })
+            local hookAfterAck = afterList and afterList[1] or nil
+
+            -- 4. DialogueStories.ApplyEffects PAD + Gist sync.
+            local storyActor = {
+                id = "e7a_story_npc", actorID = "e7a_story_npc", name = "Martha",
+                personality = { compassion = 75, sociability = 65, forgiveness = 60, bravery = 55, aggression = 30 },
+                social = { relationships = { [pKey] = { approval = 0, respect = 0, familiarity = 20 } } },
+            }
+            local sp0 = FeelingMod.Resolve(storyActor, { actor = storyActor, actorID = storyActor.id, targetKey = pKey, worldAgeHours = nowH })
+            local storySink = function(_aid, _tk, eff)
+                local r = storyActor.social.relationships[pKey]
+                r.approval = (tonumber(r.approval) or 0) + (tonumber(eff.approval) or 0)
+                r.respect = (tonumber(r.respect) or 0) + (tonumber(eff.respect) or 0)
+                return true
+            end
+            Stories.ApplyEffects(storyActor.id, pKey, { approval = 15, respect = 10 }, {
+                actor = storyActor, effectSink = storySink, worldAgeHours = nowH, storyID = "eval_e7a_pos",
+            })
+            local spPos = FeelingMod.Resolve(storyActor, { actor = storyActor, actorID = storyActor.id, targetKey = pKey, worldAgeHours = nowH })
+            local sgPos = SessMem.GetGist(storyActor.id, pKey)
+            Stories.ApplyEffects(storyActor.id, pKey, { approval = -25, respect = -15 }, {
+                actor = storyActor, effectSink = storySink, worldAgeHours = nowH + 0.5, storyID = "eval_e7a_neg",
+            })
+            local spNeg = FeelingMod.Resolve(storyActor, { actor = storyActor, actorID = storyActor.id, targetKey = pKey, worldAgeHours = nowH + 0.5 })
+            local sgNeg = SessMem.GetGist(storyActor.id, pKey)
+
+            -- 5. StoreManager unmount reset proof (all 6 runtime caches cleared).
+            Floor.RecordTurn("e7a_grp", { speakerID = "e7a_peer_a", speakerName = "Dale", intent = "GREET" })
+            Banter.TryGenerate(peerA, peerB, { worldFacts = { { subjectLabel = "Louisville bridge", provenance = "radio" } } }, 100)
+            Pers.Resolve(favorActor)
+            Digest.Ingest(nil, "", 0, 0, 0, "Reports indicate roadblocks near Rosewood.", nil, { channelName = "Triple-N", worldAgeHours = nowH, immediate = false })
+            local hadBeforeUnmount = {
+                padCount = #(FeelingMod._padOrder or {}),
+                gistCount = SessMem.CountGists(),
+                floorCount = Floor.Count and Floor.Count() or 0,
+                banterCooldowns = Banter._cooldownCache and Banter._cooldownCache:Count() or 0,
+                persCache = Pers._cacheRing and Pers._cacheRing:Count() or 0,
+                digestBuffers = Digest._channelBuffers and Digest._channelBuffers:Count() or 0,
+            }
+            StoreMgr.unmountWorld()
+            local afterUnmount = {
+                padCount = #(FeelingMod._padOrder or {}),
+                gistCount = SessMem.CountGists(),
+                floorCount = Floor.Count and Floor.Count() or 0,
+                banterCooldowns = Banter._cooldownCache and Banter._cooldownCache:Count() or 0,
+                persCache = Pers._cacheRing and Pers._cacheRing:Count() or 0,
+                digestBuffers = Digest._channelBuffers and Digest._channelBuffers:Count() or 0,
+                digestReacted = Digest._reactedActors and Digest._reactedActors:Count() or 0,
+            }
+
+            respond({
+                ok = true,
+                primitives = {
+                    promise = {
+                        created = pr1 ~= nil,
+                        ttlHours = pr1 and pr1.ttlHours or nil,
+                        itemTag = pr1 and pr1.itemTag or nil,
+                        secondBlocked = (pr2 == nil and pr2Err == "active_promise_exists"),
+                        fulfilled = okFul == true,
+                        approvalAfter = favorActor.social.relationships[pKey].approval,
+                        padVBefore = padBefore and padBefore.pad and padBefore.pad.v or 0,
+                        padVAfter = padAfter and padAfter.pad and padAfter.pad.v or 0,
+                    },
+                    alias = {
+                        contradicted = type(postAlias and postAlias.aliasContradiction) == "table" and postAlias.aliasContradiction.contradicted == true,
+                        reply = postAlias and postAlias.reply or nil,
+                        gistOffense = aliasGist and aliasGist.unresolvedOffense or nil,
+                        padV = aliasPad and aliasPad.pad and aliasPad.pad.v or 0,
+                    },
+                    hooks = {
+                        warmLine = hookWarm and hookWarm.line or nil,
+                        warmPool = hookWarm and hookWarm.poolID or nil,
+                        gruffLine = hookGruff and hookGruff.line or nil,
+                        gruffPool = hookGruff and hookGruff.poolID or nil,
+                        ackOk = ackOk == true,
+                        retiredAfterAck = (hookAfterAck == nil or hookAfterAck.id ~= (hookWarm and hookWarm.id)),
+                    },
+                    storySync = {
+                        padV0 = sp0 and sp0.pad and sp0.pad.v or 0,
+                        padVPos = spPos and spPos.pad and spPos.pad.v or 0,
+                        padVNeg = spNeg and spNeg.pad and spNeg.pad.v or 0,
+                        posGoodTag = sgPos and sgPos.lastGoodTurnTag or nil,
+                        negTension = sgNeg and sgNeg.tension or 0,
+                        negTone = sgNeg and sgNeg.lastTone or nil,
+                    },
+                    unmount = {
+                        before = hadBeforeUnmount,
+                        after = afterUnmount,
+                    },
+                },
+            })
         elseif cmd == "SAY" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             if not npc then

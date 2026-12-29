@@ -260,7 +260,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--audit-affordances", action="store_true", help="audit post-turn button coherence across speech acts")
     parser.add_argument("--eval-nlu", nargs="?", const="", default=None, help="run held-out NLU evaluation suite(s) + confusion matrix (optional JSON file/dir)")
     parser.add_argument("--eval-roleplay", action="store_true", help="run 6 unscripted multi-turn roleplay quality scenarios")
-    parser.add_argument("--eval-emotion", action="store_true", help="run 4-scenario emotional continuity, 3-personality divergence, positive gist/pronouns & 1,000-NPC sparse RAM proof")
+    parser.add_argument("--eval-emotion", action="store_true", help="run 9-scenario emotional continuity, live TV/radio broadcast reactions, promises/hooks/unmount & 1,000-NPC sparse RAM proof")
     parser.add_argument("--stress-fuzz", action="store_true", help="run 2,000+ deterministic mutated golden turns with per-stage attribution")
     parser.add_argument("--seed", type=int, default=42, help="deterministic PRNG seed for --stress-fuzz (default: 42)")
     parser.add_argument("--stress-ood", action="store_true", help="run 1,000 CC-BY 3.0 CLINC150 OOS queries through TurnPipeline")
@@ -292,6 +292,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--end", action="store_true", help="end the conversation with role/stance-aware farewell exchange")
     parser.add_argument("--say", action="append", default=[], help="non-interactive utterance (repeatable)")
     parser.add_argument("--beat", choices=["spatial_contact", "door_breach", "house_alarm"], help="inject a synthetic overhead beat into WorkingMemory before --say")
+    parser.add_argument("--broadcast", nargs=2, metavar=("CHANNEL", "LINE"), help="inject a live TV/radio broadcast line into Core BroadcastDigest before --open/--say")
     parser.add_argument("--suggest", action="append", default=[], help="run live NLU Autocomplete.Suggest on prefix (repeatable)")
     parser.add_argument("--limit", type=int, default=4, help="max autocomplete suggestions (1..6, default 4)")
     parser.add_argument("--event", help="fire a semantic event (e.g. zombie_kill_witnessed, house_alarm, zombie_horde_detected)")
@@ -1105,8 +1106,32 @@ def main(argv: Optional[list[str]] = None) -> int:
             st = client.send({"cmd": "STATE", "npcId": active_npc["id"]})
             print(json.dumps({"meta": st["meta"], "loaded": client.loaded, "world": st["world"], "player": st["player"], "npc": st["npc"]}, indent=2))
             return 0
-        if args.beat or args.open or args.click or args.end or args.say:
+        if args.beat or args.broadcast or args.open or args.click or args.end or args.say:
             last_choices: list[dict[str, Any]] = []
+            if args.broadcast:
+                b_ch, b_line = args.broadcast[0], args.broadcast[1]
+                br_res = client.send({
+                    "cmd": "INJECT_BROADCAST",
+                    "npcId": active_npc["id"],
+                    "channel": b_ch,
+                    "line": b_line,
+                    "immediate": True,
+                })
+                dig = br_res.get("digest") or {}
+                reacts = br_res.get("reactions") or {}
+                r0 = reacts.get(active_npc["id"]) if isinstance(reacts, dict) else None
+                if args.json:
+                    print(json.dumps(br_res))
+                else:
+                    pad_str = ""
+                    if isinstance(r0, dict) and isinstance(r0.get("pad"), dict):
+                        p = r0["pad"]
+                        pad_str = f" | feel={r0.get('feeling') or r0.get('hintFeeling')} PAD({float(p.get('v') or 0):+.1f},{float(p.get('a') or 0):.0f},{float(p.get('d') or 0):+.1f})"
+                    print(
+                        f"[BROADCAST {dig.get('channel') or b_ch}] theme={dig.get('theme')} "
+                        f"place={dig.get('place') or '-'} claim={dig.get('claim')!r} "
+                        f"excerpt={dig.get('excerpt')!r}{pad_str}"
+                    )
             if args.beat:
                 b_res = client.send({"cmd": "INJECT_BEAT", "npcId": active_npc["id"], "beat": args.beat})
                 b = b_res.get("result") or {}

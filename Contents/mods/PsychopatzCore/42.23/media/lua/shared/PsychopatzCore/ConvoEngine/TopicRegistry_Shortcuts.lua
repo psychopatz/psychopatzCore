@@ -29,26 +29,41 @@ local providerRegistry = PC_Registry.GetOrCreate("convo.shortcut_providers", {
 })
 TopicRegistry.ShortcutProviders = providerRegistry
 
+local _repeatHistoryMod, _foundationMod, _workingMemoryMod
+
 local function getRepeatHistory()
+    if _repeatHistoryMod ~= nil then return _repeatHistoryMod or nil end
     local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
-    if conv and type(conv.RepeatHistory) == "table" then return conv.RepeatHistory end
-    local ok, mod = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationRepeatHistory")
-    return (ok and type(mod) == "table") and mod or nil
+    local mod = (conv and type(conv.RepeatHistory) == "table") and conv.RepeatHistory or nil
+    if not mod then
+        local ok, loaded = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationRepeatHistory")
+        mod = (ok and type(loaded) == "table") and loaded or false
+    end
+    _repeatHistoryMod = mod
+    return mod or nil
 end
 
 local function getFoundation()
-    if ConvoEngine.Foundation and type(ConvoEngine.Foundation.IsFacetKnown) == "function" then
-        return ConvoEngine.Foundation
+    if _foundationMod ~= nil then return _foundationMod or nil end
+    local mod = (ConvoEngine.Foundation and type(ConvoEngine.Foundation.IsFacetKnown) == "function") and ConvoEngine.Foundation or nil
+    if not mod then
+        local ok, loaded = pcall(require, "PsychopatzCore/ConvoEngine/Foundation")
+        mod = (ok and type(loaded) == "table") and loaded or false
     end
-    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/Foundation")
-    return (ok and type(mod) == "table") and mod or nil
+    _foundationMod = mod
+    return mod or nil
 end
 
 local function getWorkingMemory()
+    if _workingMemoryMod ~= nil then return _workingMemoryMod or nil end
     local nlu = ConvoEngine.NLU
-    if nlu and type(nlu.WorkingMemory) == "table" then return nlu.WorkingMemory end
-    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
-    return (ok and type(mod) == "table") and mod or nil
+    local mod = (nlu and type(nlu.WorkingMemory) == "table") and nlu.WorkingMemory or nil
+    if not mod then
+        local ok, loaded = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
+        mod = (ok and type(loaded) == "table") and loaded or false
+    end
+    _workingMemoryMod = mod
+    return mod or nil
 end
 
 local function repeatSubjectID(record)
@@ -265,85 +280,8 @@ local function collectAllVisible(ctx, opts, surface, ownerSet)
 end
 Internal.CollectAllVisibleShortcuts = collectAllVisible
 
--- Load projection, dedup, sorting, and audit helpers.
+-- Load projection, dedup, sorting, audit helpers, and built-in Core providers.
 require "PsychopatzCore/ConvoEngine/TopicRegistry_Shortcuts_Project"
+require "PsychopatzCore/ConvoEngine/TopicRegistry_Shortcuts_Builtins"
 
--- Built-in Core dynamic shortcut providers
-TopicRegistry.RegisterShortcutProvider("core.qud_answers", {
-    owner = "PsychopatzCore",
-    priority = 100,
-    surfaces = { "root", "inline", "radio" },
-    matches = function(ctx)
-        local wm = type(ctx) == "table" and ctx.workingMemory or nil
-        return type(wm) == "table" and type(wm.activeQUD) == "table"
-            and (tonumber(wm.activeQUD.ttlTurns) or 0) > 0
-            and type(wm.activeQUD.choices) == "table" and #wm.activeQUD.choices > 0
-    end,
-    collect = function(ctx)
-        local q = ctx.workingMemory.activeQUD
-        local out = {}
-        local cap = math.min(3, #q.choices)
-        for i = 1, cap do
-            local ch = q.choices[i]
-            if type(ch) == "table" then
-                out[#out + 1] = {
-                    id = ch.id or ("qud." .. tostring(i)),
-                    label = tostring(ch.label or ch.utterance or ""),
-                    text = tostring(ch.label or ch.utterance or ""),
-                    utterance = tostring(ch.utterance or ch.label or ""),
-                    band = "urgent",
-                    salience = 100 - i,
-                    variant = ch.variant or "primary",
-                    semanticKey = "QUD:" .. tostring(q.kind or "ACTIVE") .. ":" .. tostring(ch.id or i),
-                }
-            end
-        end
-        return out
-    end,
-})
-
-TopicRegistry.RegisterShortcutProvider("core.convo_hooks", {
-    owner = "PsychopatzCore",
-    priority = 95,
-    matches = function(ctx)
-        return type(ctx.activeConvoHook) == "table" or (type(ctx.convoHooks) == "table" and #ctx.convoHooks > 0)
-    end,
-    collect = function(ctx)
-        local hooks = ConvoEngine.ConvoHooks
-        if not hooks or type(hooks.BuildFollowUpChoice) ~= "function" then return nil end
-        local list = type(ctx.convoHooks) == "table" and ctx.convoHooks or { ctx.activeConvoHook }
-        local ch = hooks.BuildFollowUpChoice(list)
-        if not ch then return nil end
-        ch.band = "urgent"
-        ch.salience = 92
-        ch.variant = "warning"
-        ch.semanticKey = "HOOK:" .. tostring(ch.id)
-        return { ch }
-    end,
-})
-
-TopicRegistry.RegisterShortcutProvider("core.social_inquiry", {
-    owner = "PsychopatzCore",
-    priority = 60,
-    matches = function(ctx)
-        return type(ctx.discoveredPeers) == "table" and #ctx.discoveredPeers > 0
-    end,
-    collect = function(ctx)
-        local inq = ConvoEngine.CoreSocialInquiry
-        if not inq or type(inq.BuildChoices) ~= "function" then return nil end
-        return inq.BuildChoices(ctx)
-    end,
-})
-
-TopicRegistry.RegisterShortcutProvider("core.trade_registry", {
-    owner = "PsychopatzCore",
-    priority = 55,
-    matches = function(ctx)
-        return ctx.isTrader == true or ctx.canTrade == true
-    end,
-    collect = function(ctx)
-        local reg = PsychopatzCore.Actors and PsychopatzCore.Actors.TradeRegistry
-        if not reg or type(reg.BuildShortcuts) ~= "function" then return nil end
-        return reg.BuildShortcuts(ctx)
-    end,
-})
+return TopicRegistry

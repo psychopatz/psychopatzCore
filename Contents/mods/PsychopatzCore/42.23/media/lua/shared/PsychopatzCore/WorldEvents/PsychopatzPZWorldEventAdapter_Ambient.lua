@@ -181,13 +181,42 @@ function Role.attach(Adapter)
         }, opts)
     end
 
-    function Adapter.OnDeviceText(guid, codes, x, y, z, _line, _device, opts)
+    local _broadcastDigest = nil
+    local function getBroadcastDigest()
+        if _broadcastDigest ~= nil then return _broadcastDigest or nil end
+        local mod = PsychopatzCore and PsychopatzCore.BroadcastDigest or nil
+        if not mod then
+            local ok, loaded = pcall(require, "PsychopatzCore/WorldKnowledge/PsychopatzBroadcastDigest")
+            mod = (ok and type(loaded) == "table") and loaded or false
+        end
+        _broadcastDigest = mod
+        return mod or nil
+    end
+
+    function Adapter.OnDeviceText(guid, codes, x, y, z, line, device, opts)
         if not I.isAuthorityAllowed(opts) then return nil, "server_authority_required" end
         opts = type(opts) == "table" and opts or {}
+        local nowHours = I.finite(opts.nowHours, nil) or Adapter.CurrentWorldHours(opts)
+        local textLine = type(line) == "string" and line or nil
+        if textLine ~= nil and textLine ~= "" then
+            local digest = getBroadcastDigest()
+            if digest and type(digest.Ingest) == "function" then
+                local ingestOpts = {
+                    nowHours = nowHours,
+                    worldAgeHours = nowHours,
+                    channelName = opts.channelName or opts.channelID,
+                    frequency = opts.frequency,
+                    isTV = opts.isTV,
+                    isEmergency = opts.isEmergency,
+                    immediate = opts.immediate,
+                    listeners = opts.listeners,
+                }
+                return digest.Ingest(guid, codes, x, y, z, textLine, device, ingestOpts)
+            end
+        end
         local cleanGuid = I.safeString(guid, 64)
         local cleanCodes = I.safeString(codes, 96)
         if not cleanGuid and not opts.channelID then return nil, "broadcast_metadata_absent" end
-        local nowHours = I.finite(opts.nowHours, nil) or Adapter.CurrentWorldHours(opts)
         local channelKey = I.safeString(opts.channelID or cleanGuid, 64) or "broadcast"
         local locRef = (I.finite(x, nil) ~= nil and I.finite(y, nil) ~= nil)
             and Location.Resolve(x, y, I.finite(z, 0) or 0, opts)

@@ -5,6 +5,7 @@
 -- Kahlua2-safe Lua 5.1: zero pcall, zero next(), zero per-tick polling.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
 local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local ScopedWorldEvents = require "PsychopatzCore/WorldEvents/PsychopatzScopedWorldEvents"
 local WorldKnowledge = require "PsychopatzCore/WorldKnowledge/PsychopatzWorldKnowledge"
@@ -102,13 +103,15 @@ function I.flatPayload(raw)
     return out
 end
 
-function I.recordBoundedLRU(map, order, key, value, maxEntries)
+function I.recordBoundedLRU(ringOrMap, orderOrKey, keyOrVal, value, maxEntries)
+    if type(ringOrMap) == "table" and type(ringOrMap.Put) == "function" then
+        ringOrMap:Put(orderOrKey, keyOrVal)
+        return
+    end
+    local map, order, key = ringOrMap, orderOrKey, keyOrVal
     if map[key] ~= nil then
         for i = 1, #order do
-            if order[i] == key then
-                table.remove(order, i)
-                break
-            end
+            if order[i] == key then table.remove(order, i); break end
         end
     end
     map[key] = value
@@ -164,7 +167,7 @@ end
 function InstanceMethods:MarkDiscoveryFingerprint(fingerprint)
     local fp = I.safeID(fingerprint, 128)
     if not fp then return false end
-    I.recordBoundedLRU(self._discoveries, self._discoveryOrder, fp, true, self.maxDiscoveries)
+    self._discoveryRing:Put(fp, true)
     return true
 end
 
@@ -198,22 +201,28 @@ function InstanceMethods:GetStats()
         ephemeral = self._metrics.ephemeral,
         deduped = self._metrics.deduped,
         rejected = self._metrics.rejected,
-        discoveryCount = #self._discoveryOrder,
-        cooldownCount = #self._cooldownOrder,
+        discoveryCount = self._discoveryRing:Count(),
+        cooldownCount = self._cooldownRing:Count(),
     }
 end
 
-function InstanceMethods:ToPayload()
-    local discoveries = {}
-    for i = 1, #self._discoveryOrder do
-        discoveries[i] = self._discoveryOrder[i]
+local function orderedRingKeys(ring)
+    local out = {}
+    local cap, head, count, keys, map = ring.cap, ring.head, ring.count, ring.keys, ring.map
+    for i = 1, count do
+        local k = keys[((head + i - 2) % cap) + 1]
+        if k ~= nil and map[k] ~= nil then out[#out + 1] = k end
     end
+    return out
+end
+
+function InstanceMethods:ToPayload()
+    local discoveries = orderedRingKeys(self._discoveryRing)
+    local cdKeys = orderedRingKeys(self._cooldownRing)
     local cooldowns = {}
-    for i = 1, #self._cooldownOrder do
-        local k = self._cooldownOrder[i]
-        if self._cooldowns[k] ~= nil then
-            cooldowns[#cooldowns + 1] = { key = k, untilAt = self._cooldowns[k] }
-        end
+    for i = 1, #cdKeys do
+        local k = cdKeys[i]
+        cooldowns[#cooldowns + 1] = { key = k, untilAt = self._cooldowns[k] }
     end
     return {
         schema = Observer.SCHEMA,
@@ -237,16 +246,14 @@ function InstanceMethods:LoadPayload(payload, nowHours)
     self._helicopterState = type(payload.helicopterState) == "table"
         and Util.clone(payload.helicopterState) or { active = false, episodeSeq = 0 }
 
-    self._discoveries = {}
-    self._discoveryOrder = {}
+    self._discoveryRing:Clear()
     local discoveries = type(payload.discoveries) == "table" and payload.discoveries or {}
     local startIdx = math.max(1, #discoveries - self.maxDiscoveries + 1)
     for i = startIdx, #discoveries do
         self:MarkDiscoveryFingerprint(discoveries[i])
     end
 
-    self._cooldowns = {}
-    self._cooldownOrder = {}
+    self._cooldownRing:Clear()
     local now = I.finite(nowHours, nil)
     local cooldowns = type(payload.cooldowns) == "table" and payload.cooldowns or {}
     for i = 1, #cooldowns do
@@ -254,7 +261,7 @@ function InstanceMethods:LoadPayload(payload, nowHours)
         local k = type(row) == "table" and I.safeID(row.key, 128) or nil
         local untilAt = type(row) == "table" and I.finite(row.untilAt, nil) or nil
         if k and untilAt and (now == nil or untilAt > now) then
-            I.recordBoundedLRU(self._cooldowns, self._cooldownOrder, k, untilAt, self.maxCooldowns)
+            self._cooldownRing:Put(k, untilAt)
         end
     end
     return true
@@ -264,11 +271,15 @@ do local _m = require "PsychopatzCore/WorldEvents/PsychopatzVanillaEventObserver
 
 function Observer.New(options)
     options = type(options) == "table" and options or {}
+    local maxCD = math.max(16, math.floor(tonumber(options.maxCooldowns) or Observer.MAX_COOLDOWN_KEYS))
+    local maxDisc = math.max(16, math.floor(tonumber(options.maxDiscoveries) or Observer.MAX_DISCOVERY_FINGERPRINTS))
+    local cdRing = RingCache.NewMap(maxCD)
+    local discRing = RingCache.NewMap(maxDisc)
     local instance = {
-        maxCooldowns = math.max(16, math.floor(tonumber(options.maxCooldowns) or Observer.MAX_COOLDOWN_KEYS)),
-        maxDiscoveries = math.max(16, math.floor(tonumber(options.maxDiscoveries) or Observer.MAX_DISCOVERY_FINGERPRINTS)),
-        _cooldowns = {}, _cooldownOrder = {},
-        _discoveries = {}, _discoveryOrder = {},
+        maxCooldowns = maxCD,
+        maxDiscoveries = maxDisc,
+        _cooldownRing = cdRing, _cooldowns = cdRing.map,
+        _discoveryRing = discRing, _discoveries = discRing.map,
         _utilityWatermarks = {},
         _helicopterState = { active = false, episodeSeq = 0 },
         _ephemeralListeners = {}, _nextListenerToken = 0,

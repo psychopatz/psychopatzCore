@@ -1,8 +1,9 @@
--- TopicRegistry_Dispatch: active story/node dispatch, SceneLock, Dispatch, BuildChoices.
+-- TopicRegistry_Dispatch: active story/node dispatch, SceneLock, and Dispatch.
+-- Choice projection lives in TopicRegistry_Dispatch_Choices.lua (<= 285 LOC).
+-- All optional requires memoized into file-local upvalues (negative-caching false).
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
-local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local ConvoEngine = PsychopatzCore.ConvoEngine
 local DialogueFlow = ConvoEngine.DialogueFlow
 local TopicRegistry = ConvoEngine.TopicRegistry
@@ -13,20 +14,42 @@ local resolveConvoPool = Internal.ResolveConvoPool
 local evaluateTopicAccess = Internal.EvaluateTopicAccess
 local runHandler = Internal.RunHandler
 local lookupBinding = Internal.LookupBinding
+local ChoicesSlice = require "PsychopatzCore/ConvoEngine/TopicRegistry_Dispatch_Choices"
 
-local function compareByOrderThenId(a, b)
-    if (a.order or 50) ~= (b.order or 50) then
-        return (a.order or 50) < (b.order or 50)
+local _repeatHistoryMod, _foundationMod, _sceneLockMod, _repeatTopicLoaded
+
+local function getRepeatHistory()
+    if _repeatHistoryMod ~= nil then return _repeatHistoryMod or nil end
+    local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
+    local mod = (conv and type(conv.RepeatHistory) == "table") and conv.RepeatHistory or nil
+    if not mod then
+        local ok, loaded = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationRepeatHistory")
+        mod = (ok and type(loaded) == "table") and loaded or false
     end
-    return tostring(a.id) < tostring(b.id)
+    _repeatHistoryMod = mod
+    return mod or nil
 end
 
-local function compareByBandOrderThenId(a, b)
-    local bands = TopicRegistry.BAND_ORDER or {}
-    local ba = bands[a.band] or 25
-    local bb = bands[b.band] or 25
-    if ba ~= bb then return ba < bb end
-    return compareByOrderThenId(a, b)
+local function getFoundation()
+    if _foundationMod ~= nil then return _foundationMod or nil end
+    local mod = (ConvoEngine.Foundation and type(ConvoEngine.Foundation.IsFacetKnown) == "function") and ConvoEngine.Foundation or nil
+    if not mod then
+        local ok, loaded = pcall(require, "PsychopatzCore/ConvoEngine/Foundation")
+        mod = (ok and type(loaded) == "table") and loaded or false
+    end
+    _foundationMod = mod
+    return mod or nil
+end
+
+local function getSceneLock()
+    if _sceneLockMod ~= nil then return _sceneLockMod or nil end
+    local mod = (ConvoEngine.SceneLock and type(ConvoEngine.SceneLock.Acquire) == "function") and ConvoEngine.SceneLock or nil
+    if not mod then
+        local ok, loaded = pcall(require, "PsychopatzCore/ConvoEngine/SceneLock")
+        mod = (ok and type(loaded) == "table") and loaded or false
+    end
+    _sceneLockMod = mod
+    return mod or nil
 end
 
 local function dispatchBlocked(record, ctx, ir, reason, owner)
@@ -40,26 +63,9 @@ local function dispatchBlocked(record, ctx, ir, reason, owner)
     end
     if type(fallbackRef) == "string" and fallbackRef ~= "" then
         local target = TopicRegistry.Topics[fallbackRef] or lookupBinding(fallbackRef, owner)
-        if target then
-            return runHandler(target, ctx, ir, true)
-        end
+        if target then return runHandler(target, ctx, ir, true) end
     end
     return nil
-end
-
-local function getRepeatHistory()
-    local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
-    if conv and type(conv.RepeatHistory) == "table" then return conv.RepeatHistory end
-    local ok, mod = pcall(require, "PsychopatzCore/Conversation/PsychopatzConversationRepeatHistory")
-    return (ok and type(mod) == "table") and mod or nil
-end
-
-local function getFoundation()
-    if ConvoEngine.Foundation and type(ConvoEngine.Foundation.IsFacetKnown) == "function" then
-        return ConvoEngine.Foundation
-    end
-    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/Foundation")
-    return (ok and type(mod) == "table") and mod or nil
 end
 
 local function repeatSubjectID(record)
@@ -70,7 +76,9 @@ local function repeatSubjectID(record)
 end
 
 local function resolveRepeatTopicReply(record, ctx)
-    pcall(require, "PsychopatzCore/Dialogue/Social/repeat_topic")
+    if _repeatTopicLoaded == nil then
+        _repeatTopicLoaded = (pcall(require, "PsychopatzCore/Dialogue/Social/repeat_topic") == true)
+    end
     local rel = type(ctx) == "table" and type(ctx.relationship) == "table" and ctx.relationship or nil
     local app = rel and (tonumber(rel.approval) or 0) or 0
     local ff = (app <= -15 and "aversive") or (app >= 20 and "positive") or "neutral"
@@ -81,16 +89,7 @@ local function resolveRepeatTopicReply(record, ctx)
         bondClass = rel and type(rel.bond) == "table" and rel.bond.class or nil,
         isEstranged = rel and type(rel.bond) == "table" and rel.bond.estranged == true or false,
     }
-    local line = resolveConvoPool("core.social.repeat_topic", dCtx)
-    return line or "Nothing new on that since you asked earlier."
-end
-
-local function getSceneLock()
-    if ConvoEngine.SceneLock and type(ConvoEngine.SceneLock.Acquire) == "function" then
-        return ConvoEngine.SceneLock
-    end
-    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/SceneLock")
-    return (ok and type(mod) == "table") and mod or nil
+    return resolveConvoPool("core.social.repeat_topic", dCtx) or "Nothing new on that since you asked earlier."
 end
 
 local function manageSceneLock(record, ctx, result)
@@ -137,7 +136,6 @@ local function dispatchActiveNode(ctx, ir)
     if not record or type(record.nodes) ~= "table" then return nil end
     local node = record.nodes[tostring(ctx.activeNode)]
     if not node or type(node.choices) ~= "table" then return nil end
-
     local normInput = normalizeAlias(tostring(ir and (ir.rawText or ir.normalizedText) or ""))
     if normInput == "" then return nil end
 
@@ -145,21 +143,16 @@ local function dispatchActiveNode(ctx, ir)
     for i = 1, #node.choices do
         local ch = node.choices[i]
         if matchNodeChoice(ch, normInput) then
-            if ch.gates and flow and type(flow.EvaluateGates) == "function" then
-                local ok = flow.EvaluateGates(ch.gates, ctx)
-                if not ok then
-                    return dispatchBlocked({
-                        id = tostring(record.id) .. ":" .. tostring(ch.id or i),
-                        onBlocked = ch.onBlocked or record.onBlocked,
-                    }, ctx, ir, "choice_gate_blocked", record.owner)
-                end
+            if ch.gates and flow and type(flow.EvaluateGates) == "function" and not flow.EvaluateGates(ch.gates, ctx) then
+                return dispatchBlocked({
+                    id = tostring(record.id) .. ":" .. tostring(ch.id or i),
+                    onBlocked = ch.onBlocked or record.onBlocked,
+                }, ctx, ir, "choice_gate_blocked", record.owner)
             end
             local res = nil
             if type(ch.handler) == "function" then
                 local ok, out = pcall(ch.handler, ctx, ir)
-                if ok then
-                    res = type(out) == "string" and { text = out } or out
-                end
+                if ok then res = type(out) == "string" and { text = out } or out end
             elseif type(ch.pool) == "string" and ch.pool ~= "" then
                 local line = resolveConvoPool(ch.pool, ctx)
                 if line then res = { text = line } end
@@ -174,10 +167,7 @@ local function dispatchActiveNode(ctx, ir)
                 ctx.activeNode = ch.next
             else
                 res.close = (ch.close == true) or (res.close == true)
-                if res.close then
-                    ctx.activeTopic = nil
-                    ctx.activeNode = nil
-                end
+                if res.close then ctx.activeTopic, ctx.activeNode = nil, nil end
             end
             manageSceneLock(record, ctx, res)
             return res
@@ -187,9 +177,7 @@ local function dispatchActiveNode(ctx, ir)
 end
 
 local function dispatchActiveStory(ctx, ir)
-    if type(ctx) ~= "table" or not ctx.activeStoryID or type(ctx.activeStoryChoices) ~= "table" then
-        return nil
-    end
+    if type(ctx) ~= "table" or not ctx.activeStoryID or type(ctx.activeStoryChoices) ~= "table" then return nil end
     local Stories = ConvoEngine.DialogueStories
     if not Stories or type(Stories.ResolveChoice) ~= "function" then return nil end
     local normInput = normalizeAlias(tostring(ir and (ir.rawText or ir.normalizedText) or ""))
@@ -207,47 +195,31 @@ local function dispatchActiveStory(ctx, ir)
             if cand ~= "" and (normInput == cand
                 or string.find(normInput, cand, 1, true) ~= nil
                 or (#normInput >= 4 and string.find(cand, normInput, 1, true) ~= nil))
-            then
-                matched = true; break
-            end
+            then matched = true; break end
         end
         if matched then
             local step = Stories.ResolveChoice(ctx.activeStoryID, ch, ctx)
             if not step then return nil end
             local actionExecuted, actionDetail = nil, nil
-            if step.action and ctx.executeStoryActions ~= false
-                and type(Stories.ExecuteAction) == "function"
-            then
-                local actorID = ctx.actorID or ctx.npcID
-                local targetKey = ctx.targetKey or ctx.playerEntityKey or "player:local"
-                actionExecuted, actionDetail = Stories.ExecuteAction(step.action, actorID, targetKey, ctx, {
-                    storyID = step.storyID,
-                    choiceID = step.choiceID,
-                    now = ctx.now or ctx.worldAgeHours,
-                })
+            if step.action and ctx.executeStoryActions ~= false and type(Stories.ExecuteAction) == "function" then
+                actionExecuted, actionDetail = Stories.ExecuteAction(step.action, ctx.actorID or ctx.npcID,
+                    ctx.targetKey or ctx.playerEntityKey or "player:local", ctx, {
+                        storyID = step.storyID, choiceID = step.choiceID, now = ctx.now or ctx.worldAgeHours,
+                    })
             end
             if step.done or type(step.choices) ~= "table" or #step.choices == 0 then
-                ctx.activeStoryID = nil
-                ctx.activeStoryChoices = nil
+                ctx.activeStoryID, ctx.activeStoryChoices = nil, nil
             else
                 ctx.activeStoryChoices = step.choices
             end
             return {
-                text = step.reply,
-                storyID = step.storyID,
-                choiceID = step.choiceID,
-                playerSay = step.playerSay,
-                playerPerformance = step.playerPerformance,
-                performance = step.performance,
-                feeling = step.feeling,
-                feelingFamily = step.feelingFamily,
-                feelingIntensity = step.feelingIntensity,
-                effects = step.effects,
-                action = step.action,
-                actionExecuted = actionExecuted,
-                actionDetail = actionDetail,
-                choices = step.choices,
-                done = step.done == true,
+                text = step.reply, storyID = step.storyID, choiceID = step.choiceID,
+                playerSay = step.playerSay, playerPerformance = step.playerPerformance,
+                performance = step.performance, feeling = step.feeling,
+                feelingFamily = step.feelingFamily, feelingIntensity = step.feelingIntensity,
+                effects = step.effects, action = step.action,
+                actionExecuted = actionExecuted, actionDetail = actionDetail,
+                choices = step.choices, done = step.done == true,
                 branch = tostring(step.storyID) .. ":" .. tostring(step.choiceID),
             }
         end
@@ -261,7 +233,6 @@ function TopicRegistry.Dispatch(ir, ctx, options)
 
     local storyRes = dispatchActiveStory(ctx, ir)
     if storyRes ~= nil then return storyRes end
-
     local nodeRes = dispatchActiveNode(ctx, ir)
     if nodeRes ~= nil then return nodeRes end
 
@@ -270,7 +241,6 @@ function TopicRegistry.Dispatch(ir, ctx, options)
         local inqRes = socialInq.TryDispatch(ctx, ir)
         if inqRes ~= nil then return inqRes end
     end
-
     local hooks = ConvoEngine.ConvoHooks
     if hooks and type(hooks.TryDispatch) == "function" then
         local hookRes = hooks.TryDispatch(ctx, ir)
@@ -279,11 +249,8 @@ function TopicRegistry.Dispatch(ir, ctx, options)
 
     local record = TopicRegistry.Resolve(ir, options)
     if not record then return nil end
-
     local allowed, reason = evaluateTopicAccess(record, ctx)
-    if not allowed then
-        return dispatchBlocked(record, ctx, ir, reason, owner)
-    end
+    if not allowed then return dispatchBlocked(record, ctx, ir, reason, owner) end
 
     local rh = record.choiceRepeat and getRepeatHistory() or nil
     local repeatSubj = rh and repeatSubjectID(record) or nil
@@ -292,10 +259,8 @@ function TopicRegistry.Dispatch(ir, ctx, options)
         repeatAllowed, repeatReason, repeatEntry = rh.Check(repeatSubj, record.choiceRepeat, ctx)
         if type(ctx) == "table" then
             ctx.repeatCheck = {
-                allowed = repeatAllowed == true,
-                blocked = repeatAllowed ~= true,
-                reason = repeatReason,
-                useCount = repeatEntry and tonumber(repeatEntry.useCount) or 0,
+                allowed = repeatAllowed == true, blocked = repeatAllowed ~= true,
+                reason = repeatReason, useCount = repeatEntry and tonumber(repeatEntry.useCount) or 0,
                 lastUsedWorldHour = repeatEntry and tonumber(repeatEntry.lastUsedWorldHour) or nil,
             }
         end
@@ -306,9 +271,7 @@ function TopicRegistry.Dispatch(ir, ctx, options)
         res = {
             text = resolveRepeatTopicReply(record, ctx),
             branch = record.branch or ("REPEAT_" .. tostring(record.id)),
-            topicID = record.id,
-            isRepeat = true,
-            portraitAnimation = "shrug",
+            topicID = record.id, isRepeat = true, portraitAnimation = "shrug",
         }
     else
         res = runHandler(record, ctx, ir, false)
@@ -320,173 +283,16 @@ function TopicRegistry.Dispatch(ir, ctx, options)
         if record.entryNode and record.nodes and record.nodes[record.entryNode] then
             res.topicID = record.id
             res.nextNode = res.nextNode or record.entryNode
-            if type(ctx) == "table" then
-                ctx.activeTopic = record.id
-                ctx.activeNode = res.nextNode
-            end
+            if type(ctx) == "table" then ctx.activeTopic, ctx.activeNode = record.id, res.nextNode end
         end
         manageSceneLock(record, ctx, res)
     end
     return res
 end
 
-function TopicRegistry.BuildChoices(owner, ctx, options)
-    owner = tostring(owner or "")
-    options = type(options) == "table" and options or {}
-    local map = TopicRegistry.ByOwner[owner]
-    if type(map) ~= "table" then return {} end
-
-    local out = {}
-    for _, record in pairs(map) do
-        local c = record.choice
-        if type(c) == "table" then
-            local allowed = evaluateTopicAccess(record, ctx, options)
-            if allowed and type(c.when) == "function" then
-                local okW, passed = pcall(c.when, ctx, options)
-                allowed = (okW and passed == true)
-            end
-            if allowed and record.knowledgeFacet then
-                local fnd = getFoundation()
-                if fnd and type(fnd.IsFacetKnown) == "function"
-                    and fnd.IsFacetKnown(ctx, record.knowledgeFacet)
-                then
-                    allowed = false
-                end
-            end
-            if allowed and record.choiceRepeat then
-                local rh = getRepeatHistory()
-                if rh and type(rh.Check) == "function" then
-                    local repOK = rh.Check(repeatSubjectID(record), record.choiceRepeat, ctx)
-                    if not repOK then allowed = false end
-                end
-            end
-            if allowed or options.includeBlocked == true then
-                local row = {
-                    id = c.id,
-                    text = c.text,
-                    label = c.label or c.text,
-                    utterance = c.utterance,
-                    order = c.order,
-                    next = c.next,
-                    suppressNextPrompt = c.suppressNextPrompt,
-                    close = c.close,
-                    closeReason = c.closeReason,
-                    log = c.log,
-                    tooltip = c.tooltip,
-                    enabled = c.enabled,
-                    variant = c.variant,
-                    semantic = c.semantic,
-                    semanticRole = c.semanticRole,
-                    isFarewell = c.isFarewell,
-                    kind = c.kind,
-                    storyID = record.storyID,
-                    topicID = record.id,
-                    owner = owner,
-                    band = c.band or record.band,
-                    surface = c.surface or "root",
-                    repeatPolicy = record.choiceRepeat,
-                    knowledgeFacet = record.knowledgeFacet,
-                    aliases = c.aliases or record.rawUtterances,
-                }
-                if type(c.action) == "function" then row.action = c.action end
-                if type(c.onHighlightChanged) == "function" then row.onHighlightChanged = c.onHighlightChanged end
-                if c.noDefaultResponse ~= true then
-                    row.response = function(input)
-                        local fakeIR = {
-                            rawText = tostring(input or row.utterance or row.text or ""),
-                            intent = record.intent,
-                            speechAct = record.speechAct,
-                            topic = record.topic,
-                            subject = record.subject,
-                            factClass = record.factClass,
-                            provenance = { pattern = record.patternID },
-                        }
-                        local res = TopicRegistry.Dispatch(fakeIR, ctx, { owner = owner })
-                        if type(res) == "table" then
-                            if res.text ~= nil then
-                                return res
-                            end
-                            return res.text
-                        end
-                        return res
-                    end
-                end
-                local includeRow = true
-                if type(c.resolve) == "function" then
-                    local okR, dyn = pcall(c.resolve, ctx, options, record)
-                    if not okR or dyn == false then
-                        includeRow = false
-                    elseif type(dyn) == "table" then
-                        for dk, dv in pairs(dyn) do
-                            row[dk] = dv
-                        end
-                    end
-                end
-                if includeRow then
-                    out[#out + 1] = row
-                end
-            end
-        end
-    end
-
-    PC_Util.sort(out, options.groupByBand == true and compareByBandOrderThenId or compareByOrderThenId)
-    return out
-end
-
-function TopicRegistry.ExplainChoices(owner, ctx, options)
-    owner = tostring(owner or "")
-    options = type(options) == "table" and options or {}
-    local map = TopicRegistry.ByOwner[owner]
-    if type(map) ~= "table" then return {} end
-
-    local report = {}
-    for _, record in pairs(map) do
-        local c = record.choice
-        if type(c) == "table" then
-            local allowed, reason = evaluateTopicAccess(record, ctx, options)
-            if allowed and type(c.when) == "function" then
-                local okW, passed = pcall(c.when, ctx, options)
-                if not (okW and passed == true) then
-                    allowed = false
-                    reason = "choice_when_blocked"
-                end
-            end
-            if allowed and record.knowledgeFacet then
-                local fnd = getFoundation()
-                if fnd and type(fnd.IsFacetKnown) == "function"
-                    and fnd.IsFacetKnown(ctx, record.knowledgeFacet)
-                then
-                    allowed = false
-                    reason = "facet_known:" .. tostring(record.knowledgeFacet)
-                end
-            end
-            if allowed and record.choiceRepeat then
-                local rh = getRepeatHistory()
-                if rh and type(rh.Check) == "function" then
-                    local repOK, repReason = rh.Check(repeatSubjectID(record), record.choiceRepeat, ctx)
-                    if not repOK then
-                        allowed = false
-                        reason = "repeat_cooldown:" .. tostring(repReason or "blocked")
-                    end
-                end
-            end
-            if allowed and type(c.resolve) == "function" then
-                local okR, dyn = pcall(c.resolve, ctx, options, record)
-                if not okR or dyn == false then
-                    allowed = false
-                    reason = "resolve_omitted"
-                end
-            end
-            report[#report + 1] = {
-                id = c.id,
-                topicID = record.id,
-                band = c.band or record.band,
-                order = c.order or 50,
-                visible = allowed == true,
-                reason = allowed and "visible" or tostring(reason or "blocked"),
-            }
-        end
-    end
-    PC_Util.sort(report, compareByOrderThenId)
-    return report
-end
+ChoicesSlice.attach(TopicRegistry, {
+    evaluateTopicAccess = evaluateTopicAccess,
+    getFoundation = getFoundation,
+    getRepeatHistory = getRepeatHistory,
+    repeatSubjectID = repeatSubjectID,
+})

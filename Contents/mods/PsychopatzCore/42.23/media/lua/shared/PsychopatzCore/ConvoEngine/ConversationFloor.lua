@@ -259,6 +259,10 @@ function Floor.SelectResponders(groupID, participants, turn, opts)
     return Floor.ResolveTurn(groupID, participants, turn, opts.addressing or turn.addressing, opts)
 end
 
+function Floor.Count()
+    return floorCache:Count()
+end
+
 function Floor.Reset()
     floorCache:Clear()
 end

@@ -1343,6 +1343,155 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path, shared_client: Any = Non
             )
             details = {"recruit": [rec_greedy, rec_warm, rec_lock], "haggle": [hag_greedy, hag_gen, hag_lock], "tactical": [tact_brave, tact_timid], "share": [sh_comp, sh_greedy], "disclosure": [dis_open, dis_guard]}
 
+        elif sid == "emo_8_live_tv_broadcast_reaction":
+            timid_def = sc["timid"]
+            brave_def = sc["brave"]
+            unexp_def = sc["unexposed"]
+            tid, bid, uid = timid_def["id"], brave_def["id"], unexp_def["id"]
+            snap = {
+                "player": dict(base_player),
+                "world": dict(base_world),
+                "npcs": {tid: dict(timid_def), bid: dict(brave_def), uid: dict(unexp_def)},
+            }
+            c = load_snap(snap)
+            bcast = c.send({
+                "cmd": "INJECT_BROADCAST",
+                "channel": sc.get("channel") or "Triple-N",
+                "line": sc.get("line") or "Reports indicate the military perimeter near Louisville has collapsed.",
+                "exposedNpcIds": [tid, bid],
+                "immediate": True,
+            })
+            dig = bcast.get("digest") or {}
+            reacts = bcast.get("reactions") or {}
+            if dig.get("place") != "Louisville":
+                errs.append(f"BroadcastDigest expected place='Louisville', got {dig.get('place')!r}")
+            if not dig.get("claim") or not dig.get("excerpt"):
+                errs.append(f"BroadcastDigest missing claim/excerpt: {dig}")
+            if len(str(dig.get("excerpt") or "")) > 72:
+                errs.append(f"BroadcastDigest excerpt exceeded 72 chars: {len(str(dig.get('excerpt') or ''))}")
+
+            r_timid = reacts.get(tid) or {}
+            r_brave = reacts.get(bid) or {}
+            if r_timid.get("hintFeeling") != "afraid" or float(r_timid.get("dD") or 0) >= 0:
+                errs.append(f"timid civilian expected afraid & dD < 0, got {r_timid}")
+            if r_brave.get("hintFeeling") not in ("angry", "suspicious") or float(r_brave.get("dD") or 0) <= 0:
+                errs.append(f"brave guard expected angry/suspicious & dD > 0, got {r_brave}")
+
+            ask_q = sc.get("askPrompt") or "Did you hear what they just said on the TV?"
+            c.send({"cmd": "OPEN_SESSION", "npcId": tid})
+            q_timid = c.send({"cmd": "SAY", "npcId": tid, "text": ask_q})["result"]
+            c.send({"cmd": "OPEN_SESSION", "npcId": bid})
+            q_brave = c.send({"cmd": "SAY", "npcId": bid, "text": ask_q})["result"]
+            c.send({"cmd": "OPEN_SESSION", "npcId": uid})
+            q_unexp = c.send({"cmd": "SAY", "npcId": uid, "text": ask_q})["result"]
+
+            rep_timid = str(q_timid.get("reply") or "")
+            rep_brave = str(q_brave.get("reply") or "")
+            rep_unexp = str(q_unexp.get("reply") or "")
+            if "louisville" not in rep_timid.lower() and "perimeter" not in rep_timid.lower():
+                errs.append(f"exposed timid NPC failed to reference Louisville/perimeter broadcast: {rep_timid!r}")
+            if "louisville" not in rep_brave.lower() and "perimeter" not in rep_brave.lower():
+                errs.append(f"exposed brave NPC failed to reference Louisville/perimeter broadcast: {rep_brave!r}")
+            if "missed it" not in rep_unexp.lower() and "near a set" not in rep_unexp.lower():
+                errs.append(f"unexposed NPC violated epistemic honesty (must admit missing it): {rep_unexp!r}")
+            if rep_timid == rep_brave:
+                errs.append(f"timid and brave NPC gave identical TV reactions: {rep_timid!r}")
+
+            # Player-told propagation to the previously unexposed NPC -> provenance="told"
+            tell_p = sc.get("tellPrompt") or "Triple-N just said the military perimeter near Louisville collapsed."
+            told_res = c.send({"cmd": "SAY", "npcId": uid, "text": tell_p})["result"]
+            rep_told = str(told_res.get("reply") or "")
+            if (told_res.get("trace") or {}).get("branch") != "BROADCAST_PROPAGATED":
+                errs.append(f"player-told broadcast did not propagate cleanly: branch={(told_res.get('trace') or {}).get('branch')!r}, reply={rep_told!r}")
+            q_unexp_after = c.send({"cmd": "SAY", "npcId": uid, "text": ask_q})["result"]
+            rep_after = str(q_unexp_after.get("reply") or "")
+            if "missed it" in rep_after.lower():
+                errs.append(f"NPC still claimed to have missed broadcast after player told them: {rep_after!r}")
+
+            # Unknown future channel fallback via AffectiveFallbackScorer.ScoreBroadcast
+            unk = c.send({
+                "cmd": "INJECT_BROADCAST",
+                "channel": sc.get("unknownChannel") or "Knox Underground 104.5",
+                "line": sc.get("unknownLine") or "Evacuation convoy overrun on highway south of Muldraugh, heavy casualties reported.",
+                "exposedNpcIds": [],
+                "immediate": True,
+            })
+            unk_dig = unk.get("digest") or {}
+            if not unk_dig.get("factID") or float(unk_dig.get("valence") or 0) >= 0:
+                errs.append(f"unknown future channel fallback via ScoreBroadcast failed: {unk_dig}")
+            if unk_dig.get("place") != "Muldraugh":
+                errs.append(f"unknown channel failed to extract place='Muldraugh': {unk_dig}")
+
+            summary = (
+                f"place={dig.get('place')} | timid({r_timid.get('hintFeeling')}, dD={r_timid.get('dD')})={rep_timid!r} | "
+                f"brave({r_brave.get('hintFeeling')}, dD={r_brave.get('dD')})={rep_brave!r} | "
+                f"unexposed={rep_unexp!r} -> told={rep_told!r} | unkVal={unk_dig.get('valence')}"
+            )
+            details = {
+                "digest": dig, "reactions": reacts,
+                "timidReply": rep_timid, "braveReply": rep_brave,
+                "unexposedReply": rep_unexp, "toldReply": rep_told, "afterToldReply": rep_after,
+                "unknownDigest": unk_dig,
+            }
+
+        elif sid == "emo_9_promises_hooks_and_unmount":
+            snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {"seed": {"id": "seed", "name": "Seed"}}}
+            c = load_snap(snap)
+            res = c.send({"cmd": "EVAL_E7A_PRIMITIVES"})
+            pr = res.get("primitives") or {}
+
+            prom = pr.get("promise") or {}
+            if not prom.get("created") or float(prom.get("ttlHours") or 0) != 48.0:
+                errs.append(f"micro-favor promise creation/48h TTL failed: {prom}")
+            if not prom.get("secondBlocked"):
+                errs.append(f"max 1 active promise per pair invariant failed: {prom}")
+            if not prom.get("fulfilled") or float(prom.get("approvalAfter") or 0) <= 10.0:
+                errs.append(f"micro-favor fulfillment standing bonus failed: {prom}")
+            if not (float(prom.get("padVAfter") or 0) > float(prom.get("padVBefore") or 0)):
+                errs.append(f"micro-favor fulfillment failed to push gratitude PAD V: {prom}")
+
+            al = pr.get("alias") or {}
+            if not al.get("contradicted") or al.get("gistOffense") != "lie_caught":
+                errs.append(f"cross-NPC alias contradiction / lie_caught failed: {al}")
+            if float(al.get("padV") or 0) >= 0:
+                errs.append(f"alias contradiction failed to push negative PAD V: {al}")
+
+            hk = pr.get("hooks") or {}
+            if not hk.get("warmLine") or not hk.get("gruffLine"):
+                errs.append(f"voice-conditioned ConvoHooks failed to produce lines: {hk}")
+            if not str(hk.get("warmPool") or "").startswith("social.hook."):
+                errs.append(f"ConvoHooks did not resolve through social.hook.* Dialogue pool: {hk}")
+            if "{" in str(hk.get("warmLine") or "") or "{" in str(hk.get("gruffLine") or ""):
+                errs.append(f"unexpanded token in ConvoHooks line: {hk}")
+            if not hk.get("ackOk") or not hk.get("retiredAfterAck"):
+                errs.append(f"ConvoHooks RepeatHistory retirement after ack failed: {hk}")
+
+            ss = pr.get("storySync") or {}
+            if not (float(ss.get("padVPos") or 0) > float(ss.get("padV0") or 0)):
+                errs.append(f"DialogueStories positive effect failed to push PAD V up: {ss}")
+            if not (float(ss.get("padVNeg") or 0) < float(ss.get("padVPos") or 0)):
+                errs.append(f"DialogueStories negative effect failed to push PAD V down: {ss}")
+            if not ss.get("posGoodTag") or (int(ss.get("negTension") or 0) <= 0 and ss.get("negTone") != "tense"):
+                errs.append(f"DialogueStories ApplyEffects failed to update Gist: {ss}")
+
+            unm = pr.get("unmount") or {}
+            bef = unm.get("before") or {}
+            aft = unm.get("after") or {}
+            for k in ("padCount", "gistCount", "floorCount", "banterCooldowns", "persCache", "digestBuffers", "digestReacted"):
+                if int(aft.get(k) or 0) != 0:
+                    errs.append(f"StoreManager unmount failed to clear {k}: before={bef} after={aft}")
+            if int(bef.get("padCount") or 0) <= 0 or int(bef.get("gistCount") or 0) <= 0:
+                errs.append(f"unmount test pre-condition had empty caches: before={bef}")
+
+            summary = (
+                f"promise(ttl={prom.get('ttlHours')}h, dV={prom.get('padVBefore')}->{prom.get('padVAfter')}, app={prom.get('approvalAfter')}) | "
+                f"alias(offense={al.get('gistOffense')}, padV={al.get('padV')}) | "
+                f"hooks(pool={hk.get('warmPool')}, retired={hk.get('retiredAfterAck')}) | "
+                f"storyPAD({ss.get('padV0')}->{ss.get('padVPos')}->{ss.get('padVNeg')}) | "
+                f"unmount(all 0)"
+            )
+            details = pr
+
         ok = len(errs) == 0
         if ok:
             passed += 1

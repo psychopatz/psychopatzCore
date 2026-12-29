@@ -1,129 +1,52 @@
--- DialogueStories_Runtime: choice filtering, scoring, effects, Open, ResolveChoice, IR matching.
+-- DialogueStories_Runtime: choice resolution, relationship effects + PAD/Gist sync,
+-- Open, ResolveChoice, and IR matching (<= 275 LOC; AI scoring in DialogueStories_AI.lua).
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 
 local ConvoEngine = PsychopatzCore.ConvoEngine
 local Dialogue = ConvoEngine.Dialogue
 local Director = ConvoEngine.ConversationDirector
-local Disclosure = PsychopatzCore.Actors and PsychopatzCore.Actors.DisclosureTraits
-    or require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
-local SocialBonds = PsychopatzCore.Actors and PsychopatzCore.Actors.SocialBonds
-    or require "PsychopatzCore/Actors/PsychopatzSocialBonds"
 local Feeling = PsychopatzCore.Feeling or require "PsychopatzCore/Actors/PsychopatzFeeling"
+local StoriesAI = require "PsychopatzCore/ConvoEngine/DialogueStories_AI"
 local Stories = ConvoEngine.DialogueStories
 local Internal = Stories.Internal
 
-local function isHigh(val)
-    if val == "high" then return true end
-    local n = tonumber(val)
-    return n ~= nil and n >= 0.65
+local _socialAuthMod, _sessionMemMod
+local function getSocialAuth()
+    if _socialAuthMod ~= nil then return _socialAuthMod or nil end
+    local auth = PsychopatzCore and PsychopatzCore.Actors and PsychopatzCore.Actors.SocialAuthority
+    if not auth then
+        local ok, loaded = pcall(require, "PsychopatzCore/Actors/PsychopatzActorSocialAuthority")
+        auth = (ok and type(loaded) == "table") and loaded or false
+    end
+    _socialAuthMod = auth
+    return auth or nil
 end
 
-local function choiceMatchesContext(choice, ctx, prepared)
-    local w = type(choice) == "table" and choice.when or nil
-    if type(w) ~= "table" then return true end
-    if prepared and type(Dialogue.MatchesPrepared) == "function" then
-        return Dialogue.MatchesPrepared(w, prepared) == true
+local function getSessionMemory()
+    if _sessionMemMod ~= nil then return _sessionMemMod or nil end
+    local sm = ConvoEngine.SessionMemory or ConvoEngine.ConvoSessionMemory
+    if not sm then
+        local ok, loaded = pcall(require, "PsychopatzCore/ConvoEngine/ConvoSessionMemory")
+        sm = (ok and type(loaded) == "table") and loaded or false
     end
-    ctx = type(ctx) == "table" and ctx or {}
-    if type(Dialogue.MatchesWhen) == "function" then
-        return Dialogue.MatchesWhen(w, ctx, ctx.tokens) == true
-    end
-    return true
+    _sessionMemMod = sm
+    return sm or nil
 end
 
-local function filterChoices(choices, ctx, prepared)
-    if type(choices) ~= "table" or #choices == 0 then return nil end
-    local needsPrep = false
-    for i = 1, #choices do
-        if type(choices[i]) == "table" and type(choices[i].when) == "table" then
-            needsPrep = true; break
-        end
-    end
-    if needsPrep and not prepared and type(Dialogue.PrepareContext) == "function" then
-        prepared = Dialogue.PrepareContext(ctx, type(ctx) == "table" and ctx.tokens or nil)
-    end
-    local out = nil
-    for i = 1, #choices do
-        if not choiceMatchesContext(choices[i], ctx, prepared) then
-            if not out then
-                out = {}
-                for j = 1, i - 1 do out[#out + 1] = choices[j] end
-            end
-        elseif out then
-            out[#out + 1] = choices[i]
-        end
-    end
-    return out or choices
-end
-
-local function scoreChoiceForActor(choice, actor, ctx)
-    local bias = type(choice.aiBias) == "table" and choice.aiBias or nil
-    if not bias then return 1 end
-    local score = 0
-    local pers = (type(actor) == "table" and (type(actor.personality) == "table" and actor.personality
-        or type(actor.disposition) == "table" and actor.disposition)) or {}
-    local _, _, isForth, isGuard = Disclosure.EffectiveFamiliarity(0, actor and actor.traits or nil)
-    local rel = type(ctx and ctx.relationship) == "table" and ctx.relationship or {}
-    local approval = tonumber((ctx and ctx.approval) or rel.approval) or 0
-    local respect = tonumber((ctx and ctx.respect) or rel.respect) or 0
-    local rawBond = (ctx and ctx.bond) or rel.bond
-    local bondDesc = (type(rawBond) == "table" and SocialBonds.Describe)
-        and SocialBonds.Describe(rawBond, nil, { approval = approval, respect = respect })
-        or nil
-    local bondClass = (bondDesc and bondDesc.bondClass)
-        or string.lower(tostring((ctx and ctx.bondClass) or (type(rawBond) == "string" and rawBond) or "none"))
-    local relBond = (bondDesc and bondDesc.relBond)
-        or string.lower(tostring((ctx and ctx.relBond) or (type(rawBond) == "string" and rawBond) or ""))
-    local isEstranged = (bondDesc and bondDesc.isEstranged == true) or (ctx and ctx.isEstranged == true)
-    local quadrant = string.lower(tostring((ctx and ctx.relationQuadrant) or ""))
-    if quadrant == "" then
-        if approval >= 10 and respect >= 10 then quadrant = "admire"
-        elseif approval >= 10 and respect <= -10 then quadrant = "pity"
-        elseif approval <= -10 and respect >= 10 then quadrant = "fear"
-        elseif approval <= -10 and respect <= -10 then quadrant = "despise" end
-    end
-    local style = string.lower(tostring((actor and actor.socialStyle) or (ctx and ctx.socialStyle) or ""))
-    local cStyle = string.lower(tostring((actor and actor.combatStyle) or (ctx and (ctx.combatStyle or ctx.combatReactionStyle)) or ""))
-    local mood = string.lower(tostring((ctx and ctx.mood) or ""))
-    local curFeeling = string.lower(tostring((ctx and ctx.feeling) or ""))
-    local curFeelingFam = string.lower(tostring((ctx and ctx.feelingFamily) or ""))
-
-    for k, w in pairs(bias) do
-        local weight = tonumber(w) or 0
-        if k == "forthcoming" and isForth then score = score + weight
-        elseif (k == "guarded" or k == "withdrawn") and isGuard then score = score + weight
-        elseif k == "family" and (bondClass == "family" and not isEstranged) then score = score + weight
-        elseif k == "estranged" and isEstranged then score = score + weight
-        elseif k == "lover" and (bondClass == "lover" and relBond ~= "ex_lover") then score = score + weight
-        elseif k == "nemesis" and (relBond == "nemesis" or bondClass == "enmity") then score = score + weight
-        elseif k == "friend" and (bondClass == "friend" or relBond == "friend" or approval >= 20) then score = score + weight
-        elseif k == "rival" and (relBond == "rival" or bondClass == "enmity" or approval <= -15) then score = score + weight
-        elseif k == "admire" and quadrant == "admire" then score = score + weight
-        elseif k == "fear" and (quadrant == "fear" or curFeeling == "afraid") then score = score + weight
-        elseif k == "despise" and (quadrant == "despise" or curFeeling == "disgust") then score = score + weight
-        elseif curFeeling ~= "" and k == curFeeling then score = score + weight
-        elseif curFeelingFam ~= "" and k == curFeelingFam then score = score + weight
-        elseif k == "stressed" and (mood == "stressed" or (ctx and ctx.injured == true)) then score = score + weight
-        elseif k == "shaken" and (mood == "panicked" or cStyle == "shaken") then score = score + weight
-        elseif k == "warm" and (style == "warm" or style == "friendly" or style == "protective") then score = score + weight
-        elseif k == "hostile" and (style == "hostile" or cStyle == "hostile") then score = score + weight
-        elseif k == "tactical" and (cStyle == "tactical" or (actor and actor.roleID == "guard")) then score = score + weight
-        elseif k == "caution" and (pers.caution == "high" or isGuard or pers.bravery == "low" or (tonumber(pers.caution) or 0) >= 0.65) then score = score + weight
-        elseif isHigh(pers[k]) then score = score + weight
-        end
-    end
-    return score
+local function clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
 end
 
 function Stories.PickAutonomousChoice(choices, actor, ctx, seed)
-    choices = filterChoices(choices, ctx)
+    choices = StoriesAI.FilterChoices(Dialogue, choices, ctx)
     if type(choices) ~= "table" or #choices == 0 then return nil end
-    local bestScore = nil
-    local tied = {}
+    local bestScore, tied = nil, {}
     for i = 1, #choices do
         local ch = choices[i]
-        local sc = scoreChoiceForActor(ch, actor, ctx)
+        local sc = StoriesAI.ScoreChoiceForActor(ch, actor, ctx)
         if bestScore == nil or sc > bestScore then
             bestScore = sc
             tied = { ch }
@@ -132,10 +55,48 @@ function Stories.PickAutonomousChoice(choices, actor, ctx, seed)
         end
     end
     if #tied == 1 then return tied[1], bestScore end
-    local h = 5381
-    local s = tostring(seed or (actor and actor.id) or "ai")
+    local h, s = 5381, tostring(seed or (actor and actor.id) or "ai")
     for i = 1, #s do h = (h * 33 + string.byte(s, i)) % 2147483647 end
     return tied[(h % #tied) + 1], bestScore
+end
+
+-- Pushes PAD + ConversationGist updates whenever DialogueStories mutates standing (E7A).
+local function syncStoryPADAndGist(actorID, targetKey, appD, resD, opts)
+    if appD == 0 and resD == 0 then return end
+    local tKey = tostring(targetKey)
+    local actorRef = (type(opts.actor) == "table") and opts.actor or actorID
+    local nowH = tonumber(opts.worldAgeHours or opts.now)
+    local combined = appD + (resD * 0.4)
+    if Feeling and type(Feeling.PushImpulse) == "function" then
+        local dV = clamp(combined * 2.2, -36, 36)
+        local dA = (combined < 0) and clamp(math.abs(combined) * 1.6, 4, 28) or clamp(combined * 0.6, 0, 12)
+        local dD = (combined < 0) and 6 or 2
+        local hint = (combined >= 8) and "grateful" or ((combined <= -8) and "angry" or nil)
+        Feeling.PushImpulse(actorRef, tKey, {
+            actor = type(opts.actor) == "table" and opts.actor or nil,
+            actorID = actorID,
+            dV = dV, dA = dA, dD = dD, hintFeeling = hint,
+            reason = "story:" .. tostring(opts.storyID or "effect"),
+            worldAgeHours = nowH,
+        })
+    end
+    local sm = getSessionMemory()
+    if sm and type(sm.UpdateGist) == "function" then
+        if combined >= 6 then
+            sm.UpdateGist(actorID, tKey, {
+                lastTone = "warm", playerStance = "cooperative",
+                goodTurnTag = opts.goodTurnTag or "story_kindness",
+                goodTurnRef = opts.goodTurnRef or "how you handled things earlier",
+                tensionDrop = 15, worldAgeHours = nowH,
+            })
+        elseif combined <= -6 then
+            sm.UpdateGist(actorID, tKey, {
+                lastTone = "tense", playerStance = "antagonistic",
+                tensionDelta = math.min(25, math.floor(math.abs(combined) * 1.8)),
+                worldAgeHours = nowH,
+            })
+        end
+    end
 end
 
 function Stories.ApplyEffects(actorID, targetKey, effects, opts)
@@ -149,28 +110,21 @@ function Stories.ApplyEffects(actorID, targetKey, effects, opts)
         end
         Director.MarkSpoken(scopeKey, tostring(opts.storyID), now, tonumber(opts.cooldownMs) or Stories.DEFAULT_COOLDOWN_MS)
     end
-    local sink = opts.effectSink
-    if type(sink) == "function" then
-        local ok, res = pcall(sink, actorID, targetKey, effects, opts)
-        return ok, res
-    end
-    local auth = PsychopatzCore and PsychopatzCore.Actors and PsychopatzCore.Actors.SocialAuthority or nil
-    if not auth then
-        local okA, loaded = pcall(require, "PsychopatzCore/Actors/PsychopatzActorSocialAuthority")
-        if okA and type(loaded) == "table" then auth = loaded end
-    end
-    if not auth or type(auth.MutateRelationship) ~= "function" then
-        return false, "social_authority_unavailable"
-    end
-    local function clamp(v, lo, hi)
-        if v < lo then return lo end
-        if v > hi then return hi end
-        return v
-    end
     local truD = tonumber(effects.trust) or 0
     local appD = (tonumber(effects.approval) or 0) + (truD ~= 0 and math.floor(truD * 0.6 + (truD > 0 and 0.5 or -0.5)) or 0)
     local resD = (tonumber(effects.respect) or 0) + (truD ~= 0 and math.floor(truD * 0.4 + (truD > 0 and 0.5 or -0.5)) or 0)
     local famD = tonumber(effects.familiarity) or 0
+
+    local sink = opts.effectSink
+    if type(sink) == "function" then
+        local ok, res = pcall(sink, actorID, targetKey, effects, opts)
+        if ok and res ~= false then syncStoryPADAndGist(actorID, targetKey, appD, resD, opts) end
+        return ok, res
+    end
+    local auth = getSocialAuth()
+    if not auth or type(auth.MutateRelationship) ~= "function" then
+        return false, "social_authority_unavailable"
+    end
     local ok, committed, reason = pcall(auth.MutateRelationship, actorID, tostring(targetKey), function(rel)
         rel.approval = clamp((tonumber(rel.approval) or 0) + appD, -100, 100)
         rel.respect = clamp((tonumber(rel.respect) or 0) + resD, -100, 100)
@@ -184,15 +138,16 @@ function Stories.ApplyEffects(actorID, targetKey, effects, opts)
         return rel
     end, opts.core)
     if not ok then return false, tostring(committed) end
-    return committed ~= nil and committed ~= false, reason or committed
+    local success = committed ~= nil and committed ~= false
+    if success then syncStoryPADAndGist(actorID, targetKey, appD, resD, opts) end
+    return success, reason or committed
 end
 
 local function ensureFeelingInContext(ctx)
     if type(ctx) ~= "table" or ctx.feeling ~= nil then return ctx end
     if Feeling and type(Feeling.Resolve) == "function" then
         local actorRef = type(ctx.actor) == "table" and ctx.actor or { actorID = ctx.actorID or ctx.npcID or "story_actor" }
-        local resolved = Feeling.Resolve(actorRef, ctx)
-        Feeling.ApplyToDialogueContext(ctx, resolved)
+        Feeling.ApplyToDialogueContext(ctx, Feeling.Resolve(actorRef, ctx))
     end
     return ctx
 end
@@ -219,16 +174,10 @@ function Stories.Open(storyID, ctx)
         feelingFamily = Feeling.FamilyOf(feeling)
     end
     return {
-        storyID = story.id,
-        opening = line or "",
-        variantID = vid,
-        performance = perf,
-        feeling = feeling,
-        feelingFamily = feelingFamily,
-        feelingIntensity = feelingIntensity,
-        choices = filterChoices(story.choices, ctx) or {},
-        depth = 0,
-        done = false,
+        storyID = story.id, opening = line or "", variantID = vid, performance = perf,
+        feeling = feeling, feelingFamily = feelingFamily, feelingIntensity = feelingIntensity,
+        choices = StoriesAI.FilterChoices(Dialogue, story.choices, ctx) or {},
+        depth = 0, done = false,
     }
 end
 
@@ -237,8 +186,7 @@ function Internal.ResolveChoiceSay(sayField, storyID, choiceID, ctx)
     if type(sayField) == "table" and #sayField > 0 then
         local h = 5381
         local s = tostring(ctx and (ctx.actorID or ctx.npcID) or "p")
-            .. ":" .. tostring(storyID or "")
-            .. ":" .. tostring(choiceID or "")
+            .. ":" .. tostring(storyID or "") .. ":" .. tostring(choiceID or "")
             .. ":" .. tostring(ctx and ctx.turnIndex or 0)
         for i = 1, #s do h = (h * 33 + string.byte(s, i)) % 2147483647 end
         picked = sayField[(h % #sayField) + 1]
@@ -251,21 +199,16 @@ function Internal.ResolveChoiceSay(sayField, storyID, choiceID, ctx)
     return picked
 end
 
-local resolveChoiceSay = Internal.ResolveChoiceSay
-
 function Stories.ResolveChoice(storyID, choiceNode, ctx)
-    if type(choiceNode) ~= "table" or not choiceNode._replyPoolID then
-        return nil, "invalid_choice"
-    end
+    if type(choiceNode) ~= "table" or not choiceNode._replyPoolID then return nil, "invalid_choice" end
     ctx = ensureFeelingInContext(type(ctx) == "table" and ctx or {})
     local line, vid, vObj = Dialogue.Select(choiceNode._replyPoolID, ctx, ctx.tokens)
     local meta = vid and choiceNode._replyMeta and choiceNode._replyMeta[vid] or nil
-    local sayText = resolveChoiceSay(choiceNode.say, storyID, choiceNode.id, ctx)
+    local sayText = Internal.ResolveChoiceSay(choiceNode.say, storyID, choiceNode.id, ctx)
     local endingID = meta and meta.gotoEnding or nil
     local story = endingID and Stories.Get(storyID) or nil
     local ending = story and story.endings and story.endings[endingID] or nil
-    local effects = meta and meta.effects or nil
-    local action = meta and meta.action or nil
+    local effects, action = meta and meta.effects or nil, meta and meta.action or nil
     local perf = (meta and meta.performance) or (vObj and vObj.performance) or nil
     local reply = line or ""
     if ending then
@@ -275,9 +218,7 @@ function Stories.ResolveChoice(storyID, choiceNode, ctx)
                 reply = (reply ~= "") and (reply .. " " .. endLine) or endLine
             end
         end
-        if ending.performance then
-            perf = mergePerformance(perf, ending.performance)
-        end
+        if ending.performance then perf = mergePerformance(perf, ending.performance) end
         if ending.effects then
             effects = effects and {} or ending.effects
             if meta and meta.effects then
@@ -293,22 +234,13 @@ function Stories.ResolveChoice(storyID, choiceNode, ctx)
     if (not feelingFamily or feelingFamily == "") and feeling and Feeling and type(Feeling.FamilyOf) == "function" then
         feelingFamily = Feeling.FamilyOf(feeling)
     end
-    local nextChoices = meta and filterChoices(meta.choices, ctx) or nil
+    local nextChoices = meta and StoriesAI.FilterChoices(Dialogue, meta.choices, ctx) or nil
     return {
-        storyID = storyID,
-        choiceID = choiceNode.id,
-        playerSay = sayText,
+        storyID = storyID, choiceID = choiceNode.id, playerSay = sayText,
         playerPerformance = choiceNode._playerPerformance or choiceNode.playerPerformance,
-        reply = reply,
-        variantID = vid,
-        endingID = endingID,
-        performance = perf,
-        feeling = feeling,
-        feelingFamily = feelingFamily,
-        feelingIntensity = feelingIntensity,
-        effects = effects,
-        action = action,
-        choices = nextChoices,
+        reply = reply, variantID = vid, endingID = endingID, performance = perf,
+        feeling = feeling, feelingFamily = feelingFamily, feelingIntensity = feelingIntensity,
+        effects = effects, action = action, choices = nextChoices,
         done = not meta or meta.done == true or (ending ~= nil) or (type(nextChoices) ~= "table" or #nextChoices == 0),
     }
 end
@@ -323,20 +255,14 @@ function Stories.FrameMatches(frame, ir)
     if frame.subject ~= nil and ir.subject ~= frame.subject then return false end
     if frame.target ~= nil and social.target ~= frame.target then return false end
     if frame.reference ~= nil then
-        local reference = (ir.references and ir.references.reference)
-            or (ir.object and ir.object.reference)
-            or (ir.target and ir.target.reference)
-        if reference ~= frame.reference then return false end
+        local ref = (ir.references and ir.references.reference) or (ir.object and ir.object.reference) or (ir.target and ir.target.reference)
+        if ref ~= frame.reference then return false end
     end
     if frame.identityClaim ~= nil and social.identityClaim ~= frame.identityClaim then return false end
     if frame.selfDirected ~= nil and social.selfDirected ~= frame.selfDirected then return false end
     if frame.stateType ~= nil and state.type ~= frame.stateType then return false end
     if frame.stateValue ~= nil and state.value ~= frame.stateValue then return false end
-    if frame.pattern ~= nil
-        and (type(ir.provenance) ~= "table" or ir.provenance.pattern ~= frame.pattern)
-    then
-        return false
-    end
+    if frame.pattern ~= nil and (type(ir.provenance) ~= "table" or ir.provenance.pattern ~= frame.pattern) then return false end
     return true
 end
 

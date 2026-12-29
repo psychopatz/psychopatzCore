@@ -246,4 +246,7 @@ function Scorer.Score(rawText, normalized)
         source = "affective_fallback",
     }
 end
+local BroadcastScorer = require "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer_Broadcast"
+Scorer.ScoreBroadcast = BroadcastScorer.ScoreBroadcast
+
 return Scorer

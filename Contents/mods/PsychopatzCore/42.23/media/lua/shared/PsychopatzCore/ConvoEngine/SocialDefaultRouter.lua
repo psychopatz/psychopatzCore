@@ -120,14 +120,17 @@ local function upperTrim(v)
     return s
 end
 
+local _poolsLoaded = false
 local function ensurePoolsLoaded()
     local dlg = PsychopatzCore.ConvoEngine.Dialogue
+    if _poolsLoaded and dlg then return dlg end
     if dlg and type(dlg.HasPool) == "function"
         and dlg.HasPool("core.social.empathy")
         and dlg.HasPool("social.clarify.ood")
         and dlg.HasPool("core.social.affect.grief")
         and dlg.HasPool("social.act.deescalate")
     then
+        _poolsLoaded = true
         return dlg
     end
     pcall(require, "PsychopatzCore/Dialogue/Social/social_everyday")
@@ -135,6 +138,7 @@ local function ensurePoolsLoaded()
     pcall(require, "PsychopatzCore/Dialogue/Social/social_survival_lore")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_affect_fallback")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")
+    _poolsLoaded = true
     return PsychopatzCore.ConvoEngine.Dialogue
 end
 

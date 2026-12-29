@@ -258,12 +258,24 @@ function Internal.NormalizeContext(rawCtx, outCtx)
     if ctx.voiceRegister == nil and ctx.actorVoiceRegister ~= nil then ctx.voiceRegister = ctx.actorVoiceRegister end
     if ctx.role == nil and ctx.actorRole ~= nil then ctx.role = ctx.actorRole end
     if ctx.mood == nil then
+        local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
         if ctx.moodPanicked == true then ctx.mood = "panicked"
         elseif ctx.moodInPain == true then ctx.mood = "in_pain"
         elseif ctx.moodStressed == true then ctx.mood = "stressed"
-        elseif ctx.moodTired == true then ctx.mood = "tired"
         elseif ctx.moodUnhappy == true then ctx.mood = "unhappy"
         elseif ctx.moodBored == true then ctx.mood = "bored"
+        elseif Feeling and type(Feeling.ProjectCoherentState) == "function" then
+            local proj = Feeling.ProjectCoherentState(
+                ctx.pad, ctx.gist, ctx.relationship, ctx.bond, ctx.speakerActor or ctx.actor, {
+                    feeling = ctx.feeling, feelingFamily = ctx.feelingFamily,
+                    feelingIntensity = ctx.feelingIntensity, approval = ctx.approval,
+                    respect = ctx.respect, familiarity = ctx.effectiveFamiliarity or ctx.familiarity,
+                    tired = ctx.tired == true or ctx.moodTired == true,
+                    injured = ctx.injured == true, panicked = ctx.panicked == true,
+                }
+            )
+            ctx.mood = (ctx.moodCheerful == true and proj.legacyMood == "calm") and "cheerful" or proj.legacyMood
+        elseif ctx.moodTired == true then ctx.mood = "tired"
         elseif ctx.moodCheerful == true then ctx.mood = "cheerful"
         end
     end

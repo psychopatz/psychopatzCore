@@ -53,8 +53,14 @@ local function removeID(state, factID, metric)
     return true
 end
 
+-- Zero-allocation read-only fact lookup for hot internal paths.
+function Ledger.Peek(state, factID)
+    if type(state) ~= "table" or type(state.facts) ~= "table" then return nil end
+    return state.facts[tostring(factID or "")]
+end
+
 function Ledger.Get(state, factID)
-    local fact = state and state.facts and state.facts[tostring(factID or "")]
+    local fact = Ledger.Peek(state, factID)
     return fact and copy(fact) or nil
 end
 
@@ -101,18 +107,47 @@ function Ledger.Expire(state, now)
     return removed
 end
 
+local function refID(value)
+    return type(value) == "table" and tostring(value.id or "") or tostring(value or "")
+end
+
 local function matches(fact, filters)
-    local function refID(value)
-        return type(value) == "table" and tostring(value.id or "") or tostring(value or "")
-    end
     if filters.kind and fact.kind ~= filters.kind then return false end
     if filters.producer and fact.producer ~= filters.producer then return false end
     if filters.retention and fact.retention ~= filters.retention then return false end
+    if filters.provenance and fact.provenance ~= filters.provenance then return false end
     if filters.shareable ~= nil and fact.shareable ~= filters.shareable then return false end
     if filters.subjectID and refID(fact.subject) ~= tostring(filters.subjectID) then return false end
     if filters.locationID and refID(fact.location) ~= tostring(filters.locationID) then return false end
     if filters.now and Fact.IsExpired(fact, filters.now) then return false end
     return true
+end
+
+-- Zero-allocation read-only recent fact scan (optionally fills caller-owned outBuffer).
+function Ledger.PeekRecent(state, limit, filters, outBuffer)
+    local reused = type(outBuffer) == "table"
+    local output = reused and outBuffer or {}
+    if type(state) ~= "table" or type(state.order) ~= "table" or type(state.facts) ~= "table" then
+        if reused then
+            for i = #output, 1, -1 do output[i] = nil end
+        end
+        return output
+    end
+    local hasFilters = type(filters) == "table"
+    local maximum = math.max(1, math.floor(tonumber(limit or (hasFilters and filters.max)) or 16))
+    local count = 0
+    for index = #state.order, 1, -1 do
+        local fact = state.facts[state.order[index]]
+        if fact and (not hasFilters or matches(fact, filters)) then
+            count = count + 1
+            output[count] = fact
+            if count >= maximum then break end
+        end
+    end
+    if reused then
+        for i = #output, count + 1, -1 do output[i] = nil end
+    end
+    return output
 end
 
 function Ledger.Query(state, filters)
