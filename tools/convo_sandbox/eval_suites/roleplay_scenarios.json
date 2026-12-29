@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "description": "Six unscripted multi-turn roleplay scenarios asserting realized reply quality.",
+  "forbiddenReplies": [
+    "Okay.",
+    "Let me think about that."
+  ],
+  "scenarios": [
+    {
+      "id": "rp_1_stranger_lore",
+      "title": "Stranger First Meet & Survival Lore",
+      "turns": [
+        { "text": "hey there", "expectNotOOD": true },
+        { "text": "how long have you been out here?", "expectNotOOD": true },
+        { "text": "seen any other survivors around?", "expectNotOOD": true },
+        { "text": "will we make it through winter?", "expectNotOOD": true }
+      ]
+    },
+    {
+      "id": "rp_2_injured_companion",
+      "title": "Injured Companion Tactical, Medical & Emotional Support",
+      "turns": [
+        { "text": "are you hurt?", "expectNotOOD": true },
+        { "text": "hold still, let me patch you up", "expectNotOOD": true },
+        { "text": "i'm scared", "expectNotOOD": true },
+        { "text": "i've got your back", "expectNotOOD": true }
+      ]
+    },
+    {
+      "id": "rp_3_trader_negotiation",
+      "title": "Trader Negotiation, Haggle & Road Intel",
+      "turns": [
+        { "text": "got anything good for sale?", "expectNotOOD": true, "forbidBranch": "GIFT_SELECTION_REQUIRED" },
+        { "text": "that's too expensive, cut me a deal", "expectNotOOD": true },
+        { "text": "any bandits on the highway?", "expectNotOOD": true, "forbidPool": "core.social.role_inquiry" },
+        { "text": "which way are you headed?", "expectNotOOD": true }
+      ]
+    },
+    {
+      "id": "rp_4_combat_apology",
+      "title": "Combat Beat + Slang + Conflict + Apology Repair",
+      "beat": "spatial_contact",
+      "turns": [
+        { "text": "don't shoot, i'm friendly", "expectNotOOD": true, "forbidIntent": "ATTACK" },
+        { "text": "can we take them or should we run?", "expectNotOOD": true, "forbidBranch": "GUARD_REFERRAL" },
+        { "text": "sorry I snapped at you earlier, follow me", "expectNotOOD": true },
+        { "text": "fall back", "expectNotOOD": true }
+      ]
+    },
+    {
+      "id": "rp_5_radio_rendezvous",
+      "title": "Radio Call Rendezvous & Physical-Action Deflection",
+      "turns": [
+        { "text": "can i get your radio frequency?", "expectNotOOD": true },
+        { "text": "where are you right now?", "expectNotOOD": true },
+        { "text": "call off the meet", "expectNotOOD": true },
+        { "text": "thanks", "expectNotOOD": true }
+      ]
+    },
+    {
+      "id": "rp_6_group_vehicle_form",
+      "title": "Multi-Actor Group Vocative, Typed Anaphora & Orders",
+      "turns": [
+        { "text": "forget the deadheads, get in the car", "expectNotOOD": true },
+        { "text": "watch my six", "expectNotOOD": true },
+        { "text": "drop off your loot", "expectNotOOD": true },
+        { "text": "nice shot", "expectNotOOD": true }
+      ]
+    }
+  ]
+}

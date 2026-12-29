@@ -350,6 +350,8 @@ local function loadAllPacks(isReload)
     if okDTS and type(dtSem) == "table" and type(dtSem.Init) == "function" then
         pcall(dtSem.Init)
     end
+    pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIntentClassifier")
+    pcall(require, "PNC/ConvoEngine/Intents/IntentDataset_EN")
     pcall(require, "DTCommon/Conversation/IntentDataset_EN")
     pcall(require, "DTCommon/DTCommon_TraderArchetypes")
     pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoTopics")

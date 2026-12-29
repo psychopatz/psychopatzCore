@@ -246,6 +246,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--audit-ui", action="store_true", help="audit static 1st-person perspective & [Tag] contract across UI/Story choice sources")
     parser.add_argument("--audit-affordances", action="store_true", help="audit post-turn button coherence across speech acts")
     parser.add_argument("--eval-nlu", nargs="?", const="", default=None, help="run held-out NLU evaluation suite(s) + confusion matrix (optional JSON file/dir)")
+    parser.add_argument("--eval-roleplay", action="store_true", help="run 6 unscripted multi-turn roleplay quality scenarios")
+    parser.add_argument("--cluster-misses", default=None, help="group missed-utterance JSONL/log lines by role, channel, and normalized phrase")
     parser.add_argument("--crawl-ui", action="store_true", help="crawl persona x surface landing/hub/story UI and emit Context-Card transcript pack")
     parser.add_argument("--out-dir", help="directory to write Markdown + JSONL transcript packs for --crawl-ui (keep outside media/)")
     parser.add_argument("--repo", default="all", help="filter audit/eval/crawl scope: core|hoomans|dt|all (default: all)")
@@ -560,6 +562,90 @@ def main(argv: Optional[list[str]] = None) -> int:
                 for s in stories:
                     print(f"  [{s.get('owner', '?'):14s}] {s['id']:36s} choices={s.get('choiceCount', 0):2d}  open={s.get('openingPoolID') or '-'}")
             return 0
+        if args.cluster_misses is not None:
+            miss_path = Path(args.cluster_misses)
+            if not miss_path.exists():
+                print(f"error: miss logfile not found: {miss_path}")
+                return 2
+            clusters: dict[tuple[str, str, str], int] = {}
+            for raw in miss_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                raw = raw.strip()
+                if not raw:
+                    continue
+                try:
+                    obj = json.loads(raw)
+                    role = str(obj.get("role") or "unknown")
+                    ch = str(obj.get("channel") or "face_to_face")
+                    txt = str(obj.get("text") or "").strip().lower()
+                except Exception:
+                    role, ch, txt = "unknown", "face_to_face", raw.lower()
+                if txt:
+                    key = (role, ch, txt)
+                    clusters[key] = clusters.get(key, 0) + 1
+            ordered = sorted(clusters.items(), key=lambda kv: (-kv[1], kv[0]))
+            if args.json:
+                print(json.dumps({"clusters": [{"role": k[0], "channel": k[1], "text": k[2], "count": v} for k, v in ordered]}))
+            else:
+                print(f"Missed-Utterance Clusters ({len(ordered)} unique):")
+                for (role, ch, txt), cnt in ordered:
+                    print(f"  [{cnt:3d}] ({role}/{ch}) {txt}")
+            return 0
+        if args.eval_roleplay:
+            rp_file = HERE / "eval_suites" / "roleplay_scenarios.json"
+            rp_data = json.loads(rp_file.read_text(encoding="utf-8"))
+            forbidden_replies = set(rp_data.get("forbiddenReplies") or [])
+            scenarios = rp_data.get("scenarios") or []
+            passed_sc = 0
+            failures = []
+            for sc in scenarios:
+                sc_id = sc["id"]
+                client.send({"cmd": "OPEN_SESSION", "npcId": active_npc["id"]})
+                if sc.get("beat"):
+                    client.send({"cmd": "INJECT_BEAT", "npcId": active_npc["id"], "eventType": sc["beat"]})
+                sc_ok = True
+                prev_ood = None
+                for turn in sc.get("turns") or []:
+                    res = client.send({"cmd": "SAY", "npcId": active_npc["id"], "text": turn["text"]})["result"]
+                    reply = str(res.get("text") or "").strip()
+                    branch = str(res.get("branch") or "")
+                    pool = str(res.get("poolID") or "")
+                    intent = str((res.get("parse") or {}).get("intent") or "")
+                    if reply in forbidden_replies:
+                        sc_ok = False
+                        failures.append(f"{sc_id}: forbidden reply {reply!r} for {turn['text']!r}")
+                    if "{lex." in reply:
+                        sc_ok = False
+                        failures.append(f"{sc_id}: unexpanded token in {reply!r} for {turn['text']!r}")
+                    if turn.get("forbidBranch") and branch == turn["forbidBranch"]:
+                        sc_ok = False
+                        failures.append(f"{sc_id}: forbidden branch {branch} for {turn['text']!r}")
+                    if turn.get("forbidPool") and pool == turn["forbidPool"]:
+                        sc_ok = False
+                        failures.append(f"{sc_id}: forbidden pool {pool} for {turn['text']!r}")
+                    if turn.get("forbidIntent") and intent == turn["forbidIntent"]:
+                        sc_ok = False
+                        failures.append(f"{sc_id}: forbidden intent {intent} for {turn['text']!r}")
+                    if branch in ("ASK_CLARIFICATION", "OOD_DEFLECT"):
+                        if prev_ood == reply:
+                            sc_ok = False
+                            failures.append(f"{sc_id}: duplicate consecutive OOD reply {reply!r}")
+                        prev_ood = reply
+                    else:
+                        prev_ood = None
+                if sc_ok:
+                    passed_sc += 1
+                    if not args.json:
+                        print(f"  PASS {sc_id}: {sc['title']}")
+                else:
+                    if not args.json:
+                        print(f"  FAIL {sc_id}: {sc['title']}")
+            if args.json:
+                print(json.dumps({"passed": passed_sc, "total": len(scenarios), "failures": failures}))
+            else:
+                print(f"Roleplay Eval: {passed_sc}/{len(scenarios)} scenarios PASS")
+                for fmsg in failures:
+                    print(f"  FAIL {fmsg}")
+            return 0 if passed_sc == len(scenarios) else 1
         if args.eval_nlu is not None:
             rep = run_nlu_eval(
                 client,
