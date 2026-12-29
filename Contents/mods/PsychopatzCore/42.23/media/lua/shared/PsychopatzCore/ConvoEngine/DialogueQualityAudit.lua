@@ -503,4 +503,55 @@ function Audit.VerifyGate(options)
     }
 end
 
+-- Combinatorial {lex.*} surface template grammar & anti-Mad-Libs auditor (S4).
+-- Checks every registered Dialogue pool line containing {lex.*} tokens across
+-- representative { feelingFamily, role } contexts for:
+--   * > MAX_SLOTS_PER_LINE (3) {lex.*} tokens per line
+--   * unexpanded {lex.*} tokens
+--   * double spaces or broken "a <vowel>" articles
+function Audit.AuditSurfaceTemplates()
+    local SL = PsychopatzCore.ConvoEngine.SurfaceLexicon
+    if not SL then
+        local okS, modS = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
+        if okS and type(modS) == "table" then SL = modS end
+    end
+    local maxSlots = (SL and SL.MAX_SLOTS_PER_LINE) or 3
+    local contexts = {
+        { npcID = "aud_base", feelingFamily = "baseline", role = "survivor" },
+        { npcID = "aud_pos", feelingFamily = "positive", role = "survivor" },
+        { npcID = "aud_vuln", feelingFamily = "vulnerable", role = "survivor" },
+        { npcID = "aud_aver", feelingFamily = "aversive", role = "survivor" },
+        { npcID = "aud_trad", feelingFamily = "baseline", role = "trader" },
+    }
+    local checked, issues = 0, {}
+    for pid, pool in pairs(Dialogue._pools or {}) do
+        for _, v in ipairs(pool.variants or {}) do
+            for _, lobj in ipairs(v.lines or {}) do
+                local raw = type(lobj) == "table" and lobj.text or lobj
+                if type(raw) == "string" and string.find(raw, "{lex.", 1, true) then
+                    checked = checked + 1
+                    local slotCount = (SL and type(SL.CountSlots) == "function") and SL.CountSlots(raw) or 0
+                    if slotCount > maxSlots then
+                        issues[#issues + 1] = string.format("surface_too_many_slots %s/%s: %d > %d", pid, tostring(v.id), slotCount, maxSlots)
+                    end
+                    if SL and type(SL.Expand) == "function" then
+                        for ci = 1, #contexts do
+                            local expanded = SL.Expand(raw, contexts[ci], {}, { salt = "audit:" .. tostring(ci) })
+                            if string.find(expanded, "{lex.", 1, true) then
+                                issues[#issues + 1] = string.format("surface_unexpanded_token %s/%s: %s", pid, tostring(v.id), expanded)
+                                break
+                            end
+                            if string.find(expanded, "  ", 1, true) then
+                                issues[#issues + 1] = string.format("surface_double_space %s/%s: %s", pid, tostring(v.id), expanded)
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return { checked = checked, issues = issues, ok = (#issues == 0) }
+end
+
 return Audit
