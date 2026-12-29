@@ -31,6 +31,7 @@ from stress_lab import (  # noqa: E402
     run_stress_ood,
     run_stress_soak,
     run_stress_surface,
+    run_triage_misses,
 )
 from transcript_crawler import (  # noqa: E402
     check_turn_invariants,
@@ -264,6 +265,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--stress-bot", action="store_true", help="run automated multi-turn state-machine player journeys")
     parser.add_argument("--stress-autocomplete", action="store_true", help="round-trip every concrete Autocomplete suggestion through TurnPipeline")
     parser.add_argument("--cluster-misses", default=None, help="group missed-utterance JSONL/log lines by role, channel, and normalized phrase")
+    parser.add_argument("--triage-misses", default=None, help="replay missed-utterance JSONL/log through sandbox_worker and auto-bucket into PARAPHRASE_GAP/PRECEDENCE_COLLISION/REPLY_POOL_GAP/TRUE_OOD")
     parser.add_argument("--crawl-ui", action="store_true", help="crawl persona x surface landing/hub/story UI and emit Context-Card transcript pack")
     parser.add_argument("--out-dir", help="directory to write Markdown + JSONL transcript packs for --crawl-ui (keep outside media/)")
     parser.add_argument("--repo", default="all", help="filter audit/eval/crawl scope: core|hoomans|dt|all (default: all)")
@@ -577,6 +579,17 @@ def main(argv: Optional[list[str]] = None) -> int:
                 print(f"DialogueStories ({len(stories)}, repo={args.repo}):")
                 for s in stories:
                     print(f"  [{s.get('owner', '?'):14s}] {s['id']:36s} choices={s.get('choiceCount', 0):2d}  open={s.get('openingPoolID') or '-'}")
+            return 0
+        if args.triage_misses is not None:
+            miss_path = Path(args.triage_misses)
+            if not miss_path.exists():
+                print(f"error: miss logfile not found: {miss_path}")
+                return 2
+            rep = run_triage_misses(client, active_npc["id"], miss_path)
+            if args.json:
+                print(json.dumps(rep))
+            else:
+                print(format_stress_report(rep))
             return 0
         if args.cluster_misses is not None:
             miss_path = Path(args.cluster_misses)

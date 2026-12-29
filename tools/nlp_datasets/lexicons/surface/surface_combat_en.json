@@ -5,11 +5,11 @@
   "keys": {
     "combat.retreat": [
       { "when": { "feelingFamily": "vulnerable" }, "priority": 8, "words": ["Moving back now!", "Get out of here!", "Running!"] },
-      { "priority": 6, "words": ["Falling back!", "Pulling out - move!", "Disengaging, stay tight!"] }
+      { "priority": 6, "words": ["Falling back!", "Pulling out - move!", "Disengaging, stay tight!", "Withdrawing now!"] }
     ],
     "combat.board_vehicle": [
       { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Fine, move over.", "Climbing in - drive."] },
-      { "priority": 6, "words": ["Hopping in.", "Getting in the ride.", "In the car - punch it."] }
+      { "priority": 6, "words": ["Hopping in.", "Getting in the ride.", "In the car - punch it.", "Piling in - hit the gas."] }
     ],
     "combat.exit_vehicle": [
       { "priority": 6, "words": ["Bailing out!", "Doors open, I'm out.", "Stepping out - eyes up."] }

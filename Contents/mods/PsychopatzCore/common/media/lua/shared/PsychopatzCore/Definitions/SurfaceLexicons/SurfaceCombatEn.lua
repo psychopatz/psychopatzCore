@@ -4,7 +4,7 @@ local SurfaceLexicon = require "PsychopatzCore/ConvoEngine/SurfaceLexicon"
 
 SurfaceLexicon.Register("EN", "combat.board_vehicle", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Fine, move over.", "Climbing in - drive." } },
-    { priority = 6, words = { "Hopping in.", "Getting in the ride.", "In the car - punch it." } },
+    { priority = 6, words = { "Hopping in.", "Getting in the ride.", "In the car - punch it.", "Piling in - hit the gas." } },
 })
 SurfaceLexicon.Register("EN", "combat.ceasefire", {
     { priority = 6, words = { "Holding fire - lower yours.", "Safety on. Talk fast.", "Alright, I'm not shooting." } },
@@ -17,7 +17,7 @@ SurfaceLexicon.Register("EN", "combat.medical_ack", {
 })
 SurfaceLexicon.Register("EN", "combat.retreat", {
     { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Moving back now!", "Get out of here!", "Running!" } },
-    { priority = 6, words = { "Falling back!", "Pulling out - move!", "Disengaging, stay tight!" } },
+    { priority = 6, words = { "Falling back!", "Pulling out - move!", "Disengaging, stay tight!", "Withdrawing now!" } },
 })
 
 return SurfaceLexicon

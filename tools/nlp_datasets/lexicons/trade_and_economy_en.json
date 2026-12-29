@@ -13,14 +13,14 @@
   "forbidMirrorKinds": [],
   "entries": [
     { "canonical": "price", "aliases": ["price", "prices", "cost", "rate", "markup", "asking price"], "form": "noun", "kind": "price", "severity": "mild" },
-    { "canonical": "expensive", "aliases": ["expensive", "overpriced", "steep", "pricey", "highway robbery"], "form": "adj", "kind": "price", "severity": "moderate" },
-    { "canonical": "ripoff", "aliases": ["rip-off", "ripoff", "rip off", "scam", "gouging", "gouge"], "form": "noun", "kind": "price", "severity": "severe" },
+    { "canonical": "expensive", "aliases": ["expensive", "overpriced", "steep", "pricey", "highway robbery", "costly", "high-priced", "exorbitant"], "form": "adj", "kind": "price", "severity": "moderate" },
+    { "canonical": "ripoff", "aliases": ["rip-off", "ripoff", "rip off", "scam", "gouging", "gouge", "swindle", "bamboozle"], "form": "noun", "kind": "price", "severity": "severe" },
     { "canonical": "discount", "aliases": ["discount", "markdown", "lower the price", "cut me a deal", "break on the price"], "form": "phrase", "kind": "negotiation", "severity": "mild" },
-    { "canonical": "bargain", "aliases": ["bargain", "haggle", "negotiate", "counteroffer", "deal"], "form": "noun", "kind": "negotiation", "severity": "mild" },
+    { "canonical": "bargain", "aliases": ["bargain", "haggle", "negotiate", "counteroffer", "deal", "dickering", "drive a bargain"], "form": "noun", "kind": "negotiation", "severity": "mild" },
     { "canonical": "fair_deal", "aliases": ["fair deal", "fair trade", "even swap", "square deal"], "form": "phrase", "kind": "negotiation", "severity": "mild" },
-    { "canonical": "barter", "aliases": ["barter", "swap", "trade goods", "offload"], "form": "noun", "kind": "negotiation", "severity": "mild" },
-    { "canonical": "scarce", "aliases": ["scarce", "rare", "short supply", "running dry", "hard to find"], "form": "adj", "kind": "supply", "severity": "moderate" },
+    { "canonical": "barter", "aliases": ["barter", "swap", "trade goods", "offload", "dicker"], "form": "noun", "kind": "negotiation", "severity": "mild" },
+    { "canonical": "scarce", "aliases": ["scarce", "rare", "short supply", "running dry", "hard to find", "sparse", "meager", "shortage"], "form": "adj", "kind": "supply", "severity": "moderate" },
     { "canonical": "stock", "aliases": ["stock", "inventory", "merchandise", "wares", "for sale", "goods"], "form": "noun", "kind": "supply", "severity": "mild" },
-    { "canonical": "caravan", "aliases": ["caravan", "convoy", "supply run", "route", "next stop", "trade run"], "form": "noun", "kind": "caravan", "severity": "mild" }
+    { "canonical": "caravan", "aliases": ["caravan", "convoy", "supply run", "route", "next stop", "trade run", "cavalcade"], "form": "noun", "kind": "caravan", "severity": "mild" }
   ]
 }

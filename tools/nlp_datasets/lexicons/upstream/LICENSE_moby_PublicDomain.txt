@@ -1,0 +1,7 @@
+Moby Thesaurus II (by Grady Ward) — Public Domain Dedication
+
+The Moby lexical resources (including Moby Thesaurus II, words.txt, hosted at
+https://github.com/words/moby and originally released via Project Gutenberg /
+Iconoclast by Grady Ward) were explicitly placed into the Public Domain by
+Grady Ward: "The Moby lexicon project is complete and has been placed into the
+public domain. Use, sell, rework, excerpt and use in any way on any platform."

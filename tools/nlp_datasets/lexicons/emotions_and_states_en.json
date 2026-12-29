@@ -15,17 +15,17 @@
     { "canonical": "spooked", "aliases": ["spooked", "skittish", "on edge", "rattled", "jumpy", "nervous"], "form": "adj", "kind": "afraid", "severity": "mild" },
     { "canonical": "scared", "aliases": ["scared", "afraid", "frightened", "worried", "anxious", "stressed", "stressed out"], "form": "adj", "kind": "afraid", "severity": "mild" },
     { "canonical": "freaked out", "aliases": ["freaked out", "freaking out", "shaken up", "losing it", "panicked", "panicking"], "form": "phrase", "kind": "afraid", "severity": "moderate" },
-    { "canonical": "terrified", "aliases": ["terrified", "petrified", "scared stiff", "scared to death"], "form": "adj", "kind": "afraid", "severity": "severe" },
+    { "canonical": "terrified", "aliases": ["terrified", "petrified", "scared stiff", "scared to death", "horrified", "panic-stricken", "aghast"], "form": "adj", "kind": "afraid", "severity": "severe" },
     { "canonical": "angry", "aliases": ["angry", "mad", "upset", "frustrated", "irritated"], "form": "adj", "kind": "angry", "severity": "mild" },
-    { "canonical": "pissed", "aliases": ["pissed", "pissed off", "ticked off", "steamed", "fuming", "livid"], "form": "adj", "kind": "angry", "severity": "moderate" },
+    { "canonical": "pissed", "aliases": ["pissed", "pissed off", "ticked off", "steamed", "fuming", "livid", "enraged", "incensed", "irate", "seething"], "form": "adj", "kind": "angry", "severity": "moderate" },
     { "canonical": "fed up", "aliases": ["fed up", "at my limit", "had it up to here"], "form": "phrase", "kind": "angry", "severity": "moderate" },
     { "canonical": "burnt out", "aliases": ["burnt out", "burned out", "exhausted", "drained", "fried"], "form": "phrase", "kind": "tired", "severity": "moderate" },
     { "canonical": "sad", "aliases": ["sad", "depressed", "lonely", "miserable", "feeling down", "feeling blue"], "form": "adj", "kind": "sad", "severity": "mild" },
-    { "canonical": "heartbroken", "aliases": ["heartbroken", "crushed", "gutted", "torn up", "devastated"], "form": "adj", "kind": "sad", "severity": "severe" },
+    { "canonical": "heartbroken", "aliases": ["heartbroken", "crushed", "gutted", "torn up", "devastated", "grief-stricken", "bereaved", "desolate", "crestfallen", "dejected"], "form": "adj", "kind": "sad", "severity": "severe" },
     { "canonical": "homesick", "aliases": ["homesick", "missing home", "miss the old days"], "form": "adj", "kind": "sad", "severity": "mild" },
     { "canonical": "numb", "aliases": ["numb", "hollow", "empty inside"], "form": "adj", "kind": "sad", "severity": "moderate" },
-    { "canonical": "relieved", "aliases": ["relieved", "thank god", "huge relief", "weight off"], "form": "adj", "kind": "positive", "severity": "mild" },
+    { "canonical": "relieved", "aliases": ["relieved", "thank god", "huge relief", "weight off", "reassured", "unburdened"], "form": "adj", "kind": "positive", "severity": "mild" },
     { "canonical": "hopeful", "aliases": ["hopeful", "optimistic", "hanging in there", "feeling better"], "form": "adj", "kind": "positive", "severity": "mild" },
-    { "canonical": "paranoid", "aliases": ["paranoid", "wary", "suspicious", "sketchy", "shady"], "form": "adj", "kind": "suspicious", "severity": "moderate" }
+    { "canonical": "paranoid", "aliases": ["paranoid", "wary", "suspicious", "sketchy", "shady", "mistrustful", "leery"], "form": "adj", "kind": "suspicious", "severity": "moderate" }
   ]
 }

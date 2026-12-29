@@ -4,8 +4,8 @@ local SurfaceLexicon = require "PsychopatzCore/ConvoEngine/SurfaceLexicon"
 
 SurfaceLexicon.Register("EN", "ack.follow", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Don't slow me down", "Lead on, then", "Make it quick" } },
-    { when = { feelingFamily = "positive" }, priority = 8, words = { "Right behind you", "On your six", "Lead the way" } },
-    { priority = 6, words = { "Right behind you", "I'm with you", "Lead on", "On your heels" } },
+    { when = { feelingFamily = "positive" }, priority = 8, words = { "Right behind you", "On your six", "Lead the way", "Got your tail" } },
+    { priority = 6, words = { "Right behind you", "I'm with you", "Lead on", "On your heels", "Moving with you" } },
 })
 SurfaceLexicon.Register("EN", "ack.short", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Fine.", "Yeah, yeah.", "Whatever." } },
@@ -15,7 +15,7 @@ SurfaceLexicon.Register("EN", "ack.short", {
 })
 SurfaceLexicon.Register("EN", "ack.stay", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Fine, I'll stay put", "Not moving an inch", "Don't take all day" } },
-    { priority = 6, words = { "Holding here", "I'll stay put", "Staying right here", "Holding position" } },
+    { priority = 6, words = { "Holding here", "I'll stay put", "Staying right here", "Holding position", "Anchored right here" } },
 })
 SurfaceLexicon.Register("EN", "clarify.prompt", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Speak plain", "Out with it", "Skip the riddles" } },

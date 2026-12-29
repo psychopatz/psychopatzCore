@@ -571,4 +571,121 @@ def format_stress_report(report: dict[str, Any]) -> str:
                 f"  BOUNCE [{attribute_stage(fl):16s}] {fl['text']!r} ({fl['source']}) -> "
                 f"{fl['branch']} ({fl.get('reason')}, pat={fl.get('patternID')})"
             )
+    elif mode == "triage_misses":
+        lines.append(
+            f"Triage Misses ({report['uniqueCount']} unique from {report['totalLines']} log entries): "
+            f"{report['bucketCounts']}"
+        )
+        for item in (report.get("items") or [])[:40]:
+            lines.append(
+                f"  [{item['count']:3d}] [{item['bucket']:30s}] ({item['role']}/{item['channel']}) "
+                f"{item['text']!r} -> {item['branch']} (conf={item['confidence']})"
+            )
     return "\n".join(lines)
+
+
+_TRIAGE_OOD_PREFIXES = (
+    "what's my ", "whats my ", "book a ", "order a ", "reset my ",
+    "check my bank", "how many prime", "translate ", "convert ",
+    "calculate ", "set a timer", "play ", "open netflix",
+)
+_TRIAGE_OOD_WORDS = {
+    "bank", "balance", "flight", "hotel", "password", "netflix", "uber",
+    "wifi", "crypto", "bitcoin", "tax", "taxes", "algebra", "equation",
+    "saxophone", "carburetor", "qwerty", "asdf",
+}
+
+
+def _looks_true_ood(text: str) -> bool:
+    low = text.strip().lower()
+    if any(low.startswith(p) for p in _TRIAGE_OOD_PREFIXES):
+        return True
+    toks = set(re.findall(r"[a-z]+", low))
+    if toks & _TRIAGE_OOD_WORDS:
+        return True
+    return False
+
+
+def run_triage_misses(client: Any, npc_id: str, logfile_path: Path) -> dict[str, Any]:
+    """Read MissedUtteranceCollector JSONL/log, replay through sandbox_worker, and auto-bucket."""
+    clusters: dict[tuple[str, str, str], int] = {}
+    total_lines = 0
+    for raw in logfile_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        raw = raw.strip()
+        if not raw:
+            continue
+        total_lines += 1
+        try:
+            obj = json.loads(raw)
+            if isinstance(obj, dict):
+                role = str(obj.get("role") or "unknown")
+                ch = str(obj.get("channel") or "face_to_face")
+                txt = str(obj.get("text") or obj.get("rawText") or obj.get("sentence") or "").strip()
+            else:
+                role, ch, txt = "unknown", "face_to_face", str(obj).strip()
+        except Exception:
+            role, ch, txt = "unknown", "face_to_face", raw
+        if txt:
+            key = (role, ch, txt)
+            clusters[key] = clusters.get(key, 0) + 1
+
+    ordered = sorted(clusters.items(), key=lambda kv: (-kv[1], kv[0]))
+    batch = []
+    for (role, ch, txt), _cnt in ordered:
+        sets: dict[str, Any] = {}
+        if role not in ("", "unknown"):
+            sets["npc.role"] = role
+        if ch not in ("", "face_to_face"):
+            sets["ctx.channelMedium"] = ch
+        batch.append({"text": txt, "sets": sets, "reset": True})
+
+    rows: list[dict[str, Any]] = []
+    chunk = 200
+    for i in range(0, len(batch), chunk):
+        res = client.send({"cmd": "STRESS_SAY_BATCH", "npcId": npc_id, "items": batch[i:i + chunk]})
+        rows.extend(res.get("results") or [])
+
+    items: list[dict[str, Any]] = []
+    bucket_counts: Counter[str] = Counter()
+    for ((role, ch, txt), cnt), row in zip(ordered, rows):
+        branch = str(row.get("branch") or "").upper()
+        reply = str(row.get("reply") or "").strip()
+        conf = round(float(row.get("confidence") or 0.0), 3)
+        stage = attribute_stage(row)
+        is_ood_branch = branch in ("ASK_CLARIFICATION", "OOD_DEFLECT")
+        if is_ood_branch:
+            if _looks_true_ood(txt):
+                bucket = "TRUE_OOD"
+            elif conf >= 0.40 or row.get("patternID"):
+                bucket = f"PRECEDENCE_COLLISION ({stage})"
+            else:
+                bucket = "PARAPHRASE_GAP"
+        elif reply in FORBIDDEN_REPLIES:
+            bucket = "REPLY_POOL_GAP"
+        else:
+            bucket = "RESOLVED_NOW"
+        bucket_counts[bucket] += 1
+        items.append({
+            "text": txt,
+            "role": role,
+            "channel": ch,
+            "count": cnt,
+            "bucket": bucket,
+            "stage": stage,
+            "branch": branch,
+            "intent": row.get("intent"),
+            "action": row.get("action"),
+            "confidence": conf,
+            "patternID": row.get("patternID"),
+            "reply": reply,
+        })
+
+    return {
+        "mode": "triage_misses",
+        "logfile": str(logfile_path),
+        "totalLines": total_lines,
+        "uniqueCount": len(items),
+        "bucketCounts": dict(bucket_counts.most_common()),
+        "items": items,
+        "gatePass": True,
+    }

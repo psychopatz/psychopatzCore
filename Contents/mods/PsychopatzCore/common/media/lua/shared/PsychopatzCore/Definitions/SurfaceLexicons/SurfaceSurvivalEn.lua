@@ -10,7 +10,7 @@ SurfaceLexicon.Register("EN", "survival.lore_hedge", {
     { priority = 6, words = { "Nobody really knows the whole story.", "From what I heard on the radio", "All I know is what I saw" } },
 })
 SurfaceLexicon.Register("EN", "survival.promise_ack", {
-    { priority = 6, words = { "Good to know you're in my corner.", "Means a lot out here.", "Same goes - I got your six." } },
+    { priority = 6, words = { "Good to know you're in my corner.", "Means a lot out here.", "Same goes - I got your six.", "Appreciate the backup." } },
 })
 SurfaceLexicon.Register("EN", "survival.winter_hedge", {
     { priority = 6, words = { "If we keep the stove fed", "Long as the walls hold", "One cold front at a time" } },

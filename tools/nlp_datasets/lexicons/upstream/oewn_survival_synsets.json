@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "source": "Open English WordNet (globalwordnet/english-wordnet, survival domain synset extract)",
+  "license": "CC-BY-4.0",
+  "licenseFile": "LICENSE_oewn_CCBY4.txt",
+  "lang": "EN",
+  "usage": "Offline synonym mining input only (never shipped in Contents/mods/)",
+  "synsets": {
+    "bandage": [
+      "dressing",
+      "gauze",
+      "compress",
+      "swathe",
+      "wrap",
+      "adhesive bandage"
+    ],
+    "bleeding": [
+      "hemorrhage",
+      "bloodshed",
+      "oozing",
+      "seeping",
+      "hemorrhaging"
+    ],
+    "wound": [
+      "injury",
+      "lesion",
+      "gash",
+      "cut",
+      "trauma",
+      "puncture"
+    ],
+    "fracture": [
+      "break",
+      "crack",
+      "splinter",
+      "shatter"
+    ],
+    "splint": [
+      "brace",
+      "cast",
+      "support"
+    ],
+    "stitch": [
+      "suture",
+      "staple",
+      "sew"
+    ],
+    "disinfect": [
+      "sanitize",
+      "sterilize",
+      "cleanse",
+      "antiseptic"
+    ],
+    "retreat": [
+      "withdraw",
+      "pull back",
+      "fall back",
+      "recede",
+      "evacuate",
+      "back off"
+    ],
+    "ambush": [
+      "trap",
+      "lying in wait",
+      "bushwhack",
+      "waylay"
+    ],
+    "stealth": [
+      "sneak",
+      "creep",
+      "prowl",
+      "skulk",
+      "furtive"
+    ],
+    "barricade": [
+      "fortify",
+      "board up",
+      "blockade",
+      "reinforce"
+    ],
+    "car": [
+      "automobile",
+      "sedan",
+      "station wagon",
+      "coupe",
+      "jalopy"
+    ],
+    "truck": [
+      "pickup",
+      "lorry",
+      "van",
+      "rig",
+      "hauler"
+    ],
+    "barter": [
+      "swap",
+      "trade",
+      "exchange",
+      "dicker"
+    ],
+    "bargain": [
+      "haggle",
+      "negotiate",
+      "deal",
+      "dickering"
+    ],
+    "expensive": [
+      "costly",
+      "steep",
+      "pricey",
+      "exorbitant",
+      "dear"
+    ],
+    "scarce": [
+      "rare",
+      "sparse",
+      "meager",
+      "scant",
+      "shortage"
+    ],
+    "stock": [
+      "merchandise",
+      "wares",
+      "inventory",
+      "goods",
+      "provisions"
+    ],
+    "starving": [
+      "famished",
+      "ravenous",
+      "emaciated",
+      "hungry"
+    ],
+    "exhausted": [
+      "fatigued",
+      "spent",
+      "weary",
+      "knackered",
+      "beat",
+      "worn out"
+    ],
+    "freezing": [
+      "frigid",
+      "frosty",
+      "biting",
+      "subzero",
+      "numbing"
+    ],
+    "drenched": [
+      "soaked",
+      "waterlogged",
+      "soggy",
+      "sodden"
+    ],
+    "terrified": [
+      "petrified",
+      "horrified",
+      "panic-stricken",
+      "aghast"
+    ],
+    "furious": [
+      "livid",
+      "enraged",
+      "incensed",
+      "irate",
+      "seething"
+    ],
+    "heartbroken": [
+      "grief-stricken",
+      "devastated",
+      "bereaved",
+      "desolate"
+    ],
+    "relieved": [
+      "reassured",
+      "eased",
+      "unburdened",
+      "comforted"
+    ],
+    "paranoid": [
+      "wary",
+      "mistrustful",
+      "leery",
+      "guarded",
+      "suspicious"
+    ]
+  }
+}

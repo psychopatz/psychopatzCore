@@ -10,7 +10,7 @@ SurfaceLexicon.Register("EN", "trade.open_pack", {
     { priority = 6, words = { "Here's what I've got.", "Let's take a look." } },
 })
 SurfaceLexicon.Register("EN", "trade.price_defense", {
-    { priority = 6, words = { "Hauling this past the dead ain't free.", "Prices are steep because nobody's restocking.", "You find it cheaper in Knox, buy it there." } },
+    { priority = 6, words = { "Hauling this past the dead ain't free.", "Prices are steep because nobody's restocking.", "You find it cheaper in Knox, buy it there.", "Shortages drive the asking price up." } },
 })
 SurfaceLexicon.Register("EN", "trade.road_warn", {
     { priority = 6, words = { "Keep your lights low past the junction.", "Watch the tree line on the highway.", "Stick to side streets if you can." } },
