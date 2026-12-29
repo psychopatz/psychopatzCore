@@ -22,6 +22,7 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
@@ -277,7 +278,8 @@
     ],
     "ConvoSessionMemory": [
       "tests/domains/actors/pad_affect_and_gist_test.lua",
-      "tests/domains/convo_engine_semantics/convo_session_test.lua"
+      "tests/domains/convo_engine_semantics/convo_session_test.lua",
+      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua"
     ],
     "CoreEmotions": [
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
@@ -292,6 +294,7 @@
     "Dialogue": [
       "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
@@ -342,6 +345,7 @@
     ],
     "EpistemicReference": [
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
+      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
     ],
     "EventBeatRegistry": [
@@ -388,6 +392,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "LoadBuiltins": [
+      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua"
     ],
     "LoadFromStorage(), ": [
@@ -617,6 +622,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzActorPersonality": [
+      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua"
     ],
     "PsychopatzActorPresentation": [
@@ -1411,6 +1417,7 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
     ],
     "SurfaceLexicon": [
+      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua"
     ],
     "TextBinding": [
@@ -1561,6 +1568,7 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
+      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
@@ -2834,6 +2842,13 @@
         "end": 496
       }
     ],
+    "hydrate_turn_tokens_pronouns_vocative_cadence_and_gist_refs": [
+      {
+        "file": "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
+        "start": 7,
+        "end": 99
+      }
+    ],
     "image_resolver": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -3273,6 +3288,13 @@
         "file": "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
         "start": 74,
         "end": 90
+      }
+    ],
+    "personality_cadence_drives_distinct_surface_lexicon_output_for_same_role": [
+      {
+        "file": "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
+        "start": 101,
+        "end": 133
       }
     ],
     "personality_modulated_deltas_and_bounded_4_peer_reputation_ripple": [

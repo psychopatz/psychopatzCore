@@ -144,9 +144,24 @@ end
 
 function Dialogue.RenderTokens(template, tokens)
     if type(template) ~= "string" or template == "" then return "" end
-    local out = string.gsub(template, "{([%w_%.]+)}", function(key)
+    local tf = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.TextFilters or nil
+    if not tf then
+        local okTF, modTF = pcall(require, "PsychopatzCore/ConvoEngine/TextFilters")
+        if okTF and type(modTF) == "table" then tf = modTF end
+    end
+    local out = string.gsub(template, "{([%w_%.]+)(|?[^}]*)}", function(key, filterPart)
         local val = tokens and tokens[key] or nil
         if val == nil then return "" end
+        if type(filterPart) == "string" and #filterPart > 1 then
+            local chain = string.sub(filterPart, 2)
+            if tf and type(tf.Apply) == "function" then
+                return tf.Apply(val, chain, tokens, "EN")
+            end
+            local s = tostring(val)
+            if chain == "cap" then return (string.gsub(s, "^([a-z])", string.upper))
+            elseif chain == "lower" then return string.lower(s) end
+            return s
+        end
         return tostring(val)
     end)
     out = trim(out)

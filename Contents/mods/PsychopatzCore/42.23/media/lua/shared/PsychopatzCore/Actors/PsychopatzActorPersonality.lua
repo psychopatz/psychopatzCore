@@ -150,7 +150,18 @@ function Personality.ClearCache()
     Personality._cacheOrder = {}
 end
 
--- Derives canonical voiceRegister, socialStyle, and verbosity from the 7 axes + role + mood.
+local function registerPersonalityFields()
+    local dlg = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
+    if type(dlg) == "table" and type(dlg.RegisterConditionField) == "function" then
+        dlg.RegisterConditionField("profanityStyle")
+        dlg.RegisterConditionField("warmth")
+        dlg.RegisterConditionField("verbosity")
+    end
+end
+registerPersonalityFields()
+
+-- Derives canonical voiceRegister, socialStyle, and 3 zero-byte cadence fields
+-- (verbosity, profanityStyle, warmth) from the 7 axes + role + mood.
 function Personality.DeriveVoice(axes, actor, mood)
     axes = type(axes) == "table" and axes or {}
     local comp = tonumber(axes.compassion) or 50
@@ -203,10 +214,26 @@ function Personality.DeriveVoice(axes, actor, mood)
         verbosity = "chatty"
     end
 
+    local profanityStyle = "mild"
+    if agg >= 65 or voiceRegister == "rough" or roleKey == "bandit" or roleKey == "raider" or roleKey == "looter" then
+        profanityStyle = "rough"
+    elseif agg <= 35 and comp >= 65 and voiceRegister ~= "rough" then
+        profanityStyle = "clean"
+    end
+
+    local warmth = "steady"
+    if moodLow == "hostile" or moodLow == "fed_up" or agg >= 65 or (comp <= 35 and soc <= 45) then
+        warmth = "cold"
+    elseif (comp >= 65 and agg <= 55) or (soc >= 68 and agg <= 50) or voiceRegister == "warm" then
+        warmth = "warm"
+    end
+
     return {
         voiceRegister = voiceRegister,
         socialStyle = socialStyle,
         verbosity = verbosity,
+        profanityStyle = profanityStyle,
+        warmth = warmth,
     }
 end
 
@@ -288,6 +315,8 @@ function Personality.Resolve(actor, options)
         voiceRegister = voice.voiceRegister,
         socialStyle = voice.socialStyle,
         verbosity = voice.verbosity,
+        profanityStyle = voice.profanityStyle,
+        warmth = voice.warmth,
         source = explicit and "explicit" or "derived",
     }
 
@@ -307,16 +336,12 @@ function Personality.ApplyToDialogueContext(ctx, actor, options)
             ctx[ctxKey] = profile.bands[axis]
         end
     end
-    if ctx.voiceRegister == nil or ctx.voiceRegister == "" then
-        ctx.voiceRegister = profile.voiceRegister
-    end
-    if ctx.verbosity == nil or ctx.verbosity == "" then
-        ctx.verbosity = profile.verbosity
-    end
+    if ctx.voiceRegister == nil or ctx.voiceRegister == "" then ctx.voiceRegister = profile.voiceRegister end
+    if ctx.verbosity == nil or ctx.verbosity == "" then ctx.verbosity = profile.verbosity end
+    if ctx.profanityStyle == nil or ctx.profanityStyle == "" then ctx.profanityStyle = profile.profanityStyle end
+    if ctx.warmth == nil or ctx.warmth == "" then ctx.warmth = profile.warmth end
     if ctx.socialStyle == nil or ctx.socialStyle == "" or ctx.socialStyle == "neutral" then
-        if profile.socialStyle ~= "neutral" then
-            ctx.socialStyle = profile.socialStyle
-        end
+        if profile.socialStyle ~= "neutral" then ctx.socialStyle = profile.socialStyle end
     end
     return profile
 end

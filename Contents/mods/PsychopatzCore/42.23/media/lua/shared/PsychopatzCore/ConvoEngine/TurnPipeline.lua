@@ -16,6 +16,7 @@ local AffectScorer = require "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackSc
 local SocialRouter = require "PsychopatzCore/ConvoEngine/SocialDefaultRouter"
 local Normalizer = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer"
 local SocialTurn = require "PsychopatzCore/ConvoEngine/TurnPipeline_Social"
+local EpistemicRef = require "PsychopatzCore/ConvoEngine/EpistemicReference"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -25,9 +26,12 @@ PsychopatzCore.ConvoEngine.TurnPipeline = Pipeline
 
 Pipeline.VERSION = 1
 
--- Pre-parse phase: fuzzy proper-noun linking + active slot-filling form check.
+-- Pre-parse phase: hydrate universal turn tokens, fuzzy entity linking, and form check.
 function Pipeline.PreParse(rawText, wm, ctx)
     ctx = type(ctx) == "table" and ctx or {}
+    if EpistemicRef and type(EpistemicRef.HydrateTurnTokens) == "function" then
+        EpistemicRef.HydrateTurnTokens(ctx, ctx.tokens)
+    end
     local out = {
         rawText = tostring(rawText or ""),
         entityLinks = nil,
@@ -324,8 +328,9 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
     return out
 end
 
--- Expose reranker and unified interactive social-turn authority on TurnPipeline.
+-- Expose reranker, token hydrator, and unified social-turn authority on TurnPipeline.
 Pipeline.Rerank = Reranker and Reranker.Rerank or nil
 Pipeline.ApplyInteractiveSocialTurn = SocialTurn.ApplyInteractiveSocialTurn
+Pipeline.HydrateTokens = EpistemicRef and EpistemicRef.HydrateTurnTokens or nil
 
 return Pipeline

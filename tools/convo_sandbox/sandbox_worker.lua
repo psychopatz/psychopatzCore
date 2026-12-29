@@ -1165,6 +1165,19 @@ local function buildRuntimeContext(npc, overrides, sess)
             if v ~= nil and v ~= "" then ctx[k] = v end
         end
     end
+    local EpiRef = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.EpistemicReference or nil
+    if not EpiRef then
+        local okER, loadedER = pcall(require, "PsychopatzCore/ConvoEngine/EpistemicReference")
+        if okER and type(loadedER) == "table" then EpiRef = loadedER end
+    end
+    ctx.listenerActor = p
+    if EpiRef and type(EpiRef.HydrateTurnTokens) == "function" then
+        EpiRef.HydrateTurnTokens(ctx, tokens)
+    end
+    local npcTok = tokOverridesByNPC[npc.id]
+    if type(npcTok) == "table" then
+        for k, v in pairs(npcTok) do tokens[k] = v end
+    end
     ctx.tokens = tokens
     return ctx, tokens, bond, stance, profile
 end
@@ -2313,6 +2326,11 @@ local function selectReply(npc, text, wantExplain, opts)
             feelingTrace = ctx.feelingTrace,
             pad = ctx.pad,
             gist = ctx.gist,
+            vocative = ctx.resolvedVocative or tokens["listener.vocative"],
+            vocativeUsedName = ctx.vocativeUsedName == true,
+            profanityStyle = ctx.profanityStyle,
+            warmth = ctx.warmth,
+            verbosity = ctx.verbosity,
             approval = tonumber(bond.approval) or 0,
             respect = tonumber(bond.respect) or 0,
             familiarity = tonumber(bond.familiarity) or 0,
@@ -3274,6 +3292,9 @@ compactNPCState = function(npc)
         socialStyle = npc.socialStyle or (persProf and persProf.socialStyle) or "neutral",
         voiceRegister = persProf and persProf.voiceRegister or "guarded",
         verbosity = persProf and persProf.verbosity or "normal",
+        profanityStyle = persProf and persProf.profanityStyle or "mild",
+        warmth = persProf and persProf.warmth or "steady",
+        vocative = ctx.resolvedVocative or (ctx.tokens and ctx.tokens["listener.vocative"]) or nil,
         topPersonality = topAxesText,
         stance = computeStance(npc, bond),
         mood = ctx.mood or ctx.legacyMood or "calm",
@@ -3455,6 +3476,9 @@ for line in io.stdin:lines() do
                     or string.find(modName, "ConvoEngine/DialogueStories_Runtime", 1, true)
                     or string.find(modName, "ConvoEngine/DialogueStories_Runners", 1, true)
                     or string.find(modName, "Actors/PsychopatzFeeling", 1, true)
+                    or string.find(modName, "Actors/PsychopatzActorPersonality", 1, true)
+                    or string.find(modName, "ConvoEngine/EpistemicReference", 1, true)
+                    or string.find(modName, "ConvoEngine/SurfaceLexicon", 1, true)
                     or string.find(modName, "ConvoEngine/ConvoSessionMemory", 1, true)
                     or string.find(modName, "ConvoEngine/TurnPipeline", 1, true)
                 ) then

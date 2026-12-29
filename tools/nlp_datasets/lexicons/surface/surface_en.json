@@ -4,14 +4,23 @@
   "description": "Tone-locked 1993 Knox Country surface variation lexicon for Core, ProjectHoomans, and DynamicTrading output Dialogue templates (<= 3 {lex.*} slots per line).",
   "keys": {
     "ack.short": [
+      { "when": { "feelingFamily": "aversive", "profanityStyle": "rough" }, "priority": 9, "words": ["Yeah, whatever the hell.", "Fine, damn it.", "Shut up, got it."] },
       { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Fine.", "Yeah, yeah.", "Whatever."] },
       { "when": { "feelingFamily": "vulnerable" }, "priority": 8, "words": ["Okay...", "Alright.", "Got it..."] },
+      { "when": { "feelingFamily": "positive", "warmth": "warm" }, "priority": 9, "words": ["Sure thing, glad to help.", "You got it, anytime.", "Loud and clear."] },
       { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Sure thing.", "You got it.", "Loud and clear."] },
+      { "when": { "voiceRegister": "rough", "warmth": "cold" }, "priority": 7, "words": ["Yeah, heard you.", "Fine.", "Got it, move on."] },
+      { "when": { "voiceRegister": "tactical" }, "priority": 7, "words": ["Copy.", "Roger that.", "Understood."] },
+      { "when": { "warmth": "warm" }, "priority": 7, "words": ["Sure thing.", "You bet.", "Alright, got it."] },
       { "priority": 6, "words": ["Got it.", "Copy that.", "Alright.", "Fair enough."] }
     ],
     "ack.follow": [
+      { "when": { "feelingFamily": "aversive", "profanityStyle": "rough" }, "priority": 9, "words": ["Move your ass, then", "Don't drag your feet", "Lead on, damn it"] },
       { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Don't slow me down", "Lead on, then", "Make it quick"] },
       { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Right behind you", "On your six", "Lead the way", "Got your tail"] },
+      { "when": { "voiceRegister": "rough" }, "priority": 7, "words": ["Yeah, lead on", "Move out, I'm behind you", "Keep moving"] },
+      { "when": { "voiceRegister": "tactical" }, "priority": 7, "words": ["On your six", "Covering your tail", "Moving on your lead"] },
+      { "when": { "warmth": "warm" }, "priority": 7, "words": ["Right behind you", "Got your back, lead on", "I'm right with you"] },
       { "priority": 6, "words": ["Right behind you", "I'm with you", "Lead on", "On your heels", "Moving with you"] }
     ],
     "ack.stay": [
@@ -29,9 +38,12 @@
       { "priority": 6, "words": ["keep it plain.", "what do you need?", "say that another way."] }
     ],
     "farewell.signoff": [
+      { "when": { "feelingFamily": "aversive", "profanityStyle": "rough" }, "priority": 9, "words": ["Get the hell moving.", "Get out of my face.", "Screw off already."] },
       { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Keep moving.", "Whatever. Watch yourself.", "Don't bother me later."] },
       { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Stay safe out there.", "Watch your back, friend.", "See you around."] },
       { "when": { "feelingFamily": "vulnerable" }, "priority": 8, "words": ["Be careful out there...", "Come back in one piece.", "Watch your corners."] },
+      { "when": { "voiceRegister": "rough", "warmth": "cold" }, "priority": 7, "words": ["Don't get bit.", "Watch yourself.", "Move along."] },
+      { "when": { "warmth": "warm" }, "priority": 7, "words": ["Stay safe out there.", "Take care of yourself.", "Watch your back, alright?"] },
       { "priority": 6, "words": ["Stay sharp.", "Watch your back.", "Keep your head down.", "See you around."] }
     ],
     "trade.farewell": [
@@ -51,9 +63,13 @@
       { "priority": 6, "words": ["I've got a lot on my plate", "All talked out for the moment", "Need a minute to focus", "Gotta watch the perimeter"] }
     ],
     "opening.greet": [
+      { "when": { "feelingFamily": "aversive", "profanityStyle": "rough" }, "priority": 9, "words": ["What the hell do you want?", "Spit it out or move on.", "Make it damn quick."] },
       { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["What do you want?", "Make it fast.", "Spit it out."] },
       { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Good to see you.", "Hey there.", "Glad you're still breathing."] },
       { "when": { "feelingFamily": "vulnerable" }, "priority": 8, "words": ["Hey... everything okay?", "You look rattled.", "Quiet enough for a minute."] },
+      { "when": { "voiceRegister": "rough", "warmth": "cold" }, "priority": 7, "words": ["What do you need?", "Talk quick.", "Yeah, what?"] },
+      { "when": { "voiceRegister": "tactical" }, "priority": 7, "words": ["Report.", "Need something?", "Eyes open - what's up?"] },
+      { "when": { "warmth": "warm" }, "priority": 7, "words": ["Hey there - what's on your mind?", "Good to see a friendly face.", "How can I help?"] },
       { "priority": 6, "words": ["What's on your mind?", "Need something?", "Go ahead.", "Yeah?"] }
     ],
     "combat.heads_up": [

@@ -266,7 +266,19 @@ return function(SocialBonds, Internal)
         if liveState.jobLabel and not tokens["state.job"] then tokens["state.job"] = tostring(liveState.jobLabel) end
         if spec.sceneLocation and not tokens["scene.location"] then tokens["scene.location"] = tostring(spec.sceneLocation) end
         if spec.factionName and not tokens["faction.name"] then tokens["faction.name"] = tostring(spec.factionName) end
+        ctx.speakerActor = actor
+        ctx.listenerActor = listener
+        ctx.relationship = rel
         ctx.tokens = tokens
+
+        local ActorPers = PsychopatzCore and PsychopatzCore.ActorPersonality or nil
+        if ActorPers and type(ActorPers.ApplyToDialogueContext) == "function" then
+            ActorPers.ApplyToDialogueContext(ctx, actor, { mood = ctx.mood })
+        end
+        local EpiRef = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.EpistemicReference or nil
+        if EpiRef and type(EpiRef.HydrateTurnTokens) == "function" then
+            EpiRef.HydrateTurnTokens(ctx, tokens)
+        end
 
         for i = 1, #SocialBonds._contributorOrder do
             local fn = SocialBonds._contextContributors[SocialBonds._contributorOrder[i]]
