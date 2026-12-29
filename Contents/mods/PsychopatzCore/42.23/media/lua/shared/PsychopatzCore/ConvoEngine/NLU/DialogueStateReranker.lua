@@ -1,10 +1,4 @@
--- Context-conditioned intent reranker for top-3 NLU candidates.
--- Applies bounded +-0.10..0.15 priors from live dialogueState and prevents
--- cross-domain hijacks (e.g. "can we take them" -> buying_policy/TAKE,
--- "got anything for sale" -> GIFT, "don't shoot" -> ATTACK,
--- "get in the car" -> FETCH).
--- Kahlua2-safe Lua 5.1; PC_Util.sort with static comparator, zero closures.
-
+-- Context-conditioned intent reranker for top-3 NLU candidates (Kahlua2 Lua 5.1).
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -37,46 +31,8 @@ local function lowerStr(v)
     return string.lower(tostring(v))
 end
 
-local function makePromotedCandidate(rawText, patternID, intent, speechAct, action, subject, topic, conf)
-    local IR = Semantics.IR or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
-    local ir = IR.New({
-        rawText = tostring(rawText or ""),
-        normalizedText = lowerStr(rawText),
-        intent = intent,
-        speechAct = speechAct or intent,
-        action = action,
-        subject = subject,
-        topic = topic,
-        confidence = conf,
-        provenance = { provider = "lua", parser = "reranker_safety", pattern = patternID },
-        diagnostics = { parser = "reranker_safety", promoted = true, noMatch = false },
-    })
-    return {
-        patternID = patternID,
-        pass = "reranker_safety",
-        score = conf,
-        confidence = conf,
-        selected = true,
-        recovered = false,
-        ir = ir,
-    }
-end
-
-local function promoteCandidate(result, cand)
-    result.candidates = type(result.candidates) == "table" and result.candidates or {}
-    for i = 1, #result.candidates do
-        if type(result.candidates[i]) == "table" then result.candidates[i].selected = false end
-    end
-    table.insert(result.candidates, 1, cand)
-    result.selected = cand
-    result.selectedIndex = 1
-    result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
-    result.diagnostics.noMatch = false
-    result.diagnostics.reranked = true
-    result.diagnostics.selectedPattern = cand.patternID
-    result.diagnostics.selectedConfidence = cand.confidence
-    return result
-end
+local makePromotedCandidate = Reranker.MakePromotedCandidate
+local promoteCandidate = Reranker.PromoteCandidate
 
 local function scoreComparator(a, b)
     local sa = tonumber(a.score) or 0
@@ -149,6 +105,22 @@ local function computePrior(cand, state, rawLower)
         prior = prior - 0.50
     elseif (action == "TACTICAL_ASSESS" or subject == "TACTICS") and Reranker.IsTacticalTakeQuestion(rawLower) then
         prior = prior + 0.15
+    end
+
+    if action == "GIVE" and (Reranker.IsBetterPricePhrase(rawLower) or Reranker.IsExtraHourPhrase(rawLower)) then
+        prior = prior - 0.55
+    end
+
+    if (action == "ATTACK" or intent == "ATTACK")
+        and (string.find(rawLower, "nice shoot", 1, true) ~= nil
+            or string.find(rawLower, "good shoot", 1, true) ~= nil
+            or string.find(rawLower, "great shoot", 1, true) ~= nil)
+    then
+        prior = prior - 0.60
+    end
+
+    if Reranker.IsOodActionGuard(rawLower) then
+        prior = prior - 0.65
     end
 
     if type(state) ~= "table" then
@@ -235,7 +207,46 @@ function Reranker.Rerank(result, options)
         ))
     end
 
-    if count == 0 then return result end
+    if Reranker.IsFollowOverHere(rawLower) then
+        return promoteCandidate(result, makePromotedCandidate(
+            rawText, "core.reranker.follow_over_here",
+            "REQUEST", "REQUEST", "FOLLOW", nil, nil, 0.90
+        ))
+    end
+
+    -- Recover compound social-lead + command utterances when elongation or a casual prefix
+    -- prevented early splitSocialLead ("listen, Sorry about earlier, follow me", "Fiiine, stay here").
+    if options._rerankerCompoundPass ~= true then
+        local lead, tail = Reranker.ExtractCompoundSocialTail(rawText)
+        if lead and tail then
+            local curIR = result.selected and result.selected.ir or nil
+            local curAct = curIR and upperStr(curIR.action) or ""
+            local curInt = curIR and upperStr(curIR.intent) or ""
+            if curAct == "" or curInt == "APOLOGIZE" or curInt == "THANK"
+                or curInt == "HOSTILE_REMARK" or curInt == "ASK_CLARIFICATION"
+            then
+                local Parser = Semantics.Parser
+                if Parser and type(Parser.ParseCandidates) == "function" then
+                    local tOpts = {}
+                    for k, v in pairs(options) do tOpts[k] = v end
+                    tOpts._rerankerCompoundPass = true
+                    local sub = Parser.ParseCandidates(tail, tOpts)
+                    if type(sub) == "table" and type(sub.selected) == "table"
+                        and type(sub.selected.ir) == "table"
+                        and upperStr(sub.selected.ir.action) ~= ""
+                    then
+                        sub.rawText = rawText
+                        sub.selected.rawText = rawText
+                        sub.selected.socialLead = lead
+                        sub.selected.ir.rawText = rawText
+                        sub.selected.ir.socialLead = lead
+                        return sub
+                    end
+                end
+            end
+        end
+    end
+
     local limit = count < 3 and count or 3
     local anyChanged = false
 
@@ -273,6 +284,13 @@ function Reranker.Rerank(result, options)
 
     local top = result.selected
     local topScore = type(top) == "table" and (tonumber(top.score) or tonumber(top.confidence) or 0) or 0
+    if type(top) == "table" and Reranker.IsTacticalShortQuery(rawLower)
+        and string.find(tostring(top.patternID or ""), "context_reference", 1, true) ~= nil
+    then
+        Reranker.AppendFallbackCandidate(result, makePromotedCandidate(
+            rawText, "core.reranker.tactical_assess", "QUESTION", "QUESTION", "TACTICAL_ASSESS", "TACTICS", "tactics", 0.88
+        ))
+    end
     if topScore < 0.50 then
         if Reranker.IsVehicleBoardPhrase(rawLower) then
             return promoteCandidate(result, makePromotedCandidate(
@@ -284,10 +302,28 @@ function Reranker.Rerank(result, options)
                 rawText, "core.reranker.exit_vehicle",
                 "REQUEST", "REQUEST", "EXIT_VEHICLE", "VEHICLE", "vehicle", 0.90
             ))
-        elseif Reranker.IsTacticalTakeQuestion(rawLower) then
+        elseif Reranker.IsTacticalTakeQuestion(rawLower) or Reranker.IsTacticalShortQuery(rawLower) then
             return promoteCandidate(result, makePromotedCandidate(
                 rawText, "core.reranker.tactical_assess",
                 "QUESTION", "QUESTION", "TACTICAL_ASSESS", "TACTICS", "tactics", 0.88
+            ))
+        elseif Reranker.IsLetsTradePhrase(rawLower)
+            and not (options.strictCapabilities == true
+                and (type(options.capabilities) ~= "table" or options.capabilities["DT.trade"] ~= true))
+        then
+            return promoteCandidate(result, makePromotedCandidate(
+                rawText, "core.reranker.trade_open",
+                "REQUEST", "REQUEST", "TRADE_OPEN", "TRADE", "trade", 0.88
+            ))
+        elseif Reranker.IsBetterPricePhrase(rawLower) then
+            return promoteCandidate(result, makePromotedCandidate(
+                rawText, "core.reranker.haggle",
+                "REQUEST", "REQUEST", "HAGGLE", "PRICE", "haggle", 0.88
+            ))
+        elseif Reranker.IsExtraHourPhrase(rawLower) then
+            return promoteCandidate(result, makePromotedCandidate(
+                rawText, "core.reranker.delay_rendezvous",
+                "REQUEST", "REQUEST", "DELAY_RENDEZVOUS", "RENDEZVOUS", "rendezvous", 0.88
             ))
         end
     end

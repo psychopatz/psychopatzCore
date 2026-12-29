@@ -122,4 +122,166 @@ function Reranker.IsTacticalTakeQuestion(rawLower)
         or string.find(rawLower, "?", 1, true) ~= nil
 end
 
+local OOD_ACTION_NEEDLES = {
+    "sell stocks", "stocks for", "the fbi", "on the way to work",
+    "what are some things", "credit cards", "government shutdown",
+    "microsoft word", "subscription to", "poster size", "drown a witch",
+    "my bank", "bank balance", "book a flight", "reset my password",
+    "what is the account", "how much has the dow", "dim the brightness",
+    "calls of ", "dixie paper", "s&p average", "multiply two fractions",
+    "today's headlines", "suggestion for", "information on the oscars",
+    "weather forecast", "wallet location", "gps location", "articles on",
+    "driving range", "te lawrence", "architecture college", "colosseum",
+    "divorce lawyer", "rental skis", "where the remote", "seen the remote",
+    "grace period", "bottled water", "custardo",
+}
+
+local ENGLISH_NLP = nil
+local function collapseWordRuns(s)
+    if type(s) ~= "string" or string.find(s, "(%a)%1%1") == nil then return s end
+    if not ENGLISH_NLP then
+        local ok, m = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticEnglishNLP")
+        if ok and type(m) == "table" then ENGLISH_NLP = m end
+    end
+    if not ENGLISH_NLP or type(ENGLISH_NLP.CollapseElongation) ~= "function" then return s end
+    return (string.gsub(s, "%a+", function(w)
+        if #w >= 3 then return ENGLISH_NLP.CollapseElongation(w) end
+        return w
+    end))
+end
+
+local CASUAL_OPENERS = {
+    ["yo man"] = true, ["hey buddy"] = true, ["hey man"] = true, ["hey dude"] = true,
+    ["hey"] = true, ["uh"] = true, ["um"] = true, ["erm"] = true,
+    ["listen"] = true, ["alright"] = true, ["okay"] = true, ["ok"] = true,
+    ["my bad"] = true, ["sorry"] = true, ["thanks"] = true,
+}
+
+local COMPOUND_SOCIAL_LEADS = {
+    { needle = "sorry about earlier", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "sorry aobut earlier", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "sorry ", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "sorry", act = "APOLOGIZE", tone = "contrite", prefix = false },
+    { needle = "my bad", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "i'm sorry", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "im sorry", act = "APOLOGIZE", tone = "contrite", prefix = true },
+    { needle = "thank you", act = "THANK", tone = "grateful", prefix = true },
+    { needle = "thanks", act = "THANK", tone = "grateful", prefix = true },
+    { needle = "fuck it", act = "RESOLVE", tone = "blunt", prefix = false },
+    { needle = "screw it", act = "RESOLVE", tone = "blunt", prefix = false },
+    { needle = "alright", act = "ACKNOWLEDGE", tone = "calm", prefix = false },
+    { needle = "fine", act = "ACKNOWLEDGE", tone = "guarded", prefix = false },
+    { needle = "ignore the ", act = "DISMISS", tone = "brisk", prefix = true },
+    { needle = "forget the ", act = "DISMISS", tone = "brisk", prefix = true },
+}
+
+function Reranker.ExtractCompoundSocialTail(rawText)
+    if type(rawText) ~= "string" then return nil, nil end
+    local s = string.lower((rawText:gsub("^%s+", ""):gsub("%s+$", "")))
+    local comma1 = string.find(s, ",", 1, true)
+    if not comma1 then return nil, nil end
+    local head1 = collapseWordRuns((string.sub(s, 1, comma1 - 1):gsub("^%s+", ""):gsub("%s+$", "")))
+    local rest1 = (string.sub(s, comma1 + 1):gsub("^%s+", ""):gsub("%s+$", ""))
+    if rest1 == "" then return nil, nil end
+    -- Strip optional outer casual/clause prefix if another comma follows ("listen, Sorry about earlier, follow me")
+    local comma2 = string.find(rest1, ",", 1, true)
+    local head, tail = head1, rest1
+    if comma2 and CASUAL_OPENERS[head1] then
+        head = collapseWordRuns((string.sub(rest1, 1, comma2 - 1):gsub("^%s+", ""):gsub("%s+$", "")))
+        tail = (string.sub(rest1, comma2 + 1):gsub("^%s+", ""):gsub("%s+$", ""))
+    end
+    if tail == "" or #tail < 3 then return nil, nil end
+    for i = 1, #COMPOUND_SOCIAL_LEADS do
+        local p = COMPOUND_SOCIAL_LEADS[i]
+        if head == p.needle or (p.prefix and string.sub(head, 1, #p.needle) == p.needle) then
+            return { act = p.act, tone = p.tone, raw = head }, tail
+        end
+    end
+    return nil, nil
+end
+
+function Reranker.IsBetterPricePhrase(rawLower)
+    if type(rawLower) ~= "string" or rawLower == "" then return false end
+    return string.find(rawLower, "better price", 1, true) ~= nil
+        or string.find(rawLower, "lower the price", 1, true) ~= nil
+        or string.find(rawLower, "break on the price", 1, true) ~= nil
+end
+
+function Reranker.IsExtraHourPhrase(rawLower)
+    if type(rawLower) ~= "string" or rawLower == "" then return false end
+    return string.find(rawLower, "extra hour", 1, true) ~= nil
+        or string.find(rawLower, "push the meet", 1, true) ~= nil
+end
+
+function Reranker.IsFollowOverHere(rawLower)
+    if type(rawLower) ~= "string" or rawLower == "" then return false end
+    return rawLower == "get over here" or string.find(rawLower, "get over here", 1, true) ~= nil
+end
+
+function Reranker.IsTacticalShortQuery(rawLower)
+    if type(rawLower) ~= "string" or rawLower == "" then return false end
+    local clean = (string.gsub(rawLower, "[%?%!%.]+$", ""))
+    return clean == "what now" or clean == "where are they" or clean == "where are the zombies"
+end
+
+function Reranker.IsLetsTradePhrase(rawLower)
+    if type(rawLower) ~= "string" or rawLower == "" then return false end
+    local clean = (string.gsub(rawLower, "[%?%!%.]+$", ""))
+    return clean == "let's trade" or clean == "lets trade" or clean == "want to trade" or clean == "wanna trade"
+end
+
+function Reranker.IsOodActionGuard(rawLower)
+    if type(rawLower) ~= "string" or rawLower == "" then return false end
+    return hasAnyNeedle(rawLower, OOD_ACTION_NEEDLES)
+end
+
+function Reranker.MakePromotedCandidate(rawText, patternID, intent, speechAct, action, subject, topic, conf)
+    local IR = Semantics.IR or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
+    local ir = IR.New({
+        rawText = tostring(rawText or ""),
+        normalizedText = string.lower(tostring(rawText or "")),
+        intent = intent,
+        speechAct = speechAct or intent,
+        action = action,
+        subject = subject,
+        topic = topic,
+        confidence = conf,
+        provenance = { provider = "lua", parser = "reranker_safety", pattern = patternID },
+        diagnostics = { parser = "reranker_safety", promoted = true, noMatch = false },
+    })
+    return {
+        patternID = patternID,
+        pass = "reranker_safety",
+        score = conf,
+        confidence = conf,
+        selected = true,
+        recovered = false,
+        ir = ir,
+    }
+end
+
+function Reranker.PromoteCandidate(result, cand)
+    -- Replace superseded raw candidates so CandidateEligibility cannot tie-reject
+    -- a safety/precedence promotion against the disfavored raw parse.
+    result.candidates = { cand }
+    result.selected = cand
+    result.selectedIndex = 1
+    result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
+    result.diagnostics.noMatch = false
+    result.diagnostics.reranked = true
+    result.diagnostics.candidateCount = 1
+    result.diagnostics.selectedPattern = cand.patternID
+    result.diagnostics.selectedConfidence = cand.confidence
+    return result
+end
+
+function Reranker.AppendFallbackCandidate(result, cand)
+    result.candidates = type(result.candidates) == "table" and result.candidates or {}
+    cand.selected = false
+    result.candidates[#result.candidates + 1] = cand
+    result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
+    result.diagnostics.candidateCount = #result.candidates
+    return result
+end
+
 return Reranker

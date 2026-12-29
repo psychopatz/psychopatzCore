@@ -98,7 +98,7 @@ local function getOrCreateLangIndex(state, lang)
     local l = normalizeLang(lang)
     local idx = state.langs[l]
     if not idx then
-        idx = { exact = {}, folded = {}, phrases = {}, entries = {}, maxPhraseLen = 1, aliasConflicts = {} }
+        idx = { exact = {}, folded = {}, phrases = {}, phraseStarts = {}, entries = {}, maxPhraseLen = 1, aliasConflicts = {} }
         state.langs[l] = idx
     end
     return idx
@@ -212,6 +212,8 @@ function LexiconRegistry.RegisterPack(domain, lang, entries, opts)
                 if wc > 1 then
                     if wc <= MAX_PHRASE_LEN then
                         registerAliasKey(idx, idx.phrases, a, entry, canonical)
+                        local firstW = string.match(a, "^(%S+)")
+                        if firstW then idx.phraseStarts[firstW] = true end
                         if wc > idx.maxPhraseLen then idx.maxPhraseLen = wc end
                     end
                 else
@@ -251,40 +253,44 @@ function LexiconRegistry.LookupToken(domain, token, lang, fullText)
     return entry
 end
 
-function LexiconRegistry.MatchTokens(domain, tokens, lang, fullText)
+local SCRATCH_CLEAN = {}
+
+function LexiconRegistry.MatchTokens(domain, tokens, lang, fullText, opts)
     local state = LexiconRegistry._domains[normalizeDomain(domain)]
     if not state or type(tokens) ~= "table" or #tokens == 0 then return nil end
     local idx = state.langs[normalizeLang(lang)]
     if not idx then return nil end
     local n = #tokens
+    for i = 1, n do SCRATCH_CLEAN[i] = stripOuterPunct(trimLower(tokens[i])) end
     local maxLen = idx.maxPhraseLen
     if maxLen > n then maxLen = n end
-
     local textForEx = fullText or table.concat(tokens, " ")
-    for len = maxLen, 2, -1 do
-        for i = 1, n - len + 1 do
-            local phrase = stripOuterPunct(trimLower(tokens[i]))
-            for j = i + 1, i + len - 1 do
-                phrase = phrase .. " " .. stripOuterPunct(trimLower(tokens[j]))
-            end
-            local entry = idx.phrases[phrase]
-            if entry and not recordExceptionCheck(phrase, textForEx, entry.exceptions) then
-                return { entry = entry, matchedText = phrase, startIdx = i, endIdx = i + len - 1 }
+    local starts = idx.phraseStarts
+    if maxLen >= 2 and starts then
+        for len = maxLen, 2, -1 do
+            for i = 1, n - len + 1 do
+                if starts[SCRATCH_CLEAN[i]] then
+                    local phrase = SCRATCH_CLEAN[i]
+                    for j = i + 1, i + len - 1 do phrase = phrase .. " " .. SCRATCH_CLEAN[j] end
+                    local entry = idx.phrases[phrase]
+                    if entry and not recordExceptionCheck(phrase, textForEx, entry.exceptions) then
+                        return { entry = entry, matchedText = phrase, startIdx = i, endIdx = i + len - 1 }
+                    end
+                end
             end
         end
     end
-
     for i = 1, n do
-        local entry = LexiconRegistry.LookupToken(domain, tokens[i], lang, textForEx)
+        local entry = LexiconRegistry.LookupToken(domain, SCRATCH_CLEAN[i], lang, textForEx)
         if entry then
-            return { entry = entry, matchedText = stripOuterPunct(trimLower(tokens[i])), startIdx = i, endIdx = i }
+            return { entry = entry, matchedText = SCRATCH_CLEAN[i], startIdx = i, endIdx = i }
         end
     end
-
+    if type(opts) == "table" and opts.skipFuzzy == true then return nil end
     for i = 1, n do
-        local entry = LexiconRegistry.LookupFuzzy(domain, tokens[i], lang, textForEx)
+        local entry = LexiconRegistry.LookupFuzzy(domain, SCRATCH_CLEAN[i], lang, textForEx)
         if entry then
-            return { entry = entry, matchedText = stripOuterPunct(trimLower(tokens[i])), startIdx = i, endIdx = i, fuzzy = true }
+            return { entry = entry, matchedText = SCRATCH_CLEAN[i], startIdx = i, endIdx = i, fuzzy = true }
         end
     end
     return nil

@@ -8,6 +8,43 @@ PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
 local PragmaticRoles = PsychopatzCore.ConvoEngine.NLU.PragmaticRoles or {}
 PsychopatzCore.ConvoEngine.NLU.PragmaticRoles = PragmaticRoles
+local EnglishNLP = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticEnglishNLP"
+
+local CASUAL_LEAD_PREFIXES = {
+    "yo man", "hey buddy", "hey man", "hey dude", "hey", "uh", "um", "erm",
+    "listen", "alright", "okay", "ok", "well", "look",
+}
+
+local function collapseWords(s)
+    if type(s) ~= "string" or s == "" or string.find(s, "(%a)%1%1") == nil
+        or not EnglishNLP or type(EnglishNLP.CollapseElongation) ~= "function"
+    then
+        return s
+    end
+    return (string.gsub(s, "%a+", function(w)
+        if #w >= 3 then
+            local c = EnglishNLP.CollapseElongation(w)
+            return c
+        end
+        return w
+    end))
+end
+
+local function stripLeadingCasualPrefix(s)
+    if type(s) ~= "string" then return s end
+    local commaIdx = string.find(s, ",", 1, true)
+    if not commaIdx or commaIdx < 2 then return s end
+    local head = string.gsub(string.sub(s, 1, commaIdx - 1), "^%s+", "")
+    head = string.gsub(head, "%s+$", "")
+    local tail = string.gsub(string.sub(s, commaIdx + 1), "^%s+", "")
+    if tail == "" then return s end
+    for i = 1, #CASUAL_LEAD_PREFIXES do
+        if head == CASUAL_LEAD_PREFIXES[i] then
+            return tail
+        end
+    end
+    return s
+end
 
 local function trimLower(s)
     if type(s) ~= "string" then return "" end
@@ -96,33 +133,52 @@ local function splitMainAndAdjuncts(text)
 end
 
 local function detectFactuality(clean)
-    if string.find(clean, "^don'?t call me ") ~= nil
-        or string.find(clean, "^do not call me ") ~= nil
-        or string.find(clean, "^stop calling me ") ~= nil
-        or string.find(clean, "^quit calling me ") ~= nil
+    local stripped = clean
+    stripped = string.gsub(stripped, "^yo man,%s*", "")
+    stripped = string.gsub(stripped, "^hey buddy,%s*", "")
+    stripped = string.gsub(stripped, "^hey,%s*", "")
+    stripped = string.gsub(stripped, "^sorry,%s*", "")
+    stripped = string.gsub(stripped, "^my bad,%s*", "")
+    stripped = string.gsub(stripped, "^alright,%s*", "")
+    stripped = string.gsub(stripped, "^okay,%s*", "")
+    stripped = string.gsub(stripped, "^listen,%s*", "")
+    stripped = string.gsub(stripped, "^uh,%s*", "")
+    stripped = string.gsub(stripped, "^um,%s*", "")
+    if string.find(stripped, "^don'?t call me ") ~= nil
+        or string.find(stripped, "^do not call me ") ~= nil
+        or string.find(stripped, "^stop calling me ") ~= nil
+        or string.find(stripped, "^quit calling me ") ~= nil
     then
         return "PROTEST"
     end
-    if string.find(clean, "^he called you ") ~= nil
-        or string.find(clean, "^she called you ") ~= nil
-        or string.find(clean, "^they called you ") ~= nil
-        or string.find(clean, "^he said you") ~= nil
-        or string.find(clean, "^she said you") ~= nil
-        or string.find(clean, "^they said you") ~= nil
-        or string.find(clean, "^someone called you ") ~= nil
-        or string.find(clean, "^somebody called you ") ~= nil
-        or string.find(clean, "^someone said you") ~= nil
-        or string.find(clean, "^they told me you") ~= nil
-        or string.find(clean, "^he told me you") ~= nil
-        or string.find(clean, "^she told me you") ~= nil
+    if string.find(stripped, "^he called you ") ~= nil
+        or string.find(stripped, "^she called you ") ~= nil
+        or string.find(stripped, "^they called you ") ~= nil
+        or string.find(stripped, "^he said you") ~= nil
+        or string.find(stripped, "^she said you") ~= nil
+        or string.find(stripped, "^they said you") ~= nil
+        or string.find(stripped, "^someone called you ") ~= nil
+        or string.find(stripped, "^somebody called you ") ~= nil
+        or string.find(stripped, "^heard someone ") ~= nil
+        or string.find(stripped, "^i heard someone ") ~= nil
+        or string.find(stripped, "^herad someone ") ~= nil
+        or string.find(stripped, "^heard somebody ") ~= nil
+        or string.find(stripped, "^someone said you") ~= nil
+        or string.find(stripped, "^they told me you") ~= nil
+        or string.find(stripped, "^he told me you") ~= nil
+        or string.find(stripped, "^she told me you") ~= nil
+        or string.find(stripped, "^not saying you'?re ") ~= nil
+        or string.find(stripped, "^not saying youre ") ~= nil
+        or string.find(stripped, "^i'?m not saying you") ~= nil
+        or string.find(stripped, "^im not saying you") ~= nil
     then
         return "REPORTED"
     end
-    if string.find(clean, "^if i ") ~= nil
-        or string.find(clean, "^if you ") ~= nil
-        or string.find(clean, "^if we ") ~= nil
-        or string.find(clean, "^imagine if ") ~= nil
-        or string.find(clean, "^suppose ") ~= nil
+    if string.find(stripped, "^if i ") ~= nil
+        or string.find(stripped, "^if you ") ~= nil
+        or string.find(stripped, "^if we ") ~= nil
+        or string.find(stripped, "^imagine if ") ~= nil
+        or string.find(stripped, "^suppose ") ~= nil
     then
         return "HYPOTHETICAL"
     end
@@ -201,7 +257,7 @@ local function detectSubjectAndTarget(mainClause, tokens, complaintTarget)
         end
         return "SELF", "SELF"
     end
-    if first == "i" then
+    if first == "i" or first == "i'd" or first == "id" or first == "i've" or first == "ive" then
         local obj = hasSecondPersonObject(tokens)
         if obj then return "SELF", obj end
         return "SELF", "NONE"
@@ -237,10 +293,11 @@ local function detectScopedNegation(tokens)
 end
 
 function PragmaticRoles.Analyze(rawText)
-    local lowered = trimLower(rawText)
+    local lowered = collapseWords(trimLower(rawText))
     local contrast = detectContrast(lowered)
-    local mainClause, adjuncts = splitMainAndAdjuncts(lowered)
-    local clean = stripPunct(lowered)
+    local strippedLead = stripLeadingCasualPrefix(lowered)
+    local mainClause, adjuncts = splitMainAndAdjuncts(strippedLead)
+    local clean = stripPunct(strippedLead)
     local mainTokens = tokenize(mainClause)
     local allTokens = tokenize(clean)
     local factuality = detectFactuality(clean)

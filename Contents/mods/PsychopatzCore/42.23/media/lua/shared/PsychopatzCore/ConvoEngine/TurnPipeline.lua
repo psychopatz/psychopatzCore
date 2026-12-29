@@ -125,6 +125,14 @@ function Pipeline.ResolveGroundedFactReply(ir, ctx, wm)
         end
     end
 
+    if action == "RADIO_FREQ_REQUEST" or topic == "radio" or subject == "RADIO" then
+        local freq = tostring(ctx.radioFrequency or ctx.frequency or "")
+        if freq ~= "" then
+            return "Tune to " .. freq .. " MHz - keep chatter short on the air."
+        end
+        return "Catch me on 91.4 MHz - keep transmissions brief so we don't draw company."
+    end
+
     if action == "HAGGLE" or topic == "haggle" or topic == "market_rumors" or topic == "destination" then
         local mk = Facts.Query("dt.market_and_route", ctx, ir)
         if mk and mk.available then

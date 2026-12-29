@@ -136,6 +136,7 @@ function Matcher.Build(normalized, options)
     while tokenIndex <= #tokens do
         local selected
         local length
+        -- Pass 1: O(1) exact alias & verb-form longest-match scan
         for length = maxPhraseTokens, 1, -1 do
             local last = tokenIndex + length - 1
             if last <= #tokens then
@@ -183,29 +184,45 @@ function Matcher.Build(normalized, options)
                     }
                     break
                 end
+            end
+        end
 
-                local fuzzy = fuzzyEnabled
-                    and FuzzyMatcher.Find(candidatePhrase, options) or nil
-                if fuzzy and #fuzzy.matches > 0 then
-                    local id
-                    local candidates
-                    id, candidates = bestFuzzyConcept(fuzzy.matches)
-                    selected = {
-                        kind = "concept",
-                        id = id,
-                        candidates = candidates,
-                        allCandidates = collectAllCandidates(fuzzy.matches),
-                        text = candidatePhrase,
-                        matchedAlias = fuzzy.matches[1].alias,
-                        matchType = "fuzzy",
-                        fuzzy = true,
-                        editDistance = fuzzy.distance,
-                        fuzzyScanTruncated = fuzzy.truncated,
-                        startToken = tokenIndex,
-                        endToken = last,
-                    }
-                    break
+        -- Pass 2: bounded fuzzy fallback (1 full-span check at token 1 for multi-word
+        -- topic/intent typos + 1-word fuzzy per token; O(1) bucketed by first byte & length).
+        if not selected and fuzzyEnabled then
+            local fuzzy = nil
+            local matchedEnd = tokenIndex
+            local candidatePhrase = tokens[tokenIndex]
+            if tokenIndex == 1 and #tokens >= 2 and #tokens <= maxPhraseTokens then
+                local fullPhrase = phrase(tokens, 1, #tokens)
+                local fullFuzzy = FuzzyMatcher.Find(fullPhrase, options)
+                if fullFuzzy and #fullFuzzy.matches > 0 then
+                    fuzzy = fullFuzzy
+                    candidatePhrase = fullPhrase
+                    matchedEnd = #tokens
                 end
+            end
+            if not fuzzy then
+                fuzzy = FuzzyMatcher.Find(candidatePhrase, options)
+            end
+            if fuzzy and #fuzzy.matches > 0 then
+                local id
+                local candidates
+                id, candidates = bestFuzzyConcept(fuzzy.matches)
+                selected = {
+                    kind = "concept",
+                    id = id,
+                    candidates = candidates,
+                    allCandidates = collectAllCandidates(fuzzy.matches),
+                    text = candidatePhrase,
+                    matchedAlias = fuzzy.matches[1].alias,
+                    matchType = "fuzzy",
+                    fuzzy = true,
+                    editDistance = fuzzy.distance,
+                    fuzzyScanTruncated = fuzzy.truncated,
+                    startToken = tokenIndex,
+                    endToken = matchedEnd,
+                }
             end
         end
 

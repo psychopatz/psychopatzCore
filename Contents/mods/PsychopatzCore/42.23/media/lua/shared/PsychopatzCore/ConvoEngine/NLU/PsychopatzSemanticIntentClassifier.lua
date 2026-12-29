@@ -1,10 +1,4 @@
--- Mod-agnostic Tier-3 Dataset-Backed Intent Classifier.
--- Scores cleaned coreText against compiled intent datasets using:
---   1) O(1) exact normalized phrase lookup (high confidence, 0.88), and
---   2) TF-IDF weighted token + character 3-gram cosine similarity (typo-tolerant),
---      gated by strict minimum score (>= 0.62) and margin (>= 0.12) to prevent
---      false positives on gibberish or ambiguous inputs.
---
+-- Tier-3 Dataset-Backed Intent Classifier (O(1) exact + TF-IDF char-3gram cosine).
 -- Pure Lua 5.1 / Kahlua2-safe; zero external dependencies.
 
 PsychopatzCore = PsychopatzCore or {}
@@ -12,18 +6,16 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 
 local Semantics = PsychopatzCore.ConvoEngine.NLU
-local IR = Semantics.IR
-    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
-local VerbFrame = Semantics.VerbFrameParser
-    or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticVerbFrameParser"
-
+local IR = Semantics.IR or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
+local VerbFrame = Semantics.VerbFrameParser or require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticVerbFrameParser"
 local Classifier = Semantics.IntentClassifier or {}
 Semantics.IntentClassifier = Classifier
+require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIntentClassifier_Slots"
 
 Classifier.VERSION = 1
-Classifier.DEFAULT_MIN_SCORE = 0.28
-Classifier.DEFAULT_MIN_MARGIN = 0.09
-Classifier.DEFAULT_MIN_RATIO = 1.35
+Classifier.DEFAULT_MIN_SCORE = 0.50
+Classifier.DEFAULT_MIN_MARGIN = 0.10
+Classifier.DEFAULT_MIN_RATIO = 1.42
 Classifier.EXACT_PHRASE_SCORE = 0.88
 
 Classifier.Datasets = Classifier.Datasets or {}
@@ -188,74 +180,12 @@ function Classifier.ResetDatasets()
     return true
 end
 
--- Lightweight post-classification slot extraction so Tier-3 matches on
--- indirect phrasing ("let's hole up in that clinic") keep spatial/source
--- slots and quantity instead of dropping them.
-local SPATIAL_PREPS = {
-    ["in"] = "spatial", inside = "spatial", at = "spatial",
-    by = "spatial", near = "spatial", into = "spatial",
-    to = "spatial", toward = "spatial", towards = "spatial",
-    from = "source",
-}
-
-local SLOT_DETS = {
-    the = true, this = true, that = true, a = true, an = true,
-    my = true, our = true, your = true, some = true,
-    nearest = true, closest = true,
-}
-
-local SLOT_STOP = {
-    ["for"] = true, ["and"] = true, ["then"] = true, ["now"] = true,
-    ["please"] = true, ["okay"] = true, ["ok"] = true, ["tonight"] = true,
-}
-
-local DEST_ACTIONS = {
-    CAMP = true, MOVE = true, WAIT_AT = true, GUARD = true, STORE = true,
-}
-
-local function extractImplicitSlots(normalized, action)
-    local slots = {}
-    if type(normalized) ~= "table" then return slots end
-    if normalized.quantity ~= nil then slots.quantity = normalized.quantity end
-    local tokens = normalized.tokens
-    if type(tokens) ~= "table" or #tokens < 2 then return slots end
-    local destAction = DEST_ACTIONS[string.upper(tostring(action or ""))] == true
-    for i = 1, #tokens - 1 do
-        local role = SPATIAL_PREPS[tokens[i]]
-        if role then
-            local j = i + 1
-            while j <= #tokens and SLOT_DETS[tokens[j]] do j = j + 1 end
-            local words = {}
-            while j <= #tokens and #words < 3
-                and not SLOT_STOP[tokens[j]]
-                and not SPATIAL_PREPS[tokens[j]]
-            do
-                words[#words + 1] = tokens[j]
-                j = j + 1
-            end
-            if #words > 0 then
-                local value = { text = table.concat(words, " ") }
-                if role == "source" then
-                    slots.source = slots.source or value
-                elseif destAction then
-                    slots.destination = slots.destination or value
-                else
-                    slots.target = slots.target or value
-                end
-            end
-        end
-    end
-    return slots
-end
-
-Classifier.ExtractImplicitSlots = extractImplicitSlots
-
 local function buildIRCandidate(normalized, spec, score, matchKind, negated)
     local action = spec.action
     if negated and action and VerbFrame and type(VerbFrame.ResolveNegatedAction) == "function" then
         action = VerbFrame.ResolveNegatedAction(action)
     end
-    local extracted = extractImplicitSlots(normalized, action)
+    local extracted = Classifier.ExtractImplicitSlots(normalized, action)
     local ir = IR.New({
         rawText = normalized.rawText,
         normalizedText = normalized.normalizedText,
@@ -326,10 +256,19 @@ function Classifier.Classify(normalized, options)
     local minMargin = tonumber(options.intentMinMargin) or Classifier.DEFAULT_MIN_MARGIN
 
     -- 1) O(1) exact normalized phrase lookup across registered datasets
+    -- (also checks O(#w) interior adjacent-transposition repair on OOV tokens).
+    local repairedNorm = nil
     for d = 1, #Classifier.DatasetOrder do
         local ds = Classifier.Datasets[Classifier.DatasetOrder[d]]
         if type(ds) == "table" and type(ds.exact) == "table" and type(ds.intents) == "table" then
             local exactKey = ds.exact[normText]
+            if not exactKey and type(Classifier.RepairTranspositions) == "function" then
+                local rep = Classifier.RepairTranspositions(normText, ds.idf)
+                if rep then
+                    repairedNorm = repairedNorm or rep
+                    exactKey = ds.exact[rep]
+                end
+            end
             if exactKey and ds.intents[exactKey] then
                 return buildIRCandidate(
                     normalized,
@@ -343,7 +282,11 @@ function Classifier.Classify(normalized, options)
     end
 
     -- 2) TF-IDF weighted token + char-3gram cosine similarity against prototypes
-    local feats = extractFeatures(normText)
+    local scoreText = repairedNorm or normText
+    if type(Classifier.IsOodForTfidf) == "function" and Classifier.IsOodForTfidf(scoreText) then
+        return nil
+    end
+    local feats = extractFeatures(scoreText)
     local bestSpec, bestScore, secondScore = nil, 0, 0
 
     for d = 1, #Classifier.DatasetOrder do

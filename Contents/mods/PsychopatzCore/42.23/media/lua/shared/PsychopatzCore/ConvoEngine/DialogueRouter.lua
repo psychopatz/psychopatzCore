@@ -240,9 +240,11 @@ function Router:Preview(text, context, options)
     return previewInternal(self, text, context, options, true)
 end
 
-function Router:ProcessIR(ir, context, options)
+function Router:ProcessIR(ir, context, options, alreadyResolved)
     options = options or self.options
-    ir = self:ResolveIR(ir, context, options)
+    if alreadyResolved ~= true then
+        ir = self:ResolveIR(ir, context, options)
+    end
     local valid, validationReason = IR.Validate(ir)
     if valid ~= true then
         return {
@@ -308,7 +310,7 @@ function Router:Process(text, context, options)
         preview.kind = "semantic_dialogue_result"
         return preview
     end
-    return self:ProcessIR(preview.ir, context, options)
+    return self:ProcessIR(preview.ir, context, options, true)
 end
 
 function Router:Snapshot()

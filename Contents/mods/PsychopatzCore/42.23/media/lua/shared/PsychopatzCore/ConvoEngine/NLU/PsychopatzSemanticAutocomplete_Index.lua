@@ -160,7 +160,9 @@ function Internal.EnsureIndex()
                 local alias = def.aliases[i]
                 if type(alias) == "string" then
                     if string.find(alias, " ", 1, true) then
-                        addPhrase(phrasesByP2, seenPhrases, alias)
+                        -- Concept aliases are sub-clause building blocks (e.g. "carry any",
+                        -- "canned food"), not standalone executable utterances; index their
+                        -- words for word completion without polluting standalone phrase chips.
                         for w in string.gmatch(alias, "%S+") do
                             addWord(wordsByP1, wordsByLen, knownWords, w)
                         end

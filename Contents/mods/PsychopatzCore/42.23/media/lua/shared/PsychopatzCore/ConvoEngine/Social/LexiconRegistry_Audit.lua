@@ -33,8 +33,16 @@ local FUZZY_SKIP_WORDS = {
     wood = true, iron = true, rope = true, tape = true, drug = true, pill = true,
     care = true, cool = true, nice = true, kind = true, glad = true,
     lower = true, pick = true, pack = true, price = true, cover = true,
-    power = true, tower = true, later = true, water = true, carry = true,
+    power = true, tower = true, later = true, carry = true,
     trade = true, deal = true, meet = true, watch = true, leave = true,
+    there = true, their = true, where = true, about = true, could = true,
+    would = true, should = true, after = true, before = true, still = true,
+    right = true, really = true, around = true, other = true, anything = true,
+    through = true, shoot = true, friendly = true, situation = true, chance = true,
+    survivors = true, winter = true, patch = true, forget = true, earlier = true,
+    thanks = true, sorry = true, please = true, follow = true, guard = true,
+    house = true, vehicle = true, truck = true, radio = true, today = true,
+    night = true, morning = true, maybe = true, never = true, always = true,
 }
 
 local function isEditDistOne(a, b)
@@ -136,6 +144,67 @@ function AuditMod.Attach(LexiconRegistry, helpers)
         return token
     end
 
+    local function ensureFuzzyIndex(idx)
+        if idx._fuzzyCount == #idx.entries and type(idx._fuzzyByFirst) == "table" then
+            return idx._fuzzyByFirst, idx._trFirstLen
+        end
+        local byFirst = {}
+        local trFirstLen = {}
+        for i = 1, #idx.entries do
+            local e = idx.entries[i]
+            if e.mirrorable == true and not string.find(e.canonical, " ", 1, true) and #e.canonical >= 4 then
+                local fb = string.byte(e.canonical, 1)
+                byFirst[fb] = byFirst[fb] or {}
+                byFirst[fb][#byFirst[fb] + 1] = e
+            end
+        end
+        for k in pairs(idx.exact) do
+            local lk = #k
+            if lk >= 5 and lk <= 20 then
+                trFirstLen[string.byte(k, 1) * 32 + lk] = true
+            end
+        end
+        for k in pairs(idx.folded) do
+            local lk = #k
+            if lk >= 5 and lk <= 20 then
+                trFirstLen[string.byte(k, 1) * 32 + lk] = true
+            end
+        end
+        idx._fuzzyByFirst = byFirst
+        idx._trFirstLen = trFirstLen
+        idx._fuzzyCount = #idx.entries
+        return byFirst, trFirstLen
+    end
+
+    local function lookupInteriorTransposition(idx, trFirstLen, folded, fullText)
+        local len = #folded
+        if len < 5 or len > 20 then return nil end
+        local fb = string.byte(folded, 1)
+        if not trFirstLen[fb * 32 + len]
+            and not trFirstLen[fb * 32 + len - 1]
+            and not trFirstLen[fb * 32 + len - 2]
+            and not trFirstLen[fb * 32 + len - 3]
+        then
+            return nil
+        end
+        for i = 2, len - 2 do
+            local c1 = string.sub(folded, i, i)
+            local c2 = string.sub(folded, i + 1, i + 1)
+            if c1 ~= c2 then
+                local cand = string.sub(folded, 1, i - 1) .. c2 .. c1 .. string.sub(folded, i + 2)
+                local e = idx.exact[cand] or idx.folded[cand]
+                if not e then
+                    local lm = LexiconRegistry.Lemmatize(cand)
+                    if lm ~= cand then e = idx.exact[lm] or idx.folded[lm] end
+                end
+                if e and not recordExceptionCheck(folded, fullText or folded, e.exceptions) then
+                    return e
+                end
+            end
+        end
+        return nil
+    end
+
     function LexiconRegistry.LookupFuzzy(domain, token, lang, fullText)
         local state = LexiconRegistry._domains[normalizeDomain(domain)]
         if not state or type(token) ~= "string" then return nil end
@@ -143,13 +212,17 @@ function AuditMod.Attach(LexiconRegistry, helpers)
         if not idx then return nil end
         local folded = LexiconRegistry.NormalizeToken(token)
         if #folded < 5 or FUZZY_SKIP_WORDS[folded] then return nil end
-        for i = 1, #idx.entries do
-            local e = idx.entries[i]
-            if e.mirrorable == true and not string.find(e.canonical, " ", 1, true) and #e.canonical >= 4 then
-                if isEditDistOne(folded, e.canonical) then
-                    if not recordExceptionCheck(folded, fullText or folded, e.exceptions) then
-                        return e
-                    end
+        local byFirst, trFirstLen = ensureFuzzyIndex(idx)
+        -- Fast O(#w) interior adjacent-transposition hash check (gated by O(1) first+len set).
+        local trHit = lookupInteriorTransposition(idx, trFirstLen, folded, fullText)
+        if trHit then return trHit end
+        local bucket = byFirst[string.byte(folded, 1)]
+        if type(bucket) ~= "table" then return nil end
+        for i = 1, #bucket do
+            local e = bucket[i]
+            if isEditDistOne(folded, e.canonical) then
+                if not recordExceptionCheck(folded, fullText or folded, e.exceptions) then
+                    return e
                 end
             end
         end

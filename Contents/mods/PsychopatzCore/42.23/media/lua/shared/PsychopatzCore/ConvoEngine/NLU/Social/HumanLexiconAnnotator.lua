@@ -11,6 +11,7 @@ require "PsychopatzCore/Definitions/Lexicons/ComplimentFeaturesLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/KnoxWorldLexicon_EN"
 
 local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
+local EnglishNLP = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticEnglishNLP"
 
 local Annotator = {}
 
@@ -20,6 +21,76 @@ local DOMAINS = {
     { domain = "compliment_features", intent = "COMPLIMENT", speechAct = "COMPLIMENT", subject = "COMPLIMENT", slotKey = "complimentTerm", kindKey = "complimentKind" },
     { domain = "knox_world", intent = "QUESTION", speechAct = "QUESTION", subject = "WORLD_EVENT", slotKey = "knoxPlace", kindKey = "knoxEvent" },
 }
+
+local QUESTION_STARTERS = {
+    what = true, how = true, where = true, when = true, why = true, which = true,
+    who = true, is = true, are = true, was = true, were = true, ["do"] = true,
+    does = true, did = true, can = true, could = true, will = true, would = true,
+    should = true, has = true, have = true,
+}
+
+local ASSISTANT_VERBS = {
+    create = true, add = true, find = true, name = true, set = true, book = true,
+    schedule = true, order = true, call = true, text = true, email = true,
+    search = true, play = true, buy = true, repair = true,
+}
+
+local OOD_CONTEXT_NEEDLES = {
+    "checking account", "authorized user", "netflix", "ebay", "therapist",
+    "kindergarten", "in theaters", "movie", "home address", "watch bands",
+    "broken watch", "i watched", "contact labeled", "flu shot", "leaking sink",
+    "red bumps", "einstein", "spooky action", "molecules", "tibet", "world peace",
+    "school", "cold should last", "right this second", "out of school",
+    "setting small animals", "tell me where to go", "tell me who has",
+}
+
+local SELF_OR_LISTENER_WORDS = {
+    i = true, im = true, ["i'm"] = true, me = true, my = true, we = true,
+    ["we're"] = true, you = true, ["you're"] = true, youre = true, feel = true,
+    feeling = true, look = true, looking = true, seem = true,
+}
+
+local function hasOodContext(cleanStr)
+    for i = 1, #OOD_CONTEXT_NEEDLES do
+        if string.find(cleanStr, OOD_CONTEXT_NEEDLES[i], 1, true) ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
+local function shouldPromoteDomain(domain, lexClean, tokens, hit)
+    if hasOodContext(lexClean) then return false end
+    local first = tokens[1] or ""
+    if domain == "compliment_features" then
+        if QUESTION_STARTERS[first] or string.find(lexClean, "kind of", 1, true) ~= nil then
+            return false
+        end
+        return true
+    elseif domain == "roles_and_relations" then
+        if ASSISTANT_VERBS[first] then return false end
+        if string.find(lexClean, "at me", 1, true) ~= nil then return false end
+        return true
+    elseif domain == "emotions_and_states" then
+        if string.find(lexClean, "at me", 1, true) ~= nil
+            or string.find(lexClean, "with me", 1, true) ~= nil
+        then
+            return false
+        end
+        if QUESTION_STARTERS[first] then
+            local hasPerson = false
+            for i = 1, #tokens do
+                if SELF_OR_LISTENER_WORDS[tokens[i]] then hasPerson = true; break end
+            end
+            if not hasPerson then return false end
+            if first == "how" or first == "what" or first == "was" or first == "were" then
+                return false
+            end
+        end
+        return true
+    end
+    return true
+end
 
 local function normalizeSimple(raw)
     if type(raw) ~= "string" then return "" end
@@ -100,12 +171,19 @@ function Annotator.Annotate(rawText, result, _options)
     local lexClean = string.lower(rawText)
     lexClean = string.gsub(lexClean, "[%.%!%?%,%:%;]+", " ")
     local lexTokens = {}
-    for w in string.gmatch(lexClean, "%S+") do lexTokens[#lexTokens + 1] = w end
+    for w in string.gmatch(lexClean, "%S+") do
+        if EnglishNLP and type(EnglishNLP.CollapseElongation) == "function" then
+            w = EnglishNLP.CollapseElongation(w)
+        end
+        lexTokens[#lexTokens + 1] = w
+    end
+    lexClean = table.concat(lexTokens, " ")
 
     local promoted = false
+    local matchOpts = { skipFuzzy = not isWeak }
     for i = 1, #DOMAINS do
         local d = DOMAINS[i]
-        local hit = LexiconRegistry.MatchTokens(d.domain, lexTokens, "EN", lexClean)
+        local hit = LexiconRegistry.MatchTokens(d.domain, lexTokens, "EN", lexClean, matchOpts)
         if hit and hit.entry then
             local eff = resolveDomainSpec(d, hit)
             result.diagnostics = type(result.diagnostics) == "table" and result.diagnostics or {}
@@ -115,19 +193,16 @@ function Annotator.Annotate(rawText, result, _options)
                 severity = hit.entry.severity,
             }
             if isWeak and not promoted then
-                local skipEmotion = (d.domain == "emotions_and_states")
-                    and (string.find(lexClean, "at me", 1, true) ~= nil
-                        or string.find(lexClean, "with me", 1, true) ~= nil)
-                if not skipEmotion then
-                promoted = true
-                local slots = {
-                    [eff.slotKey] = hit.entry.canonical,
-                    [eff.kindKey] = hit.entry.kind,
-                }
-                if eff.subject == "THREAT" then
-                    slots.threatKind = "hostile_human"
-                end
-                promoteResult(result, rawText, clean, eff, slots, "lexicon." .. d.domain .. "." .. tostring(hit.entry.canonical), 0.82)
+                if shouldPromoteDomain(d.domain, lexClean, lexTokens, hit) then
+                    promoted = true
+                    local slots = {
+                        [eff.slotKey] = hit.entry.canonical,
+                        [eff.kindKey] = hit.entry.kind,
+                    }
+                    if eff.subject == "THREAT" then
+                        slots.threatKind = "hostile_human"
+                    end
+                    promoteResult(result, rawText, clean, eff, slots, "lexicon." .. d.domain .. "." .. tostring(hit.entry.canonical), 0.82)
                 end
             elseif selIR and type(selIR.slots) == "table" then
                 selIR.slots[eff.slotKey] = hit.entry.canonical

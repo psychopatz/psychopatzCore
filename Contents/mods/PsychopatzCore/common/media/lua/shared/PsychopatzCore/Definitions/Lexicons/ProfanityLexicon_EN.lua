@@ -266,7 +266,6 @@ local ENTRIES = {
     { canonical = "pikey", form = "noun", kind = "hate_speech", severity = "severe", aliases = { "pikey", "pikeys" } },
     { canonical = "piss pig", form = "phrase", kind = "vulgar", severity = "severe", aliases = { "piss pig", "pisspig" } },
     { canonical = "pissing", form = "noun", kind = "vulgar", severity = "moderate", aliases = { "pissing" } },
-    { canonical = "playboy", form = "noun", kind = "vulgar", severity = "moderate", aliases = { "playboy" } },
     { canonical = "pnigerophilia", form = "noun", kind = "vulgar", severity = "moderate", aliases = { "pnigerophile", "pnigerophilia", "pnigophile", "pnigophilia" } },
     { canonical = "ponyboy", form = "noun", kind = "vulgar", severity = "moderate", aliases = { "pony boy", "pony-boy", "ponyboy" } },
     { canonical = "ponygirl", form = "noun", kind = "vulgar", severity = "moderate", aliases = { "pony girl", "pony-girl", "ponygirl" } },

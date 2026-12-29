@@ -184,29 +184,38 @@ function Registry.GetPatterns()
     return Registry.OrderedPatterns
 end
 
-function Registry.GetCandidatePatterns(symbols, normalized)
-    local idx = ensurePatternIndex()
-    local entries = {}
-    local seen = {}
-    local function addBucket(bucket)
-        if type(bucket) ~= "table" then return end
-        for i = 1, #bucket do
-            local entry = bucket[i]
-            if not seen[entry.order] then
-                seen[entry.order] = true
-                entries[#entries + 1] = entry
-            end
+local SCRATCH_ENTRIES = {}
+local SCRATCH_SEEN = {}
+
+local function addBucketStatic(bucket, entries, seen)
+    if type(bucket) ~= "table" then return end
+    for i = 1, #bucket do
+        local entry = bucket[i]
+        local ord = entry.order
+        if not seen[ord] then
+            seen[ord] = true
+            entries[#entries + 1] = entry
         end
     end
+end
 
-    addBucket(idx.unanchored)
+function Registry.GetCandidatePatterns(symbols, normalized)
+    local idx = ensurePatternIndex()
+    local entries = SCRATCH_ENTRIES
+    local seen = SCRATCH_SEEN
+    for i = #entries, 1, -1 do
+        seen[entries[i].order] = nil
+        entries[i] = nil
+    end
+
+    addBucketStatic(idx.unanchored, entries, seen)
 
     if type(normalized) == "table"
         and type(normalized.normalizedText) == "string"
         and normalized.normalizedText ~= ""
         and idx.byExactPhrase
     then
-        addBucket(idx.byExactPhrase[normalized.normalizedText])
+        addBucketStatic(idx.byExactPhrase[normalized.normalizedText], entries, seen)
     end
 
     if type(symbols) == "table" then
@@ -214,16 +223,17 @@ function Registry.GetCandidatePatterns(symbols, normalized)
             local sym = symbols[i]
             if type(sym) == "table" then
                 if sym.id ~= nil then
-                    addBucket(idx.byConcept[tostring(sym.id)])
+                    addBucketStatic(idx.byConcept[tostring(sym.id)], entries, seen)
                 end
                 if type(sym.allCandidates) == "table" then
                     for j = 1, #sym.allCandidates do
-                        addBucket(idx.byConcept[tostring(sym.allCandidates[j])])
+                        addBucketStatic(idx.byConcept[tostring(sym.allCandidates[j])], entries, seen)
                     end
                 end
                 if type(sym.text) == "string" and sym.text ~= "" then
-                    local firstWord = string.match(sym.text, "^(%S+)")
-                    if firstWord then addBucket(idx.byLiteral[firstWord]) end
+                    local sp = string.find(sym.text, " ", 1, true)
+                    local firstWord = sp and string.sub(sym.text, 1, sp - 1) or sym.text
+                    if firstWord ~= "" then addBucketStatic(idx.byLiteral[firstWord], entries, seen) end
                 end
             end
         end
@@ -231,20 +241,21 @@ function Registry.GetCandidatePatterns(symbols, normalized)
 
     if type(normalized) == "table" then
         local tokens = normalized.tokens
+        local lemmas = normalized.lemmas
         if type(tokens) == "table" then
             for i = 1, #tokens do
-                addBucket(idx.byLiteral[tokens[i]])
-            end
-        end
-        local lemmas = normalized.lemmas
-        if type(lemmas) == "table" then
-            for i = 1, #lemmas do
-                addBucket(idx.byLiteral[lemmas[i]])
+                local tok = tokens[i]
+                addBucketStatic(idx.byLiteral[tok], entries, seen)
+                if type(lemmas) == "table" and lemmas[i] ~= nil and lemmas[i] ~= tok then
+                    addBucketStatic(idx.byLiteral[lemmas[i]], entries, seen)
+                end
             end
         end
     end
 
-    PC_Util.sort(entries, compareByOrder)
+    if #entries > 1 then
+        PC_Util.sort(entries, compareByOrder)
+    end
     local out = {}
     for i = 1, #entries do
         out[i] = entries[i].pattern

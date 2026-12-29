@@ -76,8 +76,15 @@ PreParser.ModalPrefixes = PreParser.ModalPrefixes or {
     { phrase = "ok",                  modality = "imperative" },
     { phrase = "well",                modality = "suggestion" },
     { phrase = "so",                  modality = "suggestion" },
+    { phrase = "hey buddy",           modality = "imperative" },
+    { phrase = "hey man",             modality = "imperative" },
+    { phrase = "hey dude",            modality = "imperative" },
+    { phrase = "yo man",              modality = "imperative" },
     { phrase = "hey",                 modality = "imperative" },
     { phrase = "yo",                  modality = "imperative" },
+    { phrase = "uh",                  modality = "suggestion" },
+    { phrase = "um",                  modality = "suggestion" },
+    { phrase = "erm",                 modality = "suggestion" },
     { phrase = "listen",              modality = "imperative" },
 }
 

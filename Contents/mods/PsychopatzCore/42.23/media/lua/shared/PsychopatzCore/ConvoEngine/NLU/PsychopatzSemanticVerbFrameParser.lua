@@ -120,7 +120,40 @@ local _ir = IR
 require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticVerbFrameParser_Frames"
 require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticVerbFrameParser_Parse"
 
+local NON_IMPERATIVE_STARTERS = {
+    what = true, who = true, where = true, when = true, why = true,
+    how = true, which = true, is = true, are = true, was = true,
+    were = true, does = true, did = true, has = true, should = true,
+    shuold = true, so = true,
+}
+
+local OOD_VERB_NEEDLES = {
+    "checking account", "bank account", "personal information", "stories on instagram",
+    "instagram", "in a movie", "use a laugh", "close the account", "money out of",
+    "articles on", "weather forecast", "wallet location", "gps location",
+    "information on", "suggestion for", "better plans", "divorce lawyer",
+    "rental skis", "driving range", "architecture college", "colosseum",
+    "remedies to", "resources to", "hang out around this house often",
+    "stop sign", "should we ", "fight or run", "search up", "search all",
+    "ferris wheel", "search history", "appliance repairman",
+}
+
+local function isBlockedByOodOrQuestion(normalized)
+    if type(normalized) ~= "table" then return true end
+    local tokens = normalized.tokens
+    if type(tokens) ~= "table" or #tokens == 0 then return true end
+    if NON_IMPERATIVE_STARTERS[tokens[1]] then return true end
+    local rawLow = string.lower(tostring(normalized.rawText or normalized.normalizedText or ""))
+    for i = 1, #OOD_VERB_NEEDLES do
+        if string.find(rawLow, OOD_VERB_NEEDLES[i], 1, true) ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
 function VerbFrame.Parse(normalized, symbols, parseOpts)
+    if isBlockedByOodOrQuestion(normalized) then return nil end
     local candidate, usedFuzzy = Internal.ParseInner(normalized, symbols, parseOpts)
     if candidate and usedFuzzy then
         candidate.fuzzy = true

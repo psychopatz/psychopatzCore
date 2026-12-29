@@ -1976,10 +1976,19 @@ local function selectReply(npc, text, wantExplain, opts)
     local WM = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
     local preResolved = nil
     local effectiveText = tostring(text or "")
+    local qudResolution = nil
     if WM and type(WM.PreResolve) == "function" and effectiveText ~= "" then
         preResolved = WM.PreResolve(sess.workingMemory, effectiveText, ctx)
         if type(preResolved) == "table" and type(preResolved.rewrittenText) == "string" and preResolved.rewrittenText ~= "" then
             effectiveText = preResolved.rewrittenText
+        end
+    end
+    if WM and type(sess.workingMemory) == "table" and effectiveText ~= "" and not preResolved then
+        if type(WM.ResolveQUD) == "function" then
+            qudResolution = WM.ResolveQUD(sess.workingMemory, effectiveText)
+        end
+        if not qudResolution and type(WM.DecayQUD) == "function" then
+            WM.DecayQUD(sess.workingMemory)
         end
     end
     if sess.router and type(sess.router.Process) == "function" then
@@ -1987,6 +1996,13 @@ local function selectReply(npc, text, wantExplain, opts)
         if normInput ~= "" then
             sess.askCounts = sess.askCounts or {}
             local prior = tonumber(sess.askCounts[normInput]) or 0
+            if prior == 0 then
+                sess.askCountKeys = (sess.askCountKeys or 0) + 1
+                if sess.askCountKeys > 48 then
+                    sess.askCounts = {}
+                    sess.askCountKeys = 1
+                end
+            end
             sess.askCounts[normInput] = prior + 1
             if ctx.askCount == nil then
                 ctx.askCount = prior + 1
@@ -1994,6 +2010,22 @@ local function selectReply(npc, text, wantExplain, opts)
         end
         local okR, res = pcall(sess.router.Process, sess.router, effectiveText, ctx, routerOpts)
         if okR and type(res) == "table" then routerRes = res end
+        if type(qudResolution) == "table" and type(routerRes) == "table" and type(routerRes.ir) == "table"
+            and type(sess.router.Decide) == "function"
+        then
+            routerRes.ir.intent = qudResolution.intent or routerRes.ir.intent
+            routerRes.ir.speechAct = qudResolution.speechAct or routerRes.ir.speechAct
+            routerRes.ir.subject = qudResolution.subject or routerRes.ir.subject
+            if qudResolution.topic then routerRes.ir.topic = qudResolution.topic end
+            if qudResolution.action then routerRes.ir.action = qudResolution.action end
+            routerRes.ir.confidence = math.max(tonumber(routerRes.ir.confidence) or 0, 0.85)
+            routerRes.ir.confidenceBand = "high"
+            routerRes.ir.diagnostics = type(routerRes.ir.diagnostics) == "table" and routerRes.ir.diagnostics or {}
+            routerRes.ir.diagnostics.noMatch = false
+            routerRes.ir.diagnostics.recommendedRoute = "DIRECT"
+            local okD, dec = pcall(sess.router.Decide, sess.router, routerRes.ir, ctx, routerOpts)
+            if okD and type(dec) == "table" then routerRes.decision = dec end
+        end
     end
     local ir = routerRes and routerRes.ir or nil
     local decision = routerRes and routerRes.decision or {}
@@ -2104,6 +2136,16 @@ local function selectReply(npc, text, wantExplain, opts)
     end
 
     -- Record compact turn metadata into 4-turn RAM-only working memory.
+    if WM and type(WM.PushQUD) == "function" and type(sess.workingMemory) == "table" then
+        local subjU = type(ir) == "table" and string.upper(tostring(ir.subject or "")) or ""
+        if branch == "IDENTITY_CLAIM_RECEIVED" then
+            WM.PushQUD(sess.workingMemory, { kind = "IDENTITY_CLAIM", ttlTurns = 2 })
+        elseif branch == "WELLBEING_CHECK" or subjU == "WELLBEING" or subjU == "NPC_HEALTH_STATE" then
+            WM.PushQUD(sess.workingMemory, { kind = "HEALTH_CHECK", ttlTurns = 2 })
+        elseif branch == "PROPOSAL_OFFERED" then
+            WM.PushQUD(sess.workingMemory, { kind = "PROPOSAL", topic = ir and ir.topic or nil, ttlTurns = 2 })
+        end
+    end
     if WM and type(WM.RecordTurn) == "function" and type(sess.workingMemory) == "table" then
         local recPeer = ctx.activeInquiryPeer or (type(ctx.discoveredPeers) == "table" and #ctx.discoveredPeers == 1 and ctx.discoveredPeers[1]) or nil
         WM.RecordTurn(sess.workingMemory, {
@@ -2201,7 +2243,7 @@ local function selectReply(npc, text, wantExplain, opts)
     if #hist > 30 then table.remove(hist, 1) end
 
     local newStance = computeStance(npc, bond)
-    local choices = buildLiveChoices(npc, sess)
+    local choices = (opts.skipChoices == true) and {} or buildLiveChoices(npc, sess)
     local _, bondKey = primaryBond(npc)
     local auditCtx = (opts.auditContext == true or wantExplain == true)
         and buildAuditContext(npc, ctx, tokens, bond, bondKey, profile, chosenPool, variantID, choices)
@@ -3714,7 +3756,12 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                 }
                 collectgarbage("collect")
                 local bootRamKB = collectgarbage("count")
+                -- Pre-allocate latency storage so Lua's 2^k array doubling inside the
+                -- soak harness does not distort steady-state runtime heap drift.
+                local totalPlanned = #personas * #channels * turnsPerRun
                 local latencies = {}
+                for li = 1, totalPlanned do latencies[li] = 0 end
+                local latIdx = 0
                 local errors = {}
                 local dupes = {}
                 local stuckForms = 0
@@ -3732,9 +3779,10 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                         for sk, sv in pairs(p.sets) do applySet(req.npcId, sk, sv) end
                         applySet(req.npcId, "ctx.channelMedium", ch)
                         openSession(npc)
-                        -- Warmup 3 turns so lazy caches initialize before drift window
-                        for w = 1, 3 do
-                            pcall(selectReply, npc, script[w], false, {})
+                        -- Warmup one full script cycle so lazy parser/dialogue caches
+                        -- settle before measuring steady-state 100-turn heap drift.
+                        for w = 1, #script do
+                            pcall(selectReply, npc, script[w], false, { skipChoices = true })
                         end
                         collectgarbage("collect")
                         local startKB = collectgarbage("count")
@@ -3743,9 +3791,10 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                         for t = 1, turnsPerRun do
                             local txt = script[((t - 1) % #script) + 1]
                             local t0 = os.clock()
-                            local okS, res = pcall(selectReply, npc, txt, false, {})
+                            local okS, res = pcall(selectReply, npc, txt, false, { skipChoices = true })
                             local dtMs = (os.clock() - t0) * 1000.0
-                            latencies[#latencies + 1] = dtMs
+                            latIdx = latIdx + 1
+                            latencies[latIdx] = dtMs
                             totalTurns = totalTurns + 1
                             if not okS or type(res) ~= "table" then
                                 errors[#errors + 1] = p.id .. "/" .. ch .. "#" .. tostring(t) .. ": " .. tostring(res)

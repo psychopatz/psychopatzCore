@@ -120,7 +120,7 @@ DSOJEVIC_SKIP_IDS = {
     "kentucky-tractor-puller", "lemon-party", "leningrad-steamer",
     "literotica", "meatspin", "mexican-pancake", "milwaukee-blizzard",
     "mississippi-birdbath", "mr-hands", "mvtube", "nigerian-hurricane",
-    "onlyfans", "panamanian-petting-zoo", "pedobear", "pleasure-chest",
+    "onlyfans", "panamanian-petting-zoo", "pedobear", "playboy", "pleasure-chest",
     "pornhub", "ramen-yarmulke", "rusty-trombone", "santorum", "shota",
     "skittles-harvest", "spicy-gringo", "thumbzilla", "tubgirl", "viagra",
     "voyeurweb", "wiitwd", "wolfbagging", "worldsex", "wrapping-men",

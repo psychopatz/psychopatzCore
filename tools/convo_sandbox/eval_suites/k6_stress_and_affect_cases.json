@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "owner": "PsychopatzCore",
+  "description": "K6 EN indirect speech, litotes, beat-grounded tactics, distilled affective fallback, survival affordances, mined aliases, and Stress Lab regressions (pushes --eval-nlu --repo all to 340+ cases).",
+  "cases": [
+    { "name": "k6_edge_hold_fire_friendly", "category": "k6_edge_cases", "text": "hey there, don't shoot, i'm friendly", "expectAction": "HOLD_FIRE" },
+    { "name": "k6_edge_forget_deadheads_car", "category": "k6_edge_cases", "text": "forget the deadheads, get in the car", "expectAction": "BOARD_VEHICLE" },
+    { "name": "k6_edge_can_we_take_them", "category": "k6_edge_cases", "text": "can we take them?", "expectIntent": "QUESTION" },
+    { "name": "k6_edge_ammo_check_grounded", "category": "k6_edge_cases", "text": "how much ammo you got?", "expectIntent": "QUESTION" },
+    { "name": "k6_edge_situation_grounded", "category": "k6_edge_cases", "text": "what's the situation out there?", "expectIntent": "QUESTION" },
+
+    { "name": "k6_indirect_wait_here", "category": "k6_indirect_speech", "text": "any chance you could wait here?", "expectAction": "STAY" },
+    { "name": "k6_indirect_mind_watching_door", "category": "k6_indirect_speech", "text": "mind watching the door?", "expectAction": "GUARD" },
+    { "name": "k6_indirect_would_you_follow", "category": "k6_indirect_speech", "text": "would you please follow me?", "expectAction": "FOLLOW" },
+    { "name": "k6_indirect_could_you_hold", "category": "k6_indirect_speech", "text": "could you maybe hold position?", "expectAction": "STAY" },
+    { "name": "k6_indirect_think_guard", "category": "k6_indirect_speech", "text": "do you think you could guard here?", "expectAction": "GUARD" },
+    { "name": "k6_indirect_mind_staying", "category": "k6_indirect_speech", "text": "do you mind staying right here?", "expectAction": "STAY" },
+    { "name": "k6_litotes_not_bad", "category": "k6_indirect_speech", "text": "not bad at all", "expectBranch": "SOCIAL_ACKNOWLEDGED" },
+    { "name": "k6_litotes_not_a_bad_shot", "category": "k6_indirect_speech", "text": "not a bad shot", "expectIntent": "COMPLIMENT" },
+
+    { "name": "k6_aff_bleeding", "category": "k6_survival_affordance", "text": "i'm bleeding bad", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "k6_aff_shivering", "category": "k6_survival_affordance", "text": "my teeth are chattering, i'm shivering", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "k6_aff_pitch_dark", "category": "k6_survival_affordance", "text": "it's pitch dark in here", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "k6_aff_door_locked", "category": "k6_survival_affordance", "text": "the door is locked", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "k6_aff_out_of_shells", "category": "k6_survival_affordance", "text": "i'm out of shells", "expectBranch": "SURVIVAL_AFFORDANCE" },
+
+    { "name": "k6_affect_grief", "category": "k6_affective_fallback", "text": "everything we worked for is gone and i'm sick of burying friends", "expectBranch": "AFFECTIVE_FALLBACK" },
+    { "name": "k6_affect_gratitude", "category": "k6_affective_fallback", "text": "i'm really grateful we survived that mess", "expectBranch": "AFFECTIVE_FALLBACK" },
+    { "name": "k6_affect_fear", "category": "k6_affective_fallback", "text": "i can't stop shaking, this is terrifying", "expectBranch": "AFFECTIVE_FALLBACK" },
+    { "name": "k6_affect_anger", "category": "k6_affective_fallback", "text": "i'm furious about how they abandoned us", "expectBranch": "AFFECTIVE_FALLBACK" },
+    { "name": "k6_affect_despair", "category": "k6_affective_fallback", "text": "this whole nightmare feels hopeless and empty now", "expectBranch": "AFFECTIVE_FALLBACK" },
+
+    { "name": "k6_mined_withdraw_now", "category": "k6_mined_aliases", "text": "withdraw now", "expectAction": "RETREAT" },
+    { "name": "k6_stress_can_we_trade", "category": "k6_stress_regressions", "text": "can we trade right now", "expectAction": "TRADE_OPEN" },
+    { "name": "k6_mined_lower_price", "category": "k6_mined_aliases", "text": "lower the price", "expectAction": "HAGGLE" },
+    { "name": "k6_mined_price_steep", "category": "k6_mined_aliases", "text": "that price is too steep", "expectAction": "HAGGLE" },
+    { "name": "k6_mined_dicker_price", "category": "k6_mined_aliases", "text": "cant we dicker on the price", "expectAction": "HAGGLE" },
+
+    { "name": "k6_stress_better_price", "category": "k6_stress_regressions", "text": "give me a better price", "expectAction": "HAGGLE" },
+    { "name": "k6_stress_extra_hour", "category": "k6_stress_regressions", "text": "give me an extra hour", "expectAction": "DELAY_RENDEZVOUS" },
+    { "name": "k6_stress_hold_overwatch", "category": "k6_stress_regressions", "text": "hold overwatch", "expectAction": "COVER_ME" },
+    { "name": "k6_stress_get_over_here", "category": "k6_stress_regressions", "text": "get over here", "expectAction": "FOLLOW" },
+    { "name": "k6_stress_what_now", "category": "k6_stress_regressions", "text": "what now", "expectIntent": "QUESTION" },
+    { "name": "k6_stress_where_are_they", "category": "k6_stress_regressions", "text": "where are they", "expectIntent": "QUESTION" },
+    { "name": "k6_stress_lets_trade", "category": "k6_stress_regressions", "text": "let's trade", "expectAction": "TRADE_OPEN" },
+
+    { "name": "k6_ood_bank_balance", "category": "ood", "text": "what's my bank balance?", "expectNoMatch": true },
+    { "name": "k6_ood_park_car", "category": "ood", "text": "park the car", "expectNoMatch": true },
+    { "name": "k6_ood_exercise_outfit", "category": "ood", "text": "pick out an exercise outfit for me", "expectNoMatch": true },
+    { "name": "k6_ood_word_page_break", "category": "ood", "text": "how can i control where microsoft word inserts a page break", "expectNoMatch": true },
+    { "name": "k6_ood_molecules_bonds", "category": "ood", "text": "what kind of bonds do molecules have", "expectNoMatch": true },
+    { "name": "k6_ood_sp_average", "category": "ood", "text": "can you tell me the s&p average", "expectNoMatch": true },
+    { "name": "k6_ood_checking_account", "category": "ood", "text": "please take all my money out of my checking account and close the account", "expectNoMatch": true }
+  ]
+}

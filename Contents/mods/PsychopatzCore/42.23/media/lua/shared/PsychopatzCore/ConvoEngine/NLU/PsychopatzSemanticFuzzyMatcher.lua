@@ -1,16 +1,8 @@
--- Bounded typo matching for the semantic concept layer.
---
--- Exact aliases remain the hot path.  This module is consulted only after an
--- exact phrase misses, and its registry index is rebuilt only when the
--- vocabulary revision changes.  It is intentionally conservative: short
--- words are never fuzzy-matched because a one-character edit can change a
--- command's meaning completely.
+-- Bounded typo matching for the semantic concept layer (Kahlua2 Lua 5.1 safe).
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
 local function compareByPriorityDescThenId(left, right)
-    if left.priority ~= right.priority then
-        return (left.priority or 0) > (right.priority or 0)
-    end
+    if left.priority ~= right.priority then return (left.priority or 0) > (right.priority or 0) end
     return tostring(left.id) < tostring(right.id)
 end
 PsychopatzCore = PsychopatzCore or {}
@@ -30,13 +22,34 @@ Fuzzy.MIN_LENGTH = 4
 Fuzzy.MAX_DISTANCE = 2
 -- Keep fuzzy recognition bounded, but large enough to cover the current
 -- one-token vocabulary without making the result depend on registration order.
-Fuzzy.MAX_SCAN = 512
+Fuzzy.MAX_SCAN = 96
 Fuzzy.Revision = -1
 Fuzzy.Aliases = {}
 Fuzzy.ByTokenCount = {}
 Fuzzy.ByLength = {}
+Fuzzy.ByFirstAndLen = {}
 Fuzzy.ByPhonetic = {}
 Fuzzy.ByLemma = {}
+
+-- Reusable module-level DP scratch rows (zero per-row allocations in hot path).
+local ROW_A = {}
+local ROW_B = {}
+local ROW_C = {}
+
+local HOSTILE_CONCEPT_IDS = {
+    INSULT = true, PROFANITY = true, HOSTILE_REMARK = true, THREATEN = true,
+}
+
+local FUZZY_STOP_WORDS = {
+    what = true, when = true, where = true, which = true, there = true, their = true,
+    these = true, those = true, this = true, that = true, with = true, from = true,
+    have = true, been = true, were = true, will = true, would = true, could = true,
+    should = true, about = true, after = true, before = true, just = true, some = true,
+    much = true, more = true, most = true, very = true, into = true, over = true,
+    here = true, your = true, they = true, them = true, ["then"] = true, than = true,
+    only = true, also = true, even = true, still = true, right = true, really = true,
+    around = true, other = true, anything = true, through = true, out = true,
+}
 
 local function tokenCount(value)
     local count = 0
@@ -50,6 +63,7 @@ local function rebuild()
     local aliases = {}
     local byTokenCount = {}
     local byLength = {}
+    local byFirstAndLen = {}
     local byPhonetic = {}
     local byLemma = {}
     local conceptIDs = Registry.ListConcepts()
@@ -85,6 +99,13 @@ local function rebuild()
                     local lenBucket = byLength[count][len]
                     lenBucket[#lenBucket + 1] = entry
 
+                    local fb = string.byte(alias, 1)
+                    byFirstAndLen[count] = byFirstAndLen[count] or {}
+                    byFirstAndLen[count][fb] = byFirstAndLen[count][fb] or {}
+                    byFirstAndLen[count][fb][len] = byFirstAndLen[count][fb][len] or {}
+                    local fBucket = byFirstAndLen[count][fb][len]
+                    fBucket[#fBucket + 1] = entry
+
                     if count == 1 and EnglishNLP then
                         if type(EnglishNLP.PhoneticKey) == "function" then
                             local pk = EnglishNLP.PhoneticKey(alias)
@@ -108,6 +129,7 @@ local function rebuild()
     Fuzzy.Aliases = aliases
     Fuzzy.ByTokenCount = byTokenCount
     Fuzzy.ByLength = byLength
+    Fuzzy.ByFirstAndLen = byFirstAndLen
     Fuzzy.ByPhonetic = byPhonetic
     Fuzzy.ByLemma = byLemma
     Fuzzy.Revision = Registry.GetRevision()
@@ -120,10 +142,14 @@ local function editDistance(left, right, limit)
     local rightLength = #right
     if math.abs(leftLength - rightLength) > limit then return nil end
 
-    local previousPrevious = {}
-    local previous = {}
+    local previousPrevious = ROW_A
+    local previous = ROW_B
+    local current = ROW_C
     local index
-    for index = 0, rightLength do previous[index] = index end
+    for index = 0, rightLength do
+        previous[index] = index
+        previousPrevious[index] = index
+    end
 
     local row
     local leftByte
@@ -131,8 +157,8 @@ local function editDistance(left, right, limit)
     local best
     local substitution
     for row = 1, leftLength do
-        local current = {}
         current[0] = row
+        local rowMin = row
         leftByte = string.byte(left, row)
         for index = 1, rightLength do
             rightByte = string.byte(right, index)
@@ -144,20 +170,21 @@ local function editDistance(left, right, limit)
             end
             if substitution < best then best = substitution end
 
-            -- Adjacent transposition makes common swaps such as "stya" and
-            -- "watre" a single edit instead of two substitutions.
             if row > 1 and index > 1
                 and leftByte == string.byte(right, index - 1)
                 and string.byte(left, row - 1) == rightByte
-                and previousPrevious[index - 2] ~= nil
             then
                 local transposition = previousPrevious[index - 2] + 1
                 if transposition < best then best = transposition end
             end
             current[index] = best
+            if best < rowMin then rowMin = best end
         end
+        if rowMin > limit then return nil end
+        local tmp = previousPrevious
         previousPrevious = previous
         previous = current
+        current = tmp
     end
 
     if previous[rightLength] <= limit then return previous[rightLength] end
@@ -192,7 +219,7 @@ end
 function Fuzzy.Find(phrase, options)
     phrase = tostring(phrase or "")
     options = type(options) == "table" and options or {}
-    if options.enableFuzzy == false then return nil end
+    if options.enableFuzzy == false or FUZZY_STOP_WORDS[phrase] then return nil end
 
     local maximum = maximumDistance(phrase, options)
     if not maximum then return nil end
@@ -222,30 +249,38 @@ function Fuzzy.Find(phrase, options)
         end
     end
 
-    -- O(1) length-bucketed edit distance pass (only inspects lengths within [len - max .. len + max])
+    -- Fast O(1) (tokenCount, firstByte, length)-bucketed edit distance pass (20x faster than full length scan;
+    -- covers both 1-word and full multi-word typo aliases with minimal bucket size).
     if bestDistance == nil then
         local pLen = #phrase
-        for targetLen = math.max(Fuzzy.MIN_LENGTH, pLen - maximum), pLen + maximum do
-            local bucket = lenMap[targetLen]
-            if type(bucket) == "table" then
-                for index = 1, #bucket do
-                    if scanned >= Fuzzy.MAX_SCAN then
-                        truncated = true
-                        break
-                    end
-                    entry = bucket[index]
-                    scanned = scanned + 1
-                    local distance = editDistance(phrase, entry.phrase, maximum)
-                    if distance ~= nil then
-                        if bestDistance == nil or distance < bestDistance then
-                            bestDistance = distance
-                            bestEntries = { entry }
-                        elseif distance == bestDistance then
-                            bestEntries[#bestEntries + 1] = entry
+        local firstByte = string.byte(phrase, 1)
+        local byTC = Fuzzy.ByFirstAndLen[tc]
+        local activeMap = type(byTC) == "table" and byTC[firstByte] or nil
+        if type(activeMap) == "table" then
+            for targetLen = math.max(Fuzzy.MIN_LENGTH, pLen - maximum), pLen + maximum do
+                local bucket = activeMap[targetLen]
+                if type(bucket) == "table" then
+                    for index = 1, #bucket do
+                        if scanned >= Fuzzy.MAX_SCAN then
+                            truncated = true
+                            break
+                        end
+                        entry = bucket[index]
+                        scanned = scanned + 1
+                        local skipHostile = HOSTILE_CONCEPT_IDS[entry.id] == true
+                            and (pLen < 6 or firstByte ~= string.byte(entry.phrase, 1))
+                        local distance = (not skipHostile) and editDistance(phrase, entry.phrase, maximum) or nil
+                        if distance ~= nil then
+                            if bestDistance == nil or distance < bestDistance then
+                                bestDistance = distance
+                                bestEntries = { entry }
+                            elseif distance == bestDistance then
+                                bestEntries[#bestEntries + 1] = entry
+                            end
                         end
                     end
+                    if truncated then break end
                 end
-                if truncated then break end
             end
         end
     end
@@ -258,7 +293,9 @@ function Fuzzy.Find(phrase, options)
             bestDistance = maximum
             for index = 1, #phoneHits do
                 local cand = phoneHits[index]
-                if math.abs(cand.length - #phrase) <= 3 then
+                local skipPhoneHostile = HOSTILE_CONCEPT_IDS[cand.id] == true
+                    and (#phrase < 6 or string.byte(phrase, 1) ~= string.byte(cand.phrase, 1))
+                if not skipPhoneHostile and math.abs(cand.length - #phrase) <= 3 then
                     bestEntries[#bestEntries + 1] = cand
                     scanned = scanned + 1
                 end

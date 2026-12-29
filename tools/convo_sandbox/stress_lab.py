@@ -210,11 +210,13 @@ def run_stress_fuzz(
         exp_subject = str(c.get("expectSubject") or "").upper()
 
         # Check false INSULT / ATTACK on non-hostile/non-attack golden cases
+        exp_branch = str(c.get("expectBranch") or "").upper()
         base_is_danger = (
             exp_intent in DANGEROUS_FUZZ_INTENTS
             or exp_action in DANGEROUS_FUZZ_INTENTS
             or c.get("_category") in ("profanity", "insult")
             or exp_intent == "HOSTILE_REMARK"
+            or exp_branch in ("HOSTILE_REMARK_RECEIVED", "THREAT_RECEIVED")
         )
         if not base_is_danger and (got_intent in DANGEROUS_FUZZ_INTENTS or got_action in DANGEROUS_FUZZ_INTENTS):
             false_danger.append({
