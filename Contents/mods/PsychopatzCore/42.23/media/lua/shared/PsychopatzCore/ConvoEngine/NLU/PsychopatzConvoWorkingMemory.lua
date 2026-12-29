@@ -673,13 +673,37 @@ function WM.RecoverPartial(wm, rawText, ctx)
         end
     end
 
-    -- 2. Mentioned a known/discovered peer name directly (e.g., player typed "what about Dennis?")
+    -- 2. Mentioned a known/discovered peer name directly.
+    -- Ambiguous partial-entity prompts ("what about Dennis?", "Elena?") return
+    -- CLARIFY_DISAMBIGUATE; explicit status/wellbeing prompts ("how is Elena doing")
+    -- return SOCIAL_INQUIRY_HINT.
     local peer = matchKnownPeer(plain, ctx)
     if peer then
         if type(ctx) == "table" then
             ctx.activeInquiryPeer = peer
         end
         local pronoun = (peer.isFemale == true or peer.gender == "female") and "she" or "he"
+        local isExplicitInquiry = string.find(plain, "how is ", 1, true) ~= nil
+            or string.find(plain, "hows ", 1, true) ~= nil
+            or string.find(plain, "how's ", 1, true) ~= nil
+            or string.find(plain, " doing", 1, true) ~= nil
+            or string.find(plain, " holding up", 1, true) ~= nil
+            or string.find(plain, "where is ", 1, true) ~= nil
+            or string.find(plain, "wheres ", 1, true) ~= nil
+            or string.find(plain, "where's ", 1, true) ~= nil
+        if isExplicitInquiry then
+            return {
+                kind = "partial_peer",
+                intent = "QUESTION",
+                subject = "SOCIAL_INQUIRY",
+                branch = "SOCIAL_INQUIRY_HINT",
+                peer = peer,
+                entityName = tostring(peer.name),
+                text = "You asking where " .. tostring(peer.name)
+                    .. " is, or how " .. pronoun .. "'s holding up?",
+                suppressDebate = true,
+            }
+        end
         return {
             kind = "clarify_disambiguate",
             intent = "CLARIFY_DISAMBIGUATE",

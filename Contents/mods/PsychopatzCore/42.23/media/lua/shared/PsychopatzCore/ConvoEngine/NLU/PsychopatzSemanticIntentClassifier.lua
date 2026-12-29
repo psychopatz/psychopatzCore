@@ -41,6 +41,19 @@ local function normalizePhrase(text)
     return trim(s)
 end
 
+-- Normalize with Normalizer when available so contractions ("who's" -> "who is",
+-- "gonna" -> "going to") match exact dataset keys 1:1 with runtime queries.
+local function normalizeForDataset(text)
+    local norm = Semantics.Normalizer
+    if type(norm) == "table" and type(norm.Normalize) == "function" then
+        local okN, res = pcall(norm.Normalize, tostring(text or ""))
+        if okN and type(res) == "table" and type(res.normalizedText) == "string" and res.normalizedText ~= "" then
+            return normalizePhrase(res.normalizedText)
+        end
+    end
+    return normalizePhrase(text)
+end
+
 -- Extract token unigrams + token bigrams + padded character 3-grams.
 -- Must match tools/compile_intent_dataset.py feature extraction exactly.
 local function extractFeatures(normText)
@@ -99,12 +112,16 @@ local function buildIndexFromRaw(rawDataset)
             local examples = type(entry.examples) == "table" and entry.examples or {}
             for j = 1, #examples do
                 local np = normalizePhrase(examples[j])
+                local npNorm = normalizeForDataset(examples[j])
                 if np ~= "" and not seen[np] then
                     seen[np] = true
                     phrases[#phrases + 1] = np
                     if exact[np] == nil then exact[np] = key end
                     local feats = extractFeatures(np)
                     for fk in pairs(feats) do classFeats[fk] = true end
+                end
+                if npNorm ~= "" and npNorm ~= np and exact[npNorm] == nil then
+                    exact[npNorm] = key
                 end
             end
             classPhrases[key] = phrases

@@ -1,7 +1,6 @@
 -- Self-registering pragmatic annotator for the 4 human-breadth word lexicons:
 -- roles_and_relations, emotions_and_states, compliment_features, knox_world.
--- Also promotes exact everyday social intent phrases (SocialIntents_EN) when
--- the main parser returned ASK_CLARIFICATION / NO_MATCH.
+-- Sentence-level intents live strictly in IntentClassifier (SocialIntents_EN).
 -- Zero Core parser edits; 0 OOD false positives.
 -- Kahlua2-safe Lua 5.1.
 
@@ -12,8 +11,6 @@ require "PsychopatzCore/Definitions/Lexicons/ComplimentFeaturesLexicon_EN"
 require "PsychopatzCore/Definitions/Lexicons/KnoxWorldLexicon_EN"
 
 local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
-local okSI, SocialIntentsData = pcall(require, "PsychopatzCore/Definitions/Intents/SocialIntents_EN")
-if not okSI or type(SocialIntentsData) ~= "table" then SocialIntentsData = nil end
 
 local Annotator = {}
 
@@ -76,18 +73,8 @@ function Annotator.Annotate(rawText, result, _options)
     local selIntent = selIR and string.upper(tostring(selIR.intent or "")) or ""
     local isWeak = (selIR == nil) or selIntent == "" or selIntent == "ASK_CLARIFICATION"
 
-    -- 1. Check compiled exact everyday social intents first (when main parse missed).
-    if isWeak and SocialIntentsData and type(SocialIntentsData.exact) == "table" then
-        local intentKey = SocialIntentsData.exact[clean]
-        if intentKey and type(SocialIntentsData.intents) == "table" then
-            local meta = SocialIntentsData.intents[intentKey]
-            if type(meta) == "table" then
-                return promoteResult(result, rawText, clean, meta, {}, "dataset.social_intents." .. tostring(intentKey), 0.88)
-            end
-        end
-    end
-
-    -- 2. Stamp any matched human-breadth lexicon metadata; promote only on weak parse.
+    -- Stamp any matched human-breadth lexicon metadata; promote only on weak parse.
+    -- Sentence-level intents belong strictly to IntentClassifier (SocialIntents_EN).
     -- Use original lowercase tokens preserving apostrophes for alias parity.
     local lexClean = string.lower(rawText)
     lexClean = string.gsub(lexClean, "[%.%!%?%,%:%;]+", " ")

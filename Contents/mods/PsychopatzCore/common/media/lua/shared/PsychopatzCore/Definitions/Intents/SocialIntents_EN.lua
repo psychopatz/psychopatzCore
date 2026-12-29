@@ -283,7 +283,7 @@ local dataset = {
         {
             id = "repair_never_mind",
             intent = "INFORM",
-            speechAct = "DISCOURSE_REPAIR",
+            speechAct = "INFORM",
             topic = "repair",
             subject = "REPAIR",
             examples = {
@@ -325,7 +325,7 @@ local dataset = {
         {
             id = "repair_change_subject",
             intent = "INFORM",
-            speechAct = "DISCOURSE_REPAIR",
+            speechAct = "INFORM",
             topic = "repair",
             subject = "REPAIR",
             examples = {
@@ -352,7 +352,7 @@ local dataset = {
         {
             id = "fatigue_share",
             intent = "INFORM",
-            speechAct = "COMPLAIN",
+            speechAct = "INFORM",
             topic = "fatigue",
             subject = "FATIGUE",
             examples = {
@@ -370,7 +370,7 @@ local dataset = {
         {
             id = "hunger_share",
             intent = "INFORM",
-            speechAct = "COMPLAIN",
+            speechAct = "INFORM",
             topic = "food",
             subject = "FOOD",
             examples = {
@@ -383,7 +383,7 @@ local dataset = {
         {
             id = "fear_share",
             intent = "INFORM",
-            speechAct = "CONFIDE",
+            speechAct = "INFORM",
             topic = "fear",
             subject = "FEAR",
             examples = {

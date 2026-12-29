@@ -92,4 +92,48 @@ Dialogue.RegisterPool("core.social.repair", {
     },
 })
 
+Dialogue.RegisterPool("core.social.role_inquiry", {
+    {
+        id = "role_inquiry_fallback",
+        tier = "fallback",
+        lines = {
+            "Folks pull their weight where they can around here - ask around the camp.",
+            "Depends who's still standing and on shift. Check near the main gate or shelter.",
+            "Everyone wears two hats since July. Keep your eyes open and you'll spot who runs what.",
+        },
+    },
+})
+
+Dialogue.RegisterPool("core.social.emotion_state", {
+    {
+        id = "emotion_state_vulnerable",
+        tier = "normal",
+        when = { feelingFamily = "vulnerable" },
+        lines = {
+            "I hear you. Takes a lot just keeping your head straight out here.",
+            "You're not the only one carrying that weight. Breathe a second.",
+        },
+    },
+    {
+        id = "emotion_state_fallback",
+        tier = "fallback",
+        lines = {
+            "Yeah, I feel that. Days like this grind everybody down.",
+            "Stay steady and take it an hour at a time.",
+            "Fair enough - we're all trying to hold it together out here.",
+        },
+    },
+})
+
+Dialogue.RegisterPool("core.social.wellbeing", {
+    {
+        id = "wellbeing_fallback",
+        tier = "fallback",
+        lines = {
+            "Still breathing, still kicking. That counts for a win nowadays.",
+            "Could use real coffee and a full night's sleep, otherwise hanging in.",
+        },
+    },
+})
+
 return true

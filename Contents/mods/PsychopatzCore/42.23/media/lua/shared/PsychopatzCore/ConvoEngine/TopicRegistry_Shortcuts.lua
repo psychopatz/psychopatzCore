@@ -1,5 +1,6 @@
 -- TopicRegistry_Shortcuts: self-registering cross-owner shortcut providers,
--- nested hubs, semanticKey dedup, unified click-commit, and surface projection.
+-- unified click-commit, and built-in Core providers.
+-- Projection, dedup, sorting, and AuditShortcuts live in TopicRegistry_Shortcuts_Project.lua.
 -- Kahlua2-safe Lua 5.1 (PC_Registry + PC_Util.sort with static comparators).
 
 PsychopatzCore = PsychopatzCore or {}
@@ -20,15 +21,6 @@ TopicRegistry.VALID_VARIANTS = {
 }
 TopicRegistry.VALID_SURFACES = {
     root = true, inline = true, radio = true,
-}
-
-local META_LABEL_PATTERNS = {
-    "^ask about ",
-    "^ask if ",
-    "^view ",
-    "^open ",
-    "^manage ",
-    "^select ",
 }
 
 local providerRegistry = PC_Registry.GetOrCreate("convo.shortcut_providers", {
@@ -57,32 +49,6 @@ local function getWorkingMemory()
     if nlu and type(nlu.WorkingMemory) == "table" then return nlu.WorkingMemory end
     local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory")
     return (ok and type(mod) == "table") and mod or nil
-end
-
-local function isFarewellRow(row)
-    return row.isFarewell == true or row.band == "farewell" or row.close == true
-end
-
-local function bandRank(row)
-    if isFarewellRow(row) then return 999 end
-    local bands = TopicRegistry.BAND_ORDER or {}
-    return bands[row.band] or 25
-end
-
-local function compareProjectedShortcuts(a, b)
-    local fa = isFarewellRow(a) and 1 or 0
-    local fb = isFarewellRow(b) and 1 or 0
-    if fa ~= fb then return fa < fb end
-    local ba = bandRank(a)
-    local bb = bandRank(b)
-    if ba ~= bb then return ba < bb end
-    local sa = tonumber(a.salience) or 50
-    local sb = tonumber(b.salience) or 50
-    if sa ~= sb then return sa > sb end
-    local oa = tonumber(a.order) or 50
-    local ob = tonumber(b.order) or 50
-    if oa ~= ob then return oa < ob end
-    return tostring(a.id or "") < tostring(b.id or "")
 end
 
 local function repeatSubjectID(record)
@@ -174,20 +140,6 @@ local function matchesSurface(set, surface)
     return set[surface] == true
 end
 
-local function rowMatchesHub(row, activeHub, flattenHubs)
-    local p = cleanString(row.parentHub)
-    if flattenHubs then
-        if row.opensHub and row.autoHideWhenEmpty ~= false and not row.isBack then
-            return false
-        end
-        return true
-    end
-    if activeHub then
-        return p == activeHub
-    end
-    return p == nil
-end
-
 local function buildStaticShortcutRow(record, ctx, options)
     local c = record.choice
     if type(c) ~= "table" then return nil end
@@ -204,47 +156,26 @@ local function buildStaticShortcutRow(record, ctx, options)
     end
     if record.choiceRepeat then
         local rh = getRepeatHistory()
-        if rh and type(rh.Check) == "function" then
-            local repOK = rh.Check(repeatSubjectID(record), record.choiceRepeat, ctx)
-            if not repOK then return nil end
+        if rh and type(rh.Check) == "function" and not rh.Check(repeatSubjectID(record), record.choiceRepeat, ctx) then
+            return nil
         end
     end
     local row = {
-        id = c.id,
-        text = c.text,
-        label = c.label or c.text,
-        utterance = c.utterance,
-        order = c.order,
-        salience = tonumber(c.salience) or record.salience or 50,
+        id = c.id, text = c.text, label = c.label or c.text, utterance = c.utterance,
+        order = c.order, salience = tonumber(c.salience) or record.salience or 50,
         semanticKey = c.semanticKey or record.semanticKey,
-        opensHub = c.opensHub or record.opensHub,
-        parentHub = c.parentHub or record.parentHub,
-        autoHideWhenEmpty = record.autoHideWhenEmpty,
-        autoExitWhenEmpty = record.autoExitWhenEmpty,
+        opensHub = c.opensHub or record.opensHub, parentHub = c.parentHub or record.parentHub,
+        autoHideWhenEmpty = record.autoHideWhenEmpty, autoExitWhenEmpty = record.autoExitWhenEmpty,
         commitThroughPipeline = c.commitThroughPipeline ~= false,
-        next = c.next,
-        suppressNextPrompt = c.suppressNextPrompt,
-        close = c.close,
-        closeReason = c.closeReason,
-        log = c.log,
-        tooltip = c.tooltip,
-        enabled = c.enabled,
-        variant = normalizeVariant(c.variant),
-        semantic = c.semantic,
-        semanticRole = c.semanticRole,
-        isFarewell = c.isFarewell == true,
-        kind = c.kind,
-        storyID = record.storyID,
-        topicID = record.id,
-        topic = record.topic,
-        intent = record.intent,
-        speechAct = record.speechAct,
-        subject = record.subject,
-        owner = record.owner,
-        band = c.band or record.band,
-        surfaces = record.surfaces,
-        repeatPolicy = record.choiceRepeat,
-        knowledgeFacet = record.knowledgeFacet,
+        next = c.next, suppressNextPrompt = c.suppressNextPrompt,
+        close = c.close, closeReason = c.closeReason, log = c.log, tooltip = c.tooltip,
+        enabled = c.enabled, variant = normalizeVariant(c.variant),
+        semantic = c.semantic, semanticRole = c.semanticRole,
+        isFarewell = c.isFarewell == true, kind = c.kind, storyID = record.storyID,
+        topicID = record.id, topic = record.topic, intent = record.intent,
+        speechAct = record.speechAct, subject = record.subject, owner = record.owner,
+        band = c.band or record.band, surfaces = record.surfaces,
+        repeatPolicy = record.choiceRepeat, knowledgeFacet = record.knowledgeFacet,
         aliases = c.aliases or record.rawUtterances,
     }
     if type(c.action) == "function" then row.action = c.action end
@@ -319,136 +250,10 @@ local function collectAllVisible(ctx, opts, surface, ownerSet)
     end
     return all
 end
+Internal.CollectAllVisibleShortcuts = collectAllVisible
 
-function TopicRegistry.ProjectShortcuts(ctx, opts)
-    ctx = type(ctx) == "table" and ctx or {}
-    opts = type(opts) == "table" and opts or {}
-    local surface = cleanString(opts.surface) or "root"
-    if not TopicRegistry.VALID_SURFACES[surface] then surface = "root" end
-    local activeHub = cleanString(opts.activeHub)
-    local flattenHubs = (surface == "inline" or surface == "radio")
-    local maxChoices = tonumber(opts.maxChoices) or (flattenHubs and 6 or 99)
-    local ownerSet = normalizeSet(opts.owners)
-
-    local all = collectAllVisible(ctx, opts, surface, ownerSet)
-    local childCountByHub = {}
-    for i = 1, #all do
-        local p = cleanString(all[i].parentHub)
-        if p then
-            childCountByHub[p] = (childCountByHub[p] or 0) + 1
-        end
-    end
-
-    local autoExited, hubEmpty = false, false
-    if activeHub and not flattenHubs and (childCountByHub[activeHub] or 0) == 0 then
-        autoExited = true
-        hubEmpty = true
-        activeHub = nil
-    end
-
-    local filtered = {}
-    for i = 1, #all do
-        local row = all[i]
-        local hideEmptyHub = (not flattenHubs) and row.opensHub and row.autoHideWhenEmpty ~= false
-            and (childCountByHub[row.opensHub] or 0) == 0
-        if not hideEmptyHub and rowMatchesHub(row, activeHub, flattenHubs) then
-            filtered[#filtered + 1] = row
-        end
-    end
-
-    PC_Util.sort(filtered, compareProjectedShortcuts)
-
-    local deduped = {}
-    local seenSem = {}
-    for i = 1, #filtered do
-        local row = filtered[i]
-        local sk = cleanString(row.semanticKey)
-        if sk then
-            if not seenSem[sk] then
-                seenSem[sk] = true
-                deduped[#deduped + 1] = row
-            end
-        else
-            deduped[#deduped + 1] = row
-        end
-    end
-
-    local totalBeforeCap = #deduped
-    if #deduped > maxChoices then
-        local capped = {}
-        local farewell = nil
-        local limit = maxChoices
-        for i = #deduped, 1, -1 do
-            if isFarewellRow(deduped[i]) then
-                farewell = deduped[i]
-                limit = math.max(1, maxChoices - 1)
-                break
-            end
-        end
-        for i = 1, #deduped do
-            if #capped >= limit then break end
-            if not isFarewellRow(deduped[i]) then
-                capped[#capped + 1] = deduped[i]
-            end
-        end
-        if farewell then capped[#capped + 1] = farewell end
-        deduped = capped
-    end
-
-    return deduped, {
-        surface = surface,
-        activeHub = activeHub,
-        autoExited = autoExited,
-        hubEmpty = hubEmpty,
-        totalBeforeCap = totalBeforeCap,
-    }
-end
-
-function TopicRegistry.AuditShortcuts(options)
-    options = type(options) == "table" and options or {}
-    local issues = {}
-    local semBuckets = {}
-    for id, rec in pairs(TopicRegistry.Topics) do
-        local c = rec.choice
-        if type(c) == "table" then
-            if c.variant and not TopicRegistry.VALID_VARIANTS[c.variant] and c.variant ~= "chip" then
-                issues[#issues + 1] = { severity = "error", kind = "invalid_variant", id = id, detail = tostring(c.variant) }
-            end
-            if rec.surfaces then
-                for s in pairs(rec.surfaces) do
-                    if not TopicRegistry.VALID_SURFACES[s] then
-                        issues[#issues + 1] = { severity = "error", kind = "invalid_surface", id = id, detail = tostring(s) }
-                    end
-                end
-            end
-            local lbl = string.lower(tostring(c.label or c.text or ""))
-            for pi = 1, #META_LABEL_PATTERNS do
-                if string.find(lbl, META_LABEL_PATTERNS[pi]) ~= nil then
-                    issues[#issues + 1] = { severity = "warning", kind = "meta_label_3p", id = id, detail = lbl }
-                    break
-                end
-            end
-            if rec.semanticKey then
-                local bucket = tostring(rec.owner) .. "|" .. tostring(rec.parentHub or "root") .. "|" .. tostring(rec.semanticKey)
-                if semBuckets[bucket] then
-                    issues[#issues + 1] = {
-                        severity = "error",
-                        kind = "duplicate_semantic_key",
-                        id = id,
-                        detail = "collides with " .. tostring(semBuckets[bucket]) .. " key=" .. rec.semanticKey,
-                    }
-                else
-                    semBuckets[bucket] = id
-                end
-            end
-        end
-    end
-    local errs = 0
-    for i = 1, #issues do
-        if issues[i].severity == "error" then errs = errs + 1 end
-    end
-    return { ok = errs == 0, errorCount = errs, warningCount = #issues - errs, issues = issues }
-end
+-- Load projection, dedup, sorting, and audit helpers.
+require "PsychopatzCore/ConvoEngine/TopicRegistry_Shortcuts_Project"
 
 -- Built-in Core dynamic shortcut providers
 TopicRegistry.RegisterShortcutProvider("core.qud_answers", {

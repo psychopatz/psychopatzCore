@@ -308,6 +308,7 @@ local function loadAllPacks(isReload)
             Autocomplete = Semantics.Autocomplete
             SemanticParser = Semantics.Parser
         end
+        safeRequire("PsychopatzCore/Definitions/Intents/SocialIntents_EN")
     end
     safeRequire("PsychopatzCore/ConvoEngine/Foundation")
     if safeRequire("PsychopatzCore/ConvoEngine/TopicRegistry") then

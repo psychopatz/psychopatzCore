@@ -259,11 +259,15 @@ function Parser.ParseCandidates(text, options)
     for _, candidate in ipairs(recoveryMatches) do appendCandidate(rawCandidates, candidate) end
 
     if #rawCandidates == 0
-        and options.enableVerbFrames ~= false
-        and type(VerbFrameParser) == "table"
-        and type(VerbFrameParser.Parse) == "function"
+        and (options.enableVerbFrames ~= false or options.enableIntentClassifier ~= false)
     then
-        local vfCandidate = VerbFrameParser.Parse(normalized, exactSymbols, options)
+        local vfCandidate = nil
+        if options.enableVerbFrames ~= false
+            and type(VerbFrameParser) == "table"
+            and type(VerbFrameParser.Parse) == "function"
+        then
+            vfCandidate = VerbFrameParser.Parse(normalized, exactSymbols, options)
+        end
         if options.enableIntentClassifier ~= false
             and type(IntentClassifier) == "table"
             and type(IntentClassifier.Classify) == "function"
