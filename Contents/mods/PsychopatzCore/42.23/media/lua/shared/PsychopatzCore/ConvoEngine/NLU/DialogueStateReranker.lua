@@ -10,26 +10,15 @@ local Reranker = Semantics.DialogueStateReranker or {}
 Semantics.DialogueStateReranker = Reranker
 
 require "PsychopatzCore/ConvoEngine/NLU/DialogueStateReranker_Rules"
+local Appraisal = require "PsychopatzCore/ConvoEngine/NLU/DialogueStateReranker_Appraisal"
 
 Reranker.VERSION = 1
 Reranker.MAX_PRIOR = 0.15
 Reranker.DISAMBIGUATE_MARGIN = 0.12
 
-local function clamp(v, lo, hi)
-    if v < lo then return lo end
-    if v > hi then return hi end
-    return v
-end
-
-local function upperStr(v)
-    if v == nil then return "" end
-    return string.upper(tostring(v))
-end
-
-local function lowerStr(v)
-    if v == nil then return "" end
-    return string.lower(tostring(v))
-end
+local function clamp(v, lo, hi) return (v < lo and lo) or (v > hi and hi) or v end
+local function upperStr(v) return v == nil and "" or string.upper(tostring(v)) end
+local function lowerStr(v) return v == nil and "" or string.lower(tostring(v)) end
 
 local makePromotedCandidate = Reranker.MakePromotedCandidate
 local promoteCandidate = Reranker.PromoteCandidate
@@ -212,6 +201,11 @@ function Reranker.Rerank(result, options)
             rawText, "core.reranker.follow_over_here",
             "REQUEST", "REQUEST", "FOLLOW", nil, nil, 0.90
         ))
+    end
+
+    if Appraisal and type(Appraisal.TryAppraise) == "function" then
+        local appraised = Appraisal.TryAppraise(result, rawText, rawLower, state, options, Reranker)
+        if appraised then return appraised end
     end
 
     -- Recover compound social-lead + command utterances when elongation or a casual prefix

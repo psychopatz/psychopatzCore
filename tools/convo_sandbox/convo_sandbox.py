@@ -30,6 +30,7 @@ from stress_lab import (  # noqa: E402
     run_stress_bot,
     run_stress_fuzz,
     run_stress_ood,
+    run_stress_shortcuts,
     run_stress_soak,
     run_stress_surface,
     run_triage_misses,
@@ -266,6 +267,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--stress-surface", action="store_true", help="exhaustively expand all {lex.*} templates across feeling/role/style/bond")
     parser.add_argument("--stress-bot", action="store_true", help="run automated multi-turn state-machine player journeys")
     parser.add_argument("--stress-autocomplete", action="store_true", help="round-trip every concrete Autocomplete suggestion through TurnPipeline")
+    parser.add_argument("--stress-shortcuts", action="store_true", help="test every dynamic shortcut button across 7 live NPC states (1st-person, 0 OOD, 0 state contradictions)")
     parser.add_argument("--cluster-misses", default=None, help="group missed-utterance JSONL/log lines by role, channel, and normalized phrase")
     parser.add_argument("--triage-misses", default=None, help="replay missed-utterance JSONL/log through sandbox_worker and auto-bucket into PARAPHRASE_GAP/PRECEDENCE_COLLISION/REPLY_POOL_GAP/TRUE_OOD")
     parser.add_argument("--crawl-ui", action="store_true", help="crawl persona x surface landing/hub/story UI and emit Context-Card transcript pack")
@@ -721,9 +723,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             else:
                 print(format_nlu_eval_text(rep))
             return 1 if (args.strict and rep["failed"] > 0) else 0
-        if args.stress_fuzz or args.stress_ood or args.stress_soak or args.stress_surface or args.stress_bot or args.stress_autocomplete:
+        if args.stress_fuzz or args.stress_ood or args.stress_soak or args.stress_surface or args.stress_bot or args.stress_autocomplete or args.stress_shortcuts:
             any_fail = False
             reports = []
+            if args.stress_shortcuts:
+                reports.append(run_stress_shortcuts(client, active_npc["id"]))
             if args.stress_fuzz:
                 reports.append(run_stress_fuzz(client, active_npc["id"], HERE / "eval_suites", seed=args.seed, repo_filter=args.repo))
             if args.stress_ood:

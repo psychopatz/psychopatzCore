@@ -214,32 +214,19 @@ function SocialApology.Evaluate(actor, socialRel, spokenTopic, options)
     local baseApproval = tonumber(options.baseApproval) or 5
     local baseRespect = tonumber(options.baseRespect) or 2
 
-    -- 1. Unforgivable kin-harm boundary
     if top.unforgivable == true then
         return {
-            outcome = "unforgivable",
-            topic = "apology_unforgivable",
-            approvalDelta = 0,
-            respectDelta = 0,
-            resetsHostility = false,
-            canClearFedUp = false,
-            canReconcile = false,
-            needsGift = false,
+            outcome = "unforgivable", topic = "apology_unforgivable",
+            approvalDelta = 0, respectDelta = 0,
+            resetsHostility = false, canClearFedUp = false, canReconcile = false, needsGift = false,
             topGrievance = top,
         }
     end
-
-    -- 2. No active grievance -> anti-"sorry"-spam (0 gain)
     if top.hasGrievance ~= true then
         return {
-            outcome = "no_grievance",
-            topic = "apology_no_grievance",
-            approvalDelta = 0,
-            respectDelta = 0,
-            resetsHostility = false,
-            canClearFedUp = false,
-            canReconcile = false,
-            needsGift = false,
+            outcome = "no_grievance", topic = "apology_no_grievance",
+            approvalDelta = 0, respectDelta = 0,
+            resetsHostility = false, canClearFedUp = false, canReconcile = false, needsGift = false,
             topGrievance = top,
         }
     end
@@ -261,6 +248,15 @@ function SocialApology.Evaluate(actor, socialRel, spokenTopic, options)
     local topicMatches = (topic == top.offenseID)
         or (top.offenseID == "vile_harassment" and topic == "profanity")
 
+    if options.apologySpam == true and (topic == "general" or options.prevApologyEarned == true or not topicMatches) then
+        return {
+            outcome = "apology_spam", topic = "apology_spam",
+            approvalDelta = 0, respectDelta = 0,
+            resetsHostility = false, canClearFedUp = false, canReconcile = false, needsGift = false,
+            topGrievance = top,
+        }
+    end
+
     -- 3. Generic casual "sorry" / "my bad" for a severe or repeated offense -> callout mismatch
     if (top.severity == "severe" or offenseCount >= 2) and topic == "general" then
         return {
@@ -276,8 +272,25 @@ function SocialApology.Evaluate(actor, socialRel, spokenTopic, options)
         }
     end
 
-    -- 4. Severe offense or fedUp on an unforgiving actor -> gradual recovery; words alone don't instantly clear everything
+    -- 4. Continuous forgiveness/bond/utility curve via DialogueFlow.ResolveUtilityOutcome
     if top.severity == "severe" or (isFedUp and isUnforgiving) then
+        local chosen, utilDiag = SocialApology._resolveSevereViaUtility(axes, socialRel, top, topicMatches, isFedUp, options)
+        if chosen == "forgive_verbal" then
+            local def = SocialApology._offenses[top.offenseID]
+            return {
+                outcome = "matched_specific",
+                topic = (def and def.topic) or ("apology_" .. top.offenseID),
+                approvalDelta = math.floor(baseApproval * 1.5 + 0.5),
+                respectDelta = math.floor(baseRespect * 1.5 + 0.5),
+                resetsHostility = true,
+                canClearFedUp = true,
+                canReconcile = true,
+                needsGift = false,
+                specificMatch = true,
+                utilityDiag = utilDiag,
+                topGrievance = top,
+            }
+        end
         local mult = topicMatches and 0.80 or 0.50
         local def = SocialApology._offenses[top.offenseID]
         return {
@@ -290,6 +303,7 @@ function SocialApology.Evaluate(actor, socialRel, spokenTopic, options)
             canReconcile = false,
             needsGift = true,
             specificMatch = topicMatches,
+            utilityDiag = utilDiag,
             topGrievance = top,
         }
     end

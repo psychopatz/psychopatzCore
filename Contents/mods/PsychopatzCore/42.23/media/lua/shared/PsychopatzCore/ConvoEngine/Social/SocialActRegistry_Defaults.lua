@@ -276,4 +276,16 @@ return function(Registry)
         saturationMax = 20,
         decayPerDay = 0.14,
     })
+    Registry.RegisterAct("DEESCALATE", {
+        poolID = "social.act.deescalate",
+        memoryType = "social_deescalate",
+        valence = "neutral",
+        approvalDelta = 0,
+        respectDelta = 1,
+        familiarityDelta = 0,
+        moraleDelta = 1,
+        cooldownHours = 0.10,
+        saturationMax = 10,
+        decayPerDay = 0.25,
+    })
 end

@@ -613,6 +613,76 @@
         "chill we're on the same side",
         "not here to fight"
       ]
+    },
+    {
+      "id": "conflict_deescalate",
+      "intent": "DEESCALATE",
+      "speechAct": "DEESCALATE",
+      "subject": "CONFLICT_REPAIR",
+      "topic": "deescalate",
+      "examples": [
+        "alright, i'll back off and give you space",
+        "alright, i'll back off",
+        "i'll back off and give you space",
+        "i'll give you some space",
+        "easy, i'm leaving",
+        "cool it, i'm walking away",
+        "alright, i'm stepping back",
+        "okay, i'll leave you alone",
+        "backing off now"
+      ]
+    },
+    {
+      "id": "conflict_why_mad",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "GRIEVANCE_REASON",
+      "topic": "why_mad",
+      "examples": [
+        "why are you mad",
+        "why are you mad at me",
+        "why are you angry",
+        "why are you angry at me",
+        "what did i do",
+        "what did i do wrong",
+        "what's your problem",
+        "whats your problem",
+        "why are you upset with me",
+        "what is eating you"
+      ]
+    },
+    {
+      "id": "conflict_how_to_fix",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "GRIEVANCE_REMEDY",
+      "topic": "how_to_fix",
+      "examples": [
+        "how do i make it up to you",
+        "how can i make it up to you",
+        "how do i fix this",
+        "how can i fix this",
+        "how do we square this",
+        "what do i need to do to fix this",
+        "what will it take to make things right"
+      ]
+    },
+    {
+      "id": "conflict_peace_offering",
+      "intent": "OFFER",
+      "speechAct": "OFFER",
+      "action": "GIFT",
+      "subject": "PEACE_OFFERING",
+      "topic": "peace_offering",
+      "examples": [
+        "let me make it up to you - i've got something you can use",
+        "let me make it up to you",
+        "take this as a truce",
+        "i brought you a peace offering",
+        "here's a peace offering",
+        "accept this as a truce",
+        "i've got something you can use to make it up to you"
+      ]
     }
   ]
 }

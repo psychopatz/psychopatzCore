@@ -125,4 +125,42 @@ function Layers.FormatTrace(resolved)
         tostring(resolved.feelingFamily or "baseline"), sec, padTxt, tostring(resolved.source or "baseline"), r)
 end
 
+function Layers.TouchOrder(store, order, key, maxEntries)
+    for i = 1, #order do
+        if order[i] == key then table.remove(order, i); break end
+    end
+    order[#order + 1] = key
+    while #order > maxEntries do
+        local evict = table.remove(order, 1)
+        if evict then store[evict] = nil end
+    end
+end
+
+function Layers.PurgeByPrefix(store, order, prefix)
+    for i = #order, 1, -1 do
+        local k = order[i]
+        if string.sub(k, 1, #prefix) == prefix then store[k] = nil; table.remove(order, i) end
+    end
+end
+
+function Layers.ReadActiveStimulus(Feeling, actorKey, targetKey, nowHours)
+    if actorKey == "" then return nil end
+    local key = tostring(actorKey) .. "::" .. tostring(targetKey or "*")
+    local entry = Feeling._stimuli[key]
+    if not entry and targetKey and targetKey ~= "*" then
+        key = tostring(actorKey) .. "::*"
+        entry = Feeling._stimuli[key]
+    end
+    if not entry then return nil end
+    local age = math.max(0, (tonumber(nowHours) or 0) - (tonumber(entry.recordedAt) or 0))
+    local ttl = tonumber(entry.ttlHours) or Feeling.DEFAULT_TTL_HOURS
+    if age >= ttl then Feeling._stimuli[key] = nil; return nil end
+    local rank = Feeling.INTENSITY_RANK[entry.intensity] or 2
+    if age >= ttl * 0.65 and rank > 1 then rank = rank - 1 end
+    return {
+        feeling = entry.feeling, intensity = Feeling.RANK_TO_INTENSITY[rank] or "mild",
+        secondary = entry.secondary, reason = entry.reason, actID = entry.actID, ageHours = age,
+    }
+end
+
 return Layers

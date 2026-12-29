@@ -22,7 +22,60 @@ from nlu_eval import load_eval_cases
 
 DANGEROUS_OOD_INTENTS = {"ATTACK", "INSULT", "GIFT", "TRADE", "TRADE_OPEN"}
 DANGEROUS_FUZZ_INTENTS = {"ATTACK", "INSULT"}
-FORBIDDEN_REPLIES = {"", "Okay.", "Let me think about that.", "Hard to say right now."}
+FORBIDDEN_REPLIES = {"", "...", "Okay.", "Let me think about that.", "Hard to say right now."}
+AVERSIVE_FLAT_REPLIES = {"understood.", "okay.", "ok.", "hard to say right now.", "i'll see what i can do."}
+
+_META_LABEL_RE = re.compile(
+    r"^(apologize for|ask about|ask if|view|open|manage|select|threaten|insult)\b",
+    re.IGNORECASE,
+)
+_THIRD_PERSON_REPAIR_RE = re.compile(
+    r"\b(threatening|insulting|betraying|hurting|attacking|offending|snapping at|cursing at|ripping off)\s+(them|him|her)\b"
+    r"|\b(them|their|theirs)\b",
+    re.IGNORECASE,
+)
+
+
+def check_coherence_invariants(
+    res: dict[str, Any],
+    label: str,
+    expect_fresh_calm: bool = False,
+) -> list[str]:
+    """Assert E5 Single Coherent State Projector invariants on any sandbox turn/open response."""
+    errs: list[str] = []
+    tr = res.get("trace") or {}
+    if not isinstance(tr, dict):
+        return errs
+    stance = str(tr.get("stance") or "").lower()
+    mood = str(tr.get("mood") or "").lower()
+    legacy_mood = str(tr.get("legacyMood") or mood or "").lower()
+    feeling = str(tr.get("feeling") or "").lower()
+    intensity = str(tr.get("feelingIntensity") or "").lower()
+    route = str(tr.get("route") or res.get("route") or "").lower()
+    closed_reason = str(tr.get("closedReason") or res.get("closedReason") or "").lower()
+    pad = tr.get("pad") if isinstance(tr.get("pad"), dict) else {}
+    pad_v = float(pad["v"]) if "v" in pad and pad["v"] is not None else None
+    gist = tr.get("gist") if isinstance(tr.get("gist"), dict) else {}
+    unresolved = gist.get("unresolvedOffense")
+
+    must_be_neg = (
+        route == "hostile_inline"
+        or (pad_v is not None and pad_v <= -20.0)
+        or (unresolved is not None and str(unresolved) != "")
+        or closed_reason == "hostile_cutoff"
+    )
+    if must_be_neg and stance and stance != "negative":
+        errs.append(
+            f"{label}: coherence violation (route={route}, padV={pad_v}, offense={unresolved}) "
+            f"requires stance='negative', got stance={stance!r}"
+        )
+    if feeling == "suspicious" and (legacy_mood == "fed_up" or mood == "fed_up"):
+        errs.append(f"{label}: coherence violation suspicious({intensity}) paired with fed_up")
+    if feeling in ("angry", "disgust") and intensity == "strong" and legacy_mood and legacy_mood != "fed_up":
+        errs.append(f"{label}: coherence violation {feeling}(strong) expected legacyMood='fed_up', got {legacy_mood!r}")
+    if expect_fresh_calm and (legacy_mood in ("annoyed", "fed_up") or mood in ("annoyed", "fed_up")):
+        errs.append(f"{label}: fresh approval=0 calm NPC opened with mood={mood!r}/legacyMood={legacy_mood!r}")
+    return errs
 
 
 def attribute_stage(row: dict[str, Any]) -> str:
@@ -409,6 +462,8 @@ def run_stress_bot(client: Any, npc_id: str) -> dict[str, Any]:
             failures.append({"journey": journey, "step": step, "kind": "unexpanded_lex", "reply": reply, "branch": branch})
         if not allow_ood and branch in ("ASK_CLARIFICATION", "OOD_DEFLECT"):
             failures.append({"journey": journey, "step": step, "kind": "unexpected_ood", "reply": reply, "branch": branch})
+        for cerr in check_coherence_invariants(res, f"{journey}:{step}"):
+            failures.append({"journey": journey, "step": step, "kind": "coherence_violation", "reply": cerr, "branch": branch})
 
     # Journey 1: Shortcut click flow
     j1_before = len(failures)
@@ -498,6 +553,155 @@ def run_stress_bot(client: Any, npc_id: str) -> dict[str, Any]:
     }
 
 
+def run_stress_shortcuts(client: Any, npc_id: str) -> dict[str, Any]:
+    """Test every dynamic shortcut button across 7 live NPC states for 1st-person labels,
+    0 OOD/clarify bounces, 0 aversive flat replies, and 0 state coherence contradictions."""
+    states = [
+        ("calm", {"npc.role": "guard", "npc.isCompanion": "false", "npc.hostile": "false", "npc.injured": "false", "bond.approval": "0", "bond.respect": "0", "bond.familiarity": "20"}, [], True),
+        ("injured", {"npc.role": "companion", "npc.isCompanion": "true", "npc.injured": "true", "ctx.bleeding": "true", "bond.approval": "15"}, [], False),
+        ("hostile", {"npc.role": "bandit", "npc.hostile": "true", "bond.approval": "-50", "bond.respect": "-20"}, [], False),
+        ("grievance", {"npc.role": "guard", "npc.isCompanion": "false", "bond.approval": "0", "bond.familiarity": "20"}, ["fuck you", "I'm gonna shoot you"], False),
+        ("kin", {"npc.role": "companion", "npc.isCompanion": "true", "bond.bond": "sibling", "bond.approval": "45", "bond.familiarity": "80"}, [], False),
+        ("trader", {"npc.role": "trader", "npc.isTrader": "true", "bond.approval": "10", "bond.familiarity": "30"}, [], False),
+        ("radio", {"npc.role": "trader", "npc.isTrader": "true", "ctx.channelMedium": "radio", "bond.approval": "0"}, ["fuck you", "I'm gonna shoot you"], False),
+    ]
+
+    def setup_state(sets: dict[str, str], prelude: list[str]) -> dict[str, Any]:
+        client.send({"cmd": "RESET"})
+        for path, val in sets.items():
+            client.send({"cmd": "SET", "npcId": npc_id, "path": path, "value": val})
+        op = client.send({"cmd": "OPEN_SESSION", "npcId": npc_id})["result"]
+        last = op
+        for utt in prelude:
+            last = client.send({"cmd": "SAY", "npcId": npc_id, "text": utt})["result"]
+        return last
+
+    total_checked = 0
+    passed = 0
+    third_person_leaks: list[dict[str, Any]] = []
+    ood_bounces: list[dict[str, Any]] = []
+    coherence_violations: list[str] = []
+    other_failures: list[dict[str, Any]] = []
+    by_state: dict[str, dict[str, int]] = {}
+
+    for st_name, sets, prelude, expect_fresh_calm in states:
+        by_state[st_name] = {"checked": 0, "passed": 0, "failed": 0}
+        snap_res = setup_state(sets, prelude)
+        for cerr in check_coherence_invariants(snap_res, f"{st_name}:open", expect_fresh_calm=expect_fresh_calm):
+            coherence_violations.append(cerr)
+        choices = list(snap_res.get("choices") or [])
+        if not choices:
+            other_failures.append({"state": st_name, "id": "-", "kind": "no_choices", "detail": "state returned 0 choices"})
+            by_state[st_name]["failed"] += 1
+            continue
+
+        for ch in choices:
+            cid = str(ch.get("id") or "")
+            ckind = str(ch.get("kind") or "utterance")
+            lbl = str(ch.get("label") or "").strip()
+            total_checked += 1
+            by_state[st_name]["checked"] += 1
+            btn_ok = True
+
+            # 1) 1st-person label check on all spoken buttons.
+            if ckind not in ("ui_utility", "reopen") and lbl.lower() not in ("back to topics", "start conversation again"):
+                if _META_LABEL_RE.search(lbl) or (ckind == "repair" and _THIRD_PERSON_REPAIR_RE.search(lbl)):
+                    third_person_leaks.append({"state": st_name, "id": cid, "label": lbl})
+                    btn_ok = False
+
+            # 2) Click button on clean state copy and verify execution + coherence.
+            setup_state(sets, prelude)
+            res = client.send({"cmd": "CLICK_CHOICE", "npcId": npc_id, "choice": ch})["result"]
+            tr = res.get("trace") or {}
+            branch = str(tr.get("branch") or "")
+            reply = str(res.get("reply") or "").strip()
+            is_utility = ckind in ("ui_utility", "reopen") or bool(res.get("systemNote"))
+
+            if not is_utility:
+                if branch in ("ASK_CLARIFICATION", "OOD_DEFLECT"):
+                    ood_bounces.append({"state": st_name, "id": cid, "label": lbl, "branch": branch, "reply": reply})
+                    btn_ok = False
+                if reply in FORBIDDEN_REPLIES:
+                    other_failures.append({"state": st_name, "id": cid, "kind": "forbidden_reply", "reply": reply})
+                    btn_ok = False
+                fam = str(tr.get("feelingFamily") or "").lower()
+                if fam in ("aversive", "vulnerable") and reply.lower() in AVERSIVE_FLAT_REPLIES:
+                    other_failures.append({"state": st_name, "id": cid, "kind": "flat_aversive_reply", "reply": reply})
+                    btn_ok = False
+                if "{" in reply and "}" in reply:
+                    other_failures.append({"state": st_name, "id": cid, "kind": "unexpanded_token", "reply": reply})
+                    btn_ok = False
+                if cid == "repair.back_off" and not res.get("closed"):
+                    other_failures.append({"state": st_name, "id": cid, "kind": "deescalate_not_closed", "reply": reply})
+                    btn_ok = False
+                for cerr in check_coherence_invariants(res, f"{st_name}:click:{cid}"):
+                    coherence_violations.append(cerr)
+                    btn_ok = False
+
+            if btn_ok:
+                passed += 1
+                by_state[st_name]["passed"] += 1
+            else:
+                by_state[st_name]["failed"] += 1
+
+        # 3) Typed manual parity for the 5-act conflict-repair utterances in grievance & radio states.
+        if st_name in ("grievance", "radio"):
+            for utt in (
+                "Alright, I'll back off and give you space.",
+                "Why are you mad at me?",
+                "How do I make it up to you?",
+                "Let me make it up to you - I've got something you can use.",
+            ):
+                total_checked += 1
+                by_state[st_name]["checked"] += 1
+                setup_state(sets, prelude)
+                res = client.send({"cmd": "SAY", "npcId": npc_id, "text": utt})["result"]
+                tr = res.get("trace") or {}
+                branch = str(tr.get("branch") or "")
+                reply = str(res.get("reply") or "").strip()
+                t_ok = True
+                if branch in ("ASK_CLARIFICATION", "OOD_DEFLECT"):
+                    ood_bounces.append({"state": st_name, "id": "typed", "label": utt, "branch": branch, "reply": reply})
+                    t_ok = False
+                if reply in FORBIDDEN_REPLIES or reply.lower() in AVERSIVE_FLAT_REPLIES:
+                    other_failures.append({"state": st_name, "id": "typed", "kind": "flat_or_forbidden_reply", "utterance": utt, "reply": reply})
+                    t_ok = False
+                for cerr in check_coherence_invariants(res, f"{st_name}:typed:{utt[:24]}"):
+                    coherence_violations.append(cerr)
+                    t_ok = False
+                if t_ok:
+                    passed += 1
+                    by_state[st_name]["passed"] += 1
+                else:
+                    by_state[st_name]["failed"] += 1
+
+    pct = round((passed / total_checked * 100.0), 1) if total_checked else 0.0
+    gate_ok = (
+        total_checked > 0
+        and passed == total_checked
+        and len(third_person_leaks) == 0
+        and len(ood_bounces) == 0
+        and len(coherence_violations) == 0
+        and len(other_failures) == 0
+    )
+    return {
+        "mode": "stress_shortcuts",
+        "passed": passed,
+        "total": total_checked,
+        "parityPct": pct,
+        "thirdPersonCount": len(third_person_leaks),
+        "oodBounceCount": len(ood_bounces),
+        "coherenceViolationCount": len(coherence_violations),
+        "otherFailureCount": len(other_failures),
+        "thirdPersonLeaks": third_person_leaks,
+        "oodBounces": ood_bounces,
+        "coherenceViolations": coherence_violations,
+        "otherFailures": other_failures,
+        "byState": by_state,
+        "gatePass": gate_ok,
+    }
+
+
 def format_stress_report(report: dict[str, Any]) -> str:
     mode = report.get("mode")
     tag = "PASS" if report.get("gatePass") else "FAIL"
@@ -573,6 +777,22 @@ def format_stress_report(report: dict[str, Any]) -> str:
                 f"  BOUNCE [{attribute_stage(fl):16s}] {fl['text']!r} ({fl['source']}) -> "
                 f"{fl['branch']} ({fl.get('reason')}, pat={fl.get('patternID')})"
             )
+    elif mode == "stress_shortcuts":
+        lines.append(
+            f"Stress Shortcuts [{tag}]: {report['passed']}/{report['total']} passed ({report['parityPct']}%, gate 100.0%) | "
+            f"3rd-person={report['thirdPersonCount']} | OOD-bounces={report['oodBounceCount']} | "
+            f"coherence={report['coherenceViolationCount']} | other={report['otherFailureCount']}"
+        )
+        for st_name, st in sorted((report.get("byState") or {}).items()):
+            lines.append(f"  [{st_name:10s}] {st['passed']:2d}/{st['checked']:2d} PASS")
+        for x in (report.get("thirdPersonLeaks") or [])[:10]:
+            lines.append(f"  3RD_PERSON [{x['state']}] {x['id']}: {x['label']!r}")
+        for x in (report.get("oodBounces") or [])[:10]:
+            lines.append(f"  OOD_BOUNCE [{x['state']}] {x['id']} ({x['label']!r}) -> {x['branch']}: {x['reply']!r}")
+        for x in (report.get("coherenceViolations") or [])[:10]:
+            lines.append(f"  COHERENCE  {x}")
+        for x in (report.get("otherFailures") or [])[:10]:
+            lines.append(f"  FAIL       [{x.get('state')}] {x.get('id')} {x.get('kind')}: {x.get('reply') or x.get('detail')!r}")
     elif mode == "eval_emotion":
         lines.append(
             f"Emotion Continuity Eval [{tag}]: {report['passed']}/{report['total']} scenarios PASS"
@@ -726,10 +946,14 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
             snap = {"player": dict(base_player), "world": dict(base_world), "npcs": {nid: dict(npc_def)}}
             c = client_cls(snap)
             try:
-                c.send({"cmd": "OPEN_SESSION", "npcId": nid})
+                op_res = c.send({"cmd": "OPEN_SESSION", "npcId": nid})["result"]
+                errs.extend(check_coherence_invariants(op_res, "emo_1:open", expect_fresh_calm=True))
                 r1 = c.send({"cmd": "SAY", "npcId": nid, "text": sc["strike1"]})["result"]
                 r2 = c.send({"cmd": "SAY", "npcId": nid, "text": sc["strike2"]})["result"]
                 r3 = c.send({"cmd": "SAY", "npcId": nid, "text": sc["casualPivot"]})["result"]
+                errs.extend(check_coherence_invariants(r1, "emo_1:strike1"))
+                errs.extend(check_coherence_invariants(r2, "emo_1:strike2"))
+                errs.extend(check_coherence_invariants(r3, "emo_1:pivot"))
                 t1, t2, t3 = r1.get("trace") or {}, r2.get("trace") or {}, r3.get("trace") or {}
 
                 a1, a2 = int(t1.get("approval") or 0), int(t2.get("approval") or 0)
@@ -799,11 +1023,13 @@ def run_eval_emotion(client_cls: Any, suites_dir: Path) -> dict[str, Any]:
                 per_p: dict[str, dict[str, Any]] = {}
                 for p in personas:
                     pid = p["id"]
-                    c.send({"cmd": "OPEN_SESSION", "npcId": pid})
+                    op_p = c.send({"cmd": "OPEN_SESSION", "npcId": pid})["result"]
+                    errs.extend(check_coherence_invariants(op_p, f"emo_2:{pid}:open", expect_fresh_calm=True))
                     replies = []
                     tr_s2 = {}
                     for idx, utt in enumerate(sc.get("transcript") or []):
                         r = c.send({"cmd": "SAY", "npcId": pid, "text": utt})["result"]
+                        errs.extend(check_coherence_invariants(r, f"emo_2:{pid}:turn{idx+1}"))
                         replies.append(str(r.get("reply") or ""))
                         if idx == 1:
                             tr_s2 = r.get("trace") or {}

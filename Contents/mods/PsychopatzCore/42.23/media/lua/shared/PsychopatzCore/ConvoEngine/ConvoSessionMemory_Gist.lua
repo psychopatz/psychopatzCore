@@ -53,26 +53,35 @@ local function gistKey(actorID, targetKey)
     return a .. "::" .. (cleanStr(targetKey, 128) or "player:local")
 end
 
-local function packFlags(sevStr, toneStr, stanceStr, offCount, tension)
+local function packFlags(sevStr, toneStr, stanceStr, offCount, tension, gaveSpace, lastApologyTurn, lastApologyEarned)
     local s = SEVERITY_RANK[sevStr or ""] or 0
     local tn = TONE_TO_ID[toneStr or "neutral"] or 0
     local st = STANCE_TO_ID[stanceStr or "neutral"] or 0
     local cnt = math.max(0, math.min(99, math.floor(tonumber(offCount) or 0)))
     local ten = math.max(0, math.min(100, math.floor(tonumber(tension) or 0)))
-    return (s * 10000000) + (tn * 1000000) + (st * 100000) + (cnt * 1000) + ten
+    local gs = (gaveSpace == true) and 1 or 0
+    local lat = math.max(0, math.min(9999, math.floor(tonumber(lastApologyTurn) or 0)))
+    local lae = (lastApologyEarned == true) and 1 or 0
+    return (lae * 10000000000000) + (lat * 1000000000) + (gs * 100000000) + (s * 10000000) + (tn * 1000000) + (st * 100000) + (cnt * 1000) + ten
 end
 
 local function unpackFlags(p)
     p = tonumber(p) or 0
-    local s = math.floor(p / 10000000)
-    local rem = p - (s * 10000000)
+    local lae = math.floor(p / 10000000000000)
+    local rem = p - (lae * 10000000000000)
+    local lat = math.floor(rem / 1000000000)
+    rem = rem - (lat * 1000000000)
+    local gs = math.floor(rem / 100000000)
+    rem = rem - (gs * 100000000)
+    local s = math.floor(rem / 10000000)
+    rem = rem - (s * 10000000)
     local tn = math.floor(rem / 1000000)
     rem = rem - (tn * 1000000)
     local st = math.floor(rem / 100000)
     rem = rem - (st * 100000)
     local cnt = math.floor(rem / 1000)
     local ten = rem - (cnt * 1000)
-    return RANK_TO_SEVERITY[s], ID_TO_TONE[tn] or "neutral", ID_TO_STANCE[st] or "neutral", cnt, ten
+    return RANK_TO_SEVERITY[s], ID_TO_TONE[tn] or "neutral", ID_TO_STANCE[st] or "neutral", cnt, ten, (gs == 1), lat, (lae == 1)
 end
 
 return function(Memory)
@@ -98,14 +107,15 @@ return function(Memory)
         local b = (slot - 1) * GIST_STRIDE
         local d = Memory._gistData
         local off, goodTag, updatedAt, packed, customGood = d[b + 1], d[b + 2], d[b + 3] or 0, d[b + 4] or 0, d[b + 5]
-        local sev, tone, stance, cnt, tension = unpackFlags(packed)
+        local sev, tone, stance, cnt, tension, gaveSpace, lastApologyTurn, lastApologyEarned = unpackFlags(packed)
         local oref = off and (Memory._gistCustomRef[slot] or DEFAULT_OFFENSE_REFS[off] or "what you said earlier") or nil
         local gref = goodTag and (customGood or DEFAULT_GOOD_DEED_REFS[goodTag] or "helping me out earlier") or nil
         return {
             lastTone = tone, unresolvedOffense = off, offenseCount = cnt,
             offenseSeverity = sev, offenseRef = oref, playerStance = stance,
             lastGoodTurnTag = goodTag, lastGoodTurnRef = gref, tension = tension,
-            updatedAtHours = updatedAt,
+            gaveSpace = gaveSpace, lastApologyTurn = lastApologyTurn,
+            lastApologyEarned = lastApologyEarned, updatedAtHours = updatedAt,
         }
     end
 
@@ -120,7 +130,7 @@ return function(Memory)
         d[b + 1] = off
         d[b + 2] = goodTag
         d[b + 3] = g.updatedAtHours or 0
-        d[b + 4] = packFlags(g.offenseSeverity, g.lastTone, g.playerStance, g.offenseCount, g.tension)
+        d[b + 4] = packFlags(g.offenseSeverity, g.lastTone, g.playerStance, g.offenseCount, g.tension, g.gaveSpace, g.lastApologyTurn, g.lastApologyEarned)
         d[b + 5] = customGood
     end
 
@@ -170,7 +180,8 @@ return function(Memory)
             g = {
                 lastTone = "neutral", unresolvedOffense = nil, offenseCount = 0,
                 offenseSeverity = nil, offenseRef = nil, playerStance = "neutral",
-                lastGoodTurnTag = nil, lastGoodTurnRef = nil, tension = 0, updatedAtHours = 0,
+                lastGoodTurnTag = nil, lastGoodTurnRef = nil, tension = 0,
+                gaveSpace = false, lastApologyTurn = 0, updatedAtHours = 0,
             }
         end
         touchGistOrder(key)
@@ -190,6 +201,24 @@ return function(Memory)
             g.tension = math.max(0, math.min(100, (tonumber(g.tension) or 0) + bump))
             g.lastTone = cleanStr(patch.lastTone, 24) or "hostile"
             g.playerStance = cleanStr(patch.playerStance, 24) or "antagonistic"
+            g.gaveSpace = false
+            g.lastApologyTurn = 0
+            g.lastApologyEarned = false
+        end
+
+        if patch.gaveSpace == true or patch.deescalate == true then
+            g.gaveSpace = true
+            g.tension = math.max(0, (tonumber(g.tension) or 0) - (tonumber(patch.tensionDrop) or 15))
+            g.lastTone = (g.tension <= 20 and not g.unresolvedOffense) and "neutral" or "tense"
+            g.playerStance = "polite"
+        elseif patch.gaveSpace == false then
+            g.gaveSpace = false
+        end
+        if tonumber(patch.lastApologyTurn) ~= nil then
+            g.lastApologyTurn = math.max(0, math.min(9999, math.floor(tonumber(patch.lastApologyTurn))))
+        end
+        if patch.lastApologyEarned ~= nil then
+            g.lastApologyEarned = (patch.lastApologyEarned == true)
         end
 
         if patch.apologyAccepted == true or patch.resolveStep == true then

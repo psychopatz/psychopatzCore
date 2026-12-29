@@ -3,21 +3,22 @@
 --
 -- Performance & Data-Footprint Contract:
 --   * 0 bytes persisted to actors_hot_b* / ModStorage for default actors: the 7 axes
---     are deterministically derived from existing `identitySeed` + `archetypeID`/`role`
---     + ActorTraits `effects.personality`. Only explicit overrides on `actor.personality`
---     override the baseline.
---   * Pure integer arithmetic + bounded 64-entry LRU cache (zero hot-path GC churn).
+--     are deterministically derived from `identitySeed` + `role` + ActorTraits
+--     `effects.personality` (scale-safe for both 0..100 ints and legacy 0..1 PH floats).
+--   * Pure integer arithmetic + bounded 64-entry LRU cache keyed with traitFingerprint.
 -- Kahlua2-safe Lua 5.1 (zero bare table.sort, zero next(), zero circular requires).
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ActorPersonality = PsychopatzCore.ActorPersonality or {}
 
 local Personality = PsychopatzCore.ActorPersonality
+local Internal = Personality.Internal or {}
+Personality.Internal = Internal
 if type(rawget(PsychopatzCore, "Actors")) == "table" then
     PsychopatzCore.Actors.Personality = Personality
 end
 
-Personality.VERSION = 1
+Personality.VERSION = 2
 Personality.MAX_CACHE = 64
 Personality.AXES = {
     "compassion",
@@ -54,7 +55,11 @@ local ROLE_NUDGES = {
     companion = { loyalty = 10, compassion = 6 },
 }
 
--- Bounded 64-entry RAM cache keyed by cacheKey -> profile (never persisted).
+local EXPLICIT_PROBE_KEYS = {
+    "compassion", "sociability", "forgiveness", "bravery",
+    "materialism", "aggression", "loyalty", "greed", "caution", "empathy",
+}
+
 Personality._cache = Personality._cache or {}
 Personality._cacheOrder = Personality._cacheOrder or {}
 
@@ -78,8 +83,7 @@ local function normLower(v)
     if type(v) ~= "string" then return "" end
     local s = string.lower(v)
     s = string.gsub(s, "^%s+", "")
-    s = string.gsub(s, "%s+$", "")
-    return s
+    return (string.gsub(s, "%s+$", ""))
 end
 
 local function extractRoleKey(actor)
@@ -90,33 +94,92 @@ local function extractRoleKey(actor)
         or (type(actor.identity) == "table" and (actor.identity.occupation or actor.identity.archetypeID)) or ""
     if type(raw) == "table" then raw = raw.roleID or raw.id or "" end
     local low = normLower(tostring(raw))
-    local base = string.match(low, "^([^%.]+)") or low
-    return base
+    return string.match(low, "^([^%.]+)") or low
 end
+Internal.ExtractRoleKey = extractRoleKey
 
 local function extractExplicitPersonality(actor)
     if type(actor) ~= "table" then return nil end
     local src = actor.personality
         or (type(actor.persona) == "table" and actor.persona.personality)
+        or (type(actor.social) == "table" and actor.social.personality)
+        or (type(actor.socialProfile) == "table" and actor.socialProfile.personality)
         or (type(actor.stats) == "table" and actor.stats.personality)
         or (type(actor.profile) == "table" and actor.profile.personality)
         or nil
     if type(src) ~= "table" then return nil end
-    for i = 1, #Personality.AXES do
-        if tonumber(src[Personality.AXES[i]]) ~= nil then
-            return src
-        end
+    for i = 1, #EXPLICIT_PROBE_KEYS do
+        if tonumber(src[EXPLICIT_PROBE_KEYS[i]]) ~= nil then return src end
     end
     return nil
 end
 
-local function extractTraitsList(actor)
-    if type(actor) ~= "table" then return nil end
-    if type(actor.traits) == "table" then return actor.traits end
-    if type(actor.persona) == "table" and type(actor.persona.traits) == "table" then
-        return actor.persona.traits
+local function isUnitScaleProfile(src)
+    if type(src) ~= "table" or src.scale == 100 then return false end
+    local count, hasFrac = 0, false
+    for i = 1, #EXPLICIT_PROBE_KEYS do
+        local v = tonumber(src[EXPLICIT_PROBE_KEYS[i]])
+        if v ~= nil then
+            if v > 1.0 or v < 0.0 then return false end
+            count = count + 1
+            if v > 0.0 and v < 1.0 then hasFrac = true end
+        end
     end
-    return nil
+    return hasFrac or src.scale == 1 or count >= 2
+end
+
+local function readExplicitAxis(src, axis, unitScale)
+    local raw = tonumber(src[axis])
+    local inverted = false
+    if raw == nil then
+        if axis == "materialism" then raw = tonumber(src.greed)
+        elseif axis == "compassion" then raw = tonumber(src.empathy)
+        elseif axis == "bravery" and tonumber(src.caution) ~= nil then
+            raw = tonumber(src.caution)
+            inverted = true
+        end
+    end
+    if raw == nil then return nil end
+    if unitScale then raw = raw * 100 end
+    if inverted then raw = 100 - raw end
+    return clampAxis(raw)
+end
+
+local function extractTraitsList(actor, options)
+    local out = nil
+    local function addFrom(src)
+        if type(src) ~= "table" then return end
+        local n = #src
+        if n > 0 then
+            for i = 1, n do
+                local v = src[i]
+                local id = (type(v) == "table" and v.id) or v
+                if type(id) == "string" and id ~= "" then
+                    out = out or {}
+                    out[#out + 1] = id
+                end
+            end
+        else
+            for k, v in pairs(src) do
+                local id = nil
+                if type(k) == "number" and type(v) == "string" then id = v
+                elseif v == true and type(k) == "string" then id = k
+                elseif type(v) == "table" and type(v.id) == "string" then id = v.id end
+                if id and id ~= "" then
+                    out = out or {}
+                    out[#out + 1] = id
+                end
+            end
+        end
+    end
+    if type(options) == "table" then addFrom(options.traits) end
+    if type(actor) == "table" then
+        addFrom(actor.traits)
+        if type(actor.persona) == "table" then addFrom(actor.persona.traits) end
+        addFrom(actor.npcTraits)
+        addFrom(actor.dynamicTraits)
+    end
+    return out
 end
 
 local function bandValue(v)
@@ -127,11 +190,6 @@ end
 
 function Personality.Band(v)
     return bandValue(tonumber(v) or 50)
-end
-
-local function getVoiceProfileRegistry()
-    local ce = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
-    return (ce and type(ce.VoiceProfileRegistry) == "table") and ce.VoiceProfileRegistry or nil
 end
 
 local function cachePut(key, value)
@@ -160,84 +218,10 @@ local function registerPersonalityFields()
 end
 registerPersonalityFields()
 
--- Derives canonical voiceRegister, socialStyle, and 3 zero-byte cadence fields
--- (verbosity, profanityStyle, warmth) from the 7 axes + role + mood.
-function Personality.DeriveVoice(axes, actor, mood)
-    axes = type(axes) == "table" and axes or {}
-    local comp = tonumber(axes.compassion) or 50
-    local soc = tonumber(axes.sociability) or 50
-    local agg = tonumber(axes.aggression) or 50
-    local mat = tonumber(axes.materialism) or 50
-    local brav = tonumber(axes.bravery) or 50
-    local roleKey = extractRoleKey(actor)
+local attachVoice = require "PsychopatzCore/Actors/PsychopatzActorPersonality_Voice"
+if type(attachVoice) == "function" then attachVoice(Personality, Internal) end
 
-    local vpr = getVoiceProfileRegistry()
-    local baseReg = nil
-    if vpr and type(vpr.GetVoiceRegister) == "function" and roleKey ~= "" then
-        local ok, r = pcall(vpr.GetVoiceRegister, roleKey)
-        if ok and type(r) == "string" and r ~= "" then baseReg = r end
-    end
-
-    local voiceRegister = baseReg or "guarded"
-    if roleKey == "trader" or roleKey == "merchant" then
-        voiceRegister = (agg >= 75) and "rough" or "mercantile"
-    elseif roleKey == "bandit" or roleKey == "raider" or roleKey == "looter" then
-        voiceRegister = "rough"
-    elseif agg >= 72 then
-        voiceRegister = "rough"
-    elseif comp >= 70 and soc >= 60 then
-        voiceRegister = "warm"
-    elseif brav >= 70 and soc <= 45 then
-        voiceRegister = "tactical"
-    elseif mat >= 72 and soc >= 50 then
-        voiceRegister = "mercantile"
-    elseif soc <= 32 then
-        voiceRegister = "guarded"
-    end
-
-    local moodLow = normLower(tostring(mood or (type(actor) == "table" and actor.mood) or ""))
-    local socialStyle = "neutral"
-    if moodLow == "hostile" or moodLow == "angry" or moodLow == "fed_up" or agg >= 72 then
-        socialStyle = "guarded"
-    elseif soc <= 32 then
-        socialStyle = "terse"
-    elseif comp >= 68 and soc >= 60 then
-        socialStyle = "warm"
-    elseif soc <= 42 and brav >= 65 then
-        socialStyle = "terse"
-    end
-
-    local verbosity = "normal"
-    if soc <= 35 or socialStyle == "terse" or moodLow == "panicked" then
-        verbosity = "terse"
-    elseif soc >= 68 and moodLow ~= "fed_up" and moodLow ~= "hostile" then
-        verbosity = "chatty"
-    end
-
-    local profanityStyle = "mild"
-    if agg >= 65 or voiceRegister == "rough" or roleKey == "bandit" or roleKey == "raider" or roleKey == "looter" then
-        profanityStyle = "rough"
-    elseif agg <= 35 and comp >= 65 and voiceRegister ~= "rough" then
-        profanityStyle = "clean"
-    end
-
-    local warmth = "steady"
-    if moodLow == "hostile" or moodLow == "fed_up" or agg >= 65 or (comp <= 35 and soc <= 45) then
-        warmth = "cold"
-    elseif (comp >= 65 and agg <= 55) or (soc >= 68 and agg <= 50) or voiceRegister == "warm" then
-        warmth = "warm"
-    end
-
-    return {
-        voiceRegister = voiceRegister,
-        socialStyle = socialStyle,
-        verbosity = verbosity,
-        profanityStyle = profanityStyle,
-        warmth = warmth,
-    }
-end
-
--- Resolves the canonical 7-axis personality profile + derived voice for any Core/DT/PH actor.
+-- Resolves canonical 7-axis 0..100 personality profile + derived voice for any Core/DT/PH actor.
 -- NEVER mutates `actor` (0 bytes added to ModStorage / actors_hot_b*).
 function Personality.Resolve(actor, options)
     options = type(options) == "table" and options or {}
@@ -248,9 +232,16 @@ function Personality.Resolve(actor, options)
     local rev = isTable and tostring(actor.revision or 0) or "0"
     local mood = tostring(options.mood or (isTable and actor.mood) or "")
 
+    local traits = extractTraitsList(actor, options)
+    local actorTraits = PsychopatzCore and PsychopatzCore.ActorTraits or nil
+    local traitFP = (traits and actorTraits and type(actorTraits.Fingerprint) == "function")
+        and actorTraits.Fingerprint(traits) or ""
+    local traitsRev = (actorTraits and tonumber(actorTraits.Revision)) or 0
+    local neutralBase = options.neutralBase == true
+
     local cacheKey = nil
-    if not explicit and actorID ~= "" and options.skipCache ~= true then
-        cacheKey = actorID .. "|" .. roleKey .. "|" .. rev .. "|" .. mood
+    if not explicit and not neutralBase and actorID ~= "" and options.skipCache ~= true then
+        cacheKey = actorID .. "|" .. roleKey .. "|" .. rev .. "|" .. mood .. "|" .. tostring(traitsRev) .. "|" .. traitFP
         local hit = Personality._cache[cacheKey]
         if hit then return hit end
     end
@@ -261,45 +252,35 @@ function Personality.Resolve(actor, options)
             or actorID or actor.name or "actor")
         or tostring(actor or "actor")
 
+    local unitScale = explicit and isUnitScaleProfile(explicit) or false
+    local explicitSet = nil
     local axes = {}
     local nudges = ROLE_NUDGES[roleKey]
     for i = 1, #Personality.AXES do
         local axis = Personality.AXES[i]
-        if explicit and tonumber(explicit[axis]) ~= nil then
-            axes[axis] = clampAxis(explicit[axis])
+        local expVal = explicit and readExplicitAxis(explicit, axis, unitScale) or nil
+        if expVal ~= nil then
+            axes[axis] = expVal
+            explicitSet = explicitSet or {}
+            explicitSet[axis] = true
         else
-            -- Deterministic 18..82 baseline + role nudge -> vivid but realistic spread.
-            local roll = stableHash(seed .. ":pers:" .. axis) % 65 -- 0..64 -> 18..82
-            local base = 18 + roll
-            if nudges and nudges[axis] then
-                base = base + nudges[axis]
-            end
+            local base = neutralBase and 50 or (18 + (stableHash(seed .. ":pers:" .. axis) % 65))
+            if nudges and nudges[axis] then base = base + nudges[axis] end
             axes[axis] = clampAxis(base)
         end
     end
 
-    -- Apply ActorTraits `effects.personality` deltas when traits are present and not explicitly overridden.
-    local traits = isTable and extractTraitsList(actor) or nil
-    local actorTraits = PsychopatzCore and PsychopatzCore.ActorTraits or nil
-    if type(traits) == "table" and actorTraits and type(actorTraits.GetDefinition) == "function" then
-        for k, v in pairs(traits) do
-            local tid = nil
-            if type(k) == "number" and type(v) == "string" then tid = string.lower(v)
-            elseif v == true and type(k) == "string" then tid = string.lower(k)
-            elseif type(v) == "table" and type(v.id) == "string" then tid = string.lower(v.id) end
-            if tid and tid ~= "" then
-                local def = actorTraits.GetDefinition(tid)
-                local pEff = type(def) == "table" and type(def.effects) == "table"
-                    and type(def.effects.personality) == "table" and def.effects.personality or nil
-                if pEff then
-                    for axis, delta in pairs(pEff) do
-                        if axes[axis] ~= nil and (not explicit or tonumber(explicit[axis]) == nil) then
-                            axes[axis] = clampAxis(axes[axis] + (tonumber(delta) or 0))
-                        end
-                    end
-                end
+    -- Apply cached ActorTraits `effects.personality` (already normalized to 0..100 ints)
+    -- and collect aggregated `effects.speechStyle` for DeriveVoice.
+    local speechStyle = nil
+    if traits and actorTraits and type(actorTraits.AggregateModifiers) == "function" then
+        local pMod = actorTraits.AggregateModifiers(traits, "personality")
+        for axis, delta in pairs(pMod) do
+            if axes[axis] ~= nil then
+                axes[axis] = clampAxis(axes[axis] + (tonumber(delta) or 0))
             end
         end
+        speechStyle = actorTraits.AggregateModifiers(traits, "speechStyle")
     end
 
     local bands = {}
@@ -308,7 +289,7 @@ function Personality.Resolve(actor, options)
         bands[axis] = bandValue(axes[axis])
     end
 
-    local voice = Personality.DeriveVoice(axes, actor, mood)
+    local voice = Personality.DeriveVoice(axes, actor, mood, speechStyle)
     local profile = {
         axes = axes,
         bands = bands,
@@ -317,24 +298,20 @@ function Personality.Resolve(actor, options)
         verbosity = voice.verbosity,
         profanityStyle = voice.profanityStyle,
         warmth = voice.warmth,
+        traitFingerprint = traitFP,
         source = explicit and "explicit" or "derived",
     }
 
-    if cacheKey then
-        cachePut(cacheKey, profile)
-    end
+    if cacheKey then cachePut(cacheKey, profile) end
     return profile
 end
 
--- Injects canonical banded personality keys + voiceRegister + verbosity into a
--- Dialogue.Select context table without overwriting explicit caller pins.
+-- Injects canonical banded personality keys + voiceRegister + cadence into a Dialogue context.
 function Personality.ApplyToDialogueContext(ctx, actor, options)
     if type(ctx) ~= "table" then return nil end
     local profile = Personality.Resolve(actor, options)
     for axis, ctxKey in pairs(AXIS_CTX_KEYS) do
-        if ctx[ctxKey] == nil then
-            ctx[ctxKey] = profile.bands[axis]
-        end
+        if ctx[ctxKey] == nil then ctx[ctxKey] = profile.bands[axis] end
     end
     if ctx.voiceRegister == nil or ctx.voiceRegister == "" then ctx.voiceRegister = profile.voiceRegister end
     if ctx.verbosity == nil or ctx.verbosity == "" then ctx.verbosity = profile.verbosity end

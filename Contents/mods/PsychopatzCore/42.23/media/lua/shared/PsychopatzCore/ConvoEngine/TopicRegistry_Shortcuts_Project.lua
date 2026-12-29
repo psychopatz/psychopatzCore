@@ -79,6 +79,7 @@ function TopicRegistry.BuildGrievanceRepairChoices(ctx)
     if gist.unresolvedOffense == "profanity" then
         apLabel = "Sorry about my mouth earlier."
     end
+    local apTopic = "apology_" .. tostring(gist.unresolvedOffense or "general")
     local rows = {
         {
             id = "repair.apologize_specific",
@@ -91,6 +92,8 @@ function TopicRegistry.BuildGrievanceRepairChoices(ctx)
             semanticKey = "REPAIR:APOLOGIZE",
             intent = "APOLOGIZE",
             speechAct = "APOLOGIZE",
+            topic = apTopic,
+            semanticFrame = { intent = "APOLOGIZE", speechAct = "APOLOGIZE", topic = apTopic },
         },
         {
             id = "repair.back_off",
@@ -101,8 +104,11 @@ function TopicRegistry.BuildGrievanceRepairChoices(ctx)
             salience = 95,
             variant = "quiet",
             semanticKey = "REPAIR:BACK_OFF",
-            intent = "FAREWELL",
-            speechAct = "FAREWELL",
+            intent = "DEESCALATE",
+            speechAct = "DEESCALATE",
+            topic = "deescalate",
+            subject = "CONFLICT_REPAIR",
+            semanticFrame = { intent = "DEESCALATE", speechAct = "DEESCALATE", topic = "deescalate", subject = "CONFLICT_REPAIR" },
         },
     }
     local ch = string.lower(tostring(ctx and (ctx.channel or ctx.channelMedium) or "in_person"))
@@ -117,7 +123,11 @@ function TopicRegistry.BuildGrievanceRepairChoices(ctx)
             variant = "primary",
             semanticKey = "REPAIR:PEACE_OFFERING",
             intent = "OFFER",
+            speechAct = "OFFER",
             action = "GIFT",
+            topic = "peace_offering",
+            subject = "PEACE_OFFERING",
+            semanticFrame = { intent = "OFFER", speechAct = "OFFER", action = "GIFT", topic = "peace_offering", subject = "PEACE_OFFERING" },
         }
     end
     return rows

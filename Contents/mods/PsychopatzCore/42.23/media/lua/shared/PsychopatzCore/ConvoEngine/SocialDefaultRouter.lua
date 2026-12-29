@@ -93,6 +93,17 @@ local BUILTIN_ROUTES = {
     ["AFFECT:RELIEF"]           = { poolID = "core.social.affect.relief",    branch = "AFFECTIVE_FALLBACK" },
     ["AFFECT:DESPAIR"]          = { poolID = "core.social.affect.despair",   branch = "AFFECTIVE_FALLBACK" },
     ["SURVIVAL_AFFORDANCE"]     = { poolID = "core.social.survival_affordance", branch = "SURVIVAL_AFFORDANCE" },
+    -- E5 Closed 5-Act Conflict-Repair Loop
+    ["DEESCALATE"]              = { poolID = "social.act.deescalate",        branch = "DEESCALATE_REQUESTED" },
+    ["ACT:DEESCALATE"]          = { poolID = "social.act.deescalate",        branch = "DEESCALATE_REQUESTED" },
+    ["WHY_MAD"]                 = { poolID = "social.act.why_mad",           branch = "GRIEVANCE_WHY_MAD" },
+    ["QUESTION:WHY_MAD"]        = { poolID = "social.act.why_mad",           branch = "GRIEVANCE_WHY_MAD" },
+    ["QUESTION:GRIEVANCE_REASON"] = { poolID = "social.act.why_mad",         branch = "GRIEVANCE_WHY_MAD" },
+    ["HOW_TO_FIX"]              = { poolID = "social.act.how_to_fix",        branch = "GRIEVANCE_HOW_TO_FIX" },
+    ["QUESTION:HOW_TO_FIX"]     = { poolID = "social.act.how_to_fix",        branch = "GRIEVANCE_HOW_TO_FIX" },
+    ["QUESTION:GRIEVANCE_REMEDY"] = { poolID = "social.act.how_to_fix",      branch = "GRIEVANCE_HOW_TO_FIX" },
+    ["PEACE_OFFERING"]          = { poolID = "social.act.peace_offering",    branch = "GIFT_SELECTION_REQUIRED" },
+    ["OFFER:PEACE_OFFERING"]    = { poolID = "social.act.peace_offering",    branch = "GIFT_SELECTION_REQUIRED" },
     -- Clarification & OOD deflection
     ["CLARIFY_DISAMBIGUATE"]    = { poolID = "social.clarify.disambiguate", branch = "CLARIFY_DISAMBIGUATE" },
     ["OOD"]                     = { poolID = "social.clarify.ood",          branch = "OOD_DEFLECT" },
@@ -115,6 +126,7 @@ local function ensurePoolsLoaded()
         and dlg.HasPool("core.social.empathy")
         and dlg.HasPool("social.clarify.ood")
         and dlg.HasPool("core.social.affect.grief")
+        and dlg.HasPool("social.act.deescalate")
     then
         return dlg
     end
@@ -122,14 +134,93 @@ local function ensurePoolsLoaded()
     pcall(require, "PsychopatzCore/Dialogue/Social/social_clarify")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_survival_lore")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_affect_fallback")
+    pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")
     return PsychopatzCore.ConvoEngine.Dialogue
+end
+
+local CONFLICT_POOLS = {
+    ["social.act.deescalate"] = true,
+    ["social.act.why_mad"] = true,
+    ["social.act.how_to_fix"] = true,
+    ["social.act.peace_offering"] = true,
+}
+
+local function enrichConflictRepair(route, ctx, tokens)
+    if not CONFLICT_POOLS[route.poolID] then return ctx or {}, tokens or {}, route.branch end
+    local useCtx, useTok = {}, {}
+    if type(ctx) == "table" then for k, v in pairs(ctx) do useCtx[k] = v end end
+    if type(tokens) == "table" then for k, v in pairs(tokens) do useTok[k] = v end end
+    local chRaw = string.lower(tostring(useCtx.channel or useCtx.channelMedium or "in_person"))
+    useCtx.channel = (chRaw == "radio") and "radio" or "in_person"
+
+    local actor = useCtx.actor
+    local actorID = useCtx.actorID or useCtx.npcID or (type(actor) == "table" and (actor.actorID or actor.id))
+    local targetKey = useCtx.targetKey or "player:local"
+    local gist = type(useCtx.gist) == "table" and useCtx.gist or nil
+    if not gist and actorID then
+        local mem = PsychopatzCore.ConvoEngine.SessionMemory
+        if mem and type(mem.GetGist) == "function" then gist = mem.GetGist(actorID, targetKey) end
+    end
+    local ap = PsychopatzCore.SocialApology
+    local top = nil
+    if ap and type(ap.ResolveTopGrievance) == "function" then
+        top = ap.ResolveTopGrievance(actor, useCtx.relationship, useCtx.socialState, targetKey)
+    end
+    local offID = (gist and gist.unresolvedOffense) or (top and top.id) or nil
+    local offDef = (offID and ap and type(ap.GetOffense) == "function") and ap.GetOffense(offID) or nil
+    local hasGrievance = (offID ~= nil)
+    local unforgivable = (offID == "kin_harm") or (offDef and offDef.forgivable == false)
+    useCtx.hasGrievance = hasGrievance
+    if unforgivable then useCtx.topic = "apology_unforgivable" end
+
+    if hasGrievance then
+        local ref = (gist and gist.offenseRef) or (top and top.spokenRef) or (offDef and offDef.spokenRef) or "what you pulled earlier"
+        if useTok["gist.offense_ref"] == nil or useTok["gist.offense_ref"] == "" then
+            useTok["gist.offense_ref"] = ref
+        end
+        local cnt = tonumber(gist and gist.offenseCount) or 1
+        if cnt >= 2 and (useTok["gist.offense_count_phrase"] == nil or useTok["gist.offense_count_phrase"] == "") then
+            useTok["gist.offense_count_phrase"] = (cnt == 2) and "twice now" or (tostring(cnt) .. " times now")
+        end
+    end
+
+    if route.poolID == "social.act.how_to_fix" then
+        if unforgivable then
+            useCtx.remedyKind = "unforgivable"
+        elseif not hasGrievance then
+            useCtx.remedyKind = "none"
+        else
+            local sev = (gist and gist.offenseSeverity) or (offDef and offDef.severity) or "moderate"
+            local forg = 50
+            local pers = PsychopatzCore.ActorPersonality
+            if pers and type(pers.Resolve) == "function" then
+                local prof = pers.Resolve(actor)
+                if type(prof) == "table" and type(prof.axes) == "table" and tonumber(prof.axes.forgiveness) then
+                    forg = tonumber(prof.axes.forgiveness)
+                end
+            end
+            if sev == "severe" and (offID == "assault" or offID == "betrayal" or forg <= 45) then
+                useCtx.remedyKind = "peace_offering"
+            elseif sev == "severe" or sev == "moderate" then
+                useCtx.remedyKind = "specific_apology"
+            else
+                useCtx.remedyKind = "give_space"
+            end
+        end
+    end
+
+    local branch = route.branch
+    if route.poolID == "social.act.peace_offering" then
+        branch = (useCtx.channel == "radio") and "PEACE_OFFERING_RADIO" or "GIFT_SELECTION_REQUIRED"
+    end
+    return useCtx, useTok, branch
 end
 
 function Router.Lookup(ir)
     if type(ir) ~= "table" then return nil end
     local intent = upperTrim(ir.intent)
     local subject = upperTrim(ir.subject)
-    local topic = upperTrim(ir.topic)
+    local topic = upperTrim(ir.topic or (type(ir.extensions) == "table" and ir.extensions.topic or nil))
     local speechAct = upperTrim(ir.speechAct)
 
     if intent and subject then
@@ -158,14 +249,15 @@ function Router.Resolve(ir, ctx, opts)
     if not dlg or type(dlg.Select) ~= "function" then return nil end
     opts = type(opts) == "table" and opts or {}
     local tokens = type(opts.tokens) == "table" and opts.tokens or (type(ctx) == "table" and ctx.tokens or {})
+    local useCtx, useTok, branch = enrichConflictRepair(route, ctx, tokens)
     local salt = opts.salt or (type(ir) == "table" and tostring(ir.rawText or "") or "default")
-    local text, variantID = dlg.Select(route.poolID, ctx or {}, tokens, salt)
+    local text, variantID = dlg.Select(route.poolID, useCtx, useTok, salt)
     if type(text) ~= "string" or text == "" then return nil end
     return {
         text = text,
         poolID = route.poolID,
         variantID = variantID,
-        branch = route.branch,
+        branch = branch,
         source = "Core.SocialDefaultRouter",
     }
 end

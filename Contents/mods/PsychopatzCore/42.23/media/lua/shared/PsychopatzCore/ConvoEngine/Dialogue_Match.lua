@@ -193,26 +193,18 @@ end
 
 function Dialogue.ResolveStance(ctx)
     ctx = type(ctx) == "table" and ctx or {}
+    local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+    if Feeling and type(Feeling.ProjectCoherentState) == "function" then
+        local proj = Feeling.ProjectCoherentState(
+            ctx.pad, ctx.gist, ctx.relationship, ctx.bond, ctx.speakerActor or ctx.actor, ctx
+        )
+        return proj.stance
+    end
     local explicit = type(ctx.stance) == "string" and string.lower(ctx.stance) or nil
-    if explicit == "positive" or explicit == "neutral" or explicit == "negative" then
-        return explicit
-    end
-    local style = string.lower(tostring(ctx.socialStyle or ""))
-    if style == "warm" or style == "friendly" or style == "protective" then return "positive" end
-    if style == "hostile" or style == "guarded" or style == "withdrawn" or style == "cautious" then
-        return "negative"
-    end
-    local rel = type(ctx.relationship) == "table" and ctx.relationship or nil
-    local relTier = string.lower(tostring(ctx.relationshipTier or ctx.relTier or ""))
-    if relTier == "friendly" or relTier == "trusted" or relTier == "ally" then return "positive" end
-    if relTier == "hostile" or relTier == "wary" then return "negative" end
-    local trust = tonumber(ctx.trust or (rel and rel.trust)) or 0
-    local approval = tonumber(ctx.approval or (rel and rel.approval)) or 0
-    local fam = tonumber(ctx.effectiveFamiliarity or ctx.familiarity or (rel and rel.familiarity)) or 0
-    if trust <= -10 or approval <= -15 then return "negative" end
-    if trust >= 20 or approval >= 20 or fam >= 35 then return "positive" end
-    if ctx.personalityAggression == "high" and fam < 25 then return "negative" end
-    if ctx.personalitySociability == "high" and fam >= 10 then return "positive" end
+    if explicit == "positive" or explicit == "neutral" or explicit == "negative" then return explicit end
+    local approval = tonumber(ctx.approval or (type(ctx.relationship) == "table" and ctx.relationship.approval)) or 0
+    if approval <= -15 then return "negative" end
+    if approval >= 20 then return "positive" end
     return "neutral"
 end
 

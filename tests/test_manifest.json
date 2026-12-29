@@ -31,7 +31,8 @@
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
-      "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua"
+      "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "debug_profiler_kernel": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
@@ -254,6 +255,9 @@
     "BASELINE_DELTA": [
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
+    "BeatComposer": [
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
+    ],
     "Catalog": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
@@ -281,7 +285,8 @@
       "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
-      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua"
+      "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "CoreEmotions": [
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
@@ -299,6 +304,7 @@
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
@@ -311,7 +317,8 @@
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
     "DialogueFlow": [
-      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+      "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "DialogueQualityAudit": [
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
@@ -331,7 +338,8 @@
     "DialogueStateReranker": [
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
-      "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
+      "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "DialogueStories": [
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -397,7 +405,8 @@
     "LoadBuiltins": [
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
-      "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua"
+      "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "LoadFromStorage(), ": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -416,7 +425,8 @@
     ],
     "MicroPlanner": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
-      "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua"
+      "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "MixedInitiative": [
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
@@ -630,6 +640,7 @@
     "PsychopatzActorPersonality": [
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua"
     ],
     "PsychopatzActorPresentation": [
@@ -673,6 +684,7 @@
     ],
     "PsychopatzActorTraits": [
       "tests/domains/actors/unified_loadout_factions_weather_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
     ],
     "PsychopatzActorWorld": [
@@ -870,6 +882,7 @@
       "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
       "tests/domains/social_conversation/core_performance_animations_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
@@ -1157,6 +1170,7 @@
     ],
     "PsychopatzSocialApology": [
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
       "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua"
     ],
     "PsychopatzSocialBonds": [
@@ -1198,6 +1212,7 @@
       "tests/domains/social_conversation/social_promises_and_bluff_test.lua"
     ],
     "PsychopatzSocialRetention": [
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
     ],
     "PsychopatzSpatialRelation": [
@@ -1421,7 +1436,8 @@
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
     ],
     "SocialDefaultRouter": [
-      "tests/domains/convo_engine_semantics/k1_coherence_test.lua"
+      "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "SocialInteractionRegistry": [
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
@@ -1450,7 +1466,11 @@
       "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
-      "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua"
+      "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
+    ],
+    "TurnPipeline_Social_Utility": [
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "UnregisterApp(appID), ": [
       "tests/domains/radio_os/radio_os_core_test.lua"
@@ -1593,6 +1613,7 @@
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -1718,6 +1739,7 @@
     ],
     "social_acts": [
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
@@ -1732,6 +1754,9 @@
     ],
     "social_beats": [
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
+    ],
+    "social_conflict_repair": [
+      "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
     "social_core_stories": [
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
@@ -2224,6 +2249,20 @@
         "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
         "start": 81,
         "end": 132
+      }
+    ],
+    "closed_5_act_conflict_loop_1st_person_labels_anti_spam_and_revoice": [
+      {
+        "file": "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
+        "start": 195,
+        "end": 283
+      }
+    ],
+    "coherent_state_projector_eliminates_stance_mood_contradictions": [
+      {
+        "file": "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
+        "start": 80,
+        "end": 118
       }
     ],
     "command_hub_callback": [
@@ -4403,6 +4442,13 @@
         "end": 2005
       }
     ],
+    "trait_to_personality_scaling_aliases_speech_style_cache_and_retention": [
+      {
+        "file": "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
+        "start": 21,
+        "end": 78
+      }
+    ],
     "traits": [
       {
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -4492,6 +4538,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
         "start": 1986,
         "end": 2226
+      }
+    ],
+    "utility_selector_forgiveness_curve_threat_response_and_listener_appraisal": [
+      {
+        "file": "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua",
+        "start": 120,
+        "end": 193
       }
     ],
     "vanilla_discovery": [

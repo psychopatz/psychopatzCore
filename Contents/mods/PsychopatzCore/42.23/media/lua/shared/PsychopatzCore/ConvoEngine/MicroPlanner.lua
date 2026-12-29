@@ -19,12 +19,22 @@ local LEAD_INS = {
 
 local NEVER_BLOCK_INTENTS = {
     APOLOGIZE = true, APOLOGY = true, GIFT = true, OFFER = true,
+    DEESCALATE = true, WHY_MAD = true, HOW_TO_FIX = true, PEACE_OFFERING = true,
     COMMAND = true, ORDER = true, DIRECTIVE = true, REQUEST = true,
     MEDICAL = true, HEAL = true, FAREWELL = true, LEAVE = true,
     THREATEN = true, INSULT = true, VILE_HARASSMENT = true,
     HATE_SPEECH = true, HOSTILE_REMARK = true, MOCK = true,
     TRADE = true, BUY = true, SELL = true, BARTER = true,
     IDENTITY_CLAIM = true, INTRODUCE = true,
+}
+
+local FLAT_NEUTRAL_FALLBACKS = {
+    ["understood."] = true, ["understood"] = true,
+    ["okay."] = true, ["okay"] = true, ["ok."] = true, ["ok"] = true,
+    ["hard to say right now."] = true, ["hard to say right now"] = true,
+    ["i'll see what i can do."] = true, ["i'll see what i can do"] = true,
+    ["noted."] = true, ["got it."] = true, ["alright."] = true,
+    ["sure."] = true, ["fair enough."] = true, ["let me think about that."] = true,
 }
 
 local CASUAL_SMALL_TALK_PATTERNS = {
@@ -65,13 +75,19 @@ end
 local function getDialogue()
     local dlg = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
     if dlg and type(dlg.Select) == "function" then
-        if type(dlg.HasPool) == "function" and not dlg.HasPool("social.grievance.interrupt") then
-            pcall(require, "PsychopatzCore/Dialogue/Social/social_grievance")
+        if type(dlg.HasPool) == "function" then
+            if not dlg.HasPool("social.grievance.interrupt") then
+                pcall(require, "PsychopatzCore/Dialogue/Social/social_grievance")
+            end
+            if not dlg.HasPool("social.act.deescalate") then
+                pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")
+            end
         end
         return dlg
     end
     pcall(require, "PsychopatzCore/ConvoEngine/Dialogue")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_grievance")
+    pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")
     return PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.Dialogue or nil
 end
 
@@ -277,6 +293,47 @@ function MicroPlanner.GuardConsistency(replyText, ctx, decision)
         end
     end
     return text, false
+end
+
+-- Universal Aversive/Vulnerable Fallback Re-Voicing (E5):
+-- Intercepts flat neutral fallbacks ("Understood.", "Okay.", "Hard to say right now.")
+-- whenever the NPC is aversive or vulnerable and re-voices via SurfaceLexicon.
+function MicroPlanner.RevoiceNeutralFallback(replyText, ctx, salt)
+    local text = trim(tostring(replyText or ""))
+    if text == "" or not FLAT_NEUTRAL_FALLBACKS[normLower(text)] then
+        return text, false
+    end
+    ctx = type(ctx) == "table" and ctx or {}
+    local fam = string.lower(tostring(ctx.feelingFamily or ""))
+    local padV = tonumber(ctx.padV)
+    if padV == nil and type(ctx.pad) == "table" then padV = tonumber(ctx.pad.v) end
+    local gist = resolveGist(ctx)
+    local isAversive = (fam == "aversive")
+        or (padV ~= nil and padV <= -15)
+        or ctx.annoyed == true or ctx.fed_up == true or ctx.hostile == true
+        or tostring(ctx.stance or "") == "negative"
+        or (type(gist) == "table" and gist.unresolvedOffense ~= nil)
+    local isVulnerable = (not isAversive) and (
+        fam == "vulnerable" or ctx.feeling == "fearful" or ctx.feeling == "sad"
+        or ctx.feeling == "tired" or ctx.injured == true or ctx.bleeding == true
+    )
+    if not isAversive and not isVulnerable then return text, false end
+
+    local lex = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.SurfaceLexicon or nil
+    if not lex then
+        local okL, modL = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
+        if okL and type(modL) == "table" then lex = modL end
+    end
+    if lex and type(lex.Has) == "function" and not lex.Has("ack.aversive") then
+        pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
+    end
+    local key = isAversive and "ack.aversive" or "ack.vulnerable"
+    local picked = (lex and type(lex.Pick) == "function")
+        and lex.Pick(key, ctx, tostring(salt or ctx.turnCount or text)) or nil
+    if type(picked) == "string" and picked ~= "" then
+        return picked, true
+    end
+    return isAversive and "Whatever. Keep it moving." or "Yeah... alright.", true
 end
 
 return MicroPlanner

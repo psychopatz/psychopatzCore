@@ -2,6 +2,11 @@
 -- Pure ASCII, tone-locked 1993 Knox Country surface variation pack.
 local SurfaceLexicon = require "PsychopatzCore/ConvoEngine/SurfaceLexicon"
 
+SurfaceLexicon.Register("EN", "ack.aversive", {
+    { when = { profanityStyle = "rough" }, priority = 9, words = { "Save your damn breath.", "Yeah, whatever the hell - back off.", "Don't push your goddamn luck." } },
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "Heard you. Keep your distance.", "Noted - now step back.", "Yeah, I heard you. Don't push it." } },
+    { priority = 6, words = { "Save it - I'm not in the mood.", "Yeah, heard you. Back off.", "Fine. Just keep your distance.", "Whatever. Drop it already." } },
+})
 SurfaceLexicon.Register("EN", "ack.follow", {
     { when = { feelingFamily = "aversive", profanityStyle = "rough" }, priority = 9, words = { "Move your ass, then", "Don't drag your feet", "Lead on, damn it" } },
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Don't slow me down", "Lead on, then", "Make it quick" } },
@@ -25,6 +30,11 @@ SurfaceLexicon.Register("EN", "ack.short", {
 SurfaceLexicon.Register("EN", "ack.stay", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Fine, I'll stay put", "Not moving an inch", "Don't take all day" } },
     { priority = 6, words = { "Holding here", "I'll stay put", "Staying right here", "Holding position", "Anchored right here" } },
+})
+SurfaceLexicon.Register("EN", "ack.vulnerable", {
+    { when = { feeling = "afraid" }, priority = 8, words = { "Okay... just take it easy.", "Alright... please stay calm.", "Okay, okay - I hear you." } },
+    { when = { feeling = "sad" }, priority = 8, words = { "Yeah... alright.", "Okay... I don't have much left in me right now.", "Heard you... just give me a minute." } },
+    { priority = 6, words = { "Okay... just give me a second.", "Alright... I hear you.", "Yeah... take it easy." } },
 })
 SurfaceLexicon.Register("EN", "clarify.prompt", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Speak plain", "Out with it", "Skip the riddles" } },

@@ -516,22 +516,50 @@ local function poolOwner(poolID)
     return "ProjectHoomans"
 end
 
-local function computeStance(npc, bond)
-    if npc.stance and npc.stance ~= "neutral" then return npc.stance end
-    local approval = tonumber(bond and bond.approval) or 0
-    if Dialogue and type(Dialogue.ResolveStance) == "function" then
-        return Dialogue.ResolveStance({
-            approval = approval,
+local function computeStance(npc, bond, extraOpts)
+    local opts = type(extraOpts) == "table" and extraOpts or {}
+    local bondObj = type(bond) == "table" and bond or nil
+    local _, bondKey = primaryBond(npc)
+    local w = state.world or {}
+    local worldAgeHours = tonumber(w.worldAgeHours) or 48
+    local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+    local SessMem = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoSessionMemory or nil
+    local gist = opts.gist or (SessMem and type(SessMem.GetGist) == "function" and SessMem.GetGist(npc.id, bondKey)) or nil
+    local pad = opts.pad
+    if not pad and Feeling and type(Feeling.GetPAD) == "function" then
+        local curPad, hasActive = Feeling.GetPAD(npc, bondKey, {
+            actorID = npc.id, relationship = bondObj, worldAgeHours = worldAgeHours,
+        }, worldAgeHours)
+        if hasActive then pad = curPad end
+    end
+    if Feeling and type(Feeling.ProjectCoherentState) == "function" then
+        local sess = sessionsByNPC[npc.id]
+        local proj = Feeling.ProjectCoherentState(pad, gist, bondObj, bondObj and bondObj.bond or nil, npc, {
+            stance = (npc.stance and npc.stance ~= "neutral") and npc.stance or opts.stance,
+            approval = tonumber(bondObj and bondObj.approval) or 0,
+            respect = tonumber(bondObj and bondObj.respect) or 0,
+            familiarity = tonumber(bondObj and bondObj.familiarity) or 0,
+            hostilityCount = tonumber(bondObj and bondObj.hostilityCount) or (sess and sess.hostilityCount) or 0,
             archetype = npc.archetypeID,
-            relBond = npc.relBond or (type(bond) == "table" and (type(bond.bond) == "table" and bond.bond.kind or bond.kind) or nil),
-            bondClass = npc.bondClass or (type(bond) == "table" and (type(bond.bond) == "table" and bond.bond.class or bond.class) or nil),
+            role = npc.role or npc.archetypeID,
+            isTrader = npc.isTrader == true,
+            hostile = npc.hostile == true or opts.hostile == true,
+            truce = sess and sess.ceasefireActive == true or false,
+            route = opts.route,
+            feeling = opts.feeling,
+            feelingFamily = opts.feelingFamily,
+            feelingIntensity = opts.feelingIntensity,
+            relBond = npc.relBond or (bondObj and (type(bondObj.bond) == "table" and bondObj.bond.kind or bondObj.kind) or nil),
+            bondClass = npc.bondClass or (bondObj and (type(bondObj.bond) == "table" and bondObj.bond.class or bondObj.class) or nil),
             isEstranged = npc.isEstranged == true,
         })
+        return proj.stance, proj
     end
-    if npc.archetypeID == "looter" and approval < 20 then return "negative" end
-    if approval >= 25 then return "positive" end
-    if approval <= -20 then return "negative" end
-    return "neutral"
+    if npc.stance and npc.stance ~= "neutral" then return npc.stance, nil end
+    local approval = tonumber(bondObj and bondObj.approval) or 0
+    if approval >= 25 then return "positive", nil end
+    if approval <= -20 then return "negative", nil end
+    return "neutral", nil
 end
 
 local function resolveHometown(npc)
@@ -914,13 +942,17 @@ local function buildContext(npc, overrides)
         })
         Feeling.ApplyToDialogueContext(ctx, resolved)
         ctx.feelingTrace = Feeling.FormatTrace(resolved)
+        if resolved and resolved.stance then
+            stance = resolved.stance
+            ctx.stance = resolved.stance
+        end
     end
     mood = ctx.mood or ctx.legacyMood or "calm"
     ctx.mood = mood
     ctx.moodCheerful = (mood == "cheerful")
-    ctx.annoyed = (mood == "annoyed" or mood == "fed_up" or ctx.feelingFamily == "aversive")
+    ctx.annoyed = (mood == "annoyed" or mood == "fed_up")
     ctx.npcAnnoyed = ctx.annoyed
-    ctx.fed_up = (mood == "fed_up" or (tonumber(ctx.padV) ~= nil and tonumber(ctx.padV) <= -55))
+    ctx.fed_up = (mood == "fed_up")
     ctx.npcFedUp = ctx.fed_up
     local tokens = {
         ["speaker.name"] = npc.name or npc.id,
@@ -1066,7 +1098,7 @@ local function buildRuntimeContext(npc, overrides, sess)
     ctx.playerAddressName = playerFirst
     ctx.surface = ctx.surface or ((ctx.channel == "radio") and "radio" or "full")
     ctx.channel = (ctx.surface == "radio") and "radio" or (ctx.channel or "in_person")
-    ctx.conversationMode = (ctx.channel == "radio") and "radio" or "physical"
+    ctx.conversationMode = (ctx.channel == "radio") and "radio" or "in_person"
     ctx.mode = ctx.conversationMode
     ctx.nearbyLive = (ctx.nearbyLive == true or ctx.channelNearbyLive == true)
     ctx.hostile = profile.isHostile
@@ -1125,10 +1157,16 @@ local function buildRuntimeContext(npc, overrides, sess)
     ctx.isFirstMeet = not (sess and sess.identityKnown == true) and (tonumber(bond.familiarity) or 0) < 5
     ctx.hostilityCount = (sess and sess.hostilityCount) or 0
     ctx.insultCount = (sess and sess.insultCount) or 0
-    ctx.npcFedUp = (ctx.fed_up == true or ctx.npcFedUp == true or (sess and sess.hostilityCount >= 3))
+    ctx.npcFedUp = (ctx.fed_up == true or ctx.npcFedUp == true or ctx.mood == "fed_up")
     ctx.fed_up = ctx.npcFedUp
-    ctx.npcAnnoyed = (ctx.annoyed == true or ctx.npcAnnoyed == true or (sess and sess.hostilityCount >= 1))
+    ctx.npcAnnoyed = (ctx.annoyed == true or ctx.npcAnnoyed == true or ctx.mood == "annoyed" or ctx.mood == "fed_up")
     ctx.annoyed = ctx.npcAnnoyed
+    if profile.route == "hostile_inline" or (type(ctx.gist) == "table" and ctx.gist.unresolvedOffense ~= nil)
+        or (tonumber(ctx.padV) ~= nil and tonumber(ctx.padV) <= -20)
+    then
+        stance = "negative"
+        ctx.stance = "negative"
+    end
     ctx.currentTopic = (sess and sess.state and sess.state.currentTopic) or ctx.currentTopic
     ctx.previousTopic = (sess and sess.state and sess.state.previousTopic) or ctx.previousTopic
     ctx.turnCount = (sess and tonumber(sess.turnCount)) or 0
@@ -1457,6 +1495,7 @@ local function buildLiveChoices(npc, sess)
                 band = "band1_repair",
                 label = tostring(rr.label or rr.text or ""),
                 utterance = tostring(rr.utterance or rr.label or ""),
+                semanticFrame = rr.semanticFrame,
                 source = "Core.GrievanceRepair",
                 variant = tostring(rr.variant or "warning"),
             })
@@ -1517,6 +1556,7 @@ local function buildLiveChoices(npc, sess)
                                 label = lbl,
                                 utterance = utt,
                                 frame = c.frame,
+                                semanticFrame = c.semanticFrame,
                                 source = "PNC.DialogueSuggestions",
                                 variant = "default",
                             })
@@ -1545,6 +1585,7 @@ local function buildLiveChoices(npc, sess)
                     topicID = tc.topicID or tc.id,
                     label = lbl,
                     utterance = utt,
+                    semanticFrame = tc.semanticFrame,
                     source = "TopicRegistry:DynamicTrading",
                     variant = "trader",
                 })
@@ -1612,6 +1653,7 @@ local function buildLiveChoices(npc, sess)
                         storyID = rc.storyID,
                         label = lbl,
                         utterance = utt,
+                        semanticFrame = rc.semanticFrame,
                         source = "TopicRegistry:ProjectHoomans",
                         variant = tostring(rc.variant or (rc.isFarewell and "danger") or (rc.storyID and "story") or "default"),
                     }
@@ -1675,6 +1717,7 @@ local function applySocialConsequences(npc, sess, bond, branch, ir, rawText, ctx
             rawText = rawText,
             channelMedium = (ctx and (ctx.channel or ctx.channelMedium)) or "in_person",
             worldAgeHours = tonumber(w.worldAgeHours) or 48,
+            turnCount = sess.turnCount or 0,
             patienceLevel = ctx and ctx.patienceLevel or nil,
             fedUp = ctx and ctx.fed_up == true or false,
             applyStatMutation = true,
@@ -1682,6 +1725,10 @@ local function applySocialConsequences(npc, sess, bond, branch, ir, rawText, ctx
         if type(res) == "table" then
             npc.stance = nil
             sess.hostilityCount = tonumber(bond.hostilityCount) or (tonumber(res.hostilityCount) or 0)
+            if res.reconciled == true then
+                npc.hostile = false
+                sess.hostilityCount = 0
+            end
             if res.actID == "INSULT" or res.actID == "VILE_HARASSMENT" then
                 sess.insultCount = (sess.insultCount or 0) + 1
             end
@@ -1859,9 +1906,17 @@ local function openSession(npc, opts)
             variant = variantID,
             source = source,
             stance = stance,
-            mood = ctx.mood,
+            mood = ctx.mood or ctx.legacyMood or "calm",
+            legacyMood = ctx.legacyMood or ctx.mood or "calm",
+            feeling = ctx.feeling or "calm",
+            feelingFamily = ctx.feelingFamily or "baseline",
+            feelingIntensity = ctx.feelingIntensity or "mild",
+            feelingTrace = ctx.feelingTrace,
+            pad = ctx.pad,
+            gist = ctx.gist,
             approval = tonumber(bond.approval) or 0,
             respect = tonumber(bond.respect) or 0,
+            familiarity = tonumber(bond.familiarity) or 0,
             turn = 0,
         },
     }
@@ -2028,6 +2083,17 @@ local function selectReply(npc, text, wantExplain, opts)
             actorRole = profile.role or ctx.role,
             npcInjured = (ctx.injured == true or ctx.isInjured == true),
             channelMedium = ctx.channelMedium or "face_to_face",
+            actor = npc,
+            approval = tonumber(bond and bond.approval) or 0,
+            respect = tonumber(bond and bond.respect) or 0,
+            familiarity = tonumber(bond and bond.familiarity) or 0,
+            bondClass = ctx.bondClass,
+            isEstranged = ctx.isEstranged == true,
+            feeling = ctx.feeling,
+            feelingFamily = ctx.feelingFamily,
+            pad = ctx.pad,
+            gist = ctx.gist,
+            stance = stance,
         },
     }
 
@@ -2078,6 +2144,23 @@ local function selectReply(npc, text, wantExplain, opts)
             if qudResolution.topic then routerRes.ir.topic = qudResolution.topic end
             if qudResolution.action then routerRes.ir.action = qudResolution.action end
             routerRes.ir.confidence = math.max(tonumber(routerRes.ir.confidence) or 0, 0.85)
+            routerRes.ir.confidenceBand = "high"
+            routerRes.ir.diagnostics = type(routerRes.ir.diagnostics) == "table" and routerRes.ir.diagnostics or {}
+            routerRes.ir.diagnostics.noMatch = false
+            routerRes.ir.diagnostics.recommendedRoute = "DIRECT"
+            local okD, dec = pcall(sess.router.Decide, sess.router, routerRes.ir, ctx, routerOpts)
+            if okD and type(dec) == "table" then routerRes.decision = dec end
+        end
+        if type(opts.semanticFrame) == "table" and type(routerRes) == "table" and type(routerRes.ir) == "table"
+            and type(sess.router.Decide) == "function"
+        then
+            local sf = opts.semanticFrame
+            if sf.intent then routerRes.ir.intent = sf.intent end
+            if sf.speechAct then routerRes.ir.speechAct = sf.speechAct end
+            if sf.action then routerRes.ir.action = sf.action end
+            if sf.topic then routerRes.ir.topic = sf.topic end
+            if sf.subject then routerRes.ir.subject = sf.subject end
+            routerRes.ir.confidence = math.max(tonumber(routerRes.ir.confidence) or 0, 0.95)
             routerRes.ir.confidenceBand = "high"
             routerRes.ir.diagnostics = type(routerRes.ir.diagnostics) == "table" and routerRes.ir.diagnostics or {}
             routerRes.ir.diagnostics.noMatch = false
@@ -2239,6 +2322,10 @@ local function selectReply(npc, text, wantExplain, opts)
         end
         if type(socialRes.gist) == "table" then ctx.gist = socialRes.gist end
         if socialRes.escalationAction then ctx.escalationAction = socialRes.escalationAction end
+        if socialRes.closeConversation == true then
+            closed = true
+            closedReason = socialRes.closedReason or "deescalated"
+        end
     end
     local escalationAction = type(socialRes) == "table" and socialRes.escalationAction or nil
     if (branch == "HOSTILE_REMARK_RECEIVED" or branch == "THREAT_RECEIVED")
@@ -2314,10 +2401,28 @@ local function selectReply(npc, text, wantExplain, opts)
                 chosenPool = post.grievanceGate.poolID or chosenPool
                 variantID = post.grievanceGate.variantID or variantID
                 source = "MicroPlanner.GrievanceGate"
+            elseif post.conflictPoolID then
+                branch = post.conflictBranch or branch
+                chosenPool = post.conflictPoolID
+                variantID = post.conflictVariantID or variantID
+                source = "Core.SocialDefaultRouter"
+            elseif post.apologyPoolID then
+                chosenPool = post.apologyPoolID
+                variantID = post.apologyVariantID or variantID
+                source = "TurnPipeline.SocialApology"
             elseif type(post.positiveGist) == "table" and post.positiveGist.applied then
                 chosenPool = post.positiveGist.poolID or chosenPool
                 variantID = post.positiveGist.variantID or variantID
                 source = "MicroPlanner.PositiveGist"
+            end
+            if post.revoicedFallback == true then
+                source = tostring(source) .. "+MicroPlanner.Revoice"
+            end
+            if post.closeConversation == true then
+                closed = true
+                closedReason = closedReason or "deescalated"
+                sess.open = false
+                sess.closedReason = closedReason
             end
             sess.lastReply = replyText
             if #sess.lastMessages > 0 then sess.lastMessages[#sess.lastMessages].text = replyText end
@@ -2345,7 +2450,21 @@ local function selectReply(npc, text, wantExplain, opts)
 
     if #hist > 30 then table.remove(hist, 1) end
 
-    local newStance = computeStance(npc, bond)
+    local newStance, coherentProj = computeStance(npc, bond, {
+        pad = ctx.pad,
+        gist = ctx.gist,
+        feeling = ctx.feeling,
+        feelingFamily = ctx.feelingFamily,
+        feelingIntensity = ctx.feelingIntensity,
+        route = profile.route,
+        hostile = npc.hostile == true or profile.isHostile == true,
+    })
+    if type(coherentProj) == "table" then
+        ctx.stance = coherentProj.stance
+        ctx.legacyMood = coherentProj.legacyMood
+        if npc._moodPinned ~= true then ctx.mood = coherentProj.legacyMood end
+        if coherentProj.route == "hostile_inline" then profile.route = "hostile_inline" end
+    end
     local choices = (opts.skipChoices == true) and {} or buildLiveChoices(npc, sess)
     local _, bondKey = primaryBond(npc)
     local auditCtx = (opts.auditContext == true or wantExplain == true)
@@ -2684,6 +2803,7 @@ local function clickChoice(npc, choice, wantExplain)
     local utterance = tostring(choice.utterance or choice.label or "")
     local res = selectReply(npc, utterance, wantExplain, {
         topicID = choice.topicID,
+        semanticFrame = choice.semanticFrame,
         auditContext = (wantExplain == true) or (choice.auditContext == true),
     })
     res.playerSay = utterance
@@ -2748,6 +2868,15 @@ local function applySet(npcId, path, rawVal)
                     if npc.traits[i] == tostring(rawVal) then table.remove(npc.traits, i) end
                 end
             end
+        elseif field == "traits" and type(rawVal) == "string" then
+            local list = {}
+            if rawVal ~= "" and rawVal ~= "none" and rawVal ~= "nil" then
+                for item in rawVal:gmatch("[^,]+") do
+                    local t = item:match("^%s*(.-)%s*$")
+                    if t ~= "" then list[#list + 1] = t end
+                end
+            end
+            npc.traits = list
         elseif field:sub(1, 6) == "needs." then
             npc.needs = npc.needs or {}
             npc.needs[field:sub(7)] = val

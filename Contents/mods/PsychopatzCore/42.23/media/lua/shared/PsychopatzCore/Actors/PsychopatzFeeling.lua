@@ -15,6 +15,8 @@ local Dialogue = require "PsychopatzCore/ConvoEngine/Dialogue"
 local PAD = require "PsychopatzCore/Actors/PsychopatzFeeling_PAD"
 local Stimuli = require "PsychopatzCore/Actors/PsychopatzFeeling_Stimuli"
 local Layers = require "PsychopatzCore/Actors/PsychopatzFeeling_Layers"
+local Coherent = require "PsychopatzCore/Actors/PsychopatzFeeling_Coherent"
+Coherent.Attach(Feeling, PAD, Personality)
 
 Feeling.VERSION = 2
 Feeling.MAX_STIMULUS_ENTRIES = 128
@@ -83,22 +85,6 @@ local function actorKeyOf(actor, fallbackID)
     return (fallbackID ~= nil and tostring(fallbackID) ~= "") and tostring(fallbackID) or ""
 end
 local function stimKey(actorKey, targetKey) return tostring(actorKey or "") .. "::" .. tostring(targetKey or "*") end
-local function touchOrder(store, order, key, maxEntries)
-    for i = 1, #order do
-        if order[i] == key then table.remove(order, i); break end
-    end
-    order[#order + 1] = key
-    while #order > maxEntries do
-        local evict = table.remove(order, 1)
-        if evict then store[evict] = nil end
-    end
-end
-local function purgeByPrefix(store, order, prefix)
-    for i = #order, 1, -1 do
-        local k = order[i]
-        if string.sub(k, 1, #prefix) == prefix then store[k] = nil; table.remove(order, i) end
-    end
-end
 
 function Feeling.IsValid(name) return Feeling.FEELING_TO_FAMILY[normLower(name)] ~= nil end
 function Feeling.FamilyOf(name) return Feeling.FEELING_TO_FAMILY[normLower(name)] or "baseline" end
@@ -131,7 +117,7 @@ function Feeling.ClearActor(actor, targetKey)
         return
     end
     local prefix = aKey .. "::"
-    purgeByPrefix(Feeling._stimuli, Feeling._stimulusOrder, prefix)
+    Layers.PurgeByPrefix(Feeling._stimuli, Feeling._stimulusOrder, prefix)
     PAD.PurgePrefix(Feeling._padStore, prefix)
 end
 
@@ -210,7 +196,15 @@ function Feeling.ProjectPAD(pad, actor, context, hintFeeling, gist)
 end
 
 function Feeling.ResolveLegacyMood(pad, feeling, context)
-    return PAD.ResolveLegacyMood(pad, feeling, context)
+    local ctx = type(context) == "table" and context or {}
+    local inten = ctx.feelingIntensity or ctx.intensity or (type(pad) == "table" and tonumber(pad.v) and math.abs(pad.v) >= 52 and "strong") or "mild"
+    return Coherent.ProjectLegacyMood(feeling, inten, {
+        padV = type(pad) == "table" and pad.v or ctx.padV,
+        gist = ctx.gist,
+        approval = ctx.approval or (type(ctx.relationship) == "table" and ctx.relationship.approval),
+        tired = ctx.tired == true,
+        mood = ctx.mood,
+    })
 end
 
 function Feeling.RecordStimulus(actor, targetKey, spec)
@@ -246,28 +240,8 @@ function Feeling.RecordStimulus(actor, targetKey, spec)
     }
     local key = stimKey(aKey, targetKey)
     Feeling._stimuli[key] = entry
-    touchOrder(Feeling._stimuli, Feeling._stimulusOrder, key, Feeling.MAX_STIMULUS_ENTRIES)
+    Layers.TouchOrder(Feeling._stimuli, Feeling._stimulusOrder, key, Feeling.MAX_STIMULUS_ENTRIES)
     return entry
-end
-
-local function readActiveStimulus(actorKey, targetKey, nowHours)
-    if actorKey == "" then return nil end
-    local key = stimKey(actorKey, targetKey)
-    local entry = Feeling._stimuli[key]
-    if not entry and targetKey and targetKey ~= "*" then
-        key = stimKey(actorKey, "*")
-        entry = Feeling._stimuli[key]
-    end
-    if not entry then return nil end
-    local age = math.max(0, (tonumber(nowHours) or 0) - (tonumber(entry.recordedAt) or 0))
-    local ttl = tonumber(entry.ttlHours) or Feeling.DEFAULT_TTL_HOURS
-    if age >= ttl then Feeling._stimuli[key] = nil; return nil end
-    local rank = Feeling.INTENSITY_RANK[entry.intensity] or 2
-    if age >= ttl * 0.65 and rank > 1 then rank = rank - 1 end
-    return {
-        feeling = entry.feeling, intensity = Feeling.RANK_TO_INTENSITY[rank] or "mild",
-        secondary = entry.secondary, reason = entry.reason, actID = entry.actID, ageHours = age,
-    }
 end
 
 function Feeling.Resolve(actor, context, opts)
@@ -291,7 +265,7 @@ function Feeling.Resolve(actor, context, opts)
         source = "override"
         reasons[#reasons + 1] = "override:" .. feeling
     elseif opts.ignoreStimulus ~= true then
-        local stim = readActiveStimulus(aKey, tKey, now)
+        local stim = Layers.ReadActiveStimulus(Feeling, aKey, tKey, now)
         if stim then
             feeling, intensity, secondary, source = stim.feeling, stim.intensity, stim.secondary, "stimulus"
             reasons[#reasons + 1] = stim.reason
@@ -309,15 +283,28 @@ function Feeling.Resolve(actor, context, opts)
         feeling, intensity, secondary, source = Layers.ResolveFallback(axes, context, reasons)
     end
     if secondary == feeling then secondary = nil end
-    local famName = Feeling.FEELING_TO_FAMILY[feeling] or "baseline"
-    local legacyMood = PAD.ResolveLegacyMood(curPAD, feeling, context)
+    local normInten = Feeling.NormalizeIntensity(intensity, "mild")
+    local coherent = Feeling.ProjectCoherentState(curPAD, gist, context.relationship, context.bond, actor, {
+        feeling = feeling, feelingIntensity = normInten,
+        approval = context.approval, respect = context.respect,
+        familiarity = context.effectiveFamiliarity or context.familiarity,
+        trust = context.trust, hostilityCount = context.hostilityCount,
+        relationshipState = context.relationshipState, relationshipTier = context.relationshipTier or context.relTier,
+        bondClass = context.bondClass, isEstranged = context.isEstranged,
+        role = context.role or context.roleID, archetype = context.archetype,
+        isTrader = context.isTrader, hostile = context.hostile, truce = context.truce or context.ceasefireActive,
+        socialStyle = context.socialStyle or (prof and prof.socialStyle),
+        tired = context.tired, mood = context.mood,
+    })
     return {
-        feeling = feeling, feelingFamily = famName,
-        feelingIntensity = Feeling.NormalizeIntensity(intensity, "mild"),
+        feeling = coherent.feeling, feelingFamily = coherent.feelingFamily,
+        feelingIntensity = coherent.feelingIntensity,
         secondaryFeeling = secondary, source = source, reasons = reasons,
-        valence = Feeling.FAMILY_TO_VALENCE[famName] or "neutral",
+        valence = Feeling.FAMILY_TO_VALENCE[coherent.feelingFamily] or "neutral",
         pad = { v = curPAD.v, a = curPAD.a, d = curPAD.d },
-        legacyMood = legacyMood,
+        legacyMood = coherent.legacyMood,
+        stance = coherent.stance, route = coherent.route,
+        isCutoff = coherent.isCutoff, canSmallTalk = coherent.canSmallTalk,
         voiceRegister = prof and prof.voiceRegister or nil,
         socialStyle = prof and prof.socialStyle or nil,
     }

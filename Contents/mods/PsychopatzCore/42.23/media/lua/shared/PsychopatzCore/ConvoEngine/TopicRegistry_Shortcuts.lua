@@ -177,6 +177,9 @@ local function buildStaticShortcutRow(record, ctx, options)
         band = c.band or record.band, surfaces = record.surfaces,
         repeatPolicy = record.choiceRepeat, knowledgeFacet = record.knowledgeFacet,
         aliases = c.aliases or record.rawUtterances,
+        semanticFrame = c.semanticFrame or ((record.intent or record.speechAct or record.topic) and {
+            intent = record.intent, speechAct = record.speechAct, topic = record.topic or record.id, subject = record.subject,
+        } or nil),
     }
     if type(c.action) == "function" then row.action = c.action end
     if type(c.onHighlightChanged) == "function" then row.onHighlightChanged = c.onHighlightChanged end
@@ -199,6 +202,9 @@ local function buildStaticShortcutRow(record, ctx, options)
                 provenance = { pattern = record.patternID },
             }
             local res = TopicRegistry.Dispatch(fakeIR, ctx, { owner = record.owner })
+            if not res and ConvoEngine.SocialDefaultRouter and type(ConvoEngine.SocialDefaultRouter.Resolve) == "function" then
+                res = ConvoEngine.SocialDefaultRouter.Resolve(fakeIR, ctx)
+            end
             TopicRegistry.CommitShortcutChoice(row, ctx, res)
             if type(res) == "table" and res.text ~= nil then return res end
             return type(res) == "table" and res.text or res
@@ -241,6 +247,13 @@ local function collectAllVisible(ctx, opts, surface, ownerSet)
                             row.parentHub = row.parentHub or prov.parentHub
                             row.variant = normalizeVariant(row.variant)
                             row.commitThroughPipeline = row.commitThroughPipeline ~= false
+                            if type(row.semanticFrame) ~= "table" and (row.intent or row.speechAct or row.topic or row.topicID) then
+                                row.semanticFrame = {
+                                    intent = row.intent, speechAct = row.speechAct,
+                                    action = type(row.action) == "string" and row.action or nil,
+                                    topic = row.topic or row.topicID, subject = row.subject,
+                                }
+                            end
                             all[#all + 1] = row
                         end
                     end

@@ -11,8 +11,28 @@ return function(_, Internal)
         "aggression",
         "forgiveness",
         "sociability",
+        "materialism",
         "greed",
+        "compassion",
+        "bravery",
+        "loyalty",
     }
+
+    local function tableUsesScale100(tbl)
+        if type(tbl) ~= "table" then return false end
+        if tbl.scale == 100 then return true end
+        for _, v in pairs(tbl) do
+            if type(v) == "number" and v > 1 then return true end
+        end
+        return false
+    end
+
+    local function toUnit(raw, scale100)
+        local n = tonumber(raw)
+        if n == nil then return nil end
+        if scale100 or n > 1 then n = n / 100 end
+        return round3(clamp(n, 0, 1))
+    end
 
     function Internal.compactMemoryView(memory, effStrength)
         return {
@@ -41,24 +61,42 @@ return function(_, Internal)
         }
     end
 
+    local function pickUnit(overrides, ov100, pers, pers100, key)
+        if overrides[key] ~= nil then return toUnit(overrides[key], ov100) end
+        if pers[key] ~= nil then return toUnit(pers[key], pers100) end
+        return nil
+    end
+
     local function normalizePersonality(state)
         local pers = type(state and state.personality) == "table" and state.personality or {}
         local overrides = type(state and state.personalityOverrides) == "table"
             and state.personalityOverrides or {}
+        local pers100 = tableUsesScale100(pers)
+        local ov100 = tableUsesScale100(overrides)
         local out = {}
         for _, dim in ipairs(PERSONALITY_DIMENSIONS) do
-            local raw = overrides[dim] ~= nil and overrides[dim] or pers[dim]
-            if raw == nil then raw = 0.5 end
-            out[dim] = round3(clamp(raw, 0, 1))
+            local val = pickUnit(overrides, ov100, pers, pers100, dim)
+            if val == nil and dim == "materialism" then
+                val = pickUnit(overrides, ov100, pers, pers100, "greed")
+            elseif val == nil and dim == "greed" then
+                val = pickUnit(overrides, ov100, pers, pers100, "materialism")
+            elseif val == nil and dim == "caution" then
+                local b = pickUnit(overrides, ov100, pers, pers100, "bravery")
+                if b ~= nil then val = round3(clamp(1 - b, 0, 1)) end
+            elseif val == nil and dim == "bravery" then
+                local c = pickUnit(overrides, ov100, pers, pers100, "caution")
+                if c ~= nil then val = round3(clamp(1 - c, 0, 1)) end
+            end
+            out[dim] = val ~= nil and val or 0.5
         end
         for k, v in pairs(pers) do
-            if out[k] == nil and type(k) == "string" and type(v) == "number" then
-                out[k] = round3(clamp(v, 0, 1))
+            if out[k] == nil and type(k) == "string" and type(v) == "number" and k ~= "scale" then
+                out[k] = toUnit(v, pers100) or 0.5
             end
         end
         for k, v in pairs(overrides) do
-            if type(k) == "string" and type(v) == "number" then
-                out[k] = round3(clamp(v, 0, 1))
+            if type(k) == "string" and type(v) == "number" and k ~= "scale" then
+                out[k] = toUnit(v, ov100) or 0.5
             end
         end
         return out

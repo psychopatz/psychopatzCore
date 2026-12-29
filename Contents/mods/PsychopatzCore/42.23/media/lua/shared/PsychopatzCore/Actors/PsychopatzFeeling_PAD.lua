@@ -150,8 +150,12 @@ function PAD.ComputeActImpulse(actID, axes, rel, opts)
         local dD = (bra >= 62 or agg >= 65) and 20 or -35
         return -35, 40, dD, (dD < 0 and "afraid" or "angry"), "pad:threaten"
     end
+    if id == "DEESCALATE" then
+        return tonumber(opts.deescalateDV) or 0, tonumber(opts.deescalateDA) or -25, -4, nil, "pad:deescalate"
+    end
     if id == "APOLOGIZE" then
         local out = normLower(opts.apologyOutcome or "")
+        if out == "apology_spam" then return -2, 6, 2, "annoyed", "pad:apology_spam" end
         if out == "unforgivable" or out == "no_grievance" then return 0, 0, 0, nil, "pad:apology_" .. out end
         if out == "generic_mismatch" or opts.apologyAccepted == false then return 2, -2, 0, "suspicious", "pad:apology_insufficient" end
         if out == "needs_gift_or_deed" then
@@ -252,28 +256,33 @@ function PAD.Project(pad, axes, context, hintFeeling, gist)
         feeling = feeling,
         feelingIntensity = intensity,
         secondaryFeeling = secondary,
-        legacyMood = PAD.ResolveLegacyMood(pad, feeling, context),
+        legacyMood = PAD.ResolveLegacyMood(pad, feeling, {
+            feelingIntensity = intensity,
+            gist = gist,
+            approval = context.approval,
+            tired = context.tired,
+            mood = context.mood,
+        }),
     }
 end
 
--- Read-only legacy mood projection retiring ad-hoc npc.mood drift.
+-- Read-only legacy mood projection strictly derived from canonical feeling + intensity.
 function PAD.ResolveLegacyMood(pad, feeling, context)
     pad = type(pad) == "table" and pad or { v = 0, a = 18, d = 0 }
     context = type(context) == "table" and context or {}
-    local v, a = tonumber(pad.v) or 0, tonumber(pad.a) or 18
-    local f = normLower(feeling or "calm")
-
-    if context.fedUp == true or context.fed_up == true or v <= -55 or (v <= -35 and a >= 65) then
-        return "fed_up"
+    local f, v = normLower(feeling or "calm"), tonumber(pad.v) or 0
+    local inten = normLower(context.feelingIntensity or context.intensity or "")
+    if inten == "" then inten = (math.abs(v) >= 52) and "strong" or ((math.abs(v) >= 24) and "moderate" or "mild") end
+    local proj = PsychopatzCore and PsychopatzCore.Feeling and PsychopatzCore.Feeling.ProjectLegacyMood or nil
+    if type(proj) == "function" then
+        return proj(f, inten, {
+            padV = v, gist = context.gist, tired = context.tired == true, mood = context.mood,
+            approval = context.approval or (type(context.relationship) == "table" and context.relationship.approval),
+        })
     end
-    if f == "angry" or f == "disgust" or f == "annoyed" or v <= -15 then
-        return "annoyed"
-    end
-    if context.tired == true then return "tired" end
-    if v >= 22 and (f == "happy" or f == "grateful" or f == "flirty" or f == "proud") then
-        return "cheerful"
-    end
-    return "calm"
+    if (f == "angry" or f == "disgust") and inten == "strong" then return "fed_up" end
+    if f == "angry" or f == "disgust" or f == "annoyed" then return "annoyed" end
+    return (f == "happy" or f == "grateful") and "cheerful" or (context.tired == true and "tired" or "calm")
 end
 
 -- Flat stride-5 SoA sparse PAD store (50 active entries <= 256 array slots = 4 KB in Lua 5.1).

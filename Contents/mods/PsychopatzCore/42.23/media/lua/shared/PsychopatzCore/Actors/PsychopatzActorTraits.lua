@@ -1,9 +1,11 @@
 -- Unified, self-registering actor trait registry & deterministic generator.
 -- Supports BOTH NPCs and Players (via PsychopatzCore.Traits.RegisterCatalog),
 -- mod-activation gating (`requiresMod`), conflict exclusions, and expandable
--- modifier channels (`commerce`, `personality`, `speechStyle`, `behavior`).
--- Core itself stays domain-agnostic; mods register their own trait catalogs.
--- Kahlua2-safe Lua 5.1, zero bare table.sort.
+-- modifier channels (`commerce`, `personality`, `speechStyle`, `disclosure`, `behavior`).
+-- Auto-normalizes fractional `effects.personality` deltas (|d| <= 1.0 -> x100),
+-- aliases `greed -> materialism` and `caution -> -bravery`, hoists top-level
+-- `def.speechStyle` into `def.effects.speechStyle`, and caches `AggregateModifiers`
+-- via bounded LRU (`MAX = 128`). Kahlua2-safe Lua 5.1, zero bare table.sort.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
@@ -14,24 +16,23 @@ local function compareByPriorityThenId(a, b)
     return tostring(a.id) < tostring(b.id)
 end
 
-local function compareByLabel(a, b)
-    return tostring(a.label or "") < tostring(b.label or "")
-end
-
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ActorTraits = PsychopatzCore.ActorTraits or {}
 
 local Traits = PsychopatzCore.ActorTraits
+local Internal = Traits.Internal or {}
+Traits.Internal = Internal
 
-Traits.VERSION = 1
+Traits.VERSION = 2
+Traits.MAX_AGG_CACHE = 128
 Traits.Definitions = Traits.Definitions or {}
 Traits.Ordered = Traits.Ordered or {}
 Traits.Aliases = Traits.Aliases or {}
 Traits.GenerationGroups = Traits.GenerationGroups or {}
 Traits.GenerationGroupOrder = Traits.GenerationGroupOrder or {}
 Traits.Revision = tonumber(Traits.Revision) or 0
-
-local DEFAULT_ICON = "media/ui/Traits/trait_generic.png"
+Traits._aggCache = Traits._aggCache or {}
+Traits._aggOrder = Traits._aggOrder or {}
 
 local function copy(value, seen)
     if type(value) ~= "table" then return value end
@@ -44,6 +45,7 @@ local function copy(value, seen)
     end
     return out
 end
+Internal.Copy = copy
 
 local function normalizeID(value)
     if type(value) ~= "string" then return nil end
@@ -51,50 +53,85 @@ local function normalizeID(value)
     if value == "" or string.find(value, "%s") then return nil end
     return value
 end
+Internal.NormalizeID = normalizeID
 
-local function humanize(value)
-    local text = tostring(value or "")
-    text = string.gsub(text, "^core_", "")
-    text = string.gsub(text, "^pnc_", "")
-    text = string.gsub(text, "^dt_", "")
-    text = string.gsub(text, "_", " ")
-    local words = {}
-    for w in string.gmatch(text, "%S+") do
-        words[#words + 1] = string.upper(string.sub(w, 1, 1)) .. string.lower(string.sub(w, 2))
-    end
-    return #words > 0 and table.concat(words, " ") or tostring(value or "")
+local function invalidateAggCache()
+    Traits._aggCache = {}
+    Traits._aggOrder = {}
 end
 
-local function tr(key, fallback)
-    if type(getText) == "function" and type(key) == "string" and key ~= "" then
-        local ok, value = pcall(getText, key)
-        if ok and value and value ~= "" and value ~= key then
-            return tostring(value)
+local function scalePersonalityDelta(num)
+    if math.abs(num) > 0 and math.abs(num) <= 1.0 then
+        local scaled = num * 100
+        return (scaled >= 0) and math.floor(scaled + 0.5) or math.ceil(scaled - 0.5)
+    end
+    return num
+end
+
+local function normalizePersonalityEffects(raw)
+    if type(raw) ~= "table" then return nil end
+    local out = {}
+    for k, v in pairs(raw) do
+        local num = tonumber(v)
+        if num ~= nil and type(k) == "string" then
+            local key = string.lower(k)
+            local delta = scalePersonalityDelta(num)
+            if key == "greed" then
+                out.materialism = (out.materialism or 0) + delta
+            elseif key == "caution" then
+                out.bravery = (out.bravery or 0) - delta
+            else
+                out[key] = (out[key] or 0) + delta
+            end
         end
     end
-    return tostring(fallback or "")
+    return out
 end
 
-local function stableHash(text)
-    local hash = 5381
-    text = tostring(text or "")
-    for i = 1, #text do
-        hash = ((hash * 33) + string.byte(text, i)) % 2147483647
+local function collectNormalizedIDs(traitIDs)
+    local ids = {}
+    local seen = {}
+    if type(traitIDs) ~= "table" then return ids end
+    local n = #traitIDs
+    if n > 0 then
+        for i = 1, n do
+            local raw = traitIDs[i]
+            local id = Traits.NormalizeID(type(raw) == "table" and raw.id or raw)
+                or normalizeID(type(raw) == "table" and raw.id or raw)
+            if id and not seen[id] then
+                seen[id] = true
+                ids[#ids + 1] = id
+            end
+        end
+    else
+        for k, v in pairs(traitIDs) do
+            local raw = nil
+            if type(k) == "number" then
+                raw = type(v) == "table" and v.id or v
+            elseif v == true and type(k) == "string" then
+                raw = k
+            elseif type(v) == "table" and type(v.id) == "string" then
+                raw = v.id
+            end
+            local id = Traits.NormalizeID(raw) or normalizeID(raw)
+            if id and not seen[id] then
+                seen[id] = true
+                ids[#ids + 1] = id
+            end
+        end
     end
-    return hash
+    if #ids > 1 then PC_Util.sort(ids, PC_Util.compareAsc) end
+    return ids
 end
 
 function Traits.IsModActive(modID)
     if modID == nil or modID == "" then return true end
     local target = tostring(modID)
-    -- Check loaded Lua globals first (fast & works in headless tests).
     if type(_G[target]) == "table" then return true end
     if type(getActivatedMods) == "function" then
         local ok, mods = pcall(getActivatedMods)
         if ok and mods and type(mods.contains) == "function" then
-            if mods:contains(target) or mods:contains("\\" .. target) then
-                return true
-            end
+            if mods:contains(target) or mods:contains("\\" .. target) then return true end
             return false
         end
     end
@@ -105,10 +142,9 @@ local function appliesToTarget(def, target)
     if not target then return true end
     local list = def and def.appliesTo or nil
     if type(list) ~= "table" or #list == 0 then return true end
+    local targetLow = string.lower(target)
     for i = 1, #list do
-        if string.lower(tostring(list[i])) == string.lower(target) then
-            return true
-        end
+        if string.lower(tostring(list[i])) == targetLow then return true end
     end
     return false
 end
@@ -125,29 +161,25 @@ function Traits.RegisterGenerationGroup(definition, options)
     if type(definition) ~= "table" then return false, "invalid_generation_group" end
     local id = normalizeID(definition.id)
     if not id then return false, "invalid_generation_group_id" end
-    local noneWeight = math.max(0, tonumber(definition.noneWeight) or 0)
-    local priority = tonumber(definition.priority) or 100
     local existing = Traits.GenerationGroups[id]
-    if existing and options.override ~= true then
-        return true, id
-    end
+    if existing and options.override ~= true then return true, id end
     local spec = copy(definition)
     spec.id = id
-    spec.noneWeight = noneWeight
-    spec.priority = priority
+    spec.noneWeight = math.max(0, tonumber(definition.noneWeight) or 0)
+    spec.priority = tonumber(definition.priority) or 100
     if not existing then
         Traits.GenerationGroupOrder[#Traits.GenerationGroupOrder + 1] = id
     end
     Traits.GenerationGroups[id] = spec
     Traits.Revision = Traits.Revision + 1
+    invalidateAggCache()
     return true, id
 end
 
 function Traits.GetGenerationGroups()
     local out = {}
     for i = 1, #Traits.GenerationGroupOrder do
-        local id = Traits.GenerationGroupOrder[i]
-        local spec = Traits.GenerationGroups[id]
+        local spec = Traits.GenerationGroups[Traits.GenerationGroupOrder[i]]
         if spec then out[#out + 1] = copy(spec) end
     end
     PC_Util.sort(out, compareByPriorityThenId)
@@ -164,7 +196,7 @@ function Traits.Register(definition, options)
     end
     local spec = copy(definition)
     spec.id = id
-    spec.label = tostring(spec.label or humanize(id))
+    spec.label = tostring(spec.label or (Internal.Humanize and Internal.Humanize(id)) or id)
     spec.description = tostring(spec.description or spec.label)
     spec.iconPath = type(spec.iconPath) == "string" and spec.iconPath ~= ""
         and spec.iconPath or ("media/ui/Traits/trait_" .. id .. ".png")
@@ -175,6 +207,16 @@ function Traits.Register(definition, options)
     spec.cost = tonumber(spec.cost) or 0
     spec.excludes = type(spec.excludes) == "table" and spec.excludes or {}
     spec.effects = type(spec.effects) == "table" and spec.effects or {}
+    if type(spec.speechStyle) == "table" then
+        local ss = type(spec.effects.speechStyle) == "table" and spec.effects.speechStyle or {}
+        for sk, sv in pairs(spec.speechStyle) do
+            if ss[sk] == nil then ss[sk] = sv end
+        end
+        spec.effects.speechStyle = ss
+    end
+    if type(spec.effects.personality) == "table" then
+        spec.effects.personality = normalizePersonalityEffects(spec.effects.personality)
+    end
     if spec.generation and type(spec.generation) == "table" then
         local gID = normalizeID(spec.generation.group)
         if gID then
@@ -194,52 +236,10 @@ function Traits.Register(definition, options)
             if alias then Traits.Aliases[alias] = id end
         end
     end
-    if isNew then
-        Traits.Ordered[#Traits.Ordered + 1] = id
-    end
+    if isNew then Traits.Ordered[#Traits.Ordered + 1] = id end
     Traits.Revision = Traits.Revision + 1
+    invalidateAggCache()
     return true, id
-end
-
--- Single-call registration for future mods: registers into BOTH ActorTraits
--- (NPC rolling + CharacterWindow display + modifiers) and Core's Build 42
--- player trait registry (PsychopatzCore.Traits.RegisterCatalog).
-function Traits.RegisterCatalog(owner, definitions, exclusions, options)
-    options = type(options) == "table" and options or {}
-    if type(owner) ~= "string" or owner == "" or type(definitions) ~= "table" then
-        return false, "invalid_catalog"
-    end
-    local playerDefs = {}
-    for i = 1, #definitions do
-        local def = definitions[i]
-        if type(def) == "table" then
-            if def.requiresMod == nil and options.requiresMod then
-                def.requiresMod = options.requiresMod
-            end
-            Traits.Register(def, { override = options.override == true })
-            if Traits.IsEnabled(Traits.Definitions[normalizeID(def.id)], "player")
-                and type(def.resource) == "string" and def.resource ~= ""
-            then
-                playerDefs[#playerDefs + 1] = {
-                    id = normalizeID(def.id),
-                    resource = def.resource,
-                    uiName = tostring(def.uiName or def.labelKey or def.label or def.id),
-                    uiDescription = tostring(def.uiDescription or def.descriptionKey or def.description or def.label or def.id),
-                    labelKey = def.labelKey,
-                    descriptionKey = def.descriptionKey,
-                    cost = tonumber(def.cost) or 0,
-                    profession = def.profession == true,
-                    hidden = def.hidden == true,
-                    appliesTo = copy(def.appliesTo),
-                }
-            end
-        end
-    end
-    local playerTraits = PsychopatzCore and PsychopatzCore.Traits or nil
-    if #playerDefs > 0 and playerTraits and type(playerTraits.RegisterCatalog) == "function" then
-        pcall(playerTraits.RegisterCatalog, owner, playerDefs, exclusions or {})
-    end
-    return true, #definitions
 end
 
 function Traits.NormalizeID(value)
@@ -247,123 +247,34 @@ function Traits.NormalizeID(value)
     return id and (Traits.Aliases[id] or (Traits.Definitions[id] and id)) or nil
 end
 
-function Traits.GetDefinition(value)
+-- Zero-allocation read-only definition lookup for hot internal paths.
+function Traits.PeekDefinition(value)
     local id = Traits.NormalizeID(value)
-    local def = id and Traits.Definitions[id] or nil
+    return id and Traits.Definitions[id] or nil
+end
+
+function Traits.GetDefinition(value)
+    local def = Traits.PeekDefinition(value)
     return def and copy(def) or nil
 end
 
-function Traits.List(filter)
-    filter = type(filter) == "table" and filter or nil
-    local out = {}
-    for i = 1, #Traits.Ordered do
-        local def = Traits.Definitions[Traits.Ordered[i]]
-        if def and Traits.IsEnabled(def, filter and filter.target or nil) then
-            local ok = true
-            if filter and filter.source and def.source ~= filter.source then ok = false end
-            if filter and filter.group and (not def.generation or def.generation.group ~= filter.group) then ok = false end
-            if ok then out[#out + 1] = copy(def) end
-        end
-    end
-    return out
-end
-
--- Read all registered traits active on a player object (IsoPlayer).
-function Traits.GetPlayerTraits(player)
-    local out = {}
-    if not player then return out end
-    local coreTraits = PsychopatzCore and PsychopatzCore.Traits or nil
-    for i = 1, #Traits.Ordered do
-        local def = Traits.Definitions[Traits.Ordered[i]]
-        if def and Traits.IsEnabled(def, "player") then
-            local has = false
-            if coreTraits and type(coreTraits.Has) == "function" then
-                local ok, result = pcall(coreTraits.Has, player, def.id)
-                has = ok and result == true
-            elseif type(player.HasTrait) == "function" then
-                local ok, result = pcall(player.HasTrait, player, def.id)
-                has = ok and result == true
-            end
-            if has then out[#out + 1] = def.id end
-        end
-    end
-    return out
-end
-
-local function conflictsWithAny(candidateDef, pickedSet)
-    for i = 1, #(candidateDef.excludes or {}) do
-        local otherID = Traits.NormalizeID(candidateDef.excludes[i])
-        if otherID and pickedSet[otherID] then return true end
-    end
-    for existingID in pairs(pickedSet) do
-        local existingDef = Traits.Definitions[existingID]
-        if existingDef then
-            for i = 1, #(existingDef.excludes or {}) do
-                if Traits.NormalizeID(existingDef.excludes[i]) == candidateDef.id then
-                    return true
-                end
-            end
-        end
-    end
-    return false
-end
-
-function Traits.Generate(seed, options)
-    options = type(options) == "table" and options or {}
-    local allowedGroups = nil
-    if type(options.groups) == "table" and #options.groups > 0 then
-        allowedGroups = {}
-        for i = 1, #options.groups do
-            local g = normalizeID(options.groups[i])
-            if g then allowedGroups[g] = true end
-        end
-    end
-    local groups = Traits.GetGenerationGroups()
-    local picked = {}
-    local pickedSet = {}
-    for gi = 1, #groups do
-        local group = groups[gi]
-        if not allowedGroups or allowedGroups[group.id] then
-            local candidates = {}
-            local totalWeight = tonumber(group.noneWeight) or 0
-            for ti = 1, #Traits.Ordered do
-                local def = Traits.Definitions[Traits.Ordered[ti]]
-                if def and Traits.IsEnabled(def, "npc")
-                    and def.generation and def.generation.group == group.id
-                    and (tonumber(def.generation.weight) or 0) > 0
-                    and not conflictsWithAny(def, pickedSet)
-                then
-                    candidates[#candidates + 1] = def
-                    totalWeight = totalWeight + def.generation.weight
-                end
-            end
-            if #candidates > 0 and totalWeight > 0 then
-                local roll = stableHash(tostring(seed or "") .. "|trait:" .. group.id) % math.max(1, math.floor(totalWeight))
-                local cursor = tonumber(group.noneWeight) or 0
-                if roll >= cursor then
-                    for ci = 1, #candidates do
-                        cursor = cursor + candidates[ci].generation.weight
-                        if roll < cursor then
-                            local chosen = candidates[ci].id
-                            picked[#picked + 1] = chosen
-                            pickedSet[chosen] = true
-                            break
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return picked
+function Traits.Fingerprint(traitIDs)
+    local ids = collectNormalizedIDs(traitIDs)
+    return (#ids > 0) and table.concat(ids, "|") or ""
 end
 
 function Traits.AggregateModifiers(traitIDs, channel)
+    if type(traitIDs) ~= "table" or type(channel) ~= "string" or channel == "" then return {} end
+    local ids = collectNormalizedIDs(traitIDs)
+    if #ids == 0 then return {} end
+    local fp = table.concat(ids, "|")
+    local cacheKey = tostring(Traits.Revision) .. ":" .. channel .. ":" .. fp
+    local hit = Traits._aggCache[cacheKey]
+    if hit then return hit end
+
     local out = {}
-    if type(traitIDs) ~= "table" or type(channel) ~= "string" then return out end
-    for i = 1, #traitIDs do
-        local raw = traitIDs[i]
-        local id = Traits.NormalizeID(type(raw) == "table" and raw.id or raw)
-        local def = id and Traits.Definitions[id] or nil
+    for i = 1, #ids do
+        local def = Traits.PeekDefinition(ids[i])
         local bucket = def and Traits.IsEnabled(def, nil) and def.effects and def.effects[channel] or nil
         if type(bucket) == "table" then
             for k, v in pairs(bucket) do
@@ -378,50 +289,19 @@ function Traits.AggregateModifiers(traitIDs, channel)
             end
         end
     end
+
+    if Traits._aggCache[cacheKey] == nil then
+        if #Traits._aggOrder >= Traits.MAX_AGG_CACHE then
+            local oldest = table.remove(Traits._aggOrder, 1)
+            if oldest ~= nil then Traits._aggCache[oldest] = nil end
+        end
+        Traits._aggOrder[#Traits._aggOrder + 1] = cacheKey
+    end
+    Traits._aggCache[cacheKey] = out
     return out
 end
 
-function Traits.ResolvePresentationList(traitIDs)
-    if type(traitIDs) ~= "table" then return nil end
-    local out = {}
-    local seen = {}
-    for i = 1, #traitIDs do
-        local raw = traitIDs[i]
-        if type(raw) == "table" and raw.id and raw.label then
-            local norm = Traits.NormalizeID(raw.id) or tostring(raw.id)
-            if not seen[norm] then
-                seen[norm] = true
-                out[#out + 1] = {
-                    id = norm,
-                    label = tostring(raw.label),
-                    description = tostring(raw.description or raw.label),
-                    iconPath = raw.iconPath or DEFAULT_ICON,
-                }
-            end
-        else
-            local id = Traits.NormalizeID(raw)
-            local def = id and Traits.Definitions[id] or nil
-            if def and not seen[id] then
-                seen[id] = true
-                out[#out + 1] = {
-                    id = id,
-                    label = tr(def.labelKey, def.label),
-                    description = tr(def.descriptionKey, def.description),
-                    iconPath = def.iconPath or DEFAULT_ICON,
-                }
-            elseif type(raw) == "string" and raw ~= "" and not seen[raw] then
-                seen[raw] = true
-                out[#out + 1] = {
-                    id = raw,
-                    label = humanize(raw),
-                    description = humanize(raw),
-                    iconPath = DEFAULT_ICON,
-                }
-            end
-        end
-    end
-    PC_Util.sort(out, compareByLabel)
-    return out
-end
+local attachRuntime = require "PsychopatzCore/Actors/PsychopatzActorTraits_Runtime"
+if type(attachRuntime) == "function" then attachRuntime(Traits, Internal) end
 
 return Traits

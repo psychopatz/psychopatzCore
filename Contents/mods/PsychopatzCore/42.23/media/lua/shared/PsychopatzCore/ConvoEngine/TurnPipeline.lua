@@ -108,6 +108,28 @@ function Pipeline.ResolveAffectiveOrAffordanceFallback(rawText, ir, branch, ctx)
     return nil
 end
 
+local CONFLICT_INTENT_SET = { DEESCALATE = true, WHY_MAD = true, HOW_TO_FIX = true, PEACE_OFFERING = true }
+
+local function resolveConflictIntent(ir, branch)
+    if type(ir) == "table" then
+        local iu = string.upper(tostring(ir.intent or ""))
+        if CONFLICT_INTENT_SET[iu] then return iu end
+        local su = string.upper(tostring(ir.speechAct or ""))
+        if CONFLICT_INTENT_SET[su] then return su end
+        local tu = string.upper(tostring(ir.topic or (type(ir.extensions) == "table" and ir.extensions.topic or "")))
+        if CONFLICT_INTENT_SET[tu] then return tu end
+        local sbu = string.upper(tostring(ir.subject or ""))
+        if sbu == "GRIEVANCE_REASON" then return "WHY_MAD"
+        elseif sbu == "GRIEVANCE_REMEDY" then return "HOW_TO_FIX"
+        elseif sbu == "PEACE_OFFERING" then return "PEACE_OFFERING" end
+    end
+    if branch == "DEESCALATE_REQUESTED" then return "DEESCALATE"
+    elseif branch == "GRIEVANCE_WHY_MAD" then return "WHY_MAD"
+    elseif branch == "GRIEVANCE_HOW_TO_FIX" then return "HOW_TO_FIX"
+    elseif branch == "PEACE_OFFERING_RADIO" or branch == "PEACE_OFFERING_RECEIVED" then return "PEACE_OFFERING" end
+    return nil
+end
+
 local function isApologyTurn(ir, ctx)
     if type(ctx.socialTurnResult) == "table" and ctx.socialTurnResult.actID == "APOLOGIZE" then
         return true
@@ -208,9 +230,27 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         end
     end
 
+    -- Closed 5-act conflict-repair routing (DEESCALATE, WHY_MAD, HOW_TO_FIX, PEACE_OFFERING).
+    local conflictIntent = resolveConflictIntent(ir, branch)
+    if conflictIntent and SocialRouter and type(SocialRouter.Resolve) == "function" then
+        local cIR = { intent = conflictIntent, rawText = rawText }
+        local resolved = SocialRouter.Resolve(cIR, ctx, {
+            tokens = ctx.tokens,
+            salt = tostring(ctx.actorID or ctx.npcID or "npc") .. ":" .. tostring(rawText or conflictIntent),
+        })
+        if resolved and type(resolved.text) == "string" and resolved.text ~= "" then
+            out.reply = resolved.text
+            out.conflictPoolID = resolved.poolID
+            out.conflictVariantID = resolved.variantID
+            out.conflictBranch = resolved.branch
+            if conflictIntent == "DEESCALATE" then out.closeConversation = true end
+            branch = resolved.branch or branch
+        end
+    end
+
     -- Earned apology evaluation & reply selection (prevents bare "sorry" getting generic accept).
     local Apology = PsychopatzCore and PsychopatzCore.SocialApology or nil
-    if isApologyTurn(ir, ctx) then
+    if not conflictIntent and isApologyTurn(ir, ctx) then
         local apEval = out.apologyEvaluation
         if not apEval and Apology and type(Apology.Evaluate) == "function" then
             apEval = Apology.Evaluate(ctx.actor, ctx.relationship, nil, {
@@ -225,14 +265,19 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
             end
             if type(apEval.topic) == "string" and apEval.topic ~= "" then
                 local dlg = getDialogue()
+                if dlg and type(dlg.HasPool) == "function" and not dlg.HasPool("social.act.deescalate") then
+                    pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")
+                end
                 if dlg and type(dlg.Select) == "function" then
                     local apCtx = {}
                     for k, v in pairs(ctx) do apCtx[k] = v end
                     apCtx.topic = apEval.topic
                     local salt = tostring(ctx.actorID or ctx.npcID or "npc") .. ":" .. tostring(rawText or "apology")
-                    local line = dlg.Select("social.act.apologize", apCtx, ctx.tokens, salt)
+                    local line, vid = dlg.Select("social.act.apologize", apCtx, ctx.tokens, salt)
                     if type(line) == "string" and line ~= "" then
                         out.reply = line
+                        out.apologyPoolID = "social.act.apologize"
+                        out.apologyVariantID = vid
                     end
                 end
             end
@@ -240,7 +285,7 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
     end
 
     -- Positive gist callback on warm wellbeing / greeting check-ins.
-    if not out.grievanceGate and not out.actionResult and not out.apologyEvaluation
+    if not conflictIntent and not out.grievanceGate and not out.actionResult and not out.apologyEvaluation
         and MicroPlanner and type(MicroPlanner.ApplyPositiveGistCallback) == "function"
     then
         local pos = MicroPlanner.ApplyPositiveGistCallback(out.reply, ir, ctx, ctx.tokens, rawText)
@@ -250,16 +295,19 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         end
     end
 
-    -- Universal fallback tail-stripper & consistency guard across all 1,003+ pools.
+    -- Universal fallback tail-stripper, consistency guard & aversive/vulnerable re-voicing.
     if type(out.reply) == "string" and out.reply ~= "" and MicroPlanner then
         if type(MicroPlanner.StripWarmTails) == "function" then
             local stripped, didStrip = MicroPlanner.StripWarmTails(out.reply, ctx)
-            out.reply = stripped
-            out.strippedWarmTail = didStrip == true
+            out.reply, out.strippedWarmTail = stripped, (didStrip == true)
         end
         if type(MicroPlanner.GuardConsistency) == "function" then
             local guarded = MicroPlanner.GuardConsistency(out.reply, ctx, decision)
             if type(guarded) == "string" and guarded ~= "" then out.reply = guarded end
+        end
+        if type(MicroPlanner.RevoiceNeutralFallback) == "function" then
+            local rv, didRv = MicroPlanner.RevoiceNeutralFallback(out.reply, ctx, tostring(ctx.actorID or ctx.npcID or "npc") .. ":" .. tostring(rawText or ""))
+            if didRv and type(rv) == "string" and rv ~= "" then out.reply, out.revoicedFallback = rv, true end
         end
     end
 

@@ -85,7 +85,7 @@
         "bond.familiarity": 20
       },
       "text": "why are you mad at me?",
-      "expectBranch": "RELATIONSHIP_STATUS_RECEIVED"
+      "expectBranch": "GRIEVANCE_WHY_MAD"
     },
     {
       "name": "wm_partial_recovery_trader_bare_item",

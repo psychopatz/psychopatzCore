@@ -176,23 +176,28 @@ return function(SocialBonds, Internal)
         if bondDesc.bondClass ~= "none" or isColonist or isCompanion then isFirstMeet = false end
 
         local quadrant = resolveQuadrant(approval, respect)
-        local stance = spec.stance
-        if not stance then
-            if rel.hostile == true or spec.hostile == true or bondDesc.isEstranged
-                or bondDesc.bondClass == "enmity"
-                or relStateStr == "enemy" or relStateStr == "rival"
-                or approval <= -15 or trust <= -10
-            then
-                stance = "negative"
-            elseif bondDesc.bondClass == "family" or bondDesc.bondClass == "lover"
-                or bondDesc.bondClass == "friend"
-                or approval >= 20 or trust >= 20 or familiarity >= 35
-                or quadrant == "admire"
-            then
-                stance = "positive"
-            else
-                stance = "neutral"
-            end
+        local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+        if not Feeling then
+            local okF, modF = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")
+            if okF and type(modF) == "table" then Feeling = modF end
+        end
+        local projected = (Feeling and type(Feeling.ProjectCoherentState) == "function")
+            and Feeling.ProjectCoherentState(spec.pad, spec.gist, rel, bondDesc, actor, {
+                stance = spec.stance,
+                approval = approval, respect = respect, familiarity = familiarity, trust = trust,
+                relationshipState = relStateStr, bondClass = bondDesc.bondClass, isEstranged = bondDesc.isEstranged,
+                hostile = spec.hostile == true or rel.hostile == true,
+                role = role, socialStyle = socialStyle, feeling = spec.feeling, feelingFamily = spec.feelingFamily,
+                feelingIntensity = spec.feelingIntensity,
+            })
+            or nil
+        local stance = (projected and projected.stance) or spec.stance or "neutral"
+        if not projected and not spec.stance and quadrant == "admire" then
+            stance = "positive"
+        elseif projected and stance == "neutral" and quadrant == "admire" and not projected.isCutoff
+            and projected.route ~= "hostile_inline" and not (type(spec.gist) == "table" and spec.gist.unresolvedOffense)
+        then
+            stance = "positive"
         end
 
         local activity, orderKind, job = normalizeActivity(liveState)

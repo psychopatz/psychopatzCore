@@ -1,17 +1,7 @@
 -- Domain-agnostic compositional dialogue blueprint runner for PsychopatzCore,
 -- ProjectHoomans, and DynamicTrading.
---
--- Single reusable plumbing layer shared by FactionIntro, ActorIntro, Companion,
--- Role, and future Farewell / Greeting / Thanks composers:
---   - Beat Shape selection from declarative `when` rules
---   - Stance resolution (positive / neutral / negative)
---   - Single Dialogue clause selection (text / lines / fallback)
---   - Deterministic probability & anti-repeat clause selection
---   - Optional shared environmental/physical hook (fog, rain, cold, night, injured, tired)
---   - Composable sub-blueprint invocation (`ref = "<blueprintID>"`)
---   - Strict spoken-fact tracking (`disclosedFacts` contains ONLY emitted clauses)
---
--- Kahlua2-safe Lua 5.1.
+-- Delegates stance projection to PsychopatzCore.Feeling.ProjectCoherentState.
+-- Kahlua2-safe Lua 5.1 (PC_Util.sort with static comparator).
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local Disclosure = require "PsychopatzCore/Actors/PsychopatzDisclosureTraits"
@@ -26,105 +16,28 @@ Composer.SCHEMA_VERSION = 1
 Composer.MAX_CLAUSES = 3
 Composer.ENV_HOOK_POOL = "actor.context.hook"
 
+local attachHelpers = require "PsychopatzCore/ConvoEngine/BeatComposer_Helpers"
+if type(attachHelpers) == "function" then attachHelpers(Composer) end
+
 local BLUEPRINTS = {}
-
-function Composer.Trim(value)
-    if value == nil then return "" end
-    local text = tostring(value)
-    text = string.gsub(text, "^%s+", "")
-    text = string.gsub(text, "%s+$", "")
-    text = string.gsub(text, "%s+", " ")
-    return text
-end
-
-function Composer.Hash(value)
-    local hash = 5381
-    local source = tostring(value or "")
-    local len = #source
-    for index = 1, len do
-        hash = (hash * 33 + string.byte(source, index)) % 2147483647
-    end
-    return hash
-end
-
-function Composer.MixHash(hash)
-    local lo = hash % 65536
-    local hi = math.floor(hash / 65536)
-    local mixed = (lo * 40503 + hi * 25937 + 1013904223) % 2147483647
-    return (mixed * 16807) % 2147483647
-end
-
-function Composer.RollPercent(seed, salt)
-    return Composer.MixHash(Composer.Hash(tostring(salt) .. ":" .. tostring(seed))) % 100
-end
-
-function Composer.ShouldEmit(seed, salt, percent)
-    percent = tonumber(percent) or 0
-    if percent <= 0 then return false end
-    if percent >= 100 then return true end
-    return Composer.RollPercent(seed, salt) < percent
-end
-
-function Composer.RenderTokens(template, tokens)
-    if type(template) ~= "string" or template == "" then return "" end
-    local out = string.gsub(template, "{([%w_%.]+)}", function(key)
-        local val = tokens and tokens[key] or nil
-        if val == nil then return "" end
-        return tostring(val)
-    end)
-    out = Composer.Trim(out)
-    out = string.gsub(out, "([^%.])%.%.([^%.])", "%1.%2")
-    out = string.gsub(out, "%s+([%.,!%?])", "%1")
-    return out
-end
-
-function Composer.EnsureSentence(clause)
-    clause = Composer.Trim(clause)
-    if clause == "" then return "" end
-    local last = string.sub(clause, -1)
-    if last ~= "." and last ~= "!" and last ~= "?" then
-        return clause .. "."
-    end
-    return clause
-end
-
-function Composer.JoinClauses(clauses)
-    local parts = {}
-    for i = 1, #clauses do
-        local c = Composer.EnsureSentence(clauses[i])
-        if c ~= "" then
-            parts[#parts + 1] = c
-        end
-    end
-    return table.concat(parts, " ")
-end
-
-function Composer.StanceToSocialStyle(stance)
-    if stance == "positive" then return "warm" end
-    if stance == "negative" then return "hostile" end
-    return "neutral"
-end
 
 function Composer.ResolveStance(ctx)
     ctx = type(ctx) == "table" and ctx or {}
+    local Feeling = PsychopatzCore and PsychopatzCore.Feeling or nil
+    if not Feeling then
+        local okF, modF = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")
+        if okF and type(modF) == "table" then Feeling = modF end
+    end
+    if Feeling and type(Feeling.ProjectCoherentState) == "function" then
+        return Feeling.ProjectCoherentState(
+            ctx.pad, ctx.gist, ctx.relationship, ctx.bond, ctx.speakerActor or ctx.actor, ctx
+        ).stance
+    end
     local explicit = type(ctx.stance) == "string" and string.lower(ctx.stance) or nil
-    if explicit == "positive" or explicit == "neutral" or explicit == "negative" then
-        return explicit
-    end
-    local style = string.lower(tostring(ctx.socialStyle or ""))
-    if style == "warm" or style == "friendly" or style == "protective" then
-        return "positive"
-    end
-    if style == "hostile" or style == "guarded" or style == "withdrawn" or style == "cautious" then
-        return "negative"
-    end
-    local trust = tonumber(ctx.trust) or 0
+    if explicit == "positive" or explicit == "neutral" or explicit == "negative" then return explicit end
     local approval = tonumber(ctx.approval) or 0
-    local fam = tonumber(ctx.effectiveFamiliarity or ctx.familiarity) or 0
-    if trust <= -10 or approval <= -15 then return "negative" end
-    if trust >= 20 or approval >= 20 or fam >= 35 then return "positive" end
-    if ctx.personalityAggression == "high" and fam < 25 then return "negative" end
-    if ctx.personalitySociability == "high" and fam >= 10 then return "positive" end
+    if approval <= -15 then return "negative" end
+    if approval >= 20 then return "positive" end
     return "neutral"
 end
 
@@ -137,7 +50,6 @@ end
 
 function Composer.SelectClause(poolID, topic, stance, ctx, salt, fallbackText)
     ctx = type(ctx) == "table" and ctx or {}
-    -- Primary unified path: self-registering Lua Dialogue pools (zero cold-load risk).
     local ce = PsychopatzCore and PsychopatzCore.ConvoEngine or nil
     local dlg = ce and ce.Dialogue or nil
     if not dlg then
@@ -161,37 +73,16 @@ function Composer.SelectClause(poolID, topic, stance, ctx, salt, fallbackText)
             personalitySociability = ctx.personalitySociability,
             personalityLoyalty = ctx.personalityLoyalty,
             personalityAggression = ctx.personalityAggression,
-            foggy = ctx.foggy,
-            raining = ctx.raining,
-            snowing = ctx.snowing,
-            cold = ctx.cold,
-            isNightOrDusk = ctx.isNightOrDusk,
-            injured = ctx.injured,
-            tired = ctx.tired,
-            alreadyDisclosed = ctx.alreadyDisclosed,
-            refused = ctx.refused,
-            hasMate = ctx.hasMate,
-            askCount = ctx.askCount,
-            turnIndex = ctx.turnIndex,
+            foggy = ctx.foggy, raining = ctx.raining, snowing = ctx.snowing, cold = ctx.cold,
+            isNightOrDusk = ctx.isNightOrDusk, injured = ctx.injured, tired = ctx.tired,
+            alreadyDisclosed = ctx.alreadyDisclosed, refused = ctx.refused,
+            hasMate = ctx.hasMate, askCount = ctx.askCount, turnIndex = ctx.turnIndex,
             envTopic = (poolID == Composer.ENV_HOOK_POOL and topic) or nil,
         }
         local text, vid = dlg.Select(poolID, dlgCtx, ctx.tokens, salt)
-        if type(text) == "string" and text ~= "" then
-            return text, vid
-        end
+        if type(text) == "string" and text ~= "" then return text, vid end
     end
     return fallbackText, nil
-end
-
-function Composer.PickEnvHookTopic(ctx)
-    if type(ctx) ~= "table" then return nil end
-    if ctx.injured == true then return "injured" end
-    if ctx.foggy == true then return "fog" end
-    if ctx.raining == true then return "rain" end
-    if ctx.cold == true then return "cold" end
-    if ctx.isNightOrDusk == true then return "night" end
-    if ctx.tired == true then return "tired" end
-    return nil
 end
 
 function Composer.Register(id, blueprint)
@@ -209,11 +100,8 @@ function Composer.List()
     local ids = {}
     for id in pairs(BLUEPRINTS) do ids[#ids + 1] = id end
     local util = PsychopatzCore and PsychopatzCore.Util or nil
-    if util and type(util.sort) == "function" then
-        util.sort(ids, PC_Util.compareAsc)
-    else
-        PC_Util.sort(ids, PC_Util.compareAsc)
-    end
+    if util and type(util.sort) == "function" then util.sort(ids, PC_Util.compareAsc)
+    else PC_Util.sort(ids, PC_Util.compareAsc) end
     return ids
 end
 
@@ -239,9 +127,7 @@ local function selectShape(blueprint, ctx)
     if type(shapes) ~= "table" or #shapes == 0 then return "default" end
     for i = 1, #shapes do
         local s = shapes[i]
-        if type(s) == "table" and matchesWhen(s.when, ctx) then
-            return s.id or "default"
-        end
+        if type(s) == "table" and matchesWhen(s.when, ctx) then return s.id or "default" end
     end
     return "default"
 end
@@ -270,13 +156,9 @@ function Composer.Compose(blueprintID, rawCtx, depth)
         return { reply = "", blueprintID = blueprintID, disclosedFacts = {}, usedClauseIDs = {} }
     end
     local blueprint = Composer.Get(blueprintID)
-    if not blueprint then
-        return nil, "blueprint_not_found"
-    end
+    if not blueprint then return nil, "blueprint_not_found" end
     local ctx = (depth == 0) and Composer.NormalizeContext(rawCtx) or rawCtx
-    if type(blueprint.prepare) == "function" then
-        ctx = blueprint.prepare(ctx) or ctx
-    end
+    if type(blueprint.prepare) == "function" then ctx = blueprint.prepare(ctx) or ctx end
 
     local shape = selectShape(blueprint, ctx)
     local slots = (type(blueprint.slots) == "table" and (blueprint.slots[shape] or blueprint.slots.default)) or {}
@@ -285,12 +167,8 @@ function Composer.Compose(blueprintID, rawCtx, depth)
     local maxClauses = math.min(Composer.MAX_CLAUSES, tonumber(blueprint.maxClauses) or Composer.MAX_CLAUSES)
     local baseSeed = tostring(ctx.seed or ctx.actorID or "npc") .. ":" .. tostring(blueprintID) .. ":t" .. tostring(ctx.turnIndex)
 
-    local clauses = {}
-    local usedClauseIDs = {}
-    local disclosedFacts = {}
-    local envHookUsed = nil
-    local teammateRef = nil
-    local regionDisclosed = false
+    local clauses, usedClauseIDs, disclosedFacts = {}, {}, {}
+    local envHookUsed, teammateRef, regionDisclosed = nil, nil, false
 
     local function appendClause(text, id, fact)
         local rendered = Composer.RenderTokens(text, tokens)
@@ -305,33 +183,21 @@ function Composer.Compose(blueprintID, rawCtx, depth)
         if #clauses >= maxClauses or type(slot) ~= "table" then return false end
         if slot.requires and not ctx[slot.requires] then return false end
         if slot.when and not matchesWhen(slot.when, ctx) then return false end
+        local chance = type(slot.chance) == "function" and slot.chance(ctx) or slot.chance
+        if chance ~= nil and not Composer.ShouldEmit(baseSeed, saltPrefix, chance) then return false end
 
-        local chance = slot.chance
-        if type(slot.chance) == "function" then chance = slot.chance(ctx) end
-        if chance ~= nil and not Composer.ShouldEmit(baseSeed, saltPrefix, chance) then
-            return false
-        end
-
-        -- Composable sub-blueprint reference
         if slot.ref == Composer.ENV_HOOK_POOL then
             local hookTopic = Composer.PickEnvHookTopic(ctx)
             if not hookTopic then return false end
             local text, id = Composer.SelectClause(Composer.ENV_HOOK_POOL, hookTopic, ctx.stance, ctx, baseSeed .. ":" .. saltPrefix, nil)
-            if text and appendClause(text, id, nil) then
-                envHookUsed = hookTopic
-                return true
-            end
+            if text and appendClause(text, id, nil) then envHookUsed = hookTopic; return true end
             return false
         elseif slot.ref then
             local subRes = Composer.Compose(slot.ref, ctx, depth + 1)
             if subRes and type(subRes.reply) == "string" and subRes.reply ~= "" then
                 clauses[#clauses + 1] = subRes.reply
-                for _, cid in ipairs(subRes.usedClauseIDs or {}) do
-                    usedClauseIDs[#usedClauseIDs + 1] = cid
-                end
-                for fk, fv in pairs(subRes.disclosedFacts or {}) do
-                    if fv then disclosedFacts[fk] = true end
-                end
+                for _, cid in ipairs(subRes.usedClauseIDs or {}) do usedClauseIDs[#usedClauseIDs + 1] = cid end
+                for fk, fv in pairs(subRes.disclosedFacts or {}) do if fv then disclosedFacts[fk] = true end end
                 if subRes.teammateRef then teammateRef = subRes.teammateRef end
                 if subRes.regionDisclosed then regionDisclosed = true end
                 return true
@@ -339,7 +205,6 @@ function Composer.Compose(blueprintID, rawCtx, depth)
             return false
         end
 
-        -- Choose at most `limit` eligible entries from `oneOf`
         if type(slot.oneOf) == "table" then
             local eligible = {}
             for i = 1, #slot.oneOf do
@@ -353,8 +218,7 @@ function Composer.Compose(blueprintID, rawCtx, depth)
             end
             if #eligible == 0 then return false end
             local startIdx = (Composer.MixHash(Composer.Hash(baseSeed .. ":" .. saltPrefix)) % #eligible) + 1
-            local chosen = eligible[startIdx]
-            return evalSlot(chosen, saltPrefix .. ":opt")
+            return evalSlot(eligible[startIdx], saltPrefix .. ":opt")
         end
 
         local topic = slot.topic
@@ -392,17 +256,11 @@ function Composer.Compose(blueprintID, rawCtx, depth)
     end
 
     local result = {
-        reply = reply,
-        blueprintID = blueprintID,
-        shape = shape,
-        stance = ctx.stance,
-        poolID = defaultPool,
-        disclosedFacts = disclosedFacts,
-        teammateRef = teammateRef,
-        regionDisclosed = regionDisclosed,
-        envHookUsed = envHookUsed,
-        usedClauseIDs = usedClauseIDs,
-        effectiveFamiliarity = ctx.effectiveFamiliarity,
+        reply = reply, blueprintID = blueprintID, shape = shape,
+        stance = ctx.stance, poolID = defaultPool,
+        disclosedFacts = disclosedFacts, teammateRef = teammateRef,
+        regionDisclosed = regionDisclosed, envHookUsed = envHookUsed,
+        usedClauseIDs = usedClauseIDs, effectiveFamiliarity = ctx.effectiveFamiliarity,
     }
     if type(blueprint.finalize) == "function" then
         result = blueprint.finalize(result, ctx) or result
