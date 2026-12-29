@@ -890,7 +890,13 @@ class ConvoSandboxGUI:
         hdr = tk.Frame(parent, bg=PANEL)
         hdr.pack(fill="x", padx=6, pady=(6, 2))
         ttk.Label(hdr, text="Domain:", background=PANEL).pack(side="left")
-        self._lex_domain_cb = ttk.Combobox(hdr, textvariable=self._lex_domain_var, values=("profanity", "survival_slang"), width=14, state="readonly")
+        self._lex_domain_cb = ttk.Combobox(
+            hdr,
+            textvariable=self._lex_domain_var,
+            values=("profanity", "survival_slang", "roles_and_relations", "emotions_and_states", "compliment_features", "knox_world"),
+            width=20,
+            state="readonly",
+        )
         self._lex_domain_cb.pack(side="left", padx=(3, 6))
         self._lex_domain_cb.bind("<<ComboboxSelected>>", lambda _e: self._refresh_lexicons())
         ttk.Label(hdr, text="Search:", background=PANEL).pack(side="left")

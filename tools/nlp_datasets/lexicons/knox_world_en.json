@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "domain": "knox_world",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "curated_knox_1993_world_entities",
+  "whenKeys": ["knoxPlace", "knoxEvent"],
+  "enums": {
+    "forms": ["noun", "phrase"],
+    "kinds": ["town", "event", "hazard", "landmark"],
+    "severities": ["mild", "moderate", "severe"]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    { "canonical": "muldraugh", "aliases": ["muldraugh", "muld"], "form": "noun", "kind": "town", "severity": "mild" },
+    { "canonical": "west point", "aliases": ["west point", "westpoint"], "form": "phrase", "kind": "town", "severity": "mild" },
+    { "canonical": "riverside", "aliases": ["riverside"], "form": "noun", "kind": "town", "severity": "mild" },
+    { "canonical": "rosewood", "aliases": ["rosewood"], "form": "noun", "kind": "town", "severity": "mild" },
+    { "canonical": "louisville", "aliases": ["louisville", "the city"], "form": "noun", "kind": "town", "severity": "moderate" },
+    { "canonical": "march ridge", "aliases": ["march ridge"], "form": "phrase", "kind": "town", "severity": "mild" },
+    { "canonical": "chopper", "aliases": ["chopper", "helicopter", "heli", "gunship"], "form": "noun", "kind": "event", "severity": "severe" },
+    { "canonical": "blackout", "aliases": ["blackout", "power shutoff", "lights went out", "power out", "grid died"], "form": "phrase", "kind": "event", "severity": "moderate" },
+    { "canonical": "water shutoff", "aliases": ["water shutoff", "water died", "dry taps", "water out", "pipes dry"], "form": "phrase", "kind": "event", "severity": "moderate" },
+    { "canonical": "sirens", "aliases": ["sirens", "air raid", "alarm bell"], "form": "noun", "kind": "event", "severity": "moderate" },
+    { "canonical": "roadblock", "aliases": ["roadblock", "barricade", "checkpoint", "exclusion zone", "quarantine"], "form": "noun", "kind": "hazard", "severity": "severe" },
+    { "canonical": "horde", "aliases": ["horde", "swarm", "herd", "pack of dead"], "form": "noun", "kind": "hazard", "severity": "severe" },
+    { "canonical": "spiffo", "aliases": ["spiffo", "spiffos", "spiffo's"], "form": "noun", "kind": "landmark", "severity": "mild" },
+    { "canonical": "ohio river", "aliases": ["ohio river", "the bridge", "dixie highway", "highway 31w"], "form": "phrase", "kind": "landmark", "severity": "mild" }
+  ]
+}

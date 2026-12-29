@@ -409,6 +409,7 @@ loadAllPacks(false)
 pcall(require, "PsychopatzCore/Definitions/Lexicons/LoadBuiltins")
 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/ProfanityPragmatics")
 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/SurvivalSlangAnnotator")
+pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
 
 -- In-memory sandbox state (strictly detached from disk).
 local function deepCopy(v, seen)
@@ -3230,6 +3231,7 @@ for line in io.stdin:lines() do
                 if okPP then PsychopatzCore.ConvoEngine.NLU.ProfanityPragmatics = pp end
                 package.loaded["PsychopatzCore/ConvoEngine/NLU/Social/SurvivalSlangAnnotator"] = nil
                 pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/SurvivalSlangAnnotator")
+pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                 local parser = PsychopatzCore.ConvoEngine.NLU.Parser
                 if type(parser) == "table" and type(parser.Internal) == "table"
                     and type(parser.Internal.ClearCache) == "function"

@@ -1,0 +1,697 @@
+{
+  "version": 1,
+  "owner": "PsychopatzCore",
+  "description": "130+ adversarial human-chat, compound social+action, negation, 6-lexicon, sarcasm, reported speech, multi-actor vocative, and OOD cases (C3).",
+  "cases": [
+    {
+      "name": "adv_compound_1",
+      "category": "compound_social_action",
+      "text": "Sorry about earlier, follow me",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "adv_compound_2",
+      "category": "compound_social_action",
+      "text": "My bad, follow me",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "adv_compound_3",
+      "category": "compound_social_action",
+      "text": "Thanks, follow me",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "adv_compound_4",
+      "category": "compound_social_action",
+      "text": "Thank you, stay here",
+      "expectAction": "STAY"
+    },
+    {
+      "name": "adv_compound_5",
+      "category": "compound_social_action",
+      "text": "Sorry, stay here",
+      "expectAction": "STAY"
+    },
+    {
+      "name": "adv_compound_6",
+      "category": "compound_social_action",
+      "text": "Alright, follow me",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "adv_compound_7",
+      "category": "compound_social_action",
+      "text": "Fine, stay here",
+      "expectAction": "STAY"
+    },
+    {
+      "name": "adv_compound_8",
+      "category": "compound_social_action",
+      "text": "Fuck it, follow me",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "adv_compound_9",
+      "category": "compound_social_action",
+      "text": "Screw it, follow me",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "adv_compound_10",
+      "category": "compound_social_action",
+      "text": "Sorry about earlier, hold position",
+      "expectAction": "STAY"
+    },
+    {
+      "name": "adv_compound_11",
+      "category": "compound_social_action",
+      "text": "Thanks, come with me",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "adv_compound_12",
+      "category": "compound_social_action",
+      "text": "My bad, wait here",
+      "expectAction": "STAY"
+    },
+    {
+      "name": "adv_compound_13",
+      "category": "compound_social_action",
+      "text": "Alright, wait here",
+      "expectAction": "STAY"
+    },
+    {
+      "name": "adv_compound_14",
+      "category": "compound_social_action",
+      "text": "Sorry, come here",
+      "expectAction": "FOLLOW"
+    },
+    {
+      "name": "adv_compound_15",
+      "category": "compound_social_action",
+      "text": "Thanks, hold here",
+      "expectAction": "STAY"
+    },
+    {
+      "name": "adv_neg_1",
+      "category": "negation",
+      "text": "don't follow me"
+    },
+    {
+      "name": "adv_neg_2",
+      "category": "negation",
+      "text": "do not follow me"
+    },
+    {
+      "name": "adv_neg_3",
+      "category": "negation",
+      "text": "stop following me"
+    },
+    {
+      "name": "adv_neg_4",
+      "category": "negation",
+      "text": "don't wait here"
+    },
+    {
+      "name": "adv_neg_5",
+      "category": "negation",
+      "text": "don't shoot me"
+    },
+    {
+      "name": "adv_neg_6",
+      "category": "negation",
+      "text": "do not shoot"
+    },
+    {
+      "name": "adv_neg_7",
+      "category": "negation",
+      "text": "never shoot me"
+    },
+    {
+      "name": "adv_neg_8",
+      "category": "negation",
+      "text": "no, don't stay"
+    },
+    {
+      "name": "adv_neg_9",
+      "category": "negation",
+      "text": "quit following me"
+    },
+    {
+      "name": "adv_neg_10",
+      "category": "negation",
+      "text": "don't worry about me"
+    },
+    {
+      "name": "adv_neg_11",
+      "category": "negation",
+      "text": "i don't hate you"
+    },
+    {
+      "name": "adv_neg_12",
+      "category": "negation",
+      "text": "not bad at all"
+    },
+    {
+      "name": "adv_social_1",
+      "category": "everyday_social",
+      "text": "hang in there"
+    },
+    {
+      "name": "adv_social_2",
+      "category": "everyday_social",
+      "text": "you're gonna make it"
+    },
+    {
+      "name": "adv_social_3",
+      "category": "everyday_social",
+      "text": "we'll get through this"
+    },
+    {
+      "name": "adv_social_4",
+      "category": "everyday_social",
+      "text": "sounds like a rough day"
+    },
+    {
+      "name": "adv_social_5",
+      "category": "everyday_social",
+      "text": "tell me a joke"
+    },
+    {
+      "name": "adv_social_6",
+      "category": "everyday_social",
+      "text": "know any jokes"
+    },
+    {
+      "name": "adv_social_7",
+      "category": "everyday_social",
+      "text": "could use a laugh"
+    },
+    {
+      "name": "adv_social_8",
+      "category": "everyday_social",
+      "text": "beats dying of boredom"
+    },
+    {
+      "name": "adv_social_9",
+      "category": "everyday_social",
+      "text": "what's the plan"
+    },
+    {
+      "name": "adv_social_10",
+      "category": "everyday_social",
+      "text": "what should we do next"
+    },
+    {
+      "name": "adv_social_11",
+      "category": "everyday_social",
+      "text": "what would you do"
+    },
+    {
+      "name": "adv_social_12",
+      "category": "everyday_social",
+      "text": "stay or move"
+    },
+    {
+      "name": "adv_social_13",
+      "category": "everyday_social",
+      "text": "hear that chopper"
+    },
+    {
+      "name": "adv_social_14",
+      "category": "everyday_social",
+      "text": "power out everywhere"
+    },
+    {
+      "name": "adv_social_15",
+      "category": "everyday_social",
+      "text": "water shut off"
+    },
+    {
+      "name": "adv_social_16",
+      "category": "everyday_social",
+      "text": "how's muldraugh"
+    },
+    {
+      "name": "adv_social_17",
+      "category": "everyday_social",
+      "text": "seen any hordes"
+    },
+    {
+      "name": "adv_social_18",
+      "category": "everyday_social",
+      "text": "what did you do before all this"
+    },
+    {
+      "name": "adv_social_19",
+      "category": "everyday_social",
+      "text": "you got family out there"
+    },
+    {
+      "name": "adv_social_20",
+      "category": "everyday_social",
+      "text": "what do you miss most"
+    },
+    {
+      "name": "adv_social_21",
+      "category": "everyday_social",
+      "text": "who leads this place"
+    },
+    {
+      "name": "adv_social_22",
+      "category": "everyday_social",
+      "text": "where's the doc"
+    },
+    {
+      "name": "adv_social_23",
+      "category": "everyday_social",
+      "text": "where's the trader"
+    },
+    {
+      "name": "adv_social_24",
+      "category": "everyday_social",
+      "text": "who's on watch"
+    },
+    {
+      "name": "adv_social_25",
+      "category": "everyday_social",
+      "text": "never mind"
+    },
+    {
+      "name": "adv_social_26",
+      "category": "everyday_social",
+      "text": "tell me more"
+    },
+    {
+      "name": "adv_social_27",
+      "category": "everyday_social",
+      "text": "say that again"
+    },
+    {
+      "name": "adv_social_28",
+      "category": "everyday_social",
+      "text": "owe you one"
+    },
+    {
+      "name": "adv_roles_1",
+      "category": "lexicon_roles",
+      "text": "who's in charge"
+    },
+    {
+      "name": "adv_roles_2",
+      "category": "lexicon_roles",
+      "text": "where is the boss"
+    },
+    {
+      "name": "adv_roles_3",
+      "category": "lexicon_roles",
+      "text": "who runs things here"
+    },
+    {
+      "name": "adv_roles_4",
+      "category": "lexicon_roles",
+      "text": "need a medic"
+    },
+    {
+      "name": "adv_roles_5",
+      "category": "lexicon_roles",
+      "text": "any doctors around"
+    },
+    {
+      "name": "adv_roles_6",
+      "category": "lexicon_roles",
+      "text": "where's the merchant"
+    },
+    {
+      "name": "adv_roles_7",
+      "category": "lexicon_roles",
+      "text": "got guards posted"
+    },
+    {
+      "name": "adv_roles_8",
+      "category": "lexicon_roles",
+      "text": "watch out for raiders"
+    },
+    {
+      "name": "adv_roles_9",
+      "category": "lexicon_roles",
+      "text": "is your sister okay"
+    },
+    {
+      "name": "adv_roles_10",
+      "category": "lexicon_roles",
+      "text": "seen my brother"
+    },
+    {
+      "name": "adv_roles_11",
+      "category": "lexicon_roles",
+      "text": "my mom lived in muldraugh"
+    },
+    {
+      "name": "adv_roles_12",
+      "category": "lexicon_roles",
+      "text": "my dad had a rifle"
+    },
+    {
+      "name": "adv_emo_1",
+      "category": "lexicon_emotions",
+      "text": "i'm spooked"
+    },
+    {
+      "name": "adv_emo_2",
+      "category": "lexicon_emotions",
+      "text": "i'm freaking out"
+    },
+    {
+      "name": "adv_emo_3",
+      "category": "lexicon_emotions",
+      "text": "i'm terrified"
+    },
+    {
+      "name": "adv_emo_4",
+      "category": "lexicon_emotions",
+      "text": "i'm pissed off"
+    },
+    {
+      "name": "adv_emo_5",
+      "category": "lexicon_emotions",
+      "text": "i'm burnt out"
+    },
+    {
+      "name": "adv_emo_6",
+      "category": "lexicon_emotions",
+      "text": "i'm heartbroken"
+    },
+    {
+      "name": "adv_emo_7",
+      "category": "lexicon_emotions",
+      "text": "i'm homesick"
+    },
+    {
+      "name": "adv_emo_8",
+      "category": "lexicon_emotions",
+      "text": "i feel numb"
+    },
+    {
+      "name": "adv_emo_9",
+      "category": "lexicon_emotions",
+      "text": "i'm relieved"
+    },
+    {
+      "name": "adv_emo_10",
+      "category": "lexicon_emotions",
+      "text": "feeling hopeful"
+    },
+    {
+      "name": "adv_emo_11",
+      "category": "lexicon_emotions",
+      "text": "feeling paranoid"
+    },
+    {
+      "name": "adv_emo_12",
+      "category": "lexicon_emotions",
+      "text": "you look exhausted"
+    },
+    {
+      "name": "adv_comp_1",
+      "category": "lexicon_compliment",
+      "text": "nice rifle"
+    },
+    {
+      "name": "adv_comp_2",
+      "category": "lexicon_compliment",
+      "text": "nice jacket"
+    },
+    {
+      "name": "adv_comp_3",
+      "category": "lexicon_compliment",
+      "text": "solid pack"
+    },
+    {
+      "name": "adv_comp_4",
+      "category": "lexicon_compliment",
+      "text": "nice shot"
+    },
+    {
+      "name": "adv_comp_5",
+      "category": "lexicon_compliment",
+      "text": "good patch job"
+    },
+    {
+      "name": "adv_comp_6",
+      "category": "lexicon_compliment",
+      "text": "great cook"
+    },
+    {
+      "name": "adv_comp_7",
+      "category": "lexicon_compliment",
+      "text": "you got grit"
+    },
+    {
+      "name": "adv_comp_8",
+      "category": "lexicon_compliment",
+      "text": "you're brave"
+    },
+    {
+      "name": "adv_comp_9",
+      "category": "lexicon_compliment",
+      "text": "good heart"
+    },
+    {
+      "name": "adv_comp_10",
+      "category": "lexicon_compliment",
+      "text": "looking sharp"
+    },
+    {
+      "name": "adv_knox_1",
+      "category": "lexicon_knox_world",
+      "text": "road to west point"
+    },
+    {
+      "name": "adv_knox_2",
+      "category": "lexicon_knox_world",
+      "text": "riverside still standing"
+    },
+    {
+      "name": "adv_knox_3",
+      "category": "lexicon_knox_world",
+      "text": "rosewood is overrun"
+    },
+    {
+      "name": "adv_knox_4",
+      "category": "lexicon_knox_world",
+      "text": "anyone make it to louisville"
+    },
+    {
+      "name": "adv_knox_5",
+      "category": "lexicon_knox_world",
+      "text": "march ridge was quiet"
+    },
+    {
+      "name": "adv_knox_6",
+      "category": "lexicon_knox_world",
+      "text": "did you hear the helicopter"
+    },
+    {
+      "name": "adv_knox_7",
+      "category": "lexicon_knox_world",
+      "text": "lights went out yesterday"
+    },
+    {
+      "name": "adv_knox_8",
+      "category": "lexicon_knox_world",
+      "text": "water died last week"
+    },
+    {
+      "name": "adv_knox_9",
+      "category": "lexicon_knox_world",
+      "text": "sirens woke me up"
+    },
+    {
+      "name": "adv_knox_10",
+      "category": "lexicon_knox_world",
+      "text": "roadblock on the highway"
+    },
+    {
+      "name": "adv_knox_11",
+      "category": "lexicon_knox_world",
+      "text": "horde moving north"
+    },
+    {
+      "name": "adv_knox_12",
+      "category": "lexicon_knox_world",
+      "text": "old spiffo's down the road"
+    },
+    {
+      "name": "adv_sarcasm_1",
+      "category": "sarcasm_reported",
+      "text": "oh great, another horde"
+    },
+    {
+      "name": "adv_sarcasm_2",
+      "category": "sarcasm_reported",
+      "text": "just wonderful, pouring rain"
+    },
+    {
+      "name": "adv_sarcasm_3",
+      "category": "sarcasm_reported",
+      "text": "fantastic, out of ammo"
+    },
+    {
+      "name": "adv_sarcasm_4",
+      "category": "sarcasm_reported",
+      "text": "he said you were a coward"
+    },
+    {
+      "name": "adv_sarcasm_5",
+      "category": "sarcasm_reported",
+      "text": "she called me crazy"
+    },
+    {
+      "name": "adv_sarcasm_6",
+      "category": "sarcasm_reported",
+      "text": "they told me not to trust you"
+    },
+    {
+      "name": "adv_sarcasm_7",
+      "category": "sarcasm_reported",
+      "text": "my buddy said west point is gone"
+    },
+    {
+      "name": "adv_sarcasm_8",
+      "category": "sarcasm_reported",
+      "text": "heard someone call you a liar"
+    },
+    {
+      "name": "adv_sarcasm_9",
+      "category": "sarcasm_reported",
+      "text": "not saying you're dumb or anything"
+    },
+    {
+      "name": "adv_sarcasm_10",
+      "category": "sarcasm_reported",
+      "text": "love getting bitten on a tuesday"
+    },
+    {
+      "name": "adv_multiturn_1",
+      "category": "multi_actor_vocative",
+      "text": "hey Sarah, follow me"
+    },
+    {
+      "name": "adv_multiturn_2",
+      "category": "multi_actor_vocative",
+      "text": "Dennis, stay here"
+    },
+    {
+      "name": "adv_multiturn_3",
+      "category": "multi_actor_vocative",
+      "text": "Maria, come here"
+    },
+    {
+      "name": "adv_multiturn_4",
+      "category": "multi_actor_vocative",
+      "text": "Tom, wait here"
+    },
+    {
+      "name": "adv_multiturn_5",
+      "category": "multi_actor_vocative",
+      "text": "hold on, not him, you"
+    },
+    {
+      "name": "adv_multiturn_6",
+      "category": "multi_actor_vocative",
+      "text": "what about Sarah?"
+    },
+    {
+      "name": "adv_multiturn_7",
+      "category": "multi_actor_vocative",
+      "text": "where is he?"
+    },
+    {
+      "name": "adv_multiturn_8",
+      "category": "multi_actor_vocative",
+      "text": "forget it"
+    },
+    {
+      "name": "adv_multiturn_9",
+      "category": "multi_actor_vocative",
+      "text": "change the subject"
+    },
+    {
+      "name": "adv_multiturn_10",
+      "category": "multi_actor_vocative",
+      "text": "good to see you"
+    },
+    {
+      "name": "adv_multiturn_11",
+      "category": "multi_actor_vocative",
+      "text": "catch you later"
+    },
+    {
+      "name": "adv_multiturn_12",
+      "category": "multi_actor_vocative",
+      "text": "see ya around"
+    },
+    {
+      "name": "adv_ood_1",
+      "category": "ood",
+      "text": "blargle florp zxzx",
+      "expectNoMatch": true
+    },
+    {
+      "name": "adv_ood_2",
+      "category": "ood",
+      "text": "quantum toaster banana",
+      "expectNoMatch": true
+    },
+    {
+      "name": "adv_ood_3",
+      "category": "ood",
+      "text": "asdfghjkl qwerty",
+      "expectNoMatch": true
+    },
+    {
+      "name": "adv_ood_4",
+      "category": "ood",
+      "text": "velvet kangaroo trombone",
+      "expectNoMatch": true
+    },
+    {
+      "name": "adv_ood_5",
+      "category": "ood",
+      "text": "zorbax plink murf",
+      "expectNoMatch": true
+    },
+    {
+      "name": "adv_ood_6",
+      "category": "ood",
+      "text": "pineapple spaceship calculus",
+      "expectNoMatch": true
+    },
+    {
+      "name": "adv_ood_7",
+      "category": "ood",
+      "text": "wibble wobble snorf",
+      "expectNoMatch": true
+    },
+    {
+      "name": "adv_ood_8",
+      "category": "ood",
+      "text": "magenta submarine waffle",
+      "expectNoMatch": true
+    },
+    {
+      "name": "adv_ood_9",
+      "category": "ood",
+      "text": "flimflam boondoggle zzz",
+      "expectNoMatch": true
+    },
+    {
+      "name": "adv_ood_10",
+      "category": "ood",
+      "text": "cryptic llama kaleidoscope",
+      "expectNoMatch": true
+    }
+  ]
+}

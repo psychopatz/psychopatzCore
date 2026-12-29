@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "domain": "roles_and_relations",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "curated_knox_1993_roles_and_relations",
+  "whenKeys": ["roleConcept", "relationKind"],
+  "enums": {
+    "forms": ["noun", "phrase"],
+    "kinds": ["leader", "medic", "trader", "guard", "hostile", "kin", "ally"],
+    "severities": ["mild", "moderate", "severe"]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    { "canonical": "leader", "aliases": ["leader", "boss", "chief", "mayor", "in charge", "captain", "shot caller"], "form": "noun", "kind": "leader", "severity": "moderate" },
+    { "canonical": "commander", "aliases": ["commander", "lead guy", "lead woman", "running this place", "leads this place"], "form": "phrase", "kind": "leader", "severity": "moderate" },
+    { "canonical": "medic", "aliases": ["medic", "doc", "doctor", "nurse", "surgeon", "healer", "sawbones"], "form": "noun", "kind": "medic", "severity": "moderate" },
+    { "canonical": "trader", "aliases": ["trader", "merchant", "vendor", "shopkeeper", "dealer", "quartermaster"], "form": "noun", "kind": "trader", "severity": "mild" },
+    { "canonical": "guard", "aliases": ["guard", "guards", "watch", "sentry", "sentries", "lookout", "watchman", "patrol"], "form": "noun", "kind": "guard", "severity": "moderate" },
+    { "canonical": "raider", "aliases": ["raider", "raiders", "bandit", "bandits", "looter", "looters", "marauder", "marauders", "scav"], "form": "noun", "kind": "hostile", "severity": "severe" },
+    { "canonical": "sister", "aliases": ["sister", "sis"], "form": "noun", "kind": "kin", "severity": "mild" },
+    { "canonical": "brother", "aliases": ["brother", "bro"], "form": "noun", "kind": "kin", "severity": "mild" },
+    { "canonical": "mother", "aliases": ["mother", "mom", "mama"], "form": "noun", "kind": "kin", "severity": "mild" },
+    { "canonical": "father", "aliases": ["father", "dad", "papa"], "form": "noun", "kind": "kin", "severity": "mild" },
+    { "canonical": "wife", "aliases": ["wife", "spouse", "partner"], "form": "noun", "kind": "kin", "severity": "mild" },
+    { "canonical": "husband", "aliases": ["husband"], "form": "noun", "kind": "kin", "severity": "mild" },
+    { "canonical": "kid", "aliases": ["kid", "kids", "son", "daughter", "child", "children"], "form": "noun", "kind": "kin", "severity": "moderate" },
+    { "canonical": "buddy", "aliases": ["buddy", "pal", "mate", "crew", "squad", "campmate"], "form": "noun", "kind": "ally", "severity": "mild" }
+  ]
+}

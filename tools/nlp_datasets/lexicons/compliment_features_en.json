@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "domain": "compliment_features",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "curated_knox_1993_compliment_features",
+  "whenKeys": ["complimentKind", "complimentTerm"],
+  "enums": {
+    "forms": ["noun", "adj", "phrase"],
+    "kinds": ["gear", "skill", "character", "appearance"],
+    "severities": ["mild", "moderate", "severe"]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    { "canonical": "rifle", "aliases": ["nice rifle", "sweet rifle", "good rifle", "good gun", "nice piece"], "form": "phrase", "kind": "gear", "severity": "mild" },
+    { "canonical": "coat", "aliases": ["nice jacket", "good coat", "sharp coat", "nice boots"], "form": "phrase", "kind": "gear", "severity": "mild" },
+    { "canonical": "pack", "aliases": ["solid pack", "nice backpack", "good setup", "good rig"], "form": "phrase", "kind": "gear", "severity": "mild" },
+    { "canonical": "shot", "aliases": ["nice shot", "hell of a shot", "deadeye", "sharpshooter", "good aim"], "form": "phrase", "kind": "skill", "severity": "moderate" },
+    { "canonical": "fix", "aliases": ["good hands", "handy", "great mechanic", "good patch job", "good stitch work"], "form": "phrase", "kind": "skill", "severity": "moderate" },
+    { "canonical": "cook", "aliases": ["great cook", "good meal", "good cooking", "best stew"], "form": "phrase", "kind": "skill", "severity": "mild" },
+    { "canonical": "steady", "aliases": ["cool head", "nerves of steel", "stand-up", "reliable", "solid person", "got grit"], "form": "phrase", "kind": "character", "severity": "moderate" },
+    { "canonical": "brave", "aliases": ["brave", "gutsy", "fearless", "tough as nails"], "form": "adj", "kind": "character", "severity": "moderate" },
+    { "canonical": "kind", "aliases": ["good heart", "decent folk", "thoughtful", "generous"], "form": "phrase", "kind": "character", "severity": "mild" },
+    { "canonical": "sharp", "aliases": ["looking sharp", "cleaned up nice", "good look", "nice haircut"], "form": "phrase", "kind": "appearance", "severity": "mild" }
+  ]
+}

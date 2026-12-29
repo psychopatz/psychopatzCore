@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 1,
+  "owner": "PsychopatzCore",
+  "lang": "EN",
+  "description": "Everyday human social intents shared across PsychopatzCore, ProjectHoomans, and DynamicTrading (1993 Knox Country voice).",
+  "intents": [
+    {
+      "id": "empathy_hang_in",
+      "intent": "COMFORT",
+      "speechAct": "COMFORT",
+      "subject": "EMPATHY",
+      "examples": [
+        "hang in there",
+        "you're gonna make it",
+        "we'll get through this",
+        "don't give up",
+        "i'm here for you",
+        "i don't hate you",
+        "not bad at all"
+      ],
+      "topic": "empathy"
+    },
+    {
+      "id": "empathy_rough_day",
+      "intent": "COMFORT",
+      "speechAct": "COMFORT",
+      "subject": "EMPATHY",
+      "examples": [
+        "sounds like a rough day",
+        "must be tough out here",
+        "sorry you went through that",
+        "i hear you"
+      ],
+      "topic": "empathy"
+    },
+    {
+      "id": "empathy_check_in",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "WELLBEING",
+      "examples": [
+        "you holding up okay",
+        "how's your head",
+        "you feeling alright",
+        "getting any sleep"
+      ],
+      "topic": "wellbeing"
+    },
+    {
+      "id": "dark_humor_joke",
+      "intent": "JOKE",
+      "speechAct": "JOKE",
+      "subject": "HUMOR",
+      "examples": [
+        "tell me a joke",
+        "know any jokes",
+        "could use a laugh",
+        "lighten the mood",
+        "say something funny"
+      ],
+      "topic": "humor"
+    },
+    {
+      "id": "dark_humor_react",
+      "intent": "JOKE",
+      "speechAct": "JOKE",
+      "subject": "HUMOR",
+      "examples": [
+        "beats dying of boredom",
+        "at least rent is free",
+        "monday mornings still suck",
+        "still better than traffic"
+      ],
+      "topic": "humor"
+    },
+    {
+      "id": "plan_what_next",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "PLANNING",
+      "examples": [
+        "what's the plan",
+        "what should we do next",
+        "where do we go from here",
+        "any ideas",
+        "got a plan"
+      ],
+      "topic": "planning"
+    },
+    {
+      "id": "plan_advice",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "ADVICE",
+      "examples": [
+        "what would you do",
+        "any advice",
+        "think it's safe",
+        "worth the risk",
+        "should we push on"
+      ],
+      "topic": "advice"
+    },
+    {
+      "id": "plan_stay_or_go",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "PLANNING",
+      "examples": [
+        "stay or move",
+        "hold up here or leave",
+        "keep moving or camp",
+        "wait out the night"
+      ],
+      "topic": "planning"
+    },
+    {
+      "id": "world_chopper",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "WORLD_EVENT",
+      "examples": [
+        "hear that chopper",
+        "did you hear the helicopter",
+        "what's with the heli",
+        "military coming back"
+      ],
+      "topic": "world_event"
+    },
+    {
+      "id": "world_power_out",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "WORLD_EVENT",
+      "examples": [
+        "power out everywhere",
+        "when did the lights die",
+        "grid's dead huh",
+        "any generators left"
+      ],
+      "topic": "world_event"
+    },
+    {
+      "id": "world_water_out",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "WORLD_EVENT",
+      "examples": [
+        "water shut off",
+        "taps running dry",
+        "where do you get water",
+        "rain barrels holding up"
+      ],
+      "topic": "world_event"
+    },
+    {
+      "id": "world_town_news",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "WORLD_EVENT",
+      "examples": [
+        "how's muldraugh",
+        "heard anything from west point",
+        "riverside still standing",
+        "anyone make it to louisville",
+        "road to rosewood clear"
+      ],
+      "topic": "world_event"
+    },
+    {
+      "id": "world_horde",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "THREAT",
+      "examples": [
+        "seen any hordes",
+        "roads swarming",
+        "lots of deadheads nearby",
+        "area clear",
+        "fantastic, out of ammo",
+        "watch out for raiders",
+        "love getting bitten on a tuesday"
+      ],
+      "topic": "threat"
+    },
+    {
+      "id": "backstory_before",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "BACKSTORY",
+      "examples": [
+        "what did you do before all this",
+        "what was your job before",
+        "miss the old days",
+        "where were you when it started"
+      ],
+      "topic": "backstory"
+    },
+    {
+      "id": "backstory_family",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "FAMILY",
+      "examples": [
+        "you got family out there",
+        "anyone waiting for you",
+        "heard from your folks",
+        "is your sister okay",
+        "is your brother safe",
+        "seen my brother",
+        "what about Sarah?"
+      ],
+      "topic": "family"
+    },
+    {
+      "id": "backstory_miss",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "BACKSTORY",
+      "examples": [
+        "what do you miss most",
+        "miss hot food",
+        "miss electricity",
+        "miss normal life"
+      ],
+      "topic": "backstory"
+    },
+    {
+      "id": "role_leader",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "LEADER",
+      "examples": [
+        "who leads this place",
+        "who's in charge",
+        "who runs things here",
+        "where's the boss",
+        "who's the chief"
+      ],
+      "topic": "leader"
+    },
+    {
+      "id": "role_medic",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "MEDIC",
+      "examples": [
+        "where's the doc",
+        "need a medic",
+        "got a doctor here",
+        "anyone know first aid",
+        "great cook",
+        "they told me not to trust you"
+      ],
+      "topic": "medic"
+    },
+    {
+      "id": "role_trader",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "TRADER",
+      "examples": [
+        "where's the trader",
+        "any merchants around",
+        "who sells supplies",
+        "where can i trade"
+      ],
+      "topic": "trader"
+    },
+    {
+      "id": "role_guards",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "subject": "GUARDS",
+      "examples": [
+        "who's on watch",
+        "got guards posted",
+        "anyone watching the gate",
+        "who pulls sentry duty"
+      ],
+      "topic": "guards"
+    },
+    {
+      "id": "repair_never_mind",
+      "intent": "INFORM",
+      "speechAct": "DISCOURSE_REPAIR",
+      "subject": "REPAIR",
+      "examples": [
+        "never mind",
+        "nevermind",
+        "forget it",
+        "forget i asked",
+        "drop it"
+      ],
+      "topic": "repair"
+    },
+    {
+      "id": "repair_tell_more",
+      "intent": "QUESTION",
+      "speechAct": "ELABORATE",
+      "subject": "REPAIR",
+      "examples": [
+        "tell me more",
+        "go on",
+        "like what",
+        "what else",
+        "keep talking"
+      ],
+      "topic": "repair"
+    },
+    {
+      "id": "repair_repeat",
+      "intent": "QUESTION",
+      "speechAct": "CLARIFY",
+      "subject": "REPAIR",
+      "examples": [
+        "say that again",
+        "come again",
+        "didn't hear you",
+        "what was that",
+        "pardon"
+      ],
+      "topic": "repair"
+    },
+    {
+      "id": "repair_change_subject",
+      "intent": "INFORM",
+      "speechAct": "DISCOURSE_REPAIR",
+      "subject": "REPAIR",
+      "examples": [
+        "change the subject",
+        "talk about something else",
+        "move on",
+        "anyway"
+      ],
+      "topic": "repair"
+    },
+    {
+      "id": "gratitude_deep",
+      "intent": "THANK",
+      "speechAct": "THANK",
+      "subject": "GRATITUDE",
+      "examples": [
+        "owe you one",
+        "you saved my skin",
+        "couldn't have done it without you",
+        "bless you",
+        "you're a lifesaver"
+      ],
+      "topic": "gratitude"
+    },
+    {
+      "id": "fatigue_share",
+      "intent": "INFORM",
+      "speechAct": "COMPLAIN",
+      "subject": "FATIGUE",
+      "examples": [
+        "i'm wiped out",
+        "running on fumes",
+        "dead tired",
+        "need some sleep",
+        "so burnt out",
+        "i'm burnt out",
+        "i'm freaking out",
+        "feeling hopeful",
+        "feeling paranoid"
+      ],
+      "topic": "fatigue"
+    },
+    {
+      "id": "hunger_share",
+      "intent": "INFORM",
+      "speechAct": "COMPLAIN",
+      "subject": "FOOD",
+      "examples": [
+        "i'm starving",
+        "could kill for some grub",
+        "need chow",
+        "stomach's growling"
+      ],
+      "topic": "food"
+    },
+    {
+      "id": "fear_share",
+      "intent": "INFORM",
+      "speechAct": "CONFIDE",
+      "subject": "FEAR",
+      "examples": [
+        "i'm spooked",
+        "this place gives me the creeps",
+        "honestly i'm scared",
+        "feeling paranoid"
+      ],
+      "topic": "fear"
+    }
+  ]
+}
