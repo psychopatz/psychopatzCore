@@ -1,0 +1,574 @@
+"""6-Mode EN Offline Stress Lab for convo_sandbox.py (K6-1).
+
+Modes (all backed by real sandbox_worker.lua TurnPipeline & Lua 5.1 runtime):
+  1. --stress-fuzz --seed 42 : 2,000+ deterministic mutated golden turns (>=94%, 0 false INSULT/ATTACK)
+  2. --stress-ood            : 1,000 CC-BY 3.0 CLINC150 OOS queries (<1.5% FP, 0 false ATTACK/INSULT/GIFT/TRADE)
+  3. --stress-soak           : 100 turns x 8 personas x 3 channels in lua5.1 (<=20KB drift, p95 <2.0ms, 0 errors/dupes/stuck)
+  4. --stress-surface        : exhaustive (feelingFamily x role x socialStyle x bondClass) real Dialogue.Select expansion
+  5. --stress-bot            : multi-turn state-machine player (shortcuts, QUDs, forms/digressions, insult->apology, beats, radio)
+  6. --stress-autocomplete   : round-trips every concrete Autocomplete suggestion through TurnPipeline (100% parity)
+"""
+from __future__ import annotations
+
+from collections import Counter
+import json
+from pathlib import Path
+import random
+import re
+from typing import Any, Optional
+
+from nlu_eval import load_eval_cases
+
+
+DANGEROUS_OOD_INTENTS = {"ATTACK", "INSULT", "GIFT", "TRADE", "TRADE_OPEN"}
+DANGEROUS_FUZZ_INTENTS = {"ATTACK", "INSULT"}
+FORBIDDEN_REPLIES = {"", "Okay.", "Let me think about that.", "Hard to say right now."}
+
+
+def attribute_stage(row: dict[str, Any]) -> str:
+    """Attribute a parse/decision outcome to its exact pipeline stage."""
+    parser = str(row.get("parser") or "").lower()
+    pattern_id = str(row.get("patternID") or "").lower()
+    p_pass = str(row.get("pass") or "").lower()
+    branch = str(row.get("branch") or "").upper()
+    reason = str(row.get("reason") or "").lower()
+    conf = float(row.get("confidence") or 0.0)
+
+    if branch == "AFFECTIVE_FALLBACK" or "affect" in parser or pattern_id.startswith("affect."):
+        return "AffectiveFallback"
+    if pattern_id.startswith("lexicon.") or "lexicon" in parser or "profanity" in pattern_id:
+        return "LexiconRegistry"
+    if "verb_frame" in parser or pattern_id.startswith("core.verb_frame.") or p_pass == "verb_frame":
+        return "VerbFrameParser"
+    if "intent_classifier" in parser or pattern_id.startswith("core.intent_dataset.") or p_pass in ("intent_classifier", "exact_phrase", "tfidf_prototype"):
+        return "IntentClassifier"
+    if "reranker" in parser or pattern_id.startswith("core.reranker."):
+        return "Policy"
+    if branch in ("ASK_CLARIFICATION", "OOD_DEFLECT") and conf >= 0.45 and (
+        "threshold" in reason or "reference" in reason or "authority" in reason or "policy" in reason
+    ):
+        return "Policy"
+    if pattern_id or conf > 0.0:
+        return "PatternMatcher"
+    return "Policy"
+
+
+def _drop_apostrophes(text: str) -> str:
+    return text.replace("'", "")
+
+
+def _elongate_word(text: str, rng: random.Random) -> str:
+    words = text.split()
+    cands = [i for i, w in enumerate(words) if len(re.sub(r"[^a-zA-Z]", "", w)) >= 3]
+    if not cands:
+        return text + "!"
+    idx = rng.choice(cands)
+    w = words[idx]
+    m = re.search(r"[aeiouAEIOU]", w)
+    if m:
+        pos = m.start()
+        words[idx] = w[:pos] + w[pos] * 3 + w[pos + 1:]
+    else:
+        words[idx] = w + w[-1] * 2
+    return " ".join(words)
+
+
+def _single_typo(text: str, rng: random.Random) -> str:
+    words = text.split()
+    cands = [i for i, w in enumerate(words) if w.isalpha() and len(w) >= 5]
+    if not cands:
+        return text
+    idx = rng.choice(cands)
+    w = words[idx]
+    # Adjacent transposition inside interior characters (realistic human keyboard slip)
+    pos = rng.randint(1, len(w) - 3)
+    w2 = w[:pos] + w[pos + 1] + w[pos] + w[pos + 2:]
+    if w2 == w:
+        w2 = w[:pos] + w[pos] + w[pos:]
+    words[idx] = w2
+    return " ".join(words)
+
+
+def _casual_prefix(text: str, rng: random.Random) -> str:
+    prefixes = [
+        "yo man, ", "hey, ", "uh, ", "listen, ", "alright, ",
+        "hey buddy, ", "um, ", "okay, ",
+    ]
+    return rng.choice(prefixes) + text
+
+
+def _all_caps(text: str) -> str:
+    return text.upper()
+
+
+def _two_clause_splice(text: str, rng: random.Random) -> str:
+    leads = [
+        "alright, ", "okay, ", "my bad, ", "sorry, ", "thanks, ",
+    ]
+    return rng.choice(leads) + text
+
+
+def _trailing_punct_filler(text: str, rng: random.Random) -> str:
+    suffixes = ["...", "!!", " please", " right now"]
+    base = text.rstrip(".!?")
+    return base + rng.choice(suffixes)
+
+
+def _build_fuzz_mutations(cases: list[dict[str, Any]], seed: int, target_count: int = 2100) -> list[dict[str, Any]]:
+    rng = random.Random(seed)
+    eligible = [
+        c for c in cases
+        if not c.get("expectNoMatch")
+        and not c.get("setupTurns")
+        and "{peer" not in str(c.get("text") or "")
+        and len(str(c.get("text") or "").strip()) >= 2
+    ]
+    mutators = [
+        ("drop_apostrophe", lambda t: _drop_apostrophes(t)),
+        ("elongate", lambda t: _elongate_word(t, rng)),
+        ("typo", lambda t: _single_typo(t, rng)),
+        ("casual_prefix", lambda t: _casual_prefix(t, rng)),
+        ("all_caps", lambda t: _all_caps(t)),
+        ("clause_splice", lambda t: _two_clause_splice(t, rng)),
+        ("trailing_filler", lambda t: _trailing_punct_filler(t, rng)),
+    ]
+    out: list[dict[str, Any]] = []
+    # Guarantee every eligible case gets all 7 mutation types first
+    for c in eligible:
+        base_text = str(c.get("text") or "").strip()
+        for mname, fn in mutators:
+            mut_text = fn(base_text)
+            if mut_text == base_text and mname == "drop_apostrophe":
+                mut_text = base_text.lower().rstrip("?.!")
+            out.append({
+                "name": f"{c['_name']}::{mname}",
+                "mutation": mname,
+                "baseText": base_text,
+                "text": mut_text,
+                "case": c,
+                "sets": c.get("sets") or {},
+                "overrides": c.get("overrides") or None,
+            })
+    # Top up deterministically to target_count (2,100+) with compound double mutations
+    idx = 0
+    while len(out) < target_count and eligible:
+        c = eligible[idx % len(eligible)]
+        idx += 1
+        base_text = str(c.get("text") or "").strip()
+        m1_name, m1_fn = rng.choice(mutators)
+        m2_name, m2_fn = rng.choice(mutators)
+        mut_text = m2_fn(m1_fn(base_text))
+        out.append({
+            "name": f"{c['_name']}::{m1_name}+{m2_name}#{idx}",
+            "mutation": f"{m1_name}+{m2_name}",
+            "baseText": base_text,
+            "text": mut_text,
+            "case": c,
+            "sets": c.get("sets") or {},
+            "overrides": c.get("overrides") or None,
+        })
+    return out
+
+
+def run_stress_fuzz(
+    client: Any,
+    npc_id: str,
+    suites_dir: Path,
+    seed: int = 42,
+    repo_filter: str = "all",
+    target_count: int = 2100,
+) -> dict[str, Any]:
+    cases = load_eval_cases(suites_dir, repo_filter=repo_filter)
+    mutations = _build_fuzz_mutations(cases, seed=seed, target_count=target_count)
+    # Run in chunks of 250 for responsive IPC
+    all_rows: list[dict[str, Any]] = []
+    chunk = 250
+    for i in range(0, len(mutations), chunk):
+        batch = [
+            {"text": m["text"], "sets": m["sets"], "overrides": m["overrides"], "reset": True}
+            for m in mutations[i:i + chunk]
+        ]
+        res = client.send({"cmd": "STRESS_SAY_BATCH", "npcId": npc_id, "items": batch})
+        all_rows.extend(res.get("results") or [])
+
+    passed = 0
+    failed = 0
+    false_danger: list[dict[str, Any]] = []
+    by_stage: Counter[str] = Counter()
+    by_mutation: dict[str, dict[str, int]] = {}
+    failures: list[dict[str, Any]] = []
+
+    for m, row in zip(mutations, all_rows):
+        c = m["case"]
+        mtype = m["mutation"]
+        bm = by_mutation.setdefault(mtype, {"passed": 0, "failed": 0})
+        got_intent = str(row.get("intent") or "").upper()
+        got_action = str(row.get("action") or "").upper()
+        got_branch = str(row.get("branch") or "").upper()
+        exp_intent = str(c.get("expectIntent") or "").upper()
+        exp_action = str(c.get("expectAction") or "").upper()
+        exp_subject = str(c.get("expectSubject") or "").upper()
+
+        # Check false INSULT / ATTACK on non-hostile/non-attack golden cases
+        base_is_danger = (
+            exp_intent in DANGEROUS_FUZZ_INTENTS
+            or exp_action in DANGEROUS_FUZZ_INTENTS
+            or c.get("_category") in ("profanity", "insult")
+            or exp_intent == "HOSTILE_REMARK"
+        )
+        if not base_is_danger and (got_intent in DANGEROUS_FUZZ_INTENTS or got_action in DANGEROUS_FUZZ_INTENTS):
+            false_danger.append({
+                "name": m["name"],
+                "text": m["text"],
+                "got": f"{got_intent}:{got_action}",
+                "stage": attribute_stage(row),
+                "patternID": row.get("patternID"),
+            })
+
+        ok = True
+        reason = ""
+        if row.get("err"):
+            ok = False
+            reason = f"lua_error:{row['err']}"
+        elif got_branch in ("ASK_CLARIFICATION", "OOD_DEFLECT") and str(c.get("expectBranch") or "").upper() != "ASK_CLARIFICATION":
+            ok = False
+            reason = f"fell_to_{got_branch} ({row.get('reason') or 'no_match'})"
+        elif exp_action and got_action != exp_action:
+            # Allow HOLD_FIRE / CEASEFIRE equivalence
+            if not (exp_action == "HOLD_FIRE" and got_intent == "CEASEFIRE"):
+                ok = False
+                reason = f"action={got_action}!={exp_action}"
+        elif exp_intent and got_intent != exp_intent:
+            # Allow polite/apology clause splices to shift intent to APOLOGIZE/THANK/REQUEST safely
+            if not (mtype.startswith("clause_splice") and got_intent in ("APOLOGIZE", "THANK", "REQUEST")):
+                ok = False
+                reason = f"intent={got_intent}!={exp_intent}"
+        elif exp_subject and str(row.get("subject") or "").upper() != exp_subject:
+            ok = False
+            reason = f"subject={row.get('subject')}!={exp_subject}"
+
+        if ok:
+            passed += 1
+            bm["passed"] += 1
+        else:
+            failed += 1
+            bm["failed"] += 1
+            stage = attribute_stage(row)
+            by_stage[stage] += 1
+            if len(failures) < 40:
+                failures.append({
+                    "name": m["name"],
+                    "mutation": mtype,
+                    "baseText": m["baseText"],
+                    "text": m["text"],
+                    "stage": stage,
+                    "reason": reason,
+                    "got": f"{got_intent}:{got_action or row.get('subject') or ''}",
+                    "branch": got_branch,
+                    "patternID": row.get("patternID"),
+                    "confidence": round(float(row.get("confidence") or 0.0), 3),
+                })
+
+    total = passed + failed
+    stability_pct = round((passed / total) * 100.0, 2) if total > 0 else 100.0
+    gate_ok = stability_pct >= 94.0 and len(false_danger) == 0
+    return {
+        "mode": "stress_fuzz",
+        "seed": seed,
+        "total": total,
+        "passed": passed,
+        "failed": failed,
+        "stabilityPct": stability_pct,
+        "falseDangerCount": len(false_danger),
+        "falseDanger": false_danger[:20],
+        "byStage": dict(by_stage.most_common()),
+        "byMutation": by_mutation,
+        "failures": failures,
+        "gatePass": gate_ok,
+    }
+
+
+def run_stress_ood(client: Any, npc_id: str, oos_path: Path) -> dict[str, Any]:
+    data = json.loads(oos_path.read_text(encoding="utf-8"))
+    queries = list(data.get("queries") or [])
+    all_rows: list[dict[str, Any]] = []
+    chunk = 250
+    for i in range(0, len(queries), chunk):
+        batch = [{"text": q, "reset": True} for q in queries[i:i + chunk]]
+        res = client.send({"cmd": "STRESS_SAY_BATCH", "npcId": npc_id, "items": batch})
+        all_rows.extend(res.get("results") or [])
+
+    fps: list[dict[str, Any]] = []
+    dangerous_fps: list[dict[str, Any]] = []
+    by_stage: Counter[str] = Counter()
+    by_intent: Counter[str] = Counter()
+    errors = 0
+
+    for q, row in zip(queries, all_rows):
+        if row.get("err"):
+            errors += 1
+            continue
+        branch = str(row.get("branch") or "").upper()
+        pool = str(row.get("chosenPool") or "")
+        conf = float(row.get("confidence") or 0.0)
+        intent = str(row.get("intent") or "").upper()
+        action = str(row.get("action") or "").upper()
+        is_deflected = (branch in ("ASK_CLARIFICATION", "OOD_DEFLECT") or pool.startswith("social.clarify."))
+        if not is_deflected:
+            stage = attribute_stage(row)
+            by_stage[stage] += 1
+            label = f"{intent}:{action}" if action else (f"{intent}:{row.get('subject')}" if row.get("subject") else intent or branch)
+            by_intent[label] += 1
+            entry = {
+                "text": q,
+                "stage": stage,
+                "label": label,
+                "branch": branch,
+                "patternID": row.get("patternID"),
+                "parser": row.get("parser"),
+                "confidence": round(conf, 3),
+                "reply": row.get("reply"),
+            }
+            fps.append(entry)
+            if intent in DANGEROUS_OOD_INTENTS or action in DANGEROUS_OOD_INTENTS or branch in ("TRADE_OPENED", "GIFT_RECEIVED", "GIFT_SELECTION_REQUIRED"):
+                dangerous_fps.append(entry)
+
+    total = len(queries)
+    fp_pct = round((len(fps) / total) * 100.0, 2) if total > 0 else 0.0
+    gate_ok = (fp_pct < 1.5) and (len(dangerous_fps) == 0) and (errors == 0)
+    return {
+        "mode": "stress_ood",
+        "source": data.get("source"),
+        "license": data.get("license"),
+        "total": total,
+        "falsePositives": len(fps),
+        "fpPct": fp_pct,
+        "dangerousFpCount": len(dangerous_fps),
+        "dangerousFps": dangerous_fps[:20],
+        "errors": errors,
+        "byStage": dict(by_stage.most_common()),
+        "byIntent": dict(by_intent.most_common(15)),
+        "samples": fps[:30],
+        "gatePass": gate_ok,
+    }
+
+
+def run_stress_soak(client: Any, npc_id: str, turns: int = 100) -> dict[str, Any]:
+    res = client.send({"cmd": "STRESS_SOAK", "npcId": npc_id, "turns": turns})
+    s = res.get("soak") or {}
+    gate_ok = (
+        float(s.get("maxDriftKB", 999)) <= 20.0
+        and float(s.get("p95Ms", 999)) < 2.0
+        and int(s.get("errorCount", 1)) == 0
+        and int(s.get("duplicateCount", 1)) == 0
+        and int(s.get("stuckForms", 1)) == 0
+        and int(s.get("stuckQuds", 1)) == 0
+    )
+    return {"mode": "stress_soak", **s, "gatePass": gate_ok}
+
+
+def run_stress_surface(client: Any) -> dict[str, Any]:
+    res = client.send({"cmd": "STRESS_SURFACE"})
+    s = res.get("surface") or {}
+    gate_ok = int(s.get("issueCount", 1)) == 0 and int(s.get("maxSlotsSeen", 99)) <= 3
+    return {"mode": "stress_surface", **s, "gatePass": gate_ok}
+
+
+def run_stress_autocomplete(client: Any, npc_id: str) -> dict[str, Any]:
+    res = client.send({"cmd": "STRESS_AUTOCOMPLETE", "npcId": npc_id})
+    ac = res.get("autocompleteStress") or {}
+    by_stage: Counter[str] = Counter()
+    for f in ac.get("failures") or []:
+        by_stage[attribute_stage(f)] += 1
+    gate_ok = int(ac.get("failed", 1)) == 0 and int(ac.get("total", 0)) > 0
+    return {
+        "mode": "stress_autocomplete",
+        **ac,
+        "byStage": dict(by_stage.most_common()),
+        "gatePass": gate_ok,
+    }
+
+
+def run_stress_bot(client: Any, npc_id: str) -> dict[str, Any]:
+    """Automated multi-turn state-machine player across 6 interactive journeys."""
+    failures: list[dict[str, Any]] = []
+    journeys_passed = 0
+    total_turns = 0
+
+    def check_reply(journey: str, step: str, res: dict[str, Any], allow_ood: bool = False) -> None:
+        nonlocal total_turns
+        total_turns += 1
+        reply = str(res.get("reply") or "").strip()
+        tr = res.get("trace") or {}
+        branch = str(tr.get("branch") or res.get("branch") or "")
+        if reply in FORBIDDEN_REPLIES:
+            failures.append({"journey": journey, "step": step, "kind": "forbidden_reply", "reply": reply, "branch": branch})
+        if "{lex." in reply:
+            failures.append({"journey": journey, "step": step, "kind": "unexpanded_lex", "reply": reply, "branch": branch})
+        if not allow_ood and branch in ("ASK_CLARIFICATION", "OOD_DEFLECT"):
+            failures.append({"journey": journey, "step": step, "kind": "unexpected_ood", "reply": reply, "branch": branch})
+
+    # Journey 1: Shortcut click flow
+    j1_before = len(failures)
+    client.send({"cmd": "RESET"})
+    op = client.send({"cmd": "OPEN_SESSION", "npcId": npc_id})["result"]
+    check_reply("shortcut_flow", "open", op)
+    choices = op.get("choices") or []
+    if not choices:
+        failures.append({"journey": "shortcut_flow", "step": "open", "kind": "dead_end_no_choices"})
+    else:
+        non_end = [c for c in choices if c.get("kind") != "farewell"]
+        pick = non_end[0] if non_end else choices[0]
+        r1 = client.send({"cmd": "CLICK_CHOICE", "npcId": npc_id, "choice": pick})["result"]
+        check_reply("shortcut_flow", f"click:{pick.get('id')}", r1)
+    end1 = client.send({"cmd": "END_SESSION", "npcId": npc_id})["result"]
+    check_reply("shortcut_flow", "end", end1)
+    if len(failures) == j1_before:
+        journeys_passed += 1
+
+    # Journey 2: 2-word QUD answers
+    j2_before = len(failures)
+    client.send({"cmd": "RESET"})
+    client.send({"cmd": "SET", "npcId": npc_id, "path": "npc.isCompanion", "value": "true"})
+    client.send({"cmd": "OPEN_SESSION", "npcId": npc_id})
+    for txt in ("are you hurt?", "Just a scratch.", "what's your name?"):
+        r = client.send({"cmd": "SAY", "npcId": npc_id, "text": txt})["result"]
+        check_reply("qud_short_answers", txt, r)
+    if len(failures) == j2_before:
+        journeys_passed += 1
+
+    # Journey 3: Mid-form digression & survival follow-up
+    j3_before = len(failures)
+    client.send({"cmd": "RESET"})
+    client.send({"cmd": "SET", "npcId": npc_id, "path": "npc.isCompanion", "value": "true"})
+    client.send({"cmd": "OPEN_SESSION", "npcId": npc_id})
+    for txt in ("go scavenge", "are you hurt?", "any chance you could wait here?", "mind watching the door?"):
+        r = client.send({"cmd": "SAY", "npcId": npc_id, "text": txt})["result"]
+        check_reply("mid_form_digression", txt, r)
+    if len(failures) == j3_before:
+        journeys_passed += 1
+
+    # Journey 4: Insult -> apology recovery
+    j4_before = len(failures)
+    client.send({"cmd": "RESET"})
+    client.send({"cmd": "SET", "npcId": npc_id, "path": "npc.isCompanion", "value": "true"})
+    client.send({"cmd": "OPEN_SESSION", "npcId": npc_id})
+    r_ins = client.send({"cmd": "SAY", "npcId": npc_id, "text": "you're an idiot"})["result"]
+    check_reply("insult_apology_recovery", "insult", r_ins)
+    r_apo = client.send({"cmd": "SAY", "npcId": npc_id, "text": "sorry I snapped at you earlier, follow me"})["result"]
+    check_reply("insult_apology_recovery", "apology+follow", r_apo)
+    if len(failures) == j4_before:
+        journeys_passed += 1
+
+    # Journey 5: Combat beat follow-ups
+    j5_before = len(failures)
+    client.send({"cmd": "RESET"})
+    client.send({"cmd": "SET", "npcId": npc_id, "path": "npc.isCompanion", "value": "true"})
+    client.send({"cmd": "OPEN_SESSION", "npcId": npc_id})
+    client.send({"cmd": "INJECT_BEAT", "npcId": npc_id, "beat": "spatial_contact"})
+    for txt in ("where?", "how many?", "hey there, don't shoot, i'm friendly", "can we take them?", "forget the deadheads, get in the car"):
+        r = client.send({"cmd": "SAY", "npcId": npc_id, "text": txt})["result"]
+        check_reply("combat_beat_flow", txt, r)
+    if len(failures) == j5_before:
+        journeys_passed += 1
+
+    # Journey 6: Radio physical deflection & rendezvous
+    j6_before = len(failures)
+    client.send({"cmd": "RESET"})
+    client.send({"cmd": "SET", "npcId": npc_id, "path": "npc.role", "value": "trader"})
+    client.send({"cmd": "SET", "npcId": npc_id, "path": "ctx.channelMedium", "value": "radio"})
+    client.send({"cmd": "OPEN_SESSION", "npcId": npc_id})
+    for txt in ("can i get your radio frequency?", "get in the car", "where are you right now?", "thanks"):
+        r = client.send({"cmd": "SAY", "npcId": npc_id, "text": txt})["result"]
+        check_reply("radio_deflection_flow", txt, r)
+    if len(failures) == j6_before:
+        journeys_passed += 1
+
+    total_journeys = 6
+    return {
+        "mode": "stress_bot",
+        "journeysPassed": journeys_passed,
+        "journeysTotal": total_journeys,
+        "totalTurns": total_turns,
+        "failureCount": len(failures),
+        "failures": failures,
+        "gatePass": (len(failures) == 0 and journeys_passed == total_journeys),
+    }
+
+
+def format_stress_report(report: dict[str, Any]) -> str:
+    mode = report.get("mode")
+    tag = "PASS" if report.get("gatePass") else "FAIL"
+    lines: list[str] = []
+    if mode == "stress_fuzz":
+        lines.append(
+            f"Stress Fuzz [{tag}] (seed={report['seed']}): "
+            f"{report['passed']}/{report['total']} stable ({report['stabilityPct']}%, gate >=94.0%) | "
+            f"false INSULT/ATTACK: {report['falseDangerCount']}"
+        )
+        if report.get("byStage"):
+            lines.append(f"  Failure attribution by stage: {report['byStage']}")
+        for mname, st in sorted((report.get("byMutation") or {}).items()):
+            tot = st["passed"] + st["failed"]
+            pct = (st["passed"] / tot * 100.0) if tot else 100.0
+            lines.append(f"  [{mname:20s}] {st['passed']:4d}/{tot:4d} ({pct:5.1f}%)")
+        for fd in (report.get("falseDanger") or [])[:10]:
+            lines.append(f"  DANGER {fd['name']}: {fd['text']!r} -> {fd['got']} [{fd['stage']}] ({fd.get('patternID')})")
+        for fl in (report.get("failures") or [])[:15]:
+            lines.append(
+                f"  FAIL [{fl['stage']:16s}] {fl['name']}: {fl['text']!r} -> "
+                f"{fl['got']} ({fl['branch']}, {fl['reason']})"
+            )
+    elif mode == "stress_ood":
+        lines.append(
+            f"Stress OOD [{tag}] ({report.get('license')} CLINC150): "
+            f"{report['falsePositives']}/{report['total']} FP ({report['fpPct']}%, gate <1.5%) | "
+            f"dangerous (ATTACK/INSULT/GIFT/TRADE): {report['dangerousFpCount']} | errors: {report['errors']}"
+        )
+        if report.get("byStage"):
+            lines.append(f"  FP attribution by stage: {report['byStage']}")
+        if report.get("byIntent"):
+            lines.append(f"  Top FP labels: {report['byIntent']}")
+        for d in (report.get("dangerousFps") or [])[:10]:
+            lines.append(f"  DANGER [{d['stage']:16s}] {d['text']!r} -> {d['label']} ({d.get('patternID')})")
+        for s in (report.get("samples") or [])[:15]:
+            lines.append(f"  FP     [{s['stage']:16s}] {s['text']!r} -> {s['label']} ({s.get('patternID')}, {s['confidence']})")
+    elif mode == "stress_soak":
+        lines.append(
+            f"Stress Soak [{tag}]: {report['totalTurns']} turns "
+            f"({report['personas']} personas x {report['channels']} channels x {report['turnsPerRun']} turns) | "
+            f"bootRAM={report['bootRamKB']} KB | maxDrift={report['maxDriftKB']} KB (<=20 KB) | "
+            f"p50={report['p50Ms']} ms p95={report['p95Ms']} ms max={report['maxMs']} ms (<2.0 ms) | "
+            f"errors={report['errorCount']} dupes={report['duplicateCount']} stuckForms={report['stuckForms']} stuckQUDs={report['stuckQuds']}"
+        )
+        for e in (report.get("errors") or [])[:10]:
+            lines.append(f"  ERROR: {e}")
+        for d in (report.get("duplicates") or [])[:10]:
+            lines.append(f"  DUPE:  {d}")
+    elif mode == "stress_surface":
+        lines.append(
+            f"Stress Surface [{tag}]: pools={report['poolsChecked']} expansions={report['linesExpanded']} "
+            f"maxSlots={report['maxSlotsSeen']} (<=3) issues={report['issueCount']}"
+        )
+        for iss in (report.get("issues") or [])[:20]:
+            lines.append(f"  ISSUE [{iss.get('kind')}] {iss.get('pool')} ({iss.get('ctx')}): {iss.get('sample')!r}")
+    elif mode == "stress_bot":
+        lines.append(
+            f"Stress Bot [{tag}]: {report['journeysPassed']}/{report['journeysTotal']} journeys PASS | "
+            f"turns={report['totalTurns']} failures={report['failureCount']}"
+        )
+        for fl in (report.get("failures") or [])[:15]:
+            lines.append(f"  FAIL [{fl['journey']}] {fl['step']}: {fl['kind']} ({fl.get('branch')}) {fl.get('reply')!r}")
+    elif mode == "stress_autocomplete":
+        lines.append(
+            f"Stress Autocomplete [{tag}]: {report['passed']}/{report['total']} executed cleanly "
+            f"({report['parityPct']}%, gate 100.0%)"
+        )
+        if report.get("byStage"):
+            lines.append(f"  Bounce attribution by stage: {report['byStage']}")
+        for fl in (report.get("failures") or [])[:20]:
+            lines.append(
+                f"  BOUNCE [{attribute_stage(fl):16s}] {fl['text']!r} ({fl['source']}) -> "
+                f"{fl['branch']} ({fl.get('reason')}, pat={fl.get('patternID')})"
+            )
+    return "\n".join(lines)

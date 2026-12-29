@@ -23,6 +23,15 @@ if str(HERE) not in sys.path:
 from save_loader import list_saves, load_save_snapshot  # noqa: E402
 from ui_perspective_audit import audit_live_choices, run_static_ui_audit  # noqa: E402
 from nlu_eval import format_nlu_eval_text, run_nlu_eval  # noqa: E402
+from stress_lab import (  # noqa: E402
+    format_stress_report,
+    run_stress_autocomplete,
+    run_stress_bot,
+    run_stress_fuzz,
+    run_stress_ood,
+    run_stress_soak,
+    run_stress_surface,
+)
 from transcript_crawler import (  # noqa: E402
     check_turn_invariants,
     format_context_card,
@@ -247,6 +256,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--audit-affordances", action="store_true", help="audit post-turn button coherence across speech acts")
     parser.add_argument("--eval-nlu", nargs="?", const="", default=None, help="run held-out NLU evaluation suite(s) + confusion matrix (optional JSON file/dir)")
     parser.add_argument("--eval-roleplay", action="store_true", help="run 6 unscripted multi-turn roleplay quality scenarios")
+    parser.add_argument("--stress-fuzz", action="store_true", help="run 2,000+ deterministic mutated golden turns with per-stage attribution")
+    parser.add_argument("--seed", type=int, default=42, help="deterministic PRNG seed for --stress-fuzz (default: 42)")
+    parser.add_argument("--stress-ood", action="store_true", help="run 1,000 CC-BY 3.0 CLINC150 OOS queries through TurnPipeline")
+    parser.add_argument("--stress-soak", action="store_true", help="run 100 turns x 8 personas x 3 channels lua5.1 heap/latency soak")
+    parser.add_argument("--stress-surface", action="store_true", help="exhaustively expand all {lex.*} templates across feeling/role/style/bond")
+    parser.add_argument("--stress-bot", action="store_true", help="run automated multi-turn state-machine player journeys")
+    parser.add_argument("--stress-autocomplete", action="store_true", help="round-trip every concrete Autocomplete suggestion through TurnPipeline")
     parser.add_argument("--cluster-misses", default=None, help="group missed-utterance JSONL/log lines by role, channel, and normalized phrase")
     parser.add_argument("--crawl-ui", action="store_true", help="crawl persona x surface landing/hub/story UI and emit Context-Card transcript pack")
     parser.add_argument("--out-dir", help="directory to write Markdown + JSONL transcript packs for --crawl-ui (keep outside media/)")
@@ -679,6 +695,30 @@ def main(argv: Optional[list[str]] = None) -> int:
             else:
                 print(format_nlu_eval_text(rep))
             return 1 if (args.strict and rep["failed"] > 0) else 0
+        if args.stress_fuzz or args.stress_ood or args.stress_soak or args.stress_surface or args.stress_bot or args.stress_autocomplete:
+            any_fail = False
+            reports = []
+            if args.stress_fuzz:
+                reports.append(run_stress_fuzz(client, active_npc["id"], HERE / "eval_suites", seed=args.seed, repo_filter=args.repo))
+            if args.stress_ood:
+                oos_path = CORE_REPO / "tools" / "nlp_datasets" / "lexicons" / "upstream" / "clinc150_oos.json"
+                reports.append(run_stress_ood(client, active_npc["id"], oos_path))
+            if args.stress_soak:
+                reports.append(run_stress_soak(client, active_npc["id"], turns=100))
+            if args.stress_surface:
+                reports.append(run_stress_surface(client))
+            if args.stress_bot:
+                reports.append(run_stress_bot(client, active_npc["id"]))
+            if args.stress_autocomplete:
+                reports.append(run_stress_autocomplete(client, active_npc["id"]))
+            for rep in reports:
+                if not rep.get("gatePass"):
+                    any_fail = True
+                if args.json:
+                    print(json.dumps(rep))
+                else:
+                    print(format_stress_report(rep))
+            return 1 if any_fail else 0
         if args.audit_affordances:
             rep = run_affordance_audit(client, active_npc["id"], repo_filter=args.repo)
             if args.json:

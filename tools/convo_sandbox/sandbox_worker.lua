@@ -2010,6 +2010,13 @@ local function selectReply(npc, text, wantExplain, opts)
             topic = ir.topic,
             subject = ir.subject,
             patternID = ir.provenance and ir.provenance.pattern or nil,
+            parser = (ir.provenance and ir.provenance.parser)
+                or (ir.diagnostics and ir.diagnostics.parser)
+                or nil,
+            pass = (ir.diagnostics and ir.diagnostics.selectedPass)
+                or (ir.provenance and ir.provenance.matchKind)
+                or nil,
+            affectKind = (ir.extensions and ir.extensions.affectKind) or nil,
         }
     end
 
@@ -3191,6 +3198,20 @@ local function respond(tbl)
     io.stdout:flush()
 end
 
+local function resetNpcState(npcId)
+    if originalSnapshot and originalSnapshot.npcs and originalSnapshot.npcs[npcId] then
+        state.npcs[npcId] = deepCopy(originalSnapshot.npcs[npcId])
+    end
+    state.workingMemory = nil
+    ctxOverridesByNPC[npcId] = nil
+    tokOverridesByNPC[npcId] = nil
+    activeStoriesByNPC[npcId] = nil
+    sessionsByNPC[npcId] = nil
+    historyByNPC[npcId] = nil
+    turnByNPC[npcId] = nil
+    return state.npcs[npcId]
+end
+
 for line in io.stdin:lines() do
     local okReq, req = pcall(json.decode, line)
     if not okReq or type(req) ~= "table" then
@@ -3589,6 +3610,373 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                 })
             end
             respond({ ok = true, result = info })
+        elseif cmd == "STRESS_SAY_BATCH" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local items = type(req.items) == "table" and req.items or {}
+                local rows = {}
+                for i = 1, #items do
+                    local it = items[i]
+                    local txt = type(it) == "table" and tostring(it.text or "") or tostring(it or "")
+                    local doReset = (type(it) ~= "table") or (it.reset ~= false)
+                    if doReset then
+                        npc = resetNpcState(req.npcId) or npc
+                        if type(it) == "table" and type(it.sets) == "table" then
+                            for sk, sv in pairs(it.sets) do
+                                local valStr = (sv == true) and "true" or ((sv == false) and "false" or tostring(sv))
+                                applySet(req.npcId, sk, valStr)
+                            end
+                        end
+                        openSession(npc)
+                    end
+                    local okS, res = pcall(selectReply, npc, txt, false, {
+                        overrides = (type(it) == "table" and type(it.overrides) == "table") and it.overrides or nil,
+                    })
+                    if okS and type(res) == "table" then
+                        local tr = type(res.trace) == "table" and res.trace or {}
+                        local p = type(res.parse) == "table" and res.parse or (type(tr.parse) == "table" and tr.parse or {})
+                        rows[#rows + 1] = {
+                            text = txt,
+                            reply = tostring(res.reply or ""),
+                            branch = tostring(tr.branch or res.branch or ""),
+                            reason = tostring(tr.reason or ""),
+                            chosenPool = tostring(tr.chosenPool or ""),
+                            intent = p.intent or tr.intent,
+                            action = p.action,
+                            subject = p.subject or res.subject,
+                            topic = p.topic,
+                            confidence = tonumber(p.confidence) or 0,
+                            patternID = p.patternID,
+                            parser = p.parser,
+                            pass = p.pass,
+                            affectKind = p.affectKind,
+                            err = nil,
+                        }
+                    else
+                        rows[#rows + 1] = { text = txt, err = tostring(res) }
+                    end
+                end
+                respond({ ok = true, results = rows })
+            end
+        elseif cmd == "STRESS_SOAK" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                local turnsPerRun = tonumber(req.turns) or 100
+                local personas = {
+                    { id = "stranger_guarded", sets = { ["npc.isCompanion"] = "false", ["npc.role"] = "survivor", ["bond.approval"] = "-5" } },
+                    { id = "companion_warm", sets = { ["npc.isCompanion"] = "true", ["npc.role"] = "survivor", ["bond.approval"] = "45" } },
+                    { id = "companion_injured", sets = { ["npc.isCompanion"] = "true", ["npc.injured"] = "true", ["bond.approval"] = "25" } },
+                    { id = "trader_merchant", sets = { ["npc.isCompanion"] = "false", ["npc.role"] = "trader", ["bond.approval"] = "10" } },
+                    { id = "rival_hostile", sets = { ["npc.isCompanion"] = "false", ["npc.role"] = "bandit", ["bond.approval"] = "-45" } },
+                    { id = "family_warm", sets = { ["npc.isCompanion"] = "true", ["npc.role"] = "survivor", ["bond.approval"] = "65" } },
+                    { id = "guard_terse", sets = { ["npc.isCompanion"] = "false", ["npc.role"] = "guard", ["bond.approval"] = "0" } },
+                    { id = "survivor_afraid", sets = { ["npc.isCompanion"] = "true", ["npc.mood"] = "afraid", ["bond.approval"] = "15" } },
+                }
+                local channels = { "face_to_face", "inline", "radio" }
+                local script = {
+                    "hey there",
+                    "how long have you been out here?",
+                    "are you hurt?",
+                    "how much ammo you got?",
+                    "what's the situation out there?",
+                    "follow me",
+                    "wait here",
+                    "any chance you could watch the door?",
+                    "got anything good for sale?",
+                    "seen any other survivors around?",
+                    "will we make it through winter?",
+                    "hold still, let me patch you up",
+                    "don't shoot, i'm friendly",
+                    "forget the deadheads, get in the car",
+                    "can we take them?",
+                    "not a bad shot",
+                    "where are you right now?",
+                    "thanks for the help",
+                    "sorry about earlier",
+                    "stay safe out there",
+                }
+                collectgarbage("collect")
+                local bootRamKB = collectgarbage("count")
+                local latencies = {}
+                local errors = {}
+                local dupes = {}
+                local stuckForms = 0
+                local stuckQuds = 0
+                local maxDriftKB = 0
+                local totalTurns = 0
+                local FormsMod = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.NLU and PsychopatzCore.ConvoEngine.NLU.ConvoForms or nil
+                local WMMod = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.WorkingMemory or nil
+
+                for pi = 1, #personas do
+                    local p = personas[pi]
+                    for ci = 1, #channels do
+                        local ch = channels[ci]
+                        npc = resetNpcState(req.npcId) or npc
+                        for sk, sv in pairs(p.sets) do applySet(req.npcId, sk, sv) end
+                        applySet(req.npcId, "ctx.channelMedium", ch)
+                        openSession(npc)
+                        -- Warmup 3 turns so lazy caches initialize before drift window
+                        for w = 1, 3 do
+                            pcall(selectReply, npc, script[w], false, {})
+                        end
+                        collectgarbage("collect")
+                        local startKB = collectgarbage("count")
+                        local prevReply = nil
+                        local prevText = nil
+                        for t = 1, turnsPerRun do
+                            local txt = script[((t - 1) % #script) + 1]
+                            local t0 = os.clock()
+                            local okS, res = pcall(selectReply, npc, txt, false, {})
+                            local dtMs = (os.clock() - t0) * 1000.0
+                            latencies[#latencies + 1] = dtMs
+                            totalTurns = totalTurns + 1
+                            if not okS or type(res) ~= "table" then
+                                errors[#errors + 1] = p.id .. "/" .. ch .. "#" .. tostring(t) .. ": " .. tostring(res)
+                            else
+                                local rep = tostring(res.reply or "")
+                                if prevReply ~= nil and rep == prevReply and txt ~= prevText and rep ~= "" then
+                                    dupes[#dupes + 1] = p.id .. "/" .. ch .. "#" .. tostring(t) .. ": " .. rep
+                                end
+                                prevReply = rep
+                                prevText = txt
+                            end
+                        end
+                        -- Decay any active QUD across 3 non-QUD turns and check stuckness
+                        local sess = sessionsByNPC[npc.id]
+                        local wm = sess and sess.workingMemory or nil
+                        if wm and FormsMod and type(FormsMod.GetActiveForm) == "function" and FormsMod.GetActiveForm(wm) ~= nil then
+                            stuckForms = stuckForms + 1
+                        end
+                        if wm and WMMod and type(WMMod.GetActiveQUD) == "function" then
+                            local q = WMMod.GetActiveQUD(wm)
+                            if type(q) == "table" and (tonumber(q.ttlTurns) or 0) > 4 then
+                                stuckQuds = stuckQuds + 1
+                            end
+                        end
+                        collectgarbage("collect")
+                        local endKB = collectgarbage("count")
+                        local drift = endKB - startKB
+                        if drift > maxDriftKB then maxDriftKB = drift end
+                    end
+                end
+                table.sort(latencies)
+                local p50 = latencies[math.max(1, math.floor(#latencies * 0.50))] or 0
+                local p95 = latencies[math.max(1, math.floor(#latencies * 0.95))] or 0
+                local pMax = latencies[#latencies] or 0
+                respond({
+                    ok = true,
+                    soak = {
+                        personas = #personas,
+                        channels = #channels,
+                        turnsPerRun = turnsPerRun,
+                        totalTurns = totalTurns,
+                        bootRamKB = math.floor(bootRamKB * 10 + 0.5) / 10,
+                        maxDriftKB = math.floor(maxDriftKB * 10 + 0.5) / 10,
+                        p50Ms = math.floor(p50 * 1000 + 0.5) / 1000,
+                        p95Ms = math.floor(p95 * 1000 + 0.5) / 1000,
+                        maxMs = math.floor(pMax * 1000 + 0.5) / 1000,
+                        errorCount = #errors,
+                        duplicateCount = #dupes,
+                        stuckForms = stuckForms,
+                        stuckQuds = stuckQuds,
+                        errors = errors,
+                        duplicates = dupes,
+                    },
+                })
+            end
+        elseif cmd == "STRESS_SURFACE" then
+            pcall(require, "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins")
+            local okS, SL = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
+            local families = { "baseline", "positive", "vulnerable", "aversive" }
+            local roles = { "survivor", "guard", "trader", "bandit" }
+            local styles = { "warm", "neutral", "guarded", "hostile" }
+            local bonds = { "none", "friend", "family", "lover", "enmity" }
+            local aExceptions = {
+                one = true, once = true, useful = true, uniform = true, usual = true,
+                university = true, unit = true, european = true, utensil = true, user = true,
+            }
+            local function checkArticleGlitch(txt)
+                local lower = string.lower(txt)
+                for nextW in string.gmatch(" " .. lower, "%s+a%s+([aeiou][%a']*)") do
+                    if not aExceptions[nextW] then
+                        return "a " .. nextW
+                    end
+                end
+                return nil
+            end
+            local poolsChecked, linesExpanded, maxSlotsSeen = 0, 0, 0
+            local issues = {}
+            local pools = Dialogue and Dialogue._pools or {}
+            local poolIDs = {}
+            for pid, pool in pairs(pools) do
+                local hasLex = false
+                for _, v in ipairs(pool.variants or {}) do
+                    for _, lobj in ipairs(v.lines or {}) do
+                        local raw = type(lobj) == "table" and lobj.text or lobj
+                        if type(raw) == "string" and string.find(raw, "{lex.", 1, true) then
+                            hasLex = true
+                            local sc = (okS and SL and SL.CountSlots) and SL.CountSlots(raw) or 0
+                            if sc > maxSlotsSeen then maxSlotsSeen = sc end
+                            if sc > 3 then
+                                issues[#issues + 1] = { pool = pid, kind = "too_many_slots", detail = tostring(sc) .. " > 3", sample = raw }
+                            end
+                        end
+                    end
+                end
+                if hasLex then poolIDs[#poolIDs + 1] = pid end
+            end
+            table.sort(poolIDs)
+            local sampleTokens = {
+                ["speaker.name"] = "Lynne",
+                ["listener.name"] = "Patz",
+                ["listener.vocative"] = "friend",
+                ["target.name"] = "Dennis",
+                ["scene.location"] = "Muldraugh",
+                ["slot.item"] = "bandage",
+                ["slot.place"] = "the warehouse",
+                ["target.count"] = "3",
+                ["state.job"] = "guarding",
+            }
+            for pi = 1, #poolIDs do
+                local pid = poolIDs[pi]
+                poolsChecked = poolsChecked + 1
+                local idx = 0
+                for fi = 1, #families do
+                    for ri = 1, #roles do
+                        for si = 1, #styles do
+                            for bi = 1, #bonds do
+                                idx = idx + 1
+                                local ctx = {
+                                    npcID = "ss_" .. tostring(idx),
+                                    feelingFamily = families[fi],
+                                    role = roles[ri],
+                                    socialStyle = styles[si],
+                                    bondClass = bonds[bi],
+                                    stance = (styles[si] == "warm") and "positive" or ((styles[si] == "hostile") and "negative" or "neutral"),
+                                }
+                                local okD, line = pcall(Dialogue.Select, pid, ctx, sampleTokens, "ss:" .. pid .. ":" .. tostring(idx))
+                                if okD and type(line) == "string" then
+                                    linesExpanded = linesExpanded + 1
+                                    local trimmed = (line:gsub("^%s+", ""):gsub("%s+$", ""))
+                                    local kind = nil
+                                    if trimmed == "" or string.match(trimmed, "^[%p%s]+$") then
+                                        kind = "stripped_punctuation_only"
+                                    elseif string.match(trimmed, "^%.%s") then
+                                        kind = "leading_period"
+                                    elseif string.find(trimmed, "{lex.", 1, true) then
+                                        kind = "unexpanded_lex"
+                                    elseif string.find(trimmed, "  ", 1, true) then
+                                        kind = "double_space"
+                                    else
+                                        local ag = checkArticleGlitch(trimmed)
+                                        if ag then kind = "a_vowel:" .. ag end
+                                    end
+                                    if kind and #issues < 80 then
+                                        issues[#issues + 1] = {
+                                            pool = pid,
+                                            kind = kind,
+                                            ctx = families[fi] .. "/" .. roles[ri] .. "/" .. styles[si] .. "/" .. bonds[bi],
+                                            sample = trimmed,
+                                        }
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            respond({
+                ok = true,
+                surface = {
+                    poolsChecked = poolsChecked,
+                    linesExpanded = linesExpanded,
+                    maxSlotsSeen = maxSlotsSeen,
+                    issueCount = #issues,
+                    issues = issues,
+                },
+            })
+        elseif cmd == "STRESS_AUTOCOMPLETE" then
+            local npc = req.npcId and state.npcs[req.npcId] or nil
+            if not npc then
+                respond({ ok = false, error = "npc_not_found" })
+            else
+                npc = resetNpcState(req.npcId) or npc
+                applySet(req.npcId, "npc.isCompanion", "true")
+                openSession(npc)
+                local probes = {
+                    "", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
+                    "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "y",
+                    "follow", "wait", "stay", "guard", "don't", "hold", "how", "what", "where",
+                    "can", "got", "let's", "heal", "give", "drop", "get", "sorry", "thanks",
+                    "hey", "are", "is", "tell", "watch", "fall", "carry", "trade", "buy", "sell",
+                }
+                local phrases, seen = {}, {}
+                local function addPhrase(txt, source)
+                    local s = tostring(txt or "")
+                    if s == "" or string.sub(s, -1) == " " then return end
+                    local trimmed = (s:gsub("^%s+", ""):gsub("%s+$", ""))
+                    local lk = string.lower(trimmed)
+                    if trimmed == "" or seen[lk] then return end
+                    seen[lk] = true
+                    phrases[#phrases + 1] = { text = trimmed, source = source }
+                end
+                for i = 1, #probes do
+                    local ac = runAutocomplete(npc, probes[i], 6, req)
+                    for _, it in ipairs(ac.items or {}) do
+                        if it.kind ~= "word" and it.kind ~= "autocorrect" then
+                            addPhrase(it.replacement or it.label, "suggest:" .. probes[i] .. ":" .. tostring(it.kind))
+                        end
+                    end
+                end
+                local total = #phrases
+                local passed = 0
+                local failures = {}
+                for i = 1, total do
+                    local ph = phrases[i]
+                    npc = resetNpcState(req.npcId) or npc
+                    applySet(req.npcId, "npc.isCompanion", "true")
+                    openSession(npc)
+                    local okS, res = pcall(selectReply, npc, ph.text, false, {})
+                    if okS and type(res) == "table" then
+                        local tr = type(res.trace) == "table" and res.trace or {}
+                        local p = type(res.parse) == "table" and res.parse or (type(tr.parse) == "table" and tr.parse or {})
+                        local branch = tostring(tr.branch or "")
+                        if branch == "ASK_CLARIFICATION" or branch == "OOD_DEFLECT" then
+                            failures[#failures + 1] = {
+                                text = ph.text,
+                                source = ph.source,
+                                branch = branch,
+                                reason = tostring(tr.reason or ""),
+                                intent = p.intent,
+                                action = p.action,
+                                confidence = tonumber(p.confidence) or 0,
+                                patternID = p.patternID,
+                                parser = p.parser,
+                                pass = p.pass,
+                                reply = tostring(res.reply or ""),
+                            }
+                        else
+                            passed = passed + 1
+                        end
+                    else
+                        failures[#failures + 1] = { text = ph.text, source = ph.source, branch = "LUA_ERROR", reason = tostring(res) }
+                    end
+                end
+                respond({
+                    ok = true,
+                    autocompleteStress = {
+                        total = total,
+                        passed = passed,
+                        failed = #failures,
+                        parityPct = total > 0 and (math.floor((passed / total) * 1000 + 0.5) / 10) or 100.0,
+                        failures = failures,
+                    },
+                })
+            end
         elseif cmd == "SAY" then
             local npc = req.npcId and state.npcs[req.npcId] or nil
             if not npc then
