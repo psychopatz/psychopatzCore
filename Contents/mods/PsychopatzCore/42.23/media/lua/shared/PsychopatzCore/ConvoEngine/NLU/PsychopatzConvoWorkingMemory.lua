@@ -169,6 +169,8 @@ function WM.New()
         activeItemFocus = nil,
         activeCategoryFocus = nil,
         activeList = nil,
+        pendingQuickTrade = nil,
+        pendingHoldItems = nil,
         -- Anti-loop clarify/OOD streak counter (0..3, reset on understood turn)
         clarifyStreak = 0,
         lastProactiveTurn = -99,
@@ -201,6 +203,8 @@ function WM.Clear(wm)
     wm.activeItemFocus = nil
     wm.activeCategoryFocus = nil
     wm.activeList = nil
+    wm.pendingQuickTrade = nil
+    wm.pendingHoldItems = nil
     wm.clarifyStreak = 0
     wm.lastProactiveTurn = -99
     wm.turnCount = 0

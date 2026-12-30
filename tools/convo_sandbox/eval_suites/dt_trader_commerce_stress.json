@@ -141,6 +141,14 @@
     { "name": "dt_list_more_other_ones", "category": "list_pagination", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what are the other ones?", "expectIntent": "QUESTION" },
     { "name": "dt_guard_blocks_stock_more", "category": "guard_vs_merchant", "sets": { "npc.role": "guard", "ctx.traderRole": "guard" }, "text": "what else do you have?", "expectBranch": "GUARD_REFERRAL" },
 
+    { "name": "dt_quick_trade_two_pies", "category": "quick_trade_and_living_world", "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "in_person", "ctx.surface": "full" }, "text": "i'll take two pies", "expectIntent": "REQUEST" },
+    { "name": "dt_condition_fresh_pies", "category": "quick_trade_and_living_world", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "are those pies still fresh?", "expectIntent": "QUESTION" },
+    { "name": "dt_condition_cooler_ask", "category": "quick_trade_and_living_world", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "do you have a cooler on your rig?", "expectIntent": "QUESTION" },
+    { "name": "dt_referral_vouch_sent_me", "category": "quick_trade_and_living_world", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "zoe sent me", "expectIntent": "INFORM" },
+    { "name": "dt_ad_response_broadcast", "category": "quick_trade_and_living_world", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "i heard your broadcast", "expectBranch": "AD_RESPONSE_ACKNOWLEDGED" },
+    { "name": "dt_want_ad_broadcast", "category": "quick_trade_and_living_world", "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "radio", "ctx.surface": "radio" }, "text": "broadcast want ad for a sledgehammer", "expectIntent": "REQUEST" },
+    { "name": "dt_shopping_list_3_items", "category": "quick_trade_and_living_world", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got bandages, nails, and a hammer?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+
     { "name": "dt_haggle_discount_in_person", "category": "haggle", "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "in_person", "ctx.surface": "full" }, "text": "give me a discount", "expectIntent": "REQUEST" },
     { "name": "dt_haggle_radio_blocked", "category": "haggle", "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "radio", "ctx.surface": "radio" }, "text": "can you knock 10% off?", "expectBranch": "HAGGLE_RADIO_BLOCKED" },
     { "name": "dt_haggle_dollar_anchor", "category": "haggle", "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "in_person", "ctx.surface": "full" }, "text": "how about $80?", "expectIntent": "REQUEST" },

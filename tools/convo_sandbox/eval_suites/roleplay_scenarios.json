@@ -151,6 +151,19 @@
         { "text": "do you have an apple?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
         { "text": "what else do you have?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" }
       ]
+    },
+    {
+      "id": "rp_14_living_world_commerce_loop",
+      "title": "Living-World Commerce: Multi-Unit Quick-Buy, Condition/Cooler, 3-Item List, Referral Vouch, Ad Special & Want Ad",
+      "sets": { "npc.role": "trader", "ctx.channel": "in_person", "ctx.surface": "full" },
+      "turns": [
+        { "text": "are those pies still fresh?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "do you have a cooler on your rig?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "got bandages, nails, and a hammer?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "zoe sent me", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "i heard your broadcast", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "broadcast want ad for a sledgehammer", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" }
+      ]
     }
   ]
 }

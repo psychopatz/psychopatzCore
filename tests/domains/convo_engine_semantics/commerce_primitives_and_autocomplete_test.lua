@@ -232,6 +232,15 @@ T.suite("convo_engine_semantics.commerce_primitives_and_autocomplete", function(
         T.equal(drawnIcon, true, "Chip render draws item icon texture")
         T.truthy(drawnTextX and drawnTextX >= 20, "Chip render shifts text right of icon")
 
+        -- 5b. Live in-stock price & qty badge formatting + green tint on npc_inventory chips
+        local stockChipTitle = Autocomplete.FormatChipTitle({ label = "Pie", kind = "npc_inventory", price = 17, qty = 5 }, "pie")
+        T.equal(stockChipTitle, "Pie $17 (x5)", "FormatChipTitle displays live price and qty badge for npc_inventory")
+        Chip.Configure(mockBtn, { label = "Pie", replacement = "pie", fullType = "Base.Pie", kind = "npc_inventory", price = 17, qty = 5 }, stockChipTitle)
+        T.equal(mockBtn._autocompleteInStock, true, "Chip.Configure marks npc_inventory chip as in-stock")
+        T.truthy(string.find(tostring(mockBtn.tooltip), "In Stock: $17 x5", 1, true), "In-stock chip tooltip shows live price and qty")
+        Chip.Clear(mockBtn)
+        T.equal(mockBtn._autocompleteInStock, false, "Chip.Clear resets in-stock flag")
+
         _G.getItemTex = prevGetItemTex
         _G.MarketSense = prevMS
         _G.getScriptManager = prevSM

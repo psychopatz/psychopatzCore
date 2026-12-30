@@ -142,7 +142,16 @@ function Autocomplete.FormatChipTitle(item, rawInput)
     if type(item) ~= "table" then return "" end
     local label = tostring(item.label or "")
     if item.kind == "inventory" then return "[" .. label .. "]" end
-    if item.kind == "npc_inventory" then return "[Stock: " .. label .. "]" end
+    if item.kind == "npc_inventory" then
+        local price = tonumber(item.price)
+        local qty = tonumber(item.qty)
+        if price and price > 0 and qty and qty > 0 then
+            return string.format("%s $%d (x%d)", label, math.floor(price + 0.5), math.floor(qty))
+        elseif price and price > 0 then
+            return string.format("%s $%d", label, math.floor(price + 0.5))
+        end
+        return "[Stock: " .. label .. "]"
+    end
     if item.kind == "autocorrect" then return "~" .. label end
     if item.kind == "participant" then return "@" .. label end
     if item.kind == "node" then return ">> " .. label end

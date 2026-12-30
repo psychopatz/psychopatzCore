@@ -87,6 +87,17 @@ function Chip.BuildTooltip(item)
     if type(item.fullType) == "string" and item.fullType ~= "" then
         meta[#meta + 1] = item.fullType
     end
+    if item.kind == "npc_inventory" then
+        local price = tonumber(item.price)
+        local qty = tonumber(item.qty)
+        if price and price > 0 and qty and qty > 0 then
+            meta[#meta + 1] = string.format("In Stock: $%d x%d", math.floor(price + 0.5), math.floor(qty))
+        elseif price and price > 0 then
+            meta[#meta + 1] = string.format("In Stock: $%d", math.floor(price + 0.5))
+        else
+            meta[#meta + 1] = "In Stock"
+        end
+    end
     if item.isModded == true and type(item.sourceModId) == "string" and item.sourceModId ~= "" then
         meta[#meta + 1] = "Mod: " .. item.sourceModId
     elseif type(item.category) == "string" and item.category ~= "" then
@@ -112,6 +123,21 @@ function Chip.Configure(button, item, displayTitle)
     button._autocompleteIconTex = tex
     button._autocompleteIconFullType = type(item) == "table" and (item.iconFullType or item.fullType) or nil
     button._autocompleteIconPad = tex and Chip.TOTAL_ICON_PAD or 0
+    local isStock = type(item) == "table" and item.kind == "npc_inventory"
+    button._autocompleteInStock = isStock
+    if type(button.textColor) == "table" then
+        if isStock then
+            if not button._autocompleteBaseTextColor then
+                button._autocompleteBaseTextColor = {
+                    r = button.textColor.r, g = button.textColor.g,
+                    b = button.textColor.b, a = button.textColor.a,
+                }
+            end
+            button.textColor = { r = 0.68, g = 0.96, b = 0.72, a = 1 }
+        elseif button._autocompleteBaseTextColor then
+            button.textColor = button._autocompleteBaseTextColor
+        end
+    end
     button._fullAutocompleteTitle = tostring(displayTitle or (type(item) == "table" and item.label) or "")
     if type(button.setTitle) == "function" then
         button:setTitle(button._fullAutocompleteTitle)
@@ -127,6 +153,10 @@ function Chip.Clear(button)
     button._autocompleteIconTex = nil
     button._autocompleteIconFullType = nil
     button._autocompleteIconPad = 0
+    button._autocompleteInStock = false
+    if button._autocompleteBaseTextColor then
+        button.textColor = button._autocompleteBaseTextColor
+    end
 end
 
 return Chip

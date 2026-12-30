@@ -194,19 +194,56 @@ local function isContinuationPhrase(plain)
     return false
 end
 
+local CONFIRM_YES = {
+    ["yes"] = true, ["yeah"] = true, ["yep"] = true, ["yup"] = true, ["sure"] = true,
+    ["deal"] = true, ["ok"] = true, ["okay"] = true, ["alright"] = true, ["sounds good"] = true,
+    ["do it"] = true, ["lock it in"] = true, ["take it"] = true, ["ill take it"] = true, ["i'll take it"] = true,
+}
+
+local CONFIRM_NO = {
+    ["no"] = true, ["nah"] = true, ["nope"] = true, ["cancel"] = true,
+    ["nevermind"] = true, ["never mind"] = true, ["pass"] = true, ["forget it"] = true,
+}
+
 function ListCursor.PreResolve(wm, plain, rawText, ctx)
-    local al = ListCursor.Get(wm)
-    if not al or plain == "" then return nil end
+    if type(wm) ~= "table" or plain == "" then return nil end
     plain = string.gsub(plain, "%-", " ")
     plain = string.gsub(plain, "%s+", " ")
 
-    -- 1. Ordinal pickup against the most recently recited page ("how much for the second one?", "hold the first one")
+    -- 0. Pending multi-unit quick-trade confirmation ("deal", "yeah", "nevermind")
+    local pqt = type(wm.pendingQuickTrade) == "table" and wm.pendingQuickTrade or nil
+    if pqt and pqt.fullType then
+        local nowTurn = tonumber(wm.turnCount) or 0
+        if pqt.expiresAtTurn and nowTurn > pqt.expiresAtTurn then
+            wm.pendingQuickTrade = nil
+        elseif CONFIRM_YES[plain] then
+            return { kind = "quick_trade_confirm", topic = "quick_trade_confirm", confirmQuickTrade = true, rewrittenText = rawText }
+        elseif CONFIRM_NO[plain] then
+            return { kind = "quick_trade_confirm", topic = "quick_trade_confirm", confirmQuickTrade = false, rewrittenText = rawText }
+        end
+    end
+
+    local al = ListCursor.Get(wm)
+    if not al then return nil end
+
+    -- 1. Ordinal pickup against the most recently recited page ("how much for the second one?",
+    --    "is the first one fresh?", "I'll take two of the second one", "hold the first one")
     local ord = detectOrdinal(plain)
     if ord then
         local picked = ListCursor.PickOrdinal(wm, ord)
         if picked and picked.displayName then
             local name = picked.displayName
-            if string.find(plain, "why", 1, true) and (string.find(plain, "expensive", 1, true) or string.find(plain, "steep", 1, true) or string.find(plain, "much", 1, true)) then
+            if string.find(plain, "fresh", 1, true) or string.find(plain, "condition", 1, true)
+                or string.find(plain, "beat up", 1, true) or string.find(plain, "worn", 1, true)
+                or string.find(plain, "spoiled", 1, true) or string.find(plain, "shape", 1, true)
+            then
+                return { kind = "list_ordinal", topic = "item_condition_check", item = name, pickedItem = picked, rewrittenText = "how is the condition on " .. name .. "?" }
+            elseif string.find(plain, "take", 1, true) or string.find(plain, "buy", 1, true) or string.find(plain, "give me", 1, true) or string.find(plain, "grab", 1, true) then
+                local qtyStr = string.match(plain, "(%d+)") or (string.find(plain, "all", 1, true) and "all")
+                    or (string.find(plain, "two", 1, true) and "2") or (string.find(plain, "couple", 1, true) and "2")
+                    or (string.find(plain, "three", 1, true) and "3") or "1"
+                return { kind = "list_ordinal", topic = "quick_trade_request", item = name, pickedItem = picked, rewrittenText = "i'll take " .. qtyStr .. " " .. name }
+            elseif string.find(plain, "why", 1, true) and (string.find(plain, "expensive", 1, true) or string.find(plain, "steep", 1, true) or string.find(plain, "much", 1, true)) then
                 return { kind = "list_ordinal", topic = "price_explain", item = name, pickedItem = picked, rewrittenText = "why is " .. name .. " so expensive?" }
             elseif string.find(plain, "hold", 1, true) or string.find(plain, "save", 1, true) or string.find(plain, "reserve", 1, true) then
                 return { kind = "list_ordinal", topic = "radio_hold", item = name, pickedItem = picked, rewrittenText = "hold " .. name .. " and head my way" }
