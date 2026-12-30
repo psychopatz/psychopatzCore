@@ -16,12 +16,18 @@ PsychopatzCore.ConvoEngine.NLU.WorkingMemory = WM
 PsychopatzCore.ConvoEngine.WorkingMemory = WM
 
 local TradeFocus = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory_TradeFocus"
+local ListCursor = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory_ListCursor"
 
 WM.VERSION = 2
 WM.MAX_TURNS = 4
 WM.MAX_FIELD_LEN = 64
 WM.SetTradeFocus = TradeFocus.Set
 WM.GetTradeFocus = TradeFocus.Get
+WM.SetActiveList = ListCursor.Set
+WM.GetActiveList = ListCursor.Get
+WM.AdvanceActiveList = ListCursor.Advance
+WM.PickFromActiveList = ListCursor.PickOrdinal
+WM.ClearActiveList = ListCursor.Clear
 
 local CARRYOVER_PREFIXES = {
     "i meant ",
@@ -159,9 +165,10 @@ function WM.New()
         -- 2-slot QUD (Question Under Discussion) expectation stack (RAM-only, 0 save bytes)
         activeQUD = nil,
         previousQUD = nil,
-        -- Bounded RAM-only commerce item/category focus (0 save bytes)
+        -- Bounded RAM-only commerce item/category focus & pagination cursor (0 save bytes)
         activeItemFocus = nil,
         activeCategoryFocus = nil,
+        activeList = nil,
         -- Anti-loop clarify/OOD streak counter (0..3, reset on understood turn)
         clarifyStreak = 0,
         lastProactiveTurn = -99,
@@ -193,6 +200,7 @@ function WM.Clear(wm)
     wm.previousQUD = nil
     wm.activeItemFocus = nil
     wm.activeCategoryFocus = nil
+    wm.activeList = nil
     wm.clarifyStreak = 0
     wm.lastProactiveTurn = -99
     wm.turnCount = 0
@@ -581,7 +589,11 @@ function WM.PreResolve(wm, rawText, ctx)
     if norm == "" then return nil end
     local plain = normNoPunct(rawText)
 
-    -- 0. Multi-turn trader item/category focus follow-ups (RAM-only, 0 overhead when inactive)
+    -- 0a. Multi-turn list pagination, ordinals & recommendation decline (RAM-only, 0 overhead when inactive)
+    local listRes = ListCursor.PreResolve(wm, plain, rawText, ctx)
+    if listRes then return listRes end
+
+    -- 0b. Multi-turn trader item/category focus follow-ups (RAM-only, 0 overhead when inactive)
     local tradeRes = TradeFocus.PreResolve(wm, plain, rawText, ctx)
     if tradeRes then return tradeRes end
 

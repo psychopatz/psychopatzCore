@@ -69,6 +69,21 @@ SurfaceLexicon.Register("EN", "trade.in_stock_urgent", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "You look rough. I've got", "Still costs the same, but I've got" } },
     { priority = 6, words = { "Rough stretch out there - I've got", "Hold on, I've got" } },
 })
+SurfaceLexicon.Register("EN", "trade.list_end", {
+    { when = { feelingFamily = "positive" }, priority = 8, words = { "Rounding out the pack, I've got", "Last few things on the table:" } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Last of it:", "That's the rest:" } },
+    { priority = 6, words = { "That's the last of it -", "Rounding out what I've got:" } },
+})
+SurfaceLexicon.Register("EN", "trade.list_exhausted", {
+    { when = { feelingFamily = "positive" }, priority = 8, words = { "That's the whole spread - nothing else tucked away right now.", "You've seen the whole pack, friend - that's everything I'm hauling." } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "That's it. Nothing else in the pack.", "You heard the whole list. Pick something or move on." } },
+    { priority = 6, words = { "That's the whole pack - nothing else left to show.", "That's everything I'm hauling right now." } },
+})
+SurfaceLexicon.Register("EN", "trade.list_more", {
+    { when = { feelingFamily = "positive" }, priority = 8, words = { "Also hauling", "Next up in my pack, I've got", "Digging further in, I've also got" } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Also got", "Next on the list:" } },
+    { priority = 6, words = { "Also carrying", "Next up I've got", "Further down the pack I've got" } },
+})
 SurfaceLexicon.Register("EN", "trade.open_pack", {
     { when = { feelingFamily = "positive", role = "trader" }, priority = 9, words = { "Pack's open for you - take your pick.", "Step right up and see what I hauled in.", "Got my best stock right here - have a look." } },
     { when = { feelingFamily = "aversive", role = "trader" }, priority = 9, words = { "Look quick and don't waste my time.", "Pack's open. Pick what you want and move on." } },
@@ -80,9 +95,16 @@ SurfaceLexicon.Register("EN", "trade.opsec_deflect", {
     { when = { voiceRegister = "tactical" }, priority = 8, words = { "Negative on cash numbers over open RF. Earn some trust or talk in person.", "Open frequency - not advertising what's in the lockbox for every raider in Knox." } },
     { priority = 6, words = { "Not broadcasting how much cash I'm carrying over an open channel - catch me in person once we know each other.", "Too many ears on the highway band to talk bankroll. Meet me at a stop first." } },
 })
+SurfaceLexicon.Register("EN", "trade.out_of_stock_broad_pitch", {
+    { when = { bondClass = "friend" }, priority = 9, words = { "If you're just looking for other", "Nothing exact, friend, though if you need other" } },
+    { when = { feelingFamily = "positive" }, priority = 8, words = { "If you're just looking for other", "Can't help with that exact one, though for other" } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "If you just need other", "Best I can offer for other" } },
+    { priority = 6, words = { "If you're just looking for other", "If you just need other" } },
+})
 SurfaceLexicon.Register("EN", "trade.out_of_stock_close", {
-    { when = { feelingFamily = "positive" }, priority = 8, words = { "Don't have that exact piece, though closest I've got is", "Fresh out of that exact one - nearest match I'm hauling is" } },
-    { priority = 6, words = { "None of that exact item on me - closest I've got is", "Fresh out of that exact one - nearest gear in my pack is" } },
+    { when = { feelingFamily = "positive" }, priority = 8, words = { "Don't have that exact one, though closest I've got is", "Fresh out of that exact one - closest match I'm hauling is" } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Out of that. Closest I've got is", "None of that exact one - nearest thing in my pack is" } },
+    { priority = 6, words = { "None of that exact one on me - closest I've got is", "Fresh out of that exact one - nearest thing in my pack is" } },
 })
 SurfaceLexicon.Register("EN", "trade.out_of_stock_referral", {
     { when = { feelingFamily = "positive" }, priority = 8, words = { "Fresh out right now, sorry -", "Wish I had some left in the pack -", "Picked clean on that front today -" } },
@@ -104,6 +126,11 @@ SurfaceLexicon.Register("EN", "trade.price_quote", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Asking price is", "Runs you" } },
     { when = { voiceRegister = "mercantile" }, priority = 7, words = { "Going rate right now puts it at", "Ledger's got that running" } },
     { priority = 6, words = { "Looking at around", "Running about", "Goes for roughly" } },
+})
+SurfaceLexicon.Register("EN", "trade.recommend_decline", {
+    { when = { feelingFamily = "positive" }, priority = 8, words = { "Fair enough - no point forcing a swap you don't need.", "Gotcha, sticking strictly to what you're after." } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Suit yourself.", "Fine by me." } },
+    { priority = 6, words = { "Fair enough.", "No problem - thought I'd offer." } },
 })
 SurfaceLexicon.Register("EN", "trade.road_warn", {
     { when = { voiceRegister = "tactical" }, priority = 8, words = { "Watch the choke points past the highway overpass.", "Keep your eyes on the tree line and don't linger at junctions.", "Stay off the main blacktop after dusk." } },

@@ -44,6 +44,8 @@ function TradeFocus.Set(wm, focus)
             category = cat,
             fluidType = cleanScalar(focus.fluidType or focus.fluid, 32),
             inStock = focus.inStock ~= false,
+            isRecommendation = focus.isRecommendation == true,
+            matchTier = cleanScalar(focus.matchTier, 16),
         }
         wm.lastItem = wm.activeItemFocus.displayName
     end

@@ -139,6 +139,18 @@
         { "text": "do you carry carpentry tools?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
         { "text": "got any specials?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" }
       ]
+    },
+    {
+      "id": "rp_13_trader_recommendations_and_pagination",
+      "title": "Grounded Out-of-Stock Recommendations, List Pagination ('what more?'), Ordinals & Refinements",
+      "sets": { "npc.role": "trader", "ctx.channel": "in_person", "ctx.surface": "full" },
+      "turns": [
+        { "text": "what do you got?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "what more?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "show me the rest", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "do you have an apple?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "what else do you have?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" }
+      ]
     }
   ]
 }

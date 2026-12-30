@@ -394,6 +394,68 @@ T.suite("convo_engine_semantics.commerce_primitives_and_autocomplete", function(
         Ephemeral.UnregisterInteractiveHandler("test.ext_ad")
         Ephemeral.ResetForTests()
     end)
+
+    T.test("working_memory_list_cursor_pagination_ordinals_refinement_and_decline", function()
+        T.addPackagePaths({ { "PsychopatzCore", "common" }, { "PsychopatzCore", "shared" } })
+        local WM = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory"
+
+        local wm = WM.New()
+        local traderCtx = { isTrader = true, traderID = "tr_list_1" }
+
+        -- 0. Inactive list produces ZERO PreResolve hijacking on generic phrases
+        T.equal(WM.PreResolve(wm, "what more?", traderCtx), nil, "no list_continue when activeList is nil")
+        T.equal(WM.PreResolve(wm, "pass", traderCtx), nil, "no recommend_decline when activeList is nil")
+
+        -- 1. Paginate a 6-item list across 2 pages and exhaust cleanly
+        WM.SetActiveList(wm, {
+            kind = "stock", label = "items", shownCount = 2, pageSize = 2,
+            items = {
+                { fullType = "Base.Pie", displayName = "Pie", qty = 5, unitPrice = 17, isPerishable = true },
+                { fullType = "Base.TurkeyFillet", displayName = "Turkey Fillet", qty = 2, unitPrice = 14, isPerishable = true },
+                { fullType = "Base.Hammer", displayName = "Hammer", qty = 1, unitPrice = 22, isPerishable = false },
+                { fullType = "Base.Saw", displayName = "Saw", qty = 1, unitPrice = 28, isPerishable = false },
+                { fullType = "Base.NailsBox", displayName = "Nails Box", qty = 3, unitPrice = 12, isPerishable = false },
+                { fullType = "Base.Bandage", displayName = "Bandage", qty = 4, unitPrice = 9, isPerishable = false },
+            },
+        })
+
+        -- 2. Ordinal pickup targets the most recently shown page (page 1: Pie, Turkey Fillet)
+        local ordRes = WM.PreResolve(wm, "how much for the second one?", traderCtx)
+        T.truthy(ordRes and ordRes.kind == "list_ordinal" and ordRes.topic == "item_price_check", "ordinal resolves to item_price_check")
+        T.equal(ordRes.item, "Turkey Fillet", "second one on page 1 picks Turkey Fillet")
+
+        -- 3. Continuation variants resolve cleanly to stock_more
+        local moreRes = WM.PreResolve(wm, "what more?", traderCtx)
+        T.truthy(moreRes and moreRes.kind == "list_continue" and moreRes.topic == "stock_more", "'what more?' resolves to stock_more")
+        local p2, rem2, isLast2 = WM.AdvanceActiveList(wm, 2)
+        T.equal(#p2, 2, "page 2 returns 2 items")
+        T.equal(p2[1].displayName, "Hammer", "page 2 starts with Hammer")
+        T.equal(rem2, 2, "2 items remaining after page 2")
+        T.equal(isLast2, false, "not last page yet")
+
+        -- Ordinal on page 2 now resolves against Hammer / Saw!
+        local ordP2 = WM.PreResolve(wm, "hold the first one", traderCtx)
+        T.truthy(ordP2 and ordP2.topic == "radio_hold" and ordP2.item == "Hammer", "page 2 'first one' resolves to Hammer")
+
+        -- 4. In-list refinement ("anything cheaper?", "anything non perishable?")
+        local refCheap = WM.PreResolve(wm, "anything cheaper?", traderCtx)
+        T.truthy(refCheap and refCheap.kind == "list_refine" and refCheap.refine == "cheapest", "'anything cheaper?' sets cheapest refine")
+        local refShelf = WM.PreResolve(wm, "anything non-perishable?", traderCtx)
+        T.truthy(refShelf and refShelf.kind == "list_refine" and refShelf.refine == "non_perishable", "'anything non-perishable?' sets non_perishable refine")
+
+        -- 5. Graceful recommendation decline only fires on kind == "recommend"
+        WM.SetActiveList(wm, {
+            kind = "recommend", label = "food", category = "Food", requestedQuery = "apple",
+            shownCount = 2, pageSize = 3,
+            items = {
+                { fullType = "Base.Pie", displayName = "Pie", qty = 5, unitPrice = 17 },
+                { fullType = "Base.TurkeyFillet", displayName = "Turkey Fillet", qty = 2, unitPrice = 14 },
+            },
+        })
+        local decRes = WM.PreResolve(wm, "nah, only looking for apples", traderCtx)
+        T.truthy(decRes and decRes.kind == "recommend_decline" and decRes.declineRecommend == true and decRes.item == "apple",
+            "graceful decline fires on recommend list with original requestedQuery")
+    end)
 end)
 
 T.finish()

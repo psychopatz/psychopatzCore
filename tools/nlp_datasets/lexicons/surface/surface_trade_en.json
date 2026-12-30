@@ -42,8 +42,35 @@
       { "priority": 6, "words": ["Fresh out right now -", "Haven't got any on me -", "None in my pack right now -"] }
     ],
     "trade.out_of_stock_close": [
-      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Don't have that exact piece, though closest I've got is", "Fresh out of that exact one - nearest match I'm hauling is"] },
-      { "priority": 6, "words": ["None of that exact item on me - closest I've got is", "Fresh out of that exact one - nearest gear in my pack is"] }
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Don't have that exact one, though closest I've got is", "Fresh out of that exact one - closest match I'm hauling is"] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Out of that. Closest I've got is", "None of that exact one - nearest thing in my pack is"] },
+      { "priority": 6, "words": ["None of that exact one on me - closest I've got is", "Fresh out of that exact one - nearest thing in my pack is"] }
+    ],
+    "trade.out_of_stock_broad_pitch": [
+      { "when": { "bondClass": "friend" }, "priority": 9, "words": ["If you're just looking for other", "Nothing exact, friend, though if you need other"] },
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["If you're just looking for other", "Can't help with that exact one, though for other"] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["If you just need other", "Best I can offer for other"] },
+      { "priority": 6, "words": ["If you're just looking for other", "If you just need other"] }
+    ],
+    "trade.list_more": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Also hauling", "Next up in my pack, I've got", "Digging further in, I've also got"] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Also got", "Next on the list:"] },
+      { "priority": 6, "words": ["Also carrying", "Next up I've got", "Further down the pack I've got"] }
+    ],
+    "trade.list_end": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Rounding out the pack, I've got", "Last few things on the table:"] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Last of it:", "That's the rest:"] },
+      { "priority": 6, "words": ["That's the last of it -", "Rounding out what I've got:"] }
+    ],
+    "trade.list_exhausted": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["That's the whole spread - nothing else tucked away right now.", "You've seen the whole pack, friend - that's everything I'm hauling."] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["That's it. Nothing else in the pack.", "You heard the whole list. Pick something or move on."] },
+      { "priority": 6, "words": ["That's the whole pack - nothing else left to show.", "That's everything I'm hauling right now."] }
+    ],
+    "trade.recommend_decline": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Fair enough - no point forcing a swap you don't need.", "Gotcha, sticking strictly to what you're after."] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Suit yourself.", "Fine by me."] },
+      { "priority": 6, "words": ["Fair enough.", "No problem - thought I'd offer."] }
     ],
     "trade.price_quote": [
       { "when": { "bondClass": "friend" }, "priority": 9, "words": ["For you, I'd put it right around", "Giving you the straight number - about"] },

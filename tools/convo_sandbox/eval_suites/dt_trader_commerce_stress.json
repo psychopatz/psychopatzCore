@@ -134,6 +134,13 @@
     { "name": "dt_mt_anaphora_swap_axe", "category": "working_memory", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "setupTurns": [ "do you sell bandages?" ], "text": "swap my axe for it?", "expectIntent": "QUESTION" },
     { "name": "dt_mt_anaphora_hold_those", "category": "working_memory", "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "radio", "ctx.surface": "radio" }, "setupTurns": [ "do you sell bandages?" ], "text": "hold those", "expectIntent": "REQUEST" },
 
+    { "name": "dt_list_more_what_else", "category": "list_pagination", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what else do you have?", "expectIntent": "QUESTION" },
+    { "name": "dt_list_more_show_rest", "category": "list_pagination", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "show me the rest", "expectIntent": "QUESTION" },
+    { "name": "dt_list_more_selling", "category": "list_pagination", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what else are you selling?", "expectIntent": "QUESTION" },
+    { "name": "dt_list_more_what_more", "category": "list_pagination", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what more?", "expectIntent": "QUESTION" },
+    { "name": "dt_list_more_other_ones", "category": "list_pagination", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what are the other ones?", "expectIntent": "QUESTION" },
+    { "name": "dt_guard_blocks_stock_more", "category": "guard_vs_merchant", "sets": { "npc.role": "guard", "ctx.traderRole": "guard" }, "text": "what else do you have?", "expectBranch": "GUARD_REFERRAL" },
+
     { "name": "dt_haggle_discount_in_person", "category": "haggle", "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "in_person", "ctx.surface": "full" }, "text": "give me a discount", "expectIntent": "REQUEST" },
     { "name": "dt_haggle_radio_blocked", "category": "haggle", "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "radio", "ctx.surface": "radio" }, "text": "can you knock 10% off?", "expectBranch": "HAGGLE_RADIO_BLOCKED" },
     { "name": "dt_haggle_dollar_anchor", "category": "haggle", "sets": { "npc.isTrader": true, "npc.role": "trader", "ctx.channel": "in_person", "ctx.surface": "full" }, "text": "how about $80?", "expectIntent": "REQUEST" },
