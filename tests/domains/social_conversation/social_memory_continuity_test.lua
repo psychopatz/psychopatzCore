@@ -2305,7 +2305,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- =========================================================================
         local DT_COMMON_SHARED = "../DynamicTrading/Contents/mods/DTCommon/" .. T.runtime() .. "/media/lua/shared/"
         local DT_COMMON_COMMON = "../DynamicTrading/Contents/mods/DTCommon/common/media/lua/shared/"
-        local DT_LIVE_SERVER = "../DynamicTrading/Contents/mods/DTCommon/" .. T.runtime() .. "/media/lua/server/"
+        local DT_LIVE_SERVER = "../DynamicTrading/Contents/mods/DTLive/" .. T.runtime() .. "/media/lua/server/"
         package.path = DT_COMMON_COMMON .. "?.lua;" .. DT_COMMON_SHARED .. "?.lua;" .. DT_LIVE_SERVER .. "?.lua;" .. package.path
 
         local dtPolicyReg = require "DTCommon/SocialPolicy/Registry"
@@ -2450,7 +2450,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         -- MATRIX 4: Combined Core + ProjectHoomans + DTCommon + DTAbstract + DTLive
         -- =========================================================================
         DTCommon = savedDT
-        dofile("../DynamicTrading/Contents/mods/DTCommon/" .. T.runtime() .. "/media/lua/server/DTLive/DTLive_ProviderRuntime.lua")
+        dofile("../DynamicTrading/Contents/mods/DTLive/" .. T.runtime() .. "/media/lua/server/DTLive/DTLive_ProviderRuntime.lua")
 
         local hoomansRecords = {}
         PNC.Registry = {
@@ -3299,7 +3299,7 @@ T.suite("social_conversation.social_memory_continuity", function()
         local PNC_SERVER = HOOMANS_REPO .. "/Contents/mods/ProjectHoomans/" .. T.runtime() .. "/media/lua/server/"
         local DT_SHARED = DT_REPO .. "/Contents/mods/DTCommon/" .. T.runtime() .. "/media/lua/shared/"
         local DT_COMMON = DT_REPO .. "/Contents/mods/DTCommon/common/media/lua/shared/"
-        local DT_LIVE_SERVER = DT_REPO .. "/Contents/mods/DTCommon/" .. T.runtime() .. "/media/lua/server/"
+        local DT_LIVE_SERVER = DT_REPO .. "/Contents/mods/DTLive/" .. T.runtime() .. "/media/lua/server/"
 
         package.path = CORE_COMMON .. "?.lua;"
             .. CORE_42 .. "?.lua;"

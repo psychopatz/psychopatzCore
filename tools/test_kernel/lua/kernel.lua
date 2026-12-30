@@ -111,12 +111,12 @@ local MOD_CONFIG = {
     },
     DTAbstract = {
         repo = dynamicRepo,
-        modDir = dynamicRepo .. "/Contents/mods/DTCommon",
+        modDir = dynamicRepo .. "/Contents/mods/DTAbstract",
         envVar = "PZ_TEST_DYNAMIC_RUNTIME",
     },
     DTLive = {
         repo = dynamicRepo,
-        modDir = dynamicRepo .. "/Contents/mods/DTCommon",
+        modDir = dynamicRepo .. "/Contents/mods/DTLive",
         envVar = "PZ_TEST_DYNAMIC_RUNTIME",
     },
 }
