@@ -722,7 +722,7 @@ T.suite("inventory.inventory_framework", function()
 
         local apple = makeItem("Base.Apple", { food = true, condition = 8,
             conditionMax = 10, age = 2.5, cooked = true, favorite = true })
-        local Tester = require "PsychopatzCore/Inventory/Debug/PsychopatzInventoryRoundTripTester"
+        local Tester = require "tools.test_kernel.lua.inventory_round_trip_tester"
         truthy(Tester.test(apple, factory), "food round trip")
         truthy(Tester.test(axeWorn, factory), "weapon round trip")
         truthy(Tester.test(makeItem("Base.Nails", { condition = 10, weight = 0.01 }), factory),

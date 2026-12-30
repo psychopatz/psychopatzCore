@@ -160,10 +160,6 @@ function Diagnostics.RecordViewport(window, requestedHeight, reason)
     }, { print = false })
 end
 
--- Compatibility alias for older diagnostic callers.  It reports viewport
--- visibility only; it never enables a rendering or input clip.
-Diagnostics.RecordClip = Diagnostics.RecordViewport
-
 function Diagnostics.BeginDrag(window, x, y, branch)
     if not Diagnostics.IsPresentationEnabled() then return end
     if window then

@@ -14,7 +14,6 @@ require "PsychopatzCore/Translation/PsychopatzCustomTranslationManager"
 require "PsychopatzCore/Translation/PsychopatzCoreTranslation"
 
 -- Conversation foundation
-require "PsychopatzCore/Conversation/Registry/PsychopatzConversationRegistry"
 require "PsychopatzCore/Conversation/PsychopatzSocialFlavor"
 require "PsychopatzCore/Conversation/PsychopatzNameParts"
 -- Public, opt-in voice transport. Loading this module only defines the API;

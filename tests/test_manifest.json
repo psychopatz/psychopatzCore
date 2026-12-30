@@ -988,9 +988,6 @@
     "PsychopatzInventoryModel": [
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
-    "PsychopatzInventoryRoundTripTester": [
-      "tests/domains/inventory/inventory_framework_test.lua"
-    ],
     "PsychopatzInventoryTooltip": [
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
@@ -1704,6 +1701,9 @@
     ],
     "interjections": [
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua"
+    ],
+    "inventory_round_trip_tester": [
+      "tests/domains/inventory/inventory_framework_test.lua"
     ],
     "items, ": [
       "tests/domains/inventory/inventory_framework_test.lua"
@@ -2896,7 +2896,7 @@
       {
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
         "start": 332,
-        "end": 496
+        "end": 490
       }
     ],
     "dynamically_discovers_modded_weather_signals_hooks_and_observer_gated_feed": [
@@ -3700,8 +3700,8 @@
     "profiler_adapter": [
       {
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
-        "start": 498,
-        "end": 581
+        "start": 492,
+        "end": 575
       }
     ],
     "profiler_capture": [

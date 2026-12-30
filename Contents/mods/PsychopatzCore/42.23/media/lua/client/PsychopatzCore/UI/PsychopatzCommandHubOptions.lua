@@ -290,12 +290,6 @@ function Options.ResetGeometry(window)
     return true
 end
 
--- Deprecated table-form geometry helper retained below only for source-level
--- compatibility with older consumers.
-function Options.ApplyGeometryTable(window, values)
-    return Options.ApplyGeometry(window, values)
-end
-
 function Options.PlaceAttached(window, owner, gap)
     if not window or not owner then return false end
     if window.psychopatzWidgetDetached == true then return false end

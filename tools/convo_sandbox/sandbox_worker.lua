@@ -183,7 +183,7 @@ local function clearLoadedModules()
         "PNC/ConvoEngine/Dialogue/Policy",
         "PNC/ConvoEngine/Dialogue/Suggestions",
         "PNC/ConvoEngine/Dialogue/ConversationSwitchAndFarewell",
-        "PNC/ConvoEngine/Lexicon",
+        "PsychopatzCore/ConvoEngine/SurfaceLexicon",
         "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator",
         "PNC/ConvoEngine/Social/Reaction_Pools",
         "PNC/Core/Relationships/PNC_SocialEventDefinitions",
@@ -304,7 +304,7 @@ local function loadAllPacks(isReload)
 
     local okCat, c = pcall(require, "PNC/ConvoEngine/Dialogue/ResponseCatalog")
     Catalog = okCat and c or nil
-    local okLex, l = pcall(require, "PNC/ConvoEngine/Lexicon")
+    local okLex, l = pcall(require, "PsychopatzCore/ConvoEngine/SurfaceLexicon")
     Lexicon = okLex and l or nil
     local okGen, g = pcall(require, "PNC/ConvoEngine/Dialogue/BackstoryEphemeralGenerator")
     BackstoryGen = okGen and g or nil

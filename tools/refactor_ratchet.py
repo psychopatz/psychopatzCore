@@ -34,6 +34,14 @@ REQUIRE_RE = re.compile(
 )
 BARE_SORT_RE = re.compile(r"""\btable\.sort\s*\(""")
 INLINE_SORT_CLOSURE_RE = re.compile(r"""\btable\.sort\s*\([^,\n]+,\s*function\s*\(""")
+RAW_ROLE_CALL_RE = re.compile(r"""\b(?:isServer|isClient)\s*\(\s*\)""")
+RETIRED_CONVO_RE = re.compile(
+    r"""\b(?:PsychopatzConversationRegistry|PNC_DialogueMicroBeatDirector|"""
+    r"""CONTEXT_INDEX_GROUP_ID|CategoryOwnership|PNC_ConversationSelector|"""
+    r"""PNC_ConversationRules|PNC_ConversationAuthority_Choice|"""
+    r"""PNC_ConversationAuthority_Category|PNC_ConversationComposer_Outcomes)\b"""
+)
+PROD_TEST_HELPER_RE = re.compile(r"""(?:Tester|_Test|TestHelper)\.lua$""")
 LEGACY_TERM_RE = re.compile(
     r"""\b(LEGACY|legacy|deprecated|DEPRECATED|compat|Compat|shim|Shim|renamedFrom)\b"""
 )
@@ -92,6 +100,17 @@ RATCHET_METRICS = (
     "legacy_marker_files",
     "bare_table_sort_hits",
     "stray_media_artifacts",
+    "duplicate_mod_paths",
+    "raw_isServer_isClient",
+    "retired_convo_block_refs",
+    "prod_test_helpers",
+)
+
+ZERO_GUARD_METRICS = (
+    "duplicate_mod_paths",
+    "raw_isServer_isClient",
+    "retired_convo_block_refs",
+    "prod_test_helpers",
 )
 
 
@@ -301,6 +320,10 @@ def scan_repo(
         "bare_table_sort_hits": 0,
         "inline_sort_closure_hits": 0,
         "stray_media_artifacts": 0,
+        "duplicate_mod_paths": 0,
+        "raw_isServer_isClient": 0,
+        "retired_convo_block_refs": 0,
+        "prod_test_helpers": 0,
         "dialogue_files": 0,
         "dialogue_loc": 0,
         "pnc_core_shared_files": 0,
@@ -318,6 +341,7 @@ def scan_repo(
         "legacy": [],
         "sorts": [],
         "stray": [],
+        "guards": [],
     }
 
     strays = find_stray_media_artifacts(repo_dir)
@@ -325,6 +349,7 @@ def scan_repo(
     details["stray"] = [{"path": s} for s in strays]
 
     all_requires = prod_requires | test_requires
+    mod_path_owners: dict[tuple[str, str], list[tuple[str, str]]] = collections.defaultdict(list)
 
     if contents_dir.is_dir():
         for root, _, fns in os.walk(contents_dir):
@@ -387,6 +412,9 @@ def scan_repo(
                 extracted = extract_modpath(rel_path)
                 if extracted is not None:
                     side, modpath = extracted
+                    parts_norm = rel_path.split("/")
+                    if len(parts_norm) >= 3 and parts_norm[0] == "Contents" and parts_norm[1] == "mods":
+                        mod_path_owners[(side, modpath)].append((parts_norm[2], rel_path))
                     in_prod = (modpath in prod_requires) or (prod_string_refs.get(modpath, 0) > 0)
                     in_any = in_prod or (modpath in all_requires)
                     if not in_prod and not modpath.startswith("Translate/"):
@@ -432,17 +460,51 @@ def scan_repo(
                 # Bare table.sort check (ignoring comments)
                 sort_lines = []
                 closure_count = 0
+                raw_role_lines = []
+                retired_convo_hits: list[str] = []
+                is_runtime_role_owner = fn == "PC_RuntimeRole.lua"
                 for idx, line in enumerate(code_no_comments.splitlines(), start=1):
                     if BARE_SORT_RE.search(line):
                         sort_lines.append(idx)
                         if INLINE_SORT_CLOSURE_RE.search(line):
                             closure_count += 1
+                    if not is_runtime_role_owner and RAW_ROLE_CALL_RE.search(line):
+                        raw_role_lines.append(idx)
+                    for m in RETIRED_CONVO_RE.finditer(line):
+                        retired_convo_hits.append(f"{m.group(0)}@{idx}")
                 if sort_lines:
                     metrics["bare_table_sort_hits"] += len(sort_lines)
                     metrics["inline_sort_closure_hits"] += closure_count
                     details["sorts"].append(
                         {"path": rel_path, "lines": sort_lines, "closures": closure_count}
                     )
+                if raw_role_lines:
+                    metrics["raw_isServer_isClient"] += len(raw_role_lines)
+                    details["guards"].append(
+                        {"guard": "raw_isServer_isClient", "path": rel_path, "hits": raw_role_lines}
+                    )
+                if retired_convo_hits:
+                    metrics["retired_convo_block_refs"] += len(retired_convo_hits)
+                    details["guards"].append(
+                        {"guard": "retired_convo_block_refs", "path": rel_path, "hits": retired_convo_hits}
+                    )
+                if PROD_TEST_HELPER_RE.search(fn):
+                    metrics["prod_test_helpers"] += 1
+                    details["guards"].append(
+                        {"guard": "prod_test_helpers", "path": rel_path, "hits": [fn]}
+                    )
+
+    for (side, modpath), owners in sorted(mod_path_owners.items()):
+        distinct_mods = sorted({m for m, _ in owners})
+        if len(distinct_mods) > 1:
+            metrics["duplicate_mod_paths"] += 1
+            details["guards"].append(
+                {
+                    "guard": "duplicate_mod_paths",
+                    "path": f"{side}/{modpath}.lua",
+                    "hits": distinct_mods,
+                }
+            )
 
     details["monoliths"].sort(key=lambda x: (-x["loc"], x["path"]))
     details["stubs"].sort(key=lambda x: (x["loc"], x["path"]))
@@ -569,7 +631,7 @@ def print_comparison(baseline: dict[str, Any], current: dict[str, Any]) -> list[
 
 def print_dumps(snapshot: dict[str, Any], dumps: list[str], limit: int) -> None:
     categories = (
-        ["orphans", "stubs", "micro", "monoliths", "legacy", "sorts", "stray"]
+        ["orphans", "stubs", "micro", "monoliths", "legacy", "sorts", "stray", "guards"]
         if "all" in dumps
         else dumps
     )
@@ -596,6 +658,8 @@ def print_dumps(snapshot: dict[str, Any], dumps: list[str], limit: int) -> None:
                     print(f"- `{item['path']}` ({len(item['lines'])}x lines: {lns}{extra}{cl})")
                 elif cat == "stray":
                     print(f"- `{item['path']}`")
+                elif cat == "guards":
+                    print(f"- `[{item['guard']}]` `{item['path']}` ({', '.join(str(x) for x in item['hits'][:8])})")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -619,7 +683,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dump",
         action="append",
-        choices=("orphans", "stubs", "micro", "monoliths", "legacy", "sorts", "stray", "all"),
+        choices=("orphans", "stubs", "micro", "monoliths", "legacy", "sorts", "stray", "guards", "all"),
         default=[],
         help="Print detailed offender lists.",
     )
@@ -675,6 +739,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.compare:
         baseline = json.loads(args.compare.read_text(encoding="utf-8"))
         regressions = print_comparison(baseline, snapshot)
+        for guard_key in ZERO_GUARD_METRICS:
+            val = int(snapshot["totals"].get(guard_key, 0))
+            if val > 0:
+                regressions.append(f"{guard_key}: {val} (must be 0)")
         if args.strict and regressions:
             print("\nRatchet FAILED due to regressions:")
             for r in regressions:
