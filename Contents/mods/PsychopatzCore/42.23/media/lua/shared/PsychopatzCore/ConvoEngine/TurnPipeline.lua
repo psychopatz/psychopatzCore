@@ -152,6 +152,24 @@ function Pipeline.PostDecision(rawText, ir, decision, wm, ctx, replyText)
         end
     end
 
+    -- Priority curated causal survival symptoms & power-out fridge FETCH warnings.
+    if not out.grievanceGate and not out.actionResult and not out.factReply
+        and type(Pipeline.ResolvePriorityCausalAdvice) == "function"
+    then
+        local prio = Pipeline.ResolvePriorityCausalAdvice(rawText, ir, branch, ctx)
+        if type(prio) == "table" and type(prio.reply) == "string" and prio.reply ~= "" then
+            if prio.kind == "survival_affordance" then
+                out.factReply = prio.reply
+                out.fallbackResult = prio
+                out.reply = prio.reply
+                branch = prio.branch or "SURVIVAL_AFFORDANCE"
+            elseif prio.kind == "world_coherence" then
+                out.worldCoherenceReply = prio.reply
+                out.reply = prio.reply
+            end
+        end
+    end
+
     local isGeneric = (out.reply == nil or out.reply == ""
         or out.reply == "Let me think about that."
         or out.reply == "Hard to say right now."

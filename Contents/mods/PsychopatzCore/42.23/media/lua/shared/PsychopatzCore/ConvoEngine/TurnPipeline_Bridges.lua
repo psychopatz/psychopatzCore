@@ -128,6 +128,69 @@ function Bridges.attach(Pipeline)
         end
         return nil
     end
+
+    local SKIP_PRIORITY_CAUSAL_BRANCHES = {
+        GIFT_ACCEPTED = true, GIFT_PARTIAL_ACCEPTED = true, GIFT_NOT_FOUND = true,
+        GIFT_RADIO_BLOCKED = true, GIFT_AMBIGUOUS = true, GIFT_PICKER = true,
+        GIFT_ROTTEN_BACKFIRE = true, ACTION_OUT_OF_SCOPE = true,
+        FAREWELL_ACKNOWLEDGED = true, GRIEVANCE_INTERRUPTION = true,
+    }
+
+    -- Priority causal survival advice & world-state coherence override so curated
+    -- severe medical/hazard symptoms ("I got a deep cut", "generator's sputtering")
+    -- aren't shadowed by generic buying_policy/base_chores patterns, and fridge FETCH
+    -- orders warn when power has been dead >= 6 days.
+    function Pipeline.ResolvePriorityCausalAdvice(rawText, ir, branch, ctx)
+        if type(rawText) ~= "string" or rawText == "" or not AffectScorer then return nil end
+        if SKIP_PRIORITY_CAUSAL_BRANCHES[tostring(branch or "")] then return nil end
+        ctx = type(ctx) == "table" and ctx or {}
+        local action = type(ir) == "table" and string.upper(tostring(ir.action or "")) or ""
+        local topic = type(ir) == "table" and string.lower(tostring(ir.topic or "")) or ""
+
+        if action == "" then
+            if type(AffectScorer.MatchSurvivalAffordance) ~= "function"
+                or type(AffectScorer.ComposeCausalAdvice) ~= "function"
+            then return nil end
+            local norm = Normalizer and type(Normalizer.Normalize) == "function"
+                and Normalizer.Normalize(rawText, {}) or nil
+            local aff = AffectScorer.MatchSurvivalAffordance(rawText, norm, { allowQuestions = true })
+            if not aff or not aff.need then return nil end
+            local shouldOverride = (aff.severity == "severe")
+                or (branch == "GUARD_REFERRAL")
+                or (topic == "buying_policy")
+                or (topic == "base_chores")
+            if not shouldOverride then return nil end
+            local reply, coherence = AffectScorer.ComposeCausalAdvice(aff, ctx)
+            if type(reply) == "string" and reply ~= "" then
+                ctx.lastSurvivalAffordance = aff
+                ctx.lastWorldCoherence = coherence
+                return {
+                    kind = "survival_affordance", need = aff.need,
+                    condition = aff.condition, worldCoherence = coherence,
+                    reply = reply, branch = "SURVIVAL_AFFORDANCE",
+                    poolID = "core.social.survival_affordance",
+                    variantID = "causal_" .. tostring(aff.condition or aff.need),
+                    source = "TurnPipeline.CausalSurvival",
+                }
+            end
+            return nil
+        end
+
+        if (action == "FETCH" or action == "SCAVENGE" or action == "PICKUP")
+            and type(AffectScorer.ComposeFetchWorldWarning) == "function"
+        then
+            local warnReply, coherence = AffectScorer.ComposeFetchWorldWarning(rawText, ir, ctx)
+            if type(warnReply) == "string" and warnReply ~= "" then
+                ctx.lastWorldCoherence = coherence
+                return {
+                    kind = "world_coherence", worldCoherence = coherence,
+                    reply = warnReply, branch = branch,
+                    source = "TurnPipeline.WorldCoherence",
+                }
+            end
+        end
+        return nil
+    end
 end
 
 return Bridges

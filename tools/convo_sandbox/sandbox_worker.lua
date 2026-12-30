@@ -2522,10 +2522,15 @@ local function selectReply(npc, text, wantExplain, opts)
                 branch = "PROMISE_FULFILLED"
                 chosenPool = "social.promise.fulfilled"
                 source = "TurnPipeline.SocialPromises"
+            elseif type(post.worldCoherenceReply) == "string" and post.worldCoherenceReply ~= "" then
+                chosenPool = "core.social.world_coherence"
+                variantID = tostring(ctx.lastWorldCoherence or "world_coherence")
+                source = "TurnPipeline.WorldCoherence"
             elseif type(post.factReply) == "string" and post.factReply ~= "" then
                 if type(ctx.lastSurvivalAffordance) == "table" then
                     branch = "SURVIVAL_AFFORDANCE"
                     chosenPool = "core.social.survival_affordance"
+                    variantID = post.fallbackResult and post.fallbackResult.variantID or ("causal_" .. tostring(ctx.lastSurvivalAffordance.condition or ctx.lastSurvivalAffordance.need))
                     source = "TurnPipeline.CausalSurvival"
                     parsed = type(parsed) == "table" and parsed or {}
                     parsed.intent = "SURVIVAL_AFFORDANCE"
@@ -2535,6 +2540,11 @@ local function selectReply(npc, text, wantExplain, opts)
                     chosenPool = "core.world_events_intel"
                     source = "TurnPipeline.BroadcastIntel"
                 end
+            elseif type(post.fallbackResult) == "table" then
+                branch = post.fallbackResult.branch or branch
+                chosenPool = post.fallbackResult.poolID or chosenPool
+                variantID = post.fallbackResult.variantID or variantID
+                source = post.fallbackResult.source or source
             end
             if type(ctx.lastBroadcastPropagation) == "table" or type(post.aliasContradiction) == "table" or type(post.promiseFulfilled) == "table" then
                 local FeelingMod = PsychopatzCore and PsychopatzCore.Feeling or nil

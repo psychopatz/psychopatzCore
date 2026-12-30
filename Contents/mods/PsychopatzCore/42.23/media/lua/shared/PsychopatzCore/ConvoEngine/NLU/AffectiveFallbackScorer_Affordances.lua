@@ -171,6 +171,33 @@ function AffordanceSlice.attach(Scorer, cleanTokens, OOD_DOMAIN_WORDS)
         end
         return nil, nil
     end
+
+    -- World-state coherence warning for live perishable fridge FETCH orders when power has been out >= 6 days.
+    function Scorer.ComposeFetchWorldWarning(rawText, ir, ctx)
+        local ws = extractWorldState(ctx)
+        if ws.powerOn ~= false or (tonumber(ws.day) or 0) < 6 then return nil, nil end
+        local low = trimLower(rawText)
+        local targetText = ""
+        if type(ir) == "table" then
+            local src = type(ir.source) == "table" and (ir.source.text or ir.source.value) or ir.source
+            local dst = type(ir.destination) == "table" and (ir.destination.text or ir.destination.value) or ir.destination
+            local tgt = type(ir.target) == "table" and (ir.target.text or ir.target.value) or ir.target
+            targetText = trimLower(tostring(src or "") .. " " .. tostring(dst or "") .. " " .. tostring(tgt or ""))
+        end
+        local combined = low .. " " .. targetText
+        local mentionsFridge = string.find(combined, "fridge", 1, true) ~= nil
+            or string.find(combined, "refrigerator", 1, true) ~= nil
+            or string.find(combined, "freezer", 1, true) ~= nil
+        if not mentionsFridge then return nil, nil end
+        local mentionsFoodOrAll = string.find(combined, "food", 1, true) ~= nil
+            or string.find(combined, "everything", 1, true) ~= nil
+            or string.find(combined, "all", 1, true) ~= nil
+            or string.find(combined, "items", 1, true) ~= nil
+            or string.find(combined, "supplies", 1, true) ~= nil
+            or string.find(combined, "loot", 1, true) ~= nil
+        if not mentionsFoodOrAll then return nil, nil end
+        return "Power's been out too long - most of what's in that fridge is probably rotten by now. I'll grab whatever's still sealed.", "power_out_fridge_rotten"
+    end
 end
 
 return AffordanceSlice
