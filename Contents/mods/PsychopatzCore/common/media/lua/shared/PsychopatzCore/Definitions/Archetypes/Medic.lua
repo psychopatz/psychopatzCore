@@ -6,6 +6,8 @@ Actors.Archetypes:Register({
     sourceMod = "PsychopatzCore",
     tags = { "civilian", "medical" },
     visualProfile = "core_medic",
+    spawnWeight = 6,
+    resourceWeights = { medical = 0.65, water = 0.20, food = 0.15 },
     appearance = {
         schemaVersion = 2, mode = "authored", authority = "authored",
         spawnOutfit = { male = "PNCCompanionMale", female = "PNCCompanionFemale" },

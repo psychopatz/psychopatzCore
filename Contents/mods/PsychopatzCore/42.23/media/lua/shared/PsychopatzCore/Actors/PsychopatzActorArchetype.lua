@@ -132,6 +132,38 @@ local function normalizeSkillBias(value)
     return output
 end
 
+local RESOURCE_KEYS = {
+    "food", "water", "medical", "ammo", "materials", "weapons",
+}
+
+local function normalizeSpawnWeight(value)
+    local num = tonumber(value)
+    if num == nil or num ~= num or num == math.huge or num == -math.huge or num <= 0 then
+        return 6
+    end
+    return num
+end
+
+local function normalizeResourceWeights(source)
+    if type(source) ~= "table" then return nil end
+    local raw = {}
+    local total = 0
+    for i = 1, #RESOURCE_KEYS do
+        local key = RESOURCE_KEYS[i]
+        local num = tonumber(source[key])
+        if num ~= nil and num == num and num ~= math.huge and num ~= -math.huge and num > 0 then
+            raw[key] = num
+            total = total + num
+        end
+    end
+    if total <= 0 then return nil end
+    local out = {}
+    for key, val in pairs(raw) do
+        out[key] = val / total
+    end
+    return out
+end
+
 local function normalizeKit(source)
     local output = {}
     if type(source) ~= "table" then return output end
@@ -227,6 +259,9 @@ function Archetype.Normalize(source)
         tags = normalizeList(input.tags, Archetype.MAX_TAGS),
         visualProfile = text(input.visualProfile, nil),
         role = text(input.role, nil),
+        spawnWeight = normalizeSpawnWeight(input.spawnWeight),
+        resourceWeights = normalizeResourceWeights(input.resourceWeights),
+        excludeFromRandomRoll = input.excludeFromRandomRoll == true and true or nil,
         identity = Util.clone(input.identity or input.identityProfile or {}),
         skillBias = skillBias,
         appearance = Util.clone(input.appearance or input.looks or {}),

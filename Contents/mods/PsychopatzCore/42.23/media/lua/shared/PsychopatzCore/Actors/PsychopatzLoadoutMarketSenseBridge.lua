@@ -321,20 +321,84 @@ local function marketSenseAPI()
     return ms
 end
 
+local PROSPERITY_FILTERS = {
+    destitute   = { minTier = 1, maxTier = 2, craft = { "Improvised", "Handcrafted" } },
+    modest      = { minTier = 1, maxTier = 3, craft = { "Improvised", "Handcrafted", "Manufactured" } },
+    established = { minTier = 2, maxTier = 3, craft = { "Handcrafted", "Manufactured" } },
+    prosperous  = { minTier = 3, maxTier = 5, craft = { "Manufactured", "Forged", "Military" } },
+    opulent     = { minTier = 3, maxTier = 5, craft = { "Manufactured", "Forged", "Military" } },
+}
+
+local function resolveProsperityBand(worldContext)
+    if type(worldContext) ~= "table" then return nil end
+    local band = worldContext.prosperityBand and string.lower(tostring(worldContext.prosperityBand)) or nil
+    if band and PROSPERITY_FILTERS[band] then return band end
+    local p = tonumber(worldContext.prosperity)
+    if p == nil or p ~= p then return nil end
+    if p <= 0.22 then return "destitute" end
+    if p <= 0.42 then return "modest" end
+    if p <= 0.67 then return "established" end
+    if p <= 0.87 then return "prosperous" end
+    return "opulent"
+end
+
 local function currentRevisionKey(ms)
     local catRev = type(ms.GetCatalogRevision) == "function"
         and tonumber(ms.GetCatalogRevision()) or 0
     local polRev = type(ms.GetPolicyRevision) == "function"
         and tonumber(ms.GetPolicyRevision()) or 0
+    local priceRev = type(ms.GetPricingRevision) == "function"
+        and tonumber(ms.GetPricingRevision()) or 0
     local poolRev = LoadoutPools.GetRevision()
-    return tostring(catRev) .. ":" .. tostring(polRev) .. ":" .. tostring(poolRev)
+    return tostring(catRev) .. ":" .. tostring(polRev) .. ":" .. tostring(priceRev) .. ":" .. tostring(poolRev)
 end
 
 local function sortEntryByFullType(a, b)
     return tostring(a.fullType) < tostring(b.fullType)
 end
 
-function Bridge.GetModdedCandidates(poolSpec)
+local function buildQueryOpts(poolSpec, msSpec, bandFilter, seedSuffix)
+    return {
+        category = msSpec.category,
+        subcategory = msSpec.subcategory,
+        tag = msSpec.tag,
+        craft = (bandFilter and not msSpec.craft) and bandFilter.craft or msSpec.craft,
+        tier = msSpec.tier,
+        minTier = (bandFilter and not msSpec.minTier and not msSpec.tier) and bandFilter.minTier or msSpec.minTier,
+        maxTier = (bandFilter and not msSpec.maxTier and not msSpec.tier) and bandFilter.maxTier or msSpec.maxTier,
+        trade = msSpec.trade,
+        rarity = msSpec.rarity,
+        excludeTags = msSpec.excludeTags,
+        moddedOnly = msSpec.moddedOnly ~= false,
+        obtainableOnly = true,
+        minPrice = msSpec.minPrice,
+        maxPrice = msSpec.maxPrice,
+        includeTags = true,
+        limit = Bridge.SAMPLE_LIMIT,
+        seed = "core_loadout:" .. tostring(poolSpec.id) .. (seedSuffix or ""),
+    }
+end
+
+local function validateRows(rawItems, poolSpec)
+    local validated = {}
+    local seen = {}
+    for i = 1, #(rawItems or {}) do
+        if #validated >= Bridge.MAX_CACHED_PER_POOL then break end
+        local row = rawItems[i]
+        local ft = type(row) == "table" and row.fullType or nil
+        if ft and not seen[ft] then
+            seen[ft] = true
+            local candidate = Bridge.ValidateCandidate(row, poolSpec)
+            if candidate then
+                validated[#validated + 1] = candidate
+            end
+        end
+    end
+    PCUtil.sort(validated, sortEntryByFullType)
+    return validated
+end
+
+function Bridge.GetModdedCandidates(poolSpec, worldContext)
     if type(poolSpec) ~= "table" or type(poolSpec.marketSense) ~= "table" then
         return {}, "no_marketsense_spec"
     end
@@ -349,55 +413,36 @@ function Bridge.GetModdedCandidates(poolSpec)
         return {}, "marketsense_unavailable_or_cold"
     end
 
+    local band = resolveProsperityBand(worldContext)
     local revKey = currentRevisionKey(ms)
-    local cached = cacheByPool[poolSpec.id]
+    local cacheKey = tostring(poolSpec.id) .. "|" .. tostring(band or "default")
+    local cached = cacheByPool[cacheKey]
     if cached and cached.revKey == revKey then
         return cached.entries, cached.reason
     end
 
     local msSpec = poolSpec.marketSense
-    local queryOpts = {
-        category = msSpec.category,
-        subcategory = msSpec.subcategory,
-        tag = msSpec.tag,
-        craft = msSpec.craft,
-        tier = msSpec.tier,
-        trade = msSpec.trade,
-        rarity = msSpec.rarity,
-        excludeTags = msSpec.excludeTags,
-        moddedOnly = msSpec.moddedOnly ~= false,
-        obtainableOnly = true,
-        minPrice = msSpec.minPrice,
-        maxPrice = msSpec.maxPrice,
-        includeTags = true,
-        limit = Bridge.SAMPLE_LIMIT,
-        seed = "core_loadout:" .. tostring(poolSpec.id),
-    }
+    local bandFilter = band and PROSPERITY_FILTERS[band] or nil
+    local queryOpts = buildQueryOpts(poolSpec, msSpec, bandFilter, band and (":" .. band) or "")
 
     local ok, rawItems = pcall(ms.SampleItems, queryOpts)
     if not ok or type(rawItems) ~= "table" then
-        cacheByPool[poolSpec.id] = { revKey = revKey, entries = {}, reason = "sample_failed" }
+        cacheByPool[cacheKey] = { revKey = revKey, entries = {}, reason = "sample_failed" }
         return {}, "sample_failed"
     end
 
-    local validated = {}
-    local seen = {}
-    for i = 1, #rawItems do
-        if #validated >= Bridge.MAX_CACHED_PER_POOL then break end
-        local row = rawItems[i]
-        local ft = type(row) == "table" and row.fullType or nil
-        if ft and not seen[ft] then
-            seen[ft] = true
-            local candidate = Bridge.ValidateCandidate(row, poolSpec)
-            if candidate then
-                validated[#validated + 1] = candidate
-            end
+    local validated = validateRows(rawItems, poolSpec)
+    -- Graceful fallback to unfiltered poolSpec if prosperity narrowing yielded 0 items
+    -- (prevents sparse mod packs from going empty at extreme bands).
+    if #validated == 0 and bandFilter ~= nil then
+        local okFb, fbItems = pcall(ms.SampleItems, buildQueryOpts(poolSpec, msSpec, nil, ""))
+        if okFb and type(fbItems) == "table" then
+            validated = validateRows(fbItems, poolSpec)
         end
     end
 
-    PCUtil.sort(validated, sortEntryByFullType)
     local reason = #validated > 0 and "ok" or "no_valid_modded_candidates"
-    cacheByPool[poolSpec.id] = {
+    cacheByPool[cacheKey] = {
         revKey = revKey,
         entries = validated,
         reason = reason,

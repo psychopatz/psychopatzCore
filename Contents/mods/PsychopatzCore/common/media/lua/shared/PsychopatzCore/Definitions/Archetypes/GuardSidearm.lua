@@ -7,6 +7,9 @@ Actors.Archetypes:Register({
     role = "guard",
     tags = { "combat", "guard" },
     visualProfile = "core_guard_sidearm",
+    spawnWeight = 1,
+    excludeFromRandomRoll = true,
+    resourceWeights = { ammo = 0.45, weapons = 0.35, medical = 0.10, food = 0.10 },
     appearance = {
         schemaVersion = 2, mode = "authored", authority = "authored",
         variants = {

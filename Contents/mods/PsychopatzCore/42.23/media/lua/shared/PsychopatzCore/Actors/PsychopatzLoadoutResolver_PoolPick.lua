@@ -91,7 +91,7 @@ return function(_, Internal)
         local msReason = "curated"
         if pool.marketSense ~= nil then
             local mixPct = LoadoutConfig.GetModdedNPCLoadoutMixPercent()
-            local moddedCandidates, bridgeReason = MarketSenseBridge.GetModdedCandidates(pool)
+            local moddedCandidates, bridgeReason = MarketSenseBridge.GetModdedCandidates(pool, ctx.worldContext)
             msReason = bridgeReason
             if #moddedCandidates > 0 and rollPercent(seed, tostring(salt) .. ":modded_mix", mixPct) then
                 local picked = pickWeightedEntry(moddedCandidates, seed, tostring(salt) .. ":ms", usedMap)

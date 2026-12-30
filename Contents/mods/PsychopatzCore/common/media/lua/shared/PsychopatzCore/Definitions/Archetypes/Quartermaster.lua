@@ -6,6 +6,8 @@ Actors.Archetypes:Register({
     sourceMod = "PsychopatzCore",
     tags = { "civilian", "logistics" },
     visualProfile = "core_quartermaster",
+    spawnWeight = 5,
+    resourceWeights = { materials = 0.25, ammo = 0.20, food = 0.20, water = 0.15, medical = 0.10, weapons = 0.10 },
     appearance = {
         schemaVersion = 2, mode = "authored", authority = "authored",
         variants = {

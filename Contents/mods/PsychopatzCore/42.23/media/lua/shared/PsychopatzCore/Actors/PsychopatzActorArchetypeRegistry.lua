@@ -227,6 +227,13 @@ local function mergeInherited(parent, child)
     out.sourceMod = child.sourceMod or out.sourceMod
     out.visualProfile = child.visualProfile or out.visualProfile
     out.role = child.role or out.role
+    if child.spawnWeight ~= nil then out.spawnWeight = child.spawnWeight end
+    if type(child.resourceWeights) == "table" then
+        out.resourceWeights = Util.clone(child.resourceWeights)
+    end
+    if child.excludeFromRandomRoll ~= nil then
+        out.excludeFromRandomRoll = child.excludeFromRandomRoll
+    end
     out.aliases = Util.clone(child.aliases or {})
 
     -- Union tags cleanly.
@@ -521,6 +528,24 @@ function Registry:Extend(id, patch)
     if patch.visualProfile ~= nil and (def.visualProfile == nil or def.visualProfile == "") then
         def.visualProfile = Util.text(patch.visualProfile, nil)
         changed = true
+    end
+    if tonumber(patch.spawnWeight) and tonumber(patch.spawnWeight) > 0
+        and def.spawnWeight ~= tonumber(patch.spawnWeight)
+    then
+        def.spawnWeight = tonumber(patch.spawnWeight)
+        changed = true
+    end
+    if type(patch.resourceWeights) == "table" then
+        local normPatch = Archetype.Normalize({
+            id = def.id,
+            resourceWeights = patch.resourceWeights,
+        })
+        if normPatch and type(normPatch.resourceWeights) == "table"
+            and (not def.resourceWeights or not sameDefinition(def.resourceWeights, normPatch.resourceWeights))
+        then
+            def.resourceWeights = normPatch.resourceWeights
+            changed = true
+        end
     end
 
     if changed then

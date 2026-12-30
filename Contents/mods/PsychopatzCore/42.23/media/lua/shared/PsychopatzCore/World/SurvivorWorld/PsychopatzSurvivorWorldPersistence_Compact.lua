@@ -130,6 +130,14 @@ function Role.attach(Persistence)
         if nonZero(c.security) then out.security = c.security end
         if nonZero(c.morale) then out.morale = c.morale end
         out.resources = compactResources(c.resources)
+        if nonZero(c.lastUpkeepAt) then out.lastUpkeepAt = c.lastUpkeepAt end
+        if nonZero(c.starvationHours) then out.starvationHours = c.starvationHours end
+        if nonZero(c.fortificationLevel) then out.fortificationLevel = c.fortificationLevel end
+        if nonZero(c.wealthPoints) then out.wealthPoints = c.wealthPoints end
+        if nonZero(c.shortageCycles) then out.shortageCycles = c.shortageCycles end
+        if nonZero(c.lastRaidedAt) then out.lastRaidedAt = c.lastRaidedAt end
+        if nonZero(c.lastAITradeAt) then out.lastAITradeAt = c.lastAITradeAt end
+        if c.lastRaidOutcome ~= nil then out.lastRaidOutcome = c.lastRaidOutcome end
         if not isEmptyMap(c.tags) then out.tags = c.tags end
         if nonZero(c.createdAt) then out.createdAt = c.createdAt end
         if nonZero(c.archivedAt) then out.archivedAt = c.archivedAt end
@@ -168,6 +176,13 @@ function Role.attach(Persistence)
         if nonZero(g.stateEndsAt) then out.stateEndsAt = g.stateEndsAt end
         if nonZero(g.missionStartedAt) then out.missionStartedAt = g.missionStartedAt end
         out.resources = compactResources(g.resources)
+        if nonZero(g.lastUpkeepAt) then out.lastUpkeepAt = g.lastUpkeepAt end
+        if nonZero(g.starvationHours) then out.starvationHours = g.starvationHours end
+        if nonZero(g.fortificationLevel) then out.fortificationLevel = g.fortificationLevel end
+        if nonZero(g.wealthPoints) then out.wealthPoints = g.wealthPoints end
+        if nonZero(g.shortageCycles) then out.shortageCycles = g.shortageCycles end
+        if nonZero(g.lastRaidedAt) then out.lastRaidedAt = g.lastRaidedAt end
+        if nonZero(g.lastAITradeAt) then out.lastAITradeAt = g.lastAITradeAt end
         if nonZero(g.morale) then out.morale = g.morale end
         if not isEmptyMap(g.tags) then out.tags = g.tags end
         if nonZero(g.revision) then out.revision = g.revision end

@@ -119,11 +119,77 @@ function Role.attach(ScopedWorldEvents)
         return results
     end
 
+    local MAX_EFFECT_CACHE = 128
+
+    local function effectCacheKey(f, hasTime)
+        return table.concat({
+            tostring(f.scope or ""),
+            tostring(f.regionID or ""),
+            tostring(f.factionID or ""),
+            tostring(f.settlementID or ""),
+            tostring(f.localAreaID or ""),
+            tostring(f.effectTag or ""),
+            tostring(f.eventType or ""),
+            tostring(f.source or ""),
+            f.globalOnly and "1" or "0",
+            f.includeGlobal and "1" or "0",
+            hasTime and "t" or "n",
+        }, "|")
+    end
+
+    function Registry:GetRevision()
+        return tonumber(self._revision) or 0
+    end
+
+    function Registry:ClearEffectCache()
+        self._effectCache = {}
+        self._effectCacheCount = 0
+    end
+
     function Registry:AggregateEffects(opts, nowHours)
-        local matched = self:QueryActive(opts, nowHours)
+        local t = nowHours ~= nil and I.finite(nowHours, nil) or nil
+        local f = I.normalizeQueryFilter(opts)
+        local rev = tonumber(self._revision) or 0
+        local cacheKey = effectCacheKey(f, t ~= nil)
+        local cache = self._effectCache
+        local entry = cache and cache[cacheKey] or nil
+        if entry and entry.revision == rev then
+            if t == nil then
+                return entry.result
+            elseif t >= entry.validFrom and t < entry.validUntil then
+                return entry.result
+            end
+        end
+
+        local matched = self:QueryActive(opts, t)
         local combined = {}
         for key, spec in pairs(ScopedWorldEvents.EFFECT_SPECS) do combined[key] = spec.neutral end
         local eventIDs, maxSeverity = {}, 0
+        local validFrom = -math.huge
+        local validUntil = math.huge
+        if t ~= nil then
+            -- Bound cache window against ALL active events' startsAt/endsAt so
+            -- future starts or pending expiries never serve stale O(1) entries.
+            for idx = 1, #self._activeOrder do
+                local ev = self._activeByID[self._activeOrder[idx]]
+                if ev then
+                    if ev.startsAt ~= nil then
+                        if ev.startsAt <= t and ev.startsAt > validFrom then
+                            validFrom = ev.startsAt
+                        elseif ev.startsAt > t and ev.startsAt < validUntil then
+                            validUntil = ev.startsAt
+                        end
+                    end
+                    if ev.endsAt ~= nil then
+                        if ev.endsAt <= t and ev.endsAt > validFrom then
+                            validFrom = ev.endsAt
+                        elseif ev.endsAt > t and ev.endsAt < validUntil then
+                            validUntil = ev.endsAt
+                        end
+                    end
+                end
+            end
+        end
         for i = 1, #matched do
             local ev = matched[i]
             eventIDs[#eventIDs + 1] = ev.eventID
@@ -141,10 +207,32 @@ function Role.attach(ScopedWorldEvents)
             local spec = I.effectSpecFor(key)
             combined[key] = I.clamp(val, spec.min, spec.max, spec.neutral)
         end
-        return {
-            effects = combined, eventCount = #matched,
-            eventIDs = eventIDs, maxSeverity = maxSeverity,
+        local result = {
+            effects = combined,
+            eventCount = #matched,
+            eventIDs = eventIDs,
+            maxSeverity = maxSeverity,
+            revision = rev,
         }
+        if not cache then
+            cache = {}
+            self._effectCache = cache
+            self._effectCacheCount = 0
+        elseif (self._effectCacheCount or 0) >= MAX_EFFECT_CACHE and not cache[cacheKey] then
+            cache = {}
+            self._effectCache = cache
+            self._effectCacheCount = 0
+        end
+        if not cache[cacheKey] then
+            self._effectCacheCount = (self._effectCacheCount or 0) + 1
+        end
+        cache[cacheKey] = {
+            revision = rev,
+            validFrom = validFrom,
+            validUntil = validUntil,
+            result = result,
+        }
+        return result
     end
 
     function Registry:GetHistory(limit)
@@ -224,6 +312,7 @@ function Role.attach(ScopedWorldEvents)
         self._activeByID, self._activeOrder = {}, {}
         self._byScopeGlobal, self._byRegion, self._byFaction = {}, {}, {}
         self._bySettlement, self._byLocalArea, self._byEffectTag = {}, {}, {}
+        I.bumpRevision(self)
         self._historyRing:Clear()
         self._history = {}
 

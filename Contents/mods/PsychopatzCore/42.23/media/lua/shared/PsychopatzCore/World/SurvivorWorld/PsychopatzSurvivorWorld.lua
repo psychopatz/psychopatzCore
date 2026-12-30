@@ -28,6 +28,10 @@ local SettlementOps =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldSettlementOps"
 local ResourceUpkeep =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldResourceUpkeep"
+local RosterPool =
+    require "PsychopatzCore/World/SurvivorWorld/PsychopatzRosterPool"
+local EntityWealth =
+    require "PsychopatzCore/World/SurvivorWorld/PsychopatzEntityWealth"
 local Hazards =
     require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldHazards"
 local Events =
@@ -63,6 +67,8 @@ local SurvivorWorld = {
     Diplomacy = Diplomacy,
     SettlementOps = SettlementOps,
     ResourceUpkeep = ResourceUpkeep,
+    RosterPool = RosterPool,
+    EntityWealth = EntityWealth,
     Hazards = Hazards,
     Events = Events,
     EventMaterializer = EventMaterializer,
@@ -92,6 +98,8 @@ end
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.SurvivorWorld = SurvivorWorld
+PsychopatzCore.RosterPool = RosterPool
+PsychopatzCore.EntityWealth = EntityWealth
 
 local okBuiltins, LoadoutBuiltins = pcall(require, "PsychopatzCore/Actors/PsychopatzLoadoutBuiltins")
 if okBuiltins and type(LoadoutBuiltins) == "table" then

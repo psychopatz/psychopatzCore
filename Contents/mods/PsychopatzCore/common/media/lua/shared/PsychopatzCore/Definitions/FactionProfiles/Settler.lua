@@ -28,16 +28,19 @@ FactionProfiles.Register("settler", {
         "builder", "scavenger", "cook", "mechanic",
     },
     roleArchetypes = {
-        leader    = { "general", "quartermaster", "builder" },
-        guard     = { "guard.sidearm", "guard.shotgun" },
+        leader    = { "general", "quartermaster", "builder", "police" },
+        guard     = { "police", "outdoorsman", "butcher", "arms", "builder", "general" },
         medic     = "medic",
-        farmer    = "provisioner",
-        builder   = "builder",
-        mechanic  = "mechanic",
-        scavenger = "scavenger",
-        trader    = { "quartermaster", "general", "provisioner" },
-        cook      = { "provisioner", "general" },
-        civilian  = { "general", "builder", "provisioner", "scavenger" },
+        farmer    = { "farmer", "provisioner" },
+        builder   = { "builder", "blacksmith" },
+        mechanic  = { "mechanic", "tech" },
+        scavenger = { "scavenger", "outdoorsman" },
+        trader    = { "quartermaster", "general", "provisioner", "pawnbroker", "bartender" },
+        cook      = { "provisioner", "butcher", "bartender", "general" },
+        civilian  = {
+            "general", "farmer", "builder", "provisioner", "scavenger",
+            "outfitter", "archivist", "homegoods", "butcher", "outdoorsman",
+        },
     },
     kitModifiers = {
         slotBias = {

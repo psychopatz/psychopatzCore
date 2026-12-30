@@ -6,6 +6,8 @@ Actors.Archetypes:Register({
     sourceMod = "PsychopatzCore",
     tags = { "civilian", "scrap" },
     visualProfile = "core_drifter",
+    spawnWeight = 10,
+    resourceWeights = { food = 0.30, water = 0.25, materials = 0.25, medical = 0.10, ammo = 0.10 },
     appearance = {
         schemaVersion = 2, mode = "authored", authority = "authored",
         variants = {

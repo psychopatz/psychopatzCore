@@ -155,6 +155,75 @@ return function(_, Internal)
         return grants, slotBiases
     end
 
+    local DEFAULT_ROLE_KIT_MODIFIERS = {
+        guard = {
+            slotBias = {
+                rangedWeapon = { mult = 1.65, add = 35, min = 85, max = 100 },
+                meleeWeapon = { mult = 1.35, add = 20, min = 80, max = 100 },
+            },
+            kit = {
+                rangedWeapon = {
+                    pool = "ranged.sidearm",
+                    chance = { base = "sandbox", mult = 1.65, add = 35, min = 85, max = 100 },
+                },
+                meleeWeapon = {
+                    pool = "melee.combat",
+                    chance = { base = "sandbox", mult = 1.35, add = 20, min = 80, max = 100 },
+                },
+                pocket = { pool = "pocket.combat", chance = 75 },
+            },
+        },
+        enforcer = {
+            slotBias = {
+                rangedWeapon = { mult = 1.50, add = 25, min = 75, max = 100 },
+                meleeWeapon = { mult = 1.30, add = 20, min = 80, max = 100 },
+            },
+            kit = {
+                meleeWeapon = { pool = "melee.combat", chance = { base = "sandbox", mult = 1.30, add = 20, min = 80, max = 100 } },
+            },
+        },
+    }
+
+    function Internal.applyRoleKitModifiers(kit, slotBiases, factionRole, explicitRoleMods)
+        local roleKey = factionRole and string.lower(tostring(factionRole)) or nil
+        if not roleKey or roleKey == "" then return kit end
+        local defaultMod = DEFAULT_ROLE_KIT_MODIFIERS[roleKey]
+        if type(defaultMod) == "table" then
+            if type(defaultMod.kit) == "table" then
+                for k, v in pairs(defaultMod.kit) do
+                    -- Preserve archetype's own ranged pool (e.g. shotgun/rifle) if already authored,
+                    -- while elevating chance and guaranteeing combat-viable guard gear.
+                    if k == "rangedWeapon" and type(kit.rangedWeapon) == "table" and kit.rangedWeapon.pool then
+                        local merged = Util.clone(kit.rangedWeapon)
+                        merged.chance = Util.clone(v.chance)
+                        kit.rangedWeapon = merged
+                    else
+                        kit = Internal.mergeKitPatch(kit, { [k] = v }, false)
+                    end
+                end
+            end
+            if type(defaultMod.slotBias) == "table" then
+                for k, b in pairs(defaultMod.slotBias) do
+                    slotBiases[tostring(k)] = combineBias(slotBiases[tostring(k)], b)
+                end
+            end
+        end
+        if type(explicitRoleMods) == "table" then
+            local roleSpec = explicitRoleMods[roleKey] or (explicitRoleMods.kit or explicitRoleMods.slotBias) and explicitRoleMods or nil
+            if type(roleSpec) == "table" then
+                if type(roleSpec.kit) == "table" then
+                    kit = Internal.mergeKitPatch(kit, roleSpec.kit, false)
+                end
+                if type(roleSpec.slotBias) == "table" then
+                    for k, b in pairs(roleSpec.slotBias) do
+                        slotBiases[tostring(k)] = combineBias(slotBiases[tostring(k)], b)
+                    end
+                end
+            end
+        end
+        return kit
+    end
+
     function Internal.applyWorldContextModifiers(kit, slotBiases, ctx)
         local wc = ctx.worldContext
         if type(wc) ~= "table" or not ctx.applyWorldAge then return end

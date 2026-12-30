@@ -21,6 +21,7 @@ Registry.MAX_NEW_GROUPS_PER_TICK = 1
 
 Registry.entries = Registry.entries or {}
 Registry.callbacks = Registry.callbacks or {}
+Registry.resolvers = Registry.resolvers or {}
 Registry.errors = Registry.errors or {}
 Registry.revision = tonumber(Registry.revision) or 0
 
@@ -92,6 +93,26 @@ function Registry.Register(entryID, spec)
         startPresence = "abstract"
     end
 
+    local resolvers = nil
+    local rawMemberCount = spec.memberCount
+    if type(rawMemberCount) == "function" then
+        resolvers = resolvers or {}
+        resolvers.memberCount = rawMemberCount
+        rawMemberCount = nil
+    end
+    local rawMaxGlobal = spec.maxActiveGlobal
+    if type(rawMaxGlobal) == "function" then
+        resolvers = resolvers or {}
+        resolvers.maxActiveGlobal = rawMaxGlobal
+        rawMaxGlobal = 0
+    end
+    local rawMaxSector = spec.maxPerSector
+    if type(rawMaxSector) == "function" then
+        resolvers = resolvers or {}
+        resolvers.maxPerSector = rawMaxSector
+        rawMaxSector = 0
+    end
+
     local entry = {
         schemaVersion = Registry.SCHEMA_VERSION,
         id = entryID,
@@ -106,7 +127,7 @@ function Registry.Register(entryID, spec)
         enabled = spec.enabled ~= false,
         weight = weight,
         memberCount = normalizeCountRange(
-            spec.memberCount,
+            rawMemberCount,
             kind == "community" and 4 or 2,
             kind == "community" and 7 or 4
         ),
@@ -116,8 +137,8 @@ function Registry.Register(entryID, spec)
             tonumber(spec.minPlayerDistance) or Registry.DEFAULT_MIN_PLAYER_DISTANCE
         )),
         startPresence = startPresence,
-        maxActiveGlobal = math.max(0, math.floor(tonumber(spec.maxActiveGlobal) or 0)),
-        maxPerSector = math.max(0, math.floor(tonumber(spec.maxPerSector) or 0)),
+        maxActiveGlobal = math.max(0, math.floor(tonumber(rawMaxGlobal) or 0)),
+        maxPerSector = math.max(0, math.floor(tonumber(rawMaxSector) or 0)),
         allowPassiveScavenge = spec.allowPassiveScavenge ~= false,
         initialMission = Util.text(spec.initialMission, kind == "group" and "SCAVENGE" or nil),
         mobilityIntent = Util.text(spec.mobilityIntent, nil),
@@ -132,6 +153,7 @@ function Registry.Register(entryID, spec)
     end
 
     Registry.entries[entryID] = entry
+    Registry.resolvers[entryID] = resolvers
     if type(spec.onCommitted) == "function" then
         Registry.callbacks[entryID] = spec.onCommitted
     else
@@ -157,6 +179,7 @@ function Registry.Unregister(entryID)
     end
     Registry.entries[entryID] = nil
     Registry.callbacks[entryID] = nil
+    Registry.resolvers[entryID] = nil
     Registry.revision = Registry.revision + 1
     return true
 end
@@ -178,10 +201,41 @@ function Registry.IsActive(entry, worldAgeHours)
     return true
 end
 
+local function resolveDynamicEntry(e)
+    if type(e) ~= "table" then return nil end
+    local copy = Util.clone(e)
+    local res = Registry.resolvers[e.id]
+    if type(res) == "table" then
+        if type(res.maxActiveGlobal) == "function" then
+            local ok, v = pcall(res.maxActiveGlobal)
+            if ok and tonumber(v) ~= nil then
+                copy.maxActiveGlobal = math.max(0, math.floor(tonumber(v)))
+            end
+        end
+        if type(res.maxPerSector) == "function" then
+            local ok, v = pcall(res.maxPerSector)
+            if ok and tonumber(v) ~= nil then
+                copy.maxPerSector = math.max(0, math.floor(tonumber(v)))
+            end
+        end
+        if type(res.memberCount) == "function" then
+            local ok, v = pcall(res.memberCount)
+            if ok and v ~= nil then
+                copy.memberCount = normalizeCountRange(
+                    v,
+                    copy.memberCount and copy.memberCount.min or 2,
+                    copy.memberCount and copy.memberCount.max or 4
+                )
+            end
+        end
+    end
+    return copy
+end
+
 function Registry.Get(entryID)
     if not validID(entryID) then return nil end
     local e = Registry.entries[entryID]
-    return e and Util.clone(e) or nil
+    return e and resolveDynamicEntry(e) or nil
 end
 
 function Registry.FindByGroupType(groupType)
@@ -193,7 +247,7 @@ function Registry.FindByGroupType(groupType)
     for i = 1, #ids do
         local e = Registry.entries[ids[i]]
         if e and string.upper(tostring(e.groupType or "")) == want then
-            return Util.clone(e)
+            return resolveDynamicEntry(e)
         end
     end
     return nil
@@ -210,7 +264,7 @@ function Registry.FindByFactionType(factionType, kind)
         if e and string.lower(tostring(e.factionType or "")) == want
             and (kind == nil or e.kind == kind)
         then
-            return Util.clone(e)
+            return resolveDynamicEntry(e)
         end
     end
     return nil
@@ -245,7 +299,7 @@ function Registry.List(filter)
             end
         end
         if ok then
-            output[#output + 1] = Util.clone(e)
+            output[#output + 1] = resolveDynamicEntry(e)
         end
     end
     return output
@@ -371,6 +425,7 @@ end
 function Registry.ResetForTests()
     Registry.entries = {}
     Registry.callbacks = {}
+    Registry.resolvers = {}
     Registry.errors = {}
     Registry.revision = Registry.revision + 1
 end

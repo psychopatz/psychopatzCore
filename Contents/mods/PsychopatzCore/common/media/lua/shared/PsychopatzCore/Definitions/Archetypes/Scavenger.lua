@@ -6,6 +6,8 @@ Actors.Archetypes:Register({
     sourceMod = "PsychopatzCore",
     tags = { "scavenger", "survival" },
     visualProfile = "core_scavenger",
+    spawnWeight = 12,
+    resourceWeights = { materials = 0.30, food = 0.25, water = 0.20, ammo = 0.15, medical = 0.10 },
     appearance = {
         schemaVersion = 2, mode = "authored", authority = "authored",
         spawnOutfit = { male = "PNCHostileMale", female = "PNCHostileFemale" },

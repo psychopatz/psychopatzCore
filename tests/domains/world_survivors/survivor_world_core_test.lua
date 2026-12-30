@@ -714,10 +714,10 @@ T.suite("world_survivors.survivor_world_core", function()
             id = "ai_fort",
             population = 7,
             fortificationLevel = 1.0,
-            resources = { food = 40, water = 40, supplies = 30 },
+            resources = { food = 40, water = 40, medical = 16, ammo = 35, materials = 24, weapons = 21 },
         }
         local repelled = assert(SettlementOps.ResolveRaid({
-            attacker = { id = "g_weak", resources = { food = 0, water = 0, supplies = 0 } },
+            attacker = { id = "g_weak", resources = { food = 0, water = 0, medical = 0, ammo = 0, materials = 0, weapons = 0 } },
             community = strongAI,
             attackerPower = 20,
             defenderPower = 40,
@@ -739,10 +739,10 @@ T.suite("world_survivors.survivor_world_core", function()
         local weakAI = {
             id = "ai_weak",
             population = 3,
-            resources = { food = 40, water = 40, supplies = 20 },
+            resources = { food = 40, water = 40, medical = 8, ammo = 10, materials = 20, weapons = 6 },
         }
         local decisive = assert(SettlementOps.ResolveRaid({
-            attacker = { id = "g_strong", resources = { food = 0, water = 0, supplies = 0 } },
+            attacker = { id = "g_strong", resources = { food = 0, water = 0, medical = 0, ammo = 0, materials = 0, weapons = 0 } },
             community = weakAI,
             attackerPower = 90,
             defenderPower = 20,
@@ -756,9 +756,9 @@ T.suite("world_survivors.survivor_world_core", function()
             id = "ai_starving",
             population = 4,
             starvationHours = 30,
-            resources = { food = 2, water = 3, supplies = 20 },
+            resources = { food = 2, water = 3, medical = 20, ammo = 25, materials = 30, weapons = 15 },
         }
-        local traderGrp = { id = "g_caravan", groupType = "TRADER", resources = { supplies = 10 } }
+        local traderGrp = { id = "g_caravan", groupType = "TRADER", resources = { food = 20, water = 20, materials = 10 } }
         local barter = assert(SettlementOps.ResolveTraderBarter(traderGrp, starvingAI, 60))
         assert(barter.traded == true and barter.savedFromStarvation == true,
             "caravan barter must rescue starving settlement")

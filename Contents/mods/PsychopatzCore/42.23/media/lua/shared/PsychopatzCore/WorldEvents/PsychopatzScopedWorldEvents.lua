@@ -31,13 +31,19 @@ ScopedWorldEvents.SCOPES = {
 
 ScopedWorldEvents.EFFECT_SPECS = {
     foodAvailabilityPressure = { mode = "additive", neutral = 0, min = -1, max = 2 },
+    waterAvailabilityPressure = { mode = "additive", neutral = 0, min = -1, max = 2 },
     scavengingYieldMultiplier = { mode = "multiplier", neutral = 1, min = 0.1, max = 4 },
+    upkeepDrainMultiplier = { mode = "multiplier", neutral = 1, min = 0.25, max = 3 },
     hostileActivityMultiplier = { mode = "multiplier", neutral = 1, min = 0.1, max = 4 },
     travelRisk = { mode = "additive", neutral = 0, min = -1, max = 2 },
     moralePressure = { mode = "additive", neutral = 0, min = -2, max = 2 },
     medicalDemand = { mode = "additive", neutral = 0, min = -1, max = 2 },
+    ammoDemand = { mode = "additive", neutral = 0, min = -1, max = 2 },
+    materialsDecayPressure = { mode = "additive", neutral = 0, min = -1, max = 2 },
     tradeScarcity = { mode = "additive", neutral = 0, min = -1, max = 2 },
     caravanRisk = { mode = "additive", neutral = 0, min = -1, max = 2 },
+    recruitmentMultiplier = { mode = "multiplier", neutral = 1, min = 0.25, max = 3 },
+    raidFrequencyMultiplier = { mode = "multiplier", neutral = 1, min = 0.25, max = 3 },
 }
 
 ScopedWorldEvents.Internal = ScopedWorldEvents.Internal or {}
@@ -90,6 +96,12 @@ function I.pushHistory(reg, ev, reason, nowHours)
     reg._historyRing:ToArray(reg._history)
 end
 
+function I.bumpRevision(reg)
+    reg._revision = (tonumber(reg._revision) or 0) + 1
+    reg._effectCache = {}
+    reg._effectCacheCount = 0
+end
+
 local function removeActive(reg, eventID, reason, nowHours, notify)
     local ev = reg._activeByID[eventID]
     if not ev then return nil end
@@ -101,6 +113,7 @@ local function removeActive(reg, eventID, reason, nowHours, notify)
             break
         end
     end
+    I.bumpRevision(reg)
     I.pushHistory(reg, ev, reason, nowHours)
     if notify ~= false then
         I.dispatchListeners(reg._listeners.expired, ev, {
@@ -124,6 +137,7 @@ function Registry:Register(spec, opts)
         I.unindexEvent(self, existing)
         self._activeByID[ev.eventID] = ev
         I.indexEvent(self, ev)
+        I.bumpRevision(self)
         self._metrics.updated = self._metrics.updated + 1
         if opts.notify ~= false then
             I.dispatchListeners(self._listeners.registered, ev, { action = "updated", source = ev.source })
@@ -147,6 +161,7 @@ function Registry:Register(spec, opts)
     self._activeByID[ev.eventID] = ev
     self._activeOrder[#self._activeOrder + 1] = ev.eventID
     I.indexEvent(self, ev)
+    I.bumpRevision(self)
     self._metrics.registered = self._metrics.registered + 1
     if opts.notify ~= false then
         I.dispatchListeners(self._listeners.registered, ev, { action = "registered", source = ev.source })
@@ -208,6 +223,9 @@ function ScopedWorldEvents.NewRegistry(options)
         _activeByID = {}, _activeOrder = {},
         _byScopeGlobal = {}, _byRegion = {}, _byFaction = {},
         _bySettlement = {}, _byLocalArea = {}, _byEffectTag = {},
+        _revision = 0,
+        _effectCache = {},
+        _effectCacheCount = 0,
         _historyRing = RingCache.NewList(maxHistory),
         _history = {},
         _listeners = { registered = {}, expired = {}, state_loaded = {} },
@@ -225,6 +243,8 @@ function ScopedWorldEvents.Remove(eventID, opts) return ScopedWorldEvents._defau
 function ScopedWorldEvents.Get(eventID) return ScopedWorldEvents._default:Get(eventID) end
 function ScopedWorldEvents.QueryActive(opts, nowHours) return ScopedWorldEvents._default:QueryActive(opts, nowHours) end
 function ScopedWorldEvents.AggregateEffects(opts, nowHours) return ScopedWorldEvents._default:AggregateEffects(opts, nowHours) end
+function ScopedWorldEvents.GetRevision() return ScopedWorldEvents._default:GetRevision() end
+function ScopedWorldEvents.ClearEffectCache() return ScopedWorldEvents._default:ClearEffectCache() end
 function ScopedWorldEvents.PruneExpired(nowHours, opts) return ScopedWorldEvents._default:PruneExpired(nowHours, opts) end
 function ScopedWorldEvents.GetHistory(limit) return ScopedWorldEvents._default:GetHistory(limit) end
 function ScopedWorldEvents.GetStats() return ScopedWorldEvents._default:GetStats() end
@@ -329,6 +349,24 @@ function ScopedWorldEvents.InstallPersistenceHooks()
     StoreManager.registerSaveCallback("core.scoped_world_events", function()
         if persistenceAllowed() then ScopedWorldEvents.SaveToModData() end
     end)
+    if type(StoreManager.registerUnmountCallback) == "function" then
+        StoreManager.registerUnmountCallback("core.world_economy_caches", function()
+            ScopedWorldEvents.ClearEffectCache()
+            local sw = PsychopatzCore and PsychopatzCore.SurvivorWorld or nil
+            if sw and sw.RosterPool and type(sw.RosterPool.ClearCache) == "function" then
+                sw.RosterPool.ClearCache()
+            end
+            if sw and sw.EntityWealth and type(sw.EntityWealth.ClearCache) == "function" then
+                sw.EntityWealth.ClearCache()
+            end
+            local actors = PsychopatzCore and PsychopatzCore.Actors or nil
+            if actors and actors.LoadoutMarketSenseBridge
+                and type(actors.LoadoutMarketSenseBridge.InvalidateCache) == "function"
+            then
+                actors.LoadoutMarketSenseBridge.InvalidateCache()
+            end
+        end)
+    end
     return true
 end
 

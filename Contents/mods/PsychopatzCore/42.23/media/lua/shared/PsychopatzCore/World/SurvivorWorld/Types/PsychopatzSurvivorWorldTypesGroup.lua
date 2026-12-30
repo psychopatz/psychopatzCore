@@ -77,6 +77,19 @@ function Types.NormalizeGroup(value, worldSeed, groupID)
         resources = I.NormalizeResources(
             value.resources or value.supplies
         ),
+        lastUpkeepAt = value.lastUpkeepAt ~= nil
+            and math.max(0, I.Finite(value.lastUpkeepAt, 0)) or nil,
+        starvationHours = math.max(0, I.Finite(value.starvationHours, 0)),
+        fortificationLevel = math.max(
+            0,
+            math.min(1, I.Finite(value.fortificationLevel, 0))
+        ),
+        wealthPoints = math.max(0, math.floor(I.Finite(value.wealthPoints, 0))),
+        shortageCycles = math.max(0, math.floor(I.Finite(value.shortageCycles, 0))),
+        lastRaidedAt = value.lastRaidedAt ~= nil
+            and math.max(0, I.Finite(value.lastRaidedAt, 0)) or nil,
+        lastAITradeAt = value.lastAITradeAt ~= nil
+            and math.max(0, I.Finite(value.lastAITradeAt, 0)) or nil,
         morale = math.max(
             0,
             math.min(1, I.Finite(value.morale, 0))

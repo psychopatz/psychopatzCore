@@ -105,6 +105,7 @@
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/radio_incoming_call_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ]
@@ -751,6 +752,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
@@ -1029,6 +1031,12 @@
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
+    "PsychopatzLoadoutBuiltins": [
+      "tests/domains/world_survivors/world_economy_roster_pool_test.lua"
+    ],
+    "PsychopatzLoadoutMarketSenseBridge": [
+      "tests/domains/world_survivors/world_economy_roster_pool_test.lua"
+    ],
     "PsychopatzLocationCallout": [
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua"
     ],
@@ -1182,6 +1190,9 @@
     ],
     "PsychopatzRelationshipDebugWindow": [
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
+    ],
+    "PsychopatzScopedWorldEvents": [
+      "tests/domains/world_survivors/world_economy_roster_pool_test.lua"
     ],
     "PsychopatzSemantic": [
       "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
@@ -1346,6 +1357,7 @@
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
@@ -1797,6 +1809,7 @@
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/radio_incoming_call_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
+      "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
@@ -1933,6 +1946,20 @@
     ]
   },
   "case_index": {
+    "6-resource Upkeep, fortification decay, player immunity, and Raid medical stabilization": [
+      {
+        "file": "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+        "start": 216,
+        "end": 265
+      }
+    ],
+    "6-resource lifecycle scalars persist cleanly through compact encode/decode": [
+      {
+        "file": "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+        "start": 15,
+        "end": 82
+      }
+    ],
     "D0 PC_WorldOutline enforces priority leases, restores lower owners on clear, and cleans up per-owner without leaks": [
       {
         "file": "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
@@ -1945,6 +1972,27 @@
         "file": "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
         "start": 52,
         "end": 91
+      }
+    ],
+    "EntityWealth RimWorld WP, hysteresis bands, progressive recruitment, and pressure signals": [
+      {
+        "file": "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+        "start": 159,
+        "end": 214
+      }
+    ],
+    "PopulationRegistry supports dynamic runtime resolvers without breaking serialization": [
+      {
+        "file": "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+        "start": 353,
+        "end": 375
+      }
+    ],
+    "ScopedWorldEvents O(1) revision cache, new effect specs, and unmount reset": [
+      {
+        "file": "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+        "start": 267,
+        "end": 298
       }
     ],
     "actor_archetype_registry": [
@@ -2896,7 +2944,7 @@
       {
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
         "start": 332,
-        "end": 490
+        "end": 496
       }
     ],
     "dynamically_discovers_modded_weather_signals_hooks_and_observer_gated_feed": [
@@ -3700,8 +3748,8 @@
     "profiler_adapter": [
       {
         "file": "tests/domains/bridge_compat/bridge_and_adopters_test.lua",
-        "start": 492,
-        "end": 575
+        "start": 498,
+        "end": 581
       }
     ],
     "profiler_capture": [
@@ -3737,6 +3785,13 @@
         "file": "tests/domains/debug_profiler_kernel/profiler_telemetry_test.lua",
         "start": 465,
         "end": 544
+      }
+    ],
+    "promoted archetypes, rarity rolling, RosterPool stacking, and modder category derivation": [
+      {
+        "file": "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+        "start": 84,
+        "end": 157
       }
     ],
     "provider_registration_filtering_and_zero_cost_off_live_feed_on": [
@@ -3933,6 +3988,13 @@
         "file": "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
         "start": 37,
         "end": 69
+      }
+    ],
+    "roleKitModifiers equips civilian-archetype guards + LoadoutMarketSenseBridge prosperity alignment": [
+      {
+        "file": "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+        "start": 300,
+        "end": 351
       }
     ],
     "rule_based_4wall_stage_isolation_dedup_unshear_anchor_lock_and_zero_alloc": [

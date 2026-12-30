@@ -22,13 +22,13 @@ FactionProfiles.Register("refugee", {
         "leader", "trader", "guard", "medic", "caregiver", "scavenger",
     },
     roleArchetypes = {
-        leader    = { "general", "drifter" },
-        guard     = { "guard.sidearm", "scavenger" },
+        leader    = { "general", "drifter", "farmer" },
+        guard     = { "outdoorsman", "scavenger", "police", "builder" },
         medic     = "medic",
-        scavenger = "scavenger",
-        caregiver = { "general", "provisioner" },
-        trader    = { "drifter", "general" },
-        civilian  = { "drifter", "general" },
+        scavenger = { "scavenger", "drifter" },
+        caregiver = { "general", "provisioner", "farmer", "homegoods" },
+        trader    = { "drifter", "general", "pawnbroker" },
+        civilian  = { "drifter", "general", "farmer", "outfitter", "archivist" },
     },
     kitModifiers = {
         slotBias = {

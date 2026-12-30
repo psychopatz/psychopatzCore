@@ -23,14 +23,14 @@ FactionProfiles.Register("looter", {
         "leader", "raider", "enforcer", "scavenger", "guard", "medic",
     },
     roleArchetypes = {
-        leader     = { "arms", "guard.shotgun" },
-        lieutenant = { "guard.sidearm", "arms" },
-        enforcer   = { "guard.shotgun", "guard.sidearm" },
-        raider     = { "scavenger", "guard.sidearm" },
-        guard      = { "guard.sidearm", "guard.shotgun" },
+        leader     = { "arms", "police", "scavenger" },
+        lieutenant = { "police", "arms", "outdoorsman" },
+        enforcer   = { "butcher", "blacksmith", "police", "arms", "scavenger" },
+        raider     = { "scavenger", "drifter", "outdoorsman", "mechanic" },
+        guard      = { "scavenger", "police", "arms", "butcher" },
         scavenger  = "scavenger",
         medic      = "medic",
-        civilian   = "scavenger",
+        civilian   = { "scavenger", "drifter" },
     },
     kitModifiers = {
         slotBias = {

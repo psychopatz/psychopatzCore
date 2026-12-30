@@ -55,6 +55,7 @@ local buildTraitSet = Internal.buildTraitSet
 local mergeKitPatch = Internal.mergeKitPatch
 local combineBias = Internal.combineBias
 local collectTraitLoadoutEffects = Internal.collectTraitLoadoutEffects
+local applyRoleKitModifiers = Internal.applyRoleKitModifiers
 local applyWorldContextModifiers = Internal.applyWorldContextModifiers
 local resolveSlotEntry = Internal.resolveSlotEntry
 local isFirearmType = Internal.isFirearmType
@@ -116,6 +117,14 @@ function Resolver.Resolve(definition, options)
                 slotBiases[tostring(k)] = combineBias(slotBiases[tostring(k)], b)
             end
         end
+    end
+
+    -- 2b. Role combat/utility kit overlay (separates factionRole from archetypeID).
+    if type(applyRoleKitModifiers) == "function" and ctx.factionRole then
+        local explicitRoleMods = options.roleKitModifiers
+            or (type(options.factionKitModifiers) == "table" and options.factionKitModifiers.roleKitModifiers)
+            or nil
+        kit = applyRoleKitModifiers(kit, slotBiases, ctx.factionRole, explicitRoleMods)
     end
 
     -- 3. Priority-sorted self-registering LoadoutPools overrides.
