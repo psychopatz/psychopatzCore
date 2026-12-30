@@ -112,6 +112,7 @@ RATCHET_METRICS = (
 )
 
 ZERO_GUARD_METRICS = (
+    "forwarding_stubs",
     "duplicate_mod_paths",
     "raw_isServer_isClient",
     "raw_sendClientCommand",
@@ -180,6 +181,18 @@ def is_init_entrypoint(rel_path: str) -> bool:
     return name.startswith("00_") or name.endswith("_Init.lua")
 
 
+def is_composition_root(rel_path: str, code_no_comments: str, raw_loc: int) -> bool:
+    if raw_loc >= 35 or is_init_entrypoint(rel_path):
+        return False
+    code_lines = [ln.strip() for ln in code_no_comments.splitlines() if ln.strip()]
+    if not code_lines or len(code_lines) > 25:
+        return False
+    joined = "\n".join(code_lines)
+    if re.search(r"\bfunction\b", joined):
+        return False
+    return len(REQUIRE_RE.findall(joined)) >= 2
+
+
 def is_forwarding_stub(rel_path: str, code_no_comments: str, raw_loc: int) -> bool:
     if raw_loc >= 35 or is_init_entrypoint(rel_path):
         return False
@@ -188,16 +201,13 @@ def is_forwarding_stub(rel_path: str, code_no_comments: str, raw_loc: int) -> bo
     code_lines = [ln.strip() for ln in code_no_comments.splitlines() if ln.strip()]
     if not code_lines:
         return True
-    if len(code_lines) > 18:
+    if len(code_lines) > 6:
         return False
     joined = "\n".join(code_lines)
-    has_func = bool(re.search(r"\bfunction\b", joined))
-    has_req = bool(REQUIRE_RE.search(joined))
-    if not has_func and has_req:
-        return True
-    if len(code_lines) <= 4 and not has_func:
-        return True
-    return False
+    if re.search(r"\b(?:function|if|for|while)\b", joined):
+        return False
+    reqs = REQUIRE_RE.findall(joined)
+    return len(reqs) == 1
 
 
 def build_global_index(
@@ -313,6 +323,7 @@ def scan_repo(
         "versioned_files": 0,
         "tiny_files": 0,
         "forwarding_stubs": 0,
+        "composition_roots": 0,
         "tiny_data_packs": 0,
         "micro_helpers": 0,
         "warn_large_files": 0,
@@ -404,6 +415,8 @@ def scan_repo(
                     metrics["tiny_files"] += 1
                     if is_data_pack(rel_path) or is_init_entrypoint(rel_path):
                         metrics["tiny_data_packs"] += 1
+                    elif is_composition_root(rel_path, code_no_comments, loc):
+                        metrics["composition_roots"] += 1
                     elif is_forwarding_stub(rel_path, code_no_comments, loc):
                         metrics["forwarding_stubs"] += 1
                         details["stubs"].append({"path": rel_path, "loc": loc, "code_loc": code_loc})
