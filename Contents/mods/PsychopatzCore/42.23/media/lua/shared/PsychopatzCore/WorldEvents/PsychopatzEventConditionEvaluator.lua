@@ -4,6 +4,7 @@
 
 local ResourceUpkeep = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldResourceUpkeep"
 local SettlementOps = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldSettlementOps"
+local WorldBinding = require "PsychopatzCore/WorldEvents/PsychopatzEventWorldBinding"
 
 PsychopatzCore = PsychopatzCore or {}
 local Evaluator = rawget(PsychopatzCore, "EventConditionEvaluator") or {}
@@ -146,12 +147,78 @@ _predicates.is_player_base = function(c, ctx)
     return (isPB == true) == want
 end
 
+_predicates.nearby_hostile_group = function(c, ctx)
+    local cand = WorldBinding.FindCandidate({
+        kind = "hostile_group",
+        maxDistance = tonumber(c.maxDistance) or 550,
+        minLivingMembers = tonumber(c.minLivingMembers) or 2,
+    }, { scope = ctx.scope, scopeID = ctx.scopeID, entity = ctx.entity, x = ctx.x, y = ctx.y }, {
+        world = ctx.world, actorsRegistry = ctx.actorsRegistry,
+    })
+    local want = c.present ~= false
+    return (cand ~= nil) == want
+end
+
+_predicates.nearby_caravan_group = function(c, ctx)
+    local cand = WorldBinding.FindCandidate({
+        kind = "caravan_group",
+        maxDistance = tonumber(c.maxDistance) or 550,
+        minLivingMembers = tonumber(c.minLivingMembers) or 1,
+    }, { scope = ctx.scope, scopeID = ctx.scopeID, entity = ctx.entity, x = ctx.x, y = ctx.y }, {
+        world = ctx.world, actorsRegistry = ctx.actorsRegistry,
+    })
+    local want = c.present ~= false
+    return (cand ~= nil) == want
+end
+
+function Evaluator.HasPredicate(kind)
+    return type(_predicates[tostring(kind or "")]) == "function"
+end
+
 function Evaluator.RegisterPredicate(kind, fn)
     if type(kind) ~= "string" or kind == "" or type(fn) ~= "function" then
         return false, "invalid_predicate"
     end
     _predicates[kind] = fn
     return true
+end
+
+function Evaluator.Explain(cond, ctx, trace)
+    trace = type(trace) == "table" and trace or {}
+    if cond == nil then return true, trace end
+    if type(cond) ~= "table" then
+        trace[#trace + 1] = { ok = false, label = "invalid_condition" }
+        return false, trace
+    end
+    local kind = tostring(cond.kind or cond.type or "")
+    local allList = type(cond.all) == "table" and cond.all or (kind == "all" and type(cond.rules) == "table" and cond.rules or nil)
+    if allList then
+        local allOk = true
+        for i = 1, #allList do
+            if not Evaluator.Explain(allList[i], ctx, trace) then allOk = false end
+        end
+        return allOk, trace
+    end
+    local anyList = type(cond.any) == "table" and cond.any or (kind == "any" and type(cond.rules) == "table" and cond.rules or nil)
+    if anyList then
+        local anyOk = (#anyList == 0)
+        for i = 1, #anyList do
+            if Evaluator.Explain(anyList[i], ctx, trace) then anyOk = true end
+        end
+        return anyOk, trace
+    end
+    local neg = type(cond["not"]) == "table" and cond["not"]
+        or (type(cond.negate) == "table" and cond.negate)
+        or (kind == "not" and type(cond.rule) == "table" and cond.rule) or nil
+    if neg then
+        local innerOk = Evaluator.Evaluate(neg, ctx)
+        local ok = not innerOk
+        trace[#trace + 1] = { ok = ok, label = "not(" .. tostring(neg.kind or neg.type or "rule") .. ")" }
+        return ok, trace
+    end
+    local ok = Evaluator.Evaluate(cond, ctx)
+    trace[#trace + 1] = { ok = ok, label = kind ~= "" and kind or "unknown" }
+    return ok, trace
 end
 
 function Evaluator.Evaluate(cond, ctx)

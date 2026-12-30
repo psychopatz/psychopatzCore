@@ -218,6 +218,12 @@ function ISPsychopatzWorldEventsWindow:rebuildDetails()
     local stInfo = string.format("Scope: %s (%s) | Stage %d/%d (%s)",
         tostring(item.scopeLabel), tostring(item.scope), item.stage or 1, item.maxStages or 1, tostring(item.stageLabel))
     self:addDetail(stInfo, { muted = true })
+    if item.boundLabel then
+        local mc = tonumber(item.boundMemberCount)
+        local bLine = "Grounded Threat: " .. tostring(item.boundLabel)
+            .. (mc and mc > 0 and (" (" .. tostring(mc) .. " active)") or "")
+        self:addDetail(bLine, { accent = true })
+    end
 
     if #(item.progress or {}) > 0 then
         self:addDetail("Resolution Goals:", { accent = true })

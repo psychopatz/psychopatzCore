@@ -7,6 +7,7 @@ local Util = require "PsychopatzCore/Actors/PsychopatzActorUtil"
 local ScopedWorldEvents = require "PsychopatzCore/WorldEvents/PsychopatzScopedWorldEvents"
 local Archetypes = require "PsychopatzCore/WorldEvents/PsychopatzEventArchetypeRegistry"
 local Evaluator = require "PsychopatzCore/WorldEvents/PsychopatzEventConditionEvaluator"
+local WorldBinding = require "PsychopatzCore/WorldEvents/PsychopatzEventWorldBinding"
 local SettlementOps = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldSettlementOps"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -27,6 +28,15 @@ Scheduler.FREQUENCY_PROFILES = {
 
 local _cursor = 0
 local _lastBucketByScope = {}
+local _cooldownByKey = {}
+
+function Scheduler.RecordEnded(eventType, scope, scopeID, endedAt)
+    if not eventType or not scope then return end
+    local key = tostring(eventType) .. ":" .. tostring(scope) .. ":" .. tostring(scopeID or "global")
+    local prev = tonumber(_cooldownByKey[key])
+    local at = tonumber(endedAt) or 0
+    if not prev or at > prev then _cooldownByKey[key] = at end
+end
 
 local function callReg(reg, method, ...)
     local fn = reg and reg[method]
@@ -142,13 +152,45 @@ function Scheduler.CanStart(archetypeOrID, target, nowHours, options)
     end
 
     if options.ignoreCooldown ~= true then
-        local history = options._history or callReg(reg, "GetHistory", 64) or {}
-        if isOnCooldown(def, scope, scopeID, tonumber(nowHours) or 0, profile.cooldownMult, history) then
-            return false, "on_cooldown"
+        local cd = math.max(0, (tonumber(def.cooldownHours) or 0) * (tonumber(profile.cooldownMult) or 1.0))
+        if cd > 0 then
+            if reg == ScopedWorldEvents and options._history == nil then
+                local cKey = tostring(def.id) .. ":" .. tostring(scope) .. ":" .. tostring(scopeID or "global")
+                local lastEnd = tonumber(_cooldownByKey[cKey])
+                if lastEnd and ((tonumber(nowHours) or 0) - lastEnd) < cd then
+                    return false, "on_cooldown"
+                end
+            else
+                local history = options._history or callReg(reg, "GetHistory", 64) or {}
+                if isOnCooldown(def, scope, scopeID, tonumber(nowHours) or 0, profile.cooldownMult, history) then
+                    return false, "on_cooldown"
+                end
+            end
         end
     end
 
+    if type(def.worldBinding) == "table" and def.worldBinding.required == true and options.force ~= true then
+        local cand, bindErr = WorldBinding.FindCandidate(def.worldBinding, target, options)
+        if not cand then return false, "world_binding_unavailable:" .. tostring(bindErr or "none") end
+    end
+
     return true, "eligible"
+end
+
+function Scheduler.ExplainEligibility(archetypeOrID, target, nowHours, evalCtx, options)
+    local def = type(archetypeOrID) == "table" and archetypeOrID or Archetypes.Get(archetypeOrID)
+    if not def then return { eligible = false, reason = "archetype_not_found", trace = {} } end
+    local ok, reason = Scheduler.CanStart(def, target, nowHours, options)
+    local trace = { { ok = ok, label = "scheduler:" .. tostring(reason) } }
+    local condOk = true
+    for ti = 1, #(def.triggers or {}) do
+        local tr = def.triggers[ti]
+        if tr.kind == "storyteller" and tr.conditions then
+            condOk = Evaluator.Explain(tr.conditions, evalCtx, trace)
+            break
+        end
+    end
+    return { eligible = ok and condOk, reason = ok and (condOk and "eligible" or "conditions_unmet") or reason, trace = trace }
 end
 
 function Scheduler.PickStorytellerEvent(worldSeed, scope, scopeID, nowHours, evalCtx, options)
@@ -176,7 +218,8 @@ function Scheduler.PickStorytellerEvent(worldSeed, scope, scopeID, nowHours, eva
     if options.force ~= true and #activeForScope >= scopeCap then
         return nil, "scope_cap_reached"
     end
-    local history = options.ignoreCooldown == true and {} or (options._history or callReg(reg, "GetHistory", 64) or {})
+    local history = (options.ignoreCooldown == true or reg == ScopedWorldEvents) and nil
+        or (options._history or callReg(reg, "GetHistory", 64) or {})
     local checkOpts = {
         registry = reg,
         frequencyLevel = options.frequencyLevel,
@@ -231,7 +274,8 @@ function Scheduler.TickStoryteller(scopesList, nowHours, options)
     local lifecycle = PsychopatzCore and PsychopatzCore.EventLifecycle or nil
 
     local reg = options.registry or ScopedWorldEvents
-    local sharedHistory = options.ignoreCooldown == true and {} or (callReg(reg, "GetHistory", 64) or {})
+    local sharedHistory = (options.ignoreCooldown == true or reg == ScopedWorldEvents) and nil
+        or (callReg(reg, "GetHistory", 64) or {})
     local pickOpts = {
         registry = reg,
         frequencyLevel = options.frequencyLevel,
@@ -271,6 +315,7 @@ end
 function Scheduler.ResetCache()
     _cursor = 0
     _lastBucketByScope = {}
+    _cooldownByKey = {}
 end
 
 return Scheduler

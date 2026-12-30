@@ -169,6 +169,8 @@ local function buildEventRow(ev, nowHours, providerCtx)
         end
     end
 
+    local defRewards = def and type(def.resolution) == "table" and type(def.resolution.rewards) == "table"
+        and def.resolution.rewards or nil
     return {
         eventID = ev.eventID, archetypeID = tostring(archID),
         category = tostring(meta.category or (def and def.category) or "resource"),
@@ -178,6 +180,9 @@ local function buildEventRow(ev, nowHours, providerCtx)
         stageLabel = tostring(meta.stageLabel or (def and def.label) or ev.eventType),
         severity = tonumber(ev.severity) or 0.5, startsAt = tonumber(ev.startsAt) or 0,
         endsAt = endsAt, remainingHours = rem,
+        boundLabel = meta.boundLabel, boundMemberCount = tonumber(meta.boundMemberCount),
+        boundEntityID = meta.boundEntityID, boundEntityKind = meta.boundEntityKind,
+        rewards = defRewards,
         progress = buildProgressList(ev, def), effectsLines = formatEffectsLines(ev.effects),
         sections = sections, x = tonumber(meta.x), y = tonumber(meta.y),
         hasCoords = tonumber(meta.x) ~= nil and tonumber(meta.y) ~= nil,

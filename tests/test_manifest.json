@@ -949,7 +949,13 @@
       "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
+    "PsychopatzEventTemplates": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
+    ],
     "PsychopatzEventTriggerIndex": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
+    ],
+    "PsychopatzEventWorldBinding": [
       "tests/domains/world_survivors/world_event_primitives_test.lua"
     ],
     "PsychopatzFactionBannerRenderer": [
@@ -1378,6 +1384,7 @@
       "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+      "tests/domains/world_survivors/world_event_primitives_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
@@ -1977,8 +1984,8 @@
     "10 starter archetypes self-register, validate cleanly, and support non-destructive :Extend()": [
       {
         "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
-        "start": 42,
-        "end": 69
+        "start": 48,
+        "end": 75
       }
     ],
     "6-resource Upkeep, fortification decay, player immunity, and Raid medical stabilization": [
@@ -1998,8 +2005,8 @@
     "ConsequenceBridge dispatches consumers and WorldEventsSync caches O(1) snapshots with pluggable providers": [
       {
         "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
-        "start": 236,
-        "end": 281
+        "start": 262,
+        "end": 307
       }
     ],
     "D0 PC_WorldOutline enforces priority leases, restores lower owners on clear, and cleans up per-owner without leaks": [
@@ -2019,8 +2026,8 @@
     "DebugTriggers auto-discovers registered Core event archetypes": [
       {
         "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
-        "start": 283,
-        "end": 289
+        "start": 309,
+        "end": 315
       }
     ],
     "EntityWealth RimWorld WP, hysteresis bands, progressive recruitment, and pressure signals": [
@@ -2439,8 +2446,8 @@
     "budget scheduler enforces frequency profiles, mutual exclusion, cooldowns, and player-base immunity": [
       {
         "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
-        "start": 95,
-        "end": 141
+        "start": 101,
+        "end": 147
       }
     ],
     "builtin_population_entries_validate_and_future_mod_plugs_in_cleanly": [
@@ -2565,8 +2572,8 @@
     "condition evaluator handles compound predicates and custom predicates": [
       {
         "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
-        "start": 71,
-        "end": 93
+        "start": 77,
+        "end": 99
       }
     ],
     "container_sync_authority": [
@@ -3517,8 +3524,8 @@
     "multi-stage escalation, RecordDelivery resolution, follow-up relief, and rootEventID loop guard": [
       {
         "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
-        "start": 143,
-        "end": 185
+        "start": 149,
+        "end": 191
       }
     ],
     "multi_actor_circle_depth2_effects_actions_and_episodic_memory": [
@@ -4007,8 +4014,8 @@
     "reactive TriggerIndex routes pressure, outcome, and market_stress signals with O(1) lookup": [
       {
         "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
-        "start": 213,
-        "end": 234
+        "start": 239,
+        "end": 260
       }
     ],
     "registers_known_dialogue_when_keys": [
@@ -4462,8 +4469,8 @@
     "spatial mirroring publishes SurvivorWorld.Events only for spatial archetypes and cancels on resolution": [
       {
         "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
-        "start": 187,
-        "end": 211
+        "start": 193,
+        "end": 237
       }
     ],
     "spatial_callout_spot_dynamic_rooms_pois_modded_and_hooks": [
@@ -4765,6 +4772,13 @@
         "file": "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
         "start": 7,
         "end": 79
+      }
+    ],
+    "templates, cross-ref AuditAll, ExplainEligibility, contributor rewards, and 1-hop refugee chain work end-to-end": [
+      {
+        "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
+        "start": 317,
+        "end": 392
       }
     ],
     "three_axis_vad_separates_panic_grief_defiance_and_feeds_pad": [

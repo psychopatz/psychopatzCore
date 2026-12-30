@@ -32,6 +32,12 @@ Archetypes.Register("medical_outbreak", {
         progressGoals = {
             { metric = "deliver:medical", target = 15, label = "Deliver medical supplies" },
         },
+        rewards = {
+            minContributionRatio = 0.25,
+            standingDelta = 16,
+            traderTrustDelta = 14,
+            bountyMultiplier = 1.45,
+        },
         onResolve = {
             resourceShocks = { medical = 8 },
             followUpEventID = "relief_recovery",

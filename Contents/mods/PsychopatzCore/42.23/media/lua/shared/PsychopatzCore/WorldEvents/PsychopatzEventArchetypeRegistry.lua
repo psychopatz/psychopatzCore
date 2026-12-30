@@ -288,9 +288,12 @@ Archetypes.BUILTIN_MODULES = {
     "PsychopatzCore/Definitions/WorldEvents/WinterFreeze",
     "PsychopatzCore/Definitions/WorldEvents/TradeBoom",
     "PsychopatzCore/Definitions/WorldEvents/ReliefRecovery",
+    "PsychopatzCore/Definitions/WorldEvents/AmmoCrisis",
+    "PsychopatzCore/Definitions/WorldEvents/RefugeeInflux",
 }
 
 function Archetypes.EnsureBuiltins()
+    pcall(require, "PsychopatzCore/WorldEvents/PsychopatzEventTemplates")
     local loaded = 0
     for i = 1, #Archetypes.BUILTIN_MODULES do
         local modPath = Archetypes.BUILTIN_MODULES[i]

@@ -49,9 +49,19 @@ Archetypes.Register("food_crisis", {
         progressGoals = {
             { metric = "deliver:food", target = 25, label = "Deliver food supplies" },
         },
+        rewards = {
+            minContributionRatio = 0.25,
+            standingDelta = 15,
+            traderTrustDelta = 12,
+            bountyMultiplier = 1.38,
+        },
         onResolve = {
             resourceShocks = { food = 10 },
             followUpEventID = "relief_recovery",
+        },
+        onExpireUnresolved = {
+            escalateToEventID = "refugee_influx",
+            targetScope = "nearest_friendly_settlement",
         },
     },
     presentation = {

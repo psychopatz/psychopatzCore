@@ -10,6 +10,9 @@ local function loadEventModules()
     local Lifecycle = require "PsychopatzCore/WorldEvents/PsychopatzEventLifecycleEngine"
     local TriggerIndex = require "PsychopatzCore/WorldEvents/PsychopatzEventTriggerIndex"
     local Sync = require "PsychopatzCore/WorldEvents/PsychopatzWorldEventsSync"
+    local WorldBinding = require "PsychopatzCore/WorldEvents/PsychopatzEventWorldBinding"
+    local Templates = require "PsychopatzCore/WorldEvents/PsychopatzEventTemplates"
+    local SurvivorWorld = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorld"
     local SpatialEvents = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldEvents"
     Archetypes.EnsureBuiltins()
     return {
@@ -21,6 +24,9 @@ local function loadEventModules()
         Lifecycle = Lifecycle,
         TriggerIndex = TriggerIndex,
         Sync = Sync,
+        WorldBinding = WorldBinding,
+        Templates = Templates,
+        SurvivorWorld = SurvivorWorld,
         SpatialEvents = SpatialEvents,
     }
 end
@@ -188,23 +194,43 @@ T.suite("world_survivors.world_event_primitives", function()
         local M = loadEventModules()
         M.Bridge.ResetAllCaches()
         local reg = M.ScopedEvents.NewRegistry()
+        local world = M.SurvivorWorld.ActivateRuntime({ worldSeed = 777 })
+        world:UpsertFaction({ id = "fac_town", name = "Town", archetypeID = "settler" })
+        world:UpsertFaction({ id = "fac_raiders", name = "Road Raiders", archetypeID = "looter" })
         local comm = makeSettlement("s_spatial_town", { x = 11200, y = 8900 })
+        comm.factionID = "fac_town"
+        world:UpsertCommunity(comm)
 
         local macroEv = M.Lifecycle.Start("food_crisis", { scope = "settlement", scopeID = comm.id, entity = comm }, {
-            nowHours = 10, registry = reg, frequencyLevel = 3,
+            nowHours = 10, registry = reg, frequencyLevel = 3, world = world,
         })
         T.truthy(macroEv.metadata.spatialEventID == nil, "macro event creates zero spatial map clutter")
 
-        local spEv = M.Lifecycle.Start("bandit_targeting", { scope = "settlement", scopeID = comm.id, entity = comm }, {
-            nowHours = 12, registry = reg, frequencyLevel = 3,
+        -- Without any real nearby hostile group, bandit_targeting is strictly blocked!
+        local noBandit, noReason = M.Lifecycle.Start("bandit_targeting", { scope = "settlement", scopeID = comm.id, entity = comm }, {
+            nowHours = 12, registry = reg, frequencyLevel = 3, world = world,
         })
-        T.truthy(spEv ~= nil, "bandit_targeting started")
+        T.truthy(noBandit == nil, "bandit_targeting blocked when no real hostile group exists nearby")
+        T.truthy(string.find(tostring(noReason), "world_binding_unavailable", 1, true) ~= nil, "reason reports world_binding_unavailable")
+
+        -- Seed a real nearby LOOTER group -> bandit_targeting binds to it and anchors on approach corridor
+        world:UpsertGroup({
+            id = "grp_road_raiders", factionID = "fac_raiders", groupType = "LOOTER",
+            location = { x = 11500, y = 8900, z = 0 },
+            memberActorIDs = { "r_1", "r_2", "r_3", "r_4" },
+        })
+        local spEv = M.Lifecycle.Start("bandit_targeting", { scope = "settlement", scopeID = comm.id, entity = comm }, {
+            nowHours = 12, registry = reg, frequencyLevel = 3, world = world,
+        })
+        T.truthy(spEv ~= nil, "bandit_targeting starts when real LOOTER group is nearby")
+        T.equal(spEv.metadata.boundEntityID, "grp_road_raiders", "bound directly to real LOOTER group")
+        T.truthy(spEv.metadata.x > 11200 and spEv.metadata.x < 11500, "spatial anchor placed on approach corridor between settlement and raiders")
         local spID = spEv.metadata.spatialEventID
         T.truthy(spID ~= nil, "spatial archetype mirrors into SurvivorWorld.Events")
-        T.truthy(M.SpatialEvents._events[spID] ~= nil, "spatial record active in ledger")
+        T.equal(M.SpatialEvents._events[spID].payload.hostileGroupID, "grp_road_raiders", "spatial payload carries real hostileGroupID")
 
-        M.Lifecycle.RecordProgress(spEv.eventID, "clear_scene", 1, { kind = "player" }, {
-            nowHours = 15, registry = reg, entity = comm,
+        M.Lifecycle.RecordProgress(spEv.eventID, "clear_scene", 1, { kind = "player", username = "Rick" }, {
+            nowHours = 15, registry = reg, entity = comm, world = world,
         })
         T.truthy(reg:Get(spEv.eventID) == nil, "bandit_targeting resolved via clear_scene")
         T.truthy(M.SpatialEvents._events[spID] == nil, "spatial record automatically cancelled on resolution")
@@ -286,6 +312,83 @@ T.suite("world_survivors.world_event_primitives", function()
         Triggers.SyncWorldEventArchetypes()
         T.truthy(Triggers.Get("we_arch_food_crisis") ~= nil, "food_crisis debug trigger auto-registered")
         T.truthy(Triggers.Get("we_arch_bandit_targeting") ~= nil, "bandit_targeting debug trigger auto-registered")
+    end)
+
+    T.test("templates, cross-ref AuditAll, ExplainEligibility, contributor rewards, and 1-hop refugee chain work end-to-end", function()
+        local M = loadEventModules()
+        M.Bridge.ResetAllCaches()
+        local reg = M.ScopedEvents.NewRegistry()
+
+        -- 1. All 12 built-in archetypes (including template-built ammo_crisis & refugee_influx) pass cross-ref AuditAll
+        T.truthy(M.Archetypes.Get("ammo_crisis") ~= nil, "template-built ammo_crisis registered")
+        T.truthy(M.Archetypes.Get("refugee_influx") ~= nil, "refugee_influx registered")
+        local auditOk, auditIssues = M.Archetypes.AuditAll()
+        T.truthy(auditOk, "all built-in archetypes pass cross-ref AuditAll: " .. tostring(auditIssues and "issues" or "ok"))
+
+        -- 2. ExplainEligibility gives rule-by-rule trace when bandits are absent
+        local world = M.SurvivorWorld.ActivateRuntime({ worldSeed = 888 })
+        world:UpsertFaction({ id = "fac_a", name = "North Camp", archetypeID = "settler" })
+        world:UpsertFaction({ id = "fac_b", name = "Raiders", archetypeID = "looter" })
+        local campA = makeSettlement("camp_a", { x = 10000, y = 10000 })
+        campA.factionID = "fac_a"
+        local campB = makeSettlement("camp_b", { x = 10300, y = 10000 })
+        campB.factionID = "fac_a"
+        world:UpsertCommunity(campA)
+        world:UpsertCommunity(campB)
+
+        local report = M.Scheduler.ExplainEligibility("bandit_targeting", {
+            scope = "settlement", scopeID = campA.id, entity = campA,
+        }, 50, { scope = "settlement", entity = campA, wealthBand = "prosperous", world = world }, {
+            registry = reg, frequencyLevel = 3, world = world,
+        })
+        T.falsy(report.eligible, "ExplainEligibility reports ineligible without real hostiles")
+        T.truthy(#report.trace >= 1, "ExplainEligibility includes diagnostic trace")
+
+        -- 3. Bound hostile group rout (>700 tiles away) auto-resolves bandit_targeting on TickLifecycle
+        world:UpsertGroup({
+            id = "grp_rout_bandits", factionID = "fac_b", groupType = "LOOTER",
+            location = { x = 10200, y = 10000, z = 0 },
+            memberActorIDs = { "rb1", "rb2", "rb3" },
+        })
+        local bEv = M.Lifecycle.Start("bandit_targeting", { scope = "settlement", scopeID = campA.id, entity = campA }, {
+            nowHours = 60, registry = reg, frequencyLevel = 3, world = world,
+        })
+        T.truthy(bEv ~= nil, "bandit_targeting started with nearby hostiles")
+        -- Move bandits far away (>700 tiles) -> TickLifecycle auto-resolves!
+        world.snapshot.groups["grp_rout_bandits"].location.x = 11200
+        local resolvedActions = M.Lifecycle.TickLifecycle(62, { registry = reg, world = world })
+        T.truthy(resolvedActions >= 1, "TickLifecycle detected routed bound group")
+        T.truthy(reg:Get(bEv.eventID) == nil, "bandit_targeting auto-resolved when hostiles routed")
+
+        -- 4. Contributor ledger & rewards dispatch on ammo_crisis resolution
+        local receivedRewards, receivedContributors = nil, nil
+        M.Bridge.RegisterConsumer("test.rewards", {
+            onResolve = function(_, _, _, details)
+                receivedRewards = details.rewards
+                receivedContributors = details.contributors
+            end,
+        })
+        local aEv = M.Lifecycle.Start("ammo_crisis", { scope = "settlement", scopeID = campA.id, entity = campA }, {
+            nowHours = 100, registry = reg, frequencyLevel = 3, world = world,
+        })
+        T.truthy(aEv ~= nil, "ammo_crisis started")
+        M.TriggerIndex.RecordDelivery(campA.id, "ammo", 25, { kind = "player", username = "Daryl" }, {
+            nowHours = 104, registry = reg, entity = campA, world = world,
+        })
+        T.truthy(receivedRewards ~= nil and receivedRewards.standingDelta == 15, "rewards dispatched on resolution")
+        T.equal(#(receivedContributors or {}), 1, "qualifying player contributor computed")
+        T.equal(receivedContributors[1].key, "Daryl", "contributor username recorded")
+        M.Bridge.UnregisterConsumer("test.rewards")
+
+        -- 5. Unresolved food_crisis at campA emits 1-hop refugee_influx onto nearest neighbor campB!
+        local fEv = M.Lifecycle.Start("food_crisis", { scope = "settlement", scopeID = campA.id, entity = campA }, {
+            nowHours = 200, registry = reg, frequencyLevel = 3, world = world,
+        })
+        T.truthy(fEv ~= nil, "food_crisis started at campA")
+        M.Lifecycle.Resolve(fEv.eventID, "expired", { nowHours = 272, registry = reg, entity = campA, world = world })
+        local campBEvents = reg:QueryActive({ settlementID = campB.id, includeGlobal = false }, 272)
+        T.equal(#campBEvents, 1, "1-hop neighbor ripple reached campB")
+        T.equal(campBEvents[1].eventType, "refugee_influx", "campB received refugee_influx from campA famine")
     end)
 end)
 

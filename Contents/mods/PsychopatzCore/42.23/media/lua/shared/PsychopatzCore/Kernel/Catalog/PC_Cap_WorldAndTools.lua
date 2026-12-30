@@ -155,6 +155,8 @@ addDescriptor({
     depends = { "core.scoped_world_events" },
     load = function()
         local archetypes = require "PsychopatzCore/WorldEvents/PsychopatzEventArchetypeRegistry"
+        require "PsychopatzCore/WorldEvents/PsychopatzEventWorldBinding"
+        require "PsychopatzCore/WorldEvents/PsychopatzEventTemplates"
         require "PsychopatzCore/WorldEvents/PsychopatzEventConditionEvaluator"
         require "PsychopatzCore/WorldEvents/PsychopatzEventBudgetScheduler"
         require "PsychopatzCore/WorldEvents/PsychopatzEventConsequenceBridge"

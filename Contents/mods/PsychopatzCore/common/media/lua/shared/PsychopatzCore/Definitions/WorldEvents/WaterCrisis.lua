@@ -49,6 +49,12 @@ Archetypes.Register("water_crisis", {
         progressGoals = {
             { metric = "deliver:water", target = 25, label = "Deliver clean water" },
         },
+        rewards = {
+            minContributionRatio = 0.25,
+            standingDelta = 15,
+            traderTrustDelta = 12,
+            bountyMultiplier = 1.42,
+        },
         onResolve = {
             resourceShocks = { water = 10 },
             followUpEventID = "relief_recovery",
