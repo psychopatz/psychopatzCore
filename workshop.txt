@@ -1,7 +1,20 @@
 version=1
 id=3799682704
 title=PsychopatzCore
-description=Shared library and private development tools for Psychopatz mods.
+description=[h1]PsychopatzCore (Build 42)[/h1]
+description=
+description=Shared core framework and runtime infrastructure for Psychopatz Project Zomboid mods, including [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3635333613]Dynamic Trading[/url], [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3803640668]Market Sense[/url], and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3799685526]Project Hoomans[/url].
+description=
+description=[h2]⚙️ What PsychopatzCore Provides[/h2]
+description=[list]
+description=[*][b]Radio OS & Signal Bridge:[/b] Interactive in-game radio operating system, frequency scanning, incoming calls, and actor communication channels.
+description=[*][b]Natural-Language Conversation Engine:[/b] Local offline NLU, 3-axis affect & mood modeling, grievance-aware social memory, contextual autocomplete, and compositional dialogue realization.
+description=[*][b]Unified Trade & Character UI:[/b] Shared counter/trade interface, 3D portrait stage with live gestures and world backdrops, world map tracking hub, and unified window opacity/scaling controls.
+description=[*][b]World Simulation & Economy Primitives:[/b] Plug-and-play population, destination, world events, roster/wealth, loadout, and SP/MP server-authoritative networking & ModStorage persistence.
+description=[/list]
+description=
+description=[h2]📥 Usage[/h2]
+description=PsychopatzCore is a shared dependency and does not add standalone gameplay by itself. Enable it alongside any mod that requires it.
 description=
 description=Workshop ID: 3799682704
 description=Mod ID: PsychopatzCore
