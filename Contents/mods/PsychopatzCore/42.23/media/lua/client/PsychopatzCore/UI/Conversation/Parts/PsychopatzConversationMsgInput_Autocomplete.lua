@@ -5,6 +5,10 @@
 local MsgInput = PsychopatzConversationMsgInput
 local Internal = MsgInput.Internal
 local UI = Internal.UI
+local okChip, AutocompleteChip = pcall(require, "PsychopatzCore/UI/Components/PsychopatzAutocompleteChip")
+if not okChip or type(AutocompleteChip) ~= "table" then
+    AutocompleteChip = UI and UI.AutocompleteChip or nil
+end
 
 local function autocompleteParticipantsFor(component)
     local owner = component and component.owner or nil
@@ -86,6 +90,18 @@ function MsgInput:applyAutocompleteSuggestion(item)
     if type(item) ~= "table" or not self.entry then return false end
     local replacement = tostring(item.replacement or "")
     if replacement == "" then return false end
+    local curText = (self.entry.getInternalText and self.entry:getInternalText())
+        or (self.entry.getText and self.entry:getText()) or ""
+    if item.fullType then
+        self.lastSelectedItemFullType = tostring(item.fullType)
+    end
+    if string.lower(tostring(curText):gsub("^%s+", ""):gsub("%s+$", ""))
+        == string.lower(replacement:gsub("^%s+", ""):gsub("%s+$", ""))
+    then
+        self:clearAutocomplete()
+        self:focusInput(false)
+        return true
+    end
     if self.entry.setText then self.entry:setText(replacement) end
     if self.entry.setCursorPos then self.entry:setCursorPos(#replacement) end
     self:focusInput(false)
@@ -120,7 +136,7 @@ function MsgInput:refreshAutocomplete()
     -- External NLU autocomplete boundary: protect with pcall so suggestion errors
     -- can never interrupt typing or Enter/SEND submission.
     local okSuggest, items = pcall(ac.Suggest, raw, {
-        limit = 4,
+        limit = 6,
         groupParticipants = autocompleteParticipantsFor(self),
         activeSuggestions = autocompleteSuggestionsFor(self),
         context = specCtx,
@@ -151,21 +167,30 @@ function MsgInput:refreshAutocomplete()
                 variant = "quiet", width = 80, height = 20,
             })
             self.autocompleteButtons[i] = btn
+        end
+        if AutocompleteChip and type(AutocompleteChip.Configure) == "function" then
+            AutocompleteChip.Configure(btn, item, title)
         else
             btn:setTitle(title)
+            btn._fullAutocompleteTitle = title
+            btn._autocompleteIconPad = 0
+            local confPct = math.floor(((tonumber(item.confidence) or 0) * 100) + 0.5)
+            local tag = item.action or item.intent or item.kind or ""
+            btn.tooltip = confPct > 0
+                and (tostring(item.replacement) .. " (" .. tostring(confPct) .. "% " .. tostring(tag) .. ")")
+                or tostring(item.replacement)
         end
-        btn._fullAutocompleteTitle = title
-        local confPct = math.floor(((tonumber(item.confidence) or 0) * 100) + 0.5)
-        local tag = item.action or item.intent or item.kind or ""
-        btn.tooltip = confPct > 0
-            and (tostring(item.replacement) .. " (" .. tostring(confPct) .. "% " .. tostring(tag) .. ")")
-            or tostring(item.replacement)
         btn:setVisible(true)
         btn:setEnable(true)
     end
     for i = count + 1, #self.autocompleteButtons do
         local btn = self.autocompleteButtons[i]
-        if btn then btn:setVisible(false); btn:setEnable(false) end
+        if btn then
+            if AutocompleteChip and type(AutocompleteChip.Clear) == "function" then
+                AutocompleteChip.Clear(btn)
+            end
+            btn:setVisible(false); btn:setEnable(false)
+        end
     end
     self._visibleAutocompleteCount = count
     if (count ~= prevCount or count > 0) and type(self.onPartResize) == "function" then

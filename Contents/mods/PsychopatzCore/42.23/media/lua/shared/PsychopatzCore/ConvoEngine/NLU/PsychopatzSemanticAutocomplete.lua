@@ -78,6 +78,8 @@ function Autocomplete.ListSources()
 end
 
 local ItemMatcher = require "PsychopatzCore/Inventory/PsychopatzInventoryItemMatcher"
+local ItemAutocomplete = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzItemAutocomplete"
+Autocomplete.ItemAutocomplete = ItemAutocomplete
 
 local function collectLiveInventoryItems(player)
     local p = player or (type(getSpecificPlayer) == "function" and getSpecificPlayer(0) or nil)
@@ -86,7 +88,13 @@ local function collectLiveInventoryItems(player)
     local out = {}
     for i = 1, #groups do
         local g = groups[i]
-        out[#out + 1] = g.displayName
+        out[#out + 1] = {
+            label = g.displayName,
+            fullType = g.fullType,
+            iconFullType = g.fullType,
+            category = g.category,
+            qty = g.quantity,
+        }
     end
     return out
 end
@@ -125,6 +133,7 @@ end
 function Autocomplete.ResetCache()
     if Internal.ResetIndex then Internal.ResetIndex() end
     if Internal.ResetItemsCache then Internal.ResetItemsCache() end
+    if ItemAutocomplete and type(ItemAutocomplete.Invalidate) == "function" then ItemAutocomplete.Invalidate() end
     ItemMatcher.ResetCache()
     return true
 end
@@ -217,17 +226,33 @@ local function collectNpcInventoryItems(options)
     if type(options) ~= "table" then return {} end
     if type(options.npcInventoryItems) == "table" then return options.npcInventoryItems end
     local out, seen = {}, {}
-    local function pushName(name)
-        local s = trim(name)
+    local function pushEntry(entry)
+        local rawName = type(entry) == "table" and (entry.label or entry.name or entry.displayName) or entry
+        local s = trim(rawName)
         if s == "" then return end
-        local key = string.lower(s)
-        if not seen[key] then seen[key] = true; out[#out + 1] = s end
+        local ft = type(entry) == "table" and (entry.fullType or entry.iconFullType) or nil
+        local key = string.lower(s) .. "|" .. tostring(ft or "")
+        if not seen[key] then
+            seen[key] = true
+            if type(entry) == "table" then
+                out[#out + 1] = {
+                    label = s,
+                    fullType = ft,
+                    iconFullType = entry.iconFullType or ft,
+                    category = entry.category,
+                    qty = entry.qty,
+                    unitPrice = entry.unitPrice,
+                }
+            else
+                out[#out + 1] = { label = s }
+            end
+        end
     end
     for i = 1, #Autocomplete.NpcInventoryProviderOrder do
         local fn = Autocomplete.NpcInventoryProviders[Autocomplete.NpcInventoryProviderOrder[i]]
         if type(fn) == "function" then
             local ok, rows = pcall(fn, options)
-            if ok and type(rows) == "table" then for j = 1, #rows do pushName(rows[j]) end end
+            if ok and type(rows) == "table" then for j = 1, #rows do pushEntry(rows[j]) end end
         end
     end
     if #out == 0 and options.npc and type(options.npc.getInventory) == "function" then
@@ -239,7 +264,8 @@ local function collectNpcInventoryItems(options)
                     local it = list:get(i)
                     if it and type(it.getDisplayName) == "function" then
                         local okN, dn = pcall(it.getDisplayName, it)
-                        if okN then pushName(dn) end
+                        local okF, ft = (type(it.getFullType) == "function") and pcall(it.getFullType, it) or false, nil
+                        if okN then pushEntry({ label = dn, fullType = okF and ft or nil }) end
                     end
                 end
             end
@@ -268,19 +294,24 @@ Autocomplete.RegisterSource("core.inventory", function(sc)
     local bSub    = focus == "player" and 0.16 or (focus == "npc" and 0.10 or 0.14)
     local bFuzzy  = focus == "player" and 0.14 or (focus == "npc" and 0.08 or 0.12)
     for i = 1, #items do
-        local itemName = tostring(items[i] or "")
+        local row = items[i]
+        local itemName = tostring(type(row) == "table" and (row.label or row.displayName) or row or "")
         local itemLower = string.lower(itemName)
+        local meta = type(row) == "table" and {
+            fullType = row.fullType, iconFullType = row.iconFullType or row.fullType,
+            category = row.category, qty = row.qty, allowExact = row.fullType ~= nil,
+        } or nil
         if lastWord == "" then
-            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bEmpty)
+            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bEmpty, meta)
         elseif string.sub(itemLower, 1, #lastWord) == lastWord then
-            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bPrefix)
+            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bPrefix, meta)
         elseif string.find(itemLower, lastWord, 1, true) then
-            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bSub)
+            sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bSub, meta)
         elseif #lastWord >= 3 and type(editDist) == "function" then
             local firstW = string.match(itemLower, "^(%S+)") or itemLower
             local d = editDist(lastWord, firstW, 1)
             if d and d <= 1 then
-                sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bFuzzy)
+                sc.propose(itemName, headBeforeWord .. itemLower, "inventory", bFuzzy, meta)
             end
         end
     end
@@ -299,19 +330,24 @@ Autocomplete.RegisterSource("core.npc_inventory", function(sc)
     local bSub    = focus == "npc" and 0.18 or (focus == "player" and 0.08 or 0.12)
     local bFuzzy  = focus == "npc" and 0.15 or (focus == "player" and 0.07 or 0.10)
     for i = 1, #items do
-        local itemName = tostring(items[i] or "")
+        local row = items[i]
+        local itemName = tostring(type(row) == "table" and (row.label or row.displayName) or row or "")
         local itemLower = string.lower(itemName)
+        local meta = type(row) == "table" and {
+            fullType = row.fullType, iconFullType = row.iconFullType or row.fullType,
+            category = row.category, qty = row.qty, price = row.unitPrice, allowExact = row.fullType ~= nil,
+        } or nil
         if lastWord == "" then
-            sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bEmpty)
+            sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bEmpty, meta)
         elseif string.sub(itemLower, 1, #lastWord) == lastWord then
-            sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bPrefix)
+            sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bPrefix, meta)
         elseif string.find(itemLower, lastWord, 1, true) then
-            sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bSub)
+            sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bSub, meta)
         elseif #lastWord >= 3 and type(editDist) == "function" then
             local firstW = string.match(itemLower, "^(%S+)") or itemLower
             local d = editDist(lastWord, firstW, 1)
             if d and d <= 1 then
-                sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bFuzzy)
+                sc.propose(itemName, headBeforeWord .. itemLower, "npc_inventory", bFuzzy, meta)
             end
         end
     end

@@ -76,15 +76,32 @@ function Autocomplete.Suggest(rawText, options)
         if #proposals >= Autocomplete.MAX_PROPOSALS then return end
         local cleanRep = trim(replacement)
         local key = string.lower(cleanRep)
-        if key == "" or key == lowerTrimmed or seenReplacements[key] then return end
+        local allowExact = type(meta) == "table" and meta.allowExact == true
+            and (meta.fullType ~= nil or meta.iconFullType ~= nil)
+        if key == "" or (key == lowerTrimmed and not allowExact) then return end
+        local dedupeKey = (type(meta) == "table" and meta.fullType) and (key .. "|" .. tostring(meta.fullType)) or key
+        if seenReplacements[dedupeKey] then return end
         local effectiveMeta = meta or (idx.phraseMeta and idx.phraseMeta[normMod.NormalizePhrase(cleanRep)]) or nil
         if not Internal.IsAllowedByGate(effectiveMeta, gatingEnabled, capSet, medium) then return end
         local entry = {
             label = tostring(label), replacement = tostring(replacement),
             kind = kind, priorBoost = priorBoost or 0, _meta = effectiveMeta,
         }
+        if type(meta) == "table" then
+            if meta.fullType ~= nil then entry.fullType = tostring(meta.fullType) end
+            if meta.iconFullType ~= nil then entry.iconFullType = tostring(meta.iconFullType) end
+            if meta.iconPath ~= nil then entry.iconPath = tostring(meta.iconPath) end
+            if meta.category ~= nil and meta.category ~= "" then entry.category = tostring(meta.category) end
+            if meta.subcategory ~= nil and meta.subcategory ~= "" then entry.subcategory = tostring(meta.subcategory) end
+            if meta.sourceModId ~= nil and meta.sourceModId ~= "" then entry.sourceModId = tostring(meta.sourceModId) end
+            if meta.sourceModName ~= nil and meta.sourceModName ~= "" then entry.sourceModName = tostring(meta.sourceModName) end
+            if meta.isModded == true then entry.isModded = true end
+            if meta.price ~= nil then entry.price = tonumber(meta.price) end
+            if meta.qty ~= nil then entry.qty = tonumber(meta.qty) end
+            if meta.matchKind ~= nil then entry.matchKind = tostring(meta.matchKind) end
+        end
         if not Internal.ApplyGrievanceBias(entry, effectiveMeta, hasGrievance) then return end
-        seenReplacements[key] = true
+        seenReplacements[dedupeKey] = true
         proposals[#proposals + 1] = entry
     end
 
@@ -330,7 +347,7 @@ function Autocomplete.Suggest(rawText, options)
     for i = 1, #proposals do
         if #output >= limit then break end
         local p = proposals[i]
-        local lk = string.lower(p.label)
+        local lk = string.lower(p.label) .. "|" .. tostring(p.fullType or "")
         if not seenLabels[lk] then
             seenLabels[lk] = true
             p._meta = nil

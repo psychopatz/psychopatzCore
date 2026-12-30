@@ -165,7 +165,8 @@ function MsgInput:onPartResize()
             local btn = self.autocompleteButtons[i]
             if btn then
                 local fullTitle = tostring(btn._fullAutocompleteTitle or btn.title or "")
-                local desiredW = math.max(36, math.min(availW, math.ceil(measureText(fullTitle)) + 14))
+                local iconPad = tonumber(btn._autocompleteIconPad) or 0
+                local desiredW = math.max(36, math.min(availW, math.ceil(measureText(fullTitle)) + 14 + iconPad))
                 if curX > 10 and (curX + desiredW) > rightLimit then
                     curRow = curRow + 1
                     curX = 10
@@ -176,7 +177,7 @@ function MsgInput:onPartResize()
                     btn:setEnable(false)
                 else
                     local finalW = math.min(desiredW, rightLimit - curX)
-                    local fitted = fitTitle(fullTitle, math.max(18, finalW - 10))
+                    local fitted = fitTitle(fullTitle, math.max(18, finalW - 10 - iconPad))
                     if btn.setTitle then btn:setTitle(fitted) end
                     btn:setX(curX)
                     btn:setY(curY)

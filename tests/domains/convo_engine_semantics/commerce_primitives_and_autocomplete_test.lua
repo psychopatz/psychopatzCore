@@ -80,24 +80,28 @@ T.suite("convo_engine_semantics.commerce_primitives_and_autocomplete", function(
                 headBeforeWord = head,
                 expectsItemSlot = false,
                 options = {},
-                propose = function(label, completion, kind, boost)
-                    props[#props + 1] = { label = label, completion = completion, kind = kind, boost = boost }
+                propose = function(label, completion, kind, boost, meta)
+                    props[#props + 1] = { label = label, completion = completion, kind = kind, boost = boost, meta = meta }
                 end,
             })
         end
 
         runQuery("hold zed", "zed", "hold ")
-        local sawNpcStock, sawTailModItem = false, false
+        local sawNpcStock, sawTailModItem, sawTailIcon = false, false, false
         for i = 1, #props do
             if props[i].kind == "npc_inventory" and props[i].label == "Zedpack Bandage" then
                 sawNpcStock = true
             end
-            if props[i].label == "zedbreaker crowbar" then
+            if string.lower(tostring(props[i].label or "")) == "zedbreaker crowbar" then
                 sawTailModItem = true
+                if props[i].meta and props[i].meta.iconFullType == "ModPack.ZedBreaker" then
+                    sawTailIcon = true
+                end
             end
         end
         T.truthy(sawNpcStock, "live NPC stock suggested first on 'hold ' stem")
         T.truthy(sawTailModItem, "item beyond index 1200 discovered via 2-char prefix index")
+        T.truthy(sawTailIcon, "tail modded item carries iconFullType for UI icon rendering")
 
         runQuery("keep an eye out for sled", "sled", "keep an eye out for ")
         local sawSledge = false
@@ -108,6 +112,129 @@ T.suite("convo_engine_semantics.commerce_primitives_and_autocomplete", function(
 
         Autocomplete.UnregisterNpcInventoryProvider("test.mock_trader_stock")
         _G.MarketSense = prevMS
+        Autocomplete.ResetCache()
+    end)
+
+    T.test("reusable_item_autocorrect_with_icons_and_marketsense_autoregister_mod_items", function()
+        T.addPackagePaths({ { "PsychopatzCore", "common" }, { "PsychopatzCore", "shared" }, { "PsychopatzCore", "client" } })
+        local Autocomplete = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete"
+        local ItemAC = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzItemAutocomplete"
+        local Chip = require "PsychopatzCore/UI/Components/PsychopatzAutocompleteChip"
+
+        local prevMS = _G.MarketSense
+        local prevSM = _G.getScriptManager
+        local prevGetItemTex = _G.getItemTex
+        require "PsychopatzCore/UI/Components/PsychopatzImageResolver"
+
+        local catItems = {
+            ["Base.Apple"] = { displayName = "Apple", category = "Food", subcategory = "Perishable", sourceModId = "Vanilla", price = 6 },
+            ["Base.PieApple"] = { displayName = "Apple Pie", category = "Food", subcategory = "Perishable", sourceModId = "Vanilla", price = 14 },
+            ["SapphCooking.CaramelApple"] = { displayName = "Caramel Apple", category = "Food", subcategory = "Snack", sourceModId = "SapphCooking", price = 12 },
+            ["Base.Bandage"] = { displayName = "Bandage", category = "Medical", sourceModId = "Vanilla", price = 15 },
+        }
+        _G.MarketSense = {
+            Config = { ItemRegistryRevision = 1 },
+            GetCatalogRevision = function() return _G.MarketSense.Config.ItemRegistryRevision end,
+            ItemsRegistry = { state = { catalog = { revision = 1, total = 4, items = catItems } } },
+        }
+        Autocomplete.ResetCache()
+
+        -- 1. Standalone "apple" returns Apple (exact) AND other apple items (Apple Pie, modded Caramel Apple) with icons!
+        local appleRes = Autocomplete.Suggest("apple", { limit = 6 })
+        local sawExactApple, sawPie, sawModCaramel = false, false, false
+        for i = 1, #appleRes do
+            local r = appleRes[i]
+            if r.fullType == "Base.Apple" and r.iconFullType == "Base.Apple" then sawExactApple = true end
+            if r.fullType == "Base.PieApple" and r.iconFullType == "Base.PieApple" then sawPie = true end
+            if r.fullType == "SapphCooking.CaramelApple" and r.isModded == true and r.sourceModId == "SapphCooking" then
+                sawModCaramel = true
+            end
+        end
+        T.truthy(sawExactApple, "typing 'apple' shows Apple with Base.Apple icon")
+        T.truthy(sawPie, "typing 'apple' also shows Apple Pie with Base.PieApple icon")
+        T.truthy(sawModCaramel, "typing 'apple' also shows auto-registered modded Caramel Apple with mod metadata")
+
+        -- 2. Typo autocorrect ("do you have aple") corrects to Apple & Caramel Apple with icons
+        local typoRes = Autocomplete.Suggest("do you have aple", { limit = 6 })
+        local sawTypoApple = false
+        for i = 1, #typoRes do
+            if typoRes[i].fullType == "Base.Apple" and typoRes[i].iconFullType == "Base.Apple" then
+                sawTypoApple = true
+            end
+        end
+        T.truthy(sawTypoApple, "typo 'do you have aple' autocorrects to Apple with iconFullType")
+
+        -- 3. MarketSense live auto-registration of a brand-new modded item (NO displayName field in PZS1 cache!)
+        --    automatically invalidates & resolves localized display name via ScriptManager!
+        catItems["Brita.M4A1_Sopmod"] = { category = "Weapon", subcategory = "Ranged", sourceModId = "Brita", price = 240 }
+        _G.MarketSense.Config.ItemRegistryRevision = 2
+        _G.MarketSense.ItemsRegistry.state.catalog.total = 5
+        _G.getScriptManager = function()
+            return {
+                FindItem = function(_, ft)
+                    if ft == "Brita.M4A1_Sopmod" then
+                        return { getDisplayName = function() return "M4A1 SOPMOD Carbine" end }
+                    end
+                    return nil
+                end,
+            }
+        end
+        local modRes = ItemAC.Query("sopmd", { limit = 6 })
+        local sawBrita = false
+        for i = 1, #modRes do
+            if modRes[i].fullType == "Brita.M4A1_Sopmod" and modRes[i].label == "M4A1 SOPMOD Carbine" and modRes[i].isModded == true then
+                sawBrita = true
+            end
+        end
+        T.truthy(sawBrita, "MarketSense revision bump auto-indexes newly registered mod item via ScriptManager displayName + fuzzy typo")
+
+        -- 3b. Alphanumeric model-code queries ("m4a1") stay symmetric across mixed-case labels and lowercase input
+        local m4Res = Autocomplete.Suggest("do you have m4a1", { limit = 6 })
+        local sawM4 = false
+        for i = 1, #m4Res do
+            if m4Res[i].fullType == "Brita.M4A1_Sopmod" and m4Res[i].replacement == "do you have m4a1 sopmod carbine" then
+                sawM4 = true
+            end
+        end
+        T.truthy(sawM4, "alphanumeric model query 'do you have m4a1' resolves Brita M4A1 SOPMOD without splitting letters/digits")
+
+        -- 4. Reusable third-party provider hook
+        ItemAC.RegisterProvider("test.custom_items", function(q)
+            if string.find("plasma torch", q, 1, true) then
+                return { { label = "Plasma Torch", fullType = "CustomMod.PlasmaTorch", category = "Tool", sourceModId = "CustomMod", isModded = true, score = 0.9 } }
+            end
+            return {}
+        end, 60)
+        local customRes = ItemAC.Query("plasma", { limit = 4 })
+        T.truthy(#customRes >= 1 and customRes[1].fullType == "CustomMod.PlasmaTorch", "custom third-party provider injects icon-ready items")
+        ItemAC.UnregisterProvider("test.custom_items")
+
+        -- 5. Reusable PsychopatzAutocompleteChip resolves texture via real PsychopatzImageResolver + getItemTex & draws icon + padded text
+        local fakeTex = { getWidth = function() return 32 end, getHeight = function() return 32 end }
+        _G.getItemTex = function(ft) return ft == "SapphCooking.CaramelApple" and fakeTex or nil end
+        local drawnIcon, drawnTextX = false, nil
+        local mockBtn = {
+            width = 120, height = 20, title = "", textColor = { r = 1, g = 1, b = 1, a = 1 },
+            setTitle = function(self, t) self.title = t end,
+            render = function() end,
+            drawTextureScaledAspect = function(_, tex) if tex == fakeTex then drawnIcon = true end end,
+            drawText = function(_, _, x) drawnTextX = x end,
+        }
+        local okTex = Chip.Configure(mockBtn, {
+            label = "Caramel Apple", replacement = "caramel apple",
+            fullType = "SapphCooking.CaramelApple", iconFullType = "SapphCooking.CaramelApple",
+            isModded = true, sourceModId = "SapphCooking", kind = "item",
+        }, "Caramel Apple")
+        T.equal(okTex, true, "Chip.Configure resolves item texture via real ImageResolver")
+        T.truthy((mockBtn._autocompleteIconPad or 0) >= 20, "Chip.Configure reserves icon padding width")
+        T.truthy(string.find(tostring(mockBtn.tooltip), "Mod: SapphCooking", 1, true), "Chip tooltip displays source mod badge")
+        mockBtn:render()
+        T.equal(drawnIcon, true, "Chip render draws item icon texture")
+        T.truthy(drawnTextX and drawnTextX >= 20, "Chip render shifts text right of icon")
+
+        _G.getItemTex = prevGetItemTex
+        _G.MarketSense = prevMS
+        _G.getScriptManager = prevSM
         Autocomplete.ResetCache()
     end)
 
