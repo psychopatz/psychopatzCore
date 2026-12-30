@@ -886,6 +886,22 @@ local function buildPeerReferral(peer, speakerRel, peerBond, extraFacts)
     }
 end
 
+local function naturalPeerMention(peer, bond)
+    local name = tostring(peer and peer.name or "")
+    if type(bond) == "table" and (bond.bondClass == "family" or bond.bondClass == "lover")
+        and type(bond.kinNoun) == "string" and bond.kinNoun ~= ""
+    then
+        return "my " .. bond.kinNoun .. " " .. name
+    end
+    return name
+end
+
+local function formatExtraPeersPhrase(extraCount)
+    if extraCount == 1 then return " and one other" end
+    if extraCount == 2 then return " and a couple others" end
+    return " and a few others"
+end
+
 local function evaluateRoster(speakerActor, peers, speakerRel, env)
     if #peers == 0 then
         local text = pickPoolOrFallback("core.social_inquiry.solo", {
@@ -895,36 +911,102 @@ local function evaluateRoster(speakerActor, peers, speakerRel, env)
     end
 
     local referrals = {}
+    local bonds = {}
     for i = 1, #peers do
         local bond = describePeerBond(speakerActor, peers[i].actor)
+        bonds[i] = bond
         referrals[#referrals + 1] = buildPeerReferral(peers[i], speakerRel, bond)
     end
 
     local text
     if #peers == 1 then
         local p1 = peers[1]
-        text = p1.name .. " is with me - " .. formatRoleClause(p1) .. "."
+        local b1 = bonds[1]
+        local mention1 = naturalPeerMention(p1, b1)
+        if b1 and (b1.bondClass == "family" or b1.bondClass == "lover") then
+            text = "Just me and " .. mention1 .. " out here - " .. p1.name .. " " .. formatRoleClause(p1) .. "."
+        elseif b1 and b1.relationQuadrant == "close" then
+            text = "It's me and " .. p1.name .. " out here - " .. formatRoleClause(p1) .. ". Solid company."
+        else
+            text = p1.name .. " is with me - " .. formatRoleClause(p1) .. "."
+        end
     elseif #peers == 2 then
         local p1, p2 = peers[1], peers[2]
-        local r1 = p1.roleLabel and (" (" .. string.lower(p1.roleLabel) .. ")") or ""
-        local r2 = p2.roleLabel and (" (" .. string.lower(p2.roleLabel) .. ")") or ""
-        text = p1.name .. r1 .. " and " .. p2.name .. r2 .. " are with me. "
+        local m1 = naturalPeerMention(p1, bonds[1])
+        local m2 = naturalPeerMention(p2, bonds[2])
+        text = "I'm traveling with " .. m1 .. " and " .. m2 .. ". "
             .. p1.name .. " " .. formatRoleClause(p1) .. "."
     else
         local names = {}
-        for i = 1, math.min(3, #peers) do
-            local pr = peers[i]
-            local rl = pr.roleLabel and (" (" .. string.lower(pr.roleLabel) .. ")") or ""
-            names[#names + 1] = pr.name .. rl
+        local shown = math.min(3, #peers)
+        for i = 1, shown do
+            names[#names + 1] = naturalPeerMention(peers[i], bonds[i])
         end
-        local last = table.remove(names)
-        local extra = (#peers > 3) and (" plus " .. tostring(#peers - 3) .. " more") or ""
-        text = "I'm running with " .. table.concat(names, ", ") .. ", and " .. last .. extra .. "."
+        local extraCount = #peers - shown
+        if extraCount > 0 then
+            text = "I'm running with " .. table.concat(names, ", ")
+                .. formatExtraPeersPhrase(extraCount) .. "."
+        else
+            local last = table.remove(names)
+            text = "I'm running with " .. table.concat(names, ", ") .. ", and " .. last .. "."
+        end
     end
 
     if (tonumber(speakerRel.approval) or 0) >= Inquiry.VOUCH_MIN_APPROVAL then
         text = text .. " Tell " .. (#peers == 1 and pronounsFor(peers[1].actor).obj or "them")
             .. " I sent you if you cross paths."
+    end
+    return text, sanitizePeerSummaries(peers), referrals
+end
+
+local function evaluateGroupCheckIn(speakerActor, peers, speakerRel)
+    if #peers == 0 then
+        return "Just you and me right now, and I've got no complaints.", {}, {}
+    end
+
+    local referrals = {}
+    local closePeer, closeBond = nil, nil
+    local tensePeer, tenseBond = nil, nil
+    for i = 1, #peers do
+        local p = peers[i]
+        local bond = describePeerBond(speakerActor, p.actor)
+        referrals[#referrals + 1] = buildPeerReferral(p, speakerRel, bond)
+        if bond.isEstranged == true or bond.relationQuadrant == "despise" or bond.relationQuadrant == "tense" then
+            if not tensePeer or bond.approval < tenseBond.approval then
+                tensePeer, tenseBond = p, bond
+            end
+        elseif bond.relationQuadrant == "close" or bond.relationQuadrant == "warm"
+            or bond.bondClass == "family" or bond.bondClass == "lover"
+        then
+            if not closePeer or bond.approval > closeBond.approval then
+                closePeer, closeBond = p, bond
+            end
+        end
+    end
+
+    local text
+    if tensePeer and closePeer then
+        local cMention = naturalPeerMention(closePeer, closeBond)
+        text = "Mostly holding steady - " .. cMention .. " has been good to lean on, though "
+            .. tensePeer.name .. " and I have been rubbing each other the wrong way."
+    elseif tensePeer then
+        if tenseBond.relationQuadrant == "despise" or tenseBond.isEstranged == true then
+            text = "Honestly? Me and " .. tensePeer.name .. " aren't seeing eye to eye at all. I'm keeping my distance."
+        else
+            text = "Getting by, mostly. " .. tensePeer.name .. " and I have had a few rough words lately, nothing we can't work through."
+        end
+    elseif closePeer then
+        local cMention = naturalPeerMention(closePeer, closeBond)
+        if #peers == 1 then
+            text = "Real well. Having " .. cMention .. " around keeps my head on straight."
+        else
+            text = "We're pulling together alright. " .. cMention .. " has been watching my back, and the rest are holding their end."
+        end
+    elseif #peers == 1 then
+        text = "Me and " .. peers[1].name .. " are getting along fine - quiet, steady, no drama."
+    else
+        text = "Everyone's pulling their weight - " .. peers[1].name .. ", " .. peers[2].name
+            .. (#peers > 2 and ", the whole lot" or "") .. ". No complaints from me."
     end
     return text, sanitizePeerSummaries(peers), referrals
 end
@@ -1092,6 +1174,20 @@ function Inquiry.Evaluate(speakerActor, request, env)
 
     if aspect == "roster" then
         local text, summaries, referrals = evaluateRoster(speakerActor, peers, speakerRel, env)
+        return {
+            ok = true,
+            allowed = true,
+            reason = "allowed",
+            gate = gate,
+            aspect = aspect,
+            responseText = text,
+            peers = summaries,
+            referrals = referrals,
+        }
+    end
+
+    if aspect == "group_checkin" then
+        local text, summaries, referrals = evaluateGroupCheckIn(speakerActor, peers, speakerRel)
         return {
             ok = true,
             allowed = true,

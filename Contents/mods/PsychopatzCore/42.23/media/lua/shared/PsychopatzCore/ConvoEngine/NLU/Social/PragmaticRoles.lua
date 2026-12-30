@@ -16,8 +16,10 @@ local CASUAL_LEAD_PREFIXES = {
 }
 
 local function collapseWords(s)
-    if type(s) ~= "string" or s == "" or string.find(s, "(%a)%1%1") == nil
-        or not EnglishNLP or type(EnglishNLP.CollapseElongation) ~= "function"
+    if type(s) ~= "string" or #s < 3
+        or not EnglishNLP or type(EnglishNLP.HasElongation) ~= "function"
+        or type(EnglishNLP.CollapseElongation) ~= "function"
+        or not EnglishNLP.HasElongation(s)
     then
         return s
     end

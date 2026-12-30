@@ -44,11 +44,37 @@ local DOUBLE_LETTER_WORDS = {
     attack = true, too = true, wood = true, hood = true, stood = true,
 }
 
+-- Pure byte-loop check for 3+ consecutive identical ASCII letters.
+-- Kahlua2's StringLib.checkCapture has an inverted luaAssert that crashes on
+-- pattern backreferences (%1..%9), so never use "(%a)%1%1" in PZ Lua.
+function NLP.HasElongation(str)
+    if type(str) ~= "string" then return false end
+    local len = #str
+    if len < 3 then return false end
+    local prev = -1
+    local run = 0
+    for i = 1, len do
+        local b = string.byte(str, i)
+        local isAlpha = (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+        if isAlpha and b == prev then
+            run = run + 1
+            if run >= 3 then return true end
+        elseif isAlpha then
+            prev = b
+            run = 1
+        else
+            prev = -1
+            run = 0
+        end
+    end
+    return false
+end
+
 -- Collapse 3+ consecutive identical letters: "heyyyyy" -> "hey", "neeever" -> "never",
 -- "baaad" -> "bad", "thaaanks" -> "thanks". Preserves valid English double-letter words.
 function NLP.CollapseElongation(word)
     word = tostring(word or "")
-    if #word < 3 or string.find(word, "(%a)%1%1") == nil then return word, false end
+    if #word < 3 or not NLP.HasElongation(word) then return word, false end
     local out1, out2 = {}, {}
     local prev = nil
     local run = 0

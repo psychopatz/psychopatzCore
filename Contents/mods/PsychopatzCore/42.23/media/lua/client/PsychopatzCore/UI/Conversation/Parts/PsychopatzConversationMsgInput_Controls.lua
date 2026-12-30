@@ -93,6 +93,13 @@ function Internal.createTextEntry(component, options)
         end
         component:onSubmit()
     end
+    component.entry.onOtherKey = function(key)
+        if Keyboard and (key == Keyboard.KEY_TAB or key == Keyboard.KEY_ESCAPE)
+            and type(component.onKeyPress) == "function"
+        then
+            component:onKeyPress(key)
+        end
+    end
     component.entry.onTextChange = function()
         if component.submitOnEnter and not isShiftKeyDown() and component.entry then
             local raw = component.entry.getInternalText

@@ -396,10 +396,16 @@ function Input.Submit(view, value, part)
             or optionsReason or "actor_conversation_unavailable"
     end
 
-    local result, reason = service:Submit(value, context, options)
+    -- External semantic service boundary: protect with pcall so a parser/adapter
+    -- exception always clears actorConversationPending and never deadlocks SEND.
+    local okSubmit, result, reason = pcall(service.Submit, service, value, context, options)
     session.actorConversationPending = nil
+    if not okSubmit then
+        local errMsg = tostring(result or "semantic_submit_error")
+        invoke(config.onRejected, view, value, errMsg)
+        return false, errMsg
+    end
     if type(result) ~= "table" or result.accepted ~= true then
-        local config = configFor(view)
         invoke(config.onRejected, view, value,
             reason or result and result.reason or "semantic_rejected")
         return false, reason or result and result.reason

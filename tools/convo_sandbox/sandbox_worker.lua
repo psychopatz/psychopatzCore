@@ -1500,9 +1500,12 @@ local function buildLiveChoices(npc, sess)
 
     -- 2c. Active "Tell me about yourself." sub-hub (nickname/surname/faction/backstory).
     if not profile.isHostile and sess.activeHubID == "about_you" then
+        local isRecruited = profile.isCompanion == true or ctx.isColonist == true or ctx.recruited == true
         push({ id = "question.identity_nickname", kind = "utterance", band = "hub_about_you", label = "What do people call you?", utterance = "What do people call you?", source = "AboutYouHub", variant = "default" })
         push({ id = "question.identity_surname", kind = "utterance", band = "hub_about_you", label = "What's your surname?", utterance = "What's your surname?", source = "AboutYouHub", variant = "default" })
-        push({ id = "question.identity_faction", kind = "utterance", band = "hub_about_you", label = "Who are you with?", utterance = "Who are you with?", source = "AboutYouHub", variant = "default" })
+        if not isRecruited and ctx.factionKnown ~= true then
+            push({ id = "question.identity_faction", kind = "utterance", band = "hub_about_you", label = "Who are you with?", utterance = "Who are you with?", source = "AboutYouHub", variant = "default" })
+        end
         push({ id = "ask_backstory", kind = "utterance", band = "hub_about_you", label = "Where are you from?", utterance = "Where are you from?", source = "AboutYouHub", variant = "default" })
         push({ id = "hub_back", kind = "ui_utility", band = "hub_about_you", label = "Back to topics", source = "AboutYouHub", variant = "muted" })
         return choices

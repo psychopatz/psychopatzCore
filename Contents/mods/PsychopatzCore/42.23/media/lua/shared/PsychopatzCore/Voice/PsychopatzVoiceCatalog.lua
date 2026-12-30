@@ -437,6 +437,13 @@ end
 --     male   = { ... },
 --   }
 -- }
+local function compareVoicePackOrder(a, b)
+    local pa = Catalog.Packs[a] and Catalog.Packs[a].priority or 0
+    local pb = Catalog.Packs[b] and Catalog.Packs[b].priority or 0
+    if pa ~= pb then return pa > pb end
+    return a < b
+end
+
 function Catalog.RegisterPack(packID, spec)
     local id = normKey(packID)
     if id == "" or type(spec) ~= "table" then return false, "invalid_pack" end
@@ -448,12 +455,9 @@ function Catalog.RegisterPack(packID, spec)
         if Catalog.PackOrder[i] == id then found = true; break end
     end
     if not found then Catalog.PackOrder[#Catalog.PackOrder + 1] = id end
-    table.sort(Catalog.PackOrder, function(a, b)
-        local pa = Catalog.Packs[a] and Catalog.Packs[a].priority or 0
-        local pb = Catalog.Packs[b] and Catalog.Packs[b].priority or 0
-        if pa ~= pb then return pa > pb end
-        return a < b
-    end)
+    local PC_Util = PsychopatzCore and PsychopatzCore.Util
+        or require "PsychopatzCore/Collections/PC_Util"
+    PC_Util.sort(Catalog.PackOrder, compareVoicePackOrder)
     return true, id
 end
 

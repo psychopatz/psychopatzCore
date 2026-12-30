@@ -181,9 +181,12 @@ function CoreSocialInquiry.Execute(ctx, aspect, options)
                 }
             end
             -- Remote MP client dispatched async: reply will arrive via ActorSocialInquiryResult.
+            -- Return text = nil (never "") so callers do not emit an empty speech bubble.
             return {
-                text = "",
+                text = nil,
                 async = true,
+                pending = true,
+                suppressReply = true,
                 branch = "SOCIAL_INQUIRY_PENDING",
                 suppressDebate = true,
                 dispatchedToServer = true,
@@ -229,6 +232,12 @@ end
 
 function CoreSocialInquiry.HandleRoster(ctx, ir)
     return CoreSocialInquiry.Execute(ctx, "roster", {
+        queryText = type(ir) == "table" and (ir.rawText or ir.normalizedText) or nil,
+    })
+end
+
+function CoreSocialInquiry.HandleGroupCheckIn(ctx, ir)
+    return CoreSocialInquiry.Execute(ctx, "group_checkin", {
         queryText = type(ir) == "table" and (ir.rawText or ir.normalizedText) or nil,
     })
 end
@@ -462,6 +471,55 @@ function CoreSocialInquiry.Register()
             })
         end,
     })
+
+    TopicRegistry.Register({
+        id = "core.social_inquiry.group_checkin",
+        owner = OWNER,
+        intent = "QUESTION",
+        topic = "group_checkin",
+        factClass = "group_checkin",
+        branch = "SOCIAL_INQUIRY_GROUP_CHECKIN",
+        priority = 90,
+        utterances = {
+            "How are you getting along with the others?",
+            "How are you getting on with everyone?",
+            "How's everyone getting along?",
+            "Any trouble with the others?",
+        },
+        handler = function(ctx, ir)
+            return CoreSocialInquiry.HandleGroupCheckIn(ctx, ir)
+        end,
+    })
+
+    if type(TopicRegistry.RegisterShortcutProvider) == "function" then
+        TopicRegistry.RegisterShortcutProvider("core.social_inquiry.followups", {
+            owner = OWNER,
+            priority = 70,
+            surfaces = { "root", "inline", "radio" },
+            matches = function(ctx)
+                if type(ctx) ~= "table" or ctx.hostile == true then return false end
+                if type(ctx.activeInquiryPeer) == "table" and ctx.activeInquiryPeer.name then
+                    return true
+                end
+                return type(ctx.discoveredPeers) == "table" and #ctx.discoveredPeers > 0
+            end,
+            collect = function(ctx)
+                local rows = CoreSocialInquiry.BuildFollowUpChoices(ctx)
+                for i = 1, #rows do
+                    local r = rows[i]
+                    if r.kind == "ui_utility" then
+                        r.band = "utility"
+                        r.salience = 40
+                    else
+                        r.band = "social"
+                        r.salience = 66 - i
+                    end
+                    r.semanticKey = "SOCIAL_INQUIRY:" .. tostring(r.id or i)
+                end
+                return rows
+            end,
+        })
+    end
 
     return true
 end

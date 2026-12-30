@@ -69,9 +69,13 @@ local function ensureOwnerBridge(win)
             return "default"
         end,
         isConversationInteractive = function()
+            if win and win._socialCloseAtMs ~= nil then return false end
             local host = win and win.conversationHost or nil
             if not host or host.closed == true then return false end
-            if host.session and host.session.busy == true then return false end
+            local sess = host.session
+            if sess and (sess.busy == true or sess.actorConversationPending == true) then
+                return false
+            end
             return true
         end,
         onMsgInputHeightChanged = function()
@@ -167,11 +171,22 @@ function Sidebar.Create(win)
             end,
             getState = function()
                 local interactive = bridge.isConversationInteractive()
+                local statusText = ""
+                if not interactive then
+                    local host = win and win.conversationHost or nil
+                    if win and win._socialCloseAtMs ~= nil then
+                        statusText = "Trader cut you off - closing..."
+                    elseif not host or host.closed == true then
+                        statusText = "Conversation ended."
+                    elseif host.session and (host.session.busy == true or host.session.actorConversationPending == true) then
+                        statusText = "Trader is replying..."
+                    end
+                end
                 return {
                     enabled = interactive,
                     visible = true,
                     quickReplies = {},
-                    statusText = "",
+                    statusText = statusText,
                 }
             end,
         })
@@ -302,6 +317,10 @@ function Sidebar.BindTarget(win, options)
     win.archetypeSubtitle = options.archetypeLabel
     win._lastChatMsgCount = -1
     win._lastChatTyping = nil
+    win._lastInputBusy = nil
+    win._lastInputPending = nil
+    win._lastInputClosed = nil
+    win._lastInputCutoff = nil
     win._liveSocialState = nil
     win._socialCloseAtMs = nil
     win._socialCloseReason = nil
@@ -451,6 +470,28 @@ function Sidebar.TickHost(win)
             if type(win.finishSocialEscalationClose) == "function" then
                 win:finishSocialEscalationClose(reason)
             end
+        end
+    end
+    -- Keep MsgInput SEND/entry controls synchronized with host busy/pending/closed/cutoff
+    -- transitions so SEND never stays stuck disabled after a trader bark or reply finishes.
+    if win and win.msgInputPart and type(win.msgInputPart.refreshControls) == "function" then
+        local liveHost = win.conversationHost
+        local sess = liveHost and liveHost.session or nil
+        local busy = sess ~= nil and sess.busy == true
+        local pending = sess ~= nil and sess.actorConversationPending == true
+        local closed = (liveHost == nil) or (liveHost.closed == true)
+        local cutoff = win._socialCloseAtMs ~= nil
+        if win._lastInputBusy ~= busy
+            or win._lastInputPending ~= pending
+            or win._lastInputClosed ~= closed
+            or win._lastInputCutoff ~= cutoff
+            or win.msgInputPart._refreshDirty == true
+        then
+            win._lastInputBusy = busy
+            win._lastInputPending = pending
+            win._lastInputClosed = closed
+            win._lastInputCutoff = cutoff
+            pcall(win.msgInputPart.refreshControls, win.msgInputPart, false)
         end
     end
 end

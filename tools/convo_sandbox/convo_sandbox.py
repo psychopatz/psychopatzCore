@@ -23,6 +23,7 @@ if str(HERE) not in sys.path:
 
 from save_loader import list_saves, load_save_snapshot  # noqa: E402
 from ui_perspective_audit import audit_live_choices, run_static_ui_audit  # noqa: E402
+from branch_auditor import run_branch_audit  # noqa: E402
 from nlu_eval import format_nlu_eval_text, run_nlu_eval  # noqa: E402
 from stress_lab import (  # noqa: E402
     format_stress_report,
@@ -258,6 +259,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--preview-surface", default=None, help="sample deterministic expanded {lex.*} lines across tones/moods for a poolID")
     parser.add_argument("--inspect-lexicon", help="inspect a word or phrase against LexiconRegistry")
     parser.add_argument("--audit-ui", action="store_true", help="audit static 1st-person perspective & [Tag] contract across UI/Story choice sources")
+    parser.add_argument("--audit-branches", action="store_true", help="exhaustively click every root, hub, and peer follow-up choice across all archetypes x surfaces")
     parser.add_argument("--audit-affordances", action="store_true", help="audit post-turn button coherence across speech acts")
     parser.add_argument("--eval-nlu", nargs="?", const="", default=None, help="run held-out NLU evaluation suite(s) + confusion matrix (optional JSON file/dir)")
     parser.add_argument("--eval-roleplay", action="store_true", help="run 6 unscripted multi-turn roleplay quality scenarios")
@@ -672,6 +674,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             af_rep = run_affordance_audit(client, active_npc["id"], repo_filter=args.repo)
             af_ok = int(af_rep.get("failed", 1)) == 0
             gates.append(("audit_affordances", af_ok, f"{af_rep.get('passed', 0)}/{af_rep.get('total', 0)}"))
+            # 5b. Exhaustive Root/Hub/Peer Branch Click-Crawler (strict)
+            client.send({"cmd": "RESET"})
+            br_rep = run_branch_audit(client, active_npc["id"], repo_filter=args.repo)
+            br_ok = bool(br_rep.get("gatePass"))
+            gates.append(("audit_branches", br_ok, f"combos={br_rep.get('combosAudited', 0)} clicked={br_rep.get('choicesClicked', 0)} hubs={br_rep.get('hubsAudited', 0)} findings={br_rep.get('findingCount', 0)}"))
             # 6. Eval NLU (strict)
             client.send({"cmd": "RESET"})
             nlu_rep = run_nlu_eval(client, active_npc["id"], HERE / "eval_suites", repo_filter=args.repo, suite_filter=args.suite)
@@ -903,6 +910,20 @@ def main(argv: Optional[list[str]] = None) -> int:
                 else:
                     print(format_stress_report(rep))
             return 1 if any_fail else 0
+        if args.audit_branches:
+            rep = run_branch_audit(client, active_npc["id"], repo_filter=args.repo)
+            if args.json:
+                print(json.dumps(rep))
+            else:
+                tag = "PASS" if rep["gatePass"] else "FAIL"
+                print(
+                    f"Branch Audit [{tag}] (repo={args.repo}): "
+                    f"combos={rep['combosAudited']} clicked={rep['choicesClicked']} "
+                    f"hubs={rep['hubsAudited']} findings={rep['findingCount']}"
+                )
+                for f in rep["findings"][:30]:
+                    print(f"  [{f['persona']}/{f['surface']}] {f['context']} ({f['code']}): {f['detail']}")
+            return 0 if rep["gatePass"] else 1
         if args.audit_affordances:
             rep = run_affordance_audit(client, active_npc["id"], repo_filter=args.repo)
             if args.json:

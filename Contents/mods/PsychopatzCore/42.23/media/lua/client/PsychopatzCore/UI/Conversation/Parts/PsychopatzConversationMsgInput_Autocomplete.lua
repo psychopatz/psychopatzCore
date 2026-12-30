@@ -117,7 +117,9 @@ function MsgInput:refreshAutocomplete()
     local owner = self.owner
     local spec = owner and owner.spec or nil
     local specCtx = spec and spec.context or nil
-    local items = ac.Suggest(raw, {
+    -- External NLU autocomplete boundary: protect with pcall so suggestion errors
+    -- can never interrupt typing or Enter/SEND submission.
+    local okSuggest, items = pcall(ac.Suggest, raw, {
         limit = 4,
         groupParticipants = autocompleteParticipantsFor(self),
         activeSuggestions = autocompleteSuggestionsFor(self),
@@ -128,6 +130,9 @@ function MsgInput:refreshAutocomplete()
         capabilities = specCtx and specCtx.capabilities or nil,
         player = specCtx and specCtx.player or nil,
     })
+    if not okSuggest or type(items) ~= "table" then
+        return self:clearAutocomplete()
+    end
     self._autocompleteItems = items
     self.autocompleteButtons = self.autocompleteButtons or {}
     local prevCount = tonumber(self._visibleAutocompleteCount) or 0

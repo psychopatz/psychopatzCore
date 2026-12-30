@@ -137,15 +137,25 @@ local OOD_ACTION_NEEDLES = {
 }
 
 local ENGLISH_NLP = nil
-local function collapseWordRuns(s)
-    if type(s) ~= "string" or string.find(s, "(%a)%1%1") == nil then return s end
-    if not ENGLISH_NLP then
+local function getEnglishNLP()
+    if ENGLISH_NLP == nil then
         local ok, m = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticEnglishNLP")
-        if ok and type(m) == "table" then ENGLISH_NLP = m end
+        ENGLISH_NLP = (ok and type(m) == "table") and m or false
     end
-    if not ENGLISH_NLP or type(ENGLISH_NLP.CollapseElongation) ~= "function" then return s end
+    return ENGLISH_NLP or nil
+end
+
+local function collapseWordRuns(s)
+    if type(s) ~= "string" or #s < 3 then return s end
+    local nlp = getEnglishNLP()
+    if not nlp or type(nlp.HasElongation) ~= "function"
+        or type(nlp.CollapseElongation) ~= "function"
+    then
+        return s
+    end
+    if not nlp.HasElongation(s) then return s end
     return (string.gsub(s, "%a+", function(w)
-        if #w >= 3 then return ENGLISH_NLP.CollapseElongation(w) end
+        if #w >= 3 then return nlp.CollapseElongation(w) end
         return w
     end))
 end
