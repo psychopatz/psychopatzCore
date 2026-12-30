@@ -236,6 +236,32 @@ TurnFacts.RegisterFactResponder("core.share_favor", {
     end,
 })
 
+TurnFacts.RegisterFactResponder("core.causal_survival_advice", {
+    owner = "PsychopatzCore", priority = 70,
+    matches = function(ir)
+        if type(ir) ~= "table" or (ir.action ~= nil and tostring(ir.action) ~= "") then return false end
+        local intent = string.upper(tostring(ir.intent or ""))
+        return intent == "INFORM" or intent == "COMPLAIN" or intent == "QUESTION"
+    end,
+    respond = function(ir, ctx, _wm, rawText)
+        local text = tostring(rawText or (type(ir) == "table" and (ir.rawText or ir.normalizedText)) or "")
+        if text == "" then return nil end
+        local okS, Scorer = pcall(require, "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer")
+        if not okS or type(Scorer) ~= "table" or type(Scorer.MatchSurvivalAffordance) ~= "function" then return nil end
+        local aff = Scorer.MatchSurvivalAffordance(text, ir, { allowQuestions = true })
+        if not aff then return nil end
+        local reply, coherence = Scorer.ComposeCausalAdvice(aff, ctx)
+        if type(reply) == "string" and reply ~= "" then
+            if type(ctx) == "table" then
+                ctx.lastSurvivalAffordance = aff
+                ctx.lastWorldCoherence = coherence
+            end
+            return reply
+        end
+        return nil
+    end,
+})
+
 TurnFacts.RegisterFactResponder("core.radio_freq", {
     owner = "PsychopatzCore", priority = 65,
     matches = function(ir)

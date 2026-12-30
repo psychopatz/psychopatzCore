@@ -8,7 +8,7 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 local MicroPlanner = PsychopatzCore.ConvoEngine.MicroPlanner or {}
 PsychopatzCore.ConvoEngine.MicroPlanner = MicroPlanner
 
-MicroPlanner.VERSION = 2
+MicroPlanner.VERSION = 3
 
 local LEAD_INS = {
     APOLOGIZE = { positive = "All good.", baseline = "Fair enough.", vulnerable = "Okay... thanks.", aversive = "Save it." },
@@ -342,5 +342,8 @@ function MicroPlanner.RevoiceNeutralFallback(replyText, ctx, salt)
     end
     return isAversive and "Whatever. Keep it moving." or "Yeah... alright.", true
 end
+
+local ComposeSlice = require "PsychopatzCore/ConvoEngine/MicroPlanner_Compose"
+ComposeSlice.attach(MicroPlanner)
 
 return MicroPlanner

@@ -3,24 +3,35 @@
   "domain": "trade_and_economy",
   "lang": "EN",
   "owner": "PsychopatzCore",
-  "source": "curated_knox_1993_trade_and_economy",
+  "source": "curated_knox_1993_trade_and_economy_b42",
   "whenKeys": ["tradeConcept", "tradeKind"],
   "enums": {
     "forms": ["noun", "adj", "phrase"],
-    "kinds": ["price", "negotiation", "supply", "caravan"],
+    "kinds": ["price", "negotiation", "supply", "caravan", "credit"],
     "severities": ["mild", "moderate", "severe"]
   },
   "forbidMirrorKinds": [],
   "entries": [
     { "canonical": "price", "aliases": ["price", "prices", "cost", "rate", "markup", "asking price"], "form": "noun", "kind": "price", "severity": "mild" },
     { "canonical": "expensive", "aliases": ["expensive", "overpriced", "steep", "pricey", "highway robbery", "costly", "high-priced", "exorbitant"], "form": "adj", "kind": "price", "severity": "moderate" },
+    { "canonical": "cheap", "aliases": ["cheap", "affordable", "bargain bin", "reasonable price", "good value"], "form": "adj", "kind": "price", "severity": "mild" },
     { "canonical": "ripoff", "aliases": ["rip-off", "ripoff", "rip off", "scam", "gouging", "gouge", "swindle", "bamboozle"], "form": "noun", "kind": "price", "severity": "severe" },
+    { "canonical": "fuel_trade", "aliases": ["fuel price", "gas prices", "diesel", "propane tank", "gasoline"], "form": "phrase", "kind": "price", "severity": "moderate" },
     { "canonical": "discount", "aliases": ["discount", "markdown", "lower the price", "cut me a deal", "break on the price"], "form": "phrase", "kind": "negotiation", "severity": "mild" },
     { "canonical": "bargain", "aliases": ["bargain", "haggle", "negotiate", "counteroffer", "deal", "dickering", "drive a bargain"], "form": "noun", "kind": "negotiation", "severity": "mild" },
     { "canonical": "fair_deal", "aliases": ["fair deal", "fair trade", "even swap", "square deal"], "form": "phrase", "kind": "negotiation", "severity": "mild" },
     { "canonical": "barter", "aliases": ["barter", "swap", "trade goods", "offload", "dicker"], "form": "noun", "kind": "negotiation", "severity": "mild" },
+    { "canonical": "bulk", "aliases": ["bulk", "wholesale", "whole crate", "full box", "buy in bulk"], "form": "noun", "kind": "negotiation", "severity": "mild" },
+    { "canonical": "ledger", "aliases": ["ledger", "tally", "run a tab", "on credit", "iou", "store credit"], "form": "noun", "kind": "credit", "severity": "mild" },
     { "canonical": "scarce", "aliases": ["scarce", "rare", "short supply", "running dry", "hard to find", "sparse", "meager", "shortage"], "form": "adj", "kind": "supply", "severity": "moderate" },
     { "canonical": "stock", "aliases": ["stock", "inventory", "merchandise", "wares", "for sale", "goods"], "form": "noun", "kind": "supply", "severity": "mild" },
-    { "canonical": "caravan", "aliases": ["caravan", "convoy", "supply run", "route", "next stop", "trade run", "cavalcade"], "form": "noun", "kind": "caravan", "severity": "mild" }
+    { "canonical": "surplus", "aliases": ["surplus", "extra stock", "overstock", "spare crates"], "form": "noun", "kind": "supply", "severity": "mild" },
+    { "canonical": "out_of_stock", "aliases": ["out of stock", "sold out", "picked clean", "nothing left"], "form": "phrase", "kind": "supply", "severity": "moderate" },
+    { "canonical": "salvage", "aliases": ["salvage", "scrap metal", "spare parts", "trade-in", "barter value"], "form": "noun", "kind": "supply", "severity": "mild" },
+    { "canonical": "perishable", "aliases": ["perishable", "fresh produce", "spoiled goods", "shelf-stable", "canned goods"], "form": "adj", "kind": "supply", "severity": "mild" },
+    { "canonical": "ammo_trade", "aliases": ["ammo box", "box of shells", "spare mags", "gunpowder"], "form": "phrase", "kind": "supply", "severity": "moderate" },
+    { "canonical": "livestock_trade", "aliases": ["livestock", "poultry", "wool", "raw hide", "cured leather"], "form": "noun", "kind": "supply", "severity": "mild" },
+    { "canonical": "caravan", "aliases": ["caravan", "convoy", "supply run", "route", "next stop", "trade run", "cavalcade"], "form": "noun", "kind": "caravan", "severity": "mild" },
+    { "canonical": "restock", "aliases": ["restock", "new shipment", "fresh haul", "next delivery", "resupply"], "form": "noun", "kind": "caravan", "severity": "mild" }
   ]
 }

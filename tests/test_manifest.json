@@ -20,6 +20,7 @@
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
@@ -253,7 +254,8 @@
     ],
     "AffectiveFallbackScorer": [
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
-      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua"
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua"
     ],
     "Affordance": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
@@ -415,6 +417,7 @@
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
     "LexiconRegistry": [
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua"
@@ -423,6 +426,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "LoadBuiltins": [
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
@@ -450,6 +454,7 @@
     ],
     "MicroPlanner": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
     ],
@@ -923,6 +928,7 @@
       "tests/domains/actors/feeling_primitive_test.lua",
       "tests/domains/actors/pad_affect_and_gist_test.lua",
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
@@ -1194,6 +1200,7 @@
     ],
     "PsychopatzSemanticNormalizer": [
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
@@ -1523,11 +1530,15 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
     ],
     "SurfaceLexicon": [
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua"
     ],
     "TextBinding": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
+    ],
+    "TextFilters": [
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua"
     ],
     "TopicRegistry": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
@@ -1688,6 +1699,7 @@
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
@@ -4074,6 +4086,13 @@
         "end": 1129
       }
     ],
+    "six_field_causal_survival_graph_world_coherence_and_b42_lexicons": [
+      {
+        "file": "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
+        "start": 89,
+        "end": 132
+      }
+    ],
     "slider": [
       {
         "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
@@ -4340,6 +4359,13 @@
         "end": 160
       }
     ],
+    "surface_lexicon_text_filters_and_3slot_verbosity_caps": [
+      {
+        "file": "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
+        "start": 8,
+        "end": 55
+      }
+    ],
     "survival_affordances_and_personality_bond_grounded_replies": [
       {
         "file": "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
@@ -4548,6 +4574,13 @@
         "file": "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua",
         "start": 7,
         "end": 79
+      }
+    ],
+    "three_axis_vad_separates_panic_grief_defiance_and_feeds_pad": [
+      {
+        "file": "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
+        "start": 57,
+        "end": 87
       }
     ],
     "toggle_button": [

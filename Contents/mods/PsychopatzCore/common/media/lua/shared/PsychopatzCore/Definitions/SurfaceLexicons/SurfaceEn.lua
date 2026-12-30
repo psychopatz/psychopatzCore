@@ -3,11 +3,13 @@
 local SurfaceLexicon = require "PsychopatzCore/ConvoEngine/SurfaceLexicon"
 
 SurfaceLexicon.Register("EN", "ack.aversive", {
+    { when = { profanityStyle = "clean" }, priority = 10, words = { "Save your breath.", "Heard you - back off.", "Not in the mood. Step back." } },
     { when = { profanityStyle = "rough" }, priority = 9, words = { "Save your damn breath.", "Yeah, whatever the hell - back off.", "Don't push your goddamn luck." } },
     { when = { voiceRegister = "tactical" }, priority = 8, words = { "Heard you. Keep your distance.", "Noted - now step back.", "Yeah, I heard you. Don't push it." } },
     { priority = 6, words = { "Save it - I'm not in the mood.", "Yeah, heard you. Back off.", "Fine. Just keep your distance.", "Whatever. Drop it already." } },
 })
 SurfaceLexicon.Register("EN", "ack.follow", {
+    { when = { feelingFamily = "aversive", profanityStyle = "clean" }, priority = 10, words = { "Lead on, then", "Don't slow me down", "Make it quick" } },
     { when = { feelingFamily = "aversive", profanityStyle = "rough" }, priority = 9, words = { "Move your ass, then", "Don't drag your feet", "Lead on, damn it" } },
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Don't slow me down", "Lead on, then", "Make it quick" } },
     { when = { feelingFamily = "positive" }, priority = 8, words = { "Right behind you", "On your six", "Lead the way", "Got your tail" } },
@@ -17,11 +19,13 @@ SurfaceLexicon.Register("EN", "ack.follow", {
     { priority = 6, words = { "Right behind you", "I'm with you", "Lead on", "On your heels", "Moving with you" } },
 })
 SurfaceLexicon.Register("EN", "ack.short", {
+    { when = { feelingFamily = "aversive", profanityStyle = "clean" }, priority = 10, words = { "Fine.", "Yeah, heard you.", "Noted." } },
     { when = { feelingFamily = "aversive", profanityStyle = "rough" }, priority = 9, words = { "Yeah, whatever the hell.", "Fine, damn it.", "Shut up, got it." } },
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Fine.", "Yeah, yeah.", "Whatever." } },
-    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Okay...", "Alright.", "Got it..." } },
+    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Okay.", "Alright.", "Got it." } },
     { when = { feelingFamily = "positive", warmth = "warm" }, priority = 9, words = { "Sure thing, glad to help.", "You got it, anytime.", "Loud and clear." } },
     { when = { feelingFamily = "positive" }, priority = 8, words = { "Sure thing.", "You got it.", "Loud and clear." } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "Fair enough.", "Sounds fair.", "Works for me." } },
     { when = { voiceRegister = "rough", warmth = "cold" }, priority = 7, words = { "Yeah, heard you.", "Fine.", "Got it, move on." } },
     { when = { voiceRegister = "tactical" }, priority = 7, words = { "Copy.", "Roger that.", "Understood." } },
     { when = { warmth = "warm" }, priority = 7, words = { "Sure thing.", "You bet.", "Alright, got it." } },
@@ -32,9 +36,9 @@ SurfaceLexicon.Register("EN", "ack.stay", {
     { priority = 6, words = { "Holding here", "I'll stay put", "Staying right here", "Holding position", "Anchored right here" } },
 })
 SurfaceLexicon.Register("EN", "ack.vulnerable", {
-    { when = { feeling = "afraid" }, priority = 8, words = { "Okay... just take it easy.", "Alright... please stay calm.", "Okay, okay - I hear you." } },
-    { when = { feeling = "sad" }, priority = 8, words = { "Yeah... alright.", "Okay... I don't have much left in me right now.", "Heard you... just give me a minute." } },
-    { priority = 6, words = { "Okay... just give me a second.", "Alright... I hear you.", "Yeah... take it easy." } },
+    { when = { feeling = "afraid" }, priority = 8, words = { "Okay, just take it easy.", "Alright, please stay calm.", "Okay, okay - I hear you." } },
+    { when = { feeling = "sad" }, priority = 8, words = { "Yeah, alright.", "Okay, I don't have much left in me right now.", "Heard you, just give me a minute." } },
+    { priority = 6, words = { "Okay, just give me a second.", "Alright, I hear you.", "Yeah, take it easy." } },
 })
 SurfaceLexicon.Register("EN", "clarify.prompt", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Speak plain", "Out with it", "Skip the riddles" } },
@@ -46,6 +50,45 @@ SurfaceLexicon.Register("EN", "clarify.tail", {
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "I haven't got all day.", "Make it plain.", "Save my breath." } },
     { priority = 6, words = { "keep it plain.", "what do you need?", "say that another way." } },
 })
+SurfaceLexicon.Register("EN", "closer.pad", {
+    { when = { feelingFamily = "aversive", profanityStyle = "rough", voiceRegister = "rough" }, priority = 10, words = { "Keep out of my way.", "Don't waste my damn time.", "Move along." } },
+    { when = { feelingFamily = "aversive", profanityStyle = "clean" }, priority = 10, words = { "Keep your distance.", "Don't waste my time.", "Move along." } },
+    { when = { feelingFamily = "aversive", voiceRegister = "tactical" }, priority = 9, words = { "Keep your lane clear.", "Stay out of my fire line.", "Move out." } },
+    { when = { feelingFamily = "aversive", voiceRegister = "mercantile" }, priority = 9, words = { "No freebies on this road.", "Buy, sell, or clear the frequency.", "Keep moving." } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Keep your distance.", "Don't push it.", "Move along." } },
+    { when = { feelingFamily = "vulnerable", voiceRegister = "warm" }, priority = 9, words = { "Stay close to me.", "Watch your corners.", "Don't wander off." } },
+    { when = { feelingFamily = "vulnerable", voiceRegister = "tactical" }, priority = 9, words = { "Check your six.", "Keep sights up.", "Stay tight." } },
+    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Keep your voice low.", "Watch the doors.", "Stay close." } },
+    { when = { feelingFamily = "positive", voiceRegister = "warm" }, priority = 9, words = { "Glad to have you along.", "Got your back out here.", "We'll make it through." } },
+    { when = { feelingFamily = "positive", voiceRegister = "tactical" }, priority = 9, words = { "Good formation.", "Eyes front, stay sharp.", "Solid work." } },
+    { when = { feelingFamily = "positive", voiceRegister = "mercantile" }, priority = 9, words = { "Good roads make good deals.", "Always room on the ledger.", "Keep your pack dry." } },
+    { when = { feelingFamily = "positive", voiceRegister = "rough" }, priority = 9, words = { "Not bad at all.", "Keep swinging.", "Stay upright." } },
+    { when = { feelingFamily = "positive", voiceRegister = "guarded" }, priority = 9, words = { "Keep your head on a swivel.", "Stay sharp.", "Works for now." } },
+    { when = { voiceRegister = "tactical" }, priority = 7, words = { "Stay sharp.", "Watch your angles.", "Keep comms tight." } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "Keep your powder dry.", "Roads get ugly after sundown.", "Check the tally when you're ready." } },
+    { when = { voiceRegister = "warm" }, priority = 7, words = { "Watch yourself out there.", "Call out if you need a hand.", "Stay safe." } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "Don't get bit.", "Keep moving.", "Stay upright." } },
+    { when = { voiceRegister = "guarded" }, priority = 7, words = { "Keep your head down.", "Watch the treeline.", "Stay alert." } },
+    { priority = 6, words = { "Stay sharp.", "Watch your corners.", "Keep your head down." } },
+})
+SurfaceLexicon.Register("EN", "closer.plan", {
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Don't wander off while I do it.", "Watch your own back.", "Just stay out of the way." } },
+    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Holler if anything moves.", "Keep an eye on the door for me.", "Won't stray far." } },
+    { when = { voiceRegister = "tactical" }, priority = 7, words = { "Cover the angle.", "Moving now.", "Call out contact." } },
+    { when = { voiceRegister = "warm" }, priority = 7, words = { "Won't take long.", "Holler if you need me.", "Right back." } },
+    { priority = 6, words = { "Won't take long.", "Keep your eyes peeled.", "Give me a minute." } },
+})
+SurfaceLexicon.Register("EN", "closer.role", {
+    { when = { role = "guard" }, priority = 8, words = { "Perimeter stays tight on my watch.", "Keep clear of the gate.", "Eyes on the treeline." } },
+    { when = { role = "medic" }, priority = 8, words = { "Tell me the second you take a scratch.", "Keep clean bandages handy.", "Don't let a cut fester." } },
+    { when = { role = "trader" }, priority = 8, words = { "Stock rotates fast in Knox.", "Bring clean salvage if you want a deal.", "Keep the radio clear for buyers." } },
+    { priority = 6, words = { "Stay sharp out here.", "Watch the corners.", "Keep your gear ready." } },
+})
+SurfaceLexicon.Register("EN", "closer.trade", {
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Clear the channel if you're not buying.", "No small talk on my battery.", "Make up your mind." } },
+    { when = { channel = "radio" }, priority = 7, words = { "Keep chatter short on this frequency.", "Battery won't last all day.", "Tell me what gear you want on the ledger." } },
+    { priority = 6, words = { "Pack's open whenever you want to swap.", "Let me know what supplies you're hunting.", "Roads stay rough past dark." } },
+})
 SurfaceLexicon.Register("EN", "combat.clear", {
     { priority = 6, words = { "Area looks clear", "Down for good", "That's the last of them", "All quiet for now" } },
 })
@@ -53,10 +96,11 @@ SurfaceLexicon.Register("EN", "combat.heads_up", {
     { priority = 6, words = { "Heads up", "Watch out", "Eyes up", "Look alive" } },
 })
 SurfaceLexicon.Register("EN", "farewell.signoff", {
+    { when = { feelingFamily = "aversive", profanityStyle = "clean" }, priority = 10, words = { "Keep moving.", "Move along.", "Watch yourself." } },
     { when = { feelingFamily = "aversive", profanityStyle = "rough" }, priority = 9, words = { "Get the hell moving.", "Get out of my face.", "Screw off already." } },
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "Keep moving.", "Whatever. Watch yourself.", "Don't bother me later." } },
     { when = { feelingFamily = "positive" }, priority = 8, words = { "Stay safe out there.", "Watch your back, friend.", "See you around." } },
-    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Be careful out there...", "Come back in one piece.", "Watch your corners." } },
+    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Be careful out there.", "Come back in one piece.", "Watch your corners." } },
     { when = { voiceRegister = "rough", warmth = "cold" }, priority = 7, words = { "Don't get bit.", "Watch yourself.", "Move along." } },
     { when = { warmth = "warm" }, priority = 7, words = { "Stay safe out there.", "Take care of yourself.", "Watch your back, alright?" } },
     { priority = 6, words = { "Stay sharp.", "Watch your back.", "Keep your head down.", "See you around." } },
@@ -64,14 +108,93 @@ SurfaceLexicon.Register("EN", "farewell.signoff", {
 SurfaceLexicon.Register("EN", "knox.time_hedge", {
     { priority = 6, words = { "out here", "in this mess", "these days", "since July" } },
 })
+SurfaceLexicon.Register("EN", "medical.bandage", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "field dressing", "sterile bandage", "gauze" } },
+    { when = { voiceRegister = "warm" }, priority = 8, words = { "clean bandage", "sterile bandage", "fresh dressing" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "rag", "bandage", "clean strip" } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "sterile bandage", "medical dressing", "gauze roll" } },
+    { priority = 6, words = { "clean bandage", "sterile bandage", "dressing" } },
+})
+SurfaceLexicon.Register("EN", "medical.heal", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "dress", "stabilize", "patch up" } },
+    { when = { voiceRegister = "warm" }, priority = 7, words = { "patch up", "clean and wrap", "tend to" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "tape up", "patch up", "wrap" } },
+    { priority = 6, words = { "patch up", "dress", "wrap" } },
+})
+SurfaceLexicon.Register("EN", "medical.wound", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "laceration", "trauma", "open wound" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "gash", "cut", "nasty scrape" } },
+    { when = { voiceRegister = "warm" }, priority = 7, words = { "cut", "wound", "injury" } },
+    { priority = 6, words = { "wound", "cut", "injury", "gash" } },
+})
 SurfaceLexicon.Register("EN", "need.tired_hedge", {
     { priority = 6, words = { "running on fumes", "barely keeping my eyes open", "dead on my feet", "need to crash soon" } },
 })
+SurfaceLexicon.Register("EN", "opener.gift", {
+    { when = { feelingFamily = "aversive", profanityStyle = "clean" }, priority = 10, words = { "Alright.", "Noted.", "Okay." } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Alright.", "Huh, okay.", "Fine." } },
+    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Hey, thanks.", "Really appreciate that.", "Needed a break." } },
+    { when = { voiceRegister = "tactical" }, priority = 7, words = { "Solid.", "Good supply.", "Appreciated." } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "Mighty decent of you.", "Good gesture.", "Much obliged." } },
+    { when = { voiceRegister = "warm" }, priority = 7, words = { "That's really kind.", "Appreciate it.", "You're a lifesaver." } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "Hey, solid.", "Not bad.", "Appreciate that." } },
+    { priority = 6, words = { "Appreciate it.", "Thanks.", "Much obliged." } },
+})
+SurfaceLexicon.Register("EN", "opener.pad", {
+    { when = { feelingFamily = "aversive", profanityStyle = "rough", voiceRegister = "rough" }, priority = 10, words = { "Damn it, listen.", "Look, hell with it.", "Listen up." } },
+    { when = { feelingFamily = "aversive", profanityStyle = "clean", voiceRegister = "rough" }, priority = 10, words = { "Listen.", "Cut to it.", "Alright, listen." } },
+    { when = { feelingFamily = "aversive", voiceRegister = "tactical" }, priority = 9, words = { "Keep it brief.", "Noted.", "Listen." } },
+    { when = { feelingFamily = "aversive", voiceRegister = "mercantile" }, priority = 9, words = { "Look.", "Let's be plain.", "Straight talk." } },
+    { when = { feelingFamily = "aversive", voiceRegister = "warm" }, priority = 9, words = { "Look.", "Let's keep this simple.", "Listen." } },
+    { when = { feelingFamily = "aversive", voiceRegister = "guarded" }, priority = 9, words = { "Look.", "Keep it short.", "Listen." } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Look.", "Listen.", "Fine." } },
+    { when = { feelingFamily = "vulnerable", voiceRegister = "tactical" }, priority = 9, words = { "Steady.", "Easy now.", "Hold on." } },
+    { when = { feelingFamily = "vulnerable", voiceRegister = "warm" }, priority = 9, words = { "Hey, easy.", "Okay.", "Take a breath." } },
+    { when = { feelingFamily = "vulnerable", voiceRegister = "mercantile" }, priority = 9, words = { "Easy there.", "Hold on.", "Alright." } },
+    { when = { feelingFamily = "vulnerable", voiceRegister = "rough" }, priority = 9, words = { "Yeah, alright.", "Hold up.", "Easy." } },
+    { when = { feelingFamily = "vulnerable", voiceRegister = "guarded" }, priority = 9, words = { "Hold on.", "Quiet a second.", "Okay." } },
+    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Okay.", "Easy.", "Alright." } },
+    { when = { feelingFamily = "positive", voiceRegister = "warm" }, priority = 9, words = { "Glad to hear it.", "Sure thing.", "You bet." } },
+    { when = { feelingFamily = "positive", voiceRegister = "tactical" }, priority = 9, words = { "Solid.", "Copy that.", "Good call." } },
+    { when = { feelingFamily = "positive", voiceRegister = "mercantile" }, priority = 9, words = { "Sounds good.", "Fair enough.", "Good to hear." } },
+    { when = { feelingFamily = "positive", voiceRegister = "rough" }, priority = 9, words = { "Alright, solid.", "Right on.", "Sounds good." } },
+    { when = { feelingFamily = "positive", voiceRegister = "guarded" }, priority = 9, words = { "Fair enough.", "Good.", "Alright." } },
+    { when = { feelingFamily = "positive" }, priority = 8, words = { "Sure thing.", "Good.", "Sounds good." } },
+    { when = { voiceRegister = "tactical" }, priority = 7, words = { "Copy.", "Roger.", "Read you." } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "Tell you what.", "Fair enough.", "Alright." } },
+    { when = { voiceRegister = "warm" }, priority = 7, words = { "Sure.", "Hey.", "Alright." } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "Yeah.", "Alright.", "Look." } },
+    { when = { voiceRegister = "guarded" }, priority = 7, words = { "Alright.", "Hear you.", "Fair enough." } },
+    { priority = 6, words = { "Alright.", "Got it.", "Fair enough." } },
+})
+SurfaceLexicon.Register("EN", "opener.plan", {
+    { when = { feelingFamily = "aversive", profanityStyle = "clean" }, priority = 10, words = { "Fine.", "Yeah, heard you.", "Alright, moving." } },
+    { when = { feelingFamily = "aversive", profanityStyle = "rough" }, priority = 9, words = { "Fine, damn it.", "Yeah, alright.", "Heard you." } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Fine.", "Alright, then.", "Heard you." } },
+    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Okay.", "Alright, staying careful.", "I hear you." } },
+    { when = { voiceRegister = "tactical" }, priority = 7, words = { "Copy that.", "Roger.", "Moving." } },
+    { when = { voiceRegister = "warm" }, priority = 7, words = { "You got it.", "Sure thing.", "On it." } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "Yeah, on it.", "Got it.", "Alright." } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "Fair enough.", "Works for me.", "Got it." } },
+    { when = { voiceRegister = "guarded" }, priority = 7, words = { "Got it.", "Understood.", "Alright." } },
+    { priority = 6, words = { "Got it.", "Copy that.", "Alright." } },
+})
+SurfaceLexicon.Register("EN", "opener.trade", {
+    { when = { feelingFamily = "aversive", profanityStyle = "clean" }, priority = 10, words = { "Keep it straight.", "Look.", "Talk quick." } },
+    { when = { feelingFamily = "aversive" }, priority = 8, words = { "Keep it brief.", "Look.", "Straight talk." } },
+    { when = { feelingFamily = "positive" }, priority = 8, words = { "Good to hear you.", "Always got time for a buyer.", "Glad you checked in." } },
+    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Quiet stretch out here.", "Holding steady.", "Still on the air." } },
+    { when = { voiceRegister = "tactical" }, priority = 7, words = { "Copy.", "Line's open.", "Read you clear." } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "Ledger's open.", "Tell you what.", "Packs are strapped." } },
+    { priority = 6, words = { "Go ahead.", "Line's open.", "Tell you what." } },
+})
 SurfaceLexicon.Register("EN", "opening.greet", {
+    { when = { feelingFamily = "aversive", profanityStyle = "clean" }, priority = 10, words = { "What do you want?", "Make it fast.", "Talk quick." } },
     { when = { feelingFamily = "aversive", profanityStyle = "rough" }, priority = 9, words = { "What the hell do you want?", "Spit it out or move on.", "Make it damn quick." } },
     { when = { feelingFamily = "aversive" }, priority = 8, words = { "What do you want?", "Make it fast.", "Spit it out." } },
     { when = { feelingFamily = "positive" }, priority = 8, words = { "Good to see you.", "Hey there.", "Glad you're still breathing." } },
-    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Hey... everything okay?", "You look rattled.", "Quiet enough for a minute." } },
+    { when = { feelingFamily = "vulnerable" }, priority = 8, words = { "Hey, everything okay?", "You look rattled.", "Quiet enough for a minute." } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "Looking to trade?", "Good to hear you on the line.", "What do you need from the road?" } },
     { when = { voiceRegister = "rough", warmth = "cold" }, priority = 7, words = { "What do you need?", "Talk quick.", "Yeah, what?" } },
     { when = { voiceRegister = "tactical" }, priority = 7, words = { "Report.", "Need something?", "Eyes open - what's up?" } },
     { when = { warmth = "warm" }, priority = 7, words = { "Hey there - what's on your mind?", "Good to see a friendly face.", "How can I help?" } },
@@ -79,6 +202,62 @@ SurfaceLexicon.Register("EN", "opening.greet", {
 })
 SurfaceLexicon.Register("EN", "patience.warn", {
     { priority = 6, words = { "I've got a lot on my plate", "All talked out for the moment", "Need a minute to focus", "Gotta watch the perimeter" } },
+})
+SurfaceLexicon.Register("EN", "supply.ammo", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "round", "magazine", "box of ammo" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "shell", "slug", "brass" } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "ammo box", "box of shells", "cartridge" } },
+    { priority = 6, words = { "round", "shell", "ammo box" } },
+})
+SurfaceLexicon.Register("EN", "supply.food", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "ration", "canned ration", "supply tin" } },
+    { when = { voiceRegister = "mercantile" }, priority = 8, words = { "canned good", "provision", "dry ration" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "grub", "chow", "tin of food" } },
+    { when = { voiceRegister = "warm" }, priority = 7, words = { "canned meal", "ration", "pantry stock" } },
+    { priority = 6, words = { "ration", "canned food", "provision" } },
+})
+SurfaceLexicon.Register("EN", "supply.fuel", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "fuel can", "gas reserve", "gasoline" } },
+    { when = { voiceRegister = "mercantile" }, priority = 8, words = { "gasoline", "fuel stock", "full gas can" } },
+    { priority = 6, words = { "gas can", "fuel", "gasoline" } },
+})
+SurfaceLexicon.Register("EN", "supply.gear", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "kit", "field gear", "equipment" } },
+    { when = { voiceRegister = "mercantile" }, priority = 8, words = { "merchandise", "stock", "trade gear" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "haul", "stash", "gear" } },
+    { priority = 6, words = { "gear", "supply", "kit", "tool" } },
+})
+SurfaceLexicon.Register("EN", "supply.water", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "canteen", "clean water", "water reserve" } },
+    { when = { voiceRegister = "mercantile" }, priority = 8, words = { "sealed bottle", "clean water", "potable stock" } },
+    { priority = 6, words = { "clean water", "water bottle", "fresh water" } },
+})
+SurfaceLexicon.Register("EN", "threat.bandit", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "hostile", "raider", "armed looter" } },
+    { when = { voiceRegister = "mercantile" }, priority = 8, words = { "highwayman", "raider", "looter" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "bandit", "raider", "scav" } },
+    { priority = 6, words = { "raider", "bandit", "looter", "marauder" } },
+})
+SurfaceLexicon.Register("EN", "threat.danger", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "contact", "threat", "hostile movement" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "trouble", "heat", "ugly company" } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "road trouble", "bad company", "ambush" } },
+    { priority = 6, words = { "trouble", "company", "danger" } },
+})
+SurfaceLexicon.Register("EN", "threat.horde", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "pack", "cluster", "column", "horde" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "swarm", "mob", "herd", "horde" } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "herd", "horde", "pack" } },
+    { priority = 6, words = { "horde", "pack", "swarm", "herd" } },
+})
+SurfaceLexicon.Register("EN", "threat.walker", {
+    { when = { voiceRegister = "tactical" }, priority = 8, words = { "hostile", "infected", "contact", "walker" } },
+    { when = { profanityStyle = "rough", voiceRegister = "rough" }, priority = 8, words = { "rotter", "biter", "deadhead", "stiff" } },
+    { when = { voiceRegister = "rough" }, priority = 7, words = { "biter", "deadhead", "rotter", "walker" } },
+    { when = { voiceRegister = "mercantile" }, priority = 7, words = { "walker", "shambler", "deadhead" } },
+    { when = { voiceRegister = "warm" }, priority = 7, words = { "walker", "shambler", "infected" } },
+    { when = { voiceRegister = "guarded" }, priority = 7, words = { "walker", "biter", "infected" } },
+    { priority = 6, words = { "walker", "deadhead", "biter", "shambler" } },
 })
 SurfaceLexicon.Register("EN", "trade.deal_ok", {
     { priority = 6, words = { "Done deal", "Works for me", "Fair trade", "Pleasure trading with you" } },

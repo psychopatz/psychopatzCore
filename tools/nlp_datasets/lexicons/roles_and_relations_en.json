@@ -3,11 +3,11 @@
   "domain": "roles_and_relations",
   "lang": "EN",
   "owner": "PsychopatzCore",
-  "source": "curated_knox_1993_roles_and_relations",
+  "source": "curated_knox_1993_roles_and_relations_b42",
   "whenKeys": ["roleConcept", "relationKind"],
   "enums": {
     "forms": ["noun", "phrase"],
-    "kinds": ["leader", "medic", "trader", "guard", "hostile", "kin", "ally"],
+    "kinds": ["leader", "medic", "trader", "guard", "hostile", "kin", "ally", "skill"],
     "severities": ["mild", "moderate", "severe"]
   },
   "forbidMirrorKinds": [],
@@ -17,6 +17,8 @@
     { "canonical": "medic", "aliases": ["medic", "doc", "doctor", "nurse", "surgeon", "healer", "sawbones"], "form": "noun", "kind": "medic", "severity": "moderate" },
     { "canonical": "trader", "aliases": ["trader", "merchant", "vendor", "shopkeeper", "dealer", "quartermaster"], "form": "noun", "kind": "trader", "severity": "mild" },
     { "canonical": "guard", "aliases": ["guard", "guards", "watch", "sentry", "sentries", "lookout", "watchman", "patrol"], "form": "noun", "kind": "guard", "severity": "moderate" },
+    { "canonical": "gunsmith", "aliases": ["gunsmith", "armorer", "marksman", "sharpshooter"], "form": "noun", "kind": "guard", "severity": "moderate" },
+    { "canonical": "caravan_guard", "aliases": ["caravan guard", "convoy guard", "escort guard"], "form": "phrase", "kind": "guard", "severity": "moderate" },
     { "canonical": "raider", "aliases": ["raider", "raiders", "bandit", "bandits", "looter", "looters", "marauder", "marauders", "scav"], "form": "noun", "kind": "hostile", "severity": "severe" },
     { "canonical": "sister", "aliases": ["sister", "sis"], "form": "noun", "kind": "kin", "severity": "mild" },
     { "canonical": "brother", "aliases": ["brother", "bro"], "form": "noun", "kind": "kin", "severity": "mild" },
@@ -25,6 +27,23 @@
     { "canonical": "wife", "aliases": ["wife", "spouse", "partner"], "form": "noun", "kind": "kin", "severity": "mild" },
     { "canonical": "husband", "aliases": ["husband"], "form": "noun", "kind": "kin", "severity": "mild" },
     { "canonical": "kid", "aliases": ["kid", "kids", "son", "daughter", "child", "children"], "form": "noun", "kind": "kin", "severity": "moderate" },
-    { "canonical": "buddy", "aliases": ["buddy", "pal", "mate", "crew", "squad", "campmate"], "form": "noun", "kind": "ally", "severity": "mild" }
+    { "canonical": "buddy", "aliases": ["buddy", "pal", "mate", "crew", "squad", "campmate"], "form": "noun", "kind": "ally", "severity": "mild" },
+    { "canonical": "scavenger", "aliases": ["scavenger", "scavengers", "loot runner", "supply runner"], "form": "noun", "kind": "ally", "severity": "mild" },
+    { "canonical": "scout", "aliases": ["scout", "scouts", "pointman", "outrider"], "form": "noun", "kind": "ally", "severity": "mild" },
+    { "canonical": "colonist", "aliases": ["colonist", "colonists", "homesteader", "settler", "settlers"], "form": "noun", "kind": "ally", "severity": "mild" },
+    { "canonical": "knapping", "aliases": ["knapping", "flint knapping", "knap flint", "stone knapping"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "carving", "aliases": ["carving", "wood carving", "whittling", "carve wood"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "blacksmithing", "aliases": ["blacksmithing", "blacksmith", "forging", "smithy", "metal forging", "anvil work"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "pottery", "aliases": ["pottery", "clay potter", "kiln work", "clay throwing", "ceramics"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "masonry", "aliases": ["masonry", "stonemason", "bricklaying", "stonework", "mortar work"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "animal_care", "aliases": ["animal care", "animal husbandry", "livestock care", "shearing sheep", "milking cows", "rancher"], "form": "phrase", "kind": "skill", "severity": "mild" },
+    { "canonical": "glassmaking", "aliases": ["glassmaking", "glassblowing", "glassmaker", "smelt glass"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "butchering", "aliases": ["butchering", "butcher", "field dress", "skinning game"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "carpentry", "aliases": ["carpentry", "carpenter", "woodworking", "barricading"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "metalworking", "aliases": ["metalworking", "welding", "welder", "sheet metal"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "tailoring", "aliases": ["tailoring", "tailor", "patch clothes", "stitching clothes"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "foraging", "aliases": ["foraging", "forager", "scrounging", "herb gathering", "herbalist"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "trapping", "aliases": ["trapping", "trapper", "snaring", "snare traps"], "form": "noun", "kind": "skill", "severity": "mild" },
+    { "canonical": "first_aid", "aliases": ["first aid", "field medicine", "triage"], "form": "phrase", "kind": "skill", "severity": "mild" }
   ]
 }

@@ -46,6 +46,21 @@ LUA_OUT_DIR = (
 
 MAX_ENTRIES_PER_SHARD = 600
 
+# Strict 1993 Knox Country post-1993 anachronism / internet / modern slang blocklist.
+ERA_1993_BLOCKLIST = {
+    "lol", "lmao", "lmfao", "rofl", "omg", "wtf", "wth", "wifi", "uber", "lyft",
+    "netflix", "emoji", "emoticon", "crypto", "bitcoin", "broski", "tbh", "fomo",
+    "smartphone", "iphone", "android", "website", "webpage", "email", "emails",
+    "blog", "blogging", "tweet", "twitter", "selfie", "meme", "memes", "viral",
+    "podcast", "hashtag", "google", "googling", "facebook", "instagram", "tiktok",
+    "youtube", "cyberbullying", "noob", "pwned", "yeet", "simp", "cringe", "bestie",
+    "ghosting", "irl", "afk", "brb", "idk", "smh", "imo", "imho", "nsfw", "tldr",
+    "boomer", "incel", "clout", "bussin", "rizz", "skibidi", "delulu", "reddit",
+    "upvote", "downvote", "malware", "phishing", "bluetooth", "broadband", "texting",
+    "cellphone", "clickbait", "paywall", "influencer", "streaming", "onlyfans",
+    "pornhub", "xvideos", "xhamster", "viagra", "cialis",
+}
+
 # Survival words that must NEVER collide with a single-word lexicon alias.
 PZ_SURVIVAL_GUARDS = {
     "grass",
@@ -442,6 +457,9 @@ def validate_pack(doc: dict[str, Any], normal_words: set[str]) -> list[str]:
         for a in all_aliases:
             if not is_ascii(a):
                 errors.append(f"{c}: non-ASCII alias {a!r}")
+            for tok in re.findall(r"[a-z0-9]+", a):
+                if tok in ERA_1993_BLOCKLIST:
+                    errors.append(f"{c}: post-1993 era leak '{tok}' in alias '{a}'")
             prev = alias_owner.get(a)
             if prev is not None and prev != c:
                 errors.append(f"alias collision '{a}' between '{prev}' and '{c}'")
@@ -584,7 +602,7 @@ def process_file(src_path: Path, check_only: bool, normal_words: set[str]) -> tu
             if stale.name not in expected:
                 stale.unlink()
     label = "OK (checked" if check_only else "WROTE"
-    suffix = ", 0 collisions)" if check_only else ", 0 collisions)"
+    suffix = ", 0 collisions, 0 era leaks)"
     return True, f"{label} {', '.join(f for f, _ in outputs)} ({len(doc['entries'])} entries{suffix}", mod_names
 
 
@@ -675,6 +693,10 @@ def main() -> int:
                             if any(ord(ch) > 127 for ch in str(w)):
                                 print(f"FAIL: non-ASCII word in surface pack {sf.name} key={skey}: {w!r}", file=sys.stderr)
                                 return 1
+                            for tok in re.findall(r"[a-z0-9]+", str(w).lower()):
+                                if tok in ERA_1993_BLOCKLIST:
+                                    print(f"FAIL: post-1993 era leak '{tok}' in surface pack {sf.name} key={skey}: {w!r}", file=sys.stderr)
+                                    return 1
                         total_words += len(words)
                         w_lua = ", ".join('"' + str(w).replace("\\", "\\\\").replace('"', '\\"') + '"' for w in words)
                         if isinstance(when, dict) and when:

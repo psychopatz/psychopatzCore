@@ -43,6 +43,10 @@ local FUZZY_SKIP_WORDS = {
     thanks = true, sorry = true, please = true, follow = true, guard = true,
     house = true, vehicle = true, truck = true, radio = true, today = true,
     night = true, morning = true, maybe = true, never = true, always = true,
+    creek = true, snare = true, snares = true, trap = true, traps = true,
+    trapping = true, flint = true, kiln = true, forge = true, barn = true,
+    herd = true, chisel = true, brick = true, clay = true, laceration = true,
+    suture = true,
 }
 
 local function isEditDistOne(a, b)

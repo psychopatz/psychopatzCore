@@ -151,6 +151,7 @@ local OOD_VERB_NEEDLES = {
     "remedies to", "resources to", "hang out around this house often",
     "stop sign", "should we ", "fight or run", "search up", "search all",
     "ferris wheel", "search history", "appliance repairman",
+    "internet", "browser", "website", "low power mode",
 }
 
 local function isBlockedByOodOrQuestion(normalized)

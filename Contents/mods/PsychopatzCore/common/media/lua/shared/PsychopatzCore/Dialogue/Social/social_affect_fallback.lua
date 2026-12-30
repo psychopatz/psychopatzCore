@@ -210,14 +210,25 @@ Dialogue.RegisterPool("core.social.affect.despair", {
             "If you're done fighting, step out of the way.",
         },
     },
-    {
-        id = "aff_despair_fallback",
-        tier = "fallback",
-        lines = {
-            "Feels bleak some days, no lie. Still beats laying down for them.",
-            "Keep putting one boot ahead of the other - that's all anyone can do.",
-        },
-    },
+    { id = "aff_despair_fallback", tier = "fallback", lines = {
+        "Feels bleak some days, no lie. Still beats laying down for them.",
+        "Keep putting one boot ahead of the other - that's all anyone can do.",
+    } },
+})
+
+Dialogue.RegisterPool("core.social.affect.defiance", {
+    { id = "aff_defiance_warm", tier = "normal", when = { stance = "positive" }, lines = {
+        "That's the spirit - we hold our ground and make them earn every inch.",
+        "Right beside you. We don't fold just because the county went south.",
+    } },
+    { id = "aff_defiance_hostile", tier = "normal", when = { stance = "negative" }, lines = {
+        "Big talk - let's see if your aim holds when the fence breaks.",
+        "Save the chest-thumping for the deadheads outside.",
+    } },
+    { id = "aff_defiance_fallback", tier = "fallback", lines = {
+        "Damn right - keep your spine straight and your sights steady.",
+        "Good. Folks who dig in are the ones still breathing tomorrow.",
+    } },
 })
 
 Dialogue.RegisterPool("core.social.survival_affordance", {
@@ -329,13 +340,13 @@ Dialogue.RegisterPool("core.social.survival_affordance", {
             "Exhaustion gets people sloppy - let's hole up and get some real sleep.",
         },
     },
-    {
-        id = "aff_need_fallback",
-        tier = "fallback",
-        lines = {
-            "Tell me what gear we need to scavenge first and we'll hit the nearest house.",
-        },
-    },
+    { id = "aff_need_generator", tier = "normal", when = { affordanceNeed = "generator" }, lines = {
+        "Shut that generator off before it sparks a fire - patch it with electronic scrap and top off the gas.",
+        "Sputtering genny means low condition or low gas. Grab electronic scrap and a full gas can from the garage.",
+    } },
+    { id = "aff_need_fallback", tier = "fallback", lines = {
+        "Tell me what gear we need to scavenge first and we'll hit the nearest house.",
+    } },
 })
 
 return true

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Deterministic compiler for distilled EN Affective Fallback Lexicon & Survival Affordances.
+"""Deterministic compiler for distilled 3-axis (V, A, D) EN Affective Fallback Lexicon
+& 6-field Causal Survival Affordance Graph.
 
 Distills:
   - MIT VADER sentiment lexicon (tools/nlp_datasets/lexicons/upstream/vader_lexicon.txt)
   - Apache-2.0 GoEmotions cues (tools/nlp_datasets/lexicons/upstream/goemotions_cues.json)
-  - Curated 1993 Knox Country survival affordances (tools/nlp_datasets/en/survival_affordances_en.json)
+  - Curated 1993 Knox Country 3-axis (Valence, Arousal, Dominance) survival norms
+  - Curated 1993 Knox Country 6-field causal survival graph (tools/nlp_datasets/en/survival_affordances_en.json)
 
-Emits Kahlua2-safe, pure-ASCII Lua shards (<= 600 entries/shard, <= 250 KB RAM):
+Emits Kahlua2-safe, pure-ASCII Lua shards (<= 600 entries/shard, bootRAM-conscious):
   - AffectLexicon_EN_Part1.lua .. AffectLexicon_EN_PartN.lua
   - AffectLexicon_EN.lua
   - SurvivalAffordances_EN.lua
@@ -45,7 +47,9 @@ LUA_OUT_DIR = (
 )
 
 MAX_ENTRIES_PER_SHARD = 600
-TARGET_MAX_WORDS = 1250
+# Sized <= 960 so each axis table fits inside a 1,024-slot Lua 5.1 hash table
+# (keeping 3-axis VAD bootRAM well under the 1.60 MB ceiling).
+TARGET_MAX_WORDS = 950
 
 # Strict 1993 Knox Country anachronism / internet / tech / modern slang blocklist.
 ERA_1993_BLOCKLIST = {
@@ -97,150 +101,191 @@ NEUTRAL_OOD_BLOCKLIST = {
     "yes", "zero",
 }
 
-# Curated 1993 Knox Country survival affect overrides (supplements VADER + GoEmotions).
-SURVIVAL_AFFECT_OVERRIDES: dict[str, tuple[float, str]] = {
-    # grief
-    "grief": (-0.82, "grief"),
-    "grieving": (-0.82, "grief"),
-    "mourn": (-0.78, "grief"),
-    "mourning": (-0.78, "grief"),
-    "bury": (-0.65, "grief"),
-    "burying": (-0.75, "grief"),
-    "buried": (-0.70, "grief"),
-    "grave": (-0.65, "grief"),
-    "graves": (-0.65, "grief"),
-    "funeral": (-0.72, "grief"),
-    "heartbroken": (-0.85, "grief"),
-    "heartbreaking": (-0.82, "grief"),
-    "devastated": (-0.85, "grief"),
-    "bereaved": (-0.80, "grief"),
-    "widowed": (-0.75, "grief"),
-    "tragedy": (-0.78, "grief"),
-    "tragic": (-0.75, "grief"),
-    "loss": (-0.60, "grief"),
-    "died": (-0.70, "grief"),
-    "gone": (-0.42, "grief"),
-    "sad": (-0.60, "grief"),
-    "sadly": (-0.55, "grief"),
-    "sorrow": (-0.78, "grief"),
-    "weeping": (-0.72, "grief"),
-    "crying": (-0.65, "grief"),
-    "tears": (-0.58, "grief"),
-    "lonely": (-0.62, "grief"),
-    "homesick": (-0.60, "grief"),
-    # fear
-    "afraid": (-0.68, "fear"),
-    "scared": (-0.72, "fear"),
-    "terrified": (-0.88, "fear"),
-    "terrifying": (-0.85, "fear"),
-    "petrified": (-0.85, "fear"),
-    "frightened": (-0.75, "fear"),
-    "panicking": (-0.80, "fear"),
-    "panicked": (-0.78, "fear"),
-    "panic": (-0.75, "fear"),
-    "dread": (-0.75, "fear"),
-    "dreading": (-0.72, "fear"),
-    "nightmare": (-0.75, "fear"),
-    "nightmares": (-0.75, "fear"),
-    "shaking": (-0.62, "fear"),
-    "trembling": (-0.68, "fear"),
-    "spooked": (-0.62, "fear"),
-    "nervous": (-0.55, "fear"),
-    "anxious": (-0.60, "fear"),
-    "worried": (-0.55, "fear"),
-    "horrified": (-0.85, "fear"),
-    "horror": (-0.80, "fear"),
-    "scary": (-0.65, "fear"),
-    "creepy": (-0.55, "fear"),
-    "trapped": (-0.72, "fear"),
-    # anger
-    "furious": (-0.85, "anger"),
-    "enraged": (-0.88, "anger"),
-    "livid": (-0.85, "anger"),
-    "infuriated": (-0.82, "anger"),
-    "outraged": (-0.80, "anger"),
-    "rage": (-0.82, "anger"),
-    "angry": (-0.70, "anger"),
-    "mad": (-0.60, "anger"),
-    "frustrated": (-0.62, "anger"),
-    "frustrating": (-0.60, "anger"),
-    "irritated": (-0.55, "anger"),
-    "annoying": (-0.55, "anger"),
-    "annoyed": (-0.55, "anger"),
-    "resent": (-0.65, "anger"),
-    "bitter": (-0.62, "anger"),
-    "disgusting": (-0.75, "anger"),
-    "disgusted": (-0.72, "anger"),
-    "sick": (-0.52, "anger"),
-    "hate": (-0.72, "anger"),
-    "hated": (-0.70, "anger"),
-    "despise": (-0.78, "anger"),
-    "betrayed": (-0.82, "anger"),
-    # despair
-    "despair": (-0.88, "despair"),
-    "hopeless": (-0.85, "despair"),
-    "doomed": (-0.85, "despair"),
-    "pointless": (-0.72, "despair"),
-    "helpless": (-0.78, "despair"),
-    "worthless": (-0.78, "despair"),
-    "miserable": (-0.80, "despair"),
-    "bleak": (-0.68, "despair"),
-    "defeated": (-0.72, "despair"),
-    "crushed": (-0.75, "despair"),
-    "shattered": (-0.78, "despair"),
-    "broken": (-0.60, "despair"),
-    "hollow": (-0.62, "despair"),
-    "numb": (-0.60, "despair"),
-    "exhausted": (-0.62, "despair"),
-    "drained": (-0.60, "despair"),
-    "ruined": (-0.72, "despair"),
-    "ashamed": (-0.68, "despair"),
-    "disappointed": (-0.58, "despair"),
-    "regret": (-0.62, "despair"),
-    "wretched": (-0.78, "despair"),
-    "desperate": (-0.75, "despair"),
+# Default (arousal [0..1], dominance [-1..1]) anchors by affect family.
+CUE_DEFAULT_AD: dict[str, tuple[float, float]] = {
+    "fear": (0.86, -0.72),
+    "grief": (0.22, -0.62),
+    "despair": (0.24, -0.68),
+    "anger": (0.82, 0.56),
+    "defiance": (0.84, 0.80),
+    "gratitude": (0.46, 0.30),
+    "warmth": (0.44, 0.36),
+    "relief": (0.22, 0.42),
+}
+
+# Curated 1993 Knox Country 3-axis (Valence, Arousal, Dominance, cue) overrides.
+# Clearly separates:
+#   - panic / fear   : low V, HIGH A (>= 0.78), LOW D (<= -0.55)
+#   - grief / despair: low V, LOW A  (<= 0.30), LOW D (<= -0.50)
+#   - defiance       : mixed V, HIGH A (>= 0.75), HIGH D (>= +0.65)
+#   - anger          : low V, HIGH A (>= 0.75), HIGH D (>= +0.40)
+SURVIVAL_AFFECT_OVERRIDES: dict[str, tuple[float, float, float, str]] = {
+    # grief (low V, low A, low D)
+    "grief": (-0.82, 0.22, -0.66, "grief"),
+    "grieving": (-0.82, 0.22, -0.66, "grief"),
+    "mourn": (-0.78, 0.20, -0.62, "grief"),
+    "mourning": (-0.78, 0.20, -0.62, "grief"),
+    "bury": (-0.65, 0.24, -0.54, "grief"),
+    "burying": (-0.75, 0.25, -0.60, "grief"),
+    "buried": (-0.70, 0.22, -0.58, "grief"),
+    "grave": (-0.65, 0.20, -0.55, "grief"),
+    "graves": (-0.65, 0.20, -0.55, "grief"),
+    "funeral": (-0.72, 0.18, -0.60, "grief"),
+    "heartbroken": (-0.85, 0.26, -0.68, "grief"),
+    "heartbreaking": (-0.82, 0.26, -0.64, "grief"),
+    "devastated": (-0.85, 0.28, -0.72, "grief"),
+    "bereaved": (-0.80, 0.20, -0.66, "grief"),
+    "widowed": (-0.75, 0.20, -0.62, "grief"),
+    "tragedy": (-0.78, 0.28, -0.62, "grief"),
+    "tragic": (-0.75, 0.26, -0.60, "grief"),
+    "loss": (-0.60, 0.22, -0.52, "grief"),
+    "died": (-0.70, 0.24, -0.60, "grief"),
+    "gone": (-0.42, 0.20, -0.42, "grief"),
+    "sad": (-0.60, 0.22, -0.50, "grief"),
+    "sadly": (-0.55, 0.20, -0.45, "grief"),
+    "sorrow": (-0.78, 0.20, -0.62, "grief"),
+    "weeping": (-0.72, 0.30, -0.64, "grief"),
+    "crying": (-0.65, 0.32, -0.58, "grief"),
+    "tears": (-0.58, 0.26, -0.52, "grief"),
+    "lonely": (-0.62, 0.18, -0.54, "grief"),
+    "homesick": (-0.60, 0.20, -0.48, "grief"),
+    # fear / panic (low V, high A, low D)
+    "afraid": (-0.68, 0.80, -0.68, "fear"),
+    "scared": (-0.72, 0.84, -0.72, "fear"),
+    "terrified": (-0.88, 0.94, -0.84, "fear"),
+    "terrifying": (-0.85, 0.90, -0.80, "fear"),
+    "petrified": (-0.85, 0.88, -0.84, "fear"),
+    "frightened": (-0.75, 0.84, -0.74, "fear"),
+    "panicking": (-0.82, 0.95, -0.82, "fear"),
+    "panicked": (-0.80, 0.92, -0.80, "fear"),
+    "panic": (-0.78, 0.92, -0.78, "fear"),
+    "dread": (-0.75, 0.78, -0.70, "fear"),
+    "dreading": (-0.72, 0.76, -0.68, "fear"),
+    "nightmare": (-0.75, 0.82, -0.72, "fear"),
+    "nightmares": (-0.75, 0.82, -0.72, "fear"),
+    "shaking": (-0.62, 0.80, -0.66, "fear"),
+    "trembling": (-0.68, 0.82, -0.72, "fear"),
+    "spooked": (-0.62, 0.78, -0.58, "fear"),
+    "nervous": (-0.55, 0.74, -0.54, "fear"),
+    "anxious": (-0.60, 0.78, -0.58, "fear"),
+    "worried": (-0.55, 0.70, -0.50, "fear"),
+    "horrified": (-0.85, 0.92, -0.80, "fear"),
+    "horror": (-0.80, 0.88, -0.76, "fear"),
+    "scary": (-0.65, 0.78, -0.62, "fear"),
+    "creepy": (-0.55, 0.68, -0.50, "fear"),
+    "trapped": (-0.74, 0.86, -0.82, "fear"),
+    "surrounded": (-0.76, 0.90, -0.78, "fear"),
+    "cornered": (-0.74, 0.88, -0.80, "fear"),
+    "overrun": (-0.84, 0.92, -0.80, "fear"),
+    "screaming": (-0.74, 0.92, -0.72, "fear"),
+    # defiance / resolute high-agency stand (high A, high D)
+    "defiant": (0.10, 0.84, 0.86, "defiance"),
+    "defiance": (0.08, 0.84, 0.86, "defiance"),
+    "unbroken": (0.25, 0.78, 0.86, "defiance"),
+    "resolute": (0.22, 0.76, 0.82, "defiance"),
+    "unyielding": (0.15, 0.80, 0.84, "defiance"),
+    "fearless": (0.30, 0.82, 0.88, "defiance"),
+    "relentless": (0.05, 0.84, 0.82, "defiance"),
+    "refuse": (-0.20, 0.78, 0.76, "defiance"),
+    "refusing": (-0.20, 0.78, 0.76, "defiance"),
+    "resist": (-0.15, 0.80, 0.78, "defiance"),
+    "defend": (0.15, 0.80, 0.78, "defiance"),
+    "reclaim": (0.18, 0.80, 0.80, "defiance"),
+    "confront": (-0.18, 0.82, 0.76, "defiance"),
+    "fierce": (-0.10, 0.86, 0.82, "defiance"),
+    "brave": (0.35, 0.76, 0.82, "defiance"),
+    "determined": (0.28, 0.78, 0.82, "defiance"),
+    "vengeance": (-0.42, 0.88, 0.80, "defiance"),
+    "vengeful": (-0.45, 0.86, 0.78, "defiance"),
+    "reckoning": (-0.30, 0.84, 0.80, "defiance"),
+    "surrender": (-0.52, 0.50, -0.78, "despair"),
+    # anger (low V, high A, positive D)
+    "furious": (-0.85, 0.92, 0.68, "anger"),
+    "enraged": (-0.88, 0.94, 0.70, "anger"),
+    "livid": (-0.85, 0.90, 0.66, "anger"),
+    "infuriated": (-0.82, 0.88, 0.64, "anger"),
+    "outraged": (-0.80, 0.86, 0.62, "anger"),
+    "rage": (-0.82, 0.92, 0.68, "anger"),
+    "angry": (-0.70, 0.82, 0.56, "anger"),
+    "mad": (-0.60, 0.78, 0.50, "anger"),
+    "frustrated": (-0.62, 0.72, 0.32, "anger"),
+    "frustrating": (-0.60, 0.70, 0.30, "anger"),
+    "irritated": (-0.55, 0.68, 0.40, "anger"),
+    "annoying": (-0.55, 0.66, 0.38, "anger"),
+    "annoyed": (-0.55, 0.68, 0.42, "anger"),
+    "resent": (-0.65, 0.68, 0.44, "anger"),
+    "bitter": (-0.62, 0.60, 0.34, "anger"),
+    "disgusting": (-0.75, 0.76, 0.46, "anger"),
+    "disgusted": (-0.72, 0.74, 0.48, "anger"),
+    "sick": (-0.52, 0.42, -0.30, "despair"),
+    "hate": (-0.72, 0.84, 0.60, "anger"),
+    "hated": (-0.70, 0.80, 0.54, "anger"),
+    "despise": (-0.78, 0.82, 0.62, "anger"),
+    "betrayed": (-0.82, 0.80, 0.25, "anger"),
+    # despair (low V, low A, low D)
+    "despair": (-0.88, 0.20, -0.78, "despair"),
+    "hopeless": (-0.85, 0.18, -0.78, "despair"),
+    "doomed": (-0.85, 0.24, -0.80, "despair"),
+    "pointless": (-0.72, 0.18, -0.66, "despair"),
+    "helpless": (-0.78, 0.24, -0.82, "despair"),
+    "worthless": (-0.78, 0.20, -0.74, "despair"),
+    "miserable": (-0.80, 0.24, -0.68, "despair"),
+    "bleak": (-0.68, 0.18, -0.60, "despair"),
+    "defeated": (-0.72, 0.20, -0.76, "despair"),
+    "crushed": (-0.75, 0.24, -0.72, "despair"),
+    "shattered": (-0.78, 0.26, -0.74, "despair"),
+    "broken": (-0.60, 0.22, -0.62, "despair"),
+    "hollow": (-0.62, 0.16, -0.60, "despair"),
+    "numb": (-0.60, 0.14, -0.58, "despair"),
+    "exhausted": (-0.62, 0.16, -0.56, "despair"),
+    "drained": (-0.60, 0.16, -0.56, "despair"),
+    "ruined": (-0.72, 0.26, -0.68, "despair"),
+    "ashamed": (-0.68, 0.30, -0.64, "despair"),
+    "disappointed": (-0.58, 0.24, -0.46, "despair"),
+    "regret": (-0.62, 0.26, -0.52, "despair"),
+    "wretched": (-0.78, 0.24, -0.70, "despair"),
+    "desperate": (-0.75, 0.62, -0.72, "despair"),
     # gratitude
-    "grateful": (0.82, "gratitude"),
-    "thankful": (0.80, "gratitude"),
-    "appreciate": (0.72, "gratitude"),
-    "appreciated": (0.72, "gratitude"),
-    "appreciative": (0.75, "gratitude"),
-    "indebted": (0.65, "gratitude"),
-    "obliged": (0.62, "gratitude"),
-    "blessed": (0.72, "gratitude"),
-    "lifesaver": (0.85, "gratitude"),
+    "grateful": (0.82, 0.46, 0.32, "gratitude"),
+    "thankful": (0.80, 0.44, 0.30, "gratitude"),
+    "appreciate": (0.72, 0.42, 0.32, "gratitude"),
+    "appreciated": (0.72, 0.42, 0.34, "gratitude"),
+    "appreciative": (0.75, 0.44, 0.34, "gratitude"),
+    "indebted": (0.65, 0.40, 0.18, "gratitude"),
+    "obliged": (0.62, 0.38, 0.22, "gratitude"),
+    "blessed": (0.72, 0.40, 0.36, "gratitude"),
+    "lifesaver": (0.85, 0.54, 0.38, "gratitude"),
     # warmth
-    "glad": (0.65, "warmth"),
-    "proud": (0.72, "warmth"),
-    "fond": (0.65, "warmth"),
-    "cherish": (0.78, "warmth"),
-    "loyal": (0.70, "warmth"),
-    "caring": (0.70, "warmth"),
-    "kindness": (0.72, "warmth"),
-    "compassion": (0.75, "warmth"),
-    "comfort": (0.65, "warmth"),
-    "comforting": (0.68, "warmth"),
-    "reassuring": (0.70, "warmth"),
-    "wonderful": (0.78, "warmth"),
-    "grateful_heart": (0.75, "warmth"),
-    "admire": (0.72, "warmth"),
-    "respect": (0.65, "warmth"),
-    "dependable": (0.70, "warmth"),
-    "trustworthy": (0.72, "warmth"),
-    "faithful": (0.70, "warmth"),
-    # relief
-    "relieved": (0.78, "relief"),
-    "relief": (0.75, "relief"),
-    "survived": (0.65, "relief"),
-    "alive": (0.58, "relief"),
-    "breathing": (0.45, "relief"),
-    "hopeful": (0.68, "relief"),
-    "hopefully": (0.55, "relief"),
-    "calmer": (0.60, "relief"),
-    "phew": (0.70, "relief"),
-    "finally": (0.40, "relief"),
-    "unharmed": (0.72, "relief"),
-    "unscathed": (0.72, "relief"),
+    "glad": (0.65, 0.46, 0.36, "warmth"),
+    "proud": (0.72, 0.58, 0.62, "warmth"),
+    "fond": (0.65, 0.40, 0.34, "warmth"),
+    "cherish": (0.78, 0.46, 0.38, "warmth"),
+    "loyal": (0.70, 0.48, 0.52, "warmth"),
+    "caring": (0.70, 0.42, 0.38, "warmth"),
+    "kindness": (0.72, 0.40, 0.38, "warmth"),
+    "compassion": (0.75, 0.42, 0.40, "warmth"),
+    "comfort": (0.65, 0.28, 0.38, "warmth"),
+    "comforting": (0.68, 0.28, 0.40, "warmth"),
+    "reassuring": (0.70, 0.30, 0.44, "warmth"),
+    "wonderful": (0.78, 0.56, 0.42, "warmth"),
+    "admire": (0.72, 0.48, 0.40, "warmth"),
+    "respect": (0.65, 0.46, 0.50, "warmth"),
+    "dependable": (0.70, 0.38, 0.52, "warmth"),
+    "trustworthy": (0.72, 0.38, 0.50, "warmth"),
+    "faithful": (0.70, 0.40, 0.46, "warmth"),
+    # relief (positive V, low A, positive D)
+    "relieved": (0.78, 0.20, 0.46, "relief"),
+    "relief": (0.75, 0.20, 0.44, "relief"),
+    "survived": (0.65, 0.34, 0.50, "relief"),
+    "alive": (0.58, 0.38, 0.44, "relief"),
+    "breathing": (0.45, 0.24, 0.36, "relief"),
+    "hopeful": (0.68, 0.36, 0.42, "relief"),
+    "hopefully": (0.55, 0.32, 0.34, "relief"),
+    "calmer": (0.60, 0.16, 0.46, "relief"),
+    "phew": (0.70, 0.22, 0.42, "relief"),
+    "finally": (0.40, 0.28, 0.34, "relief"),
+    "unharmed": (0.72, 0.24, 0.48, "relief"),
+    "unscathed": (0.72, 0.24, 0.48, "relief"),
 }
 
 DEGREE_MODIFIERS: dict[str, float] = {
@@ -277,7 +322,16 @@ def is_allowed_1993_word(word: str) -> bool:
     return True
 
 
-def load_distilled_lexicon() -> tuple[list[tuple[str, float, str | None]], dict[str, int]]:
+def derive_ad(val: float, cue: str | None) -> tuple[float, float]:
+    if cue and cue in CUE_DEFAULT_AD:
+        a, d = CUE_DEFAULT_AD[cue]
+        return round(a, 3), round(d, 3)
+    a = min(0.92, max(0.18, 0.34 + abs(val) * 0.42))
+    d = max(-0.85, min(0.85, val * 0.48))
+    return round(a, 3), round(d, 3)
+
+
+def load_distilled_lexicon() -> tuple[list[tuple[str, float, float, float, str | None]], dict[str, int]]:
     if not VADER_PATH.exists() or not VADER_LICENSE.exists():
         raise FileNotFoundError(f"Missing MIT VADER upstream files in {UPSTREAM_DIR}")
     if not GOEMOTIONS_PATH.exists() or not GOEMOTIONS_LICENSE.exists():
@@ -291,7 +345,6 @@ def load_distilled_lexicon() -> tuple[list[tuple[str, float, str | None]], dict[
             if is_allowed_1993_word(w) and w not in go_cue_map:
                 go_cue_map[w] = str(aff)
 
-    # Parse MIT VADER lexicon (token \t mean_sentiment \t sd \t raw_ratings)
     vader_rows: list[tuple[float, str, float]] = []
     blocked_count = 0
     for line in VADER_PATH.read_text(encoding="utf-8", errors="ignore").splitlines():
@@ -308,7 +361,6 @@ def load_distilled_lexicon() -> tuple[list[tuple[str, float, str | None]], dict[
             continue
         if not is_allowed_1993_word(w):
             continue
-        # High-signal valence threshold (|vader| >= 1.5 -> normalized >= 0.375)
         if abs(score) < 1.5:
             continue
         norm_val = max(-1.0, min(1.0, round(score / 4.0, 3)))
@@ -316,41 +368,51 @@ def load_distilled_lexicon() -> tuple[list[tuple[str, float, str | None]], dict[
 
     vader_rows.sort(key=lambda r: (-r[0], r[1]))
 
-    merged: dict[str, tuple[float, str | None]] = {}
-    # 1. Seed survival affect overrides first (guaranteed inclusion & exact affect tag)
-    for w, (val, aff) in sorted(SURVIVAL_AFFECT_OVERRIDES.items()):
+    merged: dict[str, tuple[float, float, float, str | None]] = {}
+    for w, (val, aro, dom, aff) in sorted(SURVIVAL_AFFECT_OVERRIDES.items()):
         if WORD_RE.match(w) and w not in ERA_1993_BLOCKLIST:
-            merged[w] = (round(val, 3), aff)
+            merged[w] = (round(val, 3), round(aro, 3), round(dom, 3), aff)
 
-    # 2. Merge GoEmotions cues with VADER valence if present
     vader_lookup = {w: val for _, w, val in vader_rows}
     for w, aff in sorted(go_cue_map.items()):
         if w in merged:
             continue
-        if w in vader_lookup:
-            merged[w] = (vader_lookup[w], aff)
-        else:
-            default_v = 0.60 if aff in ("gratitude", "warmth", "relief") else -0.60
-            merged[w] = (default_v, aff)
+        v = vader_lookup[w] if w in vader_lookup else (0.60 if aff in ("gratitude", "warmth", "relief") else -0.60)
+        a, d = derive_ad(v, aff)
+        merged[w] = (v, a, d, aff)
 
-    # 3. Fill remaining capacity up to TARGET_MAX_WORDS with highest-signal VADER words
     for _, w, norm_val in vader_rows:
         if len(merged) >= TARGET_MAX_WORDS:
             break
         if w not in merged:
-            merged[w] = (norm_val, None)
+            a, d = derive_ad(norm_val, None)
+            merged[w] = (norm_val, a, d, None)
 
-    entries = sorted((w, v, a) for w, (v, a) in merged.items())
+    entries = sorted((w, v, a, d, c) for w, (v, a, d, c) in merged.items())
     stats = {
         "totalWords": len(entries),
-        "withCue": sum(1 for _, _, a in entries if a is not None),
+        "withCue": sum(1 for _, _, _, _, c in entries if c is not None),
         "blocked1993": blocked_count,
         "shards": (len(entries) + MAX_ENTRIES_PER_SHARD - 1) // MAX_ENTRIES_PER_SHARD,
     }
     return entries, stats
 
 
-def render_affect_shards(entries: list[tuple[str, float, str | None]]) -> list[tuple[str, str]]:
+CUE_TO_ID = {
+    "anger": 1, "defiance": 2, "despair": 3, "fear": 4,
+    "gratitude": 5, "grief": 6, "relief": 7, "warmth": 8,
+}
+
+
+def pack_vad(val: float, aro: float, dom: float, cue: str | None) -> int:
+    vi = max(0, min(2000, int(round((val + 1.0) * 1000.0))))
+    ai = max(0, min(2000, int(round((aro + 1.0) * 1000.0))))
+    di = max(0, min(2000, int(round((dom + 1.0) * 1000.0))))
+    ci = CUE_TO_ID.get(cue or "", 0)
+    return (vi * 4004001 + ai * 2001 + di) * 10 + ci
+
+
+def render_affect_shards(entries: list[tuple[str, float, float, float, str | None]]) -> list[tuple[str, str]]:
     outputs: list[tuple[str, str]] = []
     shard_names: list[str] = []
     for idx in range(0, len(entries), MAX_ENTRIES_PER_SHARD):
@@ -359,32 +421,30 @@ def render_affect_shards(entries: list[tuple[str, float, str | None]]) -> list[t
         fname = f"AffectLexicon_EN_Part{part_num}.lua"
         shard_names.append(fname[:-4])
         lines = [
-            f"-- Auto-generated by tools/compile_affect_lexicon.py (shard {part_num}, {len(chunk)} entries).",
-            "-- Distilled from MIT VADER + Apache-2.0 GoEmotions (strict 1993 Knox Country EN filter).",
-            "-- Pure ASCII, Kahlua2-safe Lua 5.1 (<= 600 entries/shard, zero duplicate table copies).",
+            f"-- Auto-generated by tools/compile_affect_lexicon.py (shard {part_num}, {len(chunk)} entries, packed 3-axis VAD+cue).",
+            "-- Distilled from MIT VADER + Apache-2.0 GoEmotions + 1993 Knox Country VAD norms.",
+            "-- Pure ASCII, Kahlua2-safe Lua 5.1 (<= 600 entries/shard, single packed table for boot RAM).",
             "",
             "PsychopatzCore = PsychopatzCore or {}",
             "PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}",
             "PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}",
             "local AL = PsychopatzCore.ConvoEngine.NLU.AffectLexicon or {}",
             "PsychopatzCore.ConvoEngine.NLU.AffectLexicon = AL",
-            'AL.EN = AL.EN or { lang = "EN", valence = {}, cue = {}, modifiers = {} }',
-            "local V = AL.EN.valence",
-            "local C = AL.EN.cue",
+            'AL.EN = AL.EN or { lang = "EN", axes = 3, vad = {}, modifiers = {} }',
+            "AL.EN.vad = AL.EN.vad or {}",
+            "local P = AL.EN.vad",
             "",
         ]
-        for w, val, aff in chunk:
-            if aff:
-                lines.append(f'V["{w}"] = {val:.3f}; C["{w}"] = "{aff}"')
-            else:
-                lines.append(f'V["{w}"] = {val:.3f}')
+        for w, val, aro, dom, aff in chunk:
+            pv = pack_vad(val, aro, dom, aff)
+            lines.append(f'P["{w}"] = {pv}')
         lines.extend(["", "return true", ""])
         outputs.append((fname, "\n".join(lines)))
 
-    # Facade loader attaching degree modifiers and triggering shards once
     facade = [
         "-- Auto-generated by tools/compile_affect_lexicon.py.",
-        "-- Unified distilled EN Affective Lexicon (MIT VADER + Apache-2.0 GoEmotions, 1993 Knox filter).",
+        "-- Unified 3-axis (V, A, D) distilled EN Affective Lexicon (1993 Knox filter).",
+        "-- Packs (V, A, D, cue) into one exact IEEE-754 integer per word with GetVAD + lazy proxies.",
         "-- Pure ASCII, Kahlua2-safe Lua 5.1.",
         "",
         "PsychopatzCore = PsychopatzCore or {}",
@@ -393,35 +453,64 @@ def render_affect_shards(entries: list[tuple[str, float, str | None]]) -> list[t
         "",
         "local AffectLexicon = PsychopatzCore.ConvoEngine.NLU.AffectLexicon or {}",
         "PsychopatzCore.ConvoEngine.NLU.AffectLexicon = AffectLexicon",
-        'AffectLexicon.EN = AffectLexicon.EN or { lang = "EN", valence = {}, cue = {}, modifiers = {} }',
+        'local EN = AffectLexicon.EN or { lang = "EN", axes = 3, vad = {}, modifiers = {} }',
+        "AffectLexicon.EN = EN",
+        "EN.axes = 3",
+        "EN.vad = EN.vad or {}",
+        "EN.modifiers = EN.modifiers or {}",
         "",
     ]
     for sname in shard_names:
         facade.append(f'require "PsychopatzCore/Definitions/Lexicons/{sname}"')
     facade.extend([
         "",
-        "local M = AffectLexicon.EN.modifiers",
+        "local VAD = EN.vad",
+        'local CUE_BY_ID = { "anger", "defiance", "despair", "fear", "gratitude", "grief", "relief", "warmth" }',
+        "local function unpackV(p) return (math.floor(math.floor(p / 10) / 4004001) - 1000) * 0.001 end",
+        "local function unpackA(p) return ((math.floor(math.floor(p / 10) / 2001) % 2001) - 1000) * 0.001 end",
+        "local function unpackD(p) return ((math.floor(p / 10) % 2001) - 1000) * 0.001 end",
+        "local function unpackC(p) local ci = p % 10; return ci > 0 and CUE_BY_ID[ci] or nil end",
+        "function EN.GetVAD(w)",
+        "    local p = VAD[w]",
+        "    if not p then return nil, nil, nil, nil end",
+        "    local q = math.floor(p / 10)",
+        "    return (math.floor(q / 4004001) - 1000) * 0.001, ((math.floor(q / 2001) % 2001) - 1000) * 0.001, ((q % 2001) - 1000) * 0.001, CUE_BY_ID[p % 10]",
+        "end",
+        "EN.valence = setmetatable({}, { __index = function(_, k) local p = VAD[k]; return p and unpackV(p) or nil end })",
+        "EN.arousal = setmetatable({}, { __index = function(_, k) local p = VAD[k]; return p and unpackA(p) or nil end })",
+        "EN.dominance = setmetatable({}, { __index = function(_, k) local p = VAD[k]; return p and unpackD(p) or nil end })",
+        "EN.cue = setmetatable({}, { __index = function(_, k) local p = VAD[k]; return p and unpackC(p) or nil end })",
+        "",
+        "local M = EN.modifiers",
     ])
     for mk, mv in sorted(DEGREE_MODIFIERS.items()):
         facade.append(f'M["{mk}"] = {mv:.2f}')
     facade.extend([
-        f"AffectLexicon.EN.wordCount = {len(entries)}",
+        f"EN.wordCount = {len(entries)}",
         "",
-        "return AffectLexicon.EN",
+        "return EN",
         "",
     ])
     outputs.append(("AffectLexicon_EN.lua", "\n".join(facade)))
     return outputs
 
 
+def _lua_esc(s: str) -> str:
+    return str(s).strip().replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _lua_str_arr(items: list[Any]) -> str:
+    return "{ " + ", ".join(f'"{_lua_esc(str(x))}"' for x in items) + " }"
+
+
 def render_affordances() -> tuple[str, str, int]:
     doc = json.loads(AFFORDANCES_PATH.read_text(encoding="utf-8"))
     raw_entries = list(doc.get("entries") or [])
-    # Longest phrases first for deterministic matching
+    raw_preconds = dict(doc.get("actionPreconditions") or {})
     raw_entries.sort(key=lambda e: (-len(str(e["phrase"])), str(e["phrase"])))
     lines = [
         "-- Auto-generated by tools/compile_affect_lexicon.py from survival_affordances_en.json.",
-        "-- Curated 1993 Knox Country survival symptom-to-need affordance map.",
+        "-- Curated 1993 Knox Country 6-field causal survival graph + action preconditions.",
         "-- Pure ASCII, Kahlua2-safe Lua 5.1.",
         "",
         "PsychopatzCore = PsychopatzCore or {}",
@@ -430,15 +519,46 @@ def render_affordances() -> tuple[str, str, int]:
         "",
         "local Affordances = {",
         '    lang = "EN",',
-        "    entries = {",
+        "    schemaVersion = 2,",
+        "    actionPreconditions = {",
     ]
+    for op_key in sorted(raw_preconds.keys()):
+        p = raw_preconds[op_key]
+        cond = _lua_esc(p["condition"])
+        risk = _lua_esc(p["risk"])
+        ritem = _lua_esc(p["remedyItem"])
+        ract = _lua_esc(p["remedyAction"])
+        skill = _lua_esc(p["skill"])
+        rooms = _lua_str_arr(list(p.get("searchRooms") or []))
+        reqs = _lua_str_arr(list(p.get("requiredItems") or []))
+        lines.append(
+            f'        ["{_lua_esc(op_key)}"] = {{ condition = "{cond}", risk = "{risk}", '
+            f'remedyItem = "{ritem}", remedyAction = "{ract}", searchRooms = {rooms}, '
+            f'skill = "{skill}", requiredItems = {reqs} }},'
+        )
+    lines.extend([
+        "    },",
+        "    entries = {",
+    ])
     for e in raw_entries:
-        p = str(e["phrase"]).strip().lower().replace("\\", "\\\\").replace('"', '\\"')
-        n = str(e["need"]).strip().lower()
-        sev = str(e.get("severity") or "moderate").strip().lower()
-        if any(ord(ch) > 127 for ch in p + n + sev):
+        phrase = _lua_esc(str(e["phrase"]).lower())
+        need = _lua_esc(str(e["need"]).lower())
+        sev = _lua_esc(str(e.get("severity") or "moderate").lower())
+        cond = _lua_esc(str(e["condition"]))
+        risk = _lua_esc(str(e["risk"]))
+        ritem = _lua_esc(str(e["remedyItem"]))
+        ract = _lua_esc(str(e["remedyAction"]))
+        skill = _lua_esc(str(e["skill"]))
+        rooms_list = list(e.get("searchRooms") or [])
+        rooms = _lua_str_arr(rooms_list)
+        all_txt = phrase + need + sev + cond + risk + ritem + ract + skill + "".join(str(r) for r in rooms_list)
+        if any(ord(ch) > 127 for ch in all_txt):
             raise ValueError(f"Non-ASCII in survival affordance: {e}")
-        lines.append(f'        {{ phrase = "{p}", need = "{n}", severity = "{sev}" }},')
+        lines.append(
+            f'        {{ phrase = "{phrase}", need = "{need}", severity = "{sev}", '
+            f'condition = "{cond}", risk = "{risk}", remedyItem = "{ritem}", '
+            f'remedyAction = "{ract}", searchRooms = {rooms}, skill = "{skill}" }},'
+        )
     lines.extend([
         "    },",
         "}",
@@ -452,7 +572,7 @@ def render_affordances() -> tuple[str, str, int]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Compile distilled EN AffectLexicon & SurvivalAffordances to Lua.")
+    ap = argparse.ArgumentParser(description="Compile 3-axis VAD AffectLexicon & 6-field SurvivalAffordances to Lua.")
     ap.add_argument("--check", action="store_true", help="verify byte-identical output without writing")
     args = ap.parse_args()
 
@@ -461,8 +581,7 @@ def main() -> int:
     aff_name, aff_src, aff_count = render_affordances()
     outputs.append((aff_name, aff_src))
 
-    # Sanity check: zero anachronisms, pure ASCII
-    for w, _, _ in entries:
+    for w, _, _, _, _ in entries:
         if w in ERA_1993_BLOCKLIST:
             print(f"FAIL: 1993 blocklisted word leaked: {w}", file=sys.stderr)
             return 1
@@ -495,9 +614,9 @@ def main() -> int:
 
     verb = "OK (checked" if args.check else "WROTE"
     print(
-        f"{verb} AffectLexicon_EN ({stats['totalWords']} words, {stats['withCue']} cues, "
+        f"{verb} 3-axis VAD AffectLexicon_EN ({stats['totalWords']} words, {stats['withCue']} cues, "
         f"{stats['shards']} shards <= {MAX_ENTRIES_PER_SHARD}) + "
-        f"SurvivalAffordances_EN ({aff_count} entries), 0 era leaks)"
+        f"6-field SurvivalAffordances_EN ({aff_count} entries), 0 era leaks)"
     )
     return 0
 

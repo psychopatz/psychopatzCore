@@ -1,14 +1,22 @@
 -- SurfaceLexicon: Core-owned, tone-locked compositional {lex.*} expander.
--- Promoted from PNC/ConvoEngine/Lexicon.lua (S3) so Core, ProjectHoomans, and
--- DynamicTrading share one lean surface-realization engine.
+-- Single surface-realization engine shared by Core, ProjectHoomans, and DynamicTrading.
 -- Features:
---   * Tone-locked lookup across voiceRegister + feelingFamily + role
---   * O(1) bounded ring-buffer anti-repeat LRU (MAX_HISTORY = 256)
---   * Bounded recursion (MAX_DEPTH = 2)
---   * English article polish ("a <vowel>" -> "an <vowel>")
---   * Pure Kahlua2-safe Lua 5.1 (PC_Util.sort with static comparator)
+--   * Tone-locked lookup across voiceRegister + profanityStyle + warmth + feelingFamily + role
+--   * PC_RingCache bounded O(1) anti-repeat (MAX_HISTORY = 256)
+--   * TextFilters.Apply sg/pl & article agreement ({lex.x|a_an}, {lex.x|cap}, {lex.x|plural})
+--   * Anti-Mad-Libs guardrail (MAX_SLOTS_PER_LINE = 3), double-punct cleanup & clean-register lock
+--   * Concept-ID adapter (PickConcept) for PH UtterancePlan / SpeechRealization delegation
+--   * Pure Kahlua2-safe Lua 5.1 (PC_Util.sort with static comparator; <= 345 LOC)
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
+local _textFilters = nil
+local function getTextFilters()
+    if _textFilters ~= nil then return _textFilters or nil end
+    local ok, mod = pcall(require, "PsychopatzCore/ConvoEngine/TextFilters")
+    _textFilters = (ok and type(mod) == "table") and mod or false
+    return _textFilters or nil
+end
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
@@ -16,22 +24,31 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 local SurfaceLexicon = PsychopatzCore.ConvoEngine.SurfaceLexicon or {}
 PsychopatzCore.ConvoEngine.SurfaceLexicon = SurfaceLexicon
 
-SurfaceLexicon.VERSION = 1
+SurfaceLexicon.VERSION = 2
 SurfaceLexicon.MAX_DEPTH = 2
 SurfaceLexicon.MAX_HISTORY = 256
 SurfaceLexicon.MAX_SLOTS_PER_LINE = 3
 SurfaceLexicon.Packs = SurfaceLexicon.Packs or {}
-SurfaceLexicon._history = SurfaceLexicon._history or {}
-SurfaceLexicon._historyOrder = SurfaceLexicon._historyOrder or {}
-SurfaceLexicon._historyHead = tonumber(SurfaceLexicon._historyHead) or 1
-SurfaceLexicon._historyCount = tonumber(SurfaceLexicon._historyCount) or 0
+SurfaceLexicon._historyRing = SurfaceLexicon._historyRing or RingCache.NewMap(SurfaceLexicon.MAX_HISTORY)
+
+local CLEAN_FORBIDDEN_WORDS = {
+    damn = true, goddamn = true, hell = true, ass = true, shit = true,
+    screw = true, fuck = true, bastard = true, crap = true, bitch = true,
+}
+
+local CONCEPT_KEY_MAP = {
+    AGREEMENT_YES = "ack.short", THREAT_WALKER = "threat.walker", THREAT_HORDE = "threat.horde",
+    THREAT_BANDIT = "threat.bandit", THREAT_DANGER = "threat.danger", SUPPLY_FOOD = "supply.food",
+    SUPPLY_WATER = "supply.water", SUPPLY_AMMO = "supply.ammo", SUPPLY_GEAR = "supply.gear",
+    SUPPLY_FUEL = "supply.fuel", MEDICAL_BANDAGE = "medical.bandage", MEDICAL_WOUND = "medical.wound",
+    MEDICAL_HEAL = "medical.heal", COMBAT_TREATMENT_BANDAGE = "medical.bandage",
+    COMBAT_TREATMENT_STERILE_BANDAGE = "medical.bandage", COMBAT_TREATMENT_ADHESIVE_BANDAGE = "medical.bandage",
+}
 
 local function hashText(text)
     local h = 2166136261
     local s = tostring(text or "")
-    for i = 1, #s do
-        h = ((h * 31) + string.byte(s, i)) % 2147483647
-    end
+    for i = 1, #s do h = ((h * 31) + string.byte(s, i)) % 2147483647 end
     return h
 end
 
@@ -58,9 +75,35 @@ local function matchesWhen(when, ctx)
     return true, spec
 end
 
+local function containsProfanity(text)
+    if type(text) ~= "string" then return false end
+    for w in string.gmatch(string.lower(text), "[a-z]+") do
+        if CLEAN_FORBIDDEN_WORDS[w] then return true end
+    end
+    return false
+end
+
 local function entryScoreCmp(a, b)
     if a._maxScore ~= b._maxScore then return a._maxScore > b._maxScore end
     return a._idx < b._idx
+end
+
+local function alphaAsc(a, b) return a < b end
+
+local function pushNormalizedEntries(dst, entries, idxBase)
+    local added = 0
+    for i = 1, #entries do
+        local e = entries[i]
+        if type(e) == "table" and type(e.words) == "table" and #e.words > 0 then
+            local pri = tonumber(e.priority) or 6
+            added = added + 1
+            e.priority = pri
+            e._maxScore = pri * 100 + countKeys(e.when)
+            e._idx = idxBase + added
+            dst[#dst + 1] = e
+        end
+    end
+    return added
 end
 
 function SurfaceLexicon.Register(lang, key, entries)
@@ -69,21 +112,7 @@ function SurfaceLexicon.Register(lang, key, entries)
     if key == "" or type(entries) ~= "table" or #entries == 0 then return false end
     SurfaceLexicon.Packs[lang] = SurfaceLexicon.Packs[lang] or {}
     local normalized = {}
-    for i = 1, #entries do
-        local e = entries[i]
-        if type(e) == "table" and type(e.words) == "table" and #e.words > 0 then
-            local pri = tonumber(e.priority) or 6
-            local kc = countKeys(e.when)
-            normalized[#normalized + 1] = {
-                when = e.when,
-                priority = pri,
-                words = e.words,
-                _maxScore = pri * 100 + kc,
-                _idx = i,
-            }
-        end
-    end
-    if #normalized == 0 then return false end
+    if pushNormalizedEntries(normalized, entries, 0) == 0 then return false end
     PC_Util.sort(normalized, entryScoreCmp)
     SurfaceLexicon.Packs[lang][key] = normalized
     return true
@@ -95,47 +124,25 @@ function SurfaceLexicon.Extend(lang, key, entries)
     if key == "" or type(entries) ~= "table" or #entries == 0 then return false end
     local pack = SurfaceLexicon.Packs[lang]
     local existing = type(pack) == "table" and pack[key] or nil
-    if type(existing) ~= "table" or #existing == 0 then
-        return SurfaceLexicon.Register(lang, key, entries)
-    end
+    if type(existing) ~= "table" or #existing == 0 then return SurfaceLexicon.Register(lang, key, entries) end
     local merged = {}
     for i = 1, #existing do merged[i] = existing[i] end
-    local baseCount = #merged
-    local added = 0
-    for i = 1, #entries do
-        local e = entries[i]
-        if type(e) == "table" and type(e.words) == "table" and #e.words > 0 then
-            local pri = tonumber(e.priority) or 6
-            local kc = countKeys(e.when)
-            added = added + 1
-            merged[#merged + 1] = {
-                when = e.when,
-                priority = pri,
-                words = e.words,
-                _maxScore = pri * 100 + kc,
-                _idx = baseCount + added,
-            }
-        end
-    end
-    if added == 0 then return false end
+    if pushNormalizedEntries(merged, entries, #merged) == 0 then return false end
     PC_Util.sort(merged, entryScoreCmp)
     SurfaceLexicon.Packs[lang][key] = merged
     return true
 end
 
 local function resolveActiveLanguage(explicit)
-    if explicit ~= nil and tostring(explicit) ~= "" then
-        return string.upper(tostring(explicit))
-    end
+    if explicit ~= nil and tostring(explicit) ~= "" then return string.upper(tostring(explicit)) end
     local dlg = PsychopatzCore.ConvoEngine.Dialogue
-    if type(dlg) == "table" and type(dlg.ActiveLanguage) == "function" then
-        return dlg.ActiveLanguage()
-    end
+    if type(dlg) == "table" and type(dlg.ActiveLanguage) == "function" then return dlg.ActiveLanguage() end
     return "EN"
 end
 
 function SurfaceLexicon.Has(key, lang)
     local k = tostring(key or "")
+    if string.sub(k, 1, 4) == "lex." then k = string.sub(k, 5) end
     local reqLang = resolveActiveLanguage(lang)
     local pack = SurfaceLexicon.Packs[reqLang]
     if type(pack) == "table" and pack[k] ~= nil then return true end
@@ -149,7 +156,7 @@ function SurfaceLexicon.ListKeys(lang)
     if type(pack) == "table" then
         for k in pairs(pack) do out[#out + 1] = k end
     end
-    PC_Util.sort(out, function(a, b) return a < b end)
+    PC_Util.sort(out, alphaAsc)
     return out
 end
 
@@ -162,9 +169,7 @@ function SurfaceLexicon.Stats()
                 if type(list) == "table" then
                     keys = keys + 1
                     entries = entries + #list
-                    for i = 1, #list do
-                        words = words + #(list[i].words or {})
-                    end
+                    for i = 1, #list do words = words + #(list[i].words or {}) end
                 end
             end
         end
@@ -172,47 +177,19 @@ function SurfaceLexicon.Stats()
     return { languages = langs, keys = keys, entries = entries, words = words }
 end
 
-local function recordHistory(hKey, wordIndex)
-    local cap = SurfaceLexicon.MAX_HISTORY
-    if SurfaceLexicon._history[hKey] == nil then
-        local order = SurfaceLexicon._historyOrder
-        local count = SurfaceLexicon._historyCount
-        local head = SurfaceLexicon._historyHead
-        if count >= cap then
-            local oldest = order[head]
-            if oldest ~= nil then SurfaceLexicon._history[oldest] = nil end
-            order[head] = hKey
-            SurfaceLexicon._historyHead = (head % cap) + 1
-        else
-            local slot = ((head + count - 1) % cap) + 1
-            order[slot] = hKey
-            SurfaceLexicon._historyCount = count + 1
-        end
-    end
-    SurfaceLexicon._history[hKey] = wordIndex
-end
-
--- Build tone-locked context view so every {lex.*} slot in one line aligns.
 local function toneLockedContext(ctx)
     if type(ctx) ~= "table" then return {} end
     return {
-        npcID = ctx.npcID or ctx.actorID,
-        voiceRegister = ctx.voiceRegister,
-        profanityStyle = ctx.profanityStyle,
-        warmth = ctx.warmth,
-        verbosity = ctx.verbosity,
-        feelingFamily = ctx.feelingFamily,
-        feeling = ctx.feeling,
-        role = ctx.role or ctx.roleID or ctx.actorRole,
-        stance = ctx.stance,
-        mood = ctx.mood,
-        channel = ctx.channel,
+        npcID = ctx.npcID or ctx.actorID, voiceRegister = ctx.voiceRegister,
+        profanityStyle = ctx.profanityStyle, warmth = ctx.warmth, verbosity = ctx.verbosity,
+        feelingFamily = ctx.feelingFamily, feeling = ctx.feeling,
+        role = ctx.role or ctx.roleID or ctx.actorRole or ctx.traderRole,
+        stance = ctx.stance, mood = ctx.mood, channel = ctx.channel or ctx.channelMedium,
     }
 end
 
 function SurfaceLexicon.Pick(key, context, salt, lang)
     local k = tostring(key or "")
-    -- Strip optional "lex." prefix so callers may pass either "lex.ack" or "ack".
     if string.sub(k, 1, 4) == "lex." then k = string.sub(k, 5) end
     local reqLang = resolveActiveLanguage(lang)
     local pack = SurfaceLexicon.Packs[reqLang]
@@ -221,20 +198,32 @@ function SurfaceLexicon.Pick(key, context, salt, lang)
         or nil
     if type(entries) ~= "table" then return nil end
 
-    local bestScore = nil
-    local pool = nil
+    local mustClean = type(context) == "table" and tostring(context.profanityStyle or "") == "clean"
+    local bestScore, pool, poolCopied = nil, nil, false
     for i = 1, #entries do
         local e = entries[i]
         if bestScore ~= nil and e._maxScore < bestScore then break end
         local ok, spec = matchesWhen(e.when, context)
         if ok then
-            local score = e.priority * 100 + spec
-            if bestScore == nil or score > bestScore then
-                bestScore = score
-                pool = {}
-                for w = 1, #e.words do pool[#pool + 1] = e.words[w] end
-            elseif score == bestScore then
-                for w = 1, #e.words do pool[#pool + 1] = e.words[w] end
+            local score, words = e.priority * 100 + spec, e.words
+            if mustClean then
+                local cleanWords = {}
+                for w = 1, #words do
+                    if not containsProfanity(words[w]) then cleanWords[#cleanWords + 1] = words[w] end
+                end
+                words = cleanWords
+            end
+            if #words > 0 then
+                if bestScore == nil or score > bestScore then
+                    bestScore, pool, poolCopied = score, words, mustClean
+                elseif score == bestScore then
+                    if not poolCopied then
+                        local copy = {}
+                        for w = 1, #pool do copy[w] = pool[w] end
+                        pool, poolCopied = copy, true
+                    end
+                    for w = 1, #words do pool[#pool + 1] = words[w] end
+                end
             end
         end
     end
@@ -243,34 +232,38 @@ function SurfaceLexicon.Pick(key, context, salt, lang)
     local npcID = type(context) == "table" and tostring(context.npcID or context.actorID or "") or ""
     local hKey = npcID .. "|" .. k
     local idx = (hashText(tostring(salt or "") .. "|" .. hKey) % #pool) + 1
-    if #pool > 1 and SurfaceLexicon._history[hKey] == idx then
+    if #pool > 1 and SurfaceLexicon._historyRing:Get(hKey) == idx then
         idx = (idx % #pool) + 1
     end
-    recordHistory(hKey, idx)
+    SurfaceLexicon._historyRing:Put(hKey, idx)
     return pool[idx]
 end
 
-local AN_EXCEPTIONS_KEEP_A = {
-    one = true, once = true, unit = true, uniform = true, unique = true,
-    union = true, university = true, useful = true, usual = true,
-}
-
-local AN_EXCEPTIONS_USE_AN = {
-    hour = true, hours = true, honest = true, honor = true, heir = true,
-}
+-- Concept-ID adapter for PH UtterancePlan / SpeechRealization delegation (zero parallel tables).
+function SurfaceLexicon.PickConcept(conceptID, context, salt, opts)
+    opts = type(opts) == "table" and opts or {}
+    local raw = tostring(conceptID or "")
+    local key = CONCEPT_KEY_MAP[string.upper(raw)] or (SurfaceLexicon.Has(raw, opts.language) and raw or nil)
+    if not key then return nil end
+    local val = SurfaceLexicon.Pick(key, toneLockedContext(context), salt, opts.language)
+    if val == nil then return nil end
+    if type(opts.filter) == "string" and opts.filter ~= "" then
+        local tf = getTextFilters()
+        if tf and type(tf.Apply) == "function" then
+            val = tf.Apply(val, opts.filter, opts.tokens, opts.language or "EN")
+        end
+    end
+    return val
+end
 
 function SurfaceLexicon.PolishArticles(text)
-    if type(text) ~= "string" or text == "" then return text end
-    local out = string.gsub(text, "(%f[%a][Aa])%s+([A-Za-z][A-Za-z']*)", function(art, word)
-        local low = string.lower(word)
-        if AN_EXCEPTIONS_KEEP_A[low] then return art .. " " .. word end
-        local first = string.sub(low, 1, 1)
-        local needsAn = AN_EXCEPTIONS_USE_AN[low]
-            or first == "a" or first == "e" or first == "i" or first == "o" or first == "u"
-        if not needsAn then return art .. " " .. word end
-        return (art == "A" and "An " or "an ") .. word
-    end)
-    return out
+    local tf = getTextFilters()
+    return (tf and type(tf.PolishArticles) == "function") and tf.PolishArticles(text) or text
+end
+
+function SurfaceLexicon.PolishSurface(text)
+    local tf = getTextFilters()
+    return (tf and type(tf.PolishSurface) == "function") and tf.PolishSurface(text) or tostring(text or "")
 end
 
 function SurfaceLexicon.CountSlots(text)
@@ -280,55 +273,58 @@ function SurfaceLexicon.CountSlots(text)
     return n
 end
 
-local function expandPass(text, lockedCtx, lang, salt, depth)
-    if depth > SurfaceLexicon.MAX_DEPTH or not string.find(text, "{lex.", 1, true) then
-        return text
+local _expState = { lockedCtx = nil, tokens = nil, lang = "EN", salt = "", depth = 1, count = 0, changed = false }
+local expandPass
+
+local function replaceLexToken(expr)
+    _expState.count = _expState.count + 1
+    local key, filter = string.match(expr, "^([^|]+)|?(.*)$")
+    if not key or key == "" then return "{" .. expr .. "}" end
+    local val = SurfaceLexicon.Pick(key, _expState.lockedCtx,
+        tostring(_expState.salt) .. ":" .. tostring(_expState.depth) .. ":" .. tostring(_expState.count), _expState.lang)
+    if val == nil then return "{" .. expr .. "}" end
+    _expState.changed = true
+    if string.find(val, "{lex.", 1, true) and _expState.depth < SurfaceLexicon.MAX_DEPTH then
+        val = expandPass(val, _expState.lockedCtx, _expState.tokens, _expState.lang, _expState.salt, _expState.depth + 1)
     end
-    local changed = false
-    local out = string.gsub(text, "{(lex%.[^}]+)}", function(expr)
-        local key, filter = string.match(expr, "^([^|]+)|?(.*)$")
-        if not key or key == "" then return "{" .. expr .. "}" end
-        local val = SurfaceLexicon.Pick(key, lockedCtx, tostring(salt or "") .. ":" .. tostring(depth), lang)
-        if val == nil then return "{" .. expr .. "}" end
-        changed = true
-        if string.find(val, "{lex.", 1, true) and depth < SurfaceLexicon.MAX_DEPTH then
-            val = expandPass(val, lockedCtx, lang, salt, depth + 1)
+    if type(filter) == "string" and filter ~= "" then
+        local tf = getTextFilters()
+        if tf and type(tf.Apply) == "function" then
+            val = tf.Apply(val, filter, _expState.tokens, _expState.lang)
         end
-        if filter == "cap" then
-            val = string.upper(string.sub(val, 1, 1)) .. string.sub(val, 2)
-        elseif filter == "lower" then
-            val = string.lower(val)
-        end
-        return val
-    end)
-    if changed and depth < SurfaceLexicon.MAX_DEPTH and string.find(out, "{lex.", 1, true) then
-        return expandPass(out, lockedCtx, lang, salt, depth + 1)
+    end
+    return val
+end
+
+expandPass = function(text, lockedCtx, tokens, lang, salt, depth)
+    if depth > SurfaceLexicon.MAX_DEPTH or not string.find(text, "{lex.", 1, true) then return text end
+    local prevCtx, prevTok, prevLang, prevSalt, prevDepth, prevCount, prevChanged =
+        _expState.lockedCtx, _expState.tokens, _expState.lang, _expState.salt, _expState.depth, _expState.count, _expState.changed
+    _expState.lockedCtx, _expState.tokens, _expState.lang, _expState.salt, _expState.depth, _expState.count, _expState.changed =
+        lockedCtx, tokens, lang, salt or "", depth, 0, false
+    local out = string.gsub(text, "{(lex%.[^}]+)}", replaceLexToken)
+    local didChange = _expState.changed
+    _expState.lockedCtx, _expState.tokens, _expState.lang, _expState.salt, _expState.depth, _expState.count, _expState.changed =
+        prevCtx, prevTok, prevLang, prevSalt, prevDepth, prevCount, prevChanged
+    if didChange and depth < SurfaceLexicon.MAX_DEPTH and string.find(out, "{lex.", 1, true) then
+        return expandPass(out, lockedCtx, tokens, lang, salt, depth + 1)
     end
     return out
 end
 
-function SurfaceLexicon.Expand(text, context, _tokens, opts)
+function SurfaceLexicon.Expand(text, context, tokens, opts)
     local out = tostring(text or "")
-    if out == "" or not string.find(out, "{lex.", 1, true) then
-        return out
-    end
+    if out == "" or not string.find(out, "{lex.", 1, true) then return out end
     opts = type(opts) == "table" and opts or {}
     local lang = resolveActiveLanguage(opts.language)
     local salt = opts.salt or (type(context) == "table" and context.eventRef) or ""
     local lockedCtx = toneLockedContext(context)
-    out = expandPass(out, lockedCtx, lang, salt, 1)
-    out = SurfaceLexicon.PolishArticles(out)
-    -- Clean accidental double spaces created by empty expansions.
-    out = string.gsub(out, "  +", " ")
-    out = string.gsub(out, "%s+([,%.%!%?])", "%1")
-    return out
+    out = expandPass(out, lockedCtx, tokens, lang, salt, 1)
+    return SurfaceLexicon.PolishSurface(out)
 end
 
 function SurfaceLexicon.ResetHistory()
-    SurfaceLexicon._history = {}
-    SurfaceLexicon._historyOrder = {}
-    SurfaceLexicon._historyHead = 1
-    SurfaceLexicon._historyCount = 0
+    SurfaceLexicon._historyRing:Clear()
     return true
 end
 

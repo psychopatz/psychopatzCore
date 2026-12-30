@@ -70,8 +70,10 @@ function SlangAnnotator.Annotate(rawText, result, _options)
         selConf = 0.88
     end
 
-    -- Route weather slang statements ("it's pouring out here", "freezing out here") to COMPLAIN/WEATHER.
-    if entry.kind == "weather" and (selIR == nil or selConf < 0.65 or selIntent == "ASK_CLARIFICATION") then
+    -- Route weather slang statements ("it's pouring out here", "freezing out here") to COMPLAIN/WEATHER,
+    -- except personal gear/clothing conditions ("my clothes are soaked") which belong to SurvivalAffordances.
+    local isPersonalWetClothes = (entry.canonical == "soaked" and string.find(clean, "clothes", 1, true) ~= nil)
+    if entry.kind == "weather" and not isPersonalWetClothes and (selIR == nil or selConf < 0.65 or selIntent == "ASK_CLARIFICATION") then
         local IR = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticIR"
         local WEATHER_LABELS = {
             pouring = "this rain",

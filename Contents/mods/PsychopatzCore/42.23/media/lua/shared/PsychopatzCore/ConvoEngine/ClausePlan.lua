@@ -1,15 +1,48 @@
 -- ConvoEngine: hand-written
--- Bounded clause composition for ConvoEngine realization.
+-- Bounded clause composition & 3-slot micro-clause assembler for ConvoEngine realization.
+-- Pure Kahlua2-safe Lua 5.1; <= 240 LOC.
+
+local SurfaceLexicon = require "PsychopatzCore/ConvoEngine/SurfaceLexicon"
+
 local ClausePlan = {
     MAX_CLAUSES = 3,
     MAX_MODIFIERS = 4,
     MAX_REFERENTS = 4,
+    TERSE_MAX_WORDS = 14,
 }
 
 local RELATIONS = {
     ADD = true, CONTRAST = true, CAUSE = true, CONSEQUENCE = true,
     SEQUENCE = true, CONDITION = true, EXPLANATION = true,
 }
+
+local function trim(s)
+    return type(s) == "string" and (string.gsub(string.gsub(s, "^%s+", ""), "%s+$", "")) or ""
+end
+
+local function countWords(s)
+    local n = 0
+    for _ in string.gmatch(tostring(s or ""), "%S+") do n = n + 1 end
+    return n
+end
+
+local function ensureSentenceEnd(s)
+    local t = trim(s)
+    if t == "" then return "" end
+    -- Strip trailing ellipsis down to single period so joined clauses never emit double punctuation.
+    t = string.gsub(t, "%.%.+$", ".")
+    local last = string.sub(t, -1)
+    if last ~= "." and last ~= "!" and last ~= "?" then
+        t = t .. "."
+    end
+    return t
+end
+
+local function capitalizeFirst(s)
+    local t = trim(s)
+    if t == "" then return "" end
+    return string.upper(string.sub(t, 1, 1)) .. string.sub(t, 2)
+end
 
 local function semanticID(value)
     return type(value) == "string" and #value <= 96 and string.match(value, "^[%w_.:%-]+$") ~= nil
@@ -123,6 +156,99 @@ function ClausePlan.Realize(plan, renderClause, renderRelation)
         if clause.introduces then remember(focus, clause.introduces) end
     end
     return { text = text, clauses = clauses, relations = relations, focus = focus }
+end
+
+-- Resolves speaker verbosity & combat clause budget:
+--   * terse or inCombat: 1-2 clauses, <= 14 words (no closer)
+--   * normal: up to 2 clauses
+--   * chatty + calm: up to 3 clauses
+function ClausePlan.ResolveBudget(ctx)
+    ctx = type(ctx) == "table" and ctx or {}
+    local verb = string.lower(tostring(ctx.verbosity or "normal"))
+    local inCombat = (ctx.inCombat == true or ctx.combat == true or tostring(ctx.activity or "") == "combat")
+    local strongPanicOrRage = (tostring(ctx.feelingIntensity or "") == "strong"
+        and (tostring(ctx.feeling or "") == "afraid" or tostring(ctx.feeling or "") == "angry"))
+    if inCombat or verb == "terse" then
+        return {
+            verbosity = inCombat and "combat" or "terse",
+            maxClauses = 2,
+            maxWords = ClausePlan.TERSE_MAX_WORDS,
+            allowOpener = true,
+            allowCloser = false,
+        }
+    end
+    if verb == "chatty" and not strongPanicOrRage then
+        return {
+            verbosity = "chatty",
+            maxClauses = 3,
+            maxWords = nil,
+            allowOpener = true,
+            allowCloser = true,
+        }
+    end
+    return {
+        verbosity = "normal",
+        maxClauses = 2,
+        maxWords = nil,
+        allowOpener = true,
+        allowCloser = true,
+    }
+end
+
+-- Bounded 3-slot micro-clause assembler:
+-- [PAD/Voice Opener] + [Core Fact / Remedy / Readback] + [Personality/Role Closer].
+function ClausePlan.Assemble3Slot(spec, ctx)
+    spec = type(spec) == "table" and spec or {}
+    local budget = ClausePlan.ResolveBudget(ctx)
+    local core = ensureSentenceEnd(capitalizeFirst(spec.body or spec.core or ""))
+    if core == "" then return nil, "empty_core" end
+
+    local opener = trim(spec.opener or "")
+    local closer = trim(spec.closer or "")
+    if opener ~= "" then opener = ensureSentenceEnd(capitalizeFirst(opener)) end
+    if closer ~= "" then closer = ensureSentenceEnd(capitalizeFirst(closer)) end
+
+    -- Deduplicate opener/closer that already appear at head/tail of core.
+    local coreLow = string.lower(core)
+    if opener ~= "" then
+        local opStem = string.lower(string.gsub(opener, "[%.%!%?]+$", ""))
+        if opStem == "" or string.find(coreLow, opStem, 1, true) == 1 then opener = "" end
+    end
+    if closer ~= "" then
+        local clStem = string.lower(string.gsub(closer, "[%.%!%?]+$", ""))
+        if clStem == "" or string.find(coreLow, clStem, 1, true) ~= nil then closer = "" end
+    end
+
+    local clauses = {}
+    local useOpener = (budget.allowOpener and opener ~= "")
+    local useCloser = (budget.allowCloser and closer ~= "")
+
+    if budget.maxWords ~= nil then
+        useCloser = false
+        local coreWords = countWords(core)
+        if useOpener and (coreWords + countWords(opener) > budget.maxWords) then
+            useOpener = false
+        end
+    elseif budget.maxClauses == 2 and useOpener and useCloser then
+        if spec.preferCloser == true then useOpener = false else useCloser = false end
+    end
+
+    if useOpener then clauses[#clauses + 1] = opener end
+    clauses[#clauses + 1] = core
+    if useCloser and #clauses < budget.maxClauses then clauses[#clauses + 1] = closer end
+
+    local joined = SurfaceLexicon.PolishSurface(table.concat(clauses, " "))
+    -- Strictly scrub any lingering double periods (".." / "...") in assembled 3-slot replies.
+    joined = string.gsub(joined, "%.%.+", ".")
+    return {
+        text = joined,
+        clauses = clauses,
+        clauseCount = #clauses,
+        wordCount = countWords(joined),
+        openerUsed = useOpener,
+        closerUsed = useCloser and (#clauses == (useOpener and 3 or 2)),
+        verbosity = budget.verbosity,
+    }, "assembled"
 end
 
 return ClausePlan

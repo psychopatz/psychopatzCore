@@ -67,6 +67,12 @@ function Reset.Run()
     if type(tp) == "table" and type(tp.ResetSocialDedup) == "function" then
         tp.ResetSocialDedup()
     end
+    if type(ce.SurfaceLexicon) == "table" and type(ce.SurfaceLexicon.ResetHistory) == "function" then
+        ce.SurfaceLexicon.ResetHistory()
+    end
+    if type(ce.MicroPlanner) == "table" and type(ce.MicroPlanner.ResetHistory) == "function" then
+        ce.MicroPlanner.ResetHistory()
+    end
     for i = 1, #Reset.CallbackOrder do
         local fn = Reset.Callbacks[Reset.CallbackOrder[i]]
         if type(fn) == "function" then pcall(fn) end

@@ -71,6 +71,39 @@
         { "text": "drop off your loot", "expectNotOOD": true },
         { "text": "nice shot", "expectNotOOD": true }
       ]
+    },
+    {
+      "id": "rp_7_multiwoz_slot_carryover",
+      "title": "MultiWOZ/SGD Multi-Turn Slot Carryover & Build 42 Town/Skill/Wound Refinement",
+      "sets": { "npc.isCompanion": true },
+      "turns": [
+        { "text": "heard anything about Ekron?", "expectNotOOD": true },
+        { "text": "what about Brandenburg?", "expectNotOOD": true },
+        { "text": "anyone here good at blacksmithing?", "expectNotOOD": true },
+        { "text": "i have a deep cut on my arm", "expectNotOOD": true }
+      ]
+    },
+    {
+      "id": "rp_8_b42_causal_world_coherence",
+      "title": "Causal Survival Advice & World-State Coherence (Power Out Day 10 + Water Out)",
+      "sets": { "npc.isCompanion": true, "world.power": false, "world.water": false, "world.day": 10 },
+      "turns": [
+        { "text": "my clothes are soaked", "expectNotOOD": true },
+        { "text": "generator's sputtering", "expectNotOOD": true },
+        { "text": "is the fridge food still good?", "expectNotOOD": true },
+        { "text": "i'm out of water", "expectNotOOD": true }
+      ]
+    },
+    {
+      "id": "rp_9_dt_radio_out_of_scope",
+      "title": "DTAbstract Radio Trader In-Character Out-of-Scope Deflections",
+      "sets": { "npc.role": "trader", "ctx.channelMedium": "radio" },
+      "turns": [
+        { "text": "follow me", "expectNotOOD": true, "forbidReplyPrefix": "Tell me what you need from the road." },
+        { "text": "check upstairs", "expectNotOOD": true, "forbidReplyPrefix": "Tell me what you need from the road." },
+        { "text": "board up the windows", "expectNotOOD": true, "forbidReplyPrefix": "Tell me what you need from the road." },
+        { "text": "got anything good for sale?", "expectNotOOD": true }
+      ]
     }
   ]
 }

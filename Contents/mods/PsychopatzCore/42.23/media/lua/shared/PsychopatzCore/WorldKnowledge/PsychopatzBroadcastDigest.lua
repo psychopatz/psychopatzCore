@@ -206,6 +206,9 @@ function Digest.Classify(guid, codes, line, device, opts)
             res.show = res.show or res.showName or res.channel
             res.showName = res.showName or res.show
             res.valence = tonumber(res.valence) or (scored and scored.valence) or prof.valence
+            res.arousal = tonumber(res.arousal) or (scored and scored.arousal) or nil
+            res.dominance = tonumber(res.dominance) or (scored and scored.dominance) or nil
+            res.vadQuadrant = res.vadQuadrant or (scored and scored.vadQuadrant) or nil
             res.emotion = res.emotion or (scored and scored.emotion) or prof.emotion
             return res
         end
@@ -234,6 +237,10 @@ function Digest.Classify(guid, codes, line, device, opts)
         show = showName, showName = showName, episode = episode or showName,
         topicLabel = topicLabel or showName, place = place, claim = claim,
         excerpt = excerpt, valence = valence, emotion = emotion,
+        arousal = scored and scored.arousal or nil,
+        dominance = scored and scored.dominance or nil,
+        vadQuadrant = scored and scored.vadQuadrant or nil,
+        padDelta = scored and scored.padDelta or nil,
         storyTopic = storyTopic, directorPolicy = directorPolicy,
         urgency = urgency, tier = tier, frequency = freq,
         skillLabel = skillLabel, isEmergency = isEmergency == true,

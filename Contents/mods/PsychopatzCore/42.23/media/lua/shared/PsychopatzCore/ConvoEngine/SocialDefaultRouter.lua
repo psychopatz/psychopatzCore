@@ -92,6 +92,7 @@ local BUILTIN_ROUTES = {
     ["AFFECT:WARMTH"]           = { poolID = "core.social.affect.warmth",    branch = "AFFECTIVE_FALLBACK" },
     ["AFFECT:RELIEF"]           = { poolID = "core.social.affect.relief",    branch = "AFFECTIVE_FALLBACK" },
     ["AFFECT:DESPAIR"]          = { poolID = "core.social.affect.despair",   branch = "AFFECTIVE_FALLBACK" },
+    ["AFFECT:DEFIANCE"]         = { poolID = "core.social.affect.defiance",  branch = "AFFECTIVE_FALLBACK" },
     ["SURVIVAL_AFFORDANCE"]     = { poolID = "core.social.survival_affordance", branch = "SURVIVAL_AFFORDANCE" },
     -- E5 Closed 5-Act Conflict-Repair Loop
     ["DEESCALATE"]              = { poolID = "social.act.deescalate",        branch = "DEESCALATE_REQUESTED" },
@@ -113,7 +114,8 @@ local BUILTIN_ROUTES = {
     ["QUESTION:BASE_CHORE"]             = { poolID = "core.social.base_chores", branch = "SOCIAL_BASE_CHORE" },
     ["REQUEST:BASE_CHORE"]              = { poolID = "core.social.base_chores", branch = "SOCIAL_BASE_CHORE" },
     ["QUESTION:ABOUT_YOU"]              = { poolID = "core.social.backstory",   branch = "SOCIAL_BACKSTORY" },
-    -- Clarification & OOD deflection
+    -- Clarification, out-of-scope physical orders & OOD deflection
+    ["ACTION_OUT_OF_SCOPE"]     = { poolID = "social.action.out_of_scope", branch = "ACTION_OUT_OF_SCOPE" },
     ["CLARIFY_DISAMBIGUATE"]    = { poolID = "social.clarify.disambiguate", branch = "CLARIFY_DISAMBIGUATE" },
     ["OOD"]                     = { poolID = "social.clarify.ood",          branch = "OOD_DEFLECT" },
 }
@@ -139,12 +141,14 @@ local function ensurePoolsLoaded()
         and dlg.HasPool("core.social.affect.grief")
         and dlg.HasPool("social.act.deescalate")
         and dlg.HasPool("core.social.backchannel")
+        and dlg.HasPool("social.action.out_of_scope")
     then
         _poolsLoaded = true
         return dlg
     end
     pcall(require, "PsychopatzCore/Dialogue/Social/social_everyday")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_clarify")
+    pcall(require, "PsychopatzCore/Dialogue/Social/social_action_out_of_scope")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_survival_lore")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_affect_fallback")
     pcall(require, "PsychopatzCore/Dialogue/Social/social_conflict_repair")

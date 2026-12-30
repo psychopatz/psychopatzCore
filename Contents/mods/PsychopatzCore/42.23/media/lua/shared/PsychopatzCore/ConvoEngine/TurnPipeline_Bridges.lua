@@ -80,16 +80,26 @@ function Bridges.attach(Pipeline)
             and Normalizer.Normalize(rawText, {}) or nil
 
         local affNeed = type(AffectScorer.MatchSurvivalAffordance) == "function"
-            and AffectScorer.MatchSurvivalAffordance(rawText, norm) or nil
+            and AffectScorer.MatchSurvivalAffordance(rawText, norm, { allowQuestions = true }) or nil
         if affNeed and affNeed.need then
+            local causalReply, coherence = type(AffectScorer.ComposeCausalAdvice) == "function"
+                and AffectScorer.ComposeCausalAdvice(affNeed, ctx) or nil, nil
             local merged = {}
             for k, v in pairs(ctx) do merged[k] = v end
             merged.affordanceNeed = affNeed.need
             local resolved = SocialRouter.Resolve({ intent = "SURVIVAL_AFFORDANCE", rawText = rawText }, merged, { salt = rawText })
-            if resolved and type(resolved.text) == "string" and resolved.text ~= "" then
+            local finalReply = (type(causalReply) == "string" and causalReply ~= "") and causalReply
+                or (resolved and resolved.text) or nil
+            if type(finalReply) == "string" and finalReply ~= "" then
                 return {
-                    kind = "survival_affordance", need = affNeed.need, reply = resolved.text,
-                    poolID = resolved.poolID, variantID = resolved.variantID,
+                    kind = "survival_affordance", need = affNeed.need,
+                    condition = affNeed.condition, risk = affNeed.risk,
+                    remedyItem = affNeed.remedyItem, remedyAction = affNeed.remedyAction,
+                    searchRooms = affNeed.searchRooms, skill = affNeed.skill,
+                    worldCoherence = coherence,
+                    reply = finalReply,
+                    poolID = resolved and resolved.poolID or "core.social.survival_affordance",
+                    variantID = resolved and resolved.variantID or ("causal_" .. tostring(affNeed.condition or affNeed.need)),
                     branch = "SURVIVAL_AFFORDANCE", source = "TurnPipeline.SurvivalAffordance",
                 }
             end
@@ -97,6 +107,9 @@ function Bridges.attach(Pipeline)
 
         local aff = type(AffectScorer.Score) == "function" and AffectScorer.Score(rawText, norm) or nil
         if aff and aff.affectKind then
+            if type(AffectScorer.ApplyToPAD) == "function" then
+                AffectScorer.ApplyToPAD(aff, ctx.actor, ctx.targetKey, ctx)
+            end
             local merged = {}
             for k, v in pairs(ctx) do merged[k] = v end
             merged.affectKind = aff.affectKind
@@ -104,7 +117,10 @@ function Bridges.attach(Pipeline)
             local resolved = SocialRouter.Resolve({ intent = "AFFECT", subject = keySubj, rawText = rawText }, merged, { salt = rawText })
             if resolved and type(resolved.text) == "string" and resolved.text ~= "" then
                 return {
-                    kind = "affective_fallback", affectKind = aff.affectKind, valence = aff.valence,
+                    kind = "affective_fallback", affectKind = aff.affectKind,
+                    vadQuadrant = aff.vadQuadrant,
+                    valence = aff.valence, arousal = aff.arousal, dominance = aff.dominance,
+                    padDelta = aff.padDelta,
                     reply = resolved.text, poolID = resolved.poolID, variantID = resolved.variantID,
                     branch = "AFFECTIVE_FALLBACK", source = "TurnPipeline.AffectiveFallback",
                 }

@@ -197,6 +197,32 @@
       "title": "Compliance utility gate (willing/grudging/refuse_need/refuse_danger) & ph.active_plan_state",
       "activePrompt": "what are you doing?",
       "stoppedPrompt": "why'd you stop?"
+    },
+    {
+      "id": "script_9_vad_panic_grief_defiance",
+      "title": "3-Axis (V, A, D) Affect Divergence: Panic (high A, low D) vs Grief (low A, low D) vs Defiance (high A, high D) -> PAD",
+      "panicText": "i am terrified and panicking, we are trapped and surrounded",
+      "griefText": "i am heartbroken and mourning everyone we buried",
+      "defianceText": "we are unbroken and defiant, we refuse to fold and we will defend this line",
+      "broadcastDefianceText": "Survivors in Brandenburg are holding the line and defending the riverfront."
+    },
+    {
+      "id": "script_10_causal_survival_and_world_coherence",
+      "title": "6-Field Causal Survival Advice, World-State Coherence (powerOn=false day=10 fridge & waterOn=false) & Codeblock Preconditions"
+    },
+    {
+      "id": "script_11_dt_abstract_out_of_scope",
+      "title": "DTAbstract (PNC==nil) Non-Robotic Radio/In-Person social.action.out_of_scope Deflections",
+      "probes": [
+        { "text": "follow me", "channel": "radio", "role": "trader", "voiceRegister": "mercantile", "feelingFamily": "baseline" },
+        { "text": "check upstairs", "channel": "radio", "role": "trader", "voiceRegister": "rough", "feelingFamily": "aversive" },
+        { "text": "board up the windows", "channel": "in_person", "role": "trader", "voiceRegister": "mercantile", "feelingFamily": "positive" },
+        { "text": "check upstairs", "channel": "radio", "role": "guard", "voiceRegister": "tactical", "feelingFamily": "baseline" }
+      ]
+    },
+    {
+      "id": "script_12_b42_lexicons_and_compositional_realization",
+      "title": "Build 42.23 Towns/Skills/Wounds Lexicons & 3-Slot Compositional Verbosity Budgets"
     }
   ]
 }

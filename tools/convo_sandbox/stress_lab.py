@@ -1688,6 +1688,74 @@ def run_eval_scripts(client_cls: Any, suites_dir: Path, shared_client: Any = Non
                     errs.append(f"stalled plan introspection failed: {sr!r}")
                 summary = f"compliance={comp} | active={ar!r} | paused={pr!r} | stalled={sr!r}"
 
+            elif sid == "script_9_vad_panic_grief_defiance":
+                p = r.get("panic") or {}
+                g = r.get("grief") or {}
+                d = r.get("defiance") or {}
+                if not (float(p.get("arousal") or 0) >= 0.70 and float(p.get("dominance") or 0) <= -0.40):
+                    errs.append(f"panic expected high A / low D, got A={p.get('arousal')} D={p.get('dominance')}")
+                if not (float(g.get("arousal") or 1) <= 0.35 and float(g.get("dominance") or 0) <= -0.40):
+                    errs.append(f"grief expected low A / low D, got A={g.get('arousal')} D={g.get('dominance')}")
+                if not (float(d.get("arousal") or 0) >= 0.70 and float(d.get("dominance") or 0) >= 0.50):
+                    errs.append(f"defiance expected high A / high D, got A={d.get('arousal')} D={d.get('dominance')}")
+                if float((r.get("padDefiance") or {}).get("d") or 0) <= float((r.get("padPanic") or {}).get("d") or 0):
+                    errs.append("PAD dominance failed to diverge between defiance and panic")
+                summary = f"panic(A={p.get('arousal')},D={p.get('dominance')}) grief(A={g.get('arousal')},D={g.get('dominance')}) defiance(A={d.get('arousal')},D={d.get('dominance')})"
+
+            elif sid == "script_10_causal_survival_and_world_coherence":
+                wet_r = str((r.get("wet") or {}).get("reply") or "").lower()
+                gen_r = str((r.get("gen") or {}).get("reply") or "").lower()
+                cut_r = str((r.get("cut") or {}).get("reply") or "").lower()
+                fr_r = str((r.get("fridgePowerOut") or {}).get("reply") or "").lower()
+                wa_r = str((r.get("waterOut") or {}).get("reply") or "").lower()
+                pb = r.get("preBarricade") or {}
+                pr = r.get("preRefuel") or {}
+                if "towel" not in wet_r and "dry" not in wet_r:
+                    errs.append(f"wet clothes causal reply missing dry/towel advice: {wet_r!r}")
+                if "electronic scrap" not in gen_r:
+                    errs.append(f"generator sputtering missing electronic scrap remedy: {gen_r!r}")
+                if "suture" not in cut_r and "bandage" not in cut_r:
+                    errs.append(f"deep cut missing suture/bandage remedy: {cut_r!r}")
+                if "rotten" not in fr_r:
+                    errs.append(f"powerOn=false day=10 missing rotten fridge warning: {fr_r!r}")
+                if "rain" not in wa_r and "boil" not in wa_r:
+                    errs.append(f"waterOn=false missing rain/boil shift: {wa_r!r}")
+                if pb.get("ok") is not False or "nails" not in (pb.get("missingItems") or []):
+                    errs.append(f"barricade precondition failed to detect missing nails/planks: {pb!r}")
+                if pr.get("ok") is not False or "gas_can" not in (pr.get("missingItems") or []):
+                    errs.append(f"refuel precondition failed to detect missing gas_can: {pr!r}")
+                summary = f"fridge={fr_r[:48]!r} | barMissing={pb.get('missingItems')} | refuelMissing={pr.get('missingItems')}"
+
+            elif sid == "script_11_dt_abstract_out_of_scope":
+                rows = r.get("probes") or []
+                if len(rows) < 3:
+                    errs.append(f"expected >=3 DTAbstract out-of-scope probes, got {len(rows)}")
+                replies = set()
+                for row in rows:
+                    rep = str(row.get("reply") or "")
+                    if row.get("branch") != "ACTION_OUT_OF_SCOPE":
+                        errs.append(f"{row.get('text')!r}: expected ACTION_OUT_OF_SCOPE, got {row.get('branch')!r}")
+                    if not rep or "Tell me what you need from the road." in rep:
+                        errs.append(f"{row.get('text')!r}: robotic fallback reply {rep!r}")
+                    replies.add(rep)
+                if len(replies) < 2:
+                    errs.append(f"expected voice/feeling variation across out-of-scope probes, got {replies}")
+                summary = f"{len(rows)} DTAbstract (PNC==nil) radio/in-person out-of-scope deflections verified ({len(replies)} unique)"
+
+            elif sid == "script_12_b42_lexicons_and_compositional_realization":
+                missing = r.get("b42Missing") or []
+                terse = r.get("terse") or {}
+                chatty = r.get("chatty") or {}
+                if missing:
+                    errs.append(f"missing Build 42 lexicon entries: {missing}")
+                if int(terse.get("wordCount") or 99) > 14 or int(terse.get("clauseCount") or 9) > 2:
+                    errs.append(f"terse compositional reply exceeded budget: {terse!r}")
+                if int(chatty.get("clauseCount") or 0) < 3:
+                    errs.append(f"chatty+calm expected 3 clauses, got {chatty!r}")
+                if "Ekron" not in str(terse.get("text") or "") or "Brandenburg" not in str(chatty.get("text") or ""):
+                    errs.append(f"echo_target missing in compositional replies: terse={terse.get('text')!r} chatty={chatty.get('text')!r}")
+                summary = f"b42Missing=0 | terse({terse.get('wordCount')}w,{terse.get('clauseCount')}c)={terse.get('text')!r} | chatty({chatty.get('clauseCount')}c)={chatty.get('text')!r}"
+
             ok = len(errs) == 0
             if ok:
                 passed += 1

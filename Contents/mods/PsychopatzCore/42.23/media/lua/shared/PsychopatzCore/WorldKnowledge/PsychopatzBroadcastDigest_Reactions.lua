@@ -94,13 +94,29 @@ function Reactions.attach(Digest)
         local scale = (tonumber(opts.impulseScale) or 1.0) * recScale
 
         local dV, dA, dD, hint = prof.baseDV * scale, prof.baseDA * scale, prof.baseDD * scale, nil
-        if (tonumber(digest.valence) or prof.valence or 0) <= -0.25 then
+        if type(digest.padDelta) == "table" then
+            if tonumber(digest.arousal) ~= nil then
+                dA = ((tonumber(digest.arousal) - 0.35) * 48.0) * scale
+            end
+            if tonumber(digest.dominance) ~= nil then
+                dD = (tonumber(digest.dominance) * 34.0) * scale
+            end
+        end
+        if digest.vadQuadrant == "defiance" or digest.emotion == "defiance" then
+            dV = math.max(dV, 4.0 * scale)
+            dA = math.max(dA, 22.0 * scale)
+            dD = math.max(dD, 24.0 * scale)
+            hint = "proud"
+        elseif (tonumber(digest.valence) or prof.valence or 0) <= -0.25 then
             if bra <= 42 and agg < 55 then
                 local negD = math.abs(prof.baseDD ~= 0 and prof.baseDD or 22)
-                dV, dA, dD, hint = dV * 1.25, dA * 1.20, -negD * 1.25 * scale, "afraid"
+                dV, dA, dD, hint = dV * 1.25, math.max(dA * 1.20, 18 * scale), -negD * 1.25 * scale, "afraid"
             elseif bra >= 60 or agg >= 60 then
                 local posD = math.abs(prof.braveDD ~= 0 and prof.braveDD or 18)
-                dV, dA, dD, hint = dV * 0.85, dA * 1.10, posD * scale, (agg >= 60 and "angry" or "suspicious")
+                dV, dA, dD, hint = dV * 0.85, math.max(dA * 1.10, 14 * scale), posD * scale, (agg >= 60 and "angry" or "suspicious")
+            elseif digest.vadQuadrant == "grief" or (tonumber(digest.arousal) ~= nil and tonumber(digest.arousal) <= 0.35) then
+                dA = math.min(dA, 6.0 * scale)
+                hint = "sad"
             else
                 hint = (prof.emotion == "disgust") and "disgust" or "sad"
             end

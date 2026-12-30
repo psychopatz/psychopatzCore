@@ -1,11 +1,12 @@
 -- Unified spoken gift offer classifier, compound ("Apology + Gift") parser,
--- and deterministic outcome evaluator owned by PsychopatzCore.
+-- and deterministic voice-conditioned outcome evaluator owned by PsychopatzCore.
 -- Shared by ProjectHoomans, DynamicTrading, and convo_sandbox.
--- Kahlua2-safe Lua 5.1; <= 290 LOC.
+-- Kahlua2-safe Lua 5.1; <= 335 LOC.
 
 local Quantity = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticQuantity"
 local ItemMatcher = require "PsychopatzCore/Inventory/PsychopatzInventoryItemMatcher"
 local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
+local MicroPlanner = require "PsychopatzCore/ConvoEngine/MicroPlanner"
 
 PsychopatzCore = PsychopatzCore or {}
 local existingActors = rawget(PsychopatzCore, "Actors")
@@ -13,7 +14,7 @@ local GiftOffer = rawget(PsychopatzCore, "GiftOffer") or {}
 PsychopatzCore.GiftOffer = GiftOffer
 if type(existingActors) == "table" then existingActors.GiftOffer = GiftOffer end
 
-GiftOffer.VERSION = 2
+GiftOffer.VERSION = 3
 
 local GENERIC_GIFT_TERMS = {
     gift = true, ["a gift"] = true, present = true, ["a present"] = true,
@@ -60,6 +61,61 @@ local function resolveApologyTopic(rawText)
     return "general"
 end
 
+-- Voice-conditioned compositional gift reply backed by EpistemicReference + MicroPlanner + SurfaceLexicon.
+local function composeGiftReply(kind, cls, match, ctx, saltTag)
+    ctx = type(ctx) == "table" and ctx or {}
+    local itemLabel = tostring((match and match.displayName) or (cls and cls.query) or "that")
+    local tokens = {}
+    if type(ctx.tokens) == "table" then
+        for k, v in pairs(ctx.tokens) do tokens[k] = v end
+    end
+    tokens["slot.item"] = itemLabel
+    tokens["slot.echo_target"] = itemLabel
+    tokens["slot.qty"] = tostring((match and match.transferQuantity) or (cls and cls.quantity) or 1)
+
+    local body, opKey, clKey, skipOp, skipCl = "", "opener.gift", "closer.pad", false, false
+    if kind == "radio_blocked" then
+        body = "Can't hand {slot.echo_target} through a radio, {listener.vocative} - hold onto it until we meet in person."
+        opKey, clKey, skipCl = "opener.pad", "closer.trade", true
+    elseif kind == "selection" then
+        body = (cls and cls.isPeaceOffering)
+            and "Show me what you're offering, {listener.vocative}."
+            or "What have you got in your pack, {listener.vocative}?"
+        opKey, skipCl = "opener.pad", true
+    elseif kind == "empty" then
+        body = "Doesn't look like you've got any {slot.echo_target} on you, {listener.vocative}."
+        opKey, skipCl = "opener.pad", true
+    elseif kind == "ambiguous" then
+        body = "Which one did you mean, {listener.vocative}? Pick it from your pack."
+        opKey, skipOp, skipCl = "opener.pad", true, true
+    elseif kind == "backfire" then
+        local kw = (match and match.isPoison and "poisoned")
+            or (match and match.isTainted and "tainted") or "rotten"
+        tokens["slot.spoil_kind"] = kw
+        body = "That {slot.echo_target} is {slot.spoil_kind} - keep it away from me, {listener.vocative}."
+        opKey, clKey = "opener.pad", "closer.pad"
+    elseif kind == "partial" then
+        body = "Only {slot.qty} on you, {listener.vocative}, so I'll take what you can spare."
+        opKey, clKey = "opener.gift", "closer.pad"
+    else
+        body = (cls and cls.isPeaceOffering)
+            and "I hear your apology, {listener.vocative} - thanks for the {slot.echo_target}."
+            or "Thanks for the {slot.echo_target}, {listener.vocative}."
+        opKey, clKey = "opener.gift", "closer.pad"
+    end
+
+    local assembled = MicroPlanner and type(MicroPlanner.AssembleReply) == "function"
+        and MicroPlanner.AssembleReply({
+            body = body, openerKey = opKey, closerKey = clKey,
+            skipOpener = skipOp, skipCloser = skipCl,
+            echoTarget = itemLabel, tag = "gift:" .. tostring(kind),
+        }, ctx, tokens, { salt = tostring(ctx.actorID or "npc") .. ":gift:" .. tostring(saltTag or kind) }) or nil
+    if assembled and type(assembled.text) == "string" and assembled.text ~= "" then
+        return assembled.text
+    end
+    return "Thanks for the " .. itemLabel .. "."
+end
+
 function GiftOffer.IsGiftIR(ir)
     if type(ir) ~= "table" then return false end
     local ext = type(ir.extensions) == "table" and ir.extensions.giftOffer or nil
@@ -69,10 +125,6 @@ function GiftOffer.IsGiftIR(ir)
     return (intent == "OFFER" and action == "GIFT") or intent == "GIFT"
 end
 
--- Classifies a parsed semantic IR into:
---   { kind = "explicit", query, rawQuery, quantity, unit, isPeaceOffering, apologyTopic }
---   { kind = "selection", quantity, isPeaceOffering, apologyTopic }
---   nil (not a gift offer)
 function GiftOffer.Classify(ir)
     if not GiftOffer.IsGiftIR(ir) then return nil end
     local ext = type(ir.extensions) == "table" and ir.extensions or {}
@@ -196,9 +248,6 @@ local function notifyPromisesAndApology(classification, match, ctx)
     return apResult, promiseResult
 end
 
--- Unified deterministic spoken-gift evaluator across exact, partial, empty,
--- ambiguous ties (preserving requestedQty & isPeaceOffering), rotten/tainted/poison
--- backfire (PAD disgust), radio deflection, and apology/promise fulfillment.
 function GiftOffer.EvaluateTurn(rawText, ir, player, channelOrMode, ctx)
     ctx = type(ctx) == "table" and ctx or {}
     local raw = tostring(rawText or (type(ir) == "table" and ir.rawText) or "")
@@ -213,7 +262,7 @@ function GiftOffer.EvaluateTurn(rawText, ir, player, channelOrMode, ctx)
             handled = true, status = "radio_blocked", branch = "GIFT_RADIO_BLOCKED",
             classification = cls, acceptedQty = 0, requestedQty = cls.quantity,
             reply = Channel.WrapDelivery(
-                "Can't hand things through a radio - hold onto it until we meet up.",
+                composeGiftReply("radio_blocked", cls, nil, ctx, raw),
                 channel, tostring(ctx.actorID or "npc")),
         }
     end
@@ -222,7 +271,7 @@ function GiftOffer.EvaluateTurn(rawText, ir, player, channelOrMode, ctx)
             handled = true, status = "selection", branch = "GIFT_PICKER",
             classification = cls, requestedQty = cls.quantity,
             isPeaceOffering = cls.isPeaceOffering == true, apologyTopic = cls.apologyTopic,
-            reply = cls.isPeaceOffering and "Alright - show me what you're offering." or "What have you got?",
+            reply = composeGiftReply("selection", cls, nil, ctx, raw),
         }
     end
 
@@ -235,7 +284,7 @@ function GiftOffer.EvaluateTurn(rawText, ir, player, channelOrMode, ctx)
         return {
             handled = true, status = "empty", branch = "GIFT_NOT_FOUND",
             classification = cls, match = match, requestedQty = cls.quantity, acceptedQty = 0,
-            reply = "Doesn't look like you've got any " .. tostring(cls.query or "of that") .. " on you.",
+            reply = composeGiftReply("empty", cls, match, ctx, raw),
         }
     end
     if match.status == "ambiguous" then
@@ -243,18 +292,17 @@ function GiftOffer.EvaluateTurn(rawText, ir, player, channelOrMode, ctx)
             handled = true, status = "ambiguous", branch = "GIFT_AMBIGUOUS",
             classification = cls, match = match, chips = match.chips,
             requestedQty = cls.quantity, isPeaceOffering = cls.isPeaceOffering == true, apologyTopic = cls.apologyTopic,
-            reply = "Which one did you mean? Pick it from your pack.",
+            reply = composeGiftReply("ambiguous", cls, match, ctx, raw),
         }
     end
     if match.isBackfire then
         applyDisgustBackfire(ctx)
-        local kindWord = match.isPoison and "poisoned" or (match.isTainted and "tainted" or "rotten")
         return {
             handled = true, status = "backfire", branch = "GIFT_ROTTEN_BACKFIRE",
             classification = cls, match = match, feeling = "disgust", feelingFamily = "aversive",
             isRotten = match.isRotten == true, isTainted = match.isTainted == true, isPoison = match.isPoison == true,
             requestedQty = cls.quantity, acceptedQty = 0,
-            reply = "Ugh - that " .. tostring(match.displayName or cls.query) .. " is " .. kindWord .. ". Keep that away from me.",
+            reply = composeGiftReply("backfire", cls, match, ctx, raw),
         }
     end
 
@@ -267,7 +315,7 @@ function GiftOffer.EvaluateTurn(rawText, ir, player, channelOrMode, ctx)
             itemIDs = match.transferItemIDs, fullType = match.fullType, displayName = match.displayName,
             isPeaceOffering = cls.isPeaceOffering == true, apologyTopic = cls.apologyTopic,
             apologyEvaluation = apRes, promiseFulfilled = promRes,
-            reply = "Looks like you only had " .. tostring(match.transferQuantity) .. " on you - I'll take what you can spare, thanks.",
+            reply = composeGiftReply("partial", cls, match, ctx, raw),
         }
     end
     return {
@@ -277,9 +325,7 @@ function GiftOffer.EvaluateTurn(rawText, ir, player, channelOrMode, ctx)
         itemIDs = match.transferItemIDs, fullType = match.fullType, displayName = match.displayName,
         isPeaceOffering = cls.isPeaceOffering == true, apologyTopic = cls.apologyTopic,
         apologyEvaluation = apRes, promiseFulfilled = promRes,
-        reply = cls.isPeaceOffering
-            and ("Alright, I hear you - thanks for the " .. tostring(match.displayName or cls.query) .. ".")
-            or ("Appreciate it - thanks for the " .. tostring(match.displayName or cls.query) .. "."),
+        reply = composeGiftReply("exact", cls, match, ctx, raw),
     }
 end
 

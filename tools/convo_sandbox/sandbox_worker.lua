@@ -1158,6 +1158,12 @@ local function buildRuntimeContext(npc, overrides, sess)
     ctx.targetKey = ctx.targetKey or (bond and bond.targetKey) or ((state.player and state.player.uuid) or "player:sandbox")
     ctx.playerKey = ctx.playerKey or ctx.targetKey
     ctx.worldAgeHours = tonumber((state.world and state.world.worldAgeHours) or ctx.worldAgeHours) or 48
+    ctx.world = state.world or {}
+    if state.world then
+        if state.world.power ~= nil then ctx.powerOn = state.world.power end
+        if state.world.water ~= nil then ctx.waterOn = state.world.water end
+        if state.world.day ~= nil then ctx.day = tonumber(state.world.day) end
+    end
     local Atmo = PsychopatzCore and PsychopatzCore.ConvoEngine and PsychopatzCore.ConvoEngine.ConvoAtmosphere or nil
     if Atmo and type(Atmo.ApplyToDialogueContext) == "function" then
         if sess and type(sess.patience) ~= "table" and type(Atmo.NewPatience) == "function" then
@@ -2287,6 +2293,25 @@ local function selectReply(npc, text, wantExplain, opts)
         end
     end
 
+    -- Check in-character social.action.out_of_scope when trader/radio receives a physical companion order.
+    if (profile.isTrader or (ctx.channel == "radio" and not profile.isCompanion)) and source == "DialoguePolicy+LocalResponse" then
+        local okDTR, DTReal = pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoPolicy_Realization")
+        if okDTR and type(DTReal) == "table" and type(DTReal.ResolveOutOfScope) == "function" then
+            local hydCtx, hydTok = DTReal.HydrateTraderContext(ctx.traderID or npc.id, ctx, ctx.channel, ctx.role, ctx.approval)
+            local oos = DTReal.ResolveOutOfScope(ctx.traderID or npc.id, ir, effectiveText, hydCtx, hydTok, ctx.signalInfo)
+            if type(oos) == "table" and type(oos.text) == "string" and oos.text ~= "" then
+                replyText = oos.text
+                branch = oos.branch or "ACTION_OUT_OF_SCOPE"
+                chosenPool = oos.poolID or "social.action.out_of_scope"
+                variantID = oos.variantID
+                source = "DTCommon_TraderConvoPolicy_Realization.OutOfScope"
+                if type(routerRes) == "table" and type(routerRes.decision) == "table" then
+                    routerRes.decision.branch = branch
+                end
+            end
+        end
+    end
+
     -- Check real TopicRegistry dispatch (DTCommon trader topics, CoreSocialInquiry, domain topics, story openers).
     if TopicRegistry and type(TopicRegistry.Dispatch) == "function" and type(ir) == "table" then
         local isTopicPattern = type(parsed and parsed.patternID) == "string" and parsed.patternID:find("^pattern%.topic%.") ~= nil
@@ -2498,9 +2523,18 @@ local function selectReply(npc, text, wantExplain, opts)
                 chosenPool = "social.promise.fulfilled"
                 source = "TurnPipeline.SocialPromises"
             elseif type(post.factReply) == "string" and post.factReply ~= "" then
-                branch = (type(ctx.lastBroadcastPropagation) == "table") and "BROADCAST_PROPAGATED" or "BROADCAST_INTEL"
-                chosenPool = "core.world_events_intel"
-                source = "TurnPipeline.BroadcastIntel"
+                if type(ctx.lastSurvivalAffordance) == "table" then
+                    branch = "SURVIVAL_AFFORDANCE"
+                    chosenPool = "core.social.survival_affordance"
+                    source = "TurnPipeline.CausalSurvival"
+                    parsed = type(parsed) == "table" and parsed or {}
+                    parsed.intent = "SURVIVAL_AFFORDANCE"
+                    parsed.confidence = math.max(tonumber(parsed.confidence) or 0, 0.72)
+                else
+                    branch = (type(ctx.lastBroadcastPropagation) == "table") and "BROADCAST_PROPAGATED" or "BROADCAST_INTEL"
+                    chosenPool = "core.world_events_intel"
+                    source = "TurnPipeline.BroadcastIntel"
+                end
             end
             if type(ctx.lastBroadcastPropagation) == "table" or type(post.aliasContradiction) == "table" or type(post.promiseFulfilled) == "table" then
                 local FeelingMod = PsychopatzCore and PsychopatzCore.Feeling or nil
@@ -4823,11 +4857,103 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                     end
                 end
             end
+            local okMP, MP = pcall(require, "PsychopatzCore/ConvoEngine/MicroPlanner")
+            local registers = { "warm", "guarded", "tactical", "rough", "mercantile" }
+            local profStyles = { "clean", "mild", "rough" }
+            local verbosities = { "terse", "normal", "chatty" }
+            local cleanBad = {
+                damn = true, goddamn = true, hell = true, ass = true, shit = true,
+                screw = true, fuck = true, bastard = true, crap = true, bitch = true,
+            }
+            local function checkDoublePunct(txt)
+                if string.find(txt, "!!", 1, true) or string.find(txt, "??", 1, true)
+                    or string.find(txt, "!.", 1, true) or string.find(txt, ".!", 1, true)
+                    or string.find(txt, "?.", 1, true) or string.find(txt, ".?", 1, true)
+                    or string.find(txt, ",,", 1, true) or string.find(txt, ",.", 1, true)
+                    or string.find(txt, ".,", 1, true)
+                then
+                    return "double_punct"
+                end
+                local strippedEll = string.gsub(txt, "%.%.%.", "")
+                if string.find(strippedEll, "..", 1, true) then return "double_period" end
+                return nil
+            end
+            local function checkCleanProfanityLeak(txt)
+                for w in string.gmatch(string.lower(txt), "[a-z]+") do
+                    if cleanBad[w] then return w end
+                end
+                return nil
+            end
+            local compChecked = 0
+            if okMP and type(MP) == "table" and type(MP.AssembleReply) == "function" then
+                local templates = {
+                    { body = "Spotted {lex.threat.walker|a_an} near {slot.echo_target}, {listener.vocative}.", openerKey = "opener.pad", closerKey = "closer.pad", echoTarget = "the pharmacy" },
+                    { body = "{lex.threat.walker|cap} pack moving past {slot.echo_target} - grab {lex.supply.ammo|plural}.", openerKey = "opener.plan", closerKey = "closer.plan", echoTarget = "Ekron" },
+                    { body = "Wrap that {lex.medical.wound} with {lex.medical.bandage|a_an} before we haul {lex.supply.food}.", openerKey = "opener.pad", closerKey = "closer.role", echoTarget = "your arm" },
+                    { body = "Got {lex.supply.gear} packed for {slot.echo_target}, {listener.vocative}.", openerKey = "opener.trade", closerKey = "closer.trade", echoTarget = "Brandenburg" },
+                }
+                local cIdx = 0
+                for ri = 1, #registers do
+                    for fi = 1, #families do
+                        for pi = 1, #profStyles do
+                            for vi = 1, #verbosities do
+                                for ti = 1, #templates do
+                                    cIdx = cIdx + 1
+                                    local tpl = templates[ti]
+                                    local cCtx = {
+                                        actorID = "comp_" .. tostring(cIdx),
+                                        npcID = "comp_" .. tostring(cIdx),
+                                        voiceRegister = registers[ri],
+                                        feelingFamily = families[fi],
+                                        profanityStyle = profStyles[pi],
+                                        verbosity = verbosities[vi],
+                                        warmth = (registers[ri] == "warm") and "warm" or ((registers[ri] == "rough") and "cold" or "steady"),
+                                        role = (registers[ri] == "mercantile") and "trader" or ((registers[ri] == "tactical") and "guard" or "survivor"),
+                                        playerFirstName = "Patz",
+                                        knowsListenerName = true,
+                                    }
+                                    local asm = MP.AssembleReply(tpl, cCtx, { ["listener.vocative"] = "Patz" }, { salt = "cs:" .. tostring(cIdx) })
+                                    compChecked = compChecked + 1
+                                    linesExpanded = linesExpanded + 1
+                                    local txt = asm and asm.text or ""
+                                    local cKind = nil
+                                    if txt == "" then
+                                        cKind = "empty_compositional"
+                                    elseif string.find(txt, "{", 1, true) or string.find(txt, "}", 1, true) then
+                                        cKind = "unexpanded_token"
+                                    elseif string.find(txt, "  ", 1, true) then
+                                        cKind = "double_space"
+                                    elseif checkArticleGlitch(txt) then
+                                        cKind = "a_vowel:" .. checkArticleGlitch(txt)
+                                    elseif checkDoublePunct(txt) then
+                                        cKind = checkDoublePunct(txt)
+                                    elseif profStyles[pi] == "clean" and checkCleanProfanityLeak(txt) then
+                                        cKind = "clean_profanity_leak:" .. checkCleanProfanityLeak(txt)
+                                    elseif verbosities[vi] == "terse" and ((asm.clauseCount or 0) > 2 or (asm.wordCount or 0) > 14) then
+                                        cKind = "terse_budget_exceeded:" .. tostring(asm.wordCount) .. "w/" .. tostring(asm.clauseCount) .. "c"
+                                    elseif verbosities[vi] == "normal" and (asm.clauseCount or 0) > 2 then
+                                        cKind = "normal_clause_cap_exceeded:" .. tostring(asm.clauseCount)
+                                    end
+                                    if cKind and #issues < 80 then
+                                        issues[#issues + 1] = {
+                                            pool = "compositional_3clause",
+                                            kind = cKind,
+                                            ctx = registers[ri] .. "/" .. families[fi] .. "/" .. profStyles[pi] .. "/" .. verbosities[vi],
+                                            sample = txt,
+                                        }
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
             respond({
                 ok = true,
                 surface = {
                     poolsChecked = poolsChecked,
                     linesExpanded = linesExpanded,
+                    compositionalChecked = compChecked,
                     maxSlotsSeen = maxSlotsSeen,
                     issueCount = #issues,
                     issues = issues,
@@ -5149,6 +5275,123 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                             pausedReply = pausedReply,
                             stalledReply = stalledReply,
                         }
+                    elseif sid == "script_9_vad_panic_grief_defiance" then
+                        local okAF, Scorer = pcall(require, "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer")
+                        local okFL, FeelingMod = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")
+                        local okNM, Norm = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticNormalizer")
+                        local sPanic = okAF and Scorer.Score(sc.panicText, okNM and Norm.Normalize(sc.panicText) or nil) or nil
+                        local sGrief = okAF and Scorer.Score(sc.griefText, okNM and Norm.Normalize(sc.griefText) or nil) or nil
+                        local sDefy = okAF and Scorer.Score(sc.defianceText, okNM and Norm.Normalize(sc.defianceText) or nil) or nil
+                        local sBcast = okAF and Scorer.ScoreBroadcast(sc.broadcastDefianceText) or nil
+                        local padPanic, padGrief, padDefy = nil, nil, nil
+                        if okAF and okFL and type(Scorer.ApplyToPAD) == "function" then
+                            local a1 = { id = "vad_p", name = "A1", personality = { bravery = 50, aggression = 50 } }
+                            local a2 = { id = "vad_g", name = "A2", personality = { bravery = 50, aggression = 50 } }
+                            local a3 = { id = "vad_d", name = "A3", personality = { bravery = 50, aggression = 50 } }
+                            padPanic = Scorer.ApplyToPAD(sPanic, a1, "player:patz", { actorID = "vad_p" })
+                            padGrief = Scorer.ApplyToPAD(sGrief, a2, "player:patz", { actorID = "vad_g" })
+                            padDefy = Scorer.ApplyToPAD(sDefy, a3, "player:patz", { actorID = "vad_d" })
+                        end
+                        out.panic = sPanic
+                        out.grief = sGrief
+                        out.defiance = sDefy
+                        out.broadcastDefiance = sBcast
+                        out.padPanic = padPanic
+                        out.padGrief = padGrief
+                        out.padDefiance = padDefy
+                    elseif sid == "script_10_causal_survival_and_world_coherence" then
+                        local okAF, Scorer = pcall(require, "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer")
+                        local aWet = okAF and Scorer.MatchSurvivalAffordance("my clothes are soaked", nil, { allowQuestions = true }) or nil
+                        local rWet = aWet and Scorer.ComposeCausalAdvice(aWet, { raining = true, cold = true }) or nil
+                        local aGen = okAF and Scorer.MatchSurvivalAffordance("generator's sputtering", nil, { allowQuestions = true }) or nil
+                        local rGen = aGen and Scorer.ComposeCausalAdvice(aGen, {}) or nil
+                        local aCut = okAF and Scorer.MatchSurvivalAffordance("deep cut", nil, { allowQuestions = true }) or nil
+                        local rCut = aCut and Scorer.ComposeCausalAdvice(aCut, {}) or nil
+                        local aFridge = okAF and Scorer.MatchSurvivalAffordance("is the fridge food still good", nil, { allowQuestions = true }) or nil
+                        local rFridge, cFridge = aFridge and Scorer.ComposeCausalAdvice(aFridge, { powerOn = false, day = 10 }) or nil, nil
+                        local aWater = okAF and Scorer.MatchSurvivalAffordance("out of water", nil, { allowQuestions = true }) or nil
+                        local rWater, cWater = aWater and Scorer.ComposeCausalAdvice(aWater, { waterOn = false, day = 10 }) or nil, nil
+                        local pBar = Compiler.CompileFromText("barricade the windows", rec, mockPlayer, {})
+                        local preBar = Compiler.EvaluatePreconditions(rec, pBar, nil, { inventory = { "Hammer" }, checkPreconditions = true })
+                        local pRef = Compiler.CompileFromText("refuel the generator", rec, mockPlayer, {})
+                        local preRef = Compiler.EvaluatePreconditions(rec, pRef, nil, { inventory = {}, checkPreconditions = true })
+                        out.wet = { aff = aWet, reply = rWet }
+                        out.gen = { aff = aGen, reply = rGen }
+                        out.cut = { aff = aCut, reply = rCut }
+                        out.fridgePowerOut = { aff = aFridge, reply = rFridge, coherence = cFridge }
+                        out.waterOut = { aff = aWater, reply = rWater, coherence = cWater }
+                        out.preBarricade = preBar
+                        out.preRefuel = preRef
+                    elseif sid == "script_11_dt_abstract_out_of_scope" then
+                        local savedPNC = _G.PNC
+                        _G.PNC = nil
+                        local okPol, DTPolicy = pcall(require, "DTCommon/Conversation/DTCommon_TraderConvoPolicy")
+                        local oosRows = {}
+                        if okPol and type(DTPolicy) == "table" and type(DTPolicy.ResponseFor) == "function" then
+                            for _, pr in ipairs(sc.probes or {}) do
+                                local ir = SemanticParser.Parse(pr.text, {})
+                                local resp = DTPolicy.ResponseFor("trader_abstract_1", ir, {
+                                    actorID = "trader_abstract_1",
+                                    traderRole = pr.role or "trader",
+                                    conversationMode = pr.channel or "radio",
+                                    voiceRegister = pr.voiceRegister,
+                                    feelingFamily = pr.feelingFamily,
+                                    rawText = pr.text,
+                                    playerFirstName = "Patz",
+                                    knowsListenerName = true,
+                                    relationship = { approval = (pr.feelingFamily == "aversive") and -30 or 20 },
+                                })
+                                oosRows[#oosRows + 1] = {
+                                    text = pr.text,
+                                    channel = pr.channel or "radio",
+                                    voiceRegister = pr.voiceRegister,
+                                    feelingFamily = pr.feelingFamily,
+                                    branch = resp and resp.branch or nil,
+                                    poolID = resp and resp.poolID or nil,
+                                    reply = resp and resp.text or nil,
+                                }
+                            end
+                        end
+                        _G.PNC = savedPNC
+                        out.probes = oosRows
+                    elseif sid == "script_12_b42_lexicons_and_compositional_realization" then
+                        local okLR, LexReg = pcall(require, "PsychopatzCore/ConvoEngine/Social/LexiconRegistry")
+                        local okMP, MP = pcall(require, "PsychopatzCore/ConvoEngine/MicroPlanner")
+                        local b42Missing = {}
+                        local checks = {
+                            { "knox_world", "ekron" }, { "knox_world", "brandenburg" }, { "knox_world", "irvington" },
+                            { "roles_and_relations", "knapping" }, { "roles_and_relations", "carving" },
+                            { "roles_and_relations", "blacksmithing" }, { "roles_and_relations", "pottery" },
+                            { "roles_and_relations", "masonry" }, { "roles_and_relations", "animal care" },
+                            { "roles_and_relations", "glassmaking" },
+                            { "medical_and_wounds", "laceration" }, { "medical_and_wounds", "deep wound" },
+                            { "medical_and_wounds", "lodged bullet" }, { "medical_and_wounds", "burn" },
+                            { "medical_and_wounds", "fracture" },
+                        }
+                        if okLR and type(LexReg.LookupToken) == "function" then
+                            for _, ch in ipairs(checks) do
+                                local hit = nil
+                                if string.find(ch[2], " ", 1, true) and type(LexReg.MatchTokens) == "function" then
+                                    local toks = {}
+                                    for w in string.gmatch(ch[2], "%S+") do toks[#toks + 1] = w end
+                                    hit = LexReg.MatchTokens(ch[1], toks, "EN", ch[2], { skipFuzzy = true })
+                                else
+                                    hit = LexReg.LookupToken(ch[1], ch[2], "EN")
+                                end
+                                if not hit then b42Missing[#b42Missing + 1] = ch[1] .. ":" .. ch[2] end
+                            end
+                        end
+                        local rTerse = okMP and MP.AssembleReply({
+                            body = "Spotted {lex.threat.walker|a_an} near {slot.echo_target}.",
+                            openerKey = "opener.pad", closerKey = "closer.pad", echoTarget = "Ekron",
+                        }, { actorID = "b42_t", voiceRegister = "tactical", verbosity = "terse", feelingFamily = "baseline" }, {}, { salt = "b42t" }) or nil
+                        local rChatty = okMP and MP.AssembleReply({
+                            body = "Spotted {lex.threat.walker|plural} near {slot.echo_target}.",
+                            openerKey = "opener.pad", closerKey = "closer.pad", echoTarget = "Brandenburg",
+                        }, { actorID = "b42_c", voiceRegister = "warm", verbosity = "chatty", feelingFamily = "positive" }, {}, { salt = "b42c" }) or nil
+                        out.b42Missing = b42Missing
+                        out.terse = rTerse
+                        out.chatty = rChatty
                     end
                     results[#results + 1] = out
                 end

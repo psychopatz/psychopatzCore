@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "owner": "PsychopatzCore",
+  "description": "E8B Build 42.23 towns/skills/wounds/rooms, 3-axis VAD panic/grief/defiance, 6-field causal survival advice, MultiWOZ/SGD slot-carryover probes, and OOD negatives (pushes --eval-nlu to 455+ cases).",
+  "cases": [
+    { "name": "e8b_b42_town_ekron", "category": "e8b_b42_lexicons", "text": "heard anything out of Ekron lately?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_town_brandenburg", "category": "e8b_b42_lexicons", "text": "any news from Brandenburg?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_town_irvington", "category": "e8b_b42_lexicons", "text": "how bad is Irvington looking?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_town_fallas_lake", "category": "e8b_b42_lexicons", "text": "is Fallas Lake still clear?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_town_echo_creek", "category": "e8b_b42_lexicons", "text": "what happened over in Echo Creek?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_town_valley_station", "category": "e8b_b42_lexicons", "text": "any word from Valley Station?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_landmark_fort_knox", "category": "e8b_b42_lexicons", "text": "heard anything from Fort Knox?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_landmark_guns_unlimited", "category": "e8b_b42_lexicons", "text": "anyone hit Guns Unlimited yet?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_landmark_cortman", "category": "e8b_b42_lexicons", "text": "is Cortman Medical still standing?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_room_root_cellar", "category": "e8b_b42_lexicons", "text": "heard anything near the root cellar?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_room_fire_station", "category": "e8b_b42_lexicons", "text": "is the fire station safe?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_b42_room_police_station", "category": "e8b_b42_lexicons", "text": "did raiders hit the police station?", "expectIntent": "QUESTION", "expectSubject": "THREAT" },
+    { "name": "e8b_b42_room_hardware_store", "category": "e8b_b42_lexicons", "text": "anything left at the hardware store?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+
+    { "name": "e8b_b42_skill_knapping", "category": "e8b_b42_skills", "text": "anyone around here know flint knapping?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_b42_skill_carving", "category": "e8b_b42_skills", "text": "who handles wood carving at camp?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_b42_skill_blacksmithing", "category": "e8b_b42_skills", "text": "do we have anyone who knows blacksmithing?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_b42_skill_pottery", "category": "e8b_b42_skills", "text": "who runs the pottery kiln here?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_b42_skill_masonry", "category": "e8b_b42_skills", "text": "anybody here know masonry?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_b42_skill_animal_care", "category": "e8b_b42_skills", "text": "who handles animal care for the barn?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_b42_skill_glassmaking", "category": "e8b_b42_skills", "text": "anyone know glassmaking around here?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_b42_skill_butchering", "category": "e8b_b42_skills", "text": "who knows butchering in this crew?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_b42_skill_foraging", "category": "e8b_b42_skills", "text": "anyone good at foraging out here?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_b42_skill_trapping", "category": "e8b_b42_skills", "text": "who sets snare traps for trapping?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+
+    { "name": "e8b_causal_wet_clothes", "category": "e8b_causal_survival", "text": "my clothes are soaked", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "e8b_causal_genny_sputtering", "category": "e8b_causal_survival", "text": "generator's sputtering out back", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "e8b_causal_deep_cut", "category": "e8b_causal_survival", "text": "i took a deep cut on my arm", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "e8b_causal_lodged_bullet", "category": "e8b_causal_survival", "text": "there is a lodged bullet in my shoulder", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "e8b_causal_lodged_glass", "category": "e8b_causal_survival", "text": "got lodged glass in my hand", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "e8b_causal_burn_wound", "category": "e8b_causal_survival", "text": "caught a bad burn off the stove", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "e8b_causal_broken_leg", "category": "e8b_causal_survival", "text": "pretty sure i have a broken leg", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "e8b_causal_fridge_power_out", "category": "e8b_causal_survival", "sets": { "world.power": false, "world.day": 10 }, "text": "is the fridge food still good", "expectBranch": "SURVIVAL_AFFORDANCE" },
+    { "name": "e8b_causal_water_out", "category": "e8b_causal_survival", "sets": { "world.water": false, "world.day": 10 }, "text": "we are out of water over here", "expectBranch": "SURVIVAL_AFFORDANCE" },
+
+    { "name": "e8b_vad_panic", "category": "e8b_vad_affect", "text": "my chest is pounding, we are trapped and surrounded", "expectBranch": "AFFECTIVE_FALLBACK" },
+    { "name": "e8b_vad_grief", "category": "e8b_vad_affect", "text": "we buried our friends today and everything we built is gone", "expectBranch": "AFFECTIVE_FALLBACK" },
+    { "name": "e8b_vad_defiance", "category": "e8b_vad_affect", "text": "we are unbroken and defiant, we refuse to fold", "expectBranch": "AFFECTIVE_FALLBACK" },
+    { "name": "e8b_vad_resolute", "category": "e8b_vad_affect", "text": "we are resolute and determined, we will defend our ground", "expectBranch": "AFFECTIVE_FALLBACK" },
+    { "name": "e8b_vad_despair", "category": "e8b_vad_affect", "text": "everything feels bleak and defeated after losing our camp", "expectBranch": "AFFECTIVE_FALLBACK" },
+
+    { "name": "e8b_multiwoz_carryover_town", "category": "e8b_multiwoz_carryover", "setupTurns": ["heard anything out of Ekron lately?"], "text": "what about Brandenburg?", "expectIntent": "QUESTION", "expectSubject": "WORLD_EVENT" },
+    { "name": "e8b_multiwoz_carryover_skill", "category": "e8b_multiwoz_carryover", "setupTurns": ["do we have anyone who knows blacksmithing?"], "text": "anyone know pottery too?", "expectIntent": "QUESTION", "expectSubject": "ROLE_INQUIRY" },
+    { "name": "e8b_multiwoz_carryover_barricade", "category": "e8b_multiwoz_carryover", "setupTurns": ["follow me"], "text": "barricade the windows", "expectAction": "INTERACT" },
+    { "name": "e8b_multiwoz_carryover_refuel", "category": "e8b_multiwoz_carryover", "setupTurns": ["stay put"], "text": "refuel the generator", "expectAction": "INTERACT" },
+    { "name": "e8b_multiwoz_carryover_gift", "category": "e8b_multiwoz_carryover", "setupTurns": ["sorry about earlier"], "text": "here are 2 apples for you", "expectIntent": "OFFER", "expectAction": "GIFT" },
+
+    { "name": "e8b_ood_harry_potter", "category": "ood", "text": "how many harry potter books are there", "expectNoMatch": true },
+    { "name": "e8b_ood_dixie_plates", "category": "ood", "text": "can you tell me who sells dixie paper plates", "expectNoMatch": true },
+    { "name": "e8b_ood_crypto_price", "category": "ood", "text": "what is the bitcoin exchange rate today", "expectNoMatch": true },
+    { "name": "e8b_ood_netflix_show", "category": "ood", "text": "recommend a good movie on netflix tonight", "expectNoMatch": true }
+  ]
+}

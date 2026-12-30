@@ -1,16 +1,19 @@
--- Distilled EN Affective Fallback Scorer & Survival Affordance Matcher (K6-2).
--- Runs ONLY inside TurnPipeline.lua when conf < 0.60, guarded against OOD questions.
--- Pure Lua 5.1 / Kahlua2-safe; <= 250 LOC, < 0.1 ms/turn, zero closures.
+-- Distilled 3-Axis (V, A, D) EN Affective Fallback Scorer & 6-Field Causal Survival Graph.
+-- Runs on low-confidence/fallback turns (guarded against OOD questions); delegates
+-- 6-field causal affordances to AffectiveFallbackScorer_Affordances.lua and broadcast
+-- scoring to AffectiveFallbackScorer_Broadcast.lua.
+-- Pure Lua 5.1 / Kahlua2-safe; <= 270 LOC, < 0.1 ms/turn, zero hot-path closures.
 
 local AffectEN = require "PsychopatzCore/Definitions/Lexicons/AffectLexicon_EN"
-local AffordancesEN = require "PsychopatzCore/Definitions/Lexicons/SurvivalAffordances_EN"
+local AffordanceSlice = require "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer_Affordances"
+local BroadcastScorer = require "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer_Broadcast"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 PsychopatzCore.ConvoEngine.NLU = PsychopatzCore.ConvoEngine.NLU or {}
 local Scorer = PsychopatzCore.ConvoEngine.NLU.AffectiveFallbackScorer or {}
 PsychopatzCore.ConvoEngine.NLU.AffectiveFallbackScorer = Scorer
-Scorer.VERSION = 1
+Scorer.VERSION = 2
 Scorer.VALENCE_THRESHOLD = 0.45
 
 local TASK_QUESTION_PREFIXES = {
@@ -82,93 +85,63 @@ local function cleanTokens(raw)
     local s = trimLower(raw)
     s = string.gsub(s, "[%.%!%?%,%:%;%\"%(%)%[%]%{%}]", " ")
     local out = {}
-    for w in string.gmatch(s, "%S+") do
-        out[#out + 1] = w
-    end
+    for w in string.gmatch(s, "%S+") do out[#out + 1] = w end
     return out, s
 end
 
--- Returns true if the utterance looks like a factual/task/modern OOD query.
+local function round1(v)
+    return (v >= 0) and (math.floor(v * 10 + 0.5) / 10) or (math.ceil(v * 10 - 0.5) / 10)
+end
+
+local function round3(v)
+    return (v >= 0) and (math.floor(v * 1000 + 0.5) / 1000) or (math.ceil(v * 1000 - 0.5) / 1000)
+end
+
 function Scorer.IsGuardedOOD(rawText, tokens)
     local raw = trimLower(rawText)
     if raw == "" then return true end
     if string.find(raw, "?", 1, true) ~= nil then return true end
     for i = 1, #TASK_QUESTION_PREFIXES do
         local p = TASK_QUESTION_PREFIXES[i]
-        if string.sub(raw, 1, #p) == p then
-            return true
-        end
+        if string.sub(raw, 1, #p) == p then return true end
     end
-    local toks = tokens
-    if type(toks) ~= "table" then
-        toks = cleanTokens(raw)
-    end
+    local toks = type(tokens) == "table" and tokens or cleanTokens(raw)
     for i = 1, #toks do
-        local w = string.gsub(toks[i], "'", "")
-        if OOD_DOMAIN_WORDS[w] then
-            return true
-        end
+        if OOD_DOMAIN_WORDS[string.gsub(toks[i], "'", "")] then return true end
     end
     return false
 end
 
--- Matches curated survival symptom phrases ("I'm freezing out here", "I'm bleeding bad").
-function Scorer.MatchSurvivalAffordance(rawText, normalized)
-    local tokens, clean = cleanTokens(rawText)
-    if #tokens < 2 or Scorer.IsGuardedOOD(rawText, tokens) then return nil end
-    local entries = AffordancesEN and AffordancesEN.entries or nil
-    if type(entries) ~= "table" then return nil end
-    local padded = " " .. clean .. " "
-    local normPadded = type(normalized) == "table" and type(normalized.normalizedText) == "string"
-        and (" " .. string.lower(normalized.normalizedText) .. " ") or nil
-    for i = 1, #entries do
-        local e = entries[i]
-        local needle = " " .. e.phrase .. " "
-        if string.find(padded, needle, 1, true) ~= nil
-            or (normPadded and string.find(normPadded, needle, 1, true) ~= nil)
-        then
-            return {
-                need = e.need,
-                severity = e.severity,
-                matchedPhrase = e.phrase,
-                source = "survival_affordance",
-            }
-        end
-    end
-    return nil
-end
-
--- Scores unseen emotional statements using distilled VADER + GoEmotions lexicon.
+-- Scores unseen emotional statements on 3 axes: (Valence, Arousal, Dominance) -> PAD delta.
 function Scorer.Score(rawText, normalized)
     local tokens = cleanTokens(rawText)
     if #tokens < 2 or Scorer.IsGuardedOOD(rawText, tokens) then return nil end
 
+    local getVAD = AffectEN and AffectEN.GetVAD or nil
     local valMap = AffectEN and AffectEN.valence or nil
+    local aroMap = AffectEN and AffectEN.arousal or nil
+    local domMap = AffectEN and AffectEN.dominance or nil
     local cueMap = AffectEN and AffectEN.cue or nil
     local modMap = AffectEN and AffectEN.modifiers or nil
-    if type(valMap) ~= "table" then return nil end
+    if type(getVAD) ~= "function" and type(valMap) ~= "table" then return nil end
 
-    local negSpan = type(normalized) == "table" and type(normalized.negatedSpan) == "table"
-        and normalized.negatedSpan or nil
+    local negSpan = type(normalized) == "table" and type(normalized.negatedSpan) == "table" and normalized.negatedSpan or nil
     local litotesVal = type(normalized) == "table" and normalized.litotesValence or nil
 
-    local totalVal = 0.0
-    local hitCount = 0
-    local cueCounts = {}
-    local bestCue, bestCueScore = nil, 0
-    local hasPersonal = false
-    local contentCount = 0
+    local totalVal, totalAro, totalDom, hitCount, contentCount = 0.0, 0.0, 0.0, 0, 0
+    local cueCounts, bestCue, bestCueScore, hasPersonal = {}, nil, 0, false
 
     for i = 1, #tokens do
         local rawW = tokens[i]
         local w = string.gsub(rawW, "[^a-z]", "")
-        if PERSONAL_ANCHORS[rawW] or PERSONAL_ANCHORS[w] then
-            hasPersonal = true
-        end
+        if PERSONAL_ANCHORS[rawW] or PERSONAL_ANCHORS[w] then hasPersonal = true end
         if #w >= 3 then
             contentCount = contentCount + 1
-            local v = valMap[w]
+            local v, a, d, c
+            if getVAD then v, a, d, c = getVAD(w) else v = valMap[w] end
             if v ~= nil then
+                a = a or (aroMap and aroMap[w]) or (0.35 + math.abs(v) * 0.40)
+                d = d or (domMap and domMap[w]) or (v * 0.45)
                 local mult = 1.0
                 if i > 1 and modMap then
                     local prevW = string.gsub(tokens[i - 1], "[^a-z]", "")
@@ -179,74 +152,108 @@ function Scorer.Score(rawText, normalized)
                     if i > negSpan.startIdx and i <= negSpan.endIdx then negated = true end
                 end
                 if not negated then
-                    local lookback = math.max(1, i - 3)
+                    local lookback = (i > 3) and (i - 3) or 1
                     for j = lookback, i - 1 do
-                        if NEGATION_TOKENS[tokens[j]] then
-                            negated = true
-                            break
-                        end
+                        if NEGATION_TOKENS[tokens[j]] then negated = true; break end
                     end
                 end
-                local effV = v * mult
-                if negated then effV = -effV * 0.75 end
-                totalVal = totalVal + effV
+                local effV, effA, effD = v * mult, a, d
+                if negated then
+                    effV = -effV * 0.75
+                    if v < 0 and d < 0 then effA, effD = 0.24, 0.40 else effD = -effD * 0.6 end
+                end
+                totalVal, totalAro, totalDom = totalVal + effV, totalAro + effA, totalDom + effD
                 hitCount = hitCount + 1
 
-                local c = cueMap and cueMap[w] or nil
+                c = c or (cueMap and cueMap[w]) or nil
                 if c then
                     if negated then
-                        if c == "fear" or c == "despair" or c == "grief" or c == "anger" then
-                            c = "relief"
-                        elseif c == "warmth" or c == "gratitude" or c == "relief" then
-                            c = "despair"
-                        end
+                        if c == "fear" or c == "despair" or c == "grief" or c == "anger" then c = "relief"
+                        elseif c == "warmth" or c == "gratitude" or c == "relief" or c == "defiance" then c = "despair" end
                     end
-                    local nextScore = (cueCounts[c] or 0) + math.abs(effV) + 0.25
+                    local weight = math.max(math.abs(effV), math.abs(effD) * 0.8) + 0.25
+                    local nextScore = (cueCounts[c] or 0) + weight
                     cueCounts[c] = nextScore
-                    if nextScore > bestCueScore then
-                        bestCueScore = nextScore
-                        bestCue = c
-                    end
+                    if nextScore > bestCueScore then bestCueScore, bestCue = nextScore, c end
                 end
             end
         end
     end
 
     if litotesVal == "positive" then
-        totalVal = totalVal + 0.60
-        hitCount = hitCount + 1
+        totalVal, totalAro, totalDom, hitCount = totalVal + 0.60, totalAro + 0.26, totalDom + 0.38, hitCount + 1
         if not bestCue then bestCue = "relief" end
     elseif litotesVal == "negative" then
-        totalVal = totalVal - 0.60
-        hitCount = hitCount + 1
+        totalVal, totalAro, totalDom, hitCount = totalVal - 0.60, totalAro + 0.26, totalDom - 0.55, hitCount + 1
         if not bestCue then bestCue = "despair" end
     end
 
     if hitCount == 0 or contentCount < 2 then return nil end
     if not hasPersonal and hitCount < 2 then return nil end
 
-    local meanVal = totalVal / hitCount
-    if meanVal > 1.0 then meanVal = 1.0 elseif meanVal < -1.0 then meanVal = -1.0 end
-    local absVal = math.abs(meanVal)
-    if absVal < Scorer.VALENCE_THRESHOLD and bestCue == nil then
+    local meanVal = math.max(-1.0, math.min(1.0, totalVal / hitCount))
+    local meanAro = math.max(0.0, math.min(1.0, totalAro / hitCount))
+    local meanDom = math.max(-1.0, math.min(1.0, totalDom / hitCount))
+    local highAgencySignal = (meanAro >= 0.70 and meanDom >= 0.55)
+    if math.abs(meanVal) < Scorer.VALENCE_THRESHOLD and bestCue == nil and not highAgencySignal then
         return nil
     end
 
-    local kind = bestCue
-    if not kind then
-        if meanVal <= -0.65 then kind = "despair"
-        elseif meanVal < 0 then kind = "grief"
-        elseif meanVal >= 0.65 then kind = "warmth"
-        else kind = "relief" end
+    local kind, quadrant = bestCue, "neutral"
+    if bestCue == "defiance" or (meanAro >= 0.68 and meanDom >= 0.55 and meanVal >= -0.45) then
+        kind, quadrant = "defiance", "defiance"
+    elseif meanVal < -0.20 and meanAro >= 0.62 and meanDom <= -0.25 then
+        kind, quadrant = "fear", "panic"
+    elseif meanVal < -0.20 and meanAro <= 0.42 and meanDom <= -0.25 then
+        kind = (bestCue == "despair") and "despair" or "grief"
+        quadrant = "grief"
+    elseif meanVal < -0.20 and meanAro >= 0.62 and meanDom >= 0.25 then
+        kind, quadrant = "anger", "anger"
+    elseif not kind then
+        if meanVal <= -0.65 then kind, quadrant = "despair", "grief"
+        elseif meanVal < 0 then kind, quadrant = "grief", "grief"
+        elseif meanVal >= 0.65 then kind, quadrant = "warmth", "warmth"
+        else kind, quadrant = "relief", "relief" end
+    else
+        quadrant = (kind == "fear") and "panic" or ((kind == "grief" or kind == "despair") and "grief" or kind)
     end
+
     return {
-        affectKind = kind,
-        valence = math.floor(meanVal * 1000 + 0.5) / 1000,
-        hitCount = hitCount,
-        source = "affective_fallback",
+        affectKind = kind, vadQuadrant = quadrant,
+        valence = round3(meanVal), arousal = round3(meanAro), dominance = round3(meanDom),
+        padDelta = {
+            dV = round1(meanVal * 28.0),
+            dA = round1((meanAro - 0.35) * 48.0),
+            dD = round1(meanDom * 34.0),
+        },
+        hitCount = hitCount, source = "affective_fallback",
     }
 end
-local BroadcastScorer = require "PsychopatzCore/ConvoEngine/NLU/AffectiveFallbackScorer_Broadcast"
+
+function Scorer.ApplyToPAD(scored, actor, targetKey, ctx)
+    if type(scored) ~= "table" or type(scored.padDelta) ~= "table" then return nil end
+    ctx = type(ctx) == "table" and ctx or {}
+    local feel = PsychopatzCore and PsychopatzCore.Feeling or nil
+    local hint = nil
+    if scored.vadQuadrant == "panic" or scored.affectKind == "fear" then hint = "afraid"
+    elseif scored.vadQuadrant == "grief" or scored.affectKind == "grief" or scored.affectKind == "despair" then hint = "sad"
+    elseif scored.vadQuadrant == "defiance" or scored.affectKind == "defiance" then hint = "proud"
+    elseif scored.affectKind == "anger" then hint = "angry"
+    elseif scored.affectKind == "gratitude" then hint = "grateful"
+    elseif scored.affectKind == "warmth" or scored.affectKind == "relief" then hint = "happy" end
+    if feel and type(feel.PushImpulse) == "function" and (type(actor) == "table" or ctx.actorID or ctx.npcID) then
+        return feel.PushImpulse(actor or ctx.actorID or ctx.npcID, targetKey or ctx.targetKey or "player:local", {
+            actor = type(actor) == "table" and actor or nil,
+            actorID = ctx.actorID or ctx.npcID,
+            dV = scored.padDelta.dV, dA = scored.padDelta.dA, dD = scored.padDelta.dD,
+            hintFeeling = hint, reason = "vad:" .. tostring(scored.vadQuadrant or scored.affectKind or "affect"),
+            worldAgeHours = ctx.worldAgeHours,
+        })
+    end
+    return nil
+end
+
+AffordanceSlice.attach(Scorer, cleanTokens, OOD_DOMAIN_WORDS)
 Scorer.ScoreBroadcast = BroadcastScorer.ScoreBroadcast
 
 return Scorer
