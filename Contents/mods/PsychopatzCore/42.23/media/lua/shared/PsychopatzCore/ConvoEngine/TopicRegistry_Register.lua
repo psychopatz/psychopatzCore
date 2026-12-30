@@ -175,10 +175,14 @@ function TopicRegistry.Register(spec)
         choiceSpec = {}
         for k, v in pairs(spec.choice) do choiceSpec[k] = v end
         choiceSpec.id = cleanString(choiceSpec.id) or id
-        choiceSpec.utterance = cleanString(choiceSpec.utterance)
-            or cleanString(rawUtterances[1])
-            or cleanString(choiceSpec.label)
-            or cleanString(choiceSpec.text)
+        if not choiceSpec.opensHub then
+            choiceSpec.utterance = cleanString(choiceSpec.utterance)
+                or cleanString(rawUtterances[1])
+                or cleanString(choiceSpec.label)
+                or cleanString(choiceSpec.text)
+        else
+            choiceSpec.utterance = nil
+        end
         choiceSpec.text = cleanString(choiceSpec.text) or cleanString(choiceSpec.label) or choiceSpec.utterance
         choiceSpec.label = cleanString(choiceSpec.label) or choiceSpec.text
         choiceSpec.order = tonumber(choiceSpec.order) or 50
@@ -259,4 +263,46 @@ function TopicRegistry.Register(spec)
     TopicRegistry.Revision = (tonumber(TopicRegistry.Revision) or 0) + 1
 
     return true, record
+end
+
+function TopicRegistry.RegisterHub(id, spec)
+    id = cleanString(id)
+    if not id or type(spec) ~= "table" then return false, "invalid_hub_spec" end
+    local hubID = cleanString(spec.hubID) or id
+    local label = cleanString(spec.label) or cleanString(spec.text) or hubID
+    local merged = {
+        id = id,
+        owner = spec.owner or "core",
+        intent = spec.intent or "QUESTION",
+        speechAct = spec.speechAct or "QUESTION",
+        topic = spec.topic or id,
+        priority = tonumber(spec.priority) or 60,
+        suggest = false,
+        opensHub = hubID,
+        parentHub = spec.parentHub,
+        autoHideWhenEmpty = spec.autoHideWhenEmpty ~= false,
+        autoExitWhenEmpty = spec.autoExitWhenEmpty ~= false,
+        roles = spec.roles,
+        excludeRoles = spec.excludeRoles,
+        modes = spec.modes,
+        surfaces = spec.surfaces,
+        band = spec.band or "utility",
+        salience = tonumber(spec.salience) or 45,
+        semanticKey = spec.semanticKey or ("HUB:" .. hubID),
+        when = spec.when,
+        choice = {
+            id = spec.choiceID or id,
+            label = label,
+            text = label,
+            order = tonumber(spec.order) or 70,
+            variant = spec.variant or "quiet",
+            opensHub = hubID,
+            parentHub = spec.parentHub,
+            log = false,
+            commitThroughPipeline = false,
+            noDefaultResponse = true,
+            kind = "ui_utility",
+        },
+    }
+    return TopicRegistry.Register(merged)
 end

@@ -263,19 +263,57 @@ function Classifier.Classify(normalized, options)
 
     -- 1) O(1) exact normalized phrase lookup across registered datasets
     -- (also checks O(#w) interior adjacent-transposition repair on OOV tokens).
+    -- When multiple mods define the same phrase (e.g., "what are you carrying"
+    -- as companion OPEN_INVENTORY vs trader stock_query), prefer the dataset
+    -- matching the active actor/capabilities while preserving fallback for OOS.
+    local ctx = type(options.context) == "table" and options.context or nil
+    local capSet = {}
+    if type(options.capabilities) == "table" then
+        for k, v in pairs(options.capabilities) do
+            if type(k) == "number" and type(v) == "string" then capSet[string.lower(v)] = true
+            elseif v == true and type(k) == "string" then capSet[string.lower(k)] = true end
+        end
+    end
+    local isTraderCtx = (ctx and (ctx.isTrader == true or ctx.traderRole == "merchant" or ctx.traderRole == "trader"
+        or ctx.role == "trader" or ctx.role == "merchant")) or capSet["dt.trade"] == true or capSet["trade"] == true
+    local isCompanionCtx = (ctx and (ctx.isCompanion == true or ctx.isColonist == true))
+        or capSet["companion.orders"] == true or capSet["hoomans.companion_orders"] == true
+    local function exactMatchesContext(spec, ds)
+        local owner = tostring((spec and spec.owner) or (ds and ds.owner) or "")
+        if owner == "DynamicTrading" then return isTraderCtx end
+        if type(spec and spec.capabilitiesRequired) == "table" and #spec.capabilitiesRequired > 0 then
+            for ci = 1, #spec.capabilitiesRequired do
+                local req = string.lower(tostring(spec.capabilitiesRequired[ci]))
+                if capSet[req] == true then return true end
+                if req == "hoomans.companion_orders" and isCompanionCtx then return true end
+            end
+            return false
+        end
+        return true
+    end
+
     local repairedNorm = nil
+    local fallbackSpec = nil
     for d = 1, #Classifier.DatasetOrder do
         local ds = Classifier.Datasets[Classifier.DatasetOrder[d]]
         if type(ds) == "table" and type(ds.exact) == "table" and type(ds.intents) == "table" then
             local exactKey = ds.exact[normText]
-        if not exactKey and type(Classifier.RepairTranspositions) == "function" then
-            local rep = Classifier.RepairTranspositions(normText, ds.idf)
-            if rep then repairedNorm = repairedNorm or rep; exactKey = ds.exact[rep] end
+            if not exactKey and type(Classifier.RepairTranspositions) == "function" then
+                local rep = Classifier.RepairTranspositions(normText, ds.idf)
+                if rep then repairedNorm = repairedNorm or rep; exactKey = ds.exact[rep] end
+            end
+            local spec = exactKey and ds.intents[exactKey] or nil
+            if spec then
+                if exactMatchesContext(spec, ds) then
+                    return buildIRCandidate(normalized, spec, Classifier.EXACT_PHRASE_SCORE, "exact_phrase", negated)
+                elseif not fallbackSpec then
+                    fallbackSpec = spec
+                end
+            end
         end
-        if exactKey and ds.intents[exactKey] then
-            return buildIRCandidate(normalized, ds.intents[exactKey], Classifier.EXACT_PHRASE_SCORE, "exact_phrase", negated)
-        end
-        end
+    end
+    if fallbackSpec then
+        return buildIRCandidate(normalized, fallbackSpec, Classifier.EXACT_PHRASE_SCORE, "exact_phrase", negated)
     end
 
     -- 2) TF-IDF weighted token + char-3gram cosine similarity against prototypes

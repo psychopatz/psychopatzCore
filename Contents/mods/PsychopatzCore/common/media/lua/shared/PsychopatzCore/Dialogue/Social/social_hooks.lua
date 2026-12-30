@@ -116,6 +116,33 @@ Dialogue.Define({
             },
         },
 
+        ["social.hook.caravan_upgrade"] = {
+            {
+                id = "hook_upgrade_mercantile",
+                when = { voiceRegister = "mercantile" },
+                lines = {
+                    "That carry gear you traded me has been pulling its weight every mile since.",
+                    "Still getting good mileage out of the pack upgrade you passed my way.",
+                },
+            },
+            {
+                id = "hook_upgrade_warm",
+                when = { voiceRegister = "warm" },
+                lines = {
+                    "Still grateful for that sturdy pack upgrade you let go of - made the road a lot easier.",
+                    "That gear upgrade you traded me has been a real lifesaver on long hauls.",
+                },
+            },
+            {
+                id = "hook_upgrade_default",
+                tier = "fallback",
+                lines = {
+                    "That gear upgrade you traded me has been pulling its weight on the road.",
+                    "Still getting steady use out of that pack upgrade from our last deal.",
+                },
+            },
+        },
+
         ["social.hook.threat"] = {
             {
                 id = "hook_threat_rough",

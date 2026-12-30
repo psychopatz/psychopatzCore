@@ -54,6 +54,7 @@ local MEMORY_SPECS = {
     saved = { priority = 95, detail = "Things were going sideways fast until you stepped up. You earned my trust.", followUp = "Just glad we both made it out." },
     gift = { priority = 76, detail = "Good gear is hard to come by these days. Made a real difference.", followUp = "Anytime - we look out for each other." },
     fair_trade = { priority = 72, detail = "Half the folks on the roads try to short-change you. Refreshing to deal fair.", followUp = "Always try to keep it fair." },
+    caravan_upgrade = { priority = 82, detail = "That pack upgrade you traded me has been pulling its weight on every mile since.", followUp = "Glad that gear's holding up on the road." },
     threat = { priority = 96, detail = "You made yourself plenty clear last time. Don't expect me to forget it overnight.", followUp = "Look, I'm not here to start trouble." },
     insult = { priority = 80, detail = "I don't take kindly to being talked down to out here.", followUp = "Sorry about earlier - rough day." },
     ripoff = { priority = 84, detail = "Word gets around quick when someone deals crooked.", followUp = "Let's square things up properly." },
@@ -73,6 +74,7 @@ local function matchMemoryKind(mem)
     if string.find(raw, "insult", 1, true) or string.find(raw, "hostile", 1, true) then return "insult" end
     if string.find(raw, "gift", 1, true) then return "gift" end
     if string.find(raw, "ripoff", 1, true) or string.find(raw, "scam", 1, true) then return "ripoff" end
+    if string.find(raw, "caravan_upgrade", 1, true) or string.find(raw, "pack_upgrade", 1, true) or string.find(raw, "cooler_upgrade", 1, true) then return "caravan_upgrade" end
     if string.find(raw, "trade", 1, true) then return "fair_trade" end
     if string.find(raw, "vouch", 1, true) or string.find(raw, "referral", 1, true) then return "vouch" end
     if string.find(raw, "affection_comfort", 1, true) or string.find(raw, "affection_hug", 1, true) then return "affection_comfort" end
@@ -221,6 +223,20 @@ function Collectors.RumorAndPromise(actor, playerKey, out)
     end
     local promMod = PsychopatzCore and PsychopatzCore.SocialPromises or nil
     if not promMod then return end
+    if type(promMod.GetSourcingRequest) == "function" then
+        local srcReq = promMod.GetSourcingRequest(actor, playerKey)
+        if type(srcReq) == "table" then
+            out[#out + 1] = {
+                id = "sourcing:" .. tostring(srcReq.id or "active"), kind = "active_sourcing", priority = 85,
+                subjectLabel = tostring(srcReq.label or "that item"),
+                line = "Still keeping an eye out for " .. tostring(srcReq.label or "what you asked for") .. " on my stops.",
+                detail = "Haven't spotted " .. tostring(srcReq.label or "it") .. " yet, but I'll ring your radio soon as I do.",
+                followUpLabel = "Appreciate you keeping an eye out.",
+                followUpUtterance = "Appreciate you keeping an eye out.",
+                timeLabel = "recently", locationLabel = "on the route",
+            }
+        end
+    end
     if type(promMod.GetActivePromise) == "function" then
         local active = promMod.GetActivePromise(actor, playerKey)
         if type(active) == "table" then

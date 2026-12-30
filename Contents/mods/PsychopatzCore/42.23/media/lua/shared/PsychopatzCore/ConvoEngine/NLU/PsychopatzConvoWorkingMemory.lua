@@ -15,9 +15,13 @@ local WM = PsychopatzCore.ConvoEngine.NLU.WorkingMemory or {}
 PsychopatzCore.ConvoEngine.NLU.WorkingMemory = WM
 PsychopatzCore.ConvoEngine.WorkingMemory = WM
 
-WM.VERSION = 1
+local TradeFocus = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory_TradeFocus"
+
+WM.VERSION = 2
 WM.MAX_TURNS = 4
 WM.MAX_FIELD_LEN = 64
+WM.SetTradeFocus = TradeFocus.Set
+WM.GetTradeFocus = TradeFocus.Get
 
 local CARRYOVER_PREFIXES = {
     "i meant ",
@@ -155,6 +159,9 @@ function WM.New()
         -- 2-slot QUD (Question Under Discussion) expectation stack (RAM-only, 0 save bytes)
         activeQUD = nil,
         previousQUD = nil,
+        -- Bounded RAM-only commerce item/category focus (0 save bytes)
+        activeItemFocus = nil,
+        activeCategoryFocus = nil,
         -- Anti-loop clarify/OOD streak counter (0..3, reset on understood turn)
         clarifyStreak = 0,
         lastProactiveTurn = -99,
@@ -184,6 +191,8 @@ function WM.Clear(wm)
     wm.lastBeatAt = nil
     wm.activeQUD = nil
     wm.previousQUD = nil
+    wm.activeItemFocus = nil
+    wm.activeCategoryFocus = nil
     wm.clarifyStreak = 0
     wm.lastProactiveTurn = -99
     wm.turnCount = 0
@@ -536,6 +545,8 @@ local function stripCarryoverPrefix(norm)
 end
 
 local function findTradeItemKeyword(norm)
+    local slotLabel = TradeFocus.FindSlotLabel(norm)
+    if slotLabel then return slotLabel, norm end
     for tok in string.gmatch(norm, "[%a]+") do
         local label = TRADE_ITEM_KEYWORDS[tok]
         if label then return label, tok end
@@ -569,6 +580,10 @@ function WM.PreResolve(wm, rawText, ctx)
     local norm = normText(rawText)
     if norm == "" then return nil end
     local plain = normNoPunct(rawText)
+
+    -- 0. Multi-turn trader item/category focus follow-ups (RAM-only, 0 overhead when inactive)
+    local tradeRes = TradeFocus.PreResolve(wm, plain, rawText, ctx)
+    if tradeRes then return tradeRes end
 
     -- 1. Third-person peer pronoun anaphora ("what's he like?", "where is she?",
     --    "what does he do?", "do you trust him?", "tell me about her").

@@ -736,6 +736,17 @@ def main() -> int:
             else:
                 sb_path.write_text(sb_src, encoding="utf-8")
                 print(f"WROTE SurfaceLexicons/LoadBuiltins.lua ({len(surf_mods)} modules)")
+
+        # Compile/verify commerce slot lexicon (tools/nlp_datasets/slots/trade_commerce_slots_en.json).
+        slots_json = REPO_ROOT / "tools" / "nlp_datasets" / "slots" / "trade_commerce_slots_en.json"
+        if slots_json.is_file():
+            import distill_pz_item_aliases  # local deterministic slot compiler
+            s_ok, s_msg = distill_pz_item_aliases.compile_from_json(
+                slots_json, LUA_OUT_DIR / "TradeCommerceSlots_EN.lua", args.check
+            )
+            print(s_msg if s_ok else f"FAIL: {s_msg}", file=sys.stdout if s_ok else sys.stderr)
+            if not s_ok:
+                ok_all = False
     return 0 if ok_all else 1
 
 

@@ -20,6 +20,7 @@
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -431,6 +432,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "LoadBuiltins": [
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
@@ -465,6 +467,7 @@
     ],
     "MixedInitiative": [
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua"
     ],
     "NewQueue()\n        local notice, noticeReason = queue:Publish({\n            notificationID = ": [
@@ -705,6 +708,7 @@
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
     ],
     "PsychopatzActorRendezvous": [
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/world_survivors/actor_interaction_rendezvous_and_radio_bridge_test.lua",
       "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua"
     ],
@@ -869,6 +873,7 @@
     "PsychopatzConvoWorkingMemory": [
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/indirect_speech_and_beat_bridge_test.lua",
       "tests/domains/convo_engine_semantics/k1_coherence_test.lua",
       "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
@@ -1233,6 +1238,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzSemanticAutocomplete": [
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/quantity_verb_spine_gift_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
       "tests/domains/social_conversation/trade_window_msginput_and_kahlua_safety_test.lua"
@@ -1346,6 +1352,7 @@
     ],
     "PsychopatzSocialPromises": [
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/social_conversation/social_promises_and_bluff_test.lua"
     ],
     "PsychopatzSocialRetention": [
@@ -1602,6 +1609,7 @@
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua"
     ],
     "SurfaceLexicon": [
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/epistemic_vocative_and_cadence_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua"
@@ -1614,6 +1622,7 @@
     ],
     "TopicRegistry": [
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
@@ -1623,6 +1632,9 @@
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua",
       "tests/domains/social_conversation/trade_window_msginput_and_kahlua_safety_test.lua"
+    ],
+    "TradeCommerceSlots_EN": [
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua"
     ],
     "TurnPipeline": [
       "tests/domains/actors/pad_affect_and_gist_test.lua",
@@ -1775,6 +1787,7 @@
       "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
       "tests/domains/convo_engine_semantics/compositional_vad_causal_graph_test.lua",
       "tests/domains/convo_engine_semantics/convo_backbone_test.lua",
       "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -2343,6 +2356,13 @@
         "file": "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
         "start": 46,
         "end": 63
+      }
+    ],
+    "autocomplete_scales_past_1200_items_and_prioritizes_npc_stock_and_slots": [
+      {
+        "file": "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
+        "start": 7,
+        "end": 76
       }
     ],
     "balance_distribution_audit_200_spawns": [
@@ -3498,6 +3518,13 @@
         "file": "tests/domains/convo_engine_semantics/k3_interactive_test.lua",
         "start": 38,
         "end": 52
+      }
+    ],
+    "mixed_initiative_is_channel_aware_and_supports_proactive_providers": [
+      {
+        "file": "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
+        "start": 78,
+        "end": 116
       }
     ],
     "money_bundler": [
@@ -4807,6 +4834,13 @@
         "file": "tests/domains/convo_engine_semantics/semantic_conflict_audit_test.lua",
         "start": 67,
         "end": 153
+      }
+    ],
+    "topic_registry_hub_working_memory_focus_rendezvous_holds_and_sourcing_promises": [
+      {
+        "file": "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
+        "start": 118,
+        "end": 214
       }
     ],
     "topic_registry_multiturn_nodes_and_scene_lock": [

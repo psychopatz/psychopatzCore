@@ -124,6 +124,7 @@ end
 
 function Autocomplete.ResetCache()
     if Internal.ResetIndex then Internal.ResetIndex() end
+    if Internal.ResetItemsCache then Internal.ResetItemsCache() end
     ItemMatcher.ResetCache()
     return true
 end
@@ -246,6 +247,8 @@ local function collectNpcInventoryItems(options)
     end
     return out
 end
+
+Autocomplete.CollectNpcInventoryItems = collectNpcInventoryItems
 
 local _deps = { Registry, Normalizer, ConceptMatcher, Rules, Fuzzy, Parser, Confidence, IntentClassifier }
 require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete_Index"

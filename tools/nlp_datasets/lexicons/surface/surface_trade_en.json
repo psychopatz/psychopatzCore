@@ -4,17 +4,124 @@
   "description": "Tone-locked 1993 Knox Country trader & barter surface variations (<= 3 {lex.*} slots per line).",
   "keys": {
     "trade.open_pack": [
+      { "when": { "role": "trader", "feelingFamily": "positive" }, "priority": 9, "words": ["Pack's open for you - take your pick.", "Step right up and see what I hauled in.", "Got my best stock right here - have a look."] },
+      { "when": { "role": "trader", "feelingFamily": "aversive" }, "priority": 9, "words": ["Look quick and don't waste my time.", "Pack's open. Pick what you want and move on."] },
       { "when": { "role": "trader" }, "priority": 8, "words": ["Take a look at what I hauled.", "Pack's open - pick what you need.", "Let's see what we can swap."] },
       { "priority": 6, "words": ["Here's what I've got.", "Let's take a look."] }
     ],
     "trade.cancel_meet": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["No sweat - appreciate you calling it off early.", "Copy that, scrubbing the detour. Catch you next run."] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Fine. Glad you said something before I burned more shoe leather.", "Scrubbed. Next time make up your mind first."] },
       { "priority": 6, "words": ["Fair enough, calling off the meet.", "Copy that - scrubbing the rendezvous.", "Alright, I'll reroute."] }
     ],
     "trade.road_warn": [
+      { "when": { "voiceRegister": "tactical" }, "priority": 8, "words": ["Watch the choke points past the highway overpass.", "Keep your eyes on the tree line and don't linger at junctions.", "Stay off the main blacktop after dusk."] },
       { "priority": 6, "words": ["Keep your lights low past the junction.", "Watch the tree line on the highway.", "Stick to side streets if you can."] }
     ],
     "trade.price_defense": [
+      { "when": { "voiceRegister": "gruff" }, "priority": 8, "words": ["You try hauling this past the dead and tell me it's cheap.", "Price is what it is. Find it cheaper in Knox, buy it there."] },
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Wish I could cut it lower, honestly - shortages are squeezing everyone.", "I'm already keeping my margin slim on this stretch."] },
       { "priority": 6, "words": ["Hauling this past the dead ain't free.", "Prices are steep because nobody's restocking.", "You find it cheaper in Knox, buy it there.", "Shortages drive the asking price up."] }
+    ],
+    "trade.in_stock": [
+      { "when": { "bondClass": "family" }, "priority": 9, "words": ["Right here in my pack for you -", "Sure do, kept some handy -"] },
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["You're in luck - I've got", "Sure thing, I'm hauling", "Yeah, got just what you're after -"] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Yeah, I've got", "Got it right here -"] },
+      { "when": { "voiceRegister": "folksy" }, "priority": 7, "words": ["Well now, I happen to have", "Sure enough, I've got"] },
+      { "priority": 6, "words": ["Yeah, I've got", "Got some right here -", "Packing a bit of that -"] }
+    ],
+    "trade.in_stock_urgent": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Hold tight - I've got you covered with", "Don't sweat it, I've got"] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["You look rough. I've got", "Still costs the same, but I've got"] },
+      { "priority": 6, "words": ["Rough stretch out there - I've got", "Hold on, I've got"] }
+    ],
+    "trade.out_of_stock_referral": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Fresh out right now, sorry -", "Wish I had some left in the pack -", "Picked clean on that front today -"] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["None on me.", "Fresh out. Look elsewhere -"] },
+      { "when": { "voiceRegister": "gruff" }, "priority": 7, "words": ["Dry on that today -", "Sold my last piece earlier -"] },
+      { "priority": 6, "words": ["Fresh out right now -", "Haven't got any on me -", "None in my pack right now -"] }
+    ],
+    "trade.out_of_stock_close": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Don't have that exact piece, though closest I've got is", "Fresh out of that exact one - nearest match I'm hauling is"] },
+      { "priority": 6, "words": ["None of that exact item on me - closest I've got is", "Fresh out of that exact one - nearest gear in my pack is"] }
+    ],
+    "trade.price_quote": [
+      { "when": { "bondClass": "friend" }, "priority": 9, "words": ["For you, I'd put it right around", "Giving you the straight number - about"] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Asking price is", "Runs you"] },
+      { "when": { "voiceRegister": "mercantile" }, "priority": 7, "words": ["Going rate right now puts it at", "Ledger's got that running"] },
+      { "priority": 6, "words": ["Looking at around", "Running about", "Goes for roughly"] }
+    ],
+    "trade.price_bulk_quote": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Clearing the whole stack out puts the lot around", "Taking the full bundle comes out to about"] },
+      { "priority": 6, "words": ["Factoring in stock depth, the full lot runs about", "Taking all of them together comes to roughly"] }
+    ],
+    "trade.buyback_eager": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Oh yeah - I'm paying top dollar for that right now.", "Bring it right over - I'll pay strong for that."] },
+      { "when": { "voiceRegister": "mercantile" }, "priority": 7, "words": ["High demand on my route - I'll pay a premium for that.", "Definitely buying - that moves fast at my next stop."] },
+      { "priority": 6, "words": ["Definitely - I'll pay top dollar for that.", "Sure will - got buyers waiting on that."] }
+    ],
+    "trade.buyback_fair": [
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["I'll take it if it's clean, standard rate.", "Sure, if it ain't trashed."] },
+      { "priority": 6, "words": ["Yeah, I can take that off your hands.", "I'll buy it if it's in decent shape.", "Always got room for usable gear like that."] }
+    ],
+    "trade.buyback_refuse": [
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Save your breath - not buying that.", "No interest. Pack it somewhere else."] },
+      { "priority": 6, "words": ["Not really buying that right now.", "Pass on that one - won't move on my route."] }
+    ],
+    "trade.buyback_refuse_quirk": [
+      { "when": { "voiceRegister": "gruff" }, "priority": 8, "words": ["Keep that junk out of my pack - I don't touch it.", "Don't care what it's worth to somebody else, I'm not carrying it."] },
+      { "priority": 6, "words": ["Not touching that - personal rule on my caravan.", "Save your pack weight, I don't deal in that."] }
+    ],
+    "trade.fluid_refill": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Bring your jug over - I've got clean reserve ready to pour.", "Got plenty in the reserve tank if you bring a clean container."] },
+      { "priority": 6, "words": ["I've got reserve on hand - bring a clean container and we'll top you off.", "Got reserve stocked if you've got a clean jug to fill."] }
+    ],
+    "trade.fluid_empty": [
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Tanks are dry. Try a gas station or another outfit.", "Nothing left to pour."] },
+      { "priority": 6, "words": ["My reserve tanks are bone dry on that right now.", "Fresh out of liquid reserve on that front."] }
+    ],
+    "trade.hold_accepted": [
+      { "when": { "bondClass": "friend" }, "priority": 9, "words": ["Consider it tied off with your name on it - heading your way.", "You got it - tucked it in the side pocket so nobody else touches it."] },
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Done - setting it aside in my pack while I head over.", "Got it tagged for you - nobody's buying it out from under you."] },
+      { "priority": 6, "words": ["Alright, I'll set it aside until we meet up.", "Locked it into our meet - holding it while I head your way."] }
+    ],
+    "trade.hold_denied": [
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Not holding stock for somebody I don't trust.", "First come, first served. No holds."] },
+      { "priority": 6, "words": ["Can't hold stock unless we're actually locking in a meet.", "Need to earn a little more trust before I tie up shelf space."] }
+    ],
+    "trade.sourcing_taken": [
+      { "when": { "bondClass": "friend" }, "priority": 9, "words": ["Say no more - I'll keep an eye out at every post and buzz your walkie if I spot one.", "You're on my ledger - first one I turn up, I'll hail your frequency."] },
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Got it written down - I'll ring your radio if I turn one up on my next restock.", "Fair enough, I'll keep my eyes peeled at the settlements and give you a buzz."] },
+      { "priority": 6, "words": ["I'll keep an eye out on my next supply run and hail you if I find it.", "Jotted it down - if a settlement has one, I'll ring your walkie."] }
+    ],
+    "trade.sourcing_found": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Good news over the wire - tracked down what you asked me to watch for!", "Hey, remember that request? Just picked it up at my last stop."] },
+      { "priority": 6, "words": ["Heads up - I just turned up what you asked me to look out for.", "Radioing in like I promised - I managed to source what you wanted."] }
+    ],
+    "trade.sourcing_declined": [
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["I'm not running errands for you. Scavenge it yourself.", "Forget it - not taking special requests from you."] },
+      { "priority": 6, "words": ["Do a couple honest trades with me first, then we can talk special orders.", "Already got my hands full with another special request right now."] }
+    ],
+    "trade.cash_low_barter_hint": [
+      { "when": { "voiceRegister": "mercantile" }, "priority": 8, "words": ["Wallet's running thin right now, though I'm wide open for straight goods-for-goods barter.", "Short on greenbacks until my next post, so barter swaps work way better today."] },
+      { "priority": 6, "words": ["Running light on cash right now - straight barter will stretch a lot further.", "Low on cash at the moment, so bring trade goods if you're offloading heavy."] }
+    ],
+    "trade.opsec_deflect": [
+      { "when": { "voiceRegister": "gruff" }, "priority": 8, "words": ["Broadcasting my bankroll on an open channel? You crazy? Meet me face to face.", "Anybody with a scanner can hear this band - I ain't counting cash over the air."] },
+      { "when": { "voiceRegister": "tactical" }, "priority": 8, "words": ["Negative on cash numbers over open RF. Earn some trust or talk in person.", "Open frequency - not advertising what's in the lockbox for every raider in Knox."] },
+      { "priority": 6, "words": ["Not broadcasting how much cash I'm carrying over an open channel - catch me in person once we know each other.", "Too many ears on the highway band to talk bankroll. Meet me at a stop first."] }
+    ],
+    "trade.barter_match": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Now that's a swap I can work with -", "Yeah, that trade lines up real nice -"] },
+      { "priority": 6, "words": ["Let me eyeball the value on that swap -", "Running the numbers on a straight swap -"] }
+    ],
+    "trade.crew_pride": [
+      { "when": { "voiceRegister": "tactical" }, "priority": 8, "words": ["Solid outfit walking with me - everyone pulls their weight on security and haul.", "Good crew on this run - we cover each other's gaps."] },
+      { "priority": 6, "words": ["Got a capable crew covering different specialties on this caravan.", "Every extra hand on this run widens what we can haul and trade."] }
+    ],
+    "trade.arbitrage_tip": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Between us, here's where you'll get the best payout right now -", "If you're willing to make the walk, best money's over at"] },
+      { "priority": 6, "words": ["Word from the road says the strongest payout right now is", "Best market for that right now looks like"] }
     ]
   }
 }

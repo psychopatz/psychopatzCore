@@ -36,6 +36,7 @@ Rendezvous.BID_MIN_INCREMENT_FLAT = 20
 Rendezvous.BID_MAX_STEP_MULT = 3.0
 Rendezvous.BID_COOLDOWN_SECONDS = 5
 Rendezvous.INTEL_PIN_HOURS = 5.0
+Rendezvous.MAX_RESERVED_ITEMS = 3
 
 Rendezvous._contracts = Rendezvous._contracts or {}
 Rendezvous._reputation = Rendezvous._reputation or {}
@@ -65,6 +66,28 @@ end
 
 local function sortContractByStart(a, b)
     return (tonumber(a.startedAtHours) or 0) < (tonumber(b.startedAtHours) or 0)
+end
+
+local function sanitizeReservedItems(rawList)
+    if type(rawList) ~= "table" or #rawList == 0 then return nil end
+    local out, seen = {}, {}
+    local cap = math.min(#rawList, Rendezvous.MAX_RESERVED_ITEMS)
+    for i = 1, cap do
+        local row = rawList[i]
+        if type(row) == "table" then
+            local ft = tostring(row.fullType or "")
+            local qty = math.floor(finite(row.qty or row.quantity, 1))
+            if ft ~= "" and qty >= 1 and not seen[ft] then
+                seen[ft] = true
+                out[#out + 1] = {
+                    fullType = ft,
+                    displayName = tostring(row.displayName or row.name or ft),
+                    qty = qty,
+                }
+            end
+        end
+    end
+    return #out > 0 and out or nil
 end
 
 local function emitOutcome(outcomeKind, contract, details)
@@ -155,6 +178,7 @@ function Rendezvous.StartContract(spec)
         playerMet = false,
         approachNotified = false,
         arrivalNotified = false,
+        reservedItems = sanitizeReservedItems(spec.reservedItems),
     }
     Rendezvous._contracts[actorID] = contract
     return contract
@@ -184,6 +208,51 @@ function Rendezvous.IsSummoner(actorOrTargetID, playerKey)
         return true
     end
     return false
+end
+
+function Rendezvous.SetReservedItems(actorOrTargetID, items)
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract then return false, "contract_not_found" end
+    if contract.state ~= "en_route" and contract.state ~= "waiting" then
+        return false, "contract_not_active"
+    end
+    contract.reservedItems = sanitizeReservedItems(items)
+    return true, contract.reservedItems
+end
+
+function Rendezvous.GetReservedItems(actorOrTargetID)
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract or (contract.state ~= "en_route" and contract.state ~= "waiting") then
+        return nil
+    end
+    return contract.reservedItems
+end
+
+function Rendezvous.GetReservedQty(actorOrTargetID, fullType, excludePlayerKey)
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract or (contract.state ~= "en_route" and contract.state ~= "waiting") then
+        return 0
+    end
+    if type(contract.reservedItems) ~= "table" then return 0 end
+    if excludePlayerKey ~= nil and tostring(excludePlayerKey) ~= "" then
+        local owner = tostring(contract.playerKey or "player:local")
+        local ex = tostring(excludePlayerKey)
+        if owner == ex or owner == "player:local" or ex == "player:local" then
+            if owner == ex then return 0 end
+        end
+    end
+    local want = tostring(fullType or "")
+    for i = 1, #contract.reservedItems do
+        local row = contract.reservedItems[i]
+        if row and row.fullType == want then
+            return math.max(0, math.floor(tonumber(row.qty) or 0))
+        end
+    end
+    return 0
+end
+
+function Rendezvous.IsItemReserved(actorOrTargetID, fullType, excludePlayerKey)
+    return Rendezvous.GetReservedQty(actorOrTargetID, fullType, excludePlayerKey) > 0
 end
 
 function Rendezvous.EvaluateInterceptQuota(originalQuota, detourDistance, remainingDistance)
@@ -407,6 +476,7 @@ function Rendezvous.GetContractProgress(actorOrTargetID)
         needsFeeSettlement = needsFee,
         outbidCount = tonumber(contract.outbidCount) or 0,
         pendingOutbid = contract.pendingOutbid,
+        reservedItems = contract.reservedItems,
     }
 end
 

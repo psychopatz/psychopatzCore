@@ -1,10 +1,12 @@
--- World-, Need-, and Broadcast-Aware Mixed-Initiative Follow-Up Planner (E7A).
+-- World-, Need-, Broadcast-, Channel-, and Commerce-Aware Mixed-Initiative Follow-Up Planner.
 -- Appends at most 1 grounded proactive follow-up question every >= 3 turns,
 -- strictly suppressed during combat, urgency, low/exhausted patience, or active grievances.
--- Surfaces visible player wounds/rain, NPC low ammo/food/water (ph.inventory_readiness),
--- and fresh (< 2h) TV/radio broadcasts before falling back to topic prompts.
--- RAM-only, 0 save bytes, 0 OnTick, Kahlua2-safe Lua 5.1 (<= 175 LOC).
+-- Surfaces visible player wounds/rain, fresh (< 2h) TV/radio broadcasts,
+-- pluggable domain proactive providers (e.g. trader bag/cooler/shortage pitches),
+-- NPC low ammo/food/water (ph.inventory_readiness), and channel-aware topic prompts.
+-- RAM-only, 0 save bytes, 0 OnTick, Kahlua2-safe Lua 5.1 (<= 225 LOC).
 
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 local WM = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory"
 local Facts = require "PsychopatzCore/ConvoEngine/Facts/ConvoFactsRegistry"
 
@@ -14,8 +16,46 @@ PsychopatzCore.ConvoEngine = PsychopatzCore.ConvoEngine or {}
 local MI = PsychopatzCore.ConvoEngine.MixedInitiative or {}
 PsychopatzCore.ConvoEngine.MixedInitiative = MI
 
-MI.VERSION = 2
+MI.VERSION = 3
 MI.COOLDOWN_TURNS = 3
+MI.Providers = MI.Providers or {}
+MI.ProviderOrder = MI.ProviderOrder or {}
+
+local function compareProviders(a, b)
+    local pa = MI.Providers[a] and tonumber(MI.Providers[a].priority) or 50
+    local pb = MI.Providers[b] and tonumber(MI.Providers[b].priority) or 50
+    if pa ~= pb then return pa > pb end
+    return tostring(a) < tostring(b)
+end
+
+function MI.RegisterProvider(id, spec)
+    id = tostring(id or "")
+    if id == "" or type(spec) ~= "table" or type(spec.evaluate) ~= "function" then
+        return false, "invalid_provider"
+    end
+    local existed = MI.Providers[id] ~= nil
+    MI.Providers[id] = {
+        id = id,
+        owner = tostring(spec.owner or "core"),
+        priority = tonumber(spec.priority) or 50,
+        evaluate = spec.evaluate,
+    }
+    if not existed then
+        MI.ProviderOrder[#MI.ProviderOrder + 1] = id
+    end
+    PC_Util.sort(MI.ProviderOrder, compareProviders)
+    return true, id
+end
+
+function MI.UnregisterProvider(id)
+    id = tostring(id or "")
+    if id == "" or not MI.Providers[id] then return false end
+    MI.Providers[id] = nil
+    for i = #MI.ProviderOrder, 1, -1 do
+        if MI.ProviderOrder[i] == id then table.remove(MI.ProviderOrder, i) end
+    end
+    return true
+end
 
 local FOLLOWUPS_BY_TOPIC = {
     survival_lore = {
@@ -29,6 +69,8 @@ local FOLLOWUPS_BY_TOPIC = {
     stock_query = {
         question = "Want me to open up my pack so you can look?",
         qud = { kind = "PROPOSAL", topic = "trade", action = "TRADE_OPEN", ttlTurns = 2 },
+        radioQuestion = "Want me to check my route and swing your way?",
+        radioQud = { kind = "YES_NO", topic = "rendezvous", action = "RENDEZVOUS_QUOTE", ttlTurns = 2 },
         requiresTrader = true,
     },
     medical = {
@@ -36,6 +78,12 @@ local FOLLOWUPS_BY_TOPIC = {
         qud = { kind = "HEALTH_CHECK", topic = "medical", ttlTurns = 2 },
     },
 }
+
+local function isRadioChannel(ctx)
+    if type(ctx) ~= "table" then return false end
+    local ch = string.lower(tostring(ctx.channel or ctx.channelMedium or ctx.conversationMode or ctx.mode or ""))
+    return ch == "radio" or ch == "remote" or ctx.isRadio == true
+end
 
 local function isSuppressed(ctx)
     if type(ctx) ~= "table" then return false end
@@ -64,7 +112,6 @@ local function pickFreshBroadcastFollowUp(wm, ctx)
         local band = digest.ClassifyRecency(fact, nowH)
         if band ~= "fresh_shock" then return nil end
     end
-    -- Epistemic honesty: NPC only raises a fresh broadcast if they actually heard it (not player-told!).
     local actorID = ctx.actorID or ctx.npcID or (type(ctx.actor) == "table" and (ctx.actor.actorID or ctx.actor.id))
     if actorID and type(wkg.KnowledgeState) == "table" and type(wkg.KnowledgeState.byActor) == "table" then
         local entry = wkg.KnowledgeState.byActor[tostring(actorID)]
@@ -83,9 +130,22 @@ local function pickFreshBroadcastFollowUp(wm, ctx)
     }
 end
 
+local function pickProviderFollowUp(wm, ir, ctx)
+    for i = 1, #MI.ProviderOrder do
+        local prov = MI.Providers[MI.ProviderOrder[i]]
+        if prov and type(prov.evaluate) == "function" then
+            local ok, res = PC_Util.safeBoundary("MixedInitiative.Provider:" .. prov.id, prov.evaluate, wm, ir, ctx)
+            if ok and type(res) == "table" and type(res.question) == "string" and res.question ~= "" then
+                return res
+            end
+        end
+    end
+    return nil
+end
+
 local EMPTY_REQ = {}
 
-local function pickNeedOrWorldFollowUp(wm, ctx)
+local function pickNeedOrWorldFollowUp(wm, ir, ctx)
     if ctx.playerBleeding == true or ctx.playerInjured == true or ctx.listenerInjured == true then
         local q = (ctx.playerBleeding == true)
             and "Hold on - you're bleeding pretty bad. Need help patching that up?"
@@ -95,6 +155,9 @@ local function pickNeedOrWorldFollowUp(wm, ctx)
 
     local bcast = pickFreshBroadcastFollowUp(wm, ctx)
     if bcast then return bcast end
+
+    local provSpec = pickProviderFollowUp(wm, ir, ctx)
+    if provSpec then return provSpec end
 
     if Facts and type(Facts.Query) == "function" then
         local rd = Facts.Query("ph.inventory_readiness", ctx, EMPTY_REQ)
@@ -136,22 +199,26 @@ function MI.MaybeFollowUp(wm, ir, ctx)
     local last = tonumber(wm.lastProactiveTurn) or -99
     if (turn - last) < MI.COOLDOWN_TURNS then return nil end
 
-    local spec = pickNeedOrWorldFollowUp(wm, ctx)
+    local spec = pickNeedOrWorldFollowUp(wm, ir, ctx)
     if not spec then
         local topic = string.lower(tostring(ir.topic or ""))
         local cand = FOLLOWUPS_BY_TOPIC[topic]
         if cand then
-            local roleLow = string.lower(tostring(ctx.role or ctx.actorRole or ""))
+            local roleLow = string.lower(tostring(ctx.role or ctx.actorRole or ctx.traderRole or ""))
             local isTrader = (ctx.isTrader == true) or (roleLow == "trader") or (roleLow == "merchant")
             if cand.requiresTrader ~= true or isTrader then
-                spec = cand
+                if isRadioChannel(ctx) and type(cand.radioQuestion) == "string" then
+                    spec = { question = cand.radioQuestion, qud = cand.radioQud or cand.qud }
+                else
+                    spec = cand
+                end
             end
         end
     end
     if not spec then return nil end
 
     wm.lastProactiveTurn = turn
-    if type(WM.PushQUD) == "function" then
+    if type(WM.PushQUD) == "function" and type(spec.qud) == "table" then
         WM.PushQUD(wm, spec.qud)
     end
     return spec.question

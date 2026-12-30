@@ -1,0 +1,217 @@
+-- Phase 1 Core verification: Autocomplete 5,000+ scaling, channel-aware MixedInitiative,
+-- TopicRegistry.RegisterHub, WorkingMemory trade focus, ActorRendezvous reservedItems,
+-- SocialPromises sourcing + favor discount, and SurfaceLexicon trade keys.
+local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
+
+T.suite("convo_engine_semantics.commerce_primitives_and_autocomplete", function()
+    T.test("autocomplete_scales_past_1200_items_and_prioritizes_npc_stock_and_slots", function()
+        T.addPackagePaths({ { "PsychopatzCore", "common" }, { "PsychopatzCore", "shared" } })
+        local Autocomplete = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzSemanticAutocomplete"
+        local Slots = require "PsychopatzCore/Definitions/Lexicons/TradeCommerceSlots_EN"
+        T.truthy(Slots and type(Slots.LookupWords) == "function", "TradeCommerceSlots_EN loaded")
+        local slotSledge = Slots.LookupWords({ "sledge" }, "sledge")
+        T.truthy(slotSledge and slotSledge.cat == "Tool", "sledge resolves to Tool slot")
+        local slotGenMag = Slots.LookupWords({ "gen", "mag" }, "got any gen mag")
+        T.truthy(slotGenMag and slotGenMag.cat == "Literature", "gen mag resolves to Literature slot")
+        local slot12g = Slots.LookupWords({ "12g" }, "need 12g")
+        T.truthy(slot12g and slot12g.sub == "Ammo", "12g resolves to Ammo slot")
+
+        -- Populate synthetic 5,200-item MarketSense catalog to prove zero 1200-item truncation cliff.
+        local prevMS = _G.MarketSense
+        local bigItems = {}
+        for i = 1, 5200 do
+            local key = string.format("ModPack.Item_%04d", i)
+            bigItems[key] = { displayName = string.format("CrateWidget %04d", i) }
+        end
+        bigItems["ModPack.ZedBreaker"] = { displayName = "Zedbreaker Crowbar" }
+        _G.MarketSense = {
+            ItemsRegistry = { state = { catalog = { revision = 99, total = 5201, items = bigItems } } },
+        }
+        Autocomplete.ResetCache()
+
+        Autocomplete.RegisterNpcInventoryProvider("test.mock_trader_stock", function()
+            return { "Zedpack Bandage", "Sterile Gauze" }
+        end)
+
+        local props = {}
+        local function runQuery(raw, lastWord, head)
+            props = {}
+            local src = Autocomplete.Sources["core.marketsense_items"]
+            T.truthy(src and type(src.fn) == "function", "marketsense_items source registered")
+            src.fn({
+                lowerTrimmed = string.lower(raw),
+                lastWord = lastWord,
+                headBeforeWord = head,
+                expectsItemSlot = false,
+                options = {},
+                propose = function(label, completion, kind, boost)
+                    props[#props + 1] = { label = label, completion = completion, kind = kind, boost = boost }
+                end,
+            })
+        end
+
+        runQuery("hold zed", "zed", "hold ")
+        local sawNpcStock, sawTailModItem = false, false
+        for i = 1, #props do
+            if props[i].kind == "npc_inventory" and props[i].label == "Zedpack Bandage" then
+                sawNpcStock = true
+            end
+            if props[i].label == "zedbreaker crowbar" then
+                sawTailModItem = true
+            end
+        end
+        T.truthy(sawNpcStock, "live NPC stock suggested first on 'hold ' stem")
+        T.truthy(sawTailModItem, "item beyond index 1200 discovered via 2-char prefix index")
+
+        runQuery("keep an eye out for sled", "sled", "keep an eye out for ")
+        local sawSledge = false
+        for i = 1, #props do
+            if props[i].label == "sledge" or props[i].label == "sledgehammer" then sawSledge = true end
+        end
+        T.truthy(sawSledge, "compiled PZ shorthand alias suggested on 'keep an eye out for ' stem")
+
+        Autocomplete.UnregisterNpcInventoryProvider("test.mock_trader_stock")
+        _G.MarketSense = prevMS
+        Autocomplete.ResetCache()
+    end)
+
+    T.test("mixed_initiative_is_channel_aware_and_supports_proactive_providers", function()
+        T.addPackagePaths({ { "PsychopatzCore", "common" }, { "PsychopatzCore", "shared" } })
+        local WM = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory"
+        local MI = require "PsychopatzCore/ConvoEngine/MixedInitiative"
+
+        local wm = WM.New()
+        wm.turnCount = 1
+        local radioQ = MI.MaybeFollowUp(wm, { topic = "stock_query" }, { isTrader = true, channel = "radio" })
+        T.truthy(type(radioQ) == "string" and string.find(string.lower(radioQ), "pack", 1, true) == nil,
+            "radio stock_query never offers to open pack")
+        T.truthy(string.find(string.lower(radioQ), "route", 1, true) ~= nil, "radio stock_query pitches route/summon")
+        local qud = WM.GetActiveQUD(wm)
+        T.equal(qud and qud.kind, "YES_NO", "radio follow-up pushes YES_NO QUD")
+
+        local wm2 = WM.New()
+        wm2.turnCount = 1
+        local faceQ = MI.MaybeFollowUp(wm2, { topic = "stock_query" }, { isTrader = true, channel = "in_person" })
+        T.truthy(type(faceQ) == "string" and string.find(string.lower(faceQ), "pack", 1, true) ~= nil,
+            "in_person stock_query offers to open pack")
+
+        -- Provider hook fires when not suppressed, blocked during combat/aversive
+        MI.RegisterProvider("test.trade_pitch", {
+            owner = "Test",
+            priority = 70,
+            evaluate = function(_, _, ctx)
+                if ctx.wantsPitch == true then
+                    return { question = "Got a spare cooler I could buy?", qud = { kind = "YES_NO", topic = "cooler", ttlTurns = 2 } }
+                end
+                return nil
+            end,
+        })
+        local wm3 = WM.New()
+        wm3.turnCount = 5
+        T.equal(MI.MaybeFollowUp(wm3, { topic = "stock_query" }, { wantsPitch = true, feelingFamily = "aversive" }), nil,
+            "provider suppressed when aversive")
+        local pQ = MI.MaybeFollowUp(wm3, { topic = "stock_query" }, { wantsPitch = true, feelingFamily = "baseline" })
+        T.equal(pQ, "Got a spare cooler I could buy?", "provider pitch fires when eligible")
+        MI.UnregisterProvider("test.trade_pitch")
+    end)
+
+    T.test("topic_registry_hub_working_memory_focus_rendezvous_holds_and_sourcing_promises", function()
+        T.addPackagePaths({ { "PsychopatzCore", "common" }, { "PsychopatzCore", "shared" } })
+        local TopicRegistry = require "PsychopatzCore/ConvoEngine/TopicRegistry"
+        local WM = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzConvoWorkingMemory"
+        local RV = require "PsychopatzCore/Actors/PsychopatzActorRendezvous"
+        local Promises = require "PsychopatzCore/Actors/PsychopatzSocialPromises"
+        local Surface = require "PsychopatzCore/ConvoEngine/SurfaceLexicon"
+        require "PsychopatzCore/Definitions/SurfaceLexicons/LoadBuiltins"
+
+        -- 1. RegisterHub auto-hides when empty, shows when child present
+        local okHub = TopicRegistry.RegisterHub("test.intel_hub", {
+            owner = "TestHub", hubID = "test.intel_hub", label = "Trade & Road Intel >",
+        })
+        T.truthy(okHub, "RegisterHub succeeds")
+        local rowsEmpty = TopicRegistry.ProjectShortcuts({}, { surface = "root", owners = { "TestHub" } })
+        T.equal(#rowsEmpty, 0, "empty hub auto-hides")
+        TopicRegistry.Register({
+            id = "test.intel_child", owner = "TestHub", intent = "QUESTION", topic = "test_intel_child",
+            parentHub = "test.intel_hub", choice = { label = "Check road intel" },
+            handler = function() return "Clear road." end,
+        })
+        local rowsRoot = TopicRegistry.ProjectShortcuts({}, { surface = "root", owners = { "TestHub" } })
+        T.equal(#rowsRoot, 1, "hub appears at root once child exists")
+        T.equal(rowsRoot[1].opensHub, "test.intel_hub", "root row opens hub")
+        local rowsInside = TopicRegistry.ProjectShortcuts({}, { surface = "root", activeHub = "test.intel_hub", owners = { "TestHub" } })
+        T.equal(#rowsInside, 1, "child appears inside hub")
+        TopicRegistry.UnregisterByOwner("TestHub")
+
+        -- 2. WorkingMemory commerce focus follow-ups & OOD resistance
+        local wm = WM.New()
+        WM.SetTradeFocus(wm, { fullType = "Base.Bandage", displayName = "Bandages", qty = 4, unitPrice = 15, category = "Medical" })
+        local traderCtx = { isTrader = true, role = "trader" }
+        local rQty = WM.PreResolve(wm, "how many left?", traderCtx)
+        T.truthy(rQty and rQty.kind == "carryover_item_qty", "resolves 'how many left?' against activeItemFocus")
+        local rAll = WM.PreResolve(wm, "how much for all of them?", traderCtx)
+        T.truthy(rAll and rAll.kind == "carryover_item_price" and string.find(rAll.rewrittenText, "Bandages", 1, true), "resolves 'how much for all of them?'")
+        local rWhy = WM.PreResolve(wm, "why so expensive?", traderCtx)
+        T.truthy(rWhy and rWhy.kind == "carryover_price_explain", "resolves 'why so expensive?'")
+        local rSwap = WM.PreResolve(wm, "swap my axe for it?", traderCtx)
+        T.truthy(rSwap and rSwap.kind == "carryover_barter_swap" and string.find(rSwap.rewrittenText, "Bandages", 1, true), "resolves 'swap my axe for it?'")
+        local rHold = WM.PreResolve(wm, "hold those and head my way", traderCtx)
+        T.truthy(rHold and rHold.kind == "carryover_radio_hold", "resolves 'hold those'")
+        local rSrc = WM.PreResolve(wm, "keep an eye out for one", traderCtx)
+        T.truthy(rSrc and rSrc.kind == "carryover_sourcing", "resolves 'keep an eye out for one'")
+        T.equal(WM.PreResolve(wm, "purple elephant saxophone", traderCtx), nil, "OOD gibberish returns nil")
+
+        -- 3. ActorRendezvous reservedItems bounds + MP protection + clean release
+        RV.ResetForTests()
+        local c = RV.StartContract({
+            actorID = "trader_hold_1", targetID = "t1", playerKey = "player:alice", nowHours = 10,
+            minExpectedValue = 50,
+            reservedItems = {
+                { fullType = "Base.Bandage", displayName = "Bandages", qty = 3 },
+                { fullType = "Base.ShotgunShells", displayName = "Shotgun Shells", qty = 2 },
+                { fullType = "Base.Nails", displayName = "Nails", qty = 1 },
+                { fullType = "Base.ExtraIgnored", displayName = "Ignored", qty = 1 },
+            },
+        })
+        T.equal(#c.reservedItems, 3, "reservedItems bounded to max 3")
+        T.equal(RV.GetReservedQty("t1", "Base.Bandage", "player:alice"), 0, "summoner can buy own reserved stock")
+        T.equal(RV.GetReservedQty("t1", "Base.Bandage", "player:bob"), 3, "other MP player sees reserved lock")
+        T.equal(RV.IsItemReserved("t1", "Base.Bandage"), true, "settlement exchange sees reserved lock")
+        RV.CancelContract("t1", 11)
+        T.equal(RV.GetReservedQty("t1", "Base.Bandage"), 0, "reservedItems released on contract close")
+
+        -- 4. SocialPromises sourcing requests (max 1 active) & discount credit
+        local actor = { actorID = "tr_prom_1", quirk = "smoker", social = { relationships = {} } }
+        local req1 = Promises.RegisterSourcingRequest(actor, "player:alice", {
+            label = "Sledgehammer", fullType = "Base.Sledgehammer", cat = "Tool", nowHours = 20,
+        })
+        T.truthy(req1 and req1.status == "active", "sourcing request registered")
+        local reqBusy, busyErr = Promises.RegisterSourcingRequest(actor, "player:bob", {
+            label = "Katana", cat = "Weapon", nowHours = 21,
+        })
+        T.equal(reqBusy, nil, "max 1 active sourcing request blocks second player")
+        T.equal(busyErr, "sourcing_slot_busy", "returns sourcing_slot_busy")
+        local okFul, ful = Promises.FulfillSourcingRequest(actor, "player:alice", { foundFullType = "Base.Sledgehammer" })
+        T.truthy(okFul and ful.foundLabel == "Sledgehammer", "sourcing request fulfilled and cleared")
+        T.equal(Promises.GetSourcingRequest(actor, "player:alice"), nil, "cleared after fulfillment")
+
+        local prom = Promises.OfferMicroFavor(actor, "player:alice", "discount", { nowHours = 25, quirk = "smoker" })
+        T.truthy(prom and prom.itemTag == "cigarettes", "smoker quirk micro-favor requests cigarettes")
+        local okPf = Promises.FulfillPromise(actor, "player:alice", { nowHours = 26 })
+        T.truthy(okPf, "micro-favor fulfilled")
+        local bonus = Promises.ConsumeFavorDiscount(actor, "player:alice", 27)
+        T.truthy(bonus > 0, "fulfilled discount favor grants real discount bonus")
+        T.equal(Promises.ConsumeFavorDiscount(actor, "player:alice", 27), 0, "discount credit consumed once")
+
+        -- 5. SurfaceLexicon tone-locked trade keys (voiceRegister + feelingFamily + bondClass)
+        local lineOpsec = Surface.Pick("trade.opsec_deflect", { voiceRegister = "tactical" }, "s1")
+        T.truthy(type(lineOpsec) == "string" and lineOpsec ~= "", "trade.opsec_deflect picks tactical line")
+        local lineHoldFriend = Surface.Pick("trade.hold_accepted", { bondClass = "friend" }, "s2")
+        T.truthy(type(lineHoldFriend) == "string" and lineHoldFriend ~= "", "trade.hold_accepted picks friend line")
+        local lineExp = Surface.Expand("{lex.trade.in_stock} bandages.", { bondClass = "family" }, nil, { salt = "s3" })
+        T.truthy(string.find(lineExp, "Right here", 1, true) or string.find(lineExp, "Sure do", 1, true),
+            "SurfaceLexicon.Expand honors bondClass in toneLockedContext")
+    end)
+end)
+
+T.finish()

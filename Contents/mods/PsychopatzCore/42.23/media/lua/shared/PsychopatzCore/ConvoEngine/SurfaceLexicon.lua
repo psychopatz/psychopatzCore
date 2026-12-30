@@ -183,6 +183,7 @@ local function toneLockedContext(ctx)
         npcID = ctx.npcID or ctx.actorID, voiceRegister = ctx.voiceRegister,
         profanityStyle = ctx.profanityStyle, warmth = ctx.warmth, verbosity = ctx.verbosity,
         feelingFamily = ctx.feelingFamily, feeling = ctx.feeling,
+        bondClass = ctx.bondClass,
         role = ctx.role or ctx.roleID or ctx.actorRole or ctx.traderRole,
         stance = ctx.stance, mood = ctx.mood, channel = ctx.channel or ctx.channelMedium,
     }

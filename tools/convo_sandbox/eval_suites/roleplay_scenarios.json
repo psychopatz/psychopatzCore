@@ -104,6 +104,29 @@
         { "text": "board up the windows", "expectNotOOD": true, "forbidReplyPrefix": "Tell me what you need from the road." },
         { "text": "got anything good for sale?", "expectNotOOD": true }
       ]
+    },
+    {
+      "id": "rp_10_trader_commerce_radio_loop",
+      "title": "Interactive Trader Commerce Q&A, OpSec, Price, Hold & Multi-Turn Follow-up",
+      "sets": { "npc.role": "trader", "ctx.channelMedium": "radio", "ctx.channel": "radio", "ctx.surface": "radio" },
+      "turns": [
+        { "text": "what items do you sell?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "got any bandges?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "why so expensive?", "expectNotOOD": true },
+        { "text": "how much cash do you have?", "expectNotOOD": true },
+        { "text": "hold those bandages and head my way", "expectNotOOD": true }
+      ]
+    },
+    {
+      "id": "rp_11_caravan_guard_vs_merchant",
+      "title": "Role-Authentic Caravan Guard Road Danger & Crew Expertise vs Blocked Commerce",
+      "sets": { "npc.role": "guard", "ctx.traderRole": "guard" },
+      "turns": [
+        { "text": "any bandits on the highway?", "expectNotOOD": true, "forbidBranch": "GUARD_REFERRAL" },
+        { "text": "what's your crew running?", "expectNotOOD": true, "forbidBranch": "GUARD_REFERRAL" },
+        { "text": "what items do you sell?", "expectNotOOD": true },
+        { "text": "give me a discount", "expectNotOOD": true }
+      ]
     }
   ]
 }

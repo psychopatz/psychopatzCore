@@ -64,6 +64,7 @@ function ChoicesSlice.attach(TopicRegistry, deps)
                         semanticRole = c.semanticRole, isFarewell = c.isFarewell, kind = c.kind,
                         storyID = record.storyID, topicID = record.id, owner = owner,
                         band = c.band or record.band, surface = c.surface or "root",
+                        opensHub = c.opensHub or record.opensHub, parentHub = c.parentHub or record.parentHub,
                         repeatPolicy = record.choiceRepeat, knowledgeFacet = record.knowledgeFacet,
                         aliases = c.aliases or record.rawUtterances,
                     }

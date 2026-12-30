@@ -66,7 +66,7 @@ function TopicRegistry.AuditConflicts(options)
             if not target then
                 addIssue("error", "dangling_on_blocked", id, "missing target=" .. rec.onBlocked)
             end
-        elseif (rec.roles or rec.capabilities or rec.modes) and options.requireOnBlocked ~= false then
+        elseif not rec.opensHub and (rec.roles or rec.capabilities or rec.modes) and options.requireOnBlocked ~= false then
             addIssue("warning", "gated_without_on_blocked", id,
                 "owner=" .. tostring(rec.owner) .. " has access gate but no onBlocked fallback")
         end
@@ -87,7 +87,7 @@ function TopicRegistry.AuditConflicts(options)
     local parser = options.parser
     if parser and type(parser.Parse) == "function" then
         for id, rec in pairs(TopicRegistry.Topics) do
-            if type(rec.choice) == "table" and rec.choice.utterance then
+            if type(rec.choice) == "table" and rec.choice.utterance and not rec.opensHub then
                 local utt = rec.choice.utterance
                 local ir = parser.Parse(utt, options.parseOptions or { capabilities = {} })
                 local resolved = TopicRegistry.Resolve(ir, { owner = rec.owner })

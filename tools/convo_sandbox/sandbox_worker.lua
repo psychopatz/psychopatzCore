@@ -2321,7 +2321,8 @@ local function selectReply(npc, text, wantExplain, opts)
         local hasPeerContext = (type(sess.discoveredPeers) == "table" and #sess.discoveredPeers > 0)
             or (type(sess.activeInquiryPeer) == "table")
             or (type(sess.activeConvoHook) == "table")
-        local shouldTryTopic = profile.isTrader or isTopicPattern or (opts.topicID ~= nil) or hasPeerContext or (preResolved ~= nil)
+        local isCaravanGuard = (ctx.traderRole == "guard" or ctx.traderRole == "caravan_guard" or ctx.role == "caravan_guard")
+        local shouldTryTopic = profile.isTrader or isCaravanGuard or isTopicPattern or (opts.topicID ~= nil) or hasPeerContext or (preResolved ~= nil)
         if shouldTryTopic then
             local topicIR = deepCopy(ir)
             if not topicIR.rawText then topicIR.rawText = effectiveText end
