@@ -679,6 +679,10 @@ end
 
 if not Player._tickHook then
     local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
     if tickBus and type(tickBus.Subscribe) == "function" then
         tickBus.Subscribe("pc.player_animation", onTick, {
             priority = 30,
@@ -687,9 +691,6 @@ if not Player._tickHook then
                     or nowMillis() >= (tonumber(Player._watchguardNextAt) or 0)
             end,
         })
-        Player._tickHook = true
-    elseif Events and Events.OnTick and Events.OnTick.Add then
-        Events.OnTick.Add(onTick)
         Player._tickHook = true
     end
 end

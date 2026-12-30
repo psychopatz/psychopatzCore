@@ -54,24 +54,31 @@ function Guard.Install()
     return true
 end
 
+local function resolveTickBus()
+    local bus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if bus then return bus end
+    local mod = require "PsychopatzCore/Events/PC_TickBus"
+    return (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+end
+
 local function retryInstall()
     if not Guard.Install() then return end
-    if Events then
-        if Events.OnGameStart and type(Events.OnGameStart.Remove) == "function" then
-            Events.OnGameStart.Remove(retryInstall)
-        end
-        if Events.OnTick and type(Events.OnTick.Remove) == "function" then
-            Events.OnTick.Remove(retryInstall)
-        end
+    if Events and Events.OnGameStart and type(Events.OnGameStart.Remove) == "function" then
+        Events.OnGameStart.Remove(retryInstall)
+    end
+    local tickBus = resolveTickBus()
+    if tickBus and type(tickBus.Unsubscribe) == "function" then
+        tickBus.Unsubscribe("pc.entity_ui_sprite_guard.retry")
     end
 end
 
-if not Guard.Install() and Events then
-    if Events.OnGameStart and type(Events.OnGameStart.Add) == "function" then
+if not Guard.Install() then
+    if Events and Events.OnGameStart and type(Events.OnGameStart.Add) == "function" then
         Events.OnGameStart.Add(retryInstall)
     end
-    if Events.OnTick and type(Events.OnTick.Add) == "function" then
-        Events.OnTick.Add(retryInstall)
+    local tickBus = resolveTickBus()
+    if tickBus and type(tickBus.Subscribe) == "function" then
+        tickBus.Subscribe("pc.entity_ui_sprite_guard.retry", retryInstall, { priority = 90 })
     end
 end
 

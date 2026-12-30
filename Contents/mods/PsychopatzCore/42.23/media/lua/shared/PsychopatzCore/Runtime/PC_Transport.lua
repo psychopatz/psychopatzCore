@@ -273,6 +273,18 @@ local function enqueueClient(item)
     return true, "loopback_queued"
 end
 
+function Transport.CanSendToAuthority(moduleId, command)
+    if RuntimeRole.HasServerAuthority() then
+        if moduleId and command and getHandler(Transport._serverHandlers, tostring(moduleId), tostring(command)) ~= nil then
+            return true
+        end
+        if type(triggerEvent) == "function" then
+            return true
+        end
+    end
+    return type(sendClientCommand) == "function"
+end
+
 function Transport.SendToAuthority(moduleId, command, payload, player, opts)
     moduleId = tostring(moduleId or "")
     command = tostring(command or "")
@@ -283,21 +295,27 @@ function Transport.SendToAuthority(moduleId, command, payload, player, opts)
     local valid, vErr = validatePayload(payload, opts)
     if not valid then return false, vErr end
 
-    local resolvedPlayer = player or Players.GetLocalClientPlayer(0)
+    local resolvedPlayer = (opts and opts.omitPlayer == true) and nil
+        or (player or Players.GetLocalClientPlayer(0))
 
     if RuntimeRole.HasServerAuthority() then
-        local ok, reason = enqueueAuthority({
-            moduleId = moduleId,
-            command = command,
-            payload = payload or {},
-            player = resolvedPlayer,
-            fallbackTriggerEvent = not (opts and opts.fallbackTriggerEvent == false),
-        })
-        if not ok then return false, reason end
-        if opts and opts.immediate == true then
-            Transport.FlushLoopback(Transport.DEFAULT_FLUSH_BUDGET)
+        local hasHandler = getHandler(Transport._serverHandlers, moduleId, command) ~= nil
+        local canFallback = not (opts and opts.fallbackTriggerEvent == false)
+            and type(triggerEvent) == "function"
+        if hasHandler or canFallback then
+            local ok, reason = enqueueAuthority({
+                moduleId = moduleId,
+                command = command,
+                payload = payload or {},
+                player = resolvedPlayer,
+                fallbackTriggerEvent = not (opts and opts.fallbackTriggerEvent == false),
+            })
+            if not ok then return false, reason end
+            if opts and opts.immediate == true then
+                Transport.FlushLoopback(Transport.DEFAULT_FLUSH_BUDGET)
+            end
+            return true, reason
         end
-        return true, reason
     end
 
     if type(sendClientCommand) == "function" then

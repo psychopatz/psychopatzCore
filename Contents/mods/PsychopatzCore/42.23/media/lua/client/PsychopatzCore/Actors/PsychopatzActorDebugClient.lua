@@ -81,14 +81,12 @@ local function dispatchToServer(command, args, serverMethodName)
             return false, "debug_server_dispatch_error"
         end
     end
-    local transport = PsychopatzCore and PsychopatzCore.Transport or nil
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
     if transport and type(transport.SendToAuthority) == "function" then
-        transport.SendToAuthority(commandModule(), command, args or {})
-        return true, "dispatched"
-    end
-    if player and type(sendClientCommand) == "function" then
-        sendClientCommand(player, commandModule(), command, args or {})
-        return true, "dispatched"
+        local ok, reason = transport.SendToAuthority(commandModule(), command, args or {}, player)
+        if ok then return true, "dispatched" end
+        return false, reason or "client_transport_unavailable"
     end
     return false, "client_transport_unavailable"
 end

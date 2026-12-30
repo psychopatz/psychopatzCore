@@ -151,10 +151,12 @@ local function updateNightVision()
 end
 
 local _tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+if not _tickBus then
+    local mod = require "PsychopatzCore/Events/PC_TickBus"
+    _tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+end
 if _tickBus and type(_tickBus.Subscribe) == "function" then
     _tickBus.Subscribe("pc.debug_night_vision", updateNightVision, { priority = 90 })
-elseif Events and Events.OnTick and Events.OnTick.Add then
-    Events.OnTick.Add(updateNightVision)
 end
 
 end

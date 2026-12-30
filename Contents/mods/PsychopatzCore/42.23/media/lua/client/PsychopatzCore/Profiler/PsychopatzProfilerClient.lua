@@ -27,7 +27,9 @@ function Client.RequestServerSnapshot()
     local debugAccess = PsychopatzCore.Debug
     if not player or not debugAccess or not debugAccess.CanUse
         or not debugAccess.CanUse(player) then return false end
-    sendClientCommand(player, PsychopatzCore.COMMAND_MODULE, "ProfilerSnapshotRequest", {})
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    transport.SendToAuthority(PsychopatzCore.COMMAND_MODULE, "ProfilerSnapshotRequest", {}, player)
     return true
 end
 

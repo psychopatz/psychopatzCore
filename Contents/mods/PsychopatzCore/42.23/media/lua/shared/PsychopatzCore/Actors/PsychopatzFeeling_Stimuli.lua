@@ -278,4 +278,54 @@ function Stimuli.Evaluate(actID, axes, rel, opts)
     return nil
 end
 
+-- Canonical demeanor-axis -> Feeling stimulus translation (single Core owner).
+function Stimuli.FromDemeanorAxes(axes)
+    if type(axes) ~= "table" then return nil end
+    local grief = tonumber(axes.griefStress) or 0
+    local fear = tonumber(axes.vigilanceFear) or 0
+    local host = tonumber(axes.hostilityIrritability) or 0
+    local hope = tonumber(axes.moraleHope) or 0
+    if grief >= 15 and grief >= fear and grief >= host then
+        return "sad", grief >= 28 and "strong" or "moderate", "world_event:grief"
+    elseif fear >= 16 and fear >= host then
+        return "afraid", fear >= 28 and "strong" or "moderate", "world_event:vigilance"
+    elseif host >= 16 then
+        return host >= 28 and "angry" or "annoyed", host >= 28 and "strong" or "moderate", "world_event:hostility"
+    elseif hope >= 18 then
+        return "happy", hope >= 30 and "strong" or "moderate", "world_event:morale_hope"
+    end
+    return nil
+end
+
+-- Canonical demeanor-axis + condition -> Feeling.Resolve context builder.
+function Stimuli.ContextFromDemeanor(actorRef, demeanor, cond, opts)
+    demeanor = type(demeanor) == "table" and demeanor or {}
+    cond = type(cond) == "table" and cond or {}
+    opts = type(opts) == "table" and opts or {}
+    local grief = tonumber(demeanor.griefStress) or 0
+    local fear = tonumber(demeanor.vigilanceFear) or 0
+    local host = tonumber(demeanor.hostilityIrritability) or 0
+    local scarcity = tonumber(demeanor.scarcityAnxiety) or 0
+    local hope = tonumber(demeanor.moraleHope) or 0
+    local ctx = {
+        actorID = type(actorRef) == "table"
+            and (actorRef.coreActorID or actorRef.actorID or actorRef.actorId or actorRef.id) or nil,
+        relationshipState = opts.relationshipState,
+        approval = opts.approval,
+        respect = opts.respect,
+        familiarity = opts.familiarity,
+        panicked = ((tonumber(cond.panic) or 0) >= 0.45) or (fear >= 18),
+        grieving = (grief >= 15),
+        injured = ((tonumber(cond.injury) or 0) >= 0.25) or cond.bleeding == true or ((tonumber(cond.pain) or 0) >= 0.45),
+        tired = ((tonumber(cond.fatigue) or 0) >= 0.60),
+        hungry = (scarcity >= 18),
+        annoyed = (host >= 16),
+        hostilityCount = (host >= 28) and 2 or nil,
+    }
+    if hope >= 18 and (tonumber(ctx.approval) or 0) >= 0 then
+        ctx.approval = math.max(tonumber(ctx.approval) or 0, 30)
+    end
+    return ctx
+end
+
 return Stimuli

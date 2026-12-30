@@ -29,24 +29,29 @@ local function currentPlayer()
 end
 
 local function canSendServerSetting()
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
     return RuntimeRole.IsPureClient()
-        and sendClientCommand ~= nil
+        and transport ~= nil
+        and transport.CanSendToAuthority(PsychopatzCore.COMMAND_MODULE, DebugSettings.COMMAND)
 end
 
 local function sendConfiguredToServer(apply)
     if not canSendServerSetting() then return end
     local player = currentPlayer()
     if not player then return end
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
     for _, definition in ipairs(DebugSettings.GetDefinitions()) do
-        sendClientCommand(player, PsychopatzCore.COMMAND_MODULE,
+        transport.SendToAuthority(PsychopatzCore.COMMAND_MODULE,
             DebugSettings.COMMAND, {
                 id = definition.id,
                 enabled = DebugSettings.GetConfigured(definition.id) == true,
-            })
+            }, player)
     end
     if apply then
-        sendClientCommand(player, PsychopatzCore.COMMAND_MODULE,
-            DebugSettings.APPLY_COMMAND, {})
+        transport.SendToAuthority(PsychopatzCore.COMMAND_MODULE,
+            DebugSettings.APPLY_COMMAND, {}, player)
     end
 end
 

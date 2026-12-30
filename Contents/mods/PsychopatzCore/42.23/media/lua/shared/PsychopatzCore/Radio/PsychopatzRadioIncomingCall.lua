@@ -574,6 +574,10 @@ if not Incoming._hooksInstalled then
             Incoming.ReceiveClientCall(payload)
         end)
     local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
     if tickBus and type(tickBus.Subscribe) == "function" then
         tickBus.Subscribe("core.radio_incoming_call", function()
             Incoming.Update()
@@ -581,11 +585,6 @@ if not Incoming._hooksInstalled then
             priority = 75,
             isActive = Incoming.IsRinging,
         })
-        Incoming._tickSubscribed = true
-    elseif Events and Events.OnTick and type(Events.OnTick.Add) == "function" then
-        Events.OnTick.Add(function()
-            if Incoming._active ~= nil then Incoming.Update() end
-        end)
         Incoming._tickSubscribed = true
     end
     if Events then

@@ -421,11 +421,12 @@ function Keybinds.Install()
     ensureModOptionsLoadHook()
     if not Keybinds._tickHookRegistered then
         local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+        if not tickBus then
+            local mod = require "PsychopatzCore/Events/PC_TickBus"
+            tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+        end
         if tickBus and type(tickBus.Subscribe) == "function" then
             tickBus.Subscribe("pc.keybinds", Keybinds.OnTick, { priority = 20 })
-            Keybinds._tickHookRegistered = true
-        elseif Events and Events.OnTick then
-            Events.OnTick.Add(Keybinds.OnTick)
             Keybinds._tickHookRegistered = true
         end
     end
@@ -438,12 +439,14 @@ end
 function Keybinds.Uninstall()
     if Keybinds._tickHookRegistered then
         local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+        if not tickBus then
+            local mod = require "PsychopatzCore/Events/PC_TickBus"
+            tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+        end
         if tickBus and type(tickBus.Unsubscribe) == "function"
             and tickBus.Has and tickBus.Has("pc.keybinds")
         then
             tickBus.Unsubscribe("pc.keybinds")
-        elseif Events and Events.OnTick and Events.OnTick.Remove then
-            Events.OnTick.Remove(Keybinds.OnTick)
         end
         Keybinds._tickHookRegistered = false
     end

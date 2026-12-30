@@ -1,7 +1,7 @@
 -- Provider-neutral registry for controls shown by the shared world-map tools
 -- menu.  Consumers register actions; Core owns the menu lifecycle and UI.
 
-local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
 
 local function compareByOrderThenId(left, right)
     local leftOrder = tonumber(left.order) or 100
@@ -15,7 +15,12 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.MapToolsMenu = PsychopatzCore.MapToolsMenu or {}
 
 local Menu = PsychopatzCore.MapToolsMenu
-Menu.EntriesByID = Menu.EntriesByID or {}
+local Store = PC_Registry.GetOrCreate("core.map_tools_menu", {
+    onDuplicate = "replace",
+    orderBy = compareByOrderThenId,
+})
+Menu.Registry = Store
+Menu.EntriesByID = Store._entries
 
 local function resolve(entry, field, fallback)
     local value = entry and entry[field]
@@ -37,14 +42,7 @@ function Menu.IsEntryVisible(entry)
 end
 
 function Menu.List()
-    local entries = {}
-    for _, entry in pairs(Menu.EntriesByID) do
-        if type(entry) == "table" then
-            entries[#entries + 1] = entry
-        end
-    end
-    PC_Util.sort(entries, compareByOrderThenId)
-    return entries
+    return Store:List()
 end
 
 function Menu.VisibleEntryCount()
@@ -64,7 +62,10 @@ function Menu.Register(id, definition)
 
     definition.id = id
     definition.order = tonumber(definition.order) or 100
-    Menu.EntriesByID[id] = definition
+    Store:Register(id, definition, {
+        owner = tostring(definition.source or definition.owner or "core"),
+        replace = true,
+    })
     if Menu.instance and type(Menu.instance.syncButtons) == "function" then
         Menu.instance:syncButtons()
     end
@@ -73,8 +74,7 @@ end
 
 function Menu.Unregister(id)
     id = tostring(id or "")
-    if id == "" or not Menu.EntriesByID[id] then return false end
-    Menu.EntriesByID[id] = nil
+    if id == "" or not Store:Unregister(id) then return false end
     if Menu.instance and type(Menu.instance.syncButtons) == "function" then
         Menu.instance:syncButtons()
     end

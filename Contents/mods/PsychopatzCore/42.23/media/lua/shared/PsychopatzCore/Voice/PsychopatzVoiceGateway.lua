@@ -161,11 +161,16 @@ end
 
 local function refreshTickSubscription()
     local required = coreTickRequired()
-    if required and not S.tickInstalled and PZEvents and PZEvents.OnTick and PZEvents.OnTick.Add then
-        PZEvents.OnTick.Add(onTick)
+    local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
+    if required and not S.tickInstalled and tickBus and type(tickBus.Subscribe) == "function" then
+        tickBus.Subscribe("pc.voice_gateway", onTick, { priority = 80 })
         S.tickInstalled = true
-    elseif not required and S.tickInstalled and PZEvents and PZEvents.OnTick and PZEvents.OnTick.Remove then
-        PZEvents.OnTick.Remove(onTick)
+    elseif not required and S.tickInstalled and tickBus and type(tickBus.Unsubscribe) == "function" then
+        tickBus.Unsubscribe("pc.voice_gateway")
         S.tickInstalled = false
     end
 end

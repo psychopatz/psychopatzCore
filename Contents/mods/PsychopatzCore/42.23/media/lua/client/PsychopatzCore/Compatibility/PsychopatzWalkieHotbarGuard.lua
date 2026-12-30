@@ -10,11 +10,19 @@ local tickInstalled = false
 local pendingClothingUpdates = {}
 local clothingTickInstalled = false
 
+local function resolveTickBus()
+    local bus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if bus then return bus end
+    local mod = require "PsychopatzCore/Events/PC_TickBus"
+    return (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+end
+
 local function flushPendingClothingUpdates()
     local pending = pendingClothingUpdates
     pendingClothingUpdates = {}
-    if Events and Events.OnTick and type(Events.OnTick.Remove) == "function" then
-        Events.OnTick.Remove(flushPendingClothingUpdates)
+    local tickBus = resolveTickBus()
+    if tickBus and type(tickBus.Unsubscribe) == "function" then
+        tickBus.Unsubscribe("pc.walkie_hotbar.clothing")
     end
     clothingTickInstalled = false
     if type(triggerEvent) ~= "function" then return end
@@ -33,9 +41,10 @@ local function deferClothingUpdate(chr)
     end
     pendingClothingUpdates[#pendingClothingUpdates + 1] = chr
     if clothingTickInstalled then return end
-    if Events and Events.OnTick and type(Events.OnTick.Add) == "function" then
+    local tickBus = resolveTickBus()
+    if tickBus and type(tickBus.Subscribe) == "function" then
         clothingTickInstalled = true
-        Events.OnTick.Add(flushPendingClothingUpdates)
+        tickBus.Subscribe("pc.walkie_hotbar.clothing", flushPendingClothingUpdates, { priority = 40 })
     end
 end
 
@@ -53,7 +62,10 @@ end
 local function completePendingWalkies()
     local pending = pendingCompletions
     pendingCompletions = {}
-    Events.OnTick.Remove(completePendingWalkies)
+    local tickBus = resolveTickBus()
+    if tickBus and type(tickBus.Unsubscribe) == "function" then
+        tickBus.Unsubscribe("pc.walkie_hotbar.completion")
+    end
     tickInstalled = false
 
     for index = 1, #pending do
@@ -70,8 +82,11 @@ local function deferCompletion(action)
     action._psychopatzWalkieCompletionPending = true
     pendingCompletions[#pendingCompletions + 1] = action
     if tickInstalled then return end
-    tickInstalled = true
-    Events.OnTick.Add(completePendingWalkies)
+    local tickBus = resolveTickBus()
+    if tickBus and type(tickBus.Subscribe) == "function" then
+        tickInstalled = true
+        tickBus.Subscribe("pc.walkie_hotbar.completion", completePendingWalkies, { priority = 40 })
+    end
 end
 
 local function discardStaleHotbarWalkie(hotbar, item)
@@ -347,20 +362,22 @@ local function retryHotbarGuard()
     local hOK = installHotbarGuard()
     local uOK = installUnequipGuard()
     if not (hOK and uOK) then return end
-    if Events.OnGameStart and type(Events.OnGameStart.Remove) == "function" then
+    if Events and Events.OnGameStart and type(Events.OnGameStart.Remove) == "function" then
         Events.OnGameStart.Remove(retryHotbarGuard)
     end
-    if Events.OnTick and type(Events.OnTick.Remove) == "function" then
-        Events.OnTick.Remove(retryHotbarGuard)
+    local tickBus = resolveTickBus()
+    if tickBus and type(tickBus.Unsubscribe) == "function" then
+        tickBus.Unsubscribe("pc.walkie_hotbar.retry")
     end
 end
 
 if not (installHotbarGuard() and installUnequipGuard()) then
-    if Events.OnGameStart and type(Events.OnGameStart.Add) == "function" then
+    if Events and Events.OnGameStart and type(Events.OnGameStart.Add) == "function" then
         Events.OnGameStart.Add(retryHotbarGuard)
     end
-    if Events.OnTick and type(Events.OnTick.Add) == "function" then
-        Events.OnTick.Add(retryHotbarGuard)
+    local tickBus = resolveTickBus()
+    if tickBus and type(tickBus.Subscribe) == "function" then
+        tickBus.Subscribe("pc.walkie_hotbar.retry", retryHotbarGuard, { priority = 90 })
     end
 end
 

@@ -281,10 +281,12 @@ end
 if not Nav._tickRegistered then
     Nav._tickRegistered = true
     local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
     if tickBus and type(tickBus.Subscribe) == "function" then
         tickBus.Subscribe("core.map_tracking_navigator", onTickUpdate, { priority = 80 })
-    elseif Events and Events.OnTick and type(Events.OnTick.Add) == "function" then
-        Events.OnTick.Add(onTickUpdate)
     end
     if Events and Events.OnMainMenuEnter and type(Events.OnMainMenuEnter.Add) == "function" then
         Events.OnMainMenuEnter.Add(onResetSession)

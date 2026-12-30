@@ -55,8 +55,10 @@ end
 
 function Maintenance.RequestList()
     local player = getPlayer and getPlayer() or nil
-    if RuntimeRole.IsClient() and type(sendClientCommand) == "function" and player then
-        sendClientCommand(player, Core.COMMAND_MODULE, "StorageListWorlds", {})
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    if RuntimeRole.IsClient() and player and transport and transport.CanSendToAuthority(Core.COMMAND_MODULE, "StorageListWorlds") then
+        transport.SendToAuthority(Core.COMMAND_MODULE, "StorageListWorlds", {}, player)
         return nil
     end
     local snap = Maintenance.GetLocalSnapshot()
@@ -68,10 +70,12 @@ function Maintenance.RequestPrune(worldUuid)
     worldUuid = tostring(worldUuid or "")
     if worldUuid == "" then return false, "invalid_world_uuid" end
     local player = getPlayer and getPlayer() or nil
-    if RuntimeRole.IsClient() and type(sendClientCommand) == "function" and player then
-        sendClientCommand(player, Core.COMMAND_MODULE, "StoragePruneWorld", {
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    if RuntimeRole.IsClient() and player and transport and transport.CanSendToAuthority(Core.COMMAND_MODULE, "StoragePruneWorld") then
+        transport.SendToAuthority(Core.COMMAND_MODULE, "StoragePruneWorld", {
             worldUuid = worldUuid,
-        })
+        }, player)
         return true, "dispatched"
     end
     local ok, res = Storage.StoreManager.pruneWorld(worldUuid)

@@ -78,18 +78,16 @@ end
 
 function I.ensureTickHook()
     local bus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not bus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        bus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
     if bus and type(bus.Subscribe) == "function" then
         bus.Subscribe(TICK_SUB_ID, onTick, {
             isActive = function() return Inline.active ~= nil end,
             safeBoundary = true,
             priority = 120,
         })
-        Inline._tickRegistered = true
-        return
-    end
-    if Inline._tickRegistered then return end
-    if Events and Events.OnTick and type(Events.OnTick.Add) == "function" then
-        Events.OnTick.Add(onTick)
         Inline._tickRegistered = true
     end
 end

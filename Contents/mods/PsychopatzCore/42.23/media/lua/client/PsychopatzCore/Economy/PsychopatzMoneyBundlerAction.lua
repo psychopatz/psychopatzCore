@@ -103,11 +103,13 @@ function Action:perform()
         self.character:playSound(self.actionScript:getCompletionSound())
     end
 
-    sendClientCommand(
-        self.character,
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    transport.SendToAuthority(
         MoneyBundler.COMMAND_MODULE,
         self.command,
-        {}
+        {},
+        self.character
     )
     if ISInventoryPage and ISInventoryPage.dirtyUI then
         ISInventoryPage.dirtyUI()

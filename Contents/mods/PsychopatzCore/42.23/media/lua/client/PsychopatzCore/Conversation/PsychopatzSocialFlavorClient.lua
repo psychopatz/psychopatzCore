@@ -274,11 +274,12 @@ end
 
 if not Client.TickRegistered then
     local _tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not _tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        _tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
     if _tickBus and type(_tickBus.Subscribe) == "function" then
         _tickBus.Subscribe("pc.social_flavor_client", onTickPump, { priority = 85 })
-        Client.TickRegistered = true
-    elseif Events and Events.OnTick then
-        Events.OnTick.Add(onTickPump)
         Client.TickRegistered = true
     end
 end

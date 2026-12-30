@@ -2,7 +2,7 @@
 -- Device skins and window lifetime live in PsychopatzRadioOSDevice so that
 -- extensions cannot accidentally acquire ownership of physical radio state.
 
-local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.RadioOS = PsychopatzCore.RadioOS or {}
 
@@ -11,11 +11,29 @@ local Model = OS.Model or require
     "PsychopatzCore/UI/Radio/OS/PsychopatzRadioOSModel"
 OS.Model = Model
 
+local function sortByOrder(left, right)
+    local leftOrder = tonumber(left.order) or 1000
+    local rightOrder = tonumber(right.order) or 1000
+    if leftOrder == rightOrder then return left.id < right.id end
+    return leftOrder < rightOrder
+end
+
+local appStore = PC_Registry.GetOrCreate("core.radio_os.apps", {
+    onDuplicate = "replace",
+    orderBy = sortByOrder,
+})
+local providerStore = PC_Registry.GetOrCreate("core.radio_os.contact_providers", {
+    onDuplicate = "replace",
+    orderBy = sortByOrder,
+})
+
 local registry = OS._registry or {}
-registry.apps = registry.apps or {}
-registry.appOrder = registry.appOrder or {}
-registry.providers = registry.providers or {}
-registry.providerOrder = registry.providerOrder or {}
+registry.appStore = appStore
+registry.providerStore = providerStore
+registry.apps = appStore._entries
+registry.appOrder = appStore:Ids()
+registry.providers = providerStore._entries
+registry.providerOrder = providerStore:Ids()
 registry.skins = registry.skins or {}
 registry.skinsByFullType = registry.skinsByFullType or {}
 registry.windows = registry.windows or {}
@@ -36,35 +54,6 @@ local function shallowDefinition(definition)
     return result
 end
 
-local _activeOrderStore = nil
-
-local function sortByOrder(left, right)
-    local leftOrder = tonumber(left.order) or 1000
-    local rightOrder = tonumber(right.order) or 1000
-    if leftOrder == rightOrder then return left.id < right.id end
-    return leftOrder < rightOrder
-end
-
-local function compareActiveStoreIDs(leftID, rightID)
-    local store = _activeOrderStore
-    return sortByOrder(store and store[leftID], store and store[rightID])
-end
-
-local function removeOrdered(order, id)
-    for index = #order, 1, -1 do
-        if order[index] == id then table.remove(order, index) end
-    end
-end
-
-local function replaceDefinition(store, order, definition)
-    local id = definition.id
-    if not store[id] then order[#order + 1] = id end
-    store[id] = shallowDefinition(definition)
-    _activeOrderStore = store
-    PC_Util.sort(order, compareActiveStoreIDs)
-    _activeOrderStore = nil
-end
-
 local function safePredicate(predicate, ...)
     if type(predicate) ~= "function" then return true end
     local ok, accepted = pcall(predicate, ...)
@@ -80,27 +69,31 @@ function OS.RegisterApp(definition)
         log("ignored invalid app registration")
         return false, "invalid_definition"
     end
-    replaceDefinition(registry.apps, registry.appOrder, definition)
+    appStore:Register(definition.id, shallowDefinition(definition), {
+        owner = definition.ownerModID,
+        replace = true,
+    })
+    registry.appOrder = appStore:Ids()
     registry.revision = registry.revision + 1
     return true
 end
 
 function OS.UnregisterApp(id)
-    if not registry.apps[id] then return false end
-    registry.apps[id] = nil
-    removeOrdered(registry.appOrder, id)
+    if not appStore:Unregister(id) then return false end
+    registry.appOrder = appStore:Ids()
     registry.revision = registry.revision + 1
     return true
 end
 
 function OS.GetApp(id)
-    return registry.apps[id]
+    return appStore:Get(id)
 end
 
 function OS.ListApps(context)
     local result = {}
-    for _, id in ipairs(registry.appOrder) do
-        local app = registry.apps[id]
+    local list = appStore:List()
+    for i = 1, #list do
+        local app = list[i]
         if app and safePredicate(app.isAvailable, context) then
             result[#result + 1] = app
         end
@@ -115,27 +108,31 @@ function OS.RegisterContactProvider(definition)
         log("ignored invalid contact-provider registration")
         return false, "invalid_definition"
     end
-    replaceDefinition(registry.providers, registry.providerOrder, definition)
+    providerStore:Register(definition.id, shallowDefinition(definition), {
+        owner = definition.ownerModID,
+        replace = true,
+    })
+    registry.providerOrder = providerStore:Ids()
     registry.revision = registry.revision + 1
     return true
 end
 
 function OS.UnregisterContactProvider(id)
-    if not registry.providers[id] then return false end
-    registry.providers[id] = nil
-    removeOrdered(registry.providerOrder, id)
+    if not providerStore:Unregister(id) then return false end
+    registry.providerOrder = providerStore:Ids()
     registry.revision = registry.revision + 1
     return true
 end
 
 function OS.GetContactProvider(id)
-    return registry.providers[id]
+    return providerStore:Get(id)
 end
 
 function OS.ListContactProviders(context)
     local result = {}
-    for _, id in ipairs(registry.providerOrder) do
-        local provider = registry.providers[id]
+    local list = providerStore:List()
+    for i = 1, #list do
+        local provider = list[i]
         if provider and safePredicate(provider.isAvailable, context) then
             result[#result + 1] = provider
         end

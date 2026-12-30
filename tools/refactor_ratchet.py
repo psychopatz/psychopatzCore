@@ -35,6 +35,8 @@ REQUIRE_RE = re.compile(
 BARE_SORT_RE = re.compile(r"""\btable\.sort\s*\(""")
 INLINE_SORT_CLOSURE_RE = re.compile(r"""\btable\.sort\s*\([^,\n]+,\s*function\s*\(""")
 RAW_ROLE_CALL_RE = re.compile(r"""\b(?:isServer|isClient)\s*\(\s*\)""")
+RAW_SEND_CLIENT_RE = re.compile(r"""(?<![.:])\bsendClientCommand\s*\(""")
+RAW_SEND_SERVER_RE = re.compile(r"""(?<![.:])\bsendServerCommand\s*\(""")
 RETIRED_CONVO_RE = re.compile(
     r"""\b(?:PsychopatzConversationRegistry|PNC_DialogueMicroBeatDirector|"""
     r"""CONTEXT_INDEX_GROUP_ID|CategoryOwnership|PNC_ConversationSelector|"""
@@ -50,6 +52,7 @@ LEGACY_FILENAME_RE = re.compile(
 )
 AUTOLOAD_CODE_RE = re.compile(
     r"""(Events\.[A-Za-z0-9_]+\.Add\s*\(|"""
+    r"""\b_?[Tt]ick[Bb]us\.Subscribe\s*\(|"""
     r"""\.Register[A-Za-z0-9_]*\s*\(|"""
     r"""Dialogue\.(Register|Add|Pack|Story|Topic|Overlay|Set)|"""
     r"""DialogueStories\.|DialogueCircle\.|"""
@@ -102,6 +105,8 @@ RATCHET_METRICS = (
     "stray_media_artifacts",
     "duplicate_mod_paths",
     "raw_isServer_isClient",
+    "raw_sendClientCommand",
+    "raw_sendServerCommand",
     "retired_convo_block_refs",
     "prod_test_helpers",
 )
@@ -109,6 +114,8 @@ RATCHET_METRICS = (
 ZERO_GUARD_METRICS = (
     "duplicate_mod_paths",
     "raw_isServer_isClient",
+    "raw_sendClientCommand",
+    "raw_sendServerCommand",
     "retired_convo_block_refs",
     "prod_test_helpers",
 )
@@ -322,6 +329,8 @@ def scan_repo(
         "stray_media_artifacts": 0,
         "duplicate_mod_paths": 0,
         "raw_isServer_isClient": 0,
+        "raw_sendClientCommand": 0,
+        "raw_sendServerCommand": 0,
         "retired_convo_block_refs": 0,
         "prod_test_helpers": 0,
         "dialogue_files": 0,
@@ -461,8 +470,11 @@ def scan_repo(
                 sort_lines = []
                 closure_count = 0
                 raw_role_lines = []
+                raw_send_client_lines = []
+                raw_send_server_lines = []
                 retired_convo_hits: list[str] = []
                 is_runtime_role_owner = fn == "PC_RuntimeRole.lua"
+                is_transport_owner = fn == "PC_Transport.lua"
                 for idx, line in enumerate(code_no_comments.splitlines(), start=1):
                     if BARE_SORT_RE.search(line):
                         sort_lines.append(idx)
@@ -470,6 +482,10 @@ def scan_repo(
                             closure_count += 1
                     if not is_runtime_role_owner and RAW_ROLE_CALL_RE.search(line):
                         raw_role_lines.append(idx)
+                    if not is_transport_owner and RAW_SEND_CLIENT_RE.search(line):
+                        raw_send_client_lines.append(idx)
+                    if not is_transport_owner and RAW_SEND_SERVER_RE.search(line):
+                        raw_send_server_lines.append(idx)
                     for m in RETIRED_CONVO_RE.finditer(line):
                         retired_convo_hits.append(f"{m.group(0)}@{idx}")
                 if sort_lines:
@@ -482,6 +498,16 @@ def scan_repo(
                     metrics["raw_isServer_isClient"] += len(raw_role_lines)
                     details["guards"].append(
                         {"guard": "raw_isServer_isClient", "path": rel_path, "hits": raw_role_lines}
+                    )
+                if raw_send_client_lines:
+                    metrics["raw_sendClientCommand"] += len(raw_send_client_lines)
+                    details["guards"].append(
+                        {"guard": "raw_sendClientCommand", "path": rel_path, "hits": raw_send_client_lines}
+                    )
+                if raw_send_server_lines:
+                    metrics["raw_sendServerCommand"] += len(raw_send_server_lines)
+                    details["guards"].append(
+                        {"guard": "raw_sendServerCommand", "path": rel_path, "hits": raw_send_server_lines}
                     )
                 if retired_convo_hits:
                     metrics["retired_convo_block_refs"] += len(retired_convo_hits)

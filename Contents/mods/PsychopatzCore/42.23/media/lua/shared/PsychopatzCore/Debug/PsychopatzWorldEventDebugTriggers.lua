@@ -148,10 +148,6 @@ local function sendCommandToAuthority(command, payload)
     if transport and type(transport.SendToAuthority) == "function" then
         return transport.SendToAuthority(modID, command, payload or {})
     end
-    if type(sendClientCommand) == "function" then
-        sendClientCommand(modID, command, payload or {})
-        return true
-    end
     return false, "transport_unavailable"
 end
 

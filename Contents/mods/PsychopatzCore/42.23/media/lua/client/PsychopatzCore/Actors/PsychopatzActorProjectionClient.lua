@@ -23,7 +23,9 @@ end
 
 function Client.Request(sourceID, options)
     local player = localPlayer()
-    if not player or type(sendClientCommand) ~= "function" then
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    if not player or not transport or not transport.CanSendToAuthority(commandModule(), Client.COMMAND_REQUEST) then
         return false, "client_transport_unavailable"
     end
     options = type(options) == "table" and options or {}
@@ -38,7 +40,8 @@ function Client.Request(sourceID, options)
             end
         end
     end
-    sendClientCommand(player, commandModule(), Client.COMMAND_REQUEST, args)
+    local ok, reason = transport.SendToAuthority(commandModule(), Client.COMMAND_REQUEST, args, player)
+    if not ok then return false, reason or "client_transport_unavailable" end
     return true
 end
 

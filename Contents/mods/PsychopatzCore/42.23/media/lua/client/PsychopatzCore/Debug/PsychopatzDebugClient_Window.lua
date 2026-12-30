@@ -66,9 +66,10 @@ end
 
 local function applyDebugAccess(enabled, player)
     Debug.SetLocalOverride(enabled, player)
-    if player and sendClientCommand then
-        sendClientCommand(player, Core.COMMAND_MODULE,
-            Debug.COMMAND, { enabled = enabled })
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    if player and transport and type(transport.SendToAuthority) == "function" then
+        transport.SendToAuthority(Core.COMMAND_MODULE, Debug.COMMAND, { enabled = enabled }, player)
     end
 end
 
@@ -155,7 +156,9 @@ function PsychopatzDebugWindow:onExecute()
     if player then
         local debugAccess = debugAccessState(self)
         applyDebugAccess(debugAccess, player)
-        sendClientCommand(player, Core.COMMAND_MODULE, "GrantPowers", {
+        local transport = (PsychopatzCore and PsychopatzCore.Transport)
+            or require "PsychopatzCore/Runtime/PC_Transport"
+        transport.SendToAuthority(Core.COMMAND_MODULE, "GrantPowers", {
             itemID = self.itemEntry:getText(),
             quantity = tonumber(self.qtyEntry:getText()) or 1,
             doSpawn = self.chkSpawn:isSelected(1),
@@ -165,7 +168,7 @@ function PsychopatzDebugWindow:onExecute()
             qtyMoney = tonumber(self.qtyMoney:getText()) or 100,
             doWalkie = self.chkWalkie:isSelected(1),
             qtyWalkie = tonumber(self.qtyWalkie:getText()) or 1,
-        })
+        }, player)
         _G.PsychopatzNightVisionActive = self.chkNight:isSelected(1)
         if HaloTextHelper then
             HaloTextHelper.addTextWithArrow(player,

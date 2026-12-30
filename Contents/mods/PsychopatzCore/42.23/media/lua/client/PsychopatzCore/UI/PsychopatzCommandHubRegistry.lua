@@ -5,6 +5,7 @@
 -- same catalog without depending on Project Hoomans.
 
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
 
 local _activeOrderIndex = nil
 
@@ -35,7 +36,12 @@ local UI = PsychopatzCore.UI
 local Registry = UI.CommandHubRegistry or {}
 UI.CommandHubRegistry = Registry
 
-Registry.Nodes = Registry.Nodes or {}
+local NodeStore = PC_Registry.GetOrCreate("core.command_hub.nodes", {
+    onDuplicate = "replace",
+    orderBy = compareActionByOrderThenId,
+})
+Registry.Store = NodeStore
+Registry.Nodes = NodeStore._entries
 Registry.Categories = Registry.Categories or {}
 Registry.OrderedCategories = Registry.OrderedCategories or {}
 Registry.Revision = tonumber(Registry.Revision) or 0
@@ -78,14 +84,14 @@ local function sortCategories()
 end
 
 local function ensureNode(id)
-    local node = Registry.Nodes[id]
+    local node = NodeStore:Get(id)
     if not node then
         node = {
             id = id,
             actions = {},
             actionsByID = {},
         }
-        Registry.Nodes[id] = node
+        NodeStore:Register(id, node, { owner = "PsychopatzCore", replace = true })
     else
         node.actions = node.actions or {}
         node.actionsByID = node.actionsByID or {}
@@ -140,6 +146,7 @@ local function registerAction(parentID, definition)
 
     copyDefinition(action, definition)
     action.parentID = parentKey
+    NodeStore:Register(id, action, { owner = action.source, replace = true })
     Registry.Categories[id] = nil
     parent.actionsByID[id] = action
 
@@ -172,6 +179,7 @@ function Registry.RegisterCategory(definition)
     detach(category)
     copyDefinition(category, definition)
     category.parentID = nil
+    NodeStore:Register(id, category, { owner = category.source, replace = true })
     Registry.Categories[id] = category
     sortChildren(category)
     sortCategories()
@@ -283,7 +291,7 @@ function Registry.UnregisterButton(id)
 
     detach(node)
     Registry.Categories[key] = nil
-    Registry.Nodes[key] = nil
+    NodeStore:Unregister(key)
     sortCategories()
     touch()
     return true
@@ -318,7 +326,7 @@ function Registry.UnregisterSource(source)
         end
         detach(node)
         Registry.Categories[id] = nil
-        Registry.Nodes[id] = nil
+        NodeStore:Unregister(id)
         touch()
     end
     for _, id in ipairs(ids) do

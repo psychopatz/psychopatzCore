@@ -234,20 +234,32 @@ function PsychopatzWorldMetadataWindow:prerender()
     self:refreshFromSession()
 end
 
-local function installTick()
-    if Controller.tickInstalled or not Events
-        or not Events.OnTick or not Events.OnTick.Add
-    then
-        return
+local function onWorldMetadataTick()
+    if Controller.session and Controller.session.state == "running" then
+        Controller.session:Step()
     end
+    local window = PsychopatzWorldMetadataWindow.instance
+    if window then window:refreshFromSession() end
+end
+
+local function hasActiveMetadataWork()
+    return (Controller.session and Controller.session.state == "running")
+        or PsychopatzWorldMetadataWindow.instance ~= nil
+end
+
+local function installTick()
+    if Controller.tickInstalled then return end
+    local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
+    if not tickBus or type(tickBus.Subscribe) ~= "function" then return end
     Controller.tickInstalled = true
-    Events.OnTick.Add(function()
-        if Controller.session and Controller.session.state == "running" then
-            Controller.session:Step()
-        end
-        local window = PsychopatzWorldMetadataWindow.instance
-        if window then window:refreshFromSession() end
-    end)
+    tickBus.Subscribe("pc.world_metadata_window", onWorldMetadataTick, {
+        priority = 95,
+        isActive = hasActiveMetadataWork,
+    })
 end
 
 function Controller.Open()

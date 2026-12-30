@@ -250,27 +250,27 @@ end
 
 local function bindDeferredReconcile()
     local event = Events and Events.OnTick
-    local callback
-    local ok
+    local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
     local called = false
 
     if State.deferredTickBound or not event
         or type(event.Add) ~= "function"
+        or not tickBus or type(tickBus.Subscribe) ~= "function"
     then
         return false
     end
 
-    callback = function()
+    local ok = tickBus.Subscribe("pc.money_weight.deferred_reconcile", function()
         if called then return end
         called = true
         MoneyWeight.Apply("OnTick_reconcile")
         State.deferredTickBound = false
-        if type(event.Remove) == "function" then
-            pcall(event.Remove, callback)
-        end
-    end
-
-    ok = pcall(event.Add, callback)
+        tickBus.Unsubscribe("pc.money_weight.deferred_reconcile")
+    end, { priority = 90 })
     if ok then
         State.deferredTickBound = true
         return true

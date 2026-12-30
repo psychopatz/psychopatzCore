@@ -525,6 +525,10 @@ end
 if not Guard._hooksInstalled then
     Guard._hooksInstalled = true
     local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
     if tickBus and type(tickBus.Subscribe) == "function" then
         tickBus.Subscribe("core.ui_danger_guard", function()
             Guard.Update()
@@ -533,11 +537,6 @@ if not Guard._hooksInstalled then
             isActive = Guard.HasOpenGuardedSurface,
             safeBoundary = true,
         })
-        Guard._tickSubscribed = true
-    elseif Events and Events.OnTick and type(Events.OnTick.Add) == "function" then
-        Events.OnTick.Add(function()
-            if Guard.HasOpenGuardedSurface() then Guard.Update() end
-        end)
         Guard._tickSubscribed = true
     end
     if Events then

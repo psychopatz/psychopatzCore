@@ -4,6 +4,7 @@
 -- UI classes, and event hooks. A provider describes primitive records and
 -- presentation callbacks; the renderer consumes that description later.
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
 
 local function compareLayers(left, right)
     if left.order == right.order then return tostring(left.id) < tostring(right.id) end
@@ -26,8 +27,13 @@ local Preview = PsychopatzCore.Preview
 local Registry = Preview.Registry or {}
 Preview.Registry = Registry
 
+local Store = PC_Registry.GetOrCreate("core.preview.providers", {
+    onDuplicate = "replace",
+    orderBy = compareBySourceThenId,
+})
 Registry.VERSION = 1
-Registry.providers = Registry.providers or {}
+Registry.Store = Store
+Registry.providers = Store._entries
 
 local function text(value, fallback)
     value = tostring(value or "")
@@ -142,29 +148,25 @@ end
 function Registry.Register(definition)
     local provider, reason = normalizeProvider(definition)
     if not provider then return false, reason end
-    Registry.providers[provider.id] = provider
+    Store:Register(provider.id, provider, {
+        owner = provider.source,
+        replace = true,
+    })
     return true, provider
 end
 
 function Registry.Unregister(id)
     id = text(id, nil)
     if not id then return false end
-    local existed = Registry.providers[id] ~= nil
-    Registry.providers[id] = nil
-    return existed
+    return Store:Unregister(id)
 end
 
 function Registry.Get(id)
-    return Registry.providers[text(id, "")]
+    return Store:Get(text(id, ""))
 end
 
 function Registry.List()
-    local result = {}
-    for _, provider in pairs(Registry.providers) do
-        result[#result + 1] = provider
-    end
-    PC_Util.sort(result, compareBySourceThenId)
-    return result
+    return Store:List()
 end
 
 local function settingValue(settings, layer)

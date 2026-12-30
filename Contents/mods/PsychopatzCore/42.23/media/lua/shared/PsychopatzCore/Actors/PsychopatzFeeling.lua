@@ -329,6 +329,27 @@ function Feeling.ApplyToDialogueContext(ctx, resolved)
     return ctx
 end
 
+function Feeling.RecordDemeanorAxes(actor, axes, opts)
+    local stimFeeling, stimIntensity, stimReason = Stimuli.FromDemeanorAxes(axes)
+    if not stimFeeling then return nil end
+    opts = type(opts) == "table" and opts or {}
+    local actorID = opts.actorID or (type(actor) == "table"
+        and (actor.coreActorID or actor.actorID or actor.actorId or actor.id)) or nil
+    return Feeling.RecordStimulus(actor, opts.targetKey or "*", {
+        actorID = actorID,
+        feeling = stimFeeling,
+        feelingIntensity = stimIntensity,
+        reason = stimReason,
+        worldAgeHours = opts.worldAgeHours,
+        ttlHours = opts.ttlHours or 6.0,
+    })
+end
+
+function Feeling.ResolveFromDemeanor(actor, demeanor, cond, opts)
+    local actorRef = type(actor) == "table" and actor or { actorID = tostring(opts and opts.actorID or "npc") }
+    return Feeling.Resolve(actorRef, Stimuli.ContextFromDemeanor(actorRef, demeanor, cond, opts))
+end
+
 function Feeling.ComposeWithOpener(poolID, ctx, tokens, seed, opts) return Layers.ComposeWithOpener(Dialogue, poolID, ctx, tokens, seed, opts) end
 function Feeling.FormatTrace(resolved) return Layers.FormatTrace(resolved) end
 function Feeling.AuditCoverage(options)

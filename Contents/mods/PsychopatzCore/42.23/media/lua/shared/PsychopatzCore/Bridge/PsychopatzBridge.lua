@@ -221,7 +221,14 @@ function Bridge.Initialize(options)
     registerBuiltins()
     Bridge.lifecycle = "STARTING"
     Bridge.RefreshRuntimeState()
-    if Events and Events.OnTick and Events.OnTick.Add then Events.OnTick.Add(onTick) end
+    local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
+    if tickBus and type(tickBus.Subscribe) == "function" then
+        tickBus.Subscribe("pc.bridge", onTick, { priority = 80 })
+    end
     if Events and Events.OnMainMenuEnter and Events.OnMainMenuEnter.Add then
         Events.OnMainMenuEnter.Add(Bridge.Shutdown)
     end
@@ -240,7 +247,14 @@ end
 function Bridge.Shutdown()
     if Bridge.lifecycle == "UNLOADED" then return false end
     Bridge.lifecycle = "SHUTTING_DOWN"
-    if Events and Events.OnTick and Events.OnTick.Remove then Events.OnTick.Remove(onTick) end
+    local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
+    if tickBus and type(tickBus.Unsubscribe) == "function" then
+        tickBus.Unsubscribe("pc.bridge")
+    end
     if Events and Events.OnMainMenuEnter and Events.OnMainMenuEnter.Remove then
         Events.OnMainMenuEnter.Remove(Bridge.Shutdown)
     end

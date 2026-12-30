@@ -2,12 +2,6 @@
 --
 -- Displays all pinned MapTracking entries separated into clean tabs:
 --   ALL | COLONISTS | TRADERS | CONTACTS | SETTLEMENTS | PLACES | QUESTS
--- Features:
---   * Entity rows render the live 3D face portrait (PsychopatzPortraitPanel)
---   * Settlements & Places render crisp icon badges (tent.png / roadblock.png)
---   * Toggleable & sticky open state: reopening the World Map restores the hub
---     at its last position & category tab when toggled ON (persisted to player ModData)
---   * Per-row [ Locate / Stop ] (drives Core EventMarkers arrow), [ Focus ], [ X ]
 -- Kahlua2-safe Lua 5.1.
 
 pcall(require, "ISUI/ISPanel")
@@ -17,7 +11,6 @@ local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local Tracking = require "PsychopatzCore/World/PsychopatzMapTracking"
 local Navigator = require "PsychopatzCore/UI/Map/PsychopatzMapTrackingNavigator"
 local Client = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldClient"
-local Host = require "PsychopatzCore/UI/Map/PsychopatzMapHost"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.MapTrackingHub = PsychopatzCore.MapTrackingHub or {}
@@ -28,273 +21,14 @@ Hub._pinnedOpen = Hub._pinnedOpen == true
 Hub._savedState = Hub._savedState or nil
 Hub._hydratedPlayer = Hub._hydratedPlayer or nil
 
-local DEFAULT_WIDTH = 420
-local MAX_VISIBLE_ROWS = 7
-local ROW_HEIGHT = 50
-local HEADER_HEIGHT = 64
-local FOOTER_HEIGHT = 46
-local PORTRAIT_SIZE = 36
+require "PsychopatzCore/UI/Map/PsychopatzMapTrackingHub_Model"
 
-local CATEGORY_LABELS = {
-    all = "ALL",
-    colonist = "COLONISTS",
-    trader = "TRADERS",
-    survivor = "CONTACTS",
-    settlement = "SETTLEMENTS",
-    base = "SETTLEMENTS",
-    place = "PLACES",
-    waypoint = "PLACES",
-    event = "EVENTS",
-    ambush = "EVENTS",
-    trap = "EVENTS",
-    sos = "EVENTS",
-    distress = "EVENTS",
-    signal = "EVENTS",
-    companion = "SQUAD",
-    quest = "QUESTS",
-    objective = "QUESTS",
-}
-
-local CATEGORY_ORDER = {
-    all = 1,
-    colonist = 2,
-    trader = 3,
-    survivor = 4,
-    settlement = 5,
-    place = 6,
-    event = 7,
-    quest = 8,
-    companion = 9,
-}
-
-local CATEGORY_ICON_FILES = {
-    settlement = "tent.png",
-    base = "tent.png",
-    place = "roadblock.png",
-    waypoint = "roadblock.png",
-    event = "raid.png",
-    ambush = "raid.png",
-    trap = "thief.png",
-    sos = "defend.png",
-    distress = "defend.png",
-    signal = "raid.png",
-    colonist = "crew.png",
-    companion = "crew.png",
-    trader = "loot.png",
-    survivor = "friend.png",
-    quest = "defend.png",
-    objective = "defend.png",
-}
-
-local function normalizeTabCategory(cat)
-    local c = string.lower(tostring(cat or "place"))
-    if c == "base" then return "settlement" end
-    if c == "waypoint" then return "place" end
-    if c == "objective" then return "quest" end
-    if c == "event" then return "event" end
-    local evtReg = PsychopatzCore and PsychopatzCore.MapEventTypes or nil
-    if evtReg and type(evtReg.Has) == "function" and evtReg.Has(c) then
-        return "event"
-    end
-    if c == "ambush" or c == "trap" or c == "sos" or c == "distress" or c == "signal" then
-        return "event"
-    end
-    if c == "" then return "place" end
-    return c
-end
-
-local function compareCategories(a, b)
-    local oa = CATEGORY_ORDER[a] or 50
-    local ob = CATEGORY_ORDER[b] or 50
-    if oa ~= ob then return oa < ob end
-    return tostring(a) < tostring(b)
-end
-
-local function tr(key, fallback)
-    local translation = PsychopatzCore and PsychopatzCore.Translation
-    if translation and type(translation.GetKey) == "function" then
-        local ok, value = pcall(translation.GetKey, key, fallback)
-        if ok and type(value) == "string" and value ~= "" then return value end
-    end
-    return fallback or key
-end
-
-local function nowMs()
-    if type(getTimestampMs) == "function" then
-        local v = tonumber(getTimestampMs())
-        if v then return v end
-    end
-    if type(getTimeInMillis) == "function" then
-        local v = tonumber(getTimeInMillis())
-        if v then return v end
-    end
-    return 0
-end
-
-local function currentPlayer()
-    if type(getSpecificPlayer) == "function" then
-        local p = getSpecificPlayer(0)
-        if p then return p end
-    end
-    if type(getPlayer) == "function" then return getPlayer() end
-    return nil
-end
-
-local function readPersistedState(player)
-    local p = player or currentPlayer()
-    if not p then return Hub._savedState end
-    if Hub._hydratedPlayer == p and type(Hub._savedState) == "table" then
-        return Hub._savedState
-    end
-    Hub._hydratedPlayer = p
-    if type(p.getModData) == "function" then
-        local ok, md = pcall(p.getModData, p)
-        if ok and type(md) == "table" and type(md[Hub.MODDATA_KEY]) == "table" then
-            local saved = md[Hub.MODDATA_KEY]
-            Hub._savedState = {
-                open = saved.open == true,
-                x = tonumber(saved.x),
-                y = tonumber(saved.y),
-                category = type(saved.category) == "string" and saved.category or "all",
-            }
-            Hub._pinnedOpen = Hub._savedState.open == true
-            return Hub._savedState
-        end
-    end
-    Hub._savedState = { open = Hub._pinnedOpen == true, category = "all" }
-    return Hub._savedState
-end
-
-local function savePersistedState(patch, player)
-    local st = readPersistedState(player) or { open = false, category = "all" }
-    if type(patch) == "table" then
-        if patch.open ~= nil then st.open = patch.open == true end
-        if tonumber(patch.x) ~= nil then st.x = math.floor(tonumber(patch.x)) end
-        if tonumber(patch.y) ~= nil then st.y = math.floor(tonumber(patch.y)) end
-        if type(patch.category) == "string" and patch.category ~= "" then
-            st.category = patch.category
-        end
-    end
-    Hub._savedState = st
-    Hub._pinnedOpen = st.open == true
-    local p = player or currentPlayer()
-    if p and type(p.getModData) == "function" then
-        local ok, md = pcall(p.getModData, p)
-        if ok and type(md) == "table" then
-            md[Hub.MODDATA_KEY] = {
-                open = st.open == true,
-                x = st.x,
-                y = st.y,
-                category = st.category,
-            }
-        end
-    end
-    return st
-end
-
-function Hub.IsPinnedOpen(player)
-    local st = readPersistedState(player)
-    return (st and st.open == true) or Hub._pinnedOpen == true
-end
-
-function Hub.SetPinnedOpen(open, player)
-    savePersistedState({ open = open == true }, player)
-    return Hub._pinnedOpen
-end
-
-local function resolvePortraitPanelClass()
-    local ui = PsychopatzCore and PsychopatzCore.UI or nil
-    if ui and type(ui.PortraitPanel) == "table" and type(ui.PortraitPanel.new) == "function" then
-        return ui.PortraitPanel
-    end
-    local ok, loaded = pcall(require, "PsychopatzCore/UI/Components/PsychopatzPortraitPanel")
-    if ok and type(loaded) == "table" and type(loaded.new) == "function" then
-        return loaded
-    end
-    return nil
-end
-
-local function resolveCategoryIconTexture(row)
-    if type(getTexture) ~= "function" then return nil end
-    local meta = type(row.meta) == "table" and row.meta or nil
-    local iconName = meta and meta.markerIcon or nil
-    if not iconName then
-        local evtReg = PsychopatzCore and PsychopatzCore.MapEventTypes or nil
-        if evtReg and type(evtReg.Get) == "function" then
-            local def = (meta and meta.eventType and evtReg.Get(meta.eventType))
-                or evtReg.Get(row.category)
-            if def and def.markerIcon then
-                iconName = def.markerIcon
-            end
-        end
-    end
-    iconName = iconName
-        or CATEGORY_ICON_FILES[tostring(row.category or "place")]
-        or CATEGORY_ICON_FILES[normalizeTabCategory(row.category)]
-        or "roadblock.png"
-    return getTexture("media/ui/EventMarkers/" .. tostring(iconName))
-end
-
-local function focusPinOnMap(map, row)
-    if type(row) ~= "table" then return false end
-    Tracking.SetFocus(row.id)
-    if row.kind == "actor" and row.actorID and Client and type(Client.SetSelected) == "function" then
-        Client.SetSelected(row.actorID)
-    end
-    if map and map.mapAPI and tonumber(row.x) ~= nil and tonumber(row.y) ~= nil then
-        if type(map.mapAPI.centerOn) == "function" then
-            pcall(map.mapAPI.centerOn, map.mapAPI, tonumber(row.x), tonumber(row.y))
-        end
-    end
-    return true
-end
-
-local function formatFreqText(khz)
-    local n = tonumber(khz)
-    if not n or n <= 0 then return nil end
-    return string.format("%.1f MHz", n / 1000.0)
-end
-
-local function formatRemainingText(row)
-    if row.expiresAtHours == nil then
-        if row.isAutoManaged == true and row.category == "colonist" then
-            return "LIVE"
-        end
-        return nil
-    end
-    local rem = tonumber(row.remainingHours)
-    if rem == nil then return nil end
-    local totalMins = math.max(1, math.floor(rem * 60 + 0.5))
-    local hrs = math.floor(totalMins / 60)
-    local mins = totalMins % 60
-    if hrs > 0 then
-        return string.format("%dh %02dm", hrs, mins)
-    end
-    return string.format("%dm", mins)
-end
-
-local function buildSubtitleLine(row)
-    local parts = {}
-    if row.status and tostring(row.status) ~= "" then
-        parts[#parts + 1] = string.upper(tostring(row.status))
-    elseif row.category and tostring(row.category) ~= "" then
-        parts[#parts + 1] = string.upper(tostring(row.category))
-    end
-    local freq = formatFreqText(row.frequencyKhz)
-    if freq then parts[#parts + 1] = freq end
-    if row.bearing and row.distBand then
-        if row.bearing == "HERE" then
-            parts[#parts + 1] = "NEARBY"
-        else
-            parts[#parts + 1] = tostring(row.bearing) .. " " .. tostring(row.distBand)
-        end
-    elseif row.subtitle and tostring(row.subtitle) ~= "" then
-        parts[#parts + 1] = tostring(row.subtitle)
-    end
-    local remText = formatRemainingText(row)
-    if remText then parts[#parts + 1] = remText end
-    return table.concat(parts, " | ")
-end
+local I = Hub.Internal
+local MAX_VISIBLE_ROWS = I.MAX_VISIBLE_ROWS
+local ROW_HEIGHT = I.ROW_HEIGHT
+local HEADER_HEIGHT = I.HEADER_HEIGHT
+local FOOTER_HEIGHT = I.FOOTER_HEIGHT
+local PORTRAIT_SIZE = I.PORTRAIT_SIZE
 
 local BasePanel = ISPanel or {
     derive = function(_, name)
@@ -323,7 +57,7 @@ function Window:createChildren()
     if ISButton and type(ISButton.new) == "function" then
         self.clearAllButton = ISButton:new(
             10, 0, 108, 26,
-            tr("UI_PsychopatzMapTracking_ClearAll", "Clear Timed"),
+            I.tr("UI_PsychopatzMapTracking_ClearAll", "Clear Timed"),
             self, Window.onClearAll
         )
         self.clearAllButton:initialise()
@@ -332,7 +66,7 @@ function Window:createChildren()
 
         self.closeButton = ISButton:new(
             self.width - 78, 0, 68, 26,
-            tr("UI_PsychopatzMapTools_Close", "Close"),
+            I.tr("UI_PsychopatzMapTools_Close", "Close"),
             self, Window.onClosePressed
         )
         self.closeButton:initialise()
@@ -368,7 +102,7 @@ end
 function Window:onFilterClicked(button)
     local cat = button and button._filterCategory or "all"
     self.activeCategory = cat
-    savePersistedState({ category = cat })
+    I.savePersistedState({ category = cat })
     self:refreshData(true)
     return true
 end
@@ -377,7 +111,7 @@ function Window:onRowLocateClicked(button)
     local row = button and button._trackingRow or nil
     if not row or not Navigator or type(Navigator.ToggleNavigate) ~= "function" then return false end
     Navigator.ToggleNavigate(row.id)
-    focusPinOnMap(self.map, row)
+    I.focusPinOnMap(self.map, row)
     self:refreshData(true)
     return true
 end
@@ -385,7 +119,7 @@ end
 function Window:onRowFocusClicked(button)
     local row = button and button._trackingRow or nil
     if not row then return false end
-    focusPinOnMap(self.map, row)
+    I.focusPinOnMap(self.map, row)
     self:refreshData(true)
     return true
 end
@@ -406,7 +140,7 @@ function Window:onRowRemoveClicked(button)
 end
 
 function Window:refreshData(force)
-    local now = nowMs()
+    local now = I.nowMs()
     local rev = Tracking.GetRevision()
     if not force and self._lastRev == rev and now > 0 and self._lastRefreshAt
         and (now - self._lastRefreshAt) < 500
@@ -422,14 +156,14 @@ function Window:refreshData(force)
     local cats = { "all" }
     local extras = {}
     for i = 1, #allRows do
-        local c = normalizeTabCategory(allRows[i].category)
+        local c = I.normalizeTabCategory(allRows[i].category)
         allRows[i].tabCategory = c
         if c ~= "" and not catsMap[c] then
             catsMap[c] = true
             extras[#extras + 1] = c
         end
     end
-    PCUtil.sort(extras, compareCategories)
+    PCUtil.sort(extras, I.compareCategories)
     for i = 1, #extras do cats[#cats + 1] = extras[i] end
     if not catsMap[self.activeCategory or "all"] then
         self.activeCategory = "all"
@@ -458,7 +192,7 @@ function Window:syncRowPortrait(index, row, y)
         end
         return false
     end
-    local PortraitPanel = resolvePortraitPanelClass()
+    local PortraitPanel = I.resolvePortraitPanelClass()
     if not PortraitPanel then
         self.rowPortraitActive[index] = false
         return false
@@ -504,13 +238,12 @@ end
 function Window:syncControls()
     if not ISButton or type(ISButton.new) ~= "function" then return end
 
-    -- Category filter pills (auto-wrap if many tabs exist)
     local fx = 10
     local fy = 34
     for i = 1, #(self.categories or {}) do
         local cat = self.categories[i]
         local btn = self.filterButtons[i]
-        local label = CATEGORY_LABELS[cat] or string.upper(cat)
+        local label = I.CATEGORY_LABELS[cat] or string.upper(cat)
         local bw = math.max(48, #label * 7 + 14)
         if (fx + bw) > (self.width - 10) and fx > 10 then
             fx = 10
@@ -647,7 +380,7 @@ function Window:onMouseDown(x, y)
         local idx = math.floor((y - top) / ROW_HEIGHT) + 1
         local row = self.rows and self.rows[idx] or nil
         if row then
-            focusPinOnMap(self.map, row)
+            I.focusPinOnMap(self.map, row)
             self:refreshData(true)
             return true
         end
@@ -658,26 +391,7 @@ end
 
 function Window:onMouseUp(x, y)
     if ISPanel and ISPanel.onMouseUp then ISPanel.onMouseUp(self, x, y) end
-    savePersistedState({ x = self.x, y = self.y })
-end
-
-local function resolveRadioBadge()
-    local rds = PsychopatzCore and PsychopatzCore.RadioDeviceState or nil
-    local p = currentPlayer()
-    if not rds or not p or type(rds.FindActivePlayerDevice) ~= "function" then
-        return nil, nil
-    end
-    local dev = rds.FindActivePlayerDevice(p)
-    if not dev then
-        return "RADIO: OFF", { r = 0.92, g = 0.36, b = 0.34 }
-    end
-    if type(rds.IsStationaryHam) == "function" and rds.IsStationaryHam(dev) then
-        return "HAM: ON", { r = 0.22, g = 0.90, b = 1.00 }
-    end
-    if type(rds.GetActiveBaseRepeater) == "function" and rds.GetActiveBaseRepeater(p) ~= nil then
-        return "HAM RELAY", { r = 0.22, g = 0.90, b = 1.00 }
-    end
-    return "RADIO: ON", { r = 0.32, g = 0.94, b = 0.56 }
+    I.savePersistedState({ x = self.x, y = self.y })
 end
 
 function Window:prerender()
@@ -686,11 +400,11 @@ function Window:prerender()
 
     self:drawRect(0, 0, self.width, self.height, 0.95, 0.03, 0.04, 0.05)
     self:drawRectBorder(0, 0, self.width, self.height, 0.95, 0.28, 0.65, 0.92)
-    local title = tr("UI_PsychopatzMapTracking_Title", "Tracked Targets")
+    local title = I.tr("UI_PsychopatzMapTracking_Title", "Tracked Targets")
         .. " (" .. tostring(self.allCount or 0) .. ")"
     self:drawText(title, 12, 10, 0.95, 0.97, 1.0, 1.0, UIFont.Medium)
 
-    local badgeText, badgeCol = resolveRadioBadge()
+    local badgeText, badgeCol = I.resolveRadioBadge()
     if badgeText and badgeCol then
         local bw = math.max(76, #badgeText * 7 + 14)
         local bx = self.width - bw - 10
@@ -706,7 +420,7 @@ function Window:prerender()
     local y = self._bodyTop or HEADER_HEIGHT
     if showCount == 0 then
         self:drawText(
-            tr("UI_PsychopatzMapTracking_Empty", "No active tracks. Power on a radio or call a contact."),
+            I.tr("UI_PsychopatzMapTracking_Empty", "No active tracks. Power on a radio or call a contact."),
             12, y + 14, 0.68, 0.74, 0.80, 1.0, UIFont.Small
         )
         return
@@ -731,7 +445,7 @@ function Window:prerender()
         self:drawRectBorder(avatarX, avatarY, PORTRAIT_SIZE, PORTRAIT_SIZE, 0.90, col.r, col.g, col.b)
 
         if self.rowPortraitActive[i] ~= true then
-            local tex = resolveCategoryIconTexture(row)
+            local tex = I.resolveCategoryIconTexture(row)
             if tex and self.drawTextureScaledAspect then
                 local pad = 4
                 self:drawTextureScaledAspect(tex, avatarX + pad, avatarY + pad,
@@ -743,7 +457,7 @@ function Window:prerender()
         end
 
         self:drawText(tostring(row.label or "Unknown"), 54, y + 8, 0.96, 0.98, 1.0, 1.0, UIFont.Small)
-        local sub = buildSubtitleLine(row)
+        local sub = I.buildSubtitleLine(row)
         if sub ~= "" then
             self:drawText(sub, 54, y + 26, 0.72, 0.80, 0.88, 1.0, UIFont.Small)
         end
@@ -752,7 +466,7 @@ function Window:prerender()
 end
 
 function Window:close()
-    savePersistedState({ x = self.x, y = self.y })
+    I.savePersistedState({ x = self.x, y = self.y })
     if self.setVisible then self:setVisible(false) end
     if self.removeFromUIManager then self:removeFromUIManager() end
     if Hub.instance == self then Hub.instance = nil end
@@ -772,200 +486,6 @@ function Window:new(x, y, width, height, map, activeCategory)
     return o
 end
 
-function Hub.Open(map, opts)
-    opts = type(opts) == "table" and opts or {}
-    if opts.persist ~= false then
-        Hub.SetPinnedOpen(true)
-    end
-    if Hub.instance then
-        Hub.instance.map = map or Hub.instance.map
-        Hub.instance:refreshData(true)
-        if Hub.instance.bringToTop then Hub.instance:bringToTop() end
-        return Hub.instance
-    end
-    local st = readPersistedState() or {}
-    local core = type(getCore) == "function" and getCore() or nil
-    local sw = core and type(core.getScreenWidth) == "function" and tonumber(core:getScreenWidth()) or 1280
-    local sh = core and type(core.getScreenHeight) == "function" and tonumber(core:getScreenHeight()) or 720
-    local x = tonumber(st.x) or 18
-    local y = tonumber(st.y) or math.max(90, math.floor(sh * 0.42))
-    x = math.max(8, math.min(sw - DEFAULT_WIDTH - 8, x))
-    y = math.max(48, math.min(sh - 160, y))
-    local modal = Window:new(x, y, DEFAULT_WIDTH, HEADER_HEIGHT + ROW_HEIGHT + FOOTER_HEIGHT, map, st.category or "all")
-    if modal.initialise then modal:initialise() end
-    if modal.instantiate then modal:instantiate() end
-    if modal.addToUIManager then modal:addToUIManager() end
-    if modal.setAlwaysOnTop then modal:setAlwaysOnTop(true) end
-    if modal.bringToTop then modal:bringToTop() end
-    Hub.instance = modal
-    return modal
-end
-
-function Hub.Close(preservePinned)
-    if preservePinned ~= true then
-        Hub.SetPinnedOpen(false)
-    end
-    if Hub.instance and type(Hub.instance.close) == "function" then
-        Hub.instance:close()
-    end
-    Hub.instance = nil
-    return true
-end
-
-function Hub.HideForMapClose()
-    return Hub.Close(true)
-end
-
-function Hub.OnMapOpen(map)
-    if Hub.IsPinnedOpen() then
-        return Hub.Open(map, { persist = false })
-    end
-    return nil
-end
-
-function Hub.Toggle(map)
-    if Hub.instance then
-        Hub.Close(false)
-        return false
-    end
-    return Hub.Open(map, { persist = true }) ~= nil
-end
-
-local PIN_DOT_TEXTURE = getTexture and getTexture("media/ui/circle.png") or nil
-
-local function drawPinCircleRing(map, cx, cy, radius, r, g, b, a)
-    if map.javaObject and map.javaObject.DrawLine then
-        local segments = 24
-        local step = (math.pi * 2) / segments
-        local prevX = cx + radius
-        local prevY = cy
-        for i = 1, segments do
-            local ang = step * i
-            local nx = cx + math.cos(ang) * radius
-            local ny = cy + math.sin(ang) * radius
-            map.javaObject:DrawLine(nil, prevX, prevY, nx, ny, 2, r, g, b, a)
-            prevX, prevY = nx, ny
-        end
-        return true
-    end
-    return false
-end
-
--- Core World Map overlay for non-actor pins (settlements, places, quests/objectives).
-local function renderNonActorPins(map)
-    if not map or not map.mapAPI then return end
-    local rows = Tracking.ResolveAll(nil, {})
-    local t = nowMs()
-    local pulse = 0.5 + 0.5 * math.sin((t % 2000) / 2000 * math.pi * 2)
-    for i = 1, #rows do
-        local row = rows[i]
-        if row.kind ~= "actor" and tonumber(row.x) ~= nil and tonumber(row.y) ~= nil then
-            local sx = map.mapAPI:worldToUIX(tonumber(row.x), tonumber(row.y))
-            local sy = map.mapAPI:worldToUIY(tonumber(row.x), tonumber(row.y))
-            local col = row.color or { r = 0.98, g = 0.62, b = 0.20, a = 1.0 }
-            local searchRadius = type(row.meta) == "table" and tonumber(row.meta.radius) or nil
-            if searchRadius and searchRadius > 0 then
-                local edgeX = map.mapAPI:worldToUIX(tonumber(row.x) + searchRadius, tonumber(row.y))
-                local uiRadius = math.max(12, math.abs(edgeX - sx))
-                if PIN_DOT_TEXTURE and map.drawTextureScaledAspect then
-                    map:drawTextureScaledAspect(
-                        PIN_DOT_TEXTURE,
-                        sx - uiRadius, sy - uiRadius, uiRadius * 2, uiRadius * 2,
-                        0.12 + 0.05 * pulse, col.r, col.g, col.b
-                    )
-                end
-                drawPinCircleRing(map, sx, sy, uiRadius, col.r, col.g, col.b, 0.55 + 0.20 * pulse)
-            end
-            local isIconPin = (row.kind == "event")
-                or (type(row.meta) == "table" and type(row.meta.markerIcon) == "string" and row.meta.markerIcon ~= "")
-            local iconTex = isIconPin and resolveCategoryIconTexture(row) or nil
-            local size = iconTex and (row.focused and 24 or 20) or (row.focused and 13 or 10)
-            local half = size / 2
-            if row.focused then
-                local ring = half + 4 + math.floor(pulse * 4)
-                local ringAlpha = 0.65 + 0.30 * pulse
-                if PIN_DOT_TEXTURE and map.drawTextureScaledAspect then
-                    map:drawTextureScaledAspect(PIN_DOT_TEXTURE, sx - ring, sy - ring, ring * 2, ring * 2,
-                        0.15 + 0.10 * pulse, col.r, col.g, col.b)
-                end
-                if not drawPinCircleRing(map, sx, sy, ring, col.r, col.g, col.b, ringAlpha)
-                    and map.drawRectBorder
-                then
-                    map:drawRectBorder(sx - ring, sy - ring, ring * 2, ring * 2, ringAlpha, col.r, col.g, col.b)
-                end
-            end
-            if iconTex and map.drawTextureScaledAspect then
-                local bgPad = 3
-                if PIN_DOT_TEXTURE then
-                    map:drawTextureScaledAspect(PIN_DOT_TEXTURE,
-                        sx - half - bgPad, sy - half - bgPad,
-                        size + bgPad * 2, size + bgPad * 2,
-                        0.88, 0.05, 0.06, 0.08)
-                end
-                drawPinCircleRing(map, sx, sy, half + bgPad, col.r, col.g, col.b, 0.90)
-                map:drawTextureScaledAspect(iconTex, sx - half, sy - half, size, size,
-                    col.a or 1, 1, 1, 1)
-            elseif PIN_DOT_TEXTURE and map.drawTextureScaledAspect then
-                local pad = 1.5
-                map:drawTextureScaledAspect(PIN_DOT_TEXTURE, sx - half - pad, sy - half - pad,
-                    size + pad * 2, size + pad * 2, 0.95, 0.05, 0.05, 0.05)
-                map:drawTextureScaledAspect(PIN_DOT_TEXTURE, sx - half, sy - half, size, size,
-                    col.a or 1, col.r, col.g, col.b)
-            else
-                if map.drawRect then
-                    map:drawRect(sx - half, sy - half, size, size, col.a or 1, col.r, col.g, col.b)
-                end
-                if map.drawRectBorder then
-                    map:drawRectBorder(sx - half - 1, sy - half - 1, size + 2, size + 2, 0.95, 0.05, 0.05, 0.05)
-                end
-            end
-            if map.drawTextCentre then
-                map:drawTextCentre(tostring(row.label or row.id), sx, sy + half + 3, 1, 1, 1, 1, UIFont.Small)
-            end
-        end
-    end
-end
-
-if Host and Host.Overlays and type(Host.Overlays.Register) == "function" then
-    Host.Overlays.Register("PsychopatzCore:MapTrackingPins", {
-        order = 88,
-        render = renderNonActorPins,
-        enabled = function() return Tracking.Count() > 0 end,
-    })
-end
-
-if Host and Host.Events and type(Host.Events.Register) == "function" then
-    Host.Events.Register("PsychopatzCore:MapTrackingHub", {
-        order = 90,
-        onOpen = function(map)
-            Hub.OnMapOpen(map)
-            return false
-        end,
-        onClose = function()
-            Hub.HideForMapClose()
-            return false
-        end,
-    })
-end
-
-local function resetSession()
-    if Hub.instance and type(Hub.instance.close) == "function" then
-        Hub.instance:close()
-    end
-    Hub.instance = nil
-    Hub._pinnedOpen = false
-    Hub._savedState = nil
-    Hub._hydratedPlayer = nil
-end
-
-if Events and not Hub._resetHooksInstalled then
-    Hub._resetHooksInstalled = true
-    if Events.OnMainMenuEnter and type(Events.OnMainMenuEnter.Add) == "function" then
-        Events.OnMainMenuEnter.Add(resetSession)
-    end
-    if Events.OnResetLua and type(Events.OnResetLua.Add) == "function" then
-        Events.OnResetLua.Add(resetSession)
-    end
-end
+require "PsychopatzCore/UI/Map/PsychopatzMapTrackingHub_MapOverlay"
 
 return Hub

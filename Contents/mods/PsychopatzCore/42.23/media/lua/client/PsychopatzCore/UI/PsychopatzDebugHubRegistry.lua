@@ -1,4 +1,5 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
 
 local function compareByOrderThenTitle(left, right)
     if left.order == right.order then
@@ -17,7 +18,12 @@ PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.DebugHub = PsychopatzCore.DebugHub or {}
 
 local Hub = PsychopatzCore.DebugHub
-Hub.tools = Hub.tools or {}
+local Store = PC_Registry.GetOrCreate("core.debug_hub.tools", {
+    onDuplicate = "replace",
+    orderBy = compareByOrderThenTitle,
+})
+Hub.Registry = Store
+Hub.tools = Store._entries
 Hub.groupExpanded = Hub.groupExpanded or {}
 Hub.DEFAULT_SOURCE = Hub.DEFAULT_SOURCE or "Psychopatz Core"
 Hub.DEFAULT_SURFACE = Hub.DEFAULT_SURFACE or "global"
@@ -82,7 +88,10 @@ function Hub.RegisterTool(definition)
     if definition.surface == "" then definition.surface = Hub.DEFAULT_SURFACE end
     definition.order = tonumber(definition.order) or 1000
     definition.available = type(definition.available) == "function" and definition.available or function() return true end
-    Hub.tools[definition.id] = definition
+    Store:Register(definition.id, definition, {
+        owner = definition.source,
+        replace = true,
+    })
 
     if Hub.Window and Hub.Window.instance then
         Hub.Window.instance:rebuildCards()
@@ -91,7 +100,7 @@ function Hub.RegisterTool(definition)
 end
 
 function Hub.UnregisterTool(id)
-    Hub.tools[tostring(id or "")] = nil
+    Store:Unregister(tostring(id or ""))
     if Hub.Window and Hub.Window.instance then
         Hub.Window.instance:rebuildCards()
     end
@@ -99,13 +108,14 @@ end
 
 function Hub.GetTools(filter)
     local result = {}
-    for _, definition in pairs(Hub.tools) do
+    local list = Store:List()
+    for i = 1, #list do
+        local definition = list[i]
         if Hub.MatchesSurface(definition, filter)
             and Hub.MatchesQuery(definition, filter) then
             result[#result + 1] = definition
         end
     end
-    PC_Util.sort(result, compareByOrderThenTitle)
     return result
 end
 

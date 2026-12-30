@@ -85,12 +85,16 @@ end
 
 function Client.RequestPresenceDebug(action, actorID)
     local player = localPlayer()
-    if not player or type(sendClientCommand) ~= "function" then return false, "client_transport_unavailable" end
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    if not player or not transport or not transport.CanSendToAuthority(commandModule(), Client.COMMAND_PRESENCE_DEBUG) then
+        return false, "client_transport_unavailable"
+    end
     if not Client.CanUsePresenceDebug() then return false, "debug_not_authorized" end
     actorID = tostring(actorID or "")
     if actorID == "" then return false, "actor_id_required" end
-    sendClientCommand(player, commandModule(), Client.COMMAND_PRESENCE_DEBUG,
-        { action = tostring(action or ""), actorID = actorID })
+    transport.SendToAuthority(commandModule(), Client.COMMAND_PRESENCE_DEBUG,
+        { action = tostring(action or ""), actorID = actorID }, player)
     Client.InvalidateActorPresentationCache()
     Client.RequestActorsIfDue(0, true)
     return true
@@ -153,8 +157,12 @@ do local _m = require "PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorl
 
 function Client.RequestDiscovery()
     local player = localPlayer()
-    if not player or type(sendClientCommand) ~= "function" then return false, "client_transport_unavailable" end
-    sendClientCommand(player, commandModule(), Client.COMMAND_DISCOVERY_REQUEST, {})
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    if not player or not transport or not transport.CanSendToAuthority(commandModule(), Client.COMMAND_DISCOVERY_REQUEST) then
+        return false, "client_transport_unavailable"
+    end
+    transport.SendToAuthority(commandModule(), Client.COMMAND_DISCOVERY_REQUEST, {}, player)
     Client.LastDiscoveryRequestAt = I.nowMs()
     return true
 end
@@ -180,10 +188,14 @@ end
 
 function Client.DiscoveryAction(action, args)
     local player = localPlayer()
-    if not player or type(sendClientCommand) ~= "function" then return false, "client_transport_unavailable" end
-    sendClientCommand(player, commandModule(), Client.COMMAND_DISCOVERY_ACTION, {
+    local transport = (PsychopatzCore and PsychopatzCore.Transport)
+        or require "PsychopatzCore/Runtime/PC_Transport"
+    if not player or not transport or not transport.CanSendToAuthority(commandModule(), Client.COMMAND_DISCOVERY_ACTION) then
+        return false, "client_transport_unavailable"
+    end
+    transport.SendToAuthority(commandModule(), Client.COMMAND_DISCOVERY_ACTION, {
         action = tostring(action or ""), args = type(args) == "table" and args or {},
-    })
+    }, player)
     return true
 end
 

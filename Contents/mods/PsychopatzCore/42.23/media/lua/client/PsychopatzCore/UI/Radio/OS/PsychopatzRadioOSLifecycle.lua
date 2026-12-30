@@ -218,11 +218,12 @@ end
 
 if not Lifecycle._tickHookRegistered then
     local tickBus = PsychopatzCore and PsychopatzCore.TickBus or nil
+    if not tickBus then
+        local mod = require "PsychopatzCore/Events/PC_TickBus"
+        tickBus = (PsychopatzCore and PsychopatzCore.TickBus) or (type(mod) == "table" and mod.TickBus) or nil
+    end
     if tickBus and type(tickBus.Subscribe) == "function" then
         tickBus.Subscribe("pc.radio_os_lifecycle", Lifecycle.OnTick, { priority = 70 })
-        Lifecycle._tickHookRegistered = true
-    elseif Events and Events.OnTick then
-        Events.OnTick.Add(Lifecycle.OnTick)
         Lifecycle._tickHookRegistered = true
     end
 end
