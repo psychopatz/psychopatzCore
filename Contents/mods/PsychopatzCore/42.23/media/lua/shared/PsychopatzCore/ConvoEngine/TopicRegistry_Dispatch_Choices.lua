@@ -72,8 +72,10 @@ function ChoicesSlice.attach(TopicRegistry, deps)
                     if type(c.onHighlightChanged) == "function" then row.onHighlightChanged = c.onHighlightChanged end
                     if c.noDefaultResponse ~= true then
                         row.response = function(input)
+                            local rawTxt = (type(input) == "string" and input ~= "")
+                                and input or tostring(row.utterance or row.text or row.label or "")
                             local fakeIR = {
-                                rawText = tostring(input or row.utterance or row.text or ""),
+                                rawText = rawTxt,
                                 intent = record.intent, speechAct = record.speechAct,
                                 topic = record.topic, subject = record.subject,
                                 factClass = record.factClass, provenance = { pattern = record.patternID },

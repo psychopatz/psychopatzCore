@@ -47,6 +47,10 @@ end
 
 local function actorContext(actor, context)
     local output = copy(tableValue(context))
+    -- Preserve mutable conversation WorkingMemory across turns (never discard writes onto a copy).
+    if type(context) == "table" and type(context.workingMemory) == "table" then
+        output.workingMemory = context.workingMemory
+    end
     output.actor = {
         actorId = actorID(actor),
         identity = copy(actor and actor.identity),
