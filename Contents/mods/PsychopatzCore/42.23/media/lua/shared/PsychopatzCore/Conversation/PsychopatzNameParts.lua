@@ -5,7 +5,7 @@
 -- from being repeated in ordinary speech without losing surname data.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 PsychopatzCore.Conversation.NameParts =
     PsychopatzCore.Conversation.NameParts or {}
 

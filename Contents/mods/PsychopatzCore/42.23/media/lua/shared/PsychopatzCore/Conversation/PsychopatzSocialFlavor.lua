@@ -8,7 +8,7 @@ local DeterministicContent = require
     "PsychopatzCore/Content/PsychopatzDeterministicContent"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 PsychopatzCore.SocialFlavor = PsychopatzCore.SocialFlavor or {}
 
 local Flavor = PsychopatzCore.SocialFlavor

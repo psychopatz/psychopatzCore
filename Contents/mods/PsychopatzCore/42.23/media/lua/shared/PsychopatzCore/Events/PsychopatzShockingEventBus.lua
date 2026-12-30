@@ -11,7 +11,7 @@ local function compareShockingEvents(a, b)
     return tostring(a.id) < tostring(b.id)
 end
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.ShockingEventBus = PsychopatzCore.ShockingEventBus or {}
+PsychopatzCore.ShockingEventBus = rawget(PsychopatzCore, "ShockingEventBus") or {}
 
 local Bus = PsychopatzCore.ShockingEventBus
 

@@ -11,7 +11,7 @@ local function compareTransactionEntries(left, right)
     return (left.originalIndex or 0) < (right.originalIndex or 0)
 end
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Inventory = PsychopatzCore.Inventory or {}
+PsychopatzCore.Inventory = rawget(PsychopatzCore, "Inventory") or {}
 
 local MaterialTransaction = {}
 

@@ -3,7 +3,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationText"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSettings"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Text = Conversation.Text

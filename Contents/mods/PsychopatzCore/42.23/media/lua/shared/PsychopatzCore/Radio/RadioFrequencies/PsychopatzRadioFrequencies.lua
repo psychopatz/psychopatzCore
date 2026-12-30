@@ -3,7 +3,7 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.RadioFrequencies =
-    PsychopatzCore.RadioFrequencies or {}
+    rawget(PsychopatzCore, "RadioFrequencies") or {}
 PsychopatzCore.RadioFrequencies.Internal =
     PsychopatzCore.RadioFrequencies.Internal or {}
 -- Inlined from PsychopatzRadioFrequencies_Allocator.lua

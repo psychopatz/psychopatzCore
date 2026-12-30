@@ -7,7 +7,7 @@ local function comparePresentationById(left, right)
     return tostring(left and left.id) < tostring(right and right.id)
 end
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Preview = PsychopatzCore.Preview or {}
+PsychopatzCore.Preview = rawget(PsychopatzCore, "Preview") or {}
 
 local Preview = PsychopatzCore.Preview
 local Presentation = Preview.Presentation or {}

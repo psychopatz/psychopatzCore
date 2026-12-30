@@ -11,7 +11,7 @@ local Players = require "PsychopatzCore/Runtime/PC_Players"
 local Util = require "PsychopatzCore/Collections/PC_Util"
 local TickBusMod = require "PsychopatzCore/Events/PC_TickBus"
 
-local WorldReadiness = PsychopatzCore.WorldReadiness or {}
+local WorldReadiness = rawget(PsychopatzCore, "WorldReadiness") or {}
 PsychopatzCore.WorldReadiness = WorldReadiness
 
 WorldReadiness.STAGES = {

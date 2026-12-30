@@ -1,7 +1,7 @@
 -- Per-object and per-square classification helpers for PsychopatzConversationBackdrop_Sampler.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Taxonomy = Conversation.BackdropTaxonomy

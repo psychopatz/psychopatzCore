@@ -9,7 +9,7 @@ local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
 local Backend = require "PsychopatzCore/Storage/PsychopatzStorageBackend"
 
 PsychopatzCore = PsychopatzCore or {}
-local ScopedWorldEvents = PsychopatzCore.ScopedWorldEvents or {}
+local ScopedWorldEvents = rawget(PsychopatzCore, "ScopedWorldEvents") or {}
 PsychopatzCore.ScopedWorldEvents = ScopedWorldEvents
 
 ScopedWorldEvents.SCHEMA = "PsychopatzCore.ScopedWorldEvents"

@@ -403,7 +403,7 @@ Display.Fields = FIELDS
 Display.MaxFluids = MAX_FLUIDS
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Inventory = PsychopatzCore.Inventory or {}
+PsychopatzCore.Inventory = rawget(PsychopatzCore, "Inventory") or {}
 PsychopatzCore.Inventory.DisplayState = Display
 
 return Display

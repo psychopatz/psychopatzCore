@@ -1,7 +1,7 @@
 -- Layout, title formatting, quick-reply shaping, and overhead speech for Conversation.Inline.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Inline = Conversation.Inline

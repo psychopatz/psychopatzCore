@@ -5,7 +5,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationLifecycle"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationSession"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
 local Util = require "PsychopatzCore/Collections/PC_Util"

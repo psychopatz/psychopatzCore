@@ -1,7 +1,7 @@
 -- Tick lifecycle, radio transmit feedback, and MsgInput options builder for Conversation.Inline.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Inline = PsychopatzCore.Conversation.Inline
 local I = Inline.Internal

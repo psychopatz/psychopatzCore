@@ -47,7 +47,7 @@ local Lifecycle = require "PsychopatzCore/Actors/PsychopatzActorLifecycle"
 local GC = require "PsychopatzCore/Actors/PsychopatzActorGC"
 local UniqueNPCs = require "PsychopatzCore/Actors/PsychopatzUniqueNPCs"
 
-local Actors = PsychopatzCore.Actors or {}
+local Actors = rawget(PsychopatzCore, "Actors") or {}
 Actors.Factory = Factory
 Actors.Registry = Registry
 Actors.Persistence = Persistence

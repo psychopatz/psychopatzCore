@@ -17,7 +17,7 @@ require "PsychopatzCore/Performance/PsychopatzPerformanceCues"
 local Context = require "PsychopatzCore/Performance/PsychopatzPerformancePipeline_Context"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Performance = PsychopatzCore.Performance or {}
+PsychopatzCore.Performance = rawget(PsychopatzCore, "Performance") or {}
 
 local Channel = PsychopatzCore.Conversation and PsychopatzCore.Conversation.Channel
 local Performance = PsychopatzCore.Performance

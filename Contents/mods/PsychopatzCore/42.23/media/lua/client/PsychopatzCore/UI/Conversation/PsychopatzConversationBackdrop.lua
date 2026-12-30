@@ -12,7 +12,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Props"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Schema"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Arch = Conversation.BackdropArchitecture

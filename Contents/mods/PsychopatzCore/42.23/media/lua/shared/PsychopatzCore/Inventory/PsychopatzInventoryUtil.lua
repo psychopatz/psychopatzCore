@@ -1,5 +1,5 @@
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Inventory = PsychopatzCore.Inventory or {}
+PsychopatzCore.Inventory = rawget(PsychopatzCore, "Inventory") or {}
 
 local Util = {}
 

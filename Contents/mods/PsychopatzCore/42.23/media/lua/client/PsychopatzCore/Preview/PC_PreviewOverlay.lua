@@ -4,7 +4,7 @@
 -- that callback is installed only while at least one preview session is both
 -- enabled and renderable. Providers are never asked to scan from this file.
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Preview = PsychopatzCore.Preview or {}
+PsychopatzCore.Preview = rawget(PsychopatzCore, "Preview") or {}
 
 local Preview = PsychopatzCore.Preview
 local Registry = Preview.Registry

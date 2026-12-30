@@ -4,7 +4,7 @@
 -- Kahlua2 / Lua 5.1 safe.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Actors = PsychopatzCore.Actors or {}
+PsychopatzCore.Actors = rawget(PsychopatzCore, "Actors") or {}
 
 local GiftService = PsychopatzCore.ActorGiftService or {}
 PsychopatzCore.ActorGiftService = GiftService

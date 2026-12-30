@@ -9,7 +9,7 @@ local Signals = OS.Signals or {}
 OS.Signals = Signals
 
 local DEFAULT_BASE_RANGE = 1500
-local SpatialRelation = PsychopatzCore.SpatialRelation
+local SpatialRelation = rawget(PsychopatzCore, "SpatialRelation")
     or require "PsychopatzCore/Spatial/PsychopatzSpatialRelation"
 local PCUtil = require "PsychopatzCore/Collections/PC_Util"
 local RadioDeviceState = require "PsychopatzCore/Radio/PC_RadioDeviceState"

@@ -14,7 +14,7 @@ local GroupCorridorCoordinator = require
     "PsychopatzCore/Travel/PsychopatzGroupCorridorCoordinator"
 local Events = require "PsychopatzCore/Events/PC_EventBus"
 
-local Travel = PsychopatzCore.Travel or {}
+local Travel = rawget(PsychopatzCore, "Travel") or {}
 local EventTypes = Travel.EventTypes or {
     GROUP_STARTED = "PsychopatzCore.Travel.GroupJourneyStarted",
     GROUP_STATE_CHANGED = "PsychopatzCore.Travel.GroupJourneyStateChanged",

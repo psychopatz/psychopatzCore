@@ -264,7 +264,7 @@ end
 
 -- Conversation consumers historically look below Conversation. Keep this
 -- alias so the parser is reusable without requiring UI-specific modules.
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 PsychopatzCore.Conversation.Markdown = Markdown
 
 return Markdown

@@ -23,7 +23,7 @@ addDescriptor({
         return require "PsychopatzCore/Runtime/PC_WorldReadiness"
     end,
     facade = function()
-        return PsychopatzCore.WorldReadiness
+        return rawget(PsychopatzCore, "WorldReadiness")
     end,
 })
 
@@ -36,7 +36,7 @@ addDescriptor({
         return require "PsychopatzCore/Runtime/PC_Transport"
     end,
     facade = function()
-        return PsychopatzCore.Transport
+        return rawget(PsychopatzCore, "Transport")
     end,
 })
 
@@ -49,7 +49,7 @@ addDescriptor({
         return require "PsychopatzCore/Events/PC_EngineSignals"
     end,
     facade = function()
-        return PsychopatzCore.EngineSignals
+        return rawget(PsychopatzCore, "EngineSignals")
     end,
 })
 
@@ -97,7 +97,7 @@ addDescriptor({
         return require "PsychopatzCore/Translation/PsychopatzCoreTranslation"
     end,
     facade = function()
-        return PsychopatzCore.Translation
+        return rawget(PsychopatzCore, "Translation")
     end,
 })
 
@@ -114,7 +114,7 @@ addDescriptor({
         return require "PsychopatzCore/Conversation/PsychopatzActorConversationService"
     end,
     facade = function()
-        return PsychopatzCore.Conversation
+        return rawget(PsychopatzCore, "Conversation")
     end,
 })
 
@@ -124,16 +124,16 @@ addDescriptor({
     domain = "Voice",
     roles = { shared = true, client = true, server = true },
     load = function()
-        if not (PsychopatzCore.Voice and PsychopatzCore.Voice.Profile) then
+        if not (rawget(PsychopatzCore, "Voice") and rawget(PsychopatzCore, "Voice").Profile) then
             require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
         end
-        if not (PsychopatzCore.Voice and PsychopatzCore.Voice.Catalog) then
+        if not (rawget(PsychopatzCore, "Voice") and rawget(PsychopatzCore, "Voice").Catalog) then
             require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
         end
-        return PsychopatzCore.VoiceGateway or require "PsychopatzCore/Voice/PsychopatzVoiceGateway"
+        return rawget(PsychopatzCore, "VoiceGateway") or require "PsychopatzCore/Voice/PsychopatzVoiceGateway"
     end,
     facade = function()
-        return PsychopatzCore.VoiceGateway
+        return rawget(PsychopatzCore, "VoiceGateway")
     end,
 })
 
@@ -146,7 +146,7 @@ addDescriptor({
         return require "PsychopatzCore/Performance/PsychopatzPerformanceCues"
     end,
     facade = function()
-        return PsychopatzCore.Performance
+        return rawget(PsychopatzCore, "Performance")
     end,
 })
 
@@ -159,7 +159,7 @@ addDescriptor({
         return require "PsychopatzCore/Journal/PC_JournalService"
     end,
     facade = function()
-        return PsychopatzCore.Journal
+        return rawget(PsychopatzCore, "Journal")
     end,
 })
 
@@ -172,7 +172,7 @@ addDescriptor({
         return require "PsychopatzCore/Spatial/PsychopatzSpatialRelation"
     end,
     facade = function()
-        return PsychopatzCore.SpatialRelation
+        return rawget(PsychopatzCore, "SpatialRelation")
     end,
 })
 
@@ -187,7 +187,7 @@ addDescriptor({
         return require "PsychopatzCore/World/PC_GridRegion"
     end,
     facade = function()
-        return PsychopatzCore.World
+        return rawget(PsychopatzCore, "World")
     end,
 })
 
@@ -200,7 +200,7 @@ addDescriptor({
         return require "PsychopatzCore/Content/PsychopatzDeterministicContent"
     end,
     facade = function()
-        return PsychopatzCore.DeterministicContent
+        return rawget(PsychopatzCore, "DeterministicContent")
     end,
 })
 

@@ -6,7 +6,7 @@ require "PsychopatzCore/Conversation/PsychopatzConversationMessage"
 require "PsychopatzCore/Events/PC_EventBus"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.VoiceGateway = PsychopatzCore.VoiceGateway or {}
+PsychopatzCore.VoiceGateway = rawget(PsychopatzCore, "VoiceGateway") or {}
 
 local Gateway = PsychopatzCore.VoiceGateway
 local Message = PsychopatzCore.Conversation.Message

@@ -236,7 +236,7 @@ end
 Profile.CapabilityNames = CAPABILITY_NAMES
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Inventory = PsychopatzCore.Inventory or {}
+PsychopatzCore.Inventory = rawget(PsychopatzCore, "Inventory") or {}
 PsychopatzCore.Inventory.ItemTypeProfile = Profile
 
 return Profile

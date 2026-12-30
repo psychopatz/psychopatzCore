@@ -1,7 +1,7 @@
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
-local Currency = Core.Currency or {}
+local Currency = rawget(Core, "Currency") or {}
 Core.Currency = Currency
 
 Currency.MONEY_TYPE = Currency.MONEY_TYPE or "Base.Money"

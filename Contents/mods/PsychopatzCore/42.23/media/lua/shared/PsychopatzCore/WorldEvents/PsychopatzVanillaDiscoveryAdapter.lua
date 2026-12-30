@@ -8,7 +8,7 @@ local Location = require "PsychopatzCore/WorldEvents/PsychopatzWorldEventLocatio
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 PsychopatzCore = PsychopatzCore or {}
-local Discovery = PsychopatzCore.VanillaDiscoveryAdapter or {}
+local Discovery = rawget(PsychopatzCore, "VanillaDiscoveryAdapter") or {}
 PsychopatzCore.VanillaDiscoveryAdapter = Discovery
 
 Discovery.SCHEMA = "PsychopatzCore.VanillaDiscoveryAdapter"

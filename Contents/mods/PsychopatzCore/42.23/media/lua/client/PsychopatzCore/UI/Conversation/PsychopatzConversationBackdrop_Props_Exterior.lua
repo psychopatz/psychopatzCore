@@ -4,7 +4,7 @@
 -- hay_bale, pallet, machinery, water_tank). Zero per-frame allocations, Kahlua2-safe.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local PropsExt = Conversation.BackdropPropsExterior or {}

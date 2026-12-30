@@ -4,7 +4,7 @@
 -- Kahlua2-safe Lua 5.1.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Voice = PsychopatzCore.Voice or {}
+PsychopatzCore.Voice = rawget(PsychopatzCore, "Voice") or {}
 
 local Voice = PsychopatzCore.Voice
 local Profile = Voice.Profile or {}

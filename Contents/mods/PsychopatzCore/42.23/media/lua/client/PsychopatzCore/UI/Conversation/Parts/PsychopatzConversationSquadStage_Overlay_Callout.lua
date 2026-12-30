@@ -1,7 +1,7 @@
 -- Floating mood-accented name tags and shoulder-anchored callout for SquadStage overlay.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Overlay = PsychopatzCore.Conversation.SquadStageOverlay
 local Internal = Overlay.Internal

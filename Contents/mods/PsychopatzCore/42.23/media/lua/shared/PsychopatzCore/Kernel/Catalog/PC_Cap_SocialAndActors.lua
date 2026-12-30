@@ -11,7 +11,7 @@ addDescriptor({
         return require "PsychopatzCore/Actors/PsychopatzActors"
     end,
     facade = function()
-        return PsychopatzCore.Actors
+        return rawget(PsychopatzCore, "Actors")
     end,
 })
 
@@ -25,7 +25,7 @@ addDescriptor({
         return require "PsychopatzCore/Travel/PsychopatzTravel"
     end,
     facade = function()
-        return PsychopatzCore.Travel
+        return rawget(PsychopatzCore, "Travel")
     end,
 })
 
@@ -39,7 +39,7 @@ addDescriptor({
         return require "PsychopatzCore/Inventory/PsychopatzInventory"
     end,
     facade = function()
-        return PsychopatzCore.Inventory
+        return rawget(PsychopatzCore, "Inventory")
     end,
 })
 
@@ -55,7 +55,7 @@ addDescriptor({
         return require "PsychopatzCore/Economy/PsychopatzCurrency"
     end,
     facade = function()
-        return PsychopatzCore.Currency
+        return rawget(PsychopatzCore, "Currency")
     end,
 })
 
@@ -80,7 +80,7 @@ addDescriptor({
         return require "PsychopatzCore/Radio/PC_RadioDeviceState"
     end,
     facade = function()
-        return PsychopatzCore.RadioDeviceState
+        return rawget(PsychopatzCore, "RadioDeviceState")
     end,
 })
 
@@ -91,13 +91,13 @@ addDescriptor({
     roles = { shared = true, client = true, server = true },
     depends = { "core.translation" },
     load = function()
-        if not PsychopatzCore.RadioFrequencies then
+        if not rawget(PsychopatzCore, "RadioFrequencies") then
             require "PsychopatzCore/Radio/RadioFrequencies/PsychopatzRadioFrequencies"
         end
-        return PsychopatzCore.CustomRadio or require "PsychopatzCore/Radio/CustomChannels/PsychopatzCustomRadio"
+        return rawget(PsychopatzCore, "CustomRadio") or require "PsychopatzCore/Radio/CustomChannels/PsychopatzCustomRadio"
     end,
     facade = function()
-        return PsychopatzCore.CustomRadio
+        return rawget(PsychopatzCore, "CustomRadio")
     end,
 })
 
@@ -137,7 +137,7 @@ addDescriptor({
         end
     end,
     facade = function()
-        return PsychopatzCore.Traits
+        return rawget(PsychopatzCore, "Traits")
     end,
 })
 
@@ -150,7 +150,7 @@ addDescriptor({
         return require "PsychopatzCore/ZombieKillDetector/PsychopatzZombieKillDetector"
     end,
     facade = function()
-        return PsychopatzCore.ZombieKillDetector
+        return rawget(PsychopatzCore, "ZombieKillDetector")
     end,
 })
 

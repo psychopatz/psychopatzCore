@@ -1,7 +1,7 @@
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
-local Debug = Core.Debug or {}
+local Debug = rawget(Core, "Debug") or {}
 Core.Debug = Debug
 
 Debug.COMMAND = Debug.COMMAND or "SetDebugAccess"

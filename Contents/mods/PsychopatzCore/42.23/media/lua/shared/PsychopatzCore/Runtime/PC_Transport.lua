@@ -10,7 +10,7 @@ local Players = require "PsychopatzCore/Runtime/PC_Players"
 local Util = require "PsychopatzCore/Collections/PC_Util"
 local TickBusMod = require "PsychopatzCore/Events/PC_TickBus"
 
-local Transport = PsychopatzCore.Transport or {}
+local Transport = rawget(PsychopatzCore, "Transport") or {}
 PsychopatzCore.Transport = Transport
 
 Transport.MAX_QUEUE_DEPTH = Transport.MAX_QUEUE_DEPTH or 512

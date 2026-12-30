@@ -5,7 +5,7 @@ PsychopatzCore = PsychopatzCore or {}
 local Bootstrap = PsychopatzCore.ProfilerBootstrap
 if not Bootstrap or not Bootstrap.IsEnabled() then return nil end
 
-local Profiler = PsychopatzCore.Profiler or {}
+local Profiler = rawget(PsychopatzCore, "Profiler") or {}
 PsychopatzCore.Profiler = Profiler
 Profiler.Internal = Profiler.Internal or {}
 

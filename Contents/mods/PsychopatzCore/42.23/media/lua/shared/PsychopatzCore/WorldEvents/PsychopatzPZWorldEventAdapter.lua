@@ -11,7 +11,7 @@ local WorldReadiness = require "PsychopatzCore/Runtime/PC_WorldReadiness"
 local EngineSignals = require "PsychopatzCore/Events/PC_EngineSignals"
 
 PsychopatzCore = PsychopatzCore or {}
-local Adapter = PsychopatzCore.WorldEventAdapter or {}
+local Adapter = rawget(PsychopatzCore, "WorldEventAdapter") or {}
 PsychopatzCore.WorldEventAdapter = Adapter
 
 Adapter.SCHEMA = "PsychopatzCore.PZWorldEventAdapter"

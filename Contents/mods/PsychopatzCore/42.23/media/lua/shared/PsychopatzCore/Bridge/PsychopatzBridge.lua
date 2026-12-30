@@ -1,5 +1,5 @@
 PsychopatzCore = PsychopatzCore or {}
-local Bridge = PsychopatzCore.Bridge or {}
+local Bridge = rawget(PsychopatzCore, "Bridge") or {}
 PsychopatzCore.Bridge = Bridge
 
 local Protocol = require "PsychopatzCore/Bridge/PsychopatzBridgeProtocol"

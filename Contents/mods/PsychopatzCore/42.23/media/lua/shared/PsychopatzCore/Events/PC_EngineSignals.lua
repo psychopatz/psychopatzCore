@@ -11,7 +11,7 @@ local Util = require "PsychopatzCore/Collections/PC_Util"
 local AudioSlice = require "PsychopatzCore/Events/PC_EngineSignals_Audio"
 local WeatherSlice = require "PsychopatzCore/Events/PC_EngineSignals_Weather"
 
-local EngineSignals = PsychopatzCore.EngineSignals or {}
+local EngineSignals = rawget(PsychopatzCore, "EngineSignals") or {}
 PsychopatzCore.EngineSignals = EngineSignals
 
 EngineSignals.TYPES = {

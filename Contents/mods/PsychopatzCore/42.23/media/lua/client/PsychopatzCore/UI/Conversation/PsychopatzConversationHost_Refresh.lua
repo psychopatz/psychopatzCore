@@ -1,7 +1,7 @@
 -- Choice evaluation, spec refresh, dirty flush, ticking, and speaker label resolution.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Host = PsychopatzCore.Conversation.Host
 local Internal = Host.Internal

@@ -3,7 +3,7 @@
 -- Registry and snapshot validation load cheaply. The world renderer and its
 -- ISUI drawer are lazy-loaded only when a caller first needs a session.
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Preview = PsychopatzCore.Preview or {}
+PsychopatzCore.Preview = rawget(PsychopatzCore, "Preview") or {}
 
 local Preview = PsychopatzCore.Preview
 local Registry = Preview.Registry

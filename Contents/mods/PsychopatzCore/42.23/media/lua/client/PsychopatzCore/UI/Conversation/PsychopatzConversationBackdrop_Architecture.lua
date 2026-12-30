@@ -7,7 +7,7 @@
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Props_Mounts"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Mounts = Conversation.BackdropPropsMounts

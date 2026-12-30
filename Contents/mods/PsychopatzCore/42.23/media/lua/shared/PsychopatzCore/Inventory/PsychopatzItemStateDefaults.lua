@@ -400,6 +400,6 @@ function Defaults.IsDefault(fullType, state, context)
 end
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Inventory = PsychopatzCore.Inventory or {}
+PsychopatzCore.Inventory = rawget(PsychopatzCore, "Inventory") or {}
 PsychopatzCore.Inventory.ItemStateDefaults = Defaults
 return Defaults

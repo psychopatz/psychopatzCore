@@ -2,7 +2,7 @@
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.ZombieKillDetector =
-    PsychopatzCore.ZombieKillDetector or {}
+    rawget(PsychopatzCore, "ZombieKillDetector") or {}
 
 local Detector = PsychopatzCore.ZombieKillDetector
 

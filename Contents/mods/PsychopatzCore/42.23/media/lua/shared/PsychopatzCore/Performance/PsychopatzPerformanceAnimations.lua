@@ -11,7 +11,7 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Performance = PsychopatzCore.Performance or {}
+PsychopatzCore.Performance = rawget(PsychopatzCore, "Performance") or {}
 
 local Performance = PsychopatzCore.Performance
 local Animations = Performance.Animations or {}

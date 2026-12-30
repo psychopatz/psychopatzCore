@@ -15,7 +15,7 @@ require "PsychopatzCore/Voice/PsychopatzVoiceProfile"
 require "PsychopatzCore/Voice/PsychopatzVoiceCatalog"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Voice = PsychopatzCore.Voice or {}
+PsychopatzCore.Voice = rawget(PsychopatzCore, "Voice") or {}
 
 local Voice = PsychopatzCore.Voice
 local Profile = Voice.Profile

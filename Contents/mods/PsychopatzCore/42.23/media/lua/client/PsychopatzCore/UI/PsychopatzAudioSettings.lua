@@ -2,7 +2,7 @@ require "PsychopatzCore/Settings/PsychopatzSettings"
 require "PsychopatzCore/UI/PsychopatzSettingsWindow"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Audio = PsychopatzCore.Audio or {}
+PsychopatzCore.Audio = rawget(PsychopatzCore, "Audio") or {}
 
 local Audio = PsychopatzCore.Audio
 local Settings = PsychopatzCore.Settings

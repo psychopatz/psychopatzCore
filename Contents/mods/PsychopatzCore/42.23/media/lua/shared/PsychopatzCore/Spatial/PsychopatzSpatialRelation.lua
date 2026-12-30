@@ -8,7 +8,7 @@
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
-local Relation = Core.SpatialRelation or {}
+local Relation = rawget(Core, "SpatialRelation") or {}
 Core.SpatialRelation = Relation
 
 Relation.DEFAULT_SAME_AREA_THRESHOLD = 1.0

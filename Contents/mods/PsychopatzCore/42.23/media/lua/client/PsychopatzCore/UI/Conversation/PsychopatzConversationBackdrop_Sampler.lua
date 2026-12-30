@@ -9,7 +9,7 @@ require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Roofing"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationBackdrop_Sampler_World"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Taxonomy = Conversation.BackdropTaxonomy

@@ -1,5 +1,5 @@
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Keybinds = PsychopatzCore.Keybinds or {}
+PsychopatzCore.Keybinds = rawget(PsychopatzCore, "Keybinds") or {}
 
 local Keybinds = PsychopatzCore.Keybinds
 local Translation = PsychopatzCore.Translation

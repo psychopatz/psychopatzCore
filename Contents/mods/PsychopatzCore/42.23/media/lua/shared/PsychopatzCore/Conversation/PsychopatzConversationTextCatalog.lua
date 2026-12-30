@@ -1,6 +1,6 @@
 -- Shared strict flat-JSON conversation translation loader for Build 42.20.
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Loader = PsychopatzCore.Conversation.TextCatalog or {}
 PsychopatzCore.Conversation.TextCatalog = Loader

@@ -1,7 +1,7 @@
 -- Hover hit-testing and mouse click dispatch for PsychopatzConversationSquadStage_Overlay.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Overlay = PsychopatzCore.Conversation.SquadStageOverlay
 local Internal = Overlay.Internal

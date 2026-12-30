@@ -4,7 +4,7 @@
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationText"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Channel = require "PsychopatzCore/Conversation/PsychopatzConversationChannel"
 local Conversation = PsychopatzCore.Conversation

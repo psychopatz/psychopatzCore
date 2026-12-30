@@ -8,7 +8,7 @@ require "PsychopatzCore/Translation/PsychopatzCustomTranslationManager"
 PsychopatzCore = PsychopatzCore or {}
 
 local Core = PsychopatzCore
-local Translation = Core.Translation or {}
+local Translation = rawget(Core, "Translation") or {}
 Core.Translation = Translation
 
 local Manager = CustomTranslationManager

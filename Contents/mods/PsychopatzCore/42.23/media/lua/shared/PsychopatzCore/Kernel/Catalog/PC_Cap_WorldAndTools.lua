@@ -12,7 +12,7 @@ addDescriptor({
         return require "PsychopatzCore/Debug/PsychopatzDebug"
     end,
     facade = function()
-        return PsychopatzCore.Debug
+        return rawget(PsychopatzCore, "Debug")
     end,
 })
 
@@ -39,7 +39,7 @@ addDescriptor({
         return require "PsychopatzCore/Profiler/PsychopatzProfilerBootstrap"
     end,
     facade = function()
-        return PsychopatzCore.Profiler
+        return rawget(PsychopatzCore, "Profiler")
     end,
 })
 
@@ -52,7 +52,7 @@ addDescriptor({
         return require "PsychopatzCore/Bridge/PsychopatzBridgeBootstrap"
     end,
     facade = function()
-        return PsychopatzCore.Bridge
+        return rawget(PsychopatzCore, "Bridge")
     end,
 })
 
@@ -62,22 +62,22 @@ addDescriptor({
     domain = "Input",
     roles = { client = true },
     load = function()
-        return PsychopatzCore.Keybinds or require "PsychopatzCore/Input/PsychopatzKeybinds"
+        return rawget(PsychopatzCore, "Keybinds") or require "PsychopatzCore/Input/PsychopatzKeybinds"
     end,
     activate = function(context)
-        local Keybinds = PsychopatzCore.Keybinds or require "PsychopatzCore/Input/PsychopatzKeybinds"
+        local Keybinds = rawget(PsychopatzCore, "Keybinds") or require "PsychopatzCore/Input/PsychopatzKeybinds"
         if type(Keybinds) == "table" and Keybinds.Install then
             Keybinds.Install()
         end
     end,
     deactivate = function(context)
-        local Keybinds = PsychopatzCore.Keybinds or require "PsychopatzCore/Input/PsychopatzKeybinds"
+        local Keybinds = rawget(PsychopatzCore, "Keybinds") or require "PsychopatzCore/Input/PsychopatzKeybinds"
         if type(Keybinds) == "table" and Keybinds.Uninstall then
             Keybinds.Uninstall()
         end
     end,
     facade = function()
-        return PsychopatzCore.Keybinds
+        return rawget(PsychopatzCore, "Keybinds")
     end,
 })
 
@@ -90,7 +90,7 @@ addDescriptor({
         return require "PsychopatzCore/UI/PsychopatzAudioSettings"
     end,
     facade = function()
-        return PsychopatzCore.Audio
+        return rawget(PsychopatzCore, "Audio")
     end,
 })
 
@@ -103,7 +103,7 @@ addDescriptor({
         return require "PsychopatzCore/World/PsychopatzTeleport"
     end,
     facade = function()
-        return PsychopatzCore.Teleport
+        return rawget(PsychopatzCore, "Teleport")
     end,
 })
 
@@ -116,7 +116,7 @@ addDescriptor({
         return require "PsychopatzCore/Preview/PC_Preview"
     end,
     facade = function()
-        return PsychopatzCore.Preview
+        return rawget(PsychopatzCore, "Preview")
     end,
 })
 
@@ -130,7 +130,7 @@ addDescriptor({
         return require "PsychopatzCore/Events/PsychopatzShockingEventBus"
     end,
     facade = function()
-        return PsychopatzCore.ShockingEventBus
+        return rawget(PsychopatzCore, "ShockingEventBus")
     end,
 })
 
@@ -143,7 +143,7 @@ addDescriptor({
         return require "PsychopatzCore/WorldEvents/PsychopatzScopedWorldEvents"
     end,
     facade = function()
-        return PsychopatzCore.ScopedWorldEvents
+        return rawget(PsychopatzCore, "ScopedWorldEvents")
     end,
 })
 
@@ -158,7 +158,7 @@ addDescriptor({
         return require "PsychopatzCore/WorldEvents/PsychopatzVanillaEventObserver"
     end,
     facade = function()
-        return PsychopatzCore.VanillaEventObserver
+        return rawget(PsychopatzCore, "VanillaEventObserver")
     end,
 })
 
@@ -172,7 +172,7 @@ addDescriptor({
         return require "PsychopatzCore/WorldEvents/PsychopatzPZWorldEventAdapter"
     end,
     facade = function()
-        return PsychopatzCore.WorldEventAdapter
+        return rawget(PsychopatzCore, "WorldEventAdapter")
     end,
 })
 
@@ -186,7 +186,7 @@ addDescriptor({
         return require "PsychopatzCore/WorldEvents/PsychopatzVanillaDiscoveryAdapter"
     end,
     facade = function()
-        return PsychopatzCore.VanillaDiscoveryAdapter
+        return rawget(PsychopatzCore, "VanillaDiscoveryAdapter")
     end,
 })
 

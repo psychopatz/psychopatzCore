@@ -8,7 +8,7 @@
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationMsgInput"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Input = Conversation.ActorInput or {}

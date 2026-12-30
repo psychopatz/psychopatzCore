@@ -1,7 +1,7 @@
 require "PsychopatzCore/Settings/PsychopatzSettings"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Settings = Conversation.Settings or {}

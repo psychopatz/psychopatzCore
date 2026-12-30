@@ -44,7 +44,7 @@
 -- recomputed here. A removed trait's XP boost stays applied.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Traits = PsychopatzCore.Traits or {}
+PsychopatzCore.Traits = rawget(PsychopatzCore, "Traits") or {}
 
 local Recovery = PsychopatzCore.Traits.Recovery or {}
 PsychopatzCore.Traits.Recovery = Recovery

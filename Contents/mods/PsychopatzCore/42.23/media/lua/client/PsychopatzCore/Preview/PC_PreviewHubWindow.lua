@@ -7,7 +7,7 @@ require "PsychopatzCore/UI/PsychopatzUI"
 require "PsychopatzCore/UI/PsychopatzWindow"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Preview = PsychopatzCore.Preview or {}
+PsychopatzCore.Preview = rawget(PsychopatzCore, "Preview") or {}
 
 local Preview = require "PsychopatzCore/Preview/PC_Preview"
 local Presentation = require "PsychopatzCore/Preview/PC_PreviewPresentation"

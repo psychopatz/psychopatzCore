@@ -16,7 +16,7 @@
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local RepeatHistory = PsychopatzCore.Conversation.RepeatHistory or {}
 PsychopatzCore.Conversation.RepeatHistory = RepeatHistory

@@ -3,7 +3,7 @@ require "PsychopatzCore/World/PsychopatzTeleportDestination"
 local RuntimeRole = require "PsychopatzCore/Runtime/PC_RuntimeRole"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Teleport = PsychopatzCore.Teleport or {}
+PsychopatzCore.Teleport = rawget(PsychopatzCore, "Teleport") or {}
 
 local Core = PsychopatzCore
 local Teleport = Core.Teleport

@@ -8,7 +8,7 @@
 -- cleanly to the compact tone-aware pools below.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 PsychopatzCore.Conversation.SocialLines = PsychopatzCore.Conversation.SocialLines or {}
 
 local SocialLines = PsychopatzCore.Conversation.SocialLines

@@ -1,6 +1,6 @@
 PsychopatzCore = PsychopatzCore or {}
 
-local RadioDeviceState = PsychopatzCore.RadioDeviceState or {}
+local RadioDeviceState = rawget(PsychopatzCore, "RadioDeviceState") or {}
 PsychopatzCore.RadioDeviceState = RadioDeviceState
 
 local function getDeviceData(device)

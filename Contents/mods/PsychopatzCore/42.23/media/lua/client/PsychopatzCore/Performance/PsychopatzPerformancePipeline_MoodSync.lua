@@ -5,7 +5,7 @@
 -- Kahlua2-safe Lua 5.1.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Performance = PsychopatzCore.Performance or {}
+PsychopatzCore.Performance = rawget(PsychopatzCore, "Performance") or {}
 PsychopatzCore.Performance.Pipeline = PsychopatzCore.Performance.Pipeline or {}
 
 local Pipeline = PsychopatzCore.Performance.Pipeline

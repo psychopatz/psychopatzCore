@@ -4,7 +4,7 @@
 local CoreBannerRenderer = require "PsychopatzCore/UI/Components/PsychopatzFactionBannerRenderer"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Overlay = Conversation.SquadStageOverlay or {}

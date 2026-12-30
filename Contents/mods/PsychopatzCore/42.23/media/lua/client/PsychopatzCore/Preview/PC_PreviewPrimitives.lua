@@ -4,7 +4,7 @@
 require "ISUI/ISUIElement"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Preview = PsychopatzCore.Preview or {}
+PsychopatzCore.Preview = rawget(PsychopatzCore, "Preview") or {}
 
 local Primitives = PsychopatzCore.Preview.Primitives or {}
 PsychopatzCore.Preview.Primitives = Primitives

@@ -1,7 +1,7 @@
 -- Primitive snapshot boundary for the client preview framework.
 -- Java objects, functions, and metatables must never cross this boundary.
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Preview = PsychopatzCore.Preview or {}
+PsychopatzCore.Preview = rawget(PsychopatzCore, "Preview") or {}
 
 local Preview = PsychopatzCore.Preview
 local Snapshot = Preview.Snapshot or {}

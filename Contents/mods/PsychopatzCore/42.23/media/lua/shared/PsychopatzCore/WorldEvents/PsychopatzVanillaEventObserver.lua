@@ -14,7 +14,7 @@ local Location = require "PsychopatzCore/WorldEvents/PsychopatzWorldEventLocatio
     or (PsychopatzCore and PsychopatzCore.WorldEventLocation)
 
 PsychopatzCore = PsychopatzCore or {}
-local Observer = PsychopatzCore.VanillaEventObserver or {}
+local Observer = rawget(PsychopatzCore, "VanillaEventObserver") or {}
 PsychopatzCore.VanillaEventObserver = Observer
 
 Observer.SCHEMA = "PsychopatzCore.VanillaEventObserver"

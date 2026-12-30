@@ -3,7 +3,7 @@
 -- component lets the runtime audit identify the failing stage without making
 -- the conversation window itself disappear.
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Diagnostics = PsychopatzCore.Conversation.RenderDiagnostics or {}
 PsychopatzCore.Conversation.RenderDiagnostics = Diagnostics

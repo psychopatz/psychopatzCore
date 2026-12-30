@@ -7,7 +7,7 @@ local function compareRadioChannels(left, right)
     return tostring(left.id) < tostring(right.id)
 end
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.CustomRadio = PsychopatzCore.CustomRadio or {}
+PsychopatzCore.CustomRadio = rawget(PsychopatzCore, "CustomRadio") or {}
 -- Inlined from PsychopatzCustomRadio_Registry.lua
 do
 local Radio = PsychopatzCore.CustomRadio

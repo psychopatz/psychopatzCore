@@ -19,7 +19,7 @@ local PerceptionCache = require "PsychopatzCore/World/PsychopatzPerceptionCache"
 
 PsychopatzCore = PsychopatzCore or {}
 PsychopatzCore.UI = PsychopatzCore.UI or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Guard = PsychopatzCore.UI.DangerGuard or {}
 PsychopatzCore.UI.DangerGuard = Guard

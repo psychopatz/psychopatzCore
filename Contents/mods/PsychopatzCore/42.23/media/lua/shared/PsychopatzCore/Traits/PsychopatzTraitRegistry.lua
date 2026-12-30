@@ -7,7 +7,7 @@ local function compareByResource(left, right)
     return tostring(left.resource) < tostring(right.resource)
 end
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Traits = PsychopatzCore.Traits or {}
+PsychopatzCore.Traits = rawget(PsychopatzCore, "Traits") or {}
 
 local Traits = PsychopatzCore.Traits
 

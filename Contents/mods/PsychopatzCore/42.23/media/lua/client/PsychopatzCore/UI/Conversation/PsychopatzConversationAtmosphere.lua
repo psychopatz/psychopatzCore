@@ -11,7 +11,7 @@
 --   * Cold frost edge tint (<= 4 C)
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Atmosphere = Conversation.Atmosphere or {}

@@ -248,7 +248,7 @@ function Names.ResolveParts(source, options)
 end
 
 PsychopatzCore.ActorNames = Names
-PsychopatzCore.Actors = PsychopatzCore.Actors or {}
+PsychopatzCore.Actors = rawget(PsychopatzCore, "Actors") or {}
 PsychopatzCore.Actors.Names = Names
 
 return Names

@@ -6,7 +6,7 @@
 -- Adopters supply content and effects through callbacks in the build spec.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Landing = {}
 PsychopatzCore.Conversation.ActorLanding = Landing

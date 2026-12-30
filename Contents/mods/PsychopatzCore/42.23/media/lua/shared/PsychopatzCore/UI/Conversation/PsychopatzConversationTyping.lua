@@ -1,5 +1,5 @@
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 PsychopatzCore.Conversation.Typing =
     PsychopatzCore.Conversation.Typing or {}
 

@@ -6,7 +6,7 @@
 local CapSlice = require "PsychopatzCore/Conversation/PsychopatzConversationChannel_Capabilities"
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Channel = PsychopatzCore.Conversation.Channel or {}
 PsychopatzCore.Conversation.Channel = Channel

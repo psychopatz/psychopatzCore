@@ -2,7 +2,7 @@
 -- Loaded by PsychopatzConversationSession.lua; attaches Session flow methods.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Session = Conversation.Session or {}

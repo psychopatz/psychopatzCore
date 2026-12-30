@@ -5,7 +5,7 @@
 -- Zero per-frame allocations, Kahlua2-safe Lua 5.1.
 
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Conversation = PsychopatzCore.Conversation or {}
+PsychopatzCore.Conversation = rawget(PsychopatzCore, "Conversation") or {}
 
 local Conversation = PsychopatzCore.Conversation
 local Mounts = Conversation.BackdropPropsMounts or {}

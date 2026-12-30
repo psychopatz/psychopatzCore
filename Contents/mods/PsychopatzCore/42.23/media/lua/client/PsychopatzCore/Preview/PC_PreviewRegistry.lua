@@ -21,7 +21,7 @@ local function compareByPriorityDesc(left, right)
     return (left.priority or 0) > (right.priority or 0)
 end
 PsychopatzCore = PsychopatzCore or {}
-PsychopatzCore.Preview = PsychopatzCore.Preview or {}
+PsychopatzCore.Preview = rawget(PsychopatzCore, "Preview") or {}
 
 local Preview = PsychopatzCore.Preview
 local Registry = Preview.Registry or {}
