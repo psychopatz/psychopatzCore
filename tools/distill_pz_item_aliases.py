@@ -99,7 +99,7 @@ CURATED_SLOTS: list[dict[str, Any]] = [
     {"id": "food_urgent", "label": "food", "cat": "Food", "urgent": "food", "aliases": [
         "hungry", "starving", "famished",
     ]},
-    {"id": "canned_food", "label": "canned food", "cat": "Food", "anyTag": ["FoodNonPerishableCanned", "FoodPreserved"], "aliases": [
+    {"id": "canned_food", "label": "canned food", "cat": "Food", "tag": "FoodNonPerishableCanned", "aliases": [
         "canned", "canned food", "canned goods", "cans of food", "tins of food", "tin cans",
         "canned beans", "canned soup", "canned meat", "canned veggies", "canned fruit",
         "tinned food", "tins", "cans", "mre", "preserved food", "pickled food", "jars of food",

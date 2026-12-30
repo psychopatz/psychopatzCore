@@ -343,10 +343,7 @@
         "tins of food"
       ],
       "cat": "Food",
-      "anyTag": [
-        "FoodNonPerishableCanned",
-        "FoodPreserved"
-      ]
+      "tag": "FoodNonPerishableCanned"
     },
     {
       "id": "carpentry",
