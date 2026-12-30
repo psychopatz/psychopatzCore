@@ -202,7 +202,51 @@ function Role.attach(Triggers)
         end,
     })
 
+    function Triggers.SyncWorldEventArchetypes()
+        local okA, Archetypes = pcall(require, "PsychopatzCore/WorldEvents/PsychopatzEventArchetypeRegistry")
+        local okL, Lifecycle = pcall(require, "PsychopatzCore/WorldEvents/PsychopatzEventLifecycleEngine")
+        if not okA or type(Archetypes) ~= "table" or not okL or type(Lifecycle) ~= "table" then return 0 end
+        if type(Archetypes.EnsureBuiltins) == "function" then Archetypes.EnsureBuiltins() end
+        local list = Archetypes.List() or {}
+        local added = 0
+        for i = 1, #list do
+            local def = list[i]
+            local tid = "we_arch_" .. tostring(def.id)
+            if not Triggers.entries[tid] then
+                local archID = def.id
+                local primaryScope = (type(def.allowedScopes) == "table" and def.allowedScopes[1]) or "settlement"
+                Triggers.Register(tid, {
+                    label = "Event: " .. tostring(def.label or archID),
+                    category = "modded",
+                    sourceMod = tostring(def.sourceMod or "PsychopatzCore"),
+                    order = 100 + i,
+                    variant = (tonumber(def.severity) or 0.5) >= 0.65 and "danger" or "primary",
+                    usesCoords = true,
+                    native = false,
+                    description = "Starts unified World Event archetype '" .. tostring(archID) .. "' (" .. tostring(def.category) .. ").",
+                    execute = function(ctx)
+                        local scope = primaryScope
+                        local scopeID = scope == "global" and "global" or ("debug_" .. tostring(scope) .. "_" .. tostring(ctx.x or 0))
+                        local ev, reason = Lifecycle.Start(archID, {
+                            scope = scope, scopeID = scopeID,
+                            scopeLabel = "Debug Target (" .. tostring(ctx.x or 0) .. "," .. tostring(ctx.y or 0) .. ")",
+                            x = ctx.x, y = ctx.y, z = ctx.z or 0,
+                        }, {
+                            nowHours = tonumber(ctx.worldAgeHours) or 0,
+                            originKind = "debug_trigger", force = true, ignoreCooldown = true,
+                        })
+                        if not ev then return false, tostring(reason or "start_failed") end
+                        return true, "started:" .. tostring(ev.eventID)
+                    end,
+                })
+                added = added + 1
+            end
+        end
+        return added
+    end
+
     Triggers.SyncDynamicWeatherTriggers()
+    Triggers.SyncWorldEventArchetypes()
 
     Triggers.Register("power_shutoff", {
         label = "Power Grid: Cut Power", category = "utilities",

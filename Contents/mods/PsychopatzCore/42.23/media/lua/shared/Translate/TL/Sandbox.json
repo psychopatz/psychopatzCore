@@ -5,5 +5,17 @@
     "Sandbox_PsychopatzCore.RadioTrackingDurationHours": "Tagal ng Radio Tracking (Oras)",
     "Sandbox_PsychopatzCore.RadioTrackingDurationHours_tooltip": "Ilang in-game na oras mananatili sa World Map ang radio track ng mga trader o contact matapos magtanong ng lokasyon. Ilagay sa 0 para permanente. May 1.75x bonus kapag tumawag gamit ang HAM radio.",
     "Sandbox_PsychopatzCore.MapVisualProximityRadius": "Layo ng Visual Awareness sa Mapa (Tiles)",
-    "Sandbox_PsychopatzCore.MapVisualProximityRadius_tooltip": "Layo sa tiles mula sa player kung saan makikita sa World Map ang mga kalapit na NPC at trader na hindi naka-track. Ang malalayong NPC ay makikita lamang kapag naka-track at naka-on ang radyo. Ilagay sa 0 para tracked-only."
+    "Sandbox_PsychopatzCore.MapVisualProximityRadius_tooltip": "Layo sa tiles mula sa player kung saan makikita sa World Map ang mga kalapit na NPC at trader na hindi naka-track. Ang malalayong NPC ay makikita lamang kapag naka-track at naka-on ang radyo. Ilagay sa 0 para tracked-only.",
+    "Sandbox_PsychopatzCore.WorldEventFrequency": "Dalas ng mga Pangyayari sa Mundo",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_tooltip": "Kontrolado ang bilis, cooldown, at limitasyon ng pinag-isang world events para sa Project Hoomans at Dynamic Trading.",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option1": "Naka-off",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option2": "Tahimik",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option3": "Karaniwan",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option4": "Aktibo",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option5": "Magulo",
+    "Sandbox_PsychopatzCore.WorldEventVisibility": "Saklaw ng World Events Board",
+    "Sandbox_PsychopatzCore.WorldEventVisibility_tooltip": "Itinatakda kung aling mga aktibong pangyayari ang lalabas sa World Events window.",
+    "Sandbox_PsychopatzCore.WorldEventVisibility_option1": "Kilala at Panrehiyon",
+    "Sandbox_PsychopatzCore.WorldEventVisibility_option2": "Nadiskubre Lamang",
+    "Sandbox_PsychopatzCore.WorldEventVisibility_option3": "Lahat ng Aktibong Pangyayari"
 }

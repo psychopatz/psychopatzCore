@@ -106,6 +106,7 @@
       "tests/domains/world_survivors/radio_incoming_call_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+      "tests/domains/world_survivors/world_event_primitives_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ]
@@ -929,9 +930,27 @@
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
       "tests/domains/world_survivors/perception_cache_and_danger_guard_test.lua"
     ],
+    "PsychopatzEventArchetypeRegistry": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
+    ],
+    "PsychopatzEventBudgetScheduler": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
+    ],
+    "PsychopatzEventConditionEvaluator": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
+    ],
+    "PsychopatzEventConsequenceBridge": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
+    ],
+    "PsychopatzEventLifecycleEngine": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
+    ],
     "PsychopatzEventMarkerHandler": [
       "tests/domains/world_survivors/map_fog_of_war_radio_tracking_and_ham_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua"
+    ],
+    "PsychopatzEventTriggerIndex": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
     ],
     "PsychopatzFactionBannerRenderer": [
       "tests/domains/actors/actor_services_providers_extended_test.lua",
@@ -1192,7 +1211,8 @@
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
     ],
     "PsychopatzScopedWorldEvents": [
-      "tests/domains/world_survivors/world_economy_roster_pool_test.lua"
+      "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
     ],
     "PsychopatzSemantic": [
       "tests/domains/convo_engine_semantics/modular_intent_packs_and_backchannel_test.lua",
@@ -1390,6 +1410,9 @@
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
+    "PsychopatzSurvivorWorldEvents": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
+    ],
     "PsychopatzSurvivorWorldFactionProfiles": [
       "tests/domains/world_survivors/survivor_world_core_test.lua"
     ],
@@ -1488,10 +1511,14 @@
       "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua"
     ],
     "PsychopatzWorldEventDebugTriggers": [
-      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua"
+      "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
     ],
     "PsychopatzWorldEventLocation": [
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
+    ],
+    "PsychopatzWorldEventsSync": [
+      "tests/domains/world_survivors/world_event_primitives_test.lua"
     ],
     "PsychopatzWorldFactLedger": [
       "tests/domains/actors/actor_lifecycle_gc_test.lua"
@@ -1810,6 +1837,7 @@
       "tests/domains/world_survivors/radio_incoming_call_test.lua",
       "tests/domains/world_survivors/survivor_world_core_test.lua",
       "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
+      "tests/domains/world_survivors/world_event_primitives_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
@@ -1946,6 +1974,13 @@
     ]
   },
   "case_index": {
+    "10 starter archetypes self-register, validate cleanly, and support non-destructive :Extend()": [
+      {
+        "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
+        "start": 42,
+        "end": 69
+      }
+    ],
     "6-resource Upkeep, fortification decay, player immunity, and Raid medical stabilization": [
       {
         "file": "tests/domains/world_survivors/world_economy_roster_pool_test.lua",
@@ -1960,6 +1995,13 @@
         "end": 82
       }
     ],
+    "ConsequenceBridge dispatches consumers and WorldEventsSync caches O(1) snapshots with pluggable providers": [
+      {
+        "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
+        "start": 236,
+        "end": 281
+      }
+    ],
     "D0 PC_WorldOutline enforces priority leases, restores lower owners on clear, and cleans up per-owner without leaks": [
       {
         "file": "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
@@ -1972,6 +2014,13 @@
         "file": "tests/domains/ui_preview_map/world_outline_and_preview_lifecycle_test.lua",
         "start": 52,
         "end": 91
+      }
+    ],
+    "DebugTriggers auto-discovers registered Core event archetypes": [
+      {
+        "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
+        "start": 283,
+        "end": 289
       }
     ],
     "EntityWealth RimWorld WP, hysteresis bands, progressive recruitment, and pressure signals": [
@@ -2387,6 +2436,13 @@
         "end": 2330
       }
     ],
+    "budget scheduler enforces frequency profiles, mutual exclusion, cooldowns, and player-base immunity": [
+      {
+        "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
+        "start": 95,
+        "end": 141
+      }
+    ],
     "builtin_population_entries_validate_and_future_mod_plugs_in_cleanly": [
       {
         "file": "tests/domains/world_survivors/population_director_and_trade_registry_test.lua",
@@ -2504,6 +2560,13 @@
         "file": "tests/domains/convo_engine_semantics/coherency_qud_microplanner_test.lua",
         "start": 65,
         "end": 73
+      }
+    ],
+    "condition evaluator handles compound predicates and custom predicates": [
+      {
+        "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
+        "start": 71,
+        "end": 93
       }
     ],
     "container_sync_authority": [
@@ -3451,6 +3514,13 @@
         "end": 339
       }
     ],
+    "multi-stage escalation, RecordDelivery resolution, follow-up relief, and rootEventID loop guard": [
+      {
+        "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
+        "start": 143,
+        "end": 185
+      }
+    ],
     "multi_actor_circle_depth2_effects_actions_and_episodic_memory": [
       {
         "file": "tests/domains/convo_engine_semantics/convo_session_test.lua",
@@ -3934,6 +4004,13 @@
         "end": 2357
       }
     ],
+    "reactive TriggerIndex routes pressure, outcome, and market_stress signals with O(1) lookup": [
+      {
+        "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
+        "start": 213,
+        "end": 234
+      }
+    ],
     "registers_known_dialogue_when_keys": [
       {
         "file": "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
@@ -4380,6 +4457,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
         "start": 2828,
         "end": 2867
+      }
+    ],
+    "spatial mirroring publishes SurvivorWorld.Events only for spatial archetypes and cancels on resolution": [
+      {
+        "file": "tests/domains/world_survivors/world_event_primitives_test.lua",
+        "start": 187,
+        "end": 211
       }
     ],
     "spatial_callout_spot_dynamic_rooms_pois_modded_and_hooks": [

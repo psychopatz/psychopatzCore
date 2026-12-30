@@ -5,5 +5,17 @@
     "Sandbox_PsychopatzCore.RadioTrackingDurationHours": "Radio Tracking Duration (Hours)",
     "Sandbox_PsychopatzCore.RadioTrackingDurationHours_tooltip": "How many in-game hours non-colonist radio tracks (traders, survivor contacts) stay visible on the World Map after a location call. Set to 0 for permanent tracking. Calling from a stationary HAM radio grants 1.75x duration.",
     "Sandbox_PsychopatzCore.MapVisualProximityRadius": "Map Visual Awareness Radius (Tiles)",
-    "Sandbox_PsychopatzCore.MapVisualProximityRadius_tooltip": "Radius in tiles around the player where nearby un-tracked NPCs and traders appear on the World Map. Distant NPCs only appear while radio-tracked with a powered radio. Set to 0 for tracked-only."
+    "Sandbox_PsychopatzCore.MapVisualProximityRadius_tooltip": "Radius in tiles around the player where nearby un-tracked NPCs and traders appear on the World Map. Distant NPCs only appear while radio-tracked with a powered radio. Set to 0 for tracked-only.",
+    "Sandbox_PsychopatzCore.WorldEventFrequency": "World Event Frequency",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_tooltip": "Controls pacing, cooldowns, and active caps for unified world events across Project Hoomans and Dynamic Trading.",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option1": "Off",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option2": "Quiet",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option3": "Standard",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option4": "Dynamic",
+    "Sandbox_PsychopatzCore.WorldEventFrequency_option5": "Chaotic",
+    "Sandbox_PsychopatzCore.WorldEventVisibility": "World Events Board Visibility",
+    "Sandbox_PsychopatzCore.WorldEventVisibility_tooltip": "Controls which active events appear in the player World Events window (Known & Regional shows active public/regional events; Discovered Only requires radio/gossip/visits; All reveals every active event).",
+    "Sandbox_PsychopatzCore.WorldEventVisibility_option1": "Known & Regional",
+    "Sandbox_PsychopatzCore.WorldEventVisibility_option2": "Discovered Only",
+    "Sandbox_PsychopatzCore.WorldEventVisibility_option3": "All Active Events"
 }

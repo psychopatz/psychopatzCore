@@ -147,6 +147,28 @@ addDescriptor({
     end,
 })
 
+-- 30b. Unified World Events Engine (archetypes, conditions, budget, bridge, lifecycle, triggers, sync)
+addDescriptor({
+    id = "core.world_events_engine",
+    domain = "WorldEvents",
+    roles = { shared = true, client = true, server = true },
+    depends = { "core.scoped_world_events" },
+    load = function()
+        local archetypes = require "PsychopatzCore/WorldEvents/PsychopatzEventArchetypeRegistry"
+        require "PsychopatzCore/WorldEvents/PsychopatzEventConditionEvaluator"
+        require "PsychopatzCore/WorldEvents/PsychopatzEventBudgetScheduler"
+        require "PsychopatzCore/WorldEvents/PsychopatzEventConsequenceBridge"
+        local lifecycle = require "PsychopatzCore/WorldEvents/PsychopatzEventLifecycleEngine"
+        require "PsychopatzCore/WorldEvents/PsychopatzEventTriggerIndex"
+        require "PsychopatzCore/WorldEvents/PsychopatzWorldEventsSync"
+        archetypes.EnsureBuiltins()
+        return lifecycle
+    end,
+    facade = function()
+        return rawget(PsychopatzCore, "EventLifecycle")
+    end,
+})
+
 -- 31. Normalized Vanilla World Event Observer & Location Resolver
 addDescriptor({
     id = "core.vanilla_event_observer",

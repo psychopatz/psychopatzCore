@@ -67,3 +67,23 @@ option PsychopatzCore.MapVisualProximityRadius
     page = PsychopatzCore,
     translation = PsychopatzCore.MapVisualProximityRadius,
 }
+
+option PsychopatzCore.WorldEventFrequency
+{
+    type = enum,
+    numValues = 5,
+    default = 3,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.WorldEventFrequency,
+    valueTranslation = PsychopatzCore.WorldEventFrequency,
+}
+
+option PsychopatzCore.WorldEventVisibility
+{
+    type = enum,
+    numValues = 3,
+    default = 1,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.WorldEventVisibility,
+    valueTranslation = PsychopatzCore.WorldEventVisibility,
+}

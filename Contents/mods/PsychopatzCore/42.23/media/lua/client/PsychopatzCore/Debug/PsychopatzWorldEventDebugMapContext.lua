@@ -61,6 +61,9 @@ local function buildSubmenu(context, state)
 
     local wx, wy, wz = state.worldX, state.worldY, state.z
     Triggers.SyncDynamicWeatherTriggers()
+    if type(Triggers.SyncWorldEventArchetypes) == "function" then
+        Triggers.SyncWorldEventArchetypes()
+    end
 
     rootSub:addOption("Open World Event Debug Lab (Target: " .. tostring(wx) .. ", " .. tostring(wy) .. ")", nil, function()
         local ui = require "PsychopatzCore/UI/PsychopatzWorldEventDebugWindow"

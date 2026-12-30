@@ -17,7 +17,7 @@ Triggers.SNAPSHOT_COMMAND = "DebugWorldEventSnapshotRequest"
 Triggers.CAPTURE_COMMAND = "DebugWorldEventCaptureToggle"
 Triggers.SNAPSHOT_EVENT = "DebugWorldEventSnapshot"
 Triggers.RESULT_EVENT = "DebugWorldEventTriggerResult"
-Triggers.MAX_TRIGGERS = 64
+Triggers.MAX_TRIGGERS = 96
 Triggers.MAX_LIVE_FEED = 40
 Triggers.MONITOR_SUB_ID = "psychopatz.debug.world_event_live_monitor"
 
@@ -120,6 +120,9 @@ end
 
 function Triggers.Execute(id, ctx)
     Triggers.SyncDynamicWeatherTriggers()
+    if type(Triggers.SyncWorldEventArchetypes) == "function" then
+        Triggers.SyncWorldEventArchetypes()
+    end
     local entry = Triggers.Get(id)
     if not entry then return false, "trigger_not_found" end
     ctx = type(ctx) == "table" and ctx or {}
