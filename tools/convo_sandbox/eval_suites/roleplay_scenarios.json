@@ -127,6 +127,18 @@
         { "text": "what items do you sell?", "expectNotOOD": true },
         { "text": "give me a discount", "expectNotOOD": true }
       ]
+    },
+    {
+      "id": "rp_12_trader_root_categories_and_deals",
+      "title": "Natural Root-Category Queries (Seafood, Cans of Food, Carpentry Tools) & Live Deals Pitch",
+      "sets": { "npc.role": "trader", "ctx.channel": "radio", "ctx.surface": "radio" },
+      "turns": [
+        { "text": "what are you advertising?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "do you have seafood?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "do you have cans of food?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "do you carry carpentry tools?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" },
+        { "text": "got any specials?", "expectNotOOD": true, "forbidBranch": "TRADER_UNHANDLED" }
+      ]
     }
   ]
 }

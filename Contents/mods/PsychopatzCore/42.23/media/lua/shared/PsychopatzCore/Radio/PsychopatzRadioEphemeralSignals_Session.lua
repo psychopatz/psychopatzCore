@@ -27,6 +27,13 @@ function Role.attach(Ephemeral)
         return true
     end
 
+    function Ephemeral.UnregisterInteractiveHandler(id)
+        id = tostring(id or "")
+        if id == "" then return false end
+        Ephemeral._interactiveHandlers[id] = nil
+        return true
+    end
+
     function Ephemeral.SendServerAction(entry, actionID, extra, player)
         if type(entry) ~= "table" then return false end
         local transport = I.transportModule()
@@ -46,6 +53,16 @@ function Role.attach(Ephemeral)
 
     function Ephemeral.OpenInteractiveSession(entry, context, radioWindow, sigMeta)
         if type(entry) ~= "table" then return nil, "entry_required" end
+        local custom = nil
+        for _, handler in pairs(Ephemeral._interactiveHandlers) do
+            if type(handler) == "function" then
+                local ok, res = pcall(handler, entry, context, radioWindow, sigMeta)
+                if ok and type(res) == "table" then custom = res; break end
+            end
+        end
+        if custom and custom.handledExternally == true then
+            return custom.host, nil
+        end
         local conv = PsychopatzCore and PsychopatzCore.Conversation or nil
         if not conv or type(conv.OpenInline) ~= "function" then
             pcall(require, "PsychopatzCore/UI/Conversation/PsychopatzConversation")
@@ -53,14 +70,6 @@ function Role.attach(Ephemeral)
         end
         if not conv or type(conv.OpenInline) ~= "function" then
             return nil, "inline_unavailable"
-        end
-
-        local custom = nil
-        for _, handler in pairs(Ephemeral._interactiveHandlers) do
-            if type(handler) == "function" then
-                local ok, res = pcall(handler, entry, context, radioWindow, sigMeta)
-                if ok and type(res) == "table" then custom = res; break end
-            end
         end
         if not custom then
             local okR, eventRadio = pcall(require, "PsychopatzCore/World/MapEvents/PsychopatzMapEventRadio")

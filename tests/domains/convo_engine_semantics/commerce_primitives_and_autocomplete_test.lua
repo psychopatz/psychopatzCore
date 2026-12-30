@@ -16,6 +16,42 @@ T.suite("convo_engine_semantics.commerce_primitives_and_autocomplete", function(
         local slot12g = Slots.LookupWords({ "12g" }, "need 12g")
         T.truthy(slot12g and slot12g.sub == "Ammo", "12g resolves to Ammo slot")
 
+        -- Verify all 12 MarketSense root categories and exact subtype specificity (longest-phrase-first)
+        local slotSeafood = Slots.LookupWords({ "seafood" }, "do you have seafood")
+        T.truthy(slotSeafood and slotSeafood.cat == "Food" and slotSeafood.tag == "FoodSeafood",
+            "seafood resolves strictly to FoodSeafood tag")
+        local slotCans = Slots.LookupWords({ "cans", "of", "food" }, "do you have cans of food")
+        T.truthy(slotCans and slotCans.id == "canned_food" and slotCans.cat == "Food",
+            "cans of food resolves to canned_food slot (not broad Food)")
+        local slotMeat = Slots.LookupWords({ "fresh", "meat" }, "got any fresh meat")
+        T.truthy(slotMeat and slotMeat.tag == "FoodMeat", "fresh meat resolves to FoodMeat tag")
+        local slotCarp = Slots.LookupWords({ "carpentry", "tools" }, "do you carry carpentry tools")
+        T.truthy(slotCarp and slotCarp.id == "carpentry" and type(slotCarp.anyTag) == "table" and slotCarp.anyTag[1] == "ToolCarpentry",
+            "carpentry tools resolves to carpentry anyTag ToolCarpentry")
+        local slotCarParts = Slots.LookupWords({ "car", "parts" }, "got any car parts")
+        T.truthy(slotCarParts and slotCarParts.id == "mechanics", "car parts resolves to mechanics slot")
+        local slotSkillBooks = Slots.LookupWords({ "skill", "books" }, "got any skill books")
+        T.truthy(slotSkillBooks and slotSkillBooks.tag == "SkillBook", "skill books resolves to SkillBook")
+        local rootCases = {
+            { { "food" }, "food", "Food" },
+            { { "weapons" }, "weapons", "Weapon" },
+            { { "medical" }, "medical", "Medical" },
+            { { "tools" }, "tools", "Tool" },
+            { { "clothing" }, "clothing", "Clothing" },
+            { { "containers" }, "containers", "Container" },
+            { { "resources" }, "resources", "Resource" },
+            { { "literature" }, "literature", "Literature" },
+            { { "electronics" }, "electronics", "Electronics" },
+            { { "building" }, "building", "Building" },
+            { { "liquids" }, "liquids", "Liquid" },
+            { { "misc" }, "misc", "Misc" },
+        }
+        for i = 1, #rootCases do
+            local rc = rootCases[i]
+            local m = Slots.LookupWords(rc[1], "got any " .. rc[2])
+            T.truthy(m and m.cat == rc[3], "root category resolves: " .. rc[3])
+        end
+
         -- Populate synthetic 5,200-item MarketSense catalog to prove zero 1200-item truncation cliff.
         local prevMS = _G.MarketSense
         local bigItems = {}
@@ -211,6 +247,25 @@ T.suite("convo_engine_semantics.commerce_primitives_and_autocomplete", function(
         local lineExp = Surface.Expand("{lex.trade.in_stock} bandages.", { bondClass = "family" }, nil, { salt = "s3" })
         T.truthy(string.find(lineExp, "Right here", 1, true) or string.find(lineExp, "Sure do", 1, true),
             "SurfaceLexicon.Expand honors bondClass in toneLockedContext")
+
+        -- 6. RadioEphemeralSignals.OpenInteractiveSession supports handledExternally handoff
+        local Ephemeral = require "PsychopatzCore/Radio/PsychopatzRadioEphemeralSignals"
+        Ephemeral.ResetForTests()
+        local extHost = { opened = true, kind = "external_convo" }
+        Ephemeral.RegisterInteractiveHandler("test.ext_ad", function(sig)
+            return { handledExternally = true, host = extHost, seenId = sig.id }
+        end)
+        local published = Ephemeral.Publish({
+            id = "test:ad:ext1", ownerModID = "Test", category = "trader_ad",
+            kind = "test.ext_ad", title = "Test Ad", summary = "Fresh bandages",
+            lines = { "Packing fresh bandages." }, global = true, ttlHours = 2,
+        }, 50)
+        T.truthy(published, "ephemeral ad signal published")
+        local returnedHost, openErr = Ephemeral.OpenInteractiveSession(published, {}, nil, nil)
+        T.equal(openErr, nil, "external interactive handler succeeds without error")
+        T.equal(returnedHost, extHost, "external interactive handler host returned cleanly")
+        Ephemeral.UnregisterInteractiveHandler("test.ext_ad")
+        Ephemeral.ResetForTests()
     end)
 end)
 

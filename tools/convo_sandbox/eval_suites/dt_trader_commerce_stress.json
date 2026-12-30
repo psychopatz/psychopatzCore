@@ -1,7 +1,7 @@
 {
   "version": 1,
   "owner": "DynamicTrading",
-  "description": "104-turn DynamicTrading trader commerce, stock Q&A, fuzzy typos, comparisons, exclusions, conjunctions, multi-turn anaphora, Radio OpSec, guard vs merchant, barter swap, fluid refills, holds, sourcing, negotiation, and OOD stress suite.",
+  "description": "122-turn DynamicTrading trader commerce, root-category taxonomy, live deals advertising, stock Q&A, fuzzy typos, comparisons, exclusions, conjunctions, multi-turn anaphora, Radio OpSec, guard vs merchant, barter swap, fluid refills, holds, sourcing, negotiation, and OOD stress suite.",
   "cases": [
     { "name": "dt_browse_what_items_do_you_sell", "category": "trader_stock", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what items do you sell?", "expectBranch": "STOCK_QUERY_RECEIVED" },
     { "name": "dt_browse_what_kind_of_stuff", "category": "trader_stock", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what kind of stuff do you sell?", "expectBranch": "STOCK_QUERY_RECEIVED" },
@@ -17,6 +17,26 @@
     { "name": "dt_browse_what_tools", "category": "trader_stock", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what tools do you have?", "expectBranch": "STOCK_QUERY_RECEIVED" },
     { "name": "dt_browse_looking_for_antibiotics", "category": "trader_stock", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "looking for antibiotics", "expectBranch": "STOCK_QUERY_RECEIVED" },
     { "name": "dt_browse_carrying_any_shells", "category": "trader_stock", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "carrying any shotgun shells?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+
+    { "name": "dt_root_seafood", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "do you have seafood?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_cans_of_food", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "do you have cans of food?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_fresh_meat", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any fresh meat?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_produce", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any produce?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_carpentry_tools", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "do you carry carpentry tools?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_car_parts", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any car parts?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_electronics", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any electronics?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_literature", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any literature?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_containers", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "do you have containers?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_liquids", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any liquids?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_fishing_gear", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any fishing gear?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_building_materials", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any building materials?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+    { "name": "dt_root_misc_stuff", "category": "root_categories", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any misc stuff?", "expectBranch": "STOCK_QUERY_RECEIVED" },
+
+    { "name": "dt_deals_what_advertising", "category": "trader_deals", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what are you advertising?", "expectBranch": "TRADER_DEALS_PITCHED" },
+    { "name": "dt_deals_got_any_specials", "category": "trader_deals", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any specials?", "expectBranch": "TRADER_DEALS_PITCHED" },
+    { "name": "dt_deals_any_deals_today", "category": "trader_deals", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "any deals today?", "expectBranch": "TRADER_DEALS_PITCHED" },
+    { "name": "dt_deals_whats_on_special", "category": "trader_deals", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "what's on special?", "expectBranch": "TRADER_DEALS_PITCHED" },
+    { "name": "dt_guard_blocks_deals", "category": "guard_vs_merchant", "sets": { "npc.role": "guard", "ctx.traderRole": "guard" }, "text": "what are you advertising?", "expectBranch": "GUARD_REFERRAL" },
 
     { "name": "dt_typo_bandges", "category": "typo_slang", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "got any bandges?", "expectBranch": "STOCK_QUERY_RECEIVED" },
     { "name": "dt_typo_genrator", "category": "typo_slang", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "do you have a genrator?", "expectBranch": "STOCK_QUERY_RECEIVED" },

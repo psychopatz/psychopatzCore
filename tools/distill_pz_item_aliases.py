@@ -5,12 +5,14 @@ Generates:
   1. tools/nlp_datasets/slots/trade_commerce_slots_en.json
   2. Contents/mods/PsychopatzCore/common/media/lua/shared/PsychopatzCore/Definitions/Lexicons/TradeCommerceSlots_EN.lua
 
-Maps colloquial 1993 Project Zomboid player shorthand ("sledge", "gen mag", "12g",
-"buckshot", "9mm", "ripped sheets", "gas can", "smokes", "bourbon", "canned beans",
-"nails", "crowbar", "tarp", "propane", etc.) onto canonical MarketSense cat:/sub:/tag:
-selectors and Build 42 fluid IDs. Validates selectors against MarketSense taxonomy
-when available, enforces pure ASCII, 1993 Knox Country era hygiene, 0 alias collisions,
-and a lean < 10 KB compiled Lua budget.
+Maps colloquial 1993 Project Zomboid player phrasing ("seafood", "cans of food",
+"fresh meat", "carpentry tools", "car parts", "sledge", "gen mag", "12g", "9mm",
+"ripped sheets", "gas can", "smokes", "bourbon", etc.) AND all 12 MarketSense root
+categories + major subcategories onto canonical MarketSense cat:/sub:/tag:/anyTag:
+selectors and Build 42 fluid IDs. Validates every selector against MarketSense
+MS_TagMapper_Roots.lua / MS_TagMapper_Parents.lua / MS_filter_Theme_Rules.lua,
+enforces pure ASCII, 1993 Knox Country era hygiene, 0 alias collisions, and
+longest-phrase-first matching.
 """
 
 from __future__ import annotations
@@ -54,6 +56,21 @@ MS_ROOTS_PATH = (
     / "tags"
     / "MS_TagMapper_Roots.lua"
 )
+MS_PARENTS_PATH = (
+    WORKSHOP_ROOT
+    / "MarketSense"
+    / "Contents"
+    / "mods"
+    / "MarketSense"
+    / "42.23"
+    / "media"
+    / "lua"
+    / "shared"
+    / "MarketSense"
+    / "signatures"
+    / "tags"
+    / "MS_TagMapper_Parents.lua"
+)
 MS_THEMES_PATH = (
     WORKSHOP_ROOT
     / "MarketSense"
@@ -70,69 +87,281 @@ MS_THEMES_PATH = (
     / "MS_filter_Theme_Rules.lua"
 )
 
-MAX_COMPILED_BYTES = 10240
+MAX_COMPILED_BYTES = 20480
 
-# Curated 1993 Knox Country PZ shorthand & category slot map (MIT/CC-BY-4.0/vanilla PZ taxonomy).
-# Each row defines canonical selector(s) + player shorthand aliases.
+# Curated 1993 Knox Country PZ shorthand, all 12 MarketSense root categories, and
+# natural-language subcategories (MIT/CC-BY-4.0/vanilla PZ + MarketSense taxonomy).
 CURATED_SLOTS: list[dict[str, Any]] = [
-    # Food & rations
-    {"id": "food", "label": "food", "cat": "Food", "aliases": ["food", "eat", "rations", "groceries", "snacks", "grub", "provisions"]},
-    {"id": "food_urgent", "label": "food", "cat": "Food", "urgent": "food", "aliases": ["hungry", "starving", "famished"]},
-    {"id": "canned_food", "label": "canned food", "cat": "Food", "tag": "FoodNonPerishable", "aliases": ["canned", "canned food", "canned goods", "canned beans", "tinned food", "tins", "cans", "mre", "nonperishable"]},
-    {"id": "seafood", "label": "seafood", "cat": "Food", "perishable": True, "aliases": ["seafood", "fish", "fishes", "cod", "salmon", "trout", "bass", "pike", "catfish"]},
-    {"id": "meat", "label": "meat", "cat": "Food", "perishable": True, "aliases": ["meat", "steak", "pork", "beef", "venison", "chicken", "bacon", "ham"]},
-    {"id": "produce", "label": "fresh produce", "cat": "Food", "perishable": True, "aliases": ["produce", "fresh produce", "vegetables", "veggies", "fruit", "fruits", "berries"]},
-    {"id": "coffee", "label": "coffee", "cat": "Food", "itemHint": "coffee", "aliases": ["coffee", "tea", "teabag"]},
-    {"id": "candy", "label": "candy", "cat": "Food", "itemHint": "candy", "aliases": ["candy", "chocolate", "sweets", "candy bar"]},
-    # Drinks & Build 42 fluids
-    {"id": "drinks", "label": "drinks", "cat": "Liquid", "aliases": ["drinks", "beverage", "beverages", "soda", "pop"]},
-    {"id": "water", "label": "water", "cat": "Liquid", "tag": "LiquidWater", "fluid": "Water", "aliases": ["water", "clean water", "drinking water", "canteen", "water bottle"]},
-    {"id": "water_urgent", "label": "water", "cat": "Liquid", "tag": "LiquidWater", "fluid": "Water", "urgent": "water", "aliases": ["thirsty", "parched", "dehydrated"]},
-    {"id": "alcohol", "label": "alcohol", "tag": "Theme.Alcohol", "fluid": "Whiskey", "aliases": ["alcohol", "booze", "liquor", "bourbon", "whiskey", "whisky", "beer", "wine"]},
-    {"id": "bleach", "label": "bleach", "cat": "Liquid", "fluid": "Bleach", "itemHint": "bleach", "aliases": ["bleach", "disinfectant bleach"]},
-    {"id": "fuel", "label": "fuel", "tag": "Theme.Fuel", "fluid": "Petrol", "aliases": ["fuel", "gas", "gasoline", "petrol", "diesel", "gas can", "jerrycan", "jerry can"]},
-    {"id": "propane", "label": "propane", "tag": "Theme.Fuel", "itemHint": "propane", "aliases": ["propane", "propane tank", "torch fuel"]},
-    # Medical
-    {"id": "medical", "label": "medical supplies", "cat": "Medical", "aliases": ["meds", "medical", "medicine", "firstaid", "first aid", "medkit", "trauma kit"]},
-    {"id": "medical_urgent", "label": "bandages", "cat": "Medical", "urgent": "medical", "aliases": ["bleeding", "injured", "hurt", "wounded", "bitten"]},
-    {"id": "bandages", "label": "bandages", "cat": "Medical", "itemHint": "bandage", "aliases": ["bandage", "bandages", "gauze", "ripped sheets", "rags", "adhesive bandage"]},
-    {"id": "antibiotics", "label": "antibiotics", "cat": "Medical", "itemHint": "antibiotics", "aliases": ["antibiotics", "antibiotic", "pills"]},
-    {"id": "painkillers", "label": "painkillers", "cat": "Medical", "itemHint": "painkiller", "aliases": ["painkillers", "painkiller", "beta blockers", "betablockers", "vitamins", "antidepressants"]},
-    {"id": "sutures", "label": "medical supplies", "cat": "Medical", "itemHint": "suture", "aliases": ["sutures", "suture", "suture needle", "disinfectant", "alcohol wipes", "splint"]},
-    # Weapons & Ammo
-    {"id": "weapons", "label": "weapons", "cat": "Weapon", "aliases": ["weapon", "weapons", "melee", "blade", "blades"]},
-    {"id": "firearms", "label": "firearms", "cat": "Weapon", "sub": "Ranged", "aliases": ["gun", "guns", "firearm", "firearms", "rifle", "rifles", "pistol", "pistols", "revolver", "sidearm"]},
-    {"id": "shotgun", "label": "shotguns", "cat": "Weapon", "sub": "Ranged", "itemHint": "shotgun", "aliases": ["shotgun", "shotguns", "pump", "js2000", "double barrel"]},
-    {"id": "ammo", "label": "ammo", "cat": "Weapon", "sub": "Ammo", "aliases": ["ammo", "ammunition", "bullets", "rounds", "cartridges", "mags"]},
-    {"id": "shells", "label": "shotgun shells", "cat": "Weapon", "sub": "Ammo", "itemHint": "shotgun shell", "aliases": ["shells", "shotgun shells", "12g", "12 gauge", "buckshot"]},
-    {"id": "ammo_9mm", "label": "9mm ammo", "cat": "Weapon", "sub": "Ammo", "itemHint": "9mm", "aliases": ["9mm", "9 mil", "9mil"]},
-    {"id": "ammo_45", "label": ".45 ammo", "cat": "Weapon", "sub": "Ammo", "itemHint": "45", "aliases": ["45", "45 auto", "45 acp", "38", "38 special", "44 magnum"]},
-    {"id": "ammo_rifle", "label": "rifle ammo", "cat": "Weapon", "sub": "Ammo", "itemHint": "556", "aliases": ["556", "223", "308", "rifle rounds", "rifle ammo"]},
-    {"id": "axe", "label": "axes", "cat": "Weapon", "itemHint": "axe", "aliases": ["axe", "axes", "fire axe", "hatchet", "wood axe", "hand axe"]},
-    {"id": "crowbar", "label": "crowbar", "cat": "Weapon", "itemHint": "crowbar", "aliases": ["crowbar", "prybar", "pry bar"]},
-    {"id": "blade_heavy", "label": "blades", "cat": "Weapon", "itemHint": "machete", "aliases": ["machete", "katana", "hunting knife", "baseball bat", "spiked bat"]},
-    # Tools, Building & Survival
-    {"id": "tools", "label": "tools", "cat": "Tool", "aliases": ["tool", "tools", "hardware", "wrench", "screwdriver", "saw", "hammer", "pliers"]},
-    {"id": "sledgehammer", "label": "sledgehammer", "cat": "Tool", "itemHint": "sledgehammer", "aliases": ["sledge", "sledgehammer", "sledgie"]},
-    {"id": "welding", "label": "welding gear", "cat": "Tool", "itemHint": "torch", "aliases": ["blowtorch", "propane torch", "welding mask", "welding rods"]},
-    {"id": "building", "label": "building supplies", "cat": "Resource", "aliases": ["building", "building supplies", "nails", "screws", "planks", "lumber", "wood glue", "duct tape", "glue", "rope", "twine", "sheet metal"]},
-    {"id": "camping", "label": "survival gear", "tag": "Theme.Survival", "aliases": ["tarp", "tent", "sleeping bag", "flashlight", "torch", "lighter", "matches", "fishing rod", "seeds"]},
-    # Containers & Bags
-    {"id": "bags", "label": "bags", "cat": "Container", "sub": "Bag", "aliases": ["bag", "bags", "backpack", "backpacks", "pack", "rucksack", "alice pack", "duffel", "duffle", "satchel", "hiking bag"]},
-    {"id": "coolers", "label": "coolers", "cat": "Container", "sub": "Cooler", "aliases": ["cooler", "coolers", "icebox", "ice chest"]},
-    # Clothing & Protection
-    {"id": "clothing", "label": "clothing", "cat": "Clothing", "aliases": ["clothes", "clothing", "jacket", "coat", "boots", "gloves", "pants", "shirt", "gear"]},
-    {"id": "armor", "label": "armor", "cat": "Clothing", "tag": "Protection.Armored", "aliases": ["armor", "armour", "vest", "kevlar", "helmet", "bulletproof", "riot gear"]},
-    {"id": "winter", "label": "winter gear", "cat": "Clothing", "tag": "Theme.Winter", "aliases": ["winter", "winter gear", "winter coat", "parka", "scarf", "warm clothes"]},
-    # Literature & Magazines
-    {"id": "books", "label": "books", "cat": "Literature", "aliases": ["book", "books", "skill book", "skill books", "manual"]},
-    {"id": "magazines", "label": "magazines", "cat": "Literature", "aliases": ["magazine", "magazines", "recipe mag", "recipe magazine"]},
-    {"id": "gen_mag", "label": "generator magazine", "cat": "Literature", "itemHint": "generator", "aliases": ["gen mag", "generator mag", "generator magazine", "how to use generators"]},
-    # Power, Electronics & Comms
-    {"id": "electronics", "label": "electronics", "tag": "Theme.Power", "aliases": ["electronics", "electronic", "battery", "batteries", "car battery", "generator", "scrap electronics", "wire"]},
-    {"id": "comms", "label": "radios", "tag": "Theme.Communication", "aliases": ["walkie", "walkie talkie", "radio", "ham radio", "transceiver"]},
-    # Quirks / Smokes
-    {"id": "cigarettes", "label": "cigarettes", "tag": "Theme.Smoking", "aliases": ["smokes", "cigarettes", "cigs", "cig", "tobacco", "pack of smokes"]},
+    # --- 1. Food & Rations (root + exact MarketSense food hierarchy tags) ---
+    {"id": "food", "label": "food", "cat": "Food", "aliases": [
+        "food", "foods", "eat", "rations", "groceries", "grub", "provisions", "something to eat", "edibles",
+    ]},
+    {"id": "food_urgent", "label": "food", "cat": "Food", "urgent": "food", "aliases": [
+        "hungry", "starving", "famished",
+    ]},
+    {"id": "canned_food", "label": "canned food", "cat": "Food", "anyTag": ["FoodNonPerishableCanned", "FoodPreserved"], "aliases": [
+        "canned", "canned food", "canned goods", "cans of food", "tins of food", "tin cans",
+        "canned beans", "canned soup", "canned meat", "canned veggies", "canned fruit",
+        "tinned food", "tins", "cans", "mre", "preserved food", "pickled food", "jars of food",
+    ]},
+    {"id": "nonperishable_food", "label": "non-perishable food", "cat": "Food", "tag": "FoodNonPerishable", "aliases": [
+        "nonperishable", "non perishable", "shelf stable", "dry food", "dry goods",
+        "boxed food", "packaged food", "pantry food", "long lasting food",
+    ]},
+    {"id": "fresh_food", "label": "fresh food", "cat": "Food", "tag": "FoodPerishable", "perishable": True, "aliases": [
+        "fresh food", "perishable", "perishables", "perishable food", "cooked food", "hot food", "hot meals",
+    ]},
+    {"id": "seafood", "label": "seafood", "cat": "Food", "tag": "FoodSeafood", "perishable": True, "aliases": [
+        "seafood", "fish", "fishes", "fresh fish", "canned fish", "fish fillet", "fillet",
+        "cod", "salmon", "trout", "bass", "pike", "catfish", "tuna", "sardines", "shrimp",
+    ]},
+    {"id": "meat", "label": "meat", "cat": "Food", "tag": "FoodMeat", "perishable": True, "aliases": [
+        "meat", "meats", "fresh meat", "steak", "pork", "beef", "venison", "chicken", "bacon", "ham", "sausage", "jerky", "poultry",
+    ]},
+    {"id": "produce", "label": "fresh produce", "cat": "Food", "anyTag": ["FoodVegetables", "FoodFruits"], "perishable": True, "aliases": [
+        "produce", "fresh produce", "vegetables", "veggies", "greens", "fruit", "fruits", "fresh fruit", "berries",
+    ]},
+    {"id": "dairy", "label": "dairy", "cat": "Food", "anyTag": ["FoodCheese", "FoodPerishableDairy", "FoodNonPerishableDairy", "BeverageMilk"], "perishable": True, "aliases": [
+        "dairy", "milk", "cheese", "butter", "yogurt", "eggs",
+    ]},
+    {"id": "bakery", "label": "baked goods", "cat": "Food", "anyTag": ["FoodBaking", "FoodPerishableBread", "FoodNonPerishableBread"], "aliases": [
+        "bread", "baked goods", "bakery", "flour", "baking supplies", "pastry",
+    ]},
+    {"id": "snacks", "label": "snacks", "cat": "Food", "anyTag": ["FoodSnack", "FoodCandy"], "aliases": [
+        "snacks", "snack food", "chips", "crisps", "crackers", "nuts", "trail mix",
+    ]},
+    {"id": "spices", "label": "spices", "cat": "Food", "anyTag": ["FoodSpice", "FoodHerb", "FoodNonPerishableSauce"], "aliases": [
+        "spices", "seasoning", "salt", "condiments", "sauces",
+    ]},
+    {"id": "coffee", "label": "coffee", "cat": "Food", "anyTag": ["FoodCoffee", "FoodTea", "BeverageCoffee", "BeverageTea"], "itemHint": "coffee", "aliases": [
+        "coffee", "tea", "teabag",
+    ]},
+    {"id": "candy", "label": "candy", "cat": "Food", "tag": "FoodCandy", "itemHint": "candy", "aliases": [
+        "candy", "chocolate", "sweets", "candy bar",
+    ]},
+    {"id": "pet_food", "label": "pet food", "cat": "Food", "tag": "FoodPetFood", "aliases": [
+        "pet food", "dog food", "cat food",
+    ]},
+
+    # --- 2. Liquids, Drinks & Build 42 Fluids ---
+    {"id": "liquids", "label": "liquids", "cat": "Liquid", "aliases": [
+        "liquid", "liquids", "fluid", "fluids",
+    ]},
+    {"id": "drinks", "label": "drinks", "anyTag": ["Beverage", "LiquidBeverage"], "aliases": [
+        "drink", "drinks", "beverage", "beverages", "soda", "pop", "juice", "soft drinks", "something to drink",
+    ]},
+    {"id": "water", "label": "water", "anyTag": ["LiquidWater", "BeverageWater"], "fluid": "Water", "aliases": [
+        "water", "clean water", "drinking water", "bottles of water", "bottled water", "canteen", "water bottle",
+    ]},
+    {"id": "water_urgent", "label": "water", "anyTag": ["LiquidWater", "BeverageWater"], "fluid": "Water", "urgent": "water", "aliases": [
+        "thirsty", "parched", "dehydrated",
+    ]},
+    {"id": "alcohol", "label": "alcohol", "anyTag": ["Theme.Alcohol", "BeverageAlcohol", "LiquidAlcohol"], "fluid": "Whiskey", "aliases": [
+        "alcohol", "booze", "liquor", "bourbon", "whiskey", "whisky", "beer", "wine",
+    ]},
+    {"id": "bleach", "label": "bleach", "cat": "Liquid", "fluid": "Bleach", "itemHint": "bleach", "aliases": [
+        "bleach", "disinfectant bleach", "cleaning chemicals",
+    ]},
+    {"id": "fuel", "label": "fuel", "anyTag": ["Theme.Fuel", "LiquidFuel", "ResourceFuel"], "fluid": "Petrol", "aliases": [
+        "fuel", "gas", "gasoline", "petrol", "diesel", "gas can", "jerrycan", "jerry can", "jugs of gas",
+    ]},
+    {"id": "propane", "label": "propane", "anyTag": ["Theme.Fuel", "ResourceFuel"], "itemHint": "propane", "aliases": [
+        "propane", "propane tank", "torch fuel",
+    ]},
+
+    # --- 3. Medical & First Aid ---
+    {"id": "medical", "label": "medical supplies", "cat": "Medical", "aliases": [
+        "meds", "medical", "medical supplies", "medicine", "firstaid", "first aid", "first aid supplies", "medkit", "trauma kit",
+    ]},
+    {"id": "medical_urgent", "label": "bandages", "cat": "Medical", "urgent": "medical", "aliases": [
+        "bleeding", "injured", "hurt", "wounded", "bitten",
+    ]},
+    {"id": "bandages", "label": "bandages", "cat": "Medical", "itemHint": "bandage", "aliases": [
+        "bandage", "bandages", "gauze", "ripped sheets", "rags", "adhesive bandage", "rolls of bandage",
+    ]},
+    {"id": "antibiotics", "label": "antibiotics", "cat": "Medical", "itemHint": "antibiotics", "aliases": [
+        "antibiotics", "antibiotic", "pills",
+    ]},
+    {"id": "painkillers", "label": "painkillers", "cat": "Medical", "itemHint": "painkiller", "aliases": [
+        "painkillers", "painkiller", "beta blockers", "betablockers", "vitamins", "antidepressants",
+    ]},
+    {"id": "sutures", "label": "medical supplies", "cat": "Medical", "itemHint": "suture", "aliases": [
+        "sutures", "suture", "suture needle", "disinfectant", "alcohol wipes", "splint",
+    ]},
+
+    # --- 4. Weapons & Ammo ---
+    {"id": "weapons", "label": "weapons", "cat": "Weapon", "aliases": [
+        "weapon", "weapons", "arms", "armaments",
+    ]},
+    {"id": "melee", "label": "melee weapons", "cat": "Weapon", "tag": "WeaponMelee", "aliases": [
+        "melee", "melee weapon", "melee weapons", "hand to hand", "close combat",
+    ]},
+    {"id": "firearms", "label": "firearms", "cat": "Weapon", "sub": "Ranged", "anyTag": ["WeaponRanged", "Firearm"], "aliases": [
+        "gun", "guns", "firearm", "firearms", "ranged weapons", "sidearm",
+    ]},
+    {"id": "handguns", "label": "handguns", "cat": "Weapon", "sub": "Ranged", "tag": "FirearmHandgun", "aliases": [
+        "pistol", "pistols", "handgun", "handguns", "revolver", "revolvers",
+    ]},
+    {"id": "rifles", "label": "rifles", "cat": "Weapon", "sub": "Ranged", "tag": "FirearmRifle", "aliases": [
+        "rifle", "rifles", "hunting rifle", "carbine",
+    ]},
+    {"id": "shotgun", "label": "shotguns", "cat": "Weapon", "sub": "Ranged", "tag": "FirearmShotgun", "itemHint": "shotgun", "aliases": [
+        "shotgun", "shotguns", "pump", "js2000", "double barrel",
+    ]},
+    {"id": "explosives", "label": "explosives", "cat": "Weapon", "tag": "Explosive", "aliases": [
+        "explosive", "explosives", "molotov", "pipe bomb", "grenade",
+    ]},
+    {"id": "weapon_parts", "label": "weapon parts", "cat": "Weapon", "tag": "WeaponPart", "aliases": [
+        "weapon parts", "gun parts", "gun attachments", "weapon mods", "scope", "choke tube",
+    ]},
+    {"id": "ammo", "label": "ammo", "cat": "Weapon", "sub": "Ammo", "tag": "Ammo", "aliases": [
+        "ammo", "ammunition", "boxes of ammo", "bullets", "rounds", "cartridges", "mags",
+    ]},
+    {"id": "shells", "label": "shotgun shells", "cat": "Weapon", "sub": "Ammo", "tag": "Ammo", "itemHint": "shotgun shell", "aliases": [
+        "shells", "shotgun shells", "boxes of shells", "12g", "12 gauge", "buckshot",
+    ]},
+    {"id": "ammo_9mm", "label": "9mm ammo", "cat": "Weapon", "sub": "Ammo", "tag": "Ammo", "itemHint": "9mm", "aliases": [
+        "9mm", "9 mil", "9mil",
+    ]},
+    {"id": "ammo_45", "label": ".45 ammo", "cat": "Weapon", "sub": "Ammo", "tag": "Ammo", "itemHint": "45", "aliases": [
+        "45", "45 auto", "45 acp", "38", "38 special", "44 magnum",
+    ]},
+    {"id": "ammo_rifle", "label": "rifle ammo", "cat": "Weapon", "sub": "Ammo", "tag": "Ammo", "itemHint": "556", "aliases": [
+        "556", "223", "308", "rifle rounds", "rifle ammo",
+    ]},
+    {"id": "axe", "label": "axes", "cat": "Weapon", "tag": "WeaponAxe", "itemHint": "axe", "aliases": [
+        "axe", "axes", "fire axe", "hatchet", "wood axe", "hand axe",
+    ]},
+    {"id": "crowbar", "label": "crowbar", "cat": "Weapon", "itemHint": "crowbar", "aliases": [
+        "crowbar", "prybar", "pry bar",
+    ]},
+    {"id": "blades", "label": "blades", "cat": "Weapon", "anyTag": ["WeaponLongBlade", "WeaponSmallBlade"], "aliases": [
+        "blade", "blades", "knife", "knives", "hunting knife", "machete", "katana", "cleaver",
+    ]},
+    {"id": "blunt", "label": "blunt weapons", "cat": "Weapon", "anyTag": ["WeaponBlunt", "WeaponSmallBlunt"], "aliases": [
+        "blunt weapons", "baseball bat", "spiked bat", "club", "nightstick",
+    ]},
+    {"id": "spears", "label": "spears", "cat": "Weapon", "tag": "WeaponSpear", "aliases": [
+        "spear", "spears",
+    ]},
+
+    # --- 5. Tools & Craft Disciplines ---
+    {"id": "tools", "label": "tools", "cat": "Tool", "aliases": [
+        "tool", "tools", "hand tools", "hardware tools", "wrench", "screwdriver", "saw", "hammer", "pliers",
+    ]},
+    {"id": "cooking", "label": "cooking gear", "cat": "Tool", "tag": "Cooking", "aliases": [
+        "cooking", "cooking gear", "cooking supplies", "kitchenware", "pots and pans", "frying pan", "cooking pot", "utensils", "cutlery",
+    ]},
+    {"id": "carpentry", "label": "carpentry gear", "anyTag": ["ToolCarpentry", "MaterialCarpentry"], "aliases": [
+        "carpentry", "carpentry tools", "carpentry supplies", "woodworking",
+    ]},
+    {"id": "mechanics", "label": "mechanics gear", "anyTag": ["ToolMechanics", "ResourceParts", "BuildingVehicle"], "aliases": [
+        "mechanics", "mechanic tools", "car parts", "auto parts", "vehicle parts", "spare parts", "jack", "lug wrench",
+    ]},
+    {"id": "farming", "label": "farming supplies", "anyTag": ["ToolFarming", "ToolGardening", "Gardening", "GardeningSeed"], "aliases": [
+        "farming", "farming tools", "farming supplies", "gardening", "gardening supplies", "seeds", "seed packets", "fertilizer", "trowel",
+    ]},
+    {"id": "fishing", "label": "fishing gear", "anyTag": ["ToolFishing", "MiscFishing"], "aliases": [
+        "fishing", "fishing gear", "fishing tackle", "fishing rod", "tackle", "fishing line", "lures",
+    ]},
+    {"id": "tailoring", "label": "tailoring supplies", "anyTag": ["ToolTailoring", "MaterialTailoring", "ResourceFabric"], "aliases": [
+        "tailoring", "tailoring supplies", "sewing", "sewing supplies", "sewing kit", "thread", "needle", "fabric", "cloth",
+    ]},
+    {"id": "blacksmith", "label": "metalworking gear", "anyTag": ["ToolBlacksmith", "ToolMasonry", "MaterialMetalworking"], "aliases": [
+        "blacksmithing", "blacksmith tools", "metalworking", "masonry", "forge tools",
+    ]},
+    {"id": "sledgehammer", "label": "sledgehammer", "cat": "Tool", "itemHint": "sledgehammer", "aliases": [
+        "sledge", "sledgehammer", "sledgie",
+    ]},
+    {"id": "welding", "label": "welding gear", "cat": "Tool", "tag": "ToolWelding", "itemHint": "torch", "aliases": [
+        "welding", "welding gear", "blowtorch", "propane torch", "welding mask", "welding rods",
+    ]},
+
+    # --- 6. Resources & Crafting Materials ---
+    {"id": "resources", "label": "materials", "cat": "Resource", "aliases": [
+        "resource", "resources", "material", "materials", "crafting materials", "crafting supplies", "raw materials", "salvage",
+    ]},
+    {"id": "building_materials", "label": "building supplies", "anyTag": ["MaterialConstruction", "MaterialHardware", "MaterialWood", "MaterialCarpentry", "Building"], "aliases": [
+        "building supplies", "building materials", "hardware", "nails", "boxes of nails", "screws", "planks", "lumber", "wood glue", "duct tape", "glue", "rope", "twine", "sheet metal",
+    ]},
+
+    # --- 7. Building, Furniture & Survival Camp ---
+    {"id": "building", "label": "building gear", "cat": "Building", "aliases": [
+        "building", "building gear", "furniture", "camp fixtures", "traps", "rain barrel",
+    ]},
+    {"id": "camping", "label": "survival gear", "anyTag": ["Theme.Survival", "BuildingSurvival"], "aliases": [
+        "camping", "camping gear", "survival gear", "survival supplies", "tarp", "tent", "sleeping bag", "lighter", "matches",
+    ]},
+
+    # --- 8. Containers, Bags & Coolers ---
+    {"id": "containers", "label": "containers", "cat": "Container", "aliases": [
+        "container", "containers", "storage", "storage containers", "cases", "boxes",
+    ]},
+    {"id": "bags", "label": "bags", "cat": "Container", "sub": "Bag", "tag": "ContainerBag", "aliases": [
+        "bag", "bags", "backpack", "backpacks", "pack", "rucksack", "alice pack", "duffel", "duffle", "satchel", "hiking bag", "fanny pack",
+    ]},
+    {"id": "coolers", "label": "coolers", "cat": "Container", "sub": "Cooler", "tag": "ContainerCooler", "aliases": [
+        "cooler", "coolers", "icebox", "ice chest",
+    ]},
+
+    # --- 9. Clothing & Protection ---
+    {"id": "clothing", "label": "clothing", "cat": "Clothing", "aliases": [
+        "clothes", "clothing", "apparel", "outfits", "pants", "shirt", "gear",
+    ]},
+    {"id": "outerwear", "label": "outerwear", "cat": "Clothing", "tag": "ClothingOuterwear", "aliases": [
+        "jacket", "jackets", "coat", "coats", "outerwear", "poncho", "leather jacket",
+    ]},
+    {"id": "footwear", "label": "footwear", "cat": "Clothing", "tag": "ClothingFootwear", "aliases": [
+        "boots", "shoes", "footwear", "pairs of boots", "sneakers", "military boots",
+    ]},
+    {"id": "headgear", "label": "headgear", "cat": "Clothing", "tag": "ClothingHead", "aliases": [
+        "hat", "hats", "headgear", "cap", "beanie", "balaclava",
+    ]},
+    {"id": "gloves", "label": "gloves", "cat": "Clothing", "tag": "ClothingHands", "aliases": [
+        "gloves", "leather gloves", "work gloves",
+    ]},
+    {"id": "armor", "label": "armor", "cat": "Clothing", "anyTag": ["Protection.Armored", "ProtectiveGear"], "aliases": [
+        "armor", "armour", "vest", "kevlar", "helmet", "bulletproof", "riot gear", "protective gear",
+    ]},
+    {"id": "winter", "label": "winter gear", "cat": "Clothing", "tag": "Theme.Winter", "aliases": [
+        "winter", "winter gear", "winter coat", "parka", "scarf", "warm clothes",
+    ]},
+
+    # --- 10. Literature & Maps ---
+    {"id": "literature", "label": "literature", "cat": "Literature", "aliases": [
+        "literature", "reading material", "book", "books", "manual", "manuals",
+    ]},
+    {"id": "skill_books", "label": "skill books", "cat": "Literature", "tag": "SkillBook", "aliases": [
+        "skill book", "skill books", "training books",
+    ]},
+    {"id": "magazines", "label": "magazines", "cat": "Literature", "anyTag": ["LiteratureMagazine", "LiteratureRecipe"], "aliases": [
+        "magazine", "magazines", "recipe mag", "recipe magazine", "comic", "comics", "newspaper",
+    ]},
+    {"id": "maps", "label": "maps", "cat": "Literature", "tag": "LiteratureMap", "aliases": [
+        "map", "maps", "road map", "annotated map",
+    ]},
+    {"id": "gen_mag", "label": "generator magazine", "cat": "Literature", "itemHint": "generator", "aliases": [
+        "gen mag", "generator mag", "generator magazine", "how to use generators",
+    ]},
+
+    # --- 11. Electronics, Lights & Comms ---
+    {"id": "electronics", "label": "electronics", "cat": "Electronics", "anyTag": ["Electronics", "Theme.Power"], "aliases": [
+        "electronics", "electronic", "electrical parts", "battery", "batteries", "car battery", "generator", "scrap electronics", "wire",
+    ]},
+    {"id": "flashlights", "label": "flashlights", "cat": "Electronics", "anyTag": ["ElectronicsFlashlight", "ElectronicsLight"], "aliases": [
+        "flashlight", "flashlights", "torch", "lantern", "lights",
+    ]},
+    {"id": "comms", "label": "radios", "anyTag": ["Theme.Communication", "ElectronicsRadio", "ElectronicsCommunicator"], "aliases": [
+        "walkie", "walkie talkie", "radio", "radios", "ham radio", "transceiver",
+    ]},
+
+    # --- 12. Misc, Household & Quirks ---
+    {"id": "misc", "label": "misc gear", "cat": "Misc", "aliases": [
+        "misc", "miscellaneous", "household", "household items", "household stuff", "trinkets", "junk", "odds and ends", "plushies", "entertainment",
+    ]},
+    {"id": "cigarettes", "label": "cigarettes", "anyTag": ["Theme.Smoking", "Smoking"], "aliases": [
+        "smokes", "cigarettes", "cigs", "cig", "tobacco", "pack of smokes", "packs of smokes",
+    ]},
 ]
 
 ERA_BLOCKLIST = {
@@ -157,11 +386,16 @@ def load_marketsense_validation_sets() -> tuple[set[str], set[str]]:
             cats.add(m.group(1))
         for m in re.finditer(r'([A-Za-z0-9_]+)\s*=\s*"', src):
             tags.add(m.group(1))
+    if MS_PARENTS_PATH.is_file():
+        src = MS_PARENTS_PATH.read_text(encoding="utf-8")
+        for m in re.finditer(r'([A-Za-z0-9_]+)\s*=\s*\{', src):
+            tags.add(m.group(1))
+        for m in re.finditer(r'"([A-Za-z0-9_.]+)"', src):
+            tags.add(m.group(1))
     if MS_THEMES_PATH.is_file():
         src = MS_THEMES_PATH.read_text(encoding="utf-8")
         for m in re.finditer(r'\["(Theme\.[A-Za-z0-9_]+)"\]\s*=\s*true', src):
             tags.add(m.group(1))
-    # Known MarketSense facet tags from MS_filter_Facets / MS_filter_Rarity
     tags.update({"Protection.Armored"})
     return cats, tags
 
@@ -181,10 +415,15 @@ def build_slots_doc() -> dict[str, Any]:
         cat = raw.get("cat")
         sub = raw.get("sub")
         tag = raw.get("tag")
+        any_tag = raw.get("anyTag")
         if cat and ms_cats and cat not in ms_cats:
             raise ValueError(f"slot {sid}: unknown MarketSense category {cat!r}")
         if tag and ms_tags and tag not in ms_tags:
             raise ValueError(f"slot {sid}: unknown MarketSense tag {tag!r}")
+        if any_tag:
+            for t in any_tag:
+                if ms_tags and t not in ms_tags:
+                    raise ValueError(f"slot {sid}: unknown MarketSense anyTag {t!r}")
 
         clean_aliases: list[str] = []
         for a in raw.get("aliases", []):
@@ -215,6 +454,8 @@ def build_slots_doc() -> dict[str, Any]:
             entry["sub"] = str(sub)
         if tag:
             entry["tag"] = str(tag)
+        if any_tag:
+            entry["anyTag"] = [str(t) for t in any_tag]
         if raw.get("fluid"):
             entry["fluid"] = str(raw["fluid"])
         if raw.get("itemHint"):
@@ -226,21 +467,24 @@ def build_slots_doc() -> dict[str, Any]:
         entries.append(entry)
 
     return {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "domain": "trade_commerce_slots",
         "lang": "EN",
         "owner": "PsychopatzCore",
-        "source": "curated_knox_1993_pz_shorthand + MarketSense taxonomy (MIT)",
+        "source": "curated_knox_1993_pz_shorthand + MarketSense 12-root taxonomy (MIT)",
         "slots": entries,
     }
 
 
 def render_slots_lua(doc: dict[str, Any]) -> str:
     slots = doc.get("slots", [])
+
     lines = [
         "-- Auto-generated by tools/distill_pz_item_aliases.py (and verified by compile_lexicon.py).",
-        "-- Lean (<10KB) 1993 Knox Country PZ shorthand -> MarketSense selector slot table.",
-        "-- Kahlua2-safe Lua 5.1; pure data, zero runtime closures.",
+        "-- Lean (<20KB) 1993 Knox Country PZ shorthand + all 12 MarketSense root categories",
+        "-- & subcategories. Longest-phrase-first lookup; Kahlua2-safe Lua 5.1 pure data.",
+        "",
+        'local PC_Util = require "PsychopatzCore/Collections/PC_Util"',
         "",
         "local SLOTS = {",
     ]
@@ -252,6 +496,9 @@ def render_slots_lua(doc: dict[str, Any]) -> str:
             parts.append(f'sub = "{lua_escape(s["sub"])}"')
         if s.get("tag"):
             parts.append(f'tag = "{lua_escape(s["tag"])}"')
+        if s.get("anyTag"):
+            t_lua = ", ".join(f'"{lua_escape(t)}"' for t in s["anyTag"])
+            parts.append(f"anyTag = {{ {t_lua} }}")
         if s.get("fluid"):
             parts.append(f'fluid = "{lua_escape(s["fluid"])}"')
         if s.get("itemHint"):
@@ -282,9 +529,14 @@ def render_slots_lua(doc: dict[str, Any]) -> str:
         "        end",
         "    end",
         "end",
+        "local function comparePhraseLenDesc(a, b)",
+        "    if #a ~= #b then return #a > #b end",
+        "    return a < b",
+        "end",
+        "PC_Util.sort(PHRASES, comparePhraseLenDesc)",
         "",
         "local M = {",
-        "    VERSION = 1,",
+        "    VERSION = 2,",
         "    SLOTS = SLOTS,",
         "    BY_ALIAS = BY_ALIAS,",
         "    PHRASES = PHRASES,",
@@ -307,15 +559,24 @@ def render_slots_lua(doc: dict[str, Any]) -> str:
         "    local phSlot, phHit = M.LookupPhrase(lowerText)",
         "    if phSlot then return phSlot, phHit end",
         '    if type(words) == "table" then',
+        "        -- Prefer more specific (tagged/subcategorized) slot when multiple words match",
+        "        local bestSlot, bestHit, bestRank = nil, nil, -1",
         "        for i = 1, #words do",
         '            local w = string.lower(tostring(words[i] or ""))',
         "            local hit = BY_ALIAS[w]",
-        "            if hit then return hit, w end",
-        '            if #w > 3 and string.sub(w, -1) == "s" then',
-        "                local sing = string.sub(w, 1, -2)",
-        "                if BY_ALIAS[sing] then return BY_ALIAS[sing], sing end",
+        "            local matched = w",
+        '            if not hit and #w > 3 and string.sub(w, -1) == "s" then',
+        '                local sing = string.sub(w, 1, -2)',
+        "                if BY_ALIAS[sing] then hit, matched = BY_ALIAS[sing], sing end",
+        "            end",
+        "            if hit then",
+        "                local rank = (hit.itemHint and 4 or 0) + ((hit.tag or hit.anyTag) and 3 or 0) + (hit.sub and 2 or 0) + 1",
+        "                if rank > bestRank then",
+        "                    bestSlot, bestHit, bestRank = hit, matched, rank",
+        "                end",
         "            end",
         "        end",
+        "        if bestSlot then return bestSlot, bestHit end",
         "    end",
         "    return nil, nil",
         "end",

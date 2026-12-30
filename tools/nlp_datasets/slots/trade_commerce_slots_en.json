@@ -1,9 +1,9 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "domain": "trade_commerce_slots",
   "lang": "EN",
   "owner": "PsychopatzCore",
-  "source": "curated_knox_1993_pz_shorthand + MarketSense taxonomy (MIT)",
+  "source": "curated_knox_1993_pz_shorthand + MarketSense 12-root taxonomy (MIT)",
   "slots": [
     {
       "id": "alcohol",
@@ -18,7 +18,11 @@
         "whisky",
         "wine"
       ],
-      "tag": "Theme.Alcohol",
+      "anyTag": [
+        "Theme.Alcohol",
+        "BeverageAlcohol",
+        "LiquidAlcohol"
+      ],
       "fluid": "Whiskey"
     },
     {
@@ -27,13 +31,15 @@
       "aliases": [
         "ammo",
         "ammunition",
+        "boxes of ammo",
         "bullets",
         "cartridges",
         "mags",
         "rounds"
       ],
       "cat": "Weapon",
-      "sub": "Ammo"
+      "sub": "Ammo",
+      "tag": "Ammo"
     },
     {
       "id": "ammo_45",
@@ -48,6 +54,7 @@
       ],
       "cat": "Weapon",
       "sub": "Ammo",
+      "tag": "Ammo",
       "itemHint": "45"
     },
     {
@@ -60,6 +67,7 @@
       ],
       "cat": "Weapon",
       "sub": "Ammo",
+      "tag": "Ammo",
       "itemHint": "9mm"
     },
     {
@@ -74,6 +82,7 @@
       ],
       "cat": "Weapon",
       "sub": "Ammo",
+      "tag": "Ammo",
       "itemHint": "556"
     },
     {
@@ -96,11 +105,15 @@
         "bulletproof",
         "helmet",
         "kevlar",
+        "protective gear",
         "riot gear",
         "vest"
       ],
       "cat": "Clothing",
-      "tag": "Protection.Armored"
+      "anyTag": [
+        "Protection.Armored",
+        "ProtectiveGear"
+      ]
     },
     {
       "id": "axe",
@@ -114,6 +127,7 @@
         "wood axe"
       ],
       "cat": "Weapon",
+      "tag": "WeaponAxe",
       "itemHint": "axe"
     },
     {
@@ -127,13 +141,33 @@
         "bags",
         "duffel",
         "duffle",
+        "fanny pack",
         "hiking bag",
         "pack",
         "rucksack",
         "satchel"
       ],
       "cat": "Container",
-      "sub": "Bag"
+      "sub": "Bag",
+      "tag": "ContainerBag"
+    },
+    {
+      "id": "bakery",
+      "label": "baked goods",
+      "aliases": [
+        "baked goods",
+        "bakery",
+        "baking supplies",
+        "bread",
+        "flour",
+        "pastry"
+      ],
+      "cat": "Food",
+      "anyTag": [
+        "FoodBaking",
+        "FoodPerishableBread",
+        "FoodNonPerishableBread"
+      ]
     },
     {
       "id": "bandages",
@@ -144,29 +178,53 @@
         "bandages",
         "gauze",
         "rags",
-        "ripped sheets"
+        "ripped sheets",
+        "rolls of bandage"
       ],
       "cat": "Medical",
       "itemHint": "bandage"
     },
     {
-      "id": "blade_heavy",
+      "id": "blacksmith",
+      "label": "metalworking gear",
+      "aliases": [
+        "blacksmith tools",
+        "blacksmithing",
+        "forge tools",
+        "masonry",
+        "metalworking"
+      ],
+      "anyTag": [
+        "ToolBlacksmith",
+        "ToolMasonry",
+        "MaterialMetalworking"
+      ]
+    },
+    {
+      "id": "blades",
       "label": "blades",
       "aliases": [
-        "baseball bat",
+        "blade",
+        "blades",
+        "cleaver",
         "hunting knife",
         "katana",
-        "machete",
-        "spiked bat"
+        "knife",
+        "knives",
+        "machete"
       ],
       "cat": "Weapon",
-      "itemHint": "machete"
+      "anyTag": [
+        "WeaponLongBlade",
+        "WeaponSmallBlade"
+      ]
     },
     {
       "id": "bleach",
       "label": "bleach",
       "aliases": [
         "bleach",
+        "cleaning chemicals",
         "disinfectant bleach"
       ],
       "cat": "Liquid",
@@ -174,25 +232,44 @@
       "itemHint": "bleach"
     },
     {
-      "id": "books",
-      "label": "books",
+      "id": "blunt",
+      "label": "blunt weapons",
       "aliases": [
-        "book",
-        "books",
-        "manual",
-        "skill book",
-        "skill books"
+        "baseball bat",
+        "blunt weapons",
+        "club",
+        "nightstick",
+        "spiked bat"
       ],
-      "cat": "Literature"
+      "cat": "Weapon",
+      "anyTag": [
+        "WeaponBlunt",
+        "WeaponSmallBlunt"
+      ]
     },
     {
       "id": "building",
-      "label": "building supplies",
+      "label": "building gear",
       "aliases": [
         "building",
+        "building gear",
+        "camp fixtures",
+        "furniture",
+        "rain barrel",
+        "traps"
+      ],
+      "cat": "Building"
+    },
+    {
+      "id": "building_materials",
+      "label": "building supplies",
+      "aliases": [
+        "boxes of nails",
+        "building materials",
         "building supplies",
         "duct tape",
         "glue",
+        "hardware",
         "lumber",
         "nails",
         "planks",
@@ -202,23 +279,32 @@
         "twine",
         "wood glue"
       ],
-      "cat": "Resource"
+      "anyTag": [
+        "MaterialConstruction",
+        "MaterialHardware",
+        "MaterialWood",
+        "MaterialCarpentry",
+        "Building"
+      ]
     },
     {
       "id": "camping",
       "label": "survival gear",
       "aliases": [
-        "fishing rod",
-        "flashlight",
+        "camping",
+        "camping gear",
         "lighter",
         "matches",
-        "seeds",
         "sleeping bag",
+        "survival gear",
+        "survival supplies",
         "tarp",
-        "tent",
-        "torch"
+        "tent"
       ],
-      "tag": "Theme.Survival"
+      "anyTag": [
+        "Theme.Survival",
+        "BuildingSurvival"
+      ]
     },
     {
       "id": "candy",
@@ -230,6 +316,7 @@
         "sweets"
       ],
       "cat": "Food",
+      "tag": "FoodCandy",
       "itemHint": "candy"
     },
     {
@@ -239,15 +326,41 @@
         "canned",
         "canned beans",
         "canned food",
+        "canned fruit",
         "canned goods",
+        "canned meat",
+        "canned soup",
+        "canned veggies",
         "cans",
+        "cans of food",
+        "jars of food",
         "mre",
-        "nonperishable",
+        "pickled food",
+        "preserved food",
+        "tin cans",
         "tinned food",
-        "tins"
+        "tins",
+        "tins of food"
       ],
       "cat": "Food",
-      "tag": "FoodNonPerishable"
+      "anyTag": [
+        "FoodNonPerishableCanned",
+        "FoodPreserved"
+      ]
+    },
+    {
+      "id": "carpentry",
+      "label": "carpentry gear",
+      "aliases": [
+        "carpentry",
+        "carpentry supplies",
+        "carpentry tools",
+        "woodworking"
+      ],
+      "anyTag": [
+        "ToolCarpentry",
+        "MaterialCarpentry"
+      ]
     },
     {
       "id": "cigarettes",
@@ -257,22 +370,24 @@
         "cigarettes",
         "cigs",
         "pack of smokes",
+        "packs of smokes",
         "smokes",
         "tobacco"
       ],
-      "tag": "Theme.Smoking"
+      "anyTag": [
+        "Theme.Smoking",
+        "Smoking"
+      ]
     },
     {
       "id": "clothing",
       "label": "clothing",
       "aliases": [
-        "boots",
+        "apparel",
         "clothes",
         "clothing",
-        "coat",
         "gear",
-        "gloves",
-        "jacket",
+        "outfits",
         "pants",
         "shirt"
       ],
@@ -287,6 +402,12 @@
         "teabag"
       ],
       "cat": "Food",
+      "anyTag": [
+        "FoodCoffee",
+        "FoodTea",
+        "BeverageCoffee",
+        "BeverageTea"
+      ],
       "itemHint": "coffee"
     },
     {
@@ -295,11 +416,46 @@
       "aliases": [
         "ham radio",
         "radio",
+        "radios",
         "transceiver",
         "walkie",
         "walkie talkie"
       ],
-      "tag": "Theme.Communication"
+      "anyTag": [
+        "Theme.Communication",
+        "ElectronicsRadio",
+        "ElectronicsCommunicator"
+      ]
+    },
+    {
+      "id": "containers",
+      "label": "containers",
+      "aliases": [
+        "boxes",
+        "cases",
+        "container",
+        "containers",
+        "storage",
+        "storage containers"
+      ],
+      "cat": "Container"
+    },
+    {
+      "id": "cooking",
+      "label": "cooking gear",
+      "aliases": [
+        "cooking",
+        "cooking gear",
+        "cooking pot",
+        "cooking supplies",
+        "cutlery",
+        "frying pan",
+        "kitchenware",
+        "pots and pans",
+        "utensils"
+      ],
+      "cat": "Tool",
+      "tag": "Cooking"
     },
     {
       "id": "coolers",
@@ -311,7 +467,8 @@
         "icebox"
       ],
       "cat": "Container",
-      "sub": "Cooler"
+      "sub": "Cooler",
+      "tag": "ContainerCooler"
     },
     {
       "id": "crowbar",
@@ -325,16 +482,43 @@
       "itemHint": "crowbar"
     },
     {
+      "id": "dairy",
+      "label": "dairy",
+      "aliases": [
+        "butter",
+        "cheese",
+        "dairy",
+        "eggs",
+        "milk",
+        "yogurt"
+      ],
+      "cat": "Food",
+      "anyTag": [
+        "FoodCheese",
+        "FoodPerishableDairy",
+        "FoodNonPerishableDairy",
+        "BeverageMilk"
+      ],
+      "perishable": true
+    },
+    {
       "id": "drinks",
       "label": "drinks",
       "aliases": [
         "beverage",
         "beverages",
+        "drink",
         "drinks",
+        "juice",
         "pop",
-        "soda"
+        "soda",
+        "soft drinks",
+        "something to drink"
       ],
-      "cat": "Liquid"
+      "anyTag": [
+        "Beverage",
+        "LiquidBeverage"
+      ]
     },
     {
       "id": "electronics",
@@ -343,13 +527,52 @@
         "batteries",
         "battery",
         "car battery",
+        "electrical parts",
         "electronic",
         "electronics",
         "generator",
         "scrap electronics",
         "wire"
       ],
-      "tag": "Theme.Power"
+      "cat": "Electronics",
+      "anyTag": [
+        "Electronics",
+        "Theme.Power"
+      ]
+    },
+    {
+      "id": "explosives",
+      "label": "explosives",
+      "aliases": [
+        "explosive",
+        "explosives",
+        "grenade",
+        "molotov",
+        "pipe bomb"
+      ],
+      "cat": "Weapon",
+      "tag": "Explosive"
+    },
+    {
+      "id": "farming",
+      "label": "farming supplies",
+      "aliases": [
+        "farming",
+        "farming supplies",
+        "farming tools",
+        "fertilizer",
+        "gardening",
+        "gardening supplies",
+        "seed packets",
+        "seeds",
+        "trowel"
+      ],
+      "anyTag": [
+        "ToolFarming",
+        "ToolGardening",
+        "Gardening",
+        "GardeningSeed"
+      ]
     },
     {
       "id": "firearms",
@@ -359,27 +582,62 @@
         "firearms",
         "gun",
         "guns",
-        "pistol",
-        "pistols",
-        "revolver",
-        "rifle",
-        "rifles",
+        "ranged weapons",
         "sidearm"
       ],
       "cat": "Weapon",
-      "sub": "Ranged"
+      "sub": "Ranged",
+      "anyTag": [
+        "WeaponRanged",
+        "Firearm"
+      ]
+    },
+    {
+      "id": "fishing",
+      "label": "fishing gear",
+      "aliases": [
+        "fishing",
+        "fishing gear",
+        "fishing line",
+        "fishing rod",
+        "fishing tackle",
+        "lures",
+        "tackle"
+      ],
+      "anyTag": [
+        "ToolFishing",
+        "MiscFishing"
+      ]
+    },
+    {
+      "id": "flashlights",
+      "label": "flashlights",
+      "aliases": [
+        "flashlight",
+        "flashlights",
+        "lantern",
+        "lights",
+        "torch"
+      ],
+      "cat": "Electronics",
+      "anyTag": [
+        "ElectronicsFlashlight",
+        "ElectronicsLight"
+      ]
     },
     {
       "id": "food",
       "label": "food",
       "aliases": [
         "eat",
+        "edibles",
         "food",
+        "foods",
         "groceries",
         "grub",
         "provisions",
         "rations",
-        "snacks"
+        "something to eat"
       ],
       "cat": "Food"
     },
@@ -395,6 +653,36 @@
       "urgent": "food"
     },
     {
+      "id": "footwear",
+      "label": "footwear",
+      "aliases": [
+        "boots",
+        "footwear",
+        "military boots",
+        "pairs of boots",
+        "shoes",
+        "sneakers"
+      ],
+      "cat": "Clothing",
+      "tag": "ClothingFootwear"
+    },
+    {
+      "id": "fresh_food",
+      "label": "fresh food",
+      "aliases": [
+        "cooked food",
+        "fresh food",
+        "hot food",
+        "hot meals",
+        "perishable",
+        "perishable food",
+        "perishables"
+      ],
+      "cat": "Food",
+      "tag": "FoodPerishable",
+      "perishable": true
+    },
+    {
       "id": "fuel",
       "label": "fuel",
       "aliases": [
@@ -405,9 +693,14 @@
         "gasoline",
         "jerry can",
         "jerrycan",
+        "jugs of gas",
         "petrol"
       ],
-      "tag": "Theme.Fuel",
+      "anyTag": [
+        "Theme.Fuel",
+        "LiquidFuel",
+        "ResourceFuel"
+      ],
       "fluid": "Petrol"
     },
     {
@@ -423,15 +716,98 @@
       "itemHint": "generator"
     },
     {
+      "id": "gloves",
+      "label": "gloves",
+      "aliases": [
+        "gloves",
+        "leather gloves",
+        "work gloves"
+      ],
+      "cat": "Clothing",
+      "tag": "ClothingHands"
+    },
+    {
+      "id": "handguns",
+      "label": "handguns",
+      "aliases": [
+        "handgun",
+        "handguns",
+        "pistol",
+        "pistols",
+        "revolver",
+        "revolvers"
+      ],
+      "cat": "Weapon",
+      "sub": "Ranged",
+      "tag": "FirearmHandgun"
+    },
+    {
+      "id": "headgear",
+      "label": "headgear",
+      "aliases": [
+        "balaclava",
+        "beanie",
+        "cap",
+        "hat",
+        "hats",
+        "headgear"
+      ],
+      "cat": "Clothing",
+      "tag": "ClothingHead"
+    },
+    {
+      "id": "liquids",
+      "label": "liquids",
+      "aliases": [
+        "fluid",
+        "fluids",
+        "liquid",
+        "liquids"
+      ],
+      "cat": "Liquid"
+    },
+    {
+      "id": "literature",
+      "label": "literature",
+      "aliases": [
+        "book",
+        "books",
+        "literature",
+        "manual",
+        "manuals",
+        "reading material"
+      ],
+      "cat": "Literature"
+    },
+    {
       "id": "magazines",
       "label": "magazines",
       "aliases": [
+        "comic",
+        "comics",
         "magazine",
         "magazines",
+        "newspaper",
         "recipe mag",
         "recipe magazine"
       ],
-      "cat": "Literature"
+      "cat": "Literature",
+      "anyTag": [
+        "LiteratureMagazine",
+        "LiteratureRecipe"
+      ]
+    },
+    {
+      "id": "maps",
+      "label": "maps",
+      "aliases": [
+        "annotated map",
+        "map",
+        "maps",
+        "road map"
+      ],
+      "cat": "Literature",
+      "tag": "LiteratureMap"
     },
     {
       "id": "meat",
@@ -440,22 +816,49 @@
         "bacon",
         "beef",
         "chicken",
+        "fresh meat",
         "ham",
+        "jerky",
         "meat",
+        "meats",
         "pork",
+        "poultry",
+        "sausage",
         "steak",
         "venison"
       ],
       "cat": "Food",
+      "tag": "FoodMeat",
       "perishable": true
+    },
+    {
+      "id": "mechanics",
+      "label": "mechanics gear",
+      "aliases": [
+        "auto parts",
+        "car parts",
+        "jack",
+        "lug wrench",
+        "mechanic tools",
+        "mechanics",
+        "spare parts",
+        "vehicle parts"
+      ],
+      "anyTag": [
+        "ToolMechanics",
+        "ResourceParts",
+        "BuildingVehicle"
+      ]
     },
     {
       "id": "medical",
       "label": "medical supplies",
       "aliases": [
         "first aid",
+        "first aid supplies",
         "firstaid",
         "medical",
+        "medical supplies",
         "medicine",
         "medkit",
         "meds",
@@ -477,6 +880,68 @@
       "urgent": "medical"
     },
     {
+      "id": "melee",
+      "label": "melee weapons",
+      "aliases": [
+        "close combat",
+        "hand to hand",
+        "melee",
+        "melee weapon",
+        "melee weapons"
+      ],
+      "cat": "Weapon",
+      "tag": "WeaponMelee"
+    },
+    {
+      "id": "misc",
+      "label": "misc gear",
+      "aliases": [
+        "entertainment",
+        "household",
+        "household items",
+        "household stuff",
+        "junk",
+        "misc",
+        "miscellaneous",
+        "odds and ends",
+        "plushies",
+        "trinkets"
+      ],
+      "cat": "Misc"
+    },
+    {
+      "id": "nonperishable_food",
+      "label": "non-perishable food",
+      "aliases": [
+        "boxed food",
+        "dry food",
+        "dry goods",
+        "long lasting food",
+        "non perishable",
+        "nonperishable",
+        "packaged food",
+        "pantry food",
+        "shelf stable"
+      ],
+      "cat": "Food",
+      "tag": "FoodNonPerishable"
+    },
+    {
+      "id": "outerwear",
+      "label": "outerwear",
+      "aliases": [
+        "coat",
+        "coats",
+        "jacket",
+        "jackets",
+        "leather jacket",
+        "outerwear",
+        "poncho"
+      ],
+      "cat": "Clothing",
+      "tag": "ClothingOuterwear"
+    },
+    {
       "id": "painkillers",
       "label": "painkillers",
       "aliases": [
@@ -491,18 +956,35 @@
       "itemHint": "painkiller"
     },
     {
+      "id": "pet_food",
+      "label": "pet food",
+      "aliases": [
+        "cat food",
+        "dog food",
+        "pet food"
+      ],
+      "cat": "Food",
+      "tag": "FoodPetFood"
+    },
+    {
       "id": "produce",
       "label": "fresh produce",
       "aliases": [
         "berries",
+        "fresh fruit",
         "fresh produce",
         "fruit",
         "fruits",
+        "greens",
         "produce",
         "vegetables",
         "veggies"
       ],
       "cat": "Food",
+      "anyTag": [
+        "FoodVegetables",
+        "FoodFruits"
+      ],
       "perishable": true
     },
     {
@@ -513,24 +995,63 @@
         "propane tank",
         "torch fuel"
       ],
-      "tag": "Theme.Fuel",
+      "anyTag": [
+        "Theme.Fuel",
+        "ResourceFuel"
+      ],
       "itemHint": "propane"
+    },
+    {
+      "id": "resources",
+      "label": "materials",
+      "aliases": [
+        "crafting materials",
+        "crafting supplies",
+        "material",
+        "materials",
+        "raw materials",
+        "resource",
+        "resources",
+        "salvage"
+      ],
+      "cat": "Resource"
+    },
+    {
+      "id": "rifles",
+      "label": "rifles",
+      "aliases": [
+        "carbine",
+        "hunting rifle",
+        "rifle",
+        "rifles"
+      ],
+      "cat": "Weapon",
+      "sub": "Ranged",
+      "tag": "FirearmRifle"
     },
     {
       "id": "seafood",
       "label": "seafood",
       "aliases": [
         "bass",
+        "canned fish",
         "catfish",
         "cod",
+        "fillet",
         "fish",
+        "fish fillet",
         "fishes",
+        "fresh fish",
         "pike",
         "salmon",
+        "sardines",
         "seafood",
-        "trout"
+        "shrimp",
+        "trout",
+        "tuna"
       ],
       "cat": "Food",
+      "tag": "FoodSeafood",
       "perishable": true
     },
     {
@@ -539,12 +1060,14 @@
       "aliases": [
         "12 gauge",
         "12g",
+        "boxes of shells",
         "buckshot",
         "shells",
         "shotgun shells"
       ],
       "cat": "Weapon",
       "sub": "Ammo",
+      "tag": "Ammo",
       "itemHint": "shotgun shell"
     },
     {
@@ -559,7 +1082,19 @@
       ],
       "cat": "Weapon",
       "sub": "Ranged",
+      "tag": "FirearmShotgun",
       "itemHint": "shotgun"
+    },
+    {
+      "id": "skill_books",
+      "label": "skill books",
+      "aliases": [
+        "skill book",
+        "skill books",
+        "training books"
+      ],
+      "cat": "Literature",
+      "tag": "SkillBook"
     },
     {
       "id": "sledgehammer",
@@ -571,6 +1106,51 @@
       ],
       "cat": "Tool",
       "itemHint": "sledgehammer"
+    },
+    {
+      "id": "snacks",
+      "label": "snacks",
+      "aliases": [
+        "chips",
+        "crackers",
+        "crisps",
+        "nuts",
+        "snack food",
+        "snacks",
+        "trail mix"
+      ],
+      "cat": "Food",
+      "anyTag": [
+        "FoodSnack",
+        "FoodCandy"
+      ]
+    },
+    {
+      "id": "spears",
+      "label": "spears",
+      "aliases": [
+        "spear",
+        "spears"
+      ],
+      "cat": "Weapon",
+      "tag": "WeaponSpear"
+    },
+    {
+      "id": "spices",
+      "label": "spices",
+      "aliases": [
+        "condiments",
+        "salt",
+        "sauces",
+        "seasoning",
+        "spices"
+      ],
+      "cat": "Food",
+      "anyTag": [
+        "FoodSpice",
+        "FoodHerb",
+        "FoodNonPerishableSauce"
+      ]
     },
     {
       "id": "sutures",
@@ -587,11 +1167,32 @@
       "itemHint": "suture"
     },
     {
+      "id": "tailoring",
+      "label": "tailoring supplies",
+      "aliases": [
+        "cloth",
+        "fabric",
+        "needle",
+        "sewing",
+        "sewing kit",
+        "sewing supplies",
+        "tailoring",
+        "tailoring supplies",
+        "thread"
+      ],
+      "anyTag": [
+        "ToolTailoring",
+        "MaterialTailoring",
+        "ResourceFabric"
+      ]
+    },
+    {
       "id": "tools",
       "label": "tools",
       "aliases": [
         "hammer",
-        "hardware",
+        "hand tools",
+        "hardware tools",
         "pliers",
         "saw",
         "screwdriver",
@@ -605,14 +1206,18 @@
       "id": "water",
       "label": "water",
       "aliases": [
+        "bottled water",
+        "bottles of water",
         "canteen",
         "clean water",
         "drinking water",
         "water",
         "water bottle"
       ],
-      "cat": "Liquid",
-      "tag": "LiquidWater",
+      "anyTag": [
+        "LiquidWater",
+        "BeverageWater"
+      ],
       "fluid": "Water"
     },
     {
@@ -623,18 +1228,33 @@
         "parched",
         "thirsty"
       ],
-      "cat": "Liquid",
-      "tag": "LiquidWater",
+      "anyTag": [
+        "LiquidWater",
+        "BeverageWater"
+      ],
       "fluid": "Water",
       "urgent": "water"
+    },
+    {
+      "id": "weapon_parts",
+      "label": "weapon parts",
+      "aliases": [
+        "choke tube",
+        "gun attachments",
+        "gun parts",
+        "scope",
+        "weapon mods",
+        "weapon parts"
+      ],
+      "cat": "Weapon",
+      "tag": "WeaponPart"
     },
     {
       "id": "weapons",
       "label": "weapons",
       "aliases": [
-        "blade",
-        "blades",
-        "melee",
+        "armaments",
+        "arms",
         "weapon",
         "weapons"
       ],
@@ -646,10 +1266,13 @@
       "aliases": [
         "blowtorch",
         "propane torch",
+        "welding",
+        "welding gear",
         "welding mask",
         "welding rods"
       ],
       "cat": "Tool",
+      "tag": "ToolWelding",
       "itemHint": "torch"
     },
     {
