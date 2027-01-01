@@ -30,8 +30,10 @@ local function resolveFamily(actor, ctx)
     local feelingMod = getFeeling()
     local family = ctx.feelingFamily
     local feeling = ctx.feeling
+    local intensity = ctx.feelingIntensity
     if type(feeling) == "table" then
         family = family or feeling.feelingFamily or feeling.family
+        intensity = intensity or feeling.feelingIntensity or feeling.intensity
         feeling = feeling.feeling or feeling.current or feeling.primary
     end
     if (type(family) ~= "string" or family == "") and type(feeling) == "string" and feeling ~= "" then
@@ -46,23 +48,24 @@ local function resolveFamily(actor, ctx)
         if ok and type(res) == "table" then
             feeling = res.feeling or feeling
             family = res.feelingFamily or res.family or family
+            intensity = res.feelingIntensity or res.intensity or intensity
         end
     end
     family = string.lower(tostring(family or "baseline"))
     if not RESTING_STATE_BY_FAMILY[family] then family = "baseline" end
-    return family, tostring(feeling or "calm"), RESTING_STATE_BY_FAMILY[family]
+    return family, tostring(feeling or "calm"), RESTING_STATE_BY_FAMILY[family], tostring(intensity or "moderate")
 end
 
-local function applyToPortrait(portrait, family)
+local function applyToPortrait(portrait, family, feeling, intensity)
     if type(portrait) == "table" and type(portrait.setRestingMood) == "function" then
-        pcall(portrait.setRestingMood, portrait, family)
+        pcall(portrait.setRestingMood, portrait, family, feeling, intensity)
         return true
     end
     return false
 end
 
 function MoodSync.SyncRestingMood(target, actor, ctx)
-    local family, feeling, restingState = resolveFamily(actor, ctx)
+    local family, feeling, restingState, intensity = resolveFamily(actor, ctx)
     local applied = false
 
     local view = target
@@ -78,13 +81,13 @@ function MoodSync.SyncRestingMood(target, actor, ctx)
         local actualView = view.view or view
         local overridePart = (host and host.activePortraitPart) or actualView.activePortraitPart or nil
         local mainPart = actualView.portraitPart or nil
-        if overridePart and applyToPortrait(overridePart.portrait or overridePart, family) then
+        if overridePart and applyToPortrait(overridePart.portrait or overridePart, family, feeling, intensity) then
             applied = true
         end
-        if mainPart and mainPart ~= overridePart and applyToPortrait(mainPart.portrait or mainPart, family) then
+        if mainPart and mainPart ~= overridePart and applyToPortrait(mainPart.portrait or mainPart, family, feeling, intensity) then
             applied = true
         end
-        if applyToPortrait(view, family) then
+        if applyToPortrait(view, family, feeling, intensity) then
             applied = true
         end
         local stage = actualView.squadStage or host.squadStage or nil
@@ -93,7 +96,7 @@ function MoodSync.SyncRestingMood(target, actor, ctx)
             for i = 1, #stage.slots do
                 local slot = stage.slots[i]
                 if type(slot) == "table" and (actorID == "" or tostring(slot.actorID or slot.id or "") == actorID) then
-                    if applyToPortrait(slot.panel or slot.portrait, family) then
+                    if applyToPortrait(slot.panel or slot.portrait, family, feeling, intensity) then
                         applied = true
                     end
                 end
@@ -105,6 +108,7 @@ function MoodSync.SyncRestingMood(target, actor, ctx)
         synced = applied,
         family = family,
         feeling = feeling,
+        intensity = intensity,
         restingState = restingState,
     }
 end

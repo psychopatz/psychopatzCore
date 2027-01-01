@@ -5,6 +5,37 @@ local UI = Internal.UI
 local Opacity = Internal.Opacity
 local optionTitle = Internal.optionTitle
 local applyControlOpacity = Internal.applyControlOpacity
+local TextReveal = require "PsychopatzCore/UI/Conversation/PsychopatzConversationTextReveal"
+
+local function syncTranscriptReveal(panel)
+    local entries = panel.transcript
+    local count = type(entries) == "table" and #entries or 0
+    if count == 0 then
+        panel._transcriptRevealSig = nil
+        panel._transcriptRevealState = nil
+        return nil
+    end
+    local last = entries[count]
+    local speaker = tostring(last and last.speaker or "")
+    local text = tostring(last and last.text or "")
+    local sig = tostring(count) .. "|" .. speaker .. "|" .. text
+    if panel._transcriptRevealSig ~= sig then
+        panel._transcriptRevealSig = sig
+        if speaker == "npc" and text ~= "" and TextReveal and TextReveal.IsEnabled() then
+            panel._transcriptRevealState = TextReveal.Start(last, { text = text })
+        else
+            panel._transcriptRevealState = nil
+        end
+    end
+    return panel._transcriptRevealState
+end
+
+function MsgInput:completeTranscriptReveal()
+    if self._transcriptRevealState and TextReveal then
+        return TextReveal.Complete(self._transcriptRevealState)
+    end
+    return false
+end
 
 local function runStage(part, stage, callback)
     if type(part.runRenderStage) == "function" then
@@ -140,6 +171,19 @@ function MsgInput:render()
                 lineH = tonumber(measured)
             end
         end
+        local revealState = syncTranscriptReveal(self)
+        local revealLimit = nil
+        local revealStreaming = false
+        if revealState and not revealState.complete and TextReveal then
+            local visWords, _, _, _, isDone = TextReveal.Sample(revealState)
+            if not isDone then
+                revealLimit = visWords
+                revealStreaming = true
+            end
+        end
+        local remainingLatestWords = revealLimit
+        local cursorTipX = nil
+        local cursorTipY = nil
         for i = 1, #lines do
             local entry = lines[i]
             local speaker = entry and entry.speaker or "npc"
@@ -153,14 +197,39 @@ function MsgInput:render()
             else
                 r, g, b = accent.r, accent.g, accent.b
             end
-            self:drawText(
-                tostring(entry and entry.text or ""),
-                15,
-                boxY + 4 + (i - 1) * lineH,
-                r, g, b,
-                contentAlpha * 0.94,
-                UIFont.Small
-            )
+            local drawStr = tostring(entry and entry.text or "")
+            local rowY = boxY + 4 + (i - 1) * lineH
+            if revealStreaming and entry and entry.isLatestEntry == true then
+                local prefix = entry.prefix
+                local bodyPart = prefix and string.sub(drawStr, #prefix + 1) or drawStr
+                local sliced, used = TextReveal.SliceTextWords(bodyPart, remainingLatestWords or 0)
+                remainingLatestWords = (remainingLatestWords or 0) - used
+                drawStr = prefix and (prefix .. sliced) or sliced
+                if drawStr ~= "" or prefix then
+                    self:drawText(drawStr, 15, rowY, r, g, b, contentAlpha * 0.94, UIFont.Small)
+                    local wPx = (tm and UIFont and UIFont.Small and type(tm.MeasureStringX) == "function")
+                        and (tonumber(tm:MeasureStringX(UIFont.Small, drawStr)) or (#drawStr * 7))
+                        or (#drawStr * 7)
+                    cursorTipX = 15 + wPx
+                    cursorTipY = rowY
+                end
+            else
+                self:drawText(
+                    drawStr,
+                    15,
+                    rowY,
+                    r, g, b,
+                    contentAlpha * 0.94,
+                    UIFont.Small
+                )
+            end
+        end
+        if revealStreaming and cursorTipX and cursorTipY and TextReveal.IsCursorEnabled() and self.drawRect then
+            local now = getTimeInMillis and getTimeInMillis() or 0
+            if (math.floor(now / TextReveal.CURSOR_BLINK_MS) % 2) == 0 then
+                self:drawRect(cursorTipX + 2, cursorTipY + 2, 3, math.max(8, lineH - 4),
+                    contentAlpha * 0.9, accent.r, accent.g, accent.b)
+            end
         end
         if clipped and self.clearStencilRect then
             self:clearStencilRect()

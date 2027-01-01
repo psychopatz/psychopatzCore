@@ -4,6 +4,7 @@ local Descriptor = require
     "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Descriptor"
 local Equipment = require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Equipment"
 local Animations = require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"
+local FacialCatalog = require "PsychopatzCore/Performance/PsychopatzFacialCatalog"
 require "PsychopatzCore/Definitions/Animations/CoreGestures"
 require "PsychopatzCore/Definitions/Animations/CoreEmotions"
 local Window = PsychopatzPortraitPanel
@@ -135,13 +136,16 @@ local RESTING_MOOD_STATE_BY_FAMILY = {
     baseline = "idle_calm",
 }
 
-function Window:setRestingMood(family)
+function Window:setRestingMood(family, feeling, intensity)
     local key = string.lower(tostring(family or "baseline"))
     local desired = RESTING_MOOD_STATE_BY_FAMILY[key] or "idle_calm"
     local resolved = Animations and Animations.ResolvePortrait
         and Animations.ResolvePortrait(desired) or nil
     local nextIdle = (resolved and resolved.state) or "idle"
     self.restingIdleState = nextIdle
+    if self.setFacialFeeling then
+        self:setFacialFeeling(feeling or family, intensity)
+    end
     if self.portraitAnimationEnabled == true and not self.weaponPoseActive then
         self:refreshAnimationState()
     end
@@ -215,12 +219,11 @@ function Window:playWeaponEmote(emoteName, durationMs)
     return true
 end
 
-function Window:pulseSpeech(text, explicitGesture)
+function Window:pulseSpeech(text, explicitGesture, opts)
     local duration = math.max(280, math.min(1200, #tostring(text or "") * 18))
     local current = getTimeInMillis and getTimeInMillis() or 0
     self.speechPulseStartedAt = current
     self.speechPulseUntil = current + duration
-    local raw = tostring(text or "")
     local gesture = type(explicitGesture) == "string" and explicitGesture ~= "" and explicitGesture or nil
     if not gesture then
         -- Semantic fallback: pick a non-repeating conversational beat from emotion.calm
@@ -235,6 +238,12 @@ function Window:pulseSpeech(text, explicitGesture)
             gesture = picked.id
         else
             gesture = "yes"
+        end
+    end
+    if self.startFacialSpeech and type(text) == "string" and text ~= "" then
+        local speechOpts = type(opts) == "table" and opts or nil
+        if not (speechOpts and speechOpts.skipFacialSpeech == true) then
+            self:startFacialSpeech(text, speechOpts)
         end
     end
     if self.weaponPoseActive then
@@ -302,6 +311,13 @@ function Window:playAnimation(animationID, durationMs)
     self.portraitAnimationState = state
     self.portraitAnimationUntil = current
         + math.max(400, tonumber(durationMs) or (resolved and resolved.durationMs) or 2200)
+    if self.triggerFacialReflex then
+        local reflexID = (type(resolved.facial) == "table" and resolved.facial.reflex)
+            or FacialCatalog.ResolveReflexForAnimation(resolved.id or animationID)
+        if reflexID then
+            self:triggerFacialReflex(reflexID, { now = current })
+        end
+    end
     self:refreshAnimationState(current)
     return true
 end
@@ -366,6 +382,10 @@ function Window:setTarget(character, spec, force)
         end
     end
     self:applyViewState()
+    if self.bindFacialTarget then
+        self:bindFacialTarget(character, spec, descriptor)
+        if self.stepFacial then self:stepFacial() end
+    end
     return true
 end
 

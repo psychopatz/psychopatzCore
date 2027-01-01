@@ -287,6 +287,7 @@ function Animations.Register(id, spec)
         live = mergeTable(prev and prev.live, spec.live),
         player = mergeTable(prev and prev.player, spec.player),
         choreography = mergeTable(prev and prev.choreography, spec.choreography),
+        facial = mergeTable(prev and prev.facial, spec.facial),
     }
 
     if prevPool and prevPool ~= nextPool then
@@ -457,6 +458,7 @@ function Animations.ResolvePortrait(idOrAlias, opts)
         durationMs = tonumber(entry.portrait.durationMs) or entry.durationMs or 2200,
         pool = entry.pool,
         intensity = entry.intensity,
+        facial = entry.facial,
     }
 end
 
@@ -490,6 +492,7 @@ function Animations.ResolveLive(idOrAlias, opts)
         durationMs = tonumber(entry.live.durationMs) or entry.durationMs or 2200,
         label = entry.label,
         description = entry.description,
+        facial = entry.facial,
     }
 end
 

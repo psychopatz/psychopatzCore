@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<fileGuidTable>
+	<files>
+		<path>media/clothing/clothingItems/PC_M_FaceUpper.xml</path>
+		<guid>2a9d715f-807f-5a55-81ed-ca04f291264d</guid>
+	</files>
+	<files>
+		<path>media/clothing/clothingItems/PC_F_FaceUpper.xml</path>
+		<guid>d7189c7f-2b13-5828-87d1-ebd792393f7a</guid>
+	</files>
+	<files>
+		<path>media/clothing/clothingItems/PC_M_FaceBlink.xml</path>
+		<guid>123c79f3-a53e-5d01-9f7f-ccf3f9b317f6</guid>
+	</files>
+	<files>
+		<path>media/clothing/clothingItems/PC_F_FaceBlink.xml</path>
+		<guid>f0df306d-b0a0-5887-9181-d625da09853a</guid>
+	</files>
+	<files>
+		<path>media/clothing/clothingItems/PC_M_FaceMouth.xml</path>
+		<guid>c3d87c49-73cf-5ea6-9968-8d2ca07fee03</guid>
+	</files>
+	<files>
+		<path>media/clothing/clothingItems/PC_F_FaceMouth.xml</path>
+		<guid>a544e2a8-020a-5de1-8f32-7b45cb5bb0d5</guid>
+	</files>
+</fileGuidTable>

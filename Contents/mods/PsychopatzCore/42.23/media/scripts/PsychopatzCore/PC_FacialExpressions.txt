@@ -1,0 +1,62 @@
+module Base
+{
+	item PC_M_FaceUpper
+	{
+		DisplayCategory = MaleBody,
+		ItemType = base:clothing,
+		ClothingItem = PC_M_FaceUpper,
+		BodyLocation = PsychopatzCore:FaceUpper,
+		hidden = true,
+		Weight = 0,
+	}
+
+	item PC_F_FaceUpper
+	{
+		DisplayCategory = FemaleBody,
+		ItemType = base:clothing,
+		ClothingItem = PC_F_FaceUpper,
+		BodyLocation = PsychopatzCore:FaceUpper,
+		hidden = true,
+		Weight = 0,
+	}
+
+	item PC_M_FaceBlink
+	{
+		DisplayCategory = MaleBody,
+		ItemType = base:clothing,
+		ClothingItem = PC_M_FaceBlink,
+		BodyLocation = PsychopatzCore:FaceBlink,
+		hidden = true,
+		Weight = 0,
+	}
+
+	item PC_F_FaceBlink
+	{
+		DisplayCategory = FemaleBody,
+		ItemType = base:clothing,
+		ClothingItem = PC_F_FaceBlink,
+		BodyLocation = PsychopatzCore:FaceBlink,
+		hidden = true,
+		Weight = 0,
+	}
+
+	item PC_M_FaceMouth
+	{
+		DisplayCategory = MaleBody,
+		ItemType = base:clothing,
+		ClothingItem = PC_M_FaceMouth,
+		BodyLocation = PsychopatzCore:FaceMouth,
+		hidden = true,
+		Weight = 0,
+	}
+
+	item PC_F_FaceMouth
+	{
+		DisplayCategory = FemaleBody,
+		ItemType = base:clothing,
+		ClothingItem = PC_F_FaceMouth,
+		BodyLocation = PsychopatzCore:FaceMouth,
+		hidden = true,
+		Weight = 0,
+	}
+}

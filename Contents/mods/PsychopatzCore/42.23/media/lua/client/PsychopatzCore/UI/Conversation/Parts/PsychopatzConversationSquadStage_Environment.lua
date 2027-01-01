@@ -40,11 +40,43 @@ local function classifyRelationshipMood(member)
     return "neutral"
 end
 
+local function applySlotFacialFeeling(slot, alertActive)
+    local p = slot and slot.panel or nil
+    if not p or type(p.setFacialFeeling) ~= "function" then return end
+    local member = slot.member
+    local explicitFeeling = type(member) == "table" and (
+        member.feeling
+        or (type(member.portraitSpec) == "table" and member.portraitSpec.feeling)
+    ) or nil
+    local explicitIntensity = type(member) == "table" and (
+        member.feelingIntensity
+        or (type(member.portraitSpec) == "table" and member.portraitSpec.feelingIntensity)
+    ) or "moderate"
+    local mood = slot.mood or classifyRelationshipMood(member)
+    local desired = explicitFeeling
+    if alertActive then
+        desired = (mood == "hostile") and "angry" or "afraid"
+        explicitIntensity = "strong"
+    elseif not desired or desired == "" then
+        if mood == "hostile" then
+            desired = "angry"
+        elseif mood == "friendly" then
+            desired = "happy"
+        elseif mood == "cautious" then
+            desired = "suspicious"
+        else
+            desired = "calm"
+        end
+    end
+    pcall(p.setFacialFeeling, p, desired, explicitIntensity)
+end
+
 local function applyMemberStance(slot, alertActive, triggerGreeting)
     local p = slot and slot.panel or nil
     if not p then return end
     local mood = slot.mood or classifyRelationshipMood(slot.member)
     slot.mood = mood
+    applySlotFacialFeeling(slot, alertActive == true)
     if p.weaponPoseActive then
         if alertActive or mood == "hostile" then
             if type(p.setWeaponStance) == "function" then
@@ -170,6 +202,9 @@ function Stage:stepIdleBehaviors()
                         end
                     elseif gesture == "idle.yawn" and type(p.playWeaponExt) == "function" then
                         pcall(p.playWeaponExt, p, "Yawn")
+                        if type(p.triggerFacialReflex) == "function" then
+                            pcall(p.triggerFacialReflex, p, "yawn")
+                        end
                     elseif type(p.playWeaponEmote) == "function" then
                         pcall(p.playWeaponEmote, p, gesture, 1800)
                     end

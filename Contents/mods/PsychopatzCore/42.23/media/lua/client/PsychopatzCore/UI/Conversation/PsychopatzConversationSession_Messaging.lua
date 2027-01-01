@@ -312,6 +312,12 @@ function Session:delayFor(payload)
     local rate = math.max(1, tonumber(Settings.Get("typingCharactersPerSecond", 38)) or 38)
     local minimum = math.max(0, tonumber(Settings.Get("typingMinimumMs", 320)) or 320)
     local maximum = math.max(minimum, tonumber(Settings.Get("typingMaximumMs", 1800)) or 1800)
+    local reveal = Conversation and Conversation.TextReveal or nil
+    if reveal and type(reveal.IsEnabled) == "function" and reveal.IsEnabled() then
+        -- Word-by-word streaming carries the reading cadence; keep pre-bubble '...' snappy.
+        minimum = math.min(minimum, 180)
+        maximum = math.min(maximum, 420)
+    end
     return math.max(minimum, math.min(maximum, length / rate * 1000))
 end
 

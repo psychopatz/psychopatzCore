@@ -2,8 +2,10 @@ local Chat = PsychopatzConversationChat
 local Internal = Chat.Internal
 local Text = Internal.Text
 local Typing = Internal.Typing
+local TextReveal = Internal.TextReveal
 local traceTypingRender = Internal.traceTypingRender
 local fontHeight = Internal.fontHeight
+local textWidth = Internal.textWidth
 local drawFormattedLine = Internal.drawFormattedLine
 
 local function resolveSpeakerLabelForLayout(part, layout)
@@ -143,21 +145,67 @@ function Internal.renderRow(part, layout, contentAlpha, lineH, headerHeight)
                 )
             end
         else
-            local lineIndex
-            for lineIndex = 1, #layout.lines do
-                local ly = y + 20 + (lineIndex - 1) * lineH
-                if ly >= clipTop - 1 and ly + lineH <= clipBottom + 2 then
-                    drawFormattedLine(
+            local revealState = layout.message and layout.message._revealState or nil
+            if revealState and not revealState.complete and TextReveal then
+                local visibleWords, _, _, _, isComplete = TextReveal.Sample(revealState)
+                if isComplete then
+                    layout.message.revealComplete = true
+                    layout.message._revealState = nil
+                    if part._activeReveal == revealState then
+                        part._activeReveal = nil
+                    end
+                    local lineIndex
+                    for lineIndex = 1, #layout.lines do
+                        local ly = y + 20 + (lineIndex - 1) * lineH
+                        if ly >= clipTop - 1 and ly + lineH <= clipBottom + 2 then
+                            drawFormattedLine(
+                                part,
+                                layout.lines[lineIndex],
+                                x + 10,
+                                ly,
+                                { r = 0.93, g = 0.95, b = 0.92 },
+                                accent,
+                                contentAlpha,
+                                type(layout.lines[lineIndex]) == "table"
+                                    and layout.lines[lineIndex].kind or nil
+                            )
+                        end
+                    end
+                else
+                    TextReveal.DrawFormattedLines(
                         part,
-                        layout.lines[lineIndex],
+                        layout.lines,
                         x + 10,
-                        ly,
+                        y + 20,
+                        lineH,
+                        clipTop,
+                        clipBottom,
                         { r = 0.93, g = 0.95, b = 0.92 },
                         accent,
                         contentAlpha,
-                        type(layout.lines[lineIndex]) == "table"
-                            and layout.lines[lineIndex].kind or nil
+                        visibleWords,
+                        true,
+                        nil,
+                        textWidth
                     )
+                end
+            else
+                local lineIndex
+                for lineIndex = 1, #layout.lines do
+                    local ly = y + 20 + (lineIndex - 1) * lineH
+                    if ly >= clipTop - 1 and ly + lineH <= clipBottom + 2 then
+                        drawFormattedLine(
+                            part,
+                            layout.lines[lineIndex],
+                            x + 10,
+                            ly,
+                            { r = 0.93, g = 0.95, b = 0.92 },
+                            accent,
+                            contentAlpha,
+                            type(layout.lines[lineIndex]) == "table"
+                                and layout.lines[lineIndex].kind or nil
+                        )
+                    end
                 end
             end
         end

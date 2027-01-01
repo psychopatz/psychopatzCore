@@ -45,6 +45,8 @@ local ACTIVE_BY_ACTOR_COUNT = 0
 local ACTIVE_BY_SURFACE = {}
 local CONCURRENT_SLOTS = {}
 local FAILED_ALIASES = {}
+local PLAYED_HOOKS = {}
+local PLAYED_HOOK_ORDER = {}
 local UTTERANCE_SEQ = 0
 
 local METRICS = {
@@ -298,6 +300,38 @@ local function recordActive(entry, now)
     end
 end
 
+local function notifyPlayedHooks(info)
+    for i = 1, #PLAYED_HOOK_ORDER do
+        local fn = PLAYED_HOOKS[PLAYED_HOOK_ORDER[i]]
+        if type(fn) == "function" then
+            pcall(fn, info)
+        end
+    end
+end
+
+function Playback.RegisterPlayedHook(id, fn)
+    local key = tostring(id or "")
+    if key == "" or type(fn) ~= "function" then return false end
+    if not PLAYED_HOOKS[key] then
+        PLAYED_HOOK_ORDER[#PLAYED_HOOK_ORDER + 1] = key
+    end
+    PLAYED_HOOKS[key] = fn
+    return true
+end
+
+function Playback.UnregisterPlayedHook(id)
+    local key = tostring(id or "")
+    if not PLAYED_HOOKS[key] then return false end
+    PLAYED_HOOKS[key] = nil
+    for i = #PLAYED_HOOK_ORDER, 1, -1 do
+        if PLAYED_HOOK_ORDER[i] == key then
+            table.remove(PLAYED_HOOK_ORDER, i)
+            break
+        end
+    end
+    return true
+end
+
 local function emitWorldSound(body, pos, options, policy)
     local radius = math.max(0, math.floor(
         tonumber(options.radius or (policy and policy.radius)) or Playback.DEFAULT_WORLD_RADIUS
@@ -395,6 +429,18 @@ local function playOnBody(body, soundOrEvent, mode, options)
         expiresAt = now + durationMs,
     }, now)
     METRICS.playedBody = METRICS.playedBody + 1
+
+    notifyPlayedHooks({
+        sink = "body",
+        body = body,
+        actorID = actorID,
+        voiceEvent = type(soundOrEvent) == "string" and soundOrEvent or nil,
+        soundOrEvent = soundOrEvent,
+        alias = alias,
+        mode = mode,
+        durationMs = durationMs,
+        now = now,
+    })
 
     if mode == Playback.MODE_WORLD then
         emitWorldSound(body, nil, options, policy)
@@ -546,6 +592,17 @@ function Playback.PlayPortrait(actorOrProfile, soundOrEvent, options)
         expiresAt = now + durationMs,
     }, now)
     METRICS.playedPortrait = METRICS.playedPortrait + 1
+    notifyPlayedHooks({
+        sink = "portrait",
+        actorID = actorID,
+        surfaceID = surfaceID,
+        voiceEvent = type(soundOrEvent) == "string" and soundOrEvent or nil,
+        soundOrEvent = soundOrEvent,
+        alias = alias,
+        mode = Playback.MODE_UI,
+        durationMs = durationMs,
+        now = now,
+    })
     return handle, profile, "ok"
 end
 

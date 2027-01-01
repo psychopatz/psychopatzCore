@@ -11,6 +11,7 @@ import time
 import webbrowser
 
 from .config import discover_config, resolve_clip_path
+from .face_assets import export_mod_facial_assets, generate_all_face_overlays, render_face_qa_sheet
 from .mcp_server import run_stdio_mcp
 from .renderer import render_contact_sheet
 from .retarget import inspect_3d_animation, retarget_to_pz_clip
@@ -77,6 +78,11 @@ def main(argv: list[str] | None = None) -> int:
     p_imp.add_argument("--fps", type=float, default=30.0, help="Output sample FPS.")
     p_imp.add_argument("--inspect", action="store_true", help="Inspect takes/rig/axes only (do not write .x).")
     p_imp.add_argument("--no-jassimp", action="store_true", help="Skip native PZ Jassimp validation.")
+
+    p_faces = sub.add_parser("faces", help="Generate original 256x256 facial overlay PNGs into PsychopatzCore.")
+    p_faces.add_argument("--qa-sheet", default=None, help="Optional path to save a zoomed 2D face QA contact sheet PNG.")
+    p_faces.add_argument("--scale", type=int, default=6, help="Zoom factor for --qa-sheet (default: 6).")
+    p_faces.add_argument("--export-mod", action="store_true", help="Also emit Build 42 ClothingItem XMLs, fileGuidTable.xml, and PC_FacialExpressions.txt.")
 
     args = parser.parse_args(argv)
     cmd = args.cmd or "mcp"
@@ -183,6 +189,16 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(res, indent=2))
         return 0 if (res.get("ok") and (args.no_jassimp or (res.get("jassimp") or {}).get("ok"))) else 1
+
+    if cmd == "faces":
+        res = generate_all_face_overlays(cfg=cfg)
+        if args.export_mod:
+            res["mod_export"] = export_mod_facial_assets(cfg=cfg)
+        if args.qa_sheet:
+            qa_path = render_face_qa_sheet(Path(args.qa_sheet), cfg=cfg, scale=max(2, int(args.scale)))
+            res["qa_sheet"] = str(qa_path)
+        print(json.dumps(res, indent=2))
+        return 0 if res.get("ok") else 1
 
     if cmd == "verify":
         res = verify_mod_animations(args.mod_root, run_tests=args.tests, check_console=args.console, cfg=cfg)

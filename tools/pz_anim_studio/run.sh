@@ -42,7 +42,7 @@ case "$CMD" in
     ensure_frontend
     exec python3 -m pz_anim_studio workbench --open "$@"
     ;;
-  mcp|list|inspect|render|verify|import)
+  mcp|list|inspect|render|verify|import|faces)
     exec python3 -m pz_anim_studio "$CMD" "$@"
     ;;
   help|-h|--help)
@@ -64,6 +64,8 @@ Usage:
   ./run.sh verify <mod_root>       Run pz-anim-verify + .x math audit
   ./run.sh import <file> [-o out.x] [--in-place] [--ground-feet] [--loop]
                                    Import & auto-retarget .fbx/.glb/.gltf/.bvh to PZ .x
+  ./run.sh faces [--qa-sheet out.png]
+                                   Generate original 256x256 PC_Faces overlay PNGs
 EOF
     ;;
   *)

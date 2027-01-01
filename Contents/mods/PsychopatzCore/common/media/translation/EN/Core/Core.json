@@ -79,5 +79,17 @@
   "UI_PsychopatzCore_Radio_Denied": "DENIED: %s",
   "UI_PsychopatzCore_Radio_SettingsReadOnly": "SETTINGS READ ONLY",
   "UI_PsychopatzCore_Radio_App": "APP",
-  "UI_PsychopatzCore_Radio_WorldBroadcastChannel": "Open World Band"
+  "UI_PsychopatzCore_Radio_WorldBroadcastChannel": "Open World Band",
+  "UI_PsychopatzCore_Facial_SectionTitle": "Animated Faces",
+  "UI_PsychopatzCore_Facial_SettingsTitle": "Animated Faces",
+  "UI_PsychopatzCore_Facial_SettingsDescription": "Configure animated facial expressions for Portraits, Mod NPCs, and Local Player.",
+  "UI_PsychopatzCore_Facial_OpenSettings": "Animated Faces Settings...",
+  "UI_PsychopatzCore_Facial_EnableMaster": "Enable Animated Faces (Master)",
+  "UI_PsychopatzCore_Facial_EnableMasterTooltip": "Master switch for all PsychopatzCore animated facial expressions, blinking, and lip-sync.",
+  "UI_PsychopatzCore_Facial_EnablePortraits": "Animated Portrait & Squad Faces",
+  "UI_PsychopatzCore_Facial_EnablePortraitsTooltip": "Animate blinking, feelings, reflexes, and lip-sync on Conversation, Trade, and Squad portraits.",
+  "UI_PsychopatzCore_Facial_EnableWorldNPCs": "Animated Mod NPC 3D Faces",
+  "UI_PsychopatzCore_Facial_EnableWorldNPCsTooltip": "Animate 3D world faces strictly on registered Psychopatz mod NPCs (never affects vanilla zombies or third-party NPC mods).",
+  "UI_PsychopatzCore_Facial_EnablePlayer": "Animated Local Player 3D Face",
+  "UI_PsychopatzCore_Facial_EnablePlayerTooltip": "Animate your player character's 3D world face (automatically yields if SpongieAnimatedFaces is active)."
 }

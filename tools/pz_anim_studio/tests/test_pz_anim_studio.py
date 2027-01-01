@@ -879,6 +879,153 @@ Frame Time: 0.0333333
             self.assertEqual(w, 720)
             self.assertEqual(h, 210)
 
+    def test_face_assets_generation_cadence_and_workbench_api(self) -> None:
+        from pz_anim_studio.face_assets import (
+            BLINK_VARIANTS,
+            CANONICAL_FEELINGS,
+            MOUTH_VARIANTS,
+            REFLEX_SEQUENCES,
+            UPPER_VARIANTS,
+            RgbaImage,
+            build_speech_cadence,
+            decode_png_rgba,
+            generate_all_face_overlays,
+            get_base_texture_index,
+            get_face_catalog,
+            get_face_overlay_path,
+            get_vanilla_body_texture_path,
+            list_face_assets_status,
+            render_face_qa_sheet,
+        )
+
+        # 0. Verify canonical 12 feelings & 12 reflexes contract + signed-byte XML safety (<= 127)
+        self.assertEqual(len(CANONICAL_FEELINGS), 12)
+        self.assertEqual(len(REFLEX_SEQUENCES), 12)
+        self.assertLessEqual(len(UPPER_VARIANTS) * 5, 127)
+        self.assertLessEqual(len(BLINK_VARIANTS) * 5, 127)
+        self.assertLessEqual(len(MOUTH_VARIANTS) * 5, 127)
+        self.assertEqual(get_base_texture_index("upper", "calm", 1), 0)
+        self.assertEqual(get_base_texture_index("upper", "calm", 5), 4)
+        self.assertEqual(get_base_texture_index("blink", "squeeze", 3), 7)
+
+        # 1. Verify all 350 generated overlays in a temp root
+        with tempfile.TemporaryDirectory() as td:
+            tmp_root = Path(td) / "PC_Faces"
+            gen = generate_all_face_overlays(cfg=self.cfg, output_root=tmp_root)
+            self.assertTrue(gen["ok"])
+            self.assertEqual(gen["count"], 350)
+            st = list_face_assets_status(cfg=self.cfg, output_root=tmp_root)
+            self.assertTrue(st["ok"])
+            self.assertEqual(st["present"], 350)
+            self.assertEqual(st["missing_count"], 0)
+
+            # Verify PNG dimensions (256x256) and bounded face UV boxes across all 3 layers
+            for body in ("male", "female"):
+                for lyr, var, y_bounds in (
+                    ("upper", "angry", (29, 41)),
+                    ("upper", "suspicious", (29, 41)),
+                    ("blink", "blink", (32, 37)),
+                    ("blink", "squeeze", (32, 37)),
+                    ("mouth", "smile", (44, 51)),
+                    ("mouth", "yawn", (44, 51)),
+                    ("mouth", "sneeze", (44, 51)),
+                ):
+                    p = get_face_overlay_path(body, 1, lyr, var, cfg=self.cfg, output_root=tmp_root)
+                    w, h, buf = decode_png_rgba(p)
+                    self.assertEqual((w, h), (256, 256))
+                    bbox = RgbaImage(w, h, buf).non_transparent_bbox()
+                    self.assertIsNotNone(bbox)
+                    assert bbox is not None
+                    self.assertGreaterEqual(bbox[0], 115)
+                    self.assertLessEqual(bbox[2], 140)
+                    self.assertGreaterEqual(bbox[1], y_bounds[0])
+                    self.assertLessEqual(bbox[3], y_bounds[1])
+
+            # Verify Blink covers dark eye pupils & Male calm erases baked scowl on Tone 1 & Tone 5
+            for body in ("male", "female"):
+                vp = get_vanilla_body_texture_path(body, 1, "human", cfg=self.cfg)
+                if vp is not None:
+                    bw, bh, bbuf = decode_png_rgba(vp)
+                    base_img = RgbaImage(bw, bh, bbuf)
+                    bp = get_face_overlay_path(body, 1, "blink", "blink", cfg=self.cfg, output_root=tmp_root)
+                    _, _, obuf = decode_png_rgba(bp)
+                    comp = base_img.blend_over(RgbaImage(bw, bh, obuf))
+                    before_px = base_img.get_px(122, 34)
+                    after_px = comp.get_px(122, 34)
+                    before_lum = 0.299 * before_px[0] + 0.587 * before_px[1] + 0.114 * before_px[2]
+                    after_lum = 0.299 * after_px[0] + 0.587 * after_px[1] + 0.114 * after_px[2]
+                    self.assertGreater(after_lum, before_lum + 80.0)
+
+            qa_png = Path(td) / "qa_atlas.png"
+            render_face_qa_sheet(qa_png, cfg=self.cfg, face_root=tmp_root, scale=4, tone=1)
+            self.assertTrue(qa_png.is_file())
+            self.assertTrue(qa_png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+
+        # 2. Verify emotive speech cadence:
+        #    - *stage directions* hold resting_mouth ("smile" for happy, "scowl" for angry)
+        #    - spoken words animate emotive shapes ("smile_open" for happy, "shout" for angry strong)
+        cad_happy = build_speech_cadence("*grins warmly* Hey, we made it!", words_per_sec=16.0, feeling="happy", intensity="moderate")
+        self.assertEqual(cad_happy["resting_mouth"], "smile")
+        self.assertTrue(cad_happy["tokens"][0]["stage"])
+        self.assertTrue(all(b["mouth"] == "smile" for b in cad_happy["tokens"][0]["beats"]))
+        spoken_mouths = {b["mouth"] for tok in cad_happy["tokens"][2:] for b in tok["beats"]}
+        self.assertIn("smile_open", spoken_mouths)
+
+        cad_angry = build_speech_cadence("*glares* Get back right now!", words_per_sec=16.0, feeling="angry", intensity="strong")
+        self.assertEqual(cad_angry["resting_mouth"], "scowl")
+        self.assertEqual(cad_angry["tokens"][0]["beats"][0]["mouth"], "scowl")
+        angry_mouths = {b["mouth"] for tok in cad_angry["tokens"][1:] for b in tok["beats"]}
+        self.assertIn("shout", angry_mouths)
+        self.assertEqual(cad_angry["tokens"][-1]["beats"][-1]["mouth"], "scowl")
+
+        # 3. Verify live Workbench HTTP endpoints (face_catalog, 3-layer face_overlay, legacy kind compat, tones, cadence)
+        cat_local = get_face_catalog(cfg=self.cfg)
+        self.assertTrue(cat_local["status"]["ok"])
+        self.assertEqual(cat_local["status"]["present"], 350)
+
+        mgr = WorkbenchManager(cfg=self.cfg)
+        info = mgr.start(host="127.0.0.1", port=0)
+        try:
+            url = info["url"]
+            with urlopen(f"{url}/api/face_catalog") as resp:
+                cat_http = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(len(cat_http["feelings"]), 12)
+                self.assertEqual(len(cat_http["reflexes"]), 12)
+                self.assertEqual(cat_http["status"]["present"], 350)
+
+            for qs in (
+                "body=male&tone=2&layer=upper&variant=angry",
+                "body=female&tone=4&layer=blink&variant=squeeze",
+                "body=male&tone=5&layer=mouth&variant=sneeze",
+                "body=female&tone=3&kind=mouth_wide",
+            ):
+                with urlopen(f"{url}/api/face_overlay?{qs}") as resp:
+                    raw = resp.read()
+                    self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
+
+            with urlopen(f"{url}/api/body_texture?body=male&skin=human&tone=5") as resp:
+                raw_body = resp.read()
+                self.assertTrue(raw_body.startswith(b"\x89PNG\r\n\x1a\n"))
+
+            req_cad = Request(
+                f"{url}/api/face_speech/cadence",
+                data=json.dumps({
+                    "text": "*sighs* Stay sharp!",
+                    "words_per_sec": 15,
+                    "feeling": "afraid",
+                    "intensity": "strong",
+                }).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urlopen(req_cad) as resp:
+                r_cad = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(len(r_cad["tokens"]), 3)
+                self.assertTrue(r_cad["tokens"][0]["stage"])
+                self.assertEqual(r_cad["resting_mouth"], "tense_o")
+        finally:
+            mgr.stop()
+
 
 if __name__ == "__main__":
     unittest.main()

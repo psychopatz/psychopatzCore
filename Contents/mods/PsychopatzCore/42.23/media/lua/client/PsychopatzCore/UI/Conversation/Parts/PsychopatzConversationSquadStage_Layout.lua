@@ -137,6 +137,8 @@ function Stage:computeSlotTargets()
         slot.glideStartAt = now
 
         if slot.panel then
+            -- Active front speaker runs full 50ms facial cadence; background members throttle cleanly.
+            slot.panel._facialStepIntervalMs = isActive and 50 or 140
             local zoom, yOffset = computeSlotCamera(w, h, isActive)
             applySlotCamera(slot.panel, zoom, yOffset, "S", self._animateNextLayout == true)
             if self._animateNextLayout == true and wasFront ~= isActive
@@ -291,10 +293,13 @@ function Stage:createAvatarSlot(member, index)
     return slot
 end
 
-function Stage:buildSlots()
+function Stage:disposeSlots()
     for i = 1, #(self.slots or {}) do
         local old = self.slots[i]
         if old and old.panel then
+            if type(old.panel.disposeFacial) == "function" then
+                pcall(old.panel.disposeFacial, old.panel)
+            end
             if old.panel.modelView then
                 if old.panel.modelView.javaObject
                     and type(old.panel.modelView.javaObject.setAnimate) == "function"
@@ -310,6 +315,10 @@ function Stage:buildSlots()
         end
     end
     self.slots = {}
+end
+
+function Stage:buildSlots()
+    self:disposeSlots()
     local visible = self:visibleSlice()
     for i = 1, #visible do
         self.slots[i] = self:createAvatarSlot(visible[i], i)

@@ -1,5 +1,6 @@
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationPart"
 require "PsychopatzCore/UI/Conversation/PsychopatzConversationTyping"
+require "PsychopatzCore/UI/Conversation/PsychopatzConversationTextReveal"
 require "PsychopatzCore/Text/PsychopatzMarkdown"
 
 PsychopatzConversationChat = PsychopatzConversationPart:derive(
@@ -9,6 +10,7 @@ PsychopatzConversationChat = PsychopatzConversationPart:derive(
 local Conversation = PsychopatzCore.Conversation
 local Text = Conversation.Text
 local Typing = Conversation.Typing
+local TextReveal = Conversation.TextReveal
 local Markdown = PsychopatzCore.Markdown
 local DebugTrace = PsychopatzCore.DebugTrace
 
@@ -116,14 +118,26 @@ end
 local Internal = {
     Text = Text,
     Typing = Typing,
+    TextReveal = TextReveal,
     DebugTrace = DebugTrace,
     traceEnabled = traceEnabled,
     traceTypingRender = traceTypingRender,
     fontHeight = fontHeight,
+    textWidth = textWidth,
     wrap = wrap,
     drawFormattedLine = drawFormattedLine,
 }
 PsychopatzConversationChat.Internal = Internal
+
+function PsychopatzConversationChat:onMouseDown(x, y)
+    if self.completeActiveReveal and self:completeActiveReveal() then
+        return true
+    end
+    if PsychopatzConversationPart.onMouseDown then
+        return PsychopatzConversationPart.onMouseDown(self, x, y)
+    end
+    return false
+end
 
 function PsychopatzConversationChat:render()
     runStage(self, "render", function()

@@ -7,11 +7,15 @@ import type {
   DraftPreviewResponse,
   DraftState,
   ExportResponse,
+  FaceAssetsStatus,
+  FaceCatalogResponse,
+  FeelingIntensity,
   ImportConvertResult,
   ImportInspectResult,
   LiveSessionStatus,
   PairFrameMetrics,
   PuppetOperaCoupling,
+  SpeechCadenceResult,
 } from './types';
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
@@ -163,5 +167,26 @@ export const api = {
 
   importConvert(payload: Record<string, unknown>): Promise<ImportConvertResult> {
     return postJson('/api/import/convert', payload);
+  },
+
+  getFaceCatalog(): Promise<FaceCatalogResponse> {
+    return jsonFetch('/api/face_catalog');
+  },
+
+  getFaceAssetsStatus(): Promise<FaceAssetsStatus> {
+    return jsonFetch('/api/face_assets/status');
+  },
+
+  regenerateFaceAssets(): Promise<{ ok: boolean; count: number; output_root: string }> {
+    return postJson('/api/face_assets/regenerate', {});
+  },
+
+  buildSpeechCadence(
+    text: string,
+    wordsPerSec = 15,
+    feeling = 'calm',
+    intensity: FeelingIntensity = 'moderate'
+  ): Promise<SpeechCadenceResult> {
+    return postJson('/api/face_speech/cadence', { text, words_per_sec: wordsPerSec, feeling, intensity });
   },
 };

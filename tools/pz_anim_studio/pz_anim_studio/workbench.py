@@ -33,6 +33,18 @@ from .drafts import (
     compute_puppet_opera_coupling,
 )
 from .exporters.project_hoomans import export_to_project_hoomans
+from .face_assets import (
+    build_speech_cadence,
+    generate_all_face_overlays,
+    generate_face_overlay_image,
+    get_face_catalog,
+    get_face_overlay_path,
+    get_vanilla_body_texture_path,
+    list_face_assets_status,
+    normalize_body,
+    normalize_layer_and_variant,
+    normalize_tone,
+)
 from .mesh import load_body_mesh
 from .retarget import inspect_3d_animation, retarget_to_pz_clip
 from .session import read_live_session, record_active_clip
@@ -660,20 +672,40 @@ def create_workbench_server(
                 return
 
             if p == "/api/body_texture":
-                body = (qs.get("body") or ["male"])[0].lower()
+                body = normalize_body((qs.get("body") or ["male"])[0])
                 skin = (qs.get("skin") or ["human"])[0].lower()
-                if not cfg.pz_media_dir:
-                    self._send_json({"error": "PZ media dir not found"}, status=404)
-                    return
-                if skin == "zombie":
-                    fname = "F_ZedBody01.png" if body.startswith("f") else "M_ZedBody01.png"
-                else:
-                    fname = "FemaleBody01.png" if body.startswith("f") else "MaleBody01.png"
-                tex_path = cfg.pz_media_dir / "textures" / "Body" / fname
-                if not tex_path.is_file():
-                    self._send_json({"error": f"Texture {fname} not found"}, status=404)
+                tone = normalize_tone((qs.get("tone") or ["1"])[0])
+                tex_path = get_vanilla_body_texture_path(body=body, tone=tone, skin=skin, cfg=cfg)
+                if tex_path is None:
+                    self._send_json({"error": f"Texture for {body}/{skin}/tone={tone} not found"}, status=404)
                     return
                 self._send_bytes(tex_path.read_bytes(), "image/png")
+                return
+
+            if p == "/api/face_overlay":
+                body = normalize_body((qs.get("body") or ["male"])[0])
+                tone = normalize_tone((qs.get("tone") or ["1"])[0])
+                layer_q = (qs.get("layer") or [""])[0] or None
+                variant_q = (qs.get("variant") or [""])[0] or None
+                kind_q = (qs.get("kind") or [""])[0] or None
+                try:
+                    lyr, var = normalize_layer_and_variant(layer=layer_q, variant=variant_q, legacy_kind=kind_q)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=400)
+                    return
+                ov_path = get_face_overlay_path(body=body, tone=tone, layer=lyr, variant=var, cfg=cfg)
+                if not ov_path.is_file():
+                    img = generate_face_overlay_image(body=body, tone=tone, layer=lyr, variant=var, cfg=cfg)
+                    img.save_png(ov_path)
+                self._send_bytes(ov_path.read_bytes(), "image/png")
+                return
+
+            if p == "/api/face_catalog":
+                self._send_json(get_face_catalog(cfg=cfg))
+                return
+
+            if p == "/api/face_assets/status":
+                self._send_json(list_face_assets_status(cfg=cfg))
                 return
 
             if p == "/api/clips":
@@ -909,6 +941,19 @@ def create_workbench_server(
                     record_active_clip(out_p, note=f"Imported 3D ({res['detected_rig']})", cfg=cfg)
                     res["clip_payload"] = _build_sampled_clip_payload(out_p, cfg)
                     self._send_json(res)
+                    return
+
+                if p == "/api/face_assets/regenerate":
+                    res = generate_all_face_overlays(cfg=cfg)
+                    self._send_json(res)
+                    return
+
+                if p == "/api/face_speech/cadence":
+                    text = str(body.get("text") or "")
+                    wps = float(body.get("words_per_sec") or 15.0)
+                    feeling = str(body.get("feeling") or "calm")
+                    intensity = str(body.get("intensity") or "moderate")
+                    self._send_json(build_speech_cadence(text, words_per_sec=wps, feeling=feeling, intensity=intensity))
                     return
 
                 if p == "/api/edit/compose":

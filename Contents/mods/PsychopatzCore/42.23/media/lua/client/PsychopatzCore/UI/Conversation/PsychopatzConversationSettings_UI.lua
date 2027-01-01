@@ -46,6 +46,32 @@ if PsychopatzCore.InGameSettings and not Settings.registered then
                     "Static Backdrop (Performance Mode)"
                 ),
             },
+            slider("textRevealWordsPerSec", tr("UI_PsychopatzConversation_SettingTextRevealSpeed", "Word Reveal Speed (0 = Instant)"), 0, 32, 1),
+            {
+                id = "textRevealCursor",
+                key = "textRevealCursor",
+                type = "boolean",
+                label = tr(
+                    "UI_PsychopatzConversation_SettingTextRevealCursor",
+                    "Streaming Text Cursor"
+                ),
+            },
+            {
+                id = "openFacialSettings",
+                type = "action",
+                label = tr(
+                    "UI_PsychopatzCore_Facial_OpenSettings",
+                    "Animated Faces Settings..."
+                ),
+                action = function()
+                    local fs = PsychopatzCore and PsychopatzCore.FacialSettings or nil
+                    if not fs then
+                        local ok, mod = pcall(require, "PsychopatzCore/UI/PsychopatzFacialSettings")
+                        if ok and type(mod) == "table" then fs = mod end
+                    end
+                    if fs and type(fs.Open) == "function" then fs.Open() end
+                end,
+            },
             { id = "crtEnabled", key = "crtEnabled", type = "boolean", label = tr("UI_PsychopatzConversation_SettingCRT", "CRT Filter (Single)") },
             slider("crtIntensity", tr("UI_PsychopatzConversation_SettingCRTIntensity", "CRT Intensity (Single)"), 0.2, 1.0, 0.05),
             { id = "squad_crtEnabled", key = "squad_crtEnabled", type = "boolean", label = tr("UI_PsychopatzConversation_SettingSquadCRT", "CRT Filter (Squad)") },

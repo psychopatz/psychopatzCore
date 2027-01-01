@@ -1,10 +1,37 @@
 local Chat = PsychopatzConversationChat
 local Internal = Chat.Internal
 local Text = Internal.Text
+local TextReveal = Internal.TextReveal
 local DebugTrace = Internal.DebugTrace
 local traceEnabled = Internal.traceEnabled
 local fontHeight = Internal.fontHeight
 local wrap = Internal.wrap
+
+local function resolveActivePortraitForMessage(chat, message)
+    local owner = chat and chat.owner or nil
+    if type(owner) ~= "table" then return nil end
+    local overridePart = (owner.host and owner.host.activePortraitPart) or owner.activePortraitPart or nil
+    if overridePart and overridePart.portrait then
+        return overridePart.portrait
+    end
+    if owner.squadStage and type(owner.squadStage.slots) == "table" then
+        local spk = tostring((type(message) == "table" and (message.speakerID or message.npcUUID)) or "")
+        for i = 1, #owner.squadStage.slots do
+            local slot = owner.squadStage.slots[i]
+            if slot and slot.panel and (spk == "" or tostring(slot.actorID or "") == spk) then
+                return slot.panel
+            end
+        end
+        if type(owner.squadStage.getActiveSlot) == "function" then
+            local active = owner.squadStage:getActiveSlot()
+            if active and active.panel then return active.panel end
+        end
+    end
+    if owner.portraitPart and owner.portraitPart.portrait then
+        return owner.portraitPart.portrait
+    end
+    return nil
+end
 
 local function runStage(part, stage, callback)
     if type(part.runRenderStage) == "function" then
@@ -19,11 +46,39 @@ local function hasRenderableText(message)
     return string.gsub(string.gsub(resolved, "^%s+", ""), "%s+$", "") ~= ""
 end
 
+function Chat:completeActiveReveal()
+    local state = self._activeReveal
+    if not state or state.complete then return false end
+    self._activeReveal = nil
+    return TextReveal and TextReveal.Complete(state) == true or false
+end
+
+function Chat:hasActiveReveal(now)
+    local state = self._activeReveal
+    if not state then return false end
+    if TextReveal and TextReveal.IsHoldingSession(state, now) then
+        return true
+    end
+    if state.complete then
+        self._activeReveal = nil
+    end
+    return false
+end
+
+function Chat:bindActiveRevealTargets(portrait, body)
+    local state = self._activeReveal
+    if not state or state.complete or not TextReveal then return false end
+    return TextReveal.BindTargets(state, portrait, body)
+end
+
 function Chat:setMessages(messages)
+    self:completeActiveReveal()
     local filtered = {}
     if type(messages) == "table" then
         for i = 1, #messages do
             if hasRenderableText(messages[i]) then
+                messages[i].revealComplete = true
+                messages[i]._revealState = nil
                 filtered[#filtered + 1] = messages[i]
             end
         end
@@ -33,8 +88,34 @@ function Chat:setMessages(messages)
     self.layoutDirty = true
 end
 
-function Chat:addMessage(message)
+function Chat:addMessage(message, revealOpts)
     if not hasRenderableText(message) then return false end
+    self:completeActiveReveal()
+    local isNpc = message.speaker ~= "player"
+    if isNpc and message.revealComplete ~= true and TextReveal and TextReveal.IsEnabled() then
+        local resolvedText = tostring(Text.Resolve(message.payload or message) or "")
+        local opts = type(revealOpts) == "table" and revealOpts or {}
+        local portrait = opts.portrait or resolveActivePortraitForMessage(self, message)
+        local state = TextReveal.Start(message, {
+            text = resolvedText,
+            now = opts.now,
+            wordsPerSec = opts.wordsPerSec,
+            feeling = opts.feeling or message.feeling,
+            feelingFamily = opts.feelingFamily or message.feelingFamily,
+            intensity = opts.intensity or message.feelingIntensity,
+            portrait = portrait,
+            body = opts.body,
+            speakerID = message.speakerID,
+            instant = opts.instant,
+        })
+        message._revealState = state
+        if not state.complete then
+            self._activeReveal = state
+        end
+    else
+        message.revealComplete = true
+        message._revealState = nil
+    end
     self.messages[#self.messages + 1] = message
     self.scrollOffset = 0
     self.layoutDirty = true

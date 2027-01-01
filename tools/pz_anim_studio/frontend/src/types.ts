@@ -3,6 +3,102 @@ export type ActorKey = 'actor_a' | 'actor_b';
 export type GizmoMode = 'select' | 'rotate' | 'ik' | 'place_b';
 export type CameraPreset = 'iso' | 'front' | 'side' | 'back' | 'top' | 'closeup' | 'portrait' | 'reset' | 'frame';
 export type IkLimb = 'left_arm' | 'right_arm' | 'left_leg' | 'right_leg' | 'head_look_at';
+export type MouthShape = string;
+export type BlinkVariant = 'blink' | 'squeeze' | null;
+export type FeelingIntensity = 'mild' | 'moderate' | 'strong';
+export type FeelingFamily = 'baseline' | 'positive' | 'vulnerable' | 'aversive';
+export type SkinTone = 1 | 2 | 3 | 4 | 5;
+
+export interface FaceOverlayState {
+  upper: string | null;
+  blink: BlinkVariant;
+  mouth: string | null;
+}
+
+export interface FeelingFaceSpec {
+  id: string;
+  label: string;
+  family: FeelingFamily;
+  upper: string;
+  resting_mouth: string;
+  speak_half: string;
+  speak_wide: string;
+  strong_wide: string;
+  blink_gap_ms: [number, number];
+  blink_dur_ms: number;
+  preview_clip: string;
+  idle_clip: string;
+  sample_line: string;
+}
+
+export interface ReflexBeat {
+  dur_ms: number;
+  upper: string;
+  blink: BlinkVariant;
+  mouth: string;
+}
+
+export interface ReflexSpec {
+  id: string;
+  label: string;
+  triggers: string[];
+  preview_clip: string;
+  sustained: boolean;
+  beats: ReflexBeat[];
+}
+
+export interface SpeechBeat {
+  t_ms: number;
+  mouth: string;
+}
+
+export interface SpeechToken {
+  text: string;
+  stage: boolean;
+  start_ms: number;
+  end_ms: number;
+  speak_end_ms: number;
+  pause_ms: number;
+  beats: SpeechBeat[];
+}
+
+export interface SpeechCadenceResult {
+  text: string;
+  feeling: string;
+  intensity: FeelingIntensity;
+  resting_mouth: string;
+  words_per_sec: number;
+  total_duration_ms: number;
+  tokens: SpeechToken[];
+}
+
+export interface FaceAssetsStatus {
+  ok: boolean;
+  output_root: string;
+  total_expected: number;
+  present: number;
+  missing_count: number;
+  missing: string[];
+  tones: number[];
+  layers: {
+    upper: string[];
+    blink: string[];
+    mouth: string[];
+  };
+}
+
+export interface FaceCatalogResponse {
+  feelings: FeelingFaceSpec[];
+  reflexes: ReflexSpec[];
+  intensities: FeelingIntensity[];
+  layers: {
+    upper: string[];
+    blink: string[];
+    mouth: string[];
+  };
+  tones: number[];
+  status: FaceAssetsStatus;
+}
 
 export interface BodyMeshPayload {
   name: string;

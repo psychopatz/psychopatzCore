@@ -7,12 +7,27 @@ function Window:prerender()
     if (tonumber(self.contentOpacity) or 1) <= 0.001 then return end
     if self.cameraTransition then self:applyCameraOffsets(current) end
     self:refreshAnimationState(current)
+    if self.stepFacial then self:stepFacial(current) end
     if self.modelView and self.speechPulseUntil
         and current < self.speechPulseUntil
     then
+        local baseY = tonumber(self:getRenderedCamera(current).yOffset) or -0.85
+        local fst = self._facialState
+        local bobAmp = 0.025
+        if fst then
+            if fst.mouthOverride == "neutral" or fst.mouthOverride == "smile"
+                or fst.mouthOverride == "smirk" or fst.mouthOverride == "frown"
+                or fst.mouthOverride == "scowl" or fst.mouthOverride == "flat"
+                or fst.mouthOverride == "sneer" or fst.mouthOverride == "tense_o"
+            then
+                -- Pause head-bob cleanly during silent *stage directions* and punctuation pauses
+                bobAmp = 0
+            elseif fst.feeling == "sad" or fst.feeling == "guilty" then
+                bobAmp = 0.012
+            end
+        end
         local phase = (current - (self.speechPulseStartedAt or current)) / 90
-        local offset = (tonumber(self:getRenderedCamera(current).yOffset) or -0.85) + math.sin(phase) * 0.025
-        self.modelView:setYOffset(offset)
+        self.modelView:setYOffset(baseY + math.sin(phase) * bobAmp)
     elseif self.modelView and self.speechPulseUntil then
         self.speechPulseUntil = nil
         self.modelView:setYOffset(tonumber(self:getRenderedCamera(current).yOffset) or -0.85)

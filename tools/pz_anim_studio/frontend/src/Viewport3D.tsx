@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { applyFrameToSkinnedRig, buildSkinnedActorRig, type SkinnedActorRig } from './skinning';
+import { FaceTextureCompositor } from './faceSpeech';
 import type {
   ActorKey,
   BodyMeshPayload,
@@ -10,11 +11,30 @@ import type {
   CameraPreset,
   ClipFrame,
   ClipPayload,
+  FaceOverlayState,
   GizmoMode,
   IkLimb,
+  MouthShape,
   PairFrameMetrics,
   PuppetOperaCoupling,
+  SkinTone,
+  SpeechToken,
 } from './types';
+
+export interface SpeechCaptionOverlay {
+  tokens: SpeechToken[];
+  visibleCount: number;
+  isSpeaking: boolean;
+  isStage: boolean;
+  showCursor: boolean;
+  feelingLabel: string;
+  intensity: string;
+  activeReflexLabel: string | null;
+  upper: string | null;
+  mouth: string | null;
+  blink: 'blink' | 'squeeze' | null;
+  onSkip?: () => void;
+}
 
 interface Viewport3DProps {
   clipA: ClipPayload | null;
@@ -33,6 +53,11 @@ interface Viewport3DProps {
   showMesh: boolean;
   showSkinTexture: boolean;
   skinVariant: 'human' | 'zombie';
+  skinTone: SkinTone;
+  faceStateA: FaceOverlayState;
+  faceStateB: FaceOverlayState;
+  faceAssetNonce: number;
+  speechCaption: SpeechCaptionOverlay | null;
   showSkeleton: boolean;
   showWireframe: boolean;
   showLabels: boolean;
@@ -234,6 +259,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = (props) => {
   const actorBRootRef = useRef<THREE.Group | null>(null);
   const rigARef = useRef<SkinnedActorRig | null>(null);
   const rigBRef = useRef<SkinnedActorRig | null>(null);
+  const faceCompARef = useRef<FaceTextureCompositor | null>(null);
+  const faceCompBRef = useRef<FaceTextureCompositor | null>(null);
   const skelARef = useRef<SkeletonVisual | null>(null);
   const skelBRef = useRef<SkeletonVisual | null>(null);
   const ghostARef = useRef<SkeletonVisual | null>(null);
@@ -529,6 +556,10 @@ export const Viewport3D: React.FC<Viewport3DProps> = (props) => {
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      faceCompARef.current?.dispose();
+      faceCompARef.current = null;
+      faceCompBRef.current?.dispose();
+      faceCompBRef.current = null;
       tControls.dispose();
       controls.dispose();
       renderer.dispose();
@@ -538,7 +569,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = (props) => {
     };
   }, []);
 
-  // Build / swap Actor A SkinnedMesh
+  // Build / swap Actor A SkinnedMesh (never rebuilds mesh on blink/mouth/tone toggles)
   useEffect(() => {
     const root = actorARootRef.current;
     if (!root) return;
@@ -549,14 +580,57 @@ export const Viewport3D: React.FC<Viewport3DProps> = (props) => {
     }
     const payload = props.bodyA === 'female' ? props.bodyMeshFemale : props.bodyA === 'male' ? props.bodyMeshMale : null;
     if (payload) {
-      const texUrl = props.showSkinTexture
-        ? `/api/body_texture?body=${props.bodyA}&skin=${props.skinVariant}`
-        : null;
-      const rig = buildSkinnedActorRig(payload, 0xb8cae0, texUrl);
+      if (!faceCompARef.current) {
+        faceCompARef.current = new FaceTextureCompositor();
+      }
+      const rig = buildSkinnedActorRig(
+        payload,
+        0xb8cae0,
+        props.showSkinTexture ? faceCompARef.current.texture : null
+      );
       root.add(rig.group);
       rigARef.current = rig;
     }
-  }, [props.bodyA, props.bodyMeshMale, props.bodyMeshFemale, props.showSkinTexture, props.skinVariant]);
+  }, [props.bodyA, props.bodyMeshMale, props.bodyMeshFemale]);
+
+  // Live 256x256 facial texture composite for Actor A (zero mesh rebuild, <0.1ms blit)
+  useEffect(() => {
+    const rig = rigARef.current;
+    if (!rig) return;
+    if (!props.showSkinTexture || props.bodyA === 'none') {
+      rig.setMapTexture(null);
+      return;
+    }
+    if (!faceCompARef.current) {
+      faceCompARef.current = new FaceTextureCompositor();
+    }
+    const comp = faceCompARef.current;
+    rig.setMapTexture(comp.texture);
+    if (props.skinVariant === 'human') {
+      comp.prewarmOverlays(props.bodyA, props.skinTone, props.faceAssetNonce, {
+        uppers: props.faceStateA.upper ? [props.faceStateA.upper] : ['calm'],
+        mouths: props.faceStateA.mouth ? [props.faceStateA.mouth] : ['neutral'],
+      });
+    }
+    void comp.update({
+      body: props.bodyA,
+      skinVariant: props.skinVariant,
+      tone: props.skinTone,
+      face: props.faceStateA,
+      assetNonce: props.faceAssetNonce,
+    });
+  }, [
+    props.bodyA,
+    props.bodyMeshMale,
+    props.bodyMeshFemale,
+    props.showSkinTexture,
+    props.skinVariant,
+    props.skinTone,
+    props.faceStateA.upper,
+    props.faceStateA.blink,
+    props.faceStateA.mouth,
+    props.faceAssetNonce,
+  ]);
 
   // Build / swap Actor B SkinnedMesh
   useEffect(() => {
@@ -569,14 +643,51 @@ export const Viewport3D: React.FC<Viewport3DProps> = (props) => {
     }
     const payload = props.bodyB === 'female' ? props.bodyMeshFemale : props.bodyB === 'male' ? props.bodyMeshMale : null;
     if (payload) {
-      const texUrl = props.showSkinTexture
-        ? `/api/body_texture?body=${props.bodyB}&skin=${props.skinVariant}`
-        : null;
-      const rig = buildSkinnedActorRig(payload, 0xd8b4dc, texUrl);
+      if (!faceCompBRef.current) {
+        faceCompBRef.current = new FaceTextureCompositor();
+      }
+      const rig = buildSkinnedActorRig(
+        payload,
+        0xd8b4dc,
+        props.showSkinTexture ? faceCompBRef.current.texture : null
+      );
       root.add(rig.group);
       rigBRef.current = rig;
     }
-  }, [props.bodyB, props.bodyMeshMale, props.bodyMeshFemale, props.showSkinTexture, props.skinVariant]);
+  }, [props.bodyB, props.bodyMeshMale, props.bodyMeshFemale]);
+
+  // Live 256x256 facial texture composite for Actor B
+  useEffect(() => {
+    const rig = rigBRef.current;
+    if (!rig) return;
+    if (!props.showSkinTexture || props.bodyB === 'none') {
+      rig.setMapTexture(null);
+      return;
+    }
+    if (!faceCompBRef.current) {
+      faceCompBRef.current = new FaceTextureCompositor();
+    }
+    const comp = faceCompBRef.current;
+    rig.setMapTexture(comp.texture);
+    void comp.update({
+      body: props.bodyB,
+      skinVariant: props.skinVariant,
+      tone: props.skinTone,
+      face: props.faceStateB,
+      assetNonce: props.faceAssetNonce,
+    });
+  }, [
+    props.bodyB,
+    props.bodyMeshMale,
+    props.bodyMeshFemale,
+    props.showSkinTexture,
+    props.skinVariant,
+    props.skinTone,
+    props.faceStateB.upper,
+    props.faceStateB.blink,
+    props.faceStateB.mouth,
+    props.faceAssetNonce,
+  ]);
 
   // Build Skeleton & Ghost visuals when clip segments change
   useEffect(() => {
@@ -913,6 +1024,48 @@ export const Viewport3D: React.FC<Viewport3DProps> = (props) => {
               {lbl.name}
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Live Word-by-Word Streaming Speech Caption & Emotive Facial HUD */}
+      {props.speechCaption && (props.speechCaption.visibleCount > 0 || props.speechCaption.activeReflexLabel) && (
+        <div
+          className="speech-caption-bar"
+          onClick={() => props.speechCaption?.onSkip?.()}
+          title={props.speechCaption.isSpeaking ? 'Click to instant-complete speech' : 'Facial state'}
+        >
+          <div className="speech-caption-meta">
+            <span className="face-pill pill-feeling">
+              {props.speechCaption.feelingLabel.toUpperCase()} ({props.speechCaption.intensity.toUpperCase()})
+            </span>
+            {props.speechCaption.activeReflexLabel && (
+              <span className="face-pill pill-reflex">REFLEX: {props.speechCaption.activeReflexLabel.toUpperCase()}</span>
+            )}
+            <span className={`face-pill ${props.speechCaption.isSpeaking ? 'pill-mouth-active' : ''}`}>
+              MOUTH: {(props.speechCaption.mouth || 'neutral').toUpperCase()}
+            </span>
+            {props.speechCaption.blink && (
+              <span className="face-pill pill-blink">{props.speechCaption.blink.toUpperCase()}</span>
+            )}
+            {props.speechCaption.isStage && <span className="face-pill pill-stage">STAGE (SILENT)</span>}
+            {props.speechCaption.tokens.length > 0 && (
+              <span style={{ marginLeft: 'auto', color: '#7e93b3', fontSize: 10 }}>
+                {props.speechCaption.visibleCount}/{props.speechCaption.tokens.length} words
+              </span>
+            )}
+          </div>
+          {props.speechCaption.visibleCount > 0 && (
+            <div className="speech-caption-text">
+              {props.speechCaption.tokens.slice(0, props.speechCaption.visibleCount).map((tok, i) => (
+                <span key={i} className={tok.stage ? 'caption-stage-word' : 'caption-spoken-word'}>
+                  {tok.text}{' '}
+                </span>
+              ))}
+              {props.speechCaption.isSpeaking && props.speechCaption.showCursor && (
+                <span className="caption-cursor">▌</span>
+              )}
+            </div>
+          )}
         </div>
       )}
 

@@ -79,5 +79,17 @@
   "UI_PsychopatzCore_Radio_Denied": "TINANGGI: %s",
   "UI_PsychopatzCore_Radio_SettingsReadOnly": "READ-ONLY ANG MGA SETTING",
   "UI_PsychopatzCore_Radio_App": "APP",
-  "UI_PsychopatzCore_Radio_WorldBroadcastChannel": "Banda ng Bukas na Mundo"
+  "UI_PsychopatzCore_Radio_WorldBroadcastChannel": "Banda ng Bukas na Mundo",
+  "UI_PsychopatzCore_Facial_SectionTitle": "Mga Animated na Mukha",
+  "UI_PsychopatzCore_Facial_SettingsTitle": "Mga Animated na Mukha",
+  "UI_PsychopatzCore_Facial_SettingsDescription": "I-configure ang mga animated na ekspresyon ng mukha para sa Portraits, Mod NPCs, at Lokal na Manlalaro.",
+  "UI_PsychopatzCore_Facial_OpenSettings": "Mga Setting ng Animated na Mukha...",
+  "UI_PsychopatzCore_Facial_EnableMaster": "Paganahin ang Animated na Mukha (Master)",
+  "UI_PsychopatzCore_Facial_EnableMasterTooltip": "Pangunahing switch para sa lahat ng ekspresyon ng mukha, pagkurap, at lip-sync ng PsychopatzCore.",
+  "UI_PsychopatzCore_Facial_EnablePortraits": "Animated na Mukha sa Portrait at Squad",
+  "UI_PsychopatzCore_Facial_EnablePortraitsTooltip": "I-animate ang pagkurap, damdamin, reflex, at lip-sync sa mga portrait ng Conversation, Trade, at Squad.",
+  "UI_PsychopatzCore_Facial_EnableWorldNPCs": "Animated na 3D Mukha ng Mod NPC",
+  "UI_PsychopatzCore_Facial_EnableWorldNPCsTooltip": "I-animate ang 3D mukha sa mga rehistradong Psychopatz mod NPC lamang (hindi nakakaapekto sa vanilla zombie o ibang NPC mod).",
+  "UI_PsychopatzCore_Facial_EnablePlayer": "Animated na 3D Mukha ng Lokal na Manlalaro",
+  "UI_PsychopatzCore_Facial_EnablePlayerTooltip": "I-animate ang 3D mukha ng iyong karakter (awtomatikong magbibigay-daan kung aktibo ang SpongieAnimatedFaces)."
 }

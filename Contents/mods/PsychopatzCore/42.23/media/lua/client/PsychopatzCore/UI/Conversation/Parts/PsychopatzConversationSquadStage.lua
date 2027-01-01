@@ -221,10 +221,10 @@ function Stage:new(x, y, width, height, options)
         end
     end
     o.portrait = {
-        pulseSpeech = function(_, text)
+        pulseSpeech = function(_, text, explicitGesture, opts)
             local active = o:getActiveSlot()
             if active and active.panel and active.panel.pulseSpeech then
-                active.panel:pulseSpeech(text)
+                active.panel:pulseSpeech(text, explicitGesture, opts)
             end
         end,
         playAnimation = function(_, animID, durationMs)
@@ -233,6 +233,13 @@ function Stage:new(x, y, width, height, options)
                 return active.panel:playAnimation(animID, durationMs)
             end
             return false
+        end,
+        setRestingMood = function(_, family, feeling, intensity)
+            local active = o:getActiveSlot()
+            if active and active.panel and active.panel.setRestingMood then
+                return active.panel:setRestingMood(family, feeling, intensity)
+            end
+            return nil
         end,
     }
     return o

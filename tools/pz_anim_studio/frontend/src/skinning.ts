@@ -7,6 +7,7 @@ export interface SkinnedActorRig {
   material: THREE.MeshStandardMaterial;
   skeleton: THREE.Skeleton;
   boneByName: Map<string, THREE.Bone>;
+  setMapTexture: (tex: THREE.Texture | null) => void;
   dispose: () => void;
 }
 
@@ -19,7 +20,7 @@ export interface SkinnedActorRig {
 export function buildSkinnedActorRig(
   payload: BodyMeshPayload,
   tintHex: number,
-  textureUrl?: string | null
+  textureUrlOrExternal?: string | THREE.Texture | null
 ): SkinnedActorRig {
   const group = new THREE.Group();
   const geometry = new THREE.BufferGeometry();
@@ -83,17 +84,22 @@ export function buildSkinnedActorRig(
 
   const skeleton = new THREE.Skeleton(bones, boneInverses);
 
-  let loadedTex: THREE.Texture | null = null;
-  if (textureUrl) {
-    loadedTex = new THREE.TextureLoader().load(textureUrl);
-    loadedTex.colorSpace = THREE.SRGBColorSpace;
-    loadedTex.flipY = true;
+  let ownedTex: THREE.Texture | null = null;
+  let initialMap: THREE.Texture | null = null;
+  if (typeof textureUrlOrExternal === 'string' && textureUrlOrExternal) {
+    ownedTex = new THREE.TextureLoader().load(textureUrlOrExternal);
+    ownedTex.colorSpace = THREE.SRGBColorSpace;
+    ownedTex.flipY = true;
+    initialMap = ownedTex;
+  } else if (textureUrlOrExternal && typeof textureUrlOrExternal !== 'string') {
+    initialMap = textureUrlOrExternal;
   }
 
   const material = new THREE.MeshStandardMaterial({
-    color: loadedTex ? 0xffffff : tintHex,
-    map: loadedTex,
-    roughness: loadedTex ? 0.78 : 0.62,
+    color: initialMap ? 0xffffff : tintHex,
+    map: initialMap,
+    alphaTest: initialMap ? 0.1 : 0,
+    roughness: initialMap ? 0.78 : 0.62,
     metalness: 0.04,
     side: THREE.DoubleSide,
   });
@@ -105,14 +111,26 @@ export function buildSkinnedActorRig(
   mesh.bind(skeleton, new THREE.Matrix4());
   group.add(mesh);
 
+  const setMapTexture = (tex: THREE.Texture | null): void => {
+    const nextAlphaTest = tex ? 0.1 : 0;
+    if (material.map !== tex || material.alphaTest !== nextAlphaTest) {
+      material.map = tex;
+      material.alphaTest = nextAlphaTest;
+      material.color.setHex(tex ? 0xffffff : tintHex);
+      material.roughness = tex ? 0.78 : 0.62;
+      material.needsUpdate = true;
+    }
+  };
+
   return {
     group,
     mesh,
     material,
     skeleton,
     boneByName,
+    setMapTexture,
     dispose: () => {
-      loadedTex?.dispose();
+      ownedTex?.dispose();
       geometry.dispose();
       material.dispose();
     },

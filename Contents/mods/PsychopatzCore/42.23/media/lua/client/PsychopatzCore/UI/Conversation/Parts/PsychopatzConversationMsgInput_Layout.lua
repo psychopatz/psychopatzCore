@@ -59,17 +59,22 @@ function Internal.buildTranscriptLines(component, maxWidth)
     local entries = component.transcript
     local lines = {}
     if type(entries) == "table" and #entries > 0 then
-        for i = 1, #entries do
+        local lastIdx = #entries
+        for i = 1, lastIdx do
             local e = entries[i]
             local speaker = tostring(e and e.speaker or "npc")
             local prefix = speaker == "player"
                 and "You: "
                 or (tostring(e and e.name or "Contact") .. ": ")
-            local wrapped = wrapLine(prefix .. tostring(e and e.text or ""), maxWidth)
+            local bodyText = tostring(e and e.text or "")
+            local wrapped = wrapLine(prefix .. bodyText, maxWidth)
             for j = 1, #wrapped do
                 lines[#lines + 1] = {
                     text = wrapped[j],
                     speaker = speaker,
+                    isLatestEntry = (i == lastIdx),
+                    prefix = (j == 1) and prefix or nil,
+                    entryText = bodyText,
                 }
             end
         end

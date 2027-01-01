@@ -14,6 +14,8 @@ require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"
 require "PsychopatzCore/Definitions/Animations/CoreGestures"
 require "PsychopatzCore/Definitions/Animations/CoreEmotions"
 require "PsychopatzCore/Performance/PsychopatzPerformanceCues"
+local Facial = require "PsychopatzCore/Performance/PsychopatzPerformanceFacial"
+local FacialCatalog = require "PsychopatzCore/Performance/PsychopatzFacialCatalog"
 local Context = require "PsychopatzCore/Performance/PsychopatzPerformancePipeline_Context"
 
 PsychopatzCore = PsychopatzCore or {}
@@ -221,12 +223,12 @@ local function markCooldown(actorID, eventID, now)
     LAST_CUE_BY_ACTOR[actorID][eventID] = now
 end
 
-local function animatePortraitPart(part, text, portraitAnim, durationMs)
+local function animatePortraitPart(part, text, portraitAnim, durationMs, speechOpts)
     local portrait = part and part.portrait or nil
     if not portrait then return false end
     local played = false
     if portrait.pulseSpeech then
-        pcall(portrait.pulseSpeech, portrait, text, portraitAnim)
+        pcall(portrait.pulseSpeech, portrait, text, portraitAnim, speechOpts)
         played = true
     end
     if portraitAnim and portrait.playAnimation then
@@ -251,6 +253,36 @@ local function handlePlayerConversationMessage(message, opts)
         local act = string.upper(tostring(perf.speechAct or perf.act or prov.speechAct or prov.act or prov.intent or ""))
         if act ~= "" then
             animID = PLAYER_SPEECH_ACT_EMOTIONS[act]
+        end
+    end
+    local playerObj = opts.player
+    if not playerObj and type(getSpecificPlayer) == "function" then
+        playerObj = getSpecificPlayer(0)
+    end
+    if not playerObj and type(getPlayer) == "function" then
+        local okP, p = pcall(getPlayer)
+        if okP then playerObj = p end
+    end
+    if playerObj and Facial then
+        local pFeeling = perf.feeling or ctx.feeling
+        if (not pFeeling or pFeeling == "") and type(animID) == "string" then
+            pFeeling = string.match(string.lower(animID), "^emotion%.([^%.]+)")
+        end
+        local pIntensity = perf.feelingIntensity or ctx.feelingIntensity or "moderate"
+        if pFeeling and pFeeling ~= "" then
+            Facial.SetBodyFeeling(playerObj, pFeeling, pIntensity)
+        end
+        local spoken = tostring(message.text or "")
+        if spoken ~= "" then
+            Facial.StartBodySpeech(playerObj, spoken, {
+                feeling = pFeeling,
+                intensity = pIntensity,
+                now = nowMs(opts.now),
+            })
+        end
+        local pReflex = FacialCatalog.ResolveReflexForAnimation(animID)
+        if pReflex then
+            Facial.TriggerBodyReflex(playerObj, pReflex, { now = nowMs(opts.now) })
         end
     end
     if not animID or animID == "" then
@@ -349,6 +381,15 @@ function Pipeline.HandleConversationMessage(message, opts)
     end
 
     -- 1. Portrait / SquadStage animation (skipped for overheadOnly world banter).
+    local boundPortraitPanel = nil
+    local historyPart = (view and view.historyPart) or nil
+    local revealManaged = (historyPart ~= nil and historyPart._activeReveal ~= nil and not historyPart._activeReveal.complete)
+    local speechOpts = revealManaged and { skipFacialSpeech = true } or {
+        feeling = ctx.feeling,
+        feelingFamily = ctx.feelingFamily,
+        intensity = ctx.feelingIntensity,
+        now = nowMs(opts.now),
+    }
     if not ctx.overheadOnly then
         local overridePortraitPart = (view and view.host and view.host.activePortraitPart)
             or (view and view.activePortraitPart)
@@ -356,20 +397,37 @@ function Pipeline.HandleConversationMessage(message, opts)
         local activePortraitPart = (overridePortraitPart and overridePortraitPart.portrait) and overridePortraitPart
             or (view and view.portraitPart and view.portraitPart.portrait) and view.portraitPart
             or nil
-        if activePortraitPart and activePortraitPart.portrait and ctx.feelingFamily
+        if activePortraitPart and activePortraitPart.portrait and (ctx.feelingFamily or ctx.feeling)
             and type(activePortraitPart.portrait.setRestingMood) == "function"
         then
-            pcall(activePortraitPart.portrait.setRestingMood, activePortraitPart.portrait, ctx.feelingFamily)
+            pcall(
+                activePortraitPart.portrait.setRestingMood,
+                activePortraitPart.portrait,
+                ctx.feelingFamily,
+                ctx.feeling,
+                ctx.feelingIntensity
+            )
         end
         if overridePortraitPart and overridePortraitPart.portrait then
-            if animatePortraitPart(overridePortraitPart, text, portraitAnim, durationMs) then
+            boundPortraitPanel = overridePortraitPart.portrait
+            if animatePortraitPart(overridePortraitPart, text, portraitAnim, durationMs, speechOpts) then
                 result.playedAnim = true
             end
         elseif view and view.squadStage and type(view.squadStage.pulseSpeech) == "function" then
+            if type(view.squadStage.slots) == "table" then
+                for si = 1, #view.squadStage.slots do
+                    local s = view.squadStage.slots[si]
+                    if s and s.panel and tostring(s.actorID or "") == tostring(ctx.actorID or "") then
+                        boundPortraitPanel = s.panel
+                        break
+                    end
+                end
+            end
             pcall(view.squadStage.pulseSpeech, view.squadStage, ctx.actorID, text, portraitAnim)
             result.playedAnim = true
         elseif view and view.portraitPart and view.portraitPart.portrait then
-            if animatePortraitPart(view.portraitPart, text, portraitAnim, durationMs) then
+            boundPortraitPanel = view.portraitPart.portrait
+            if animatePortraitPart(view.portraitPart, text, portraitAnim, durationMs, speechOpts) then
                 result.playedAnim = true
             end
         end
@@ -378,6 +436,26 @@ function Pipeline.HandleConversationMessage(message, opts)
     -- 2. Live 3D body / paired choreography sink (PH / DTLive) when actor is materialized in world,
     --    or Dedicated MP client-only remote command sink when physicalContact is granted.
     local body, sink = resolveLiveBody(ctx.actorID, ctx)
+    if revealManaged and historyPart and type(historyPart.bindActiveRevealTargets) == "function" then
+        pcall(historyPart.bindActiveRevealTargets, historyPart, boundPortraitPanel, hasPhysicalContact(ctx) and body or nil)
+    end
+    if body and Facial then
+        if ctx.feeling or ctx.feelingFamily then
+            Facial.SetBodyFeeling(body, ctx.feeling or ctx.feelingFamily, ctx.feelingIntensity)
+        end
+        if text ~= "" and hasPhysicalContact(ctx) and not revealManaged then
+            Facial.StartBodySpeech(body, text, {
+                feeling = ctx.feeling,
+                feelingFamily = ctx.feelingFamily,
+                intensity = ctx.feelingIntensity,
+                now = nowMs(opts.now),
+            })
+        end
+        local animReflex = FacialCatalog.ResolveReflexForAnimation(portraitAnim or (cue and cue.bodyAnim))
+        if animReflex then
+            Facial.TriggerBodyReflex(body, animReflex, { now = nowMs(opts.now) })
+        end
+    end
     local handledChoreo = dispatchChoreography(ctx.actorID, body, cue, ctx, sink)
     if handledChoreo then
         result.playedChoreography = true

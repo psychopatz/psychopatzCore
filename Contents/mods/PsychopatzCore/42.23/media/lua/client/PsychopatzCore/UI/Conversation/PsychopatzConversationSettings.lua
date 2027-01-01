@@ -9,6 +9,8 @@ Conversation.Settings = Settings
 
 Settings.defaults = Settings.defaults or {
     staticBackdropPerformanceMode = false,
+    textRevealWordsPerSec = 18,
+    textRevealCursor = true,
     crtEnabled = true,
     squad_crtEnabled = true,
     crtIntensity = 1.0,

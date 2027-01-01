@@ -439,6 +439,12 @@ end
 function Session:update()
     local queued = self.queue[1]
     local currentTime = I.now()
+    local historyPart = self.view and self.view.historyPart or nil
+    if historyPart and type(historyPart.hasActiveReveal) == "function"
+        and historyPart:hasActiveReveal(currentTime)
+    then
+        return
+    end
     if queued and currentTime >= queued.readyAt then
         local released = queued
         table.remove(self.queue, 1)

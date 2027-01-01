@@ -1,22 +1,65 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { ExportDrawer } from './ExportDrawer';
+import {
+  buildSpeechCadenceLocal,
+  clearFaceImageCache,
+  DEFAULT_CALM_FEELING,
+  sampleReflexSequence,
+  sampleSpeechCadence,
+} from './faceSpeech';
 import { ImportDrawer } from './ImportDrawer';
 import { Timeline } from './Timeline';
 import type {
   ActorKey,
+  BlinkVariant,
   BodyMeshPayload,
   BodyType,
   CameraPreset,
   CatalogItem,
   ClipPayload,
   DraftState,
+  FaceAssetsStatus,
+  FaceCatalogResponse,
+  FaceOverlayState,
+  FeelingFaceSpec,
+  FeelingIntensity,
   GizmoMode,
   IkLimb,
   PairFrameMetrics,
   PuppetOperaCoupling,
+  ReflexSpec,
+  SkinTone,
+  SpeechCadenceResult,
 } from './types';
-import { Viewport3D } from './Viewport3D';
+import { Viewport3D, type SpeechCaptionOverlay } from './Viewport3D';
+
+const SKIN_TONE_SWATCHES: { tone: SkinTone; hex: string; darkLabel?: boolean }[] = [
+  { tone: 1, hex: '#fbdcb6' },
+  { tone: 2, hex: '#efc78e' },
+  { tone: 3, hex: '#cea676' },
+  { tone: 4, hex: '#865d3d', darkLabel: true },
+  { tone: 5, hex: '#5a4124', darkLabel: true },
+];
+
+const SPEECH_TEST_PRESETS: { label: string; text: string }[] = [
+  {
+    label: 'Stage + Speech',
+    text: '*glances toward the window* Keep your voice down... I think two walkers just wandered past the porch!',
+  },
+  {
+    label: 'Angry',
+    text: '*slams fist down* You left the gate wide open! Are you trying to get us all killed out here?',
+  },
+  {
+    label: 'Calm',
+    text: 'Take a breath. We still have canned soup, clean bandages, and half a tank of gas left.',
+  },
+  {
+    label: 'Afraid',
+    text: '*shivers and steps back* Wait... did you hear that? Something is scratching at the kitchen door!',
+  },
+];
 
 const EDITABLE_BONES = [
   'Bip01_Pelvis',
@@ -92,7 +135,7 @@ function computeCouplingLocal(offsetB: [number, number, number], yawBDeg: number
 }
 
 export default function App() {
-  const [sidebarTab, setSidebarTab] = useState<'scene' | 'edit' | 'pair'>('scene');
+  const [sidebarTab, setSidebarTab] = useState<'scene' | 'face' | 'edit' | 'pair'>('scene');
   const [bodyMeshMale, setBodyMeshMale] = useState<BodyMeshPayload | null>(null);
   const [bodyMeshFemale, setBodyMeshFemale] = useState<BodyMeshPayload | null>(null);
   const [bodyA, setBodyA] = useState<BodyType>('male');
@@ -142,6 +185,26 @@ export default function App() {
   const [showMesh, setShowMesh] = useState(true);
   const [showSkinTexture, setShowSkinTexture] = useState(true);
   const [skinVariant, setSkinVariant] = useState<'human' | 'zombie'>('human');
+  const [skinTone, setSkinTone] = useState<SkinTone>(1);
+  const [faceCatalog, setFaceCatalog] = useState<FaceCatalogResponse | null>(null);
+  const [selectedFeelingId, setSelectedFeelingId] = useState<string>('calm');
+  const [feelingIntensity, setFeelingIntensity] = useState<FeelingIntensity>('moderate');
+  const [autoLoadEmotionClip, setAutoLoadEmotionClip] = useState<boolean>(true);
+  const [manualUpperOverride, setManualUpperOverride] = useState<string>('');
+  const [manualMouthOverride, setManualMouthOverride] = useState<string>('');
+  const [manualBlinkOverride, setManualBlinkOverride] = useState<BlinkVariant>(null);
+  const [autoBlinkOn, setAutoBlinkOn] = useState(true);
+  const [autoBlinkNow, setAutoBlinkNow] = useState(false);
+  const [activeReflexId, setActiveReflexId] = useState<string | null>(null);
+  const [reflexElapsedMs, setReflexElapsedMs] = useState(0);
+  const [faceAssetNonce, setFaceAssetNonce] = useState(0);
+  const [faceAssetsStatus, setFaceAssetsStatus] = useState<FaceAssetsStatus | null>(null);
+  const [speechText, setSpeechText] = useState(SPEECH_TEST_PRESETS[0].text);
+  const [speechWps, setSpeechWps] = useState(14);
+  const [showSpeechCursor, setShowSpeechCursor] = useState(true);
+  const [activeCadence, setActiveCadence] = useState<SpeechCadenceResult | null>(null);
+  const [speechElapsedMs, setSpeechElapsedMs] = useState(0);
+  const [speechRunning, setSpeechRunning] = useState(false);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [showWireframe, setShowWireframe] = useState(false);
   const [showLabels, setShowLabels] = useState(false);
@@ -176,12 +239,211 @@ export default function App() {
     return pairMetricsFrames[idx];
   }, [pairMetricsFrames, currentTime, duration]);
 
-  // Load MaleBody.x, FemaleBody.x, and Bob_Walk (for Walk-In Approach preview) once
+  // Load MaleBody.x, FemaleBody.x, Bob_Walk, and emotive face catalog once
   useEffect(() => {
     api.getBodyMesh('male').then(setBodyMeshMale).catch(() => {});
     api.getBodyMesh('female').then(setBodyMeshFemale).catch(() => {});
     api.getClipFrames('Bob_Walk').then(setWalkClip).catch(() => {});
+    api
+      .getFaceCatalog()
+      .then((cat) => {
+        setFaceCatalog(cat);
+        setFaceAssetsStatus(cat.status);
+      })
+      .catch(() => {
+        api.getFaceAssetsStatus().then(setFaceAssetsStatus).catch(() => {});
+      });
   }, []);
+
+  const currentFeeling = useMemo<FeelingFaceSpec>(() => {
+    const list = faceCatalog?.feelings || [];
+    return list.find((f) => f.id === selectedFeelingId) || DEFAULT_CALM_FEELING;
+  }, [faceCatalog, selectedFeelingId]);
+
+  const activeReflex = useMemo<ReflexSpec | null>(() => {
+    if (!activeReflexId) return null;
+    return (faceCatalog?.reflexes || []).find((r) => r.id === activeReflexId) || null;
+  }, [faceCatalog, activeReflexId]);
+
+  // Feeling-modulated natural blinking loop (afraid blinks fast, sad blinks slow, sleep holds closed)
+  useEffect(() => {
+    if (!autoBlinkOn || !showSkinTexture || skinVariant !== 'human' || activeReflex?.sustained) {
+      setAutoBlinkNow(false);
+      return;
+    }
+    let openTimer = 0;
+    let closeTimer = 0;
+    let cancelled = false;
+    const [minGap, maxGap] = currentFeeling.blink_gap_ms || [2400, 5200];
+    const blinkDur = currentFeeling.blink_dur_ms || 135;
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const gapMs = minGap + Math.random() * Math.max(200, maxGap - minGap);
+      openTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        setAutoBlinkNow(true);
+        closeTimer = window.setTimeout(() => {
+          if (cancelled) return;
+          setAutoBlinkNow(false);
+          scheduleNext();
+        }, blinkDur);
+      }, gapMs);
+    };
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(openTimer);
+      window.clearTimeout(closeTimer);
+    };
+  }, [autoBlinkOn, showSkinTexture, skinVariant, currentFeeling, activeReflex?.sustained]);
+
+  // Multi-beat animated reflex sequence runner (Yawn, Achoo!, Cough, Laugh, Sob, Kiss, etc.)
+  useEffect(() => {
+    if (!activeReflex) return;
+    if (activeReflex.sustained) {
+      setReflexElapsedMs(0);
+      return;
+    }
+    let rafId = 0;
+    const startedAt = performance.now();
+    const step = (now: number) => {
+      const elapsed = now - startedAt;
+      const sampled = sampleReflexSequence(activeReflex, elapsed);
+      if (sampled.done) {
+        setActiveReflexId(null);
+        setReflexElapsedMs(0);
+        return;
+      }
+      setReflexElapsedMs(elapsed);
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeReflex]);
+
+  // Word-by-word streaming speech reveal + 1:1 emotive lip-sync timer
+  useEffect(() => {
+    if (!speechRunning || !activeCadence) return;
+    let rafId = 0;
+    const startedAt = performance.now() - speechElapsedMs;
+    const step = (now: number) => {
+      const elapsed = now - startedAt;
+      if (elapsed >= activeCadence.total_duration_ms) {
+        setSpeechElapsedMs(activeCadence.total_duration_ms);
+        setSpeechRunning(false);
+        return;
+      }
+      setSpeechElapsedMs(elapsed);
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [speechRunning, activeCadence]);
+
+  const sampledSpeech = useMemo(
+    () => sampleSpeechCadence(activeCadence, speechElapsedMs),
+    [activeCadence, speechElapsedMs]
+  );
+
+  const sampledReflex = useMemo(
+    () => (activeReflex ? sampleReflexSequence(activeReflex, reflexElapsedMs) : null),
+    [activeReflex, reflexElapsedMs]
+  );
+
+  const faceStateA = useMemo<FaceOverlayState>(() => {
+    if (sampledReflex && !sampledReflex.done) {
+      return {
+        upper: sampledReflex.beat.upper,
+        blink: sampledReflex.beat.blink,
+        mouth: sampledReflex.beat.mouth,
+      };
+    }
+    const upper = manualUpperOverride || currentFeeling.upper || 'calm';
+    const mouth =
+      speechRunning && activeCadence
+        ? sampledSpeech.mouth
+        : manualMouthOverride || currentFeeling.resting_mouth || 'neutral';
+    const blink: BlinkVariant = manualBlinkOverride ?? (autoBlinkNow ? 'blink' : null);
+    return { upper, blink, mouth };
+  }, [
+    sampledReflex,
+    manualUpperOverride,
+    manualMouthOverride,
+    manualBlinkOverride,
+    currentFeeling,
+    speechRunning,
+    activeCadence,
+    sampledSpeech.mouth,
+    autoBlinkNow,
+  ]);
+
+  const faceStateB = useMemo<FaceOverlayState>(
+    () => ({ upper: 'calm', blink: autoBlinkNow ? 'blink' : null, mouth: 'neutral' }),
+    [autoBlinkNow]
+  );
+
+  const startSpeechPreview = useCallback(
+    (overrideText?: string, overrideFeeling?: FeelingFaceSpec, overrideIntensity?: FeelingIntensity) => {
+      const textToSpeak = (overrideText ?? speechText).trim();
+      if (!textToSpeak) return;
+      const fSpec = overrideFeeling || currentFeeling;
+      const inten = overrideIntensity || feelingIntensity;
+      const cadence = buildSpeechCadenceLocal(textToSpeak, speechWps, fSpec, inten);
+      setShowMesh(true);
+      setShowSkinTexture(true);
+      setSkinVariant('human');
+      setActiveReflexId(null);
+      setManualMouthOverride('');
+      setActiveCadence(cadence);
+      setSpeechElapsedMs(0);
+      setSpeechRunning(true);
+      setStatusNote(
+        `Speaking [${fSpec.label}/${inten}] ${cadence.tokens.length} words (${(cadence.total_duration_ms / 1000).toFixed(1)}s)`
+      );
+    },
+    [speechText, speechWps, currentFeeling, feelingIntensity]
+  );
+
+  const skipSpeechPreview = useCallback(() => {
+    if (!activeCadence) return;
+    setSpeechElapsedMs(activeCadence.total_duration_ms);
+    setSpeechRunning(false);
+  }, [activeCadence]);
+
+  const stopSpeechPreview = useCallback(() => {
+    setSpeechRunning(false);
+    setActiveCadence(null);
+    setSpeechElapsedMs(0);
+  }, []);
+
+  const speechCaption = useMemo<SpeechCaptionOverlay | null>(() => {
+    const hasWords = Boolean(activeCadence && activeCadence.tokens.length > 0 && sampledSpeech.visibleCount > 0);
+    if (!hasWords && !activeReflex) return null;
+    return {
+      tokens: activeCadence?.tokens || [],
+      visibleCount: hasWords ? sampledSpeech.visibleCount : 0,
+      isSpeaking: speechRunning && !sampledSpeech.isDone,
+      isStage: sampledSpeech.isStage,
+      showCursor: showSpeechCursor,
+      feelingLabel: currentFeeling.label,
+      intensity: feelingIntensity,
+      activeReflexLabel: activeReflex?.label || null,
+      upper: faceStateA.upper,
+      mouth: faceStateA.mouth,
+      blink: faceStateA.blink,
+      onSkip: skipSpeechPreview,
+    };
+  }, [
+    activeCadence,
+    sampledSpeech,
+    speechRunning,
+    showSpeechCursor,
+    currentFeeling.label,
+    feelingIntensity,
+    activeReflex,
+    faceStateA,
+    skipSpeechPreview,
+  ]);
 
   const refreshPairMetricsForDiskClips = useCallback(
     async (cA: string, cB: string, off: [number, number, number], yaw: number) => {
@@ -691,13 +953,16 @@ export default function App() {
         <div className="sidebar">
           <div className="sidebar-tabs">
             <div className={`sidebar-tab ${sidebarTab === 'scene' ? 'active' : ''}`} onClick={() => setSidebarTab('scene')}>
-              Scene &amp; Clips
+              Scene
+            </div>
+            <div className={`sidebar-tab ${sidebarTab === 'face' ? 'active' : ''}`} onClick={() => setSidebarTab('face')}>
+              Face &amp; Speech
             </div>
             <div className={`sidebar-tab ${sidebarTab === 'edit' ? 'active' : ''}`} onClick={() => setSidebarTab('edit')}>
               Pose &amp; IK
             </div>
             <div className={`sidebar-tab ${sidebarTab === 'pair' ? 'active' : ''}`} onClick={() => setSidebarTab('pair')}>
-              2-Actor Pair
+              2-Actor
             </div>
           </div>
 
@@ -944,6 +1209,277 @@ export default function App() {
               </>
             )}
 
+            {sidebarTab === 'face' && (
+              <>
+                <div className="card">
+                  <h3>
+                    Portrait Face &amp; Skin Tone
+                    <span style={{ color: '#5be09d' }}>Tone {skinTone}/5</span>
+                  </h3>
+                  <div className="row" style={{ marginBottom: 6 }}>
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        setShowMesh(true);
+                        setShowSkinTexture(true);
+                        setSkinVariant('human');
+                        triggerCamera('portrait');
+                      }}
+                    >
+                      Frame Portrait (1:1)
+                    </button>
+                    <button
+                      onClick={() => setBodyA((b) => (b === 'female' ? 'male' : 'female'))}
+                      title="Toggle Male / Female Survivor Mesh"
+                    >
+                      {bodyA === 'female' ? 'FemaleBody.x' : 'MaleBody.x'}
+                    </button>
+                  </div>
+                  <label className="field-label">Vanilla Skin Tone (1–5)</label>
+                  <div className="tone-swatch-row">
+                    {SKIN_TONE_SWATCHES.map((sw) => (
+                      <button
+                        key={sw.tone}
+                        className={`tone-swatch ${skinTone === sw.tone ? 'active' : ''} ${sw.darkLabel ? 'dark-label' : ''}`}
+                        style={{ backgroundColor: sw.hex }}
+                        onClick={() => {
+                          setShowSkinTexture(true);
+                          setSkinVariant('human');
+                          setSkinTone(sw.tone);
+                        }}
+                        title={`Skin Tone 0${sw.tone}`}
+                      >
+                        {sw.tone}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="chk" style={{ marginTop: 6 }}>
+                    <input
+                      type="checkbox"
+                      checked={autoLoadEmotionClip}
+                      onChange={(e) => setAutoLoadEmotionClip(e.target.checked)}
+                    />
+                    Auto-load matching Emotion / Reflex .x clip
+                  </label>
+                </div>
+
+                <div className="card">
+                  <h3>
+                    12 Canonical Feelings
+                    <span style={{ color: '#4ec6ff' }}>{currentFeeling.label.toUpperCase()}</span>
+                  </h3>
+                  <div className="pill-switch" style={{ width: '100%', marginBottom: 5 }}>
+                    {(['mild', 'moderate', 'strong'] as FeelingIntensity[]).map((inten) => (
+                      <button
+                        key={inten}
+                        style={{ flex: 1 }}
+                        className={feelingIntensity === inten ? 'active' : ''}
+                        onClick={() => setFeelingIntensity(inten)}
+                      >
+                        {inten[0].toUpperCase() + inten.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="feeling-grid">
+                    {(faceCatalog?.feelings || [DEFAULT_CALM_FEELING]).map((f) => (
+                      <button
+                        key={f.id}
+                        className={`fam-${f.family} ${selectedFeelingId === f.id && !manualUpperOverride ? 'active' : ''}`}
+                        onClick={() => {
+                          setShowMesh(true);
+                          setShowSkinTexture(true);
+                          setSkinVariant('human');
+                          setSelectedFeelingId(f.id);
+                          setManualUpperOverride('');
+                          setManualMouthOverride('');
+                          setManualBlinkOverride(null);
+                          setActiveReflexId(null);
+                          setSpeechText(f.sample_line);
+                          setStatusNote(`Feeling: ${f.label} (${f.family} · ${feelingIntensity})`);
+                          if (autoLoadEmotionClip && f.preview_clip) {
+                            void loadDiskClips(f.preview_clip, clipInputB);
+                          }
+                        }}
+                        title={`${f.label} (${f.family}) — Upper: ${f.upper}, Rest: ${f.resting_mouth}, Speak: ${f.speak_half}/${f.speak_wide}`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="card">
+                  <h3>
+                    12 Physical &amp; Vocal Reflexes
+                    <span style={{ color: activeReflex ? '#ff94b8' : '#8a9bb8' }}>
+                      {activeReflex ? activeReflex.label.toUpperCase() : 'READY'}
+                    </span>
+                  </h3>
+                  <div className="reflex-grid">
+                    {(faceCatalog?.reflexes || []).map((rx) => (
+                      <button
+                        key={rx.id}
+                        className={activeReflexId === rx.id ? 'active' : ''}
+                        onClick={() => {
+                          setShowMesh(true);
+                          setShowSkinTexture(true);
+                          setSkinVariant('human');
+                          if (rx.sustained && activeReflexId === rx.id) {
+                            setActiveReflexId(null);
+                            setStatusNote('Woke up from Sleep');
+                            return;
+                          }
+                          setSpeechRunning(false);
+                          setReflexElapsedMs(0);
+                          setActiveReflexId(rx.id);
+                          setStatusNote(`Reflex: ${rx.label} (${rx.triggers.join(', ')})`);
+                          if (autoLoadEmotionClip && rx.preview_clip) {
+                            void loadDiskClips(rx.preview_clip, clipInputB);
+                          }
+                        }}
+                        title={`Triggers: ${rx.triggers.join(', ')}`}
+                      >
+                        {rx.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="card">
+                  <h3>
+                    Word-by-Word Emotive Lip-Sync
+                    <span style={{ color: speechRunning ? '#5be09d' : '#8a9bb8' }}>
+                      {speechRunning ? 'SPEAKING' : 'IDLE'}
+                    </span>
+                  </h3>
+                  <label className="field-label">
+                    Line (*stage directions* stay silent on {currentFeeling.resting_mouth})
+                  </label>
+                  <textarea
+                    className="speech-input"
+                    value={speechText}
+                    onChange={(e) => setSpeechText(e.target.value)}
+                    placeholder="Type dialogue with optional *stage directions*..."
+                  />
+                  <label className="field-label">Reveal Speed: {speechWps} words/sec</label>
+                  <input
+                    type="range"
+                    min={6}
+                    max={28}
+                    step={1}
+                    value={speechWps}
+                    onChange={(e) => setSpeechWps(Number(e.target.value))}
+                  />
+                  <label className="chk">
+                    <input
+                      type="checkbox"
+                      checked={showSpeechCursor}
+                      onChange={(e) => setShowSpeechCursor(e.target.checked)}
+                    />
+                    Streaming Cursor (▌)
+                  </label>
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <button className="good" onClick={() => startSpeechPreview()}>
+                      Speak ({currentFeeling.label})
+                    </button>
+                    <button onClick={skipSpeechPreview} disabled={!speechRunning}>
+                      Skip
+                    </button>
+                    <button className="danger" onClick={stopSpeechPreview} disabled={!activeCadence}>
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="card">
+                  <h3>
+                    Manual 3-Layer UV Inspector
+                    <span style={{ color: faceAssetsStatus?.ok ? '#5be09d' : '#f4c45d' }}>
+                      {faceAssetsStatus ? `${faceAssetsStatus.present}/${faceAssetsStatus.total_expected}` : '...'}
+                    </span>
+                  </h3>
+                  <div className="row">
+                    <div>
+                      <label className="field-label">Upper ({faceCatalog?.layers.upper.length || 13})</label>
+                      <select
+                        value={manualUpperOverride}
+                        onChange={(e) => {
+                          setActiveReflexId(null);
+                          setManualUpperOverride(e.target.value);
+                        }}
+                      >
+                        <option value="">Auto ({currentFeeling.upper})</option>
+                        {(faceCatalog?.layers.upper || []).map((u) => (
+                          <option key={u} value={u}>
+                            {u}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="field-label">Mouth ({faceCatalog?.layers.mouth.length || 20})</label>
+                      <select
+                        value={manualMouthOverride}
+                        onChange={(e) => {
+                          setSpeechRunning(false);
+                          setActiveReflexId(null);
+                          setManualMouthOverride(e.target.value);
+                        }}
+                      >
+                        <option value="">Auto ({currentFeeling.resting_mouth})</option>
+                        {(faceCatalog?.layers.mouth || []).map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <button
+                      className={manualBlinkOverride === 'blink' ? 'active' : ''}
+                      onClick={() => setManualBlinkOverride((v) => (v === 'blink' ? null : 'blink'))}
+                    >
+                      Hold Blink
+                    </button>
+                    <button
+                      className={manualBlinkOverride === 'squeeze' ? 'active' : ''}
+                      onClick={() => setManualBlinkOverride((v) => (v === 'squeeze' ? null : 'squeeze'))}
+                    >
+                      Hold Squeeze (&gt;&lt;)
+                    </button>
+                    <label className="chk" style={{ margin: 0, justifyContent: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={autoBlinkOn}
+                        onChange={(e) => setAutoBlinkOn(e.target.checked)}
+                      />
+                      Auto
+                    </label>
+                  </div>
+                  <button
+                    style={{ width: '100%', marginTop: 7 }}
+                    onClick={async () => {
+                      setStatusNote('Regenerating 350 PC_Faces PNGs...');
+                      try {
+                        const res = await api.regenerateFaceAssets();
+                        clearFaceImageCache();
+                        setFaceAssetNonce((n) => n + 1);
+                        const cat = await api.getFaceCatalog();
+                        setFaceCatalog(cat);
+                        setFaceAssetsStatus(cat.status);
+                        setStatusNote(`Regenerated ${res.count} PC_Faces PNGs`);
+                      } catch (err) {
+                        setStatusNote(`Regenerate failed: ${String(err)}`);
+                      }
+                    }}
+                  >
+                    Regenerate 350 PC_Faces PNGs
+                  </button>
+                </div>
+              </>
+            )}
+
             {sidebarTab === 'edit' && (
               <>
                 <div className="card">
@@ -1151,6 +1687,11 @@ export default function App() {
           showMesh={showMesh}
           showSkinTexture={showSkinTexture}
           skinVariant={skinVariant}
+          skinTone={skinTone}
+          faceStateA={faceStateA}
+          faceStateB={faceStateB}
+          faceAssetNonce={faceAssetNonce}
+          speechCaption={speechCaption}
           showSkeleton={showSkeleton}
           showWireframe={showWireframe}
           showLabels={showLabels}
