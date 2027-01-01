@@ -56,6 +56,11 @@ Catalog.MOUTH_VARIANTS = {
     "gasp",
     "kiss",
     "gag",
+    "vis_o",
+    "vis_e",
+    "vis_fv",
+    "vis_m",
+    "chew",
 }
 
 local UPPER_INDEX = {}
@@ -263,6 +268,104 @@ Catalog.BUILTIN_REFLEXES = {
     },
 }
 
+-- 4 Built-in Looping / Short Consumable Activities (self-registered into ActivityRegistry).
+Catalog.BUILTIN_ACTIVITIES = {
+    eat = {
+        id = "eat",
+        loop = true,
+        beats = {
+            { durMs = 240, upper = nil, blink = nil, mouth = "talk_half" },
+            { durMs = 280, upper = nil, blink = nil, mouth = "chew" },
+            { durMs = 220, upper = nil, blink = nil, mouth = "vis_m" },
+            { durMs = 260, upper = nil, blink = nil, mouth = "chew" },
+        },
+    },
+    drink = {
+        id = "drink",
+        loop = true,
+        beats = {
+            { durMs = 340, upper = nil, blink = nil, mouth = "kiss" },
+            { durMs = 420, upper = nil, blink = nil, mouth = "vis_o" },
+            { durMs = 260, upper = nil, blink = "blink", mouth = "vis_m" },
+            { durMs = 240, upper = nil, blink = nil, mouth = "neutral" },
+        },
+    },
+    smoke = {
+        id = "smoke",
+        loop = true,
+        beats = {
+            { durMs = 520, upper = "drowsy", blink = nil, mouth = "kiss" },
+            { durMs = 480, upper = "drowsy", blink = "blink", mouth = "vis_m" },
+            { durMs = 720, upper = nil, blink = nil, mouth = "vis_o" },
+            { durMs = 480, upper = nil, blink = nil, mouth = "neutral" },
+        },
+    },
+    pills = {
+        id = "pills",
+        loop = false,
+        beats = {
+            { durMs = 280, upper = nil, blink = nil, mouth = "talk_wide" },
+            { durMs = 300, upper = nil, blink = "blink", mouth = "vis_m" },
+            { durMs = 240, upper = nil, blink = nil, mouth = "neutral" },
+        },
+    },
+}
+
+-- Automatic *stage direction* keyword -> facial reflex mapping (zero edits to 1,000+ Dialogue pools).
+Catalog.STAGE_REFLEX_HINTS = {
+    { needle = "sneez", reflex = "sneeze" },
+    { needle = "achoo", reflex = "sneeze" },
+    { needle = "cough", reflex = "cough" },
+    { needle = "yawn", reflex = "yawn" },
+    { needle = "laugh", reflex = "laugh" },
+    { needle = "chuckl", reflex = "laugh" },
+    { needle = "giggl", reflex = "laugh" },
+    { needle = "sob", reflex = "cry" },
+    { needle = "weep", reflex = "cry" },
+    { needle = "cries", reflex = "cry" },
+    { needle = "crying", reflex = "cry" },
+    { needle = "winc", reflex = "pain" },
+    { needle = "groan", reflex = "pain" },
+    { needle = "flinch", reflex = "gasp" },
+    { needle = "gasp", reflex = "gasp" },
+    { needle = "shiver", reflex = "shiver" },
+    { needle = "trembl", reflex = "shiver" },
+    { needle = "gag", reflex = "gag" },
+    { needle = "retch", reflex = "gag" },
+    { needle = "kiss", reflex = "kiss" },
+    { needle = "shout", reflex = "shout" },
+    { needle = "yell", reflex = "shout" },
+}
+
+-- Precomputed vanilla Build 42 player voice sound names -> reflex (0 runtime string concat).
+Catalog.PLAYER_VOICE_SOUNDS = {
+    male = {
+        { sound = "VoiceMaleCough", reflex = "cough" },
+        { sound = "VoiceMaleSneezeLight", reflex = "sneeze" },
+        { sound = "VoiceMaleSneezeHeavy", reflex = "sneeze" },
+        { sound = "VoiceMaleShoutHey", reflex = "shout" },
+        { sound = "VoiceMalePainMoodle", reflex = "pain" },
+        { sound = "VoiceMalePainFromBite", reflex = "pain" },
+        { sound = "VoiceMalePainFromScratch", reflex = "pain" },
+        { sound = "VoiceMaleVomit", reflex = "gag" },
+    },
+    female = {
+        { sound = "VoiceFemaleCough", reflex = "cough" },
+        { sound = "VoiceFemaleSneezeLight", reflex = "sneeze" },
+        { sound = "VoiceFemaleSneezeHeavy", reflex = "sneeze" },
+        { sound = "VoiceFemaleShoutHey", reflex = "shout" },
+        { sound = "VoiceFemalePainMoodle", reflex = "pain" },
+        { sound = "VoiceFemalePainFromBite", reflex = "pain" },
+        { sound = "VoiceFemalePainFromScratch", reflex = "pain" },
+        { sound = "VoiceFemaleVomit", reflex = "gag" },
+    },
+}
+
+-- Core viseme texture names pre-warmed on first portrait bind to prevent 1-frame texture stall.
+Catalog.PREWARM_VISEMES = {
+    "talk_half", "talk_wide", "vis_o", "vis_e", "vis_fv", "vis_m",
+}
+
 -- Automatic voice-event -> reflex mapping (PsychopatzVoiceCatalog -> Performance.Facial)
 Catalog.VOICE_EVENT_TO_REFLEX = {
     ["respiratory.sneeze_light"] = "sneeze",
@@ -364,6 +467,43 @@ function Catalog.ResolveReflexForVoice(voiceEvent)
     end
     if string.sub(key, 1, 6) == "death." then
         return "shout"
+    end
+    return nil
+end
+
+function Catalog.ResolveReflexForStageDirection(segText)
+    if type(segText) ~= "string" or segText == "" then return nil end
+    local low = string.lower(segText)
+    local hints = Catalog.STAGE_REFLEX_HINTS
+    for i = 1, #hints do
+        if string.find(low, hints[i].needle, 1, true) then
+            return hints[i].reflex
+        end
+    end
+    return nil
+end
+
+function Catalog.ResolvePlayerActionActivity(performingAction, foodType)
+    local act = normLower(performingAction)
+    if act == "" then return nil end
+    local food = normLower(foodType)
+    if act == "eat" then
+        if food == "cigarettes" or food == "pipe" or food == "cigar" or string.find(food, "smoke", 1, true) then
+            return "smoke"
+        end
+        if food == "drink" or food == "bottle" or food == "popcan" then
+            return "drink"
+        end
+        return "eat"
+    end
+    if act == "drink" or act == "drink_tap" or string.sub(act, 1, 5) == "drink" then
+        return "drink"
+    end
+    if act == "takepills" or act == "pills" then
+        return "pills"
+    end
+    if act == "smoke" then
+        return "smoke"
     end
     return nil
 end

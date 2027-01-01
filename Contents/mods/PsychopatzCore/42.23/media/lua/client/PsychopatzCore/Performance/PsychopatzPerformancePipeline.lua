@@ -380,14 +380,23 @@ function Pipeline.HandleConversationMessage(message, opts)
         end
     end
 
+    local perf = type(message.performance) == "table" and message.performance or nil
+    local explicitFacial = perf and type(perf.facial) == "table" and perf.facial or nil
+    local explicitReflex = (perf and type(perf.reflex) == "string" and perf.reflex ~= "" and perf.reflex)
+        or (explicitFacial and type(explicitFacial.reflex) == "string" and explicitFacial.reflex ~= "" and explicitFacial.reflex)
+        or nil
+    local explicitActivity = explicitFacial and type(explicitFacial.activity) == "string" and explicitFacial.activity ~= "" and explicitFacial.activity or nil
+    local faceFeeling = (explicitFacial and explicitFacial.feeling) or ctx.feeling
+    local faceIntensity = (explicitFacial and explicitFacial.intensity) or ctx.feelingIntensity
+
     -- 1. Portrait / SquadStage animation (skipped for overheadOnly world banter).
     local boundPortraitPanel = nil
     local historyPart = (view and view.historyPart) or nil
     local revealManaged = (historyPart ~= nil and historyPart._activeReveal ~= nil and not historyPart._activeReveal.complete)
     local speechOpts = revealManaged and { skipFacialSpeech = true } or {
-        feeling = ctx.feeling,
+        feeling = faceFeeling,
         feelingFamily = ctx.feelingFamily,
-        intensity = ctx.feelingIntensity,
+        intensity = faceIntensity,
         now = nowMs(opts.now),
     }
     if not ctx.overheadOnly then
@@ -397,15 +406,15 @@ function Pipeline.HandleConversationMessage(message, opts)
         local activePortraitPart = (overridePortraitPart and overridePortraitPart.portrait) and overridePortraitPart
             or (view and view.portraitPart and view.portraitPart.portrait) and view.portraitPart
             or nil
-        if activePortraitPart and activePortraitPart.portrait and (ctx.feelingFamily or ctx.feeling)
+        if activePortraitPart and activePortraitPart.portrait and (ctx.feelingFamily or faceFeeling)
             and type(activePortraitPart.portrait.setRestingMood) == "function"
         then
             pcall(
                 activePortraitPart.portrait.setRestingMood,
                 activePortraitPart.portrait,
                 ctx.feelingFamily,
-                ctx.feeling,
-                ctx.feelingIntensity
+                faceFeeling,
+                faceIntensity
             )
         end
         if overridePortraitPart and overridePortraitPart.portrait then
@@ -431,6 +440,14 @@ function Pipeline.HandleConversationMessage(message, opts)
                 result.playedAnim = true
             end
         end
+        if boundPortraitPanel then
+            if explicitReflex and type(boundPortraitPanel.triggerFacialReflex) == "function" then
+                pcall(boundPortraitPanel.triggerFacialReflex, boundPortraitPanel, explicitReflex, { now = nowMs(opts.now) })
+            end
+            if explicitActivity and type(boundPortraitPanel.setFacialActivity) == "function" then
+                pcall(boundPortraitPanel.setFacialActivity, boundPortraitPanel, explicitActivity, { now = nowMs(opts.now) })
+            end
+        end
     end
 
     -- 2. Live 3D body / paired choreography sink (PH / DTLive) when actor is materialized in world,
@@ -440,20 +457,23 @@ function Pipeline.HandleConversationMessage(message, opts)
         pcall(historyPart.bindActiveRevealTargets, historyPart, boundPortraitPanel, hasPhysicalContact(ctx) and body or nil)
     end
     if body and Facial then
-        if ctx.feeling or ctx.feelingFamily then
-            Facial.SetBodyFeeling(body, ctx.feeling or ctx.feelingFamily, ctx.feelingIntensity)
+        if faceFeeling or ctx.feelingFamily then
+            Facial.SetBodyFeeling(body, faceFeeling or ctx.feelingFamily, faceIntensity)
         end
         if text ~= "" and hasPhysicalContact(ctx) and not revealManaged then
             Facial.StartBodySpeech(body, text, {
-                feeling = ctx.feeling,
+                feeling = faceFeeling,
                 feelingFamily = ctx.feelingFamily,
-                intensity = ctx.feelingIntensity,
+                intensity = faceIntensity,
                 now = nowMs(opts.now),
             })
         end
-        local animReflex = FacialCatalog.ResolveReflexForAnimation(portraitAnim or (cue and cue.bodyAnim))
+        local animReflex = explicitReflex or FacialCatalog.ResolveReflexForAnimation(portraitAnim or (cue and cue.bodyAnim))
         if animReflex then
             Facial.TriggerBodyReflex(body, animReflex, { now = nowMs(opts.now) })
+        end
+        if explicitActivity then
+            Facial.SetBodyActivity(body, explicitActivity, { now = nowMs(opts.now) })
         end
     end
     local handledChoreo = dispatchChoreography(ctx.actorID, body, cue, ctx, sink)

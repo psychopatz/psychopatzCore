@@ -26,6 +26,20 @@ Packs.ReflexRegistry = Packs.ReflexRegistry or Registry.New("Performance.Facial.
     onDuplicate = "replace",
 })
 
+Packs.ActivityRegistry = Packs.ActivityRegistry or Registry.New("Performance.Facial.Activities", {
+    orderBy = "id_asc",
+    onDuplicate = "replace",
+})
+
+Packs._sceneActivities = Packs._sceneActivities or {}
+Packs._scenePrefixOrder = Packs._scenePrefixOrder or {}
+Packs._scenePrefixes = Packs._scenePrefixes or {}
+
+local SCRATCH_UPPER = { itemType = nil, textureIndex = 0 }
+local SCRATCH_BLINK = { itemType = nil, textureIndex = 0 }
+local SCRATCH_MOUTH = { itemType = nil, textureIndex = 0, preferWornSlot = false }
+local SCRATCH_RESOLVED = { upper = nil, blink = nil, mouth = nil }
+
 local MOUTH_OCCLUDING_HINTS = {
     "gasmask",
     "gas_mask",
@@ -186,6 +200,53 @@ function Packs.GetReflex(id)
     return Packs.ReflexRegistry:Get(string.lower(id))
 end
 
+function Packs.RegisterActivity(id, spec, opts)
+    return Packs.ActivityRegistry:Register(id, spec, opts)
+end
+
+function Packs.GetActivity(id)
+    if type(id) ~= "string" or id == "" then return nil end
+    return Packs.ActivityRegistry:Get(string.lower(id))
+end
+
+function Packs.ListActivities()
+    return Packs.ActivityRegistry:List()
+end
+
+-- Map an animation sceneId (exact or prefix ending with '*') to a facial activity or reflex.
+-- Example: RegisterSceneActivity("survival.eat.inventory", "eat")
+--          RegisterSceneActivity("survival.drink.*", "drink")
+function Packs.RegisterSceneActivity(scenePattern, activityID)
+    local pat = string.lower(tostring(scenePattern or ""))
+    local act = string.lower(tostring(activityID or ""))
+    if pat == "" or act == "" then return false end
+    if string.sub(pat, #pat, #pat) == "*" then
+        local pref = string.sub(pat, 1, #pat - 1)
+        if not Packs._scenePrefixes[pref] then
+            Packs._scenePrefixOrder[#Packs._scenePrefixOrder + 1] = pref
+        end
+        Packs._scenePrefixes[pref] = act
+    else
+        Packs._sceneActivities[pat] = act
+    end
+    return true
+end
+
+function Packs.ResolveSceneActivity(sceneId)
+    if type(sceneId) ~= "string" or sceneId == "" then return nil end
+    local key = string.lower(sceneId)
+    local exact = Packs._sceneActivities[key]
+    if exact then return exact end
+    local order = Packs._scenePrefixOrder
+    for i = 1, #order do
+        local pref = order[i]
+        if string.sub(key, 1, #pref) == pref then
+            return Packs._scenePrefixes[pref]
+        end
+    end
+    return nil
+end
+
 function Packs.ListPacks()
     return Packs.PackRegistry:List()
 end
@@ -285,13 +346,17 @@ Packs.RegisterPack("core.vanilla_3layer", {
         local isFemale = ctx.isFemale == true
         local tone = Catalog.NormalizeToneIndex(ctx.toneIndex)
         local occ = ctx.occlusion
-        local out = { upper = nil, blink = nil, mouth = nil }
+        SCRATCH_RESOLVED.upper = nil
+        SCRATCH_RESOLVED.blink = nil
+        SCRATCH_RESOLVED.mouth = nil
 
         if ctx.upper and not (occ and occ.eyesOccluded) then
             local idx = Catalog.GetTextureIndex("upper", ctx.upper, tone)
             local itemType = Catalog.GetItemType(isFemale, "upper")
             if idx ~= nil and itemType then
-                out.upper = { itemType = itemType, textureIndex = idx }
+                SCRATCH_UPPER.itemType = itemType
+                SCRATCH_UPPER.textureIndex = idx
+                SCRATCH_RESOLVED.upper = SCRATCH_UPPER
             end
         end
 
@@ -299,7 +364,9 @@ Packs.RegisterPack("core.vanilla_3layer", {
             local idx = Catalog.GetTextureIndex("blink", ctx.blink, tone)
             local itemType = Catalog.GetItemType(isFemale, "blink")
             if idx ~= nil and itemType then
-                out.blink = { itemType = itemType, textureIndex = idx }
+                SCRATCH_BLINK.itemType = itemType
+                SCRATCH_BLINK.textureIndex = idx
+                SCRATCH_RESOLVED.blink = SCRATCH_BLINK
             end
         end
 
@@ -307,15 +374,14 @@ Packs.RegisterPack("core.vanilla_3layer", {
             local idx = Catalog.GetTextureIndex("mouth", ctx.mouth, tone)
             local itemType = Catalog.GetItemType(isFemale, "mouth")
             if idx ~= nil and itemType then
-                out.mouth = {
-                    itemType = itemType,
-                    textureIndex = idx,
-                    preferWornSlot = occ and occ.hasLipMakeup == true,
-                }
+                SCRATCH_MOUTH.itemType = itemType
+                SCRATCH_MOUTH.textureIndex = idx
+                SCRATCH_MOUTH.preferWornSlot = occ and occ.hasLipMakeup == true
+                SCRATCH_RESOLVED.mouth = SCRATCH_MOUTH
             end
         end
 
-        return out
+        return SCRATCH_RESOLVED
     end,
 }, { owner = "core" })
 
@@ -327,6 +393,14 @@ for _, key in ipairs({
     local def = Catalog.BUILTIN_REFLEXES[key]
     if def then
         Packs.RegisterReflex(def.id, def, { owner = "core" })
+    end
+end
+
+-- Seed all 4 built-in consumable activities into ActivityRegistry.
+for _, key in ipairs({ "eat", "drink", "smoke", "pills" }) do
+    local def = Catalog.BUILTIN_ACTIVITIES[key]
+    if def then
+        Packs.RegisterActivity(def.id, def, { owner = "core" })
     end
 end
 

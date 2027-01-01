@@ -43,6 +43,15 @@ local function checkPerformanceAnimID(animID, location, outIssues)
     end
 end
 
+local function getFacialPacks()
+    local packs = PsychopatzCore and PsychopatzCore.Performance
+        and PsychopatzCore.Performance.Facial
+        and PsychopatzCore.Performance.Facial.Packs or nil
+    if packs and type(packs.GetReflex) == "function" then return packs end
+    local ok, mod = pcall(require, "PsychopatzCore/Performance/PsychopatzFacialPacks")
+    return (ok and type(mod) == "table") and mod or nil
+end
+
 local function checkPerformanceField(perf, location, outIssues)
     if perf == nil then return end
     if type(perf) == "string" then
@@ -55,6 +64,33 @@ local function checkPerformanceField(perf, location, outIssues)
         local v = perf[keys[i]]
         if type(v) == "string" and trim(v) ~= "" then
             checkPerformanceAnimID(v, location .. "." .. keys[i], outIssues)
+        end
+    end
+    local reflexId = (type(perf.reflex) == "string" and trim(perf.reflex) ~= "") and trim(perf.reflex)
+        or (type(perf.facial) == "table" and type(perf.facial.reflex) == "string" and trim(perf.facial.reflex) ~= "" and trim(perf.facial.reflex))
+        or nil
+    if reflexId then
+        local packs = getFacialPacks()
+        if packs and type(packs.GetReflex) == "function" and not packs.GetReflex(reflexId) then
+            outIssues[#outIssues + 1] = {
+                severity = "error",
+                kind = "unknown_performance_reflex",
+                location = location .. ".reflex",
+                detail = "unresolved facial reflex id '" .. reflexId .. "'",
+            }
+        end
+    end
+    local activityId = type(perf.facial) == "table" and type(perf.facial.activity) == "string"
+        and trim(perf.facial.activity) ~= "" and trim(perf.facial.activity) or nil
+    if activityId then
+        local packs = getFacialPacks()
+        if packs and type(packs.GetActivity) == "function" and not packs.GetActivity(activityId) then
+            outIssues[#outIssues + 1] = {
+                severity = "error",
+                kind = "unknown_performance_activity",
+                location = location .. ".facial.activity",
+                detail = "unresolved facial activity id '" .. activityId .. "'",
+            }
         end
     end
 end

@@ -476,6 +476,133 @@ T.suite("social_conversation.core_performance_facial", function()
         T.equal(FacialSettings.IsEnabled(), true, "master restored on")
         _G.PZAPI = prevPZAPI
     end)
+
+    T.test("viseme_lip_sync_stage_reflexes_activities_player_observer_occlusion_cache_and_audit", function()
+        T.addPackagePaths()
+        local Catalog = require("PsychopatzCore/Performance/PsychopatzFacialCatalog")
+        local Cadence = require("PsychopatzCore/Performance/PsychopatzFacialCadence")
+        local Facial = require("PsychopatzCore/Performance/PsychopatzPerformanceFacial")
+        local FacialSettings = require("PsychopatzCore/UI/PsychopatzFacialSettings")
+        local Dialogue = require("PsychopatzCore/ConvoEngine/Dialogue")
+        local Audit = require("PsychopatzCore/ConvoEngine/DialogueQualityAudit")
+
+        -- 1. All 25 mouth variants (x5 tones = 125 <= 127 signed-byte safe)
+        T.equal(#Catalog.MOUTH_VARIANTS, 25, "25 mouth variants including visemes and chew")
+        for _, v in ipairs({ "vis_o", "vis_e", "vis_fv", "vis_m", "chew" }) do
+            local idx = Catalog.GetTextureIndex("mouth", v, 4)
+            T.truthy(idx ~= nil and idx <= 124, "byte-safe mouth index for " .. v)
+        end
+
+        -- 2. 7-viseme grapheme mapping + *stage direction* automatic reflex cues
+        local sched = Cadence.BuildSpeechSchedule("*coughs softly* Oh! We have five boxes of food, Mom!", {
+            feeling = "calm",
+            intensity = "moderate",
+            wordsPerSec = 12,
+        })
+        T.equal(sched.tokens[1].reflex, "cough", "*coughs softly* resolves cough reflex on first stage token")
+        local seen = {}
+        for i = 3, #sched.tokens do
+            local beats = sched.tokens[i].beats or {}
+            for b = 1, #beats do
+                seen[beats[b].mouth] = true
+            end
+        end
+        T.truthy(seen.vis_o, "Oh/food/boxes emit vis_o")
+        T.truthy(seen.vis_e, "We/five emit vis_e")
+        T.truthy(seen.vis_fv, "have/five/of/food emit vis_fv")
+        T.truthy(seen.vis_m, "Mom/boxes emit vis_m")
+
+        -- 3. Looping consumable activities + RegisterSceneActivity + SyncBodySceneActivity + occlusion cache
+        Facial.Reset()
+        FacialSettings.Set("enabled", true, false)
+        FacialSettings.Set("worldNpcFaces", true, false)
+        FacialSettings.Set("playerFace", true, false)
+        Facial.RegisterManagedBodyGuard("test_phase4", function(body)
+            return type(body) == "table" and body._isManagedPhase4 == true
+        end)
+        Facial.RegisterSceneActivity("survival.eat.inventory", "eat")
+        Facial.RegisterSceneActivity("survival.drink.*", "drink")
+
+        local npc = makeFakeWorldBody({ x = 1, y = 1, toneIndex = 0 })
+        npc._isManagedPhase4 = true
+        T.equal(Facial.SyncBodySceneActivity(npc, "survival.eat.inventory", { now = 1000 }), true, "eat scene activates eat activity")
+        Facial.Tick(1100)
+        Facial.Tick(1350)
+        Facial.Tick(1650)
+        local m1 = Facial.GetMetrics()
+        T.truthy(m1.activitiesStarted >= 1, "activity metric incremented")
+        T.truthy(m1.occlusionCacheHits >= 2, "2.5s occlusion cache avoided rescanning worn items")
+        T.equal(m1.occlusionCacheMisses, 1, "occlusion inspected strictly once within TTL")
+
+        -- Stopping scene clears activity cleanly
+        Facial.SyncBodySceneActivity(npc, nil, { now = 1800 })
+        Facial.Tick(1900)
+
+        -- 4. Local Player native PerformingAction / FoodType + emitter sneeze observer
+        local prevGetPlayer = _G.getPlayer
+        local prevGetSpecificPlayer = _G.getSpecificPlayer
+        local activeVars = { PerformingAction = "eat", FoodType = "cigarettes" }
+        local activeSound = nil
+        local playerBody = makeFakeWorldBody({ x = 0, y = 0, toneIndex = 1 })
+        playerBody.getVariableString = function(_, key) return activeVars[key] or "" end
+        playerBody.getEmitter = function()
+            return {
+                isEmpty = function() return activeSound == nil end,
+                isPlaying = function(_, s) return s == activeSound end,
+            }
+        end
+        _G.getPlayer = function() return playerBody end
+        _G.getSpecificPlayer = function() return playerBody end
+
+        Facial.Tick(3000)
+        local mSmoke = Facial.GetMetrics()
+        T.truthy(mSmoke.activitiesStarted >= 2, "PerformingAction=eat + FoodType=cigarettes starts smoke activity")
+
+        activeVars.PerformingAction = "drink_tap"
+        activeVars.FoodType = ""
+        Facial.Tick(3300)
+        T.truthy(Facial.GetMetrics().activitiesStarted >= 3, "PerformingAction=drink_tap starts drink activity")
+
+        activeSound = "VoiceMaleSneezeHeavy"
+        Facial.Tick(3600)
+        T.truthy(Facial.GetMetrics().reflexesTriggered >= 1, "player emitter VoiceMaleSneezeHeavy triggers sneeze reflex")
+
+        _G.getPlayer = prevGetPlayer
+        _G.getSpecificPlayer = prevGetSpecificPlayer
+        Facial.UnregisterManagedBodyGuard("test_phase4")
+        Facial.Reset()
+
+        -- 5. DialogueQualityAudit validates performance.reflex and performance.facial.activity
+        Dialogue.Define({
+            owner = "test",
+            pools = {
+                ["test.facial_audit_pool"] = {
+                    {
+                        id = "valid_facial_var",
+                        tier = "normal",
+                        performance = { reflex = "cough", facial = { activity = "eat" } },
+                        lines = { "Valid facial test line." },
+                    },
+                    {
+                        id = "invalid_facial_var",
+                        tier = "fallback",
+                        performance = { reflex = "sneez_typo", facial = { activity = "bogus_act" } },
+                        lines = { "Invalid facial test line." },
+                    },
+                },
+            },
+        })
+        local report = Audit.ScorePool("test.facial_audit_pool")
+        local sawBadReflex, sawBadAct = false, false
+        for i = 1, #(report.issues or {}) do
+            local k = report.issues[i].kind
+            if k == "unknown_performance_reflex" then sawBadReflex = true end
+            if k == "unknown_performance_activity" then sawBadAct = true end
+        end
+        T.truthy(sawBadReflex, "DialogueQualityAudit catches unknown performance.reflex")
+        T.truthy(sawBadAct, "DialogueQualityAudit catches unknown performance.facial.activity")
+        Dialogue._pools["test.facial_audit_pool"] = nil
+    end)
 end)
 
 T.finish("core_performance_facial_test")

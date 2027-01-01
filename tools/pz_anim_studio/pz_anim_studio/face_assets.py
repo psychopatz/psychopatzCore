@@ -76,6 +76,12 @@ MOUTH_VARIANTS = (
     "gasp",
     "kiss",
     "gag",
+    # Phoneme visemes & consumable activity shapes (5 -> 25 total x 5 tones = 125 <= 127)
+    "vis_o",
+    "vis_e",
+    "vis_fv",
+    "vis_m",
+    "chew",
 )
 
 LAYER_VARIANTS: dict[str, tuple[str, ...]] = {
@@ -428,6 +434,86 @@ REFLEX_SEQUENCES: tuple[dict[str, Any], ...] = (
 )
 
 REFLEX_MAP: dict[str, dict[str, Any]] = {r["id"]: r for r in REFLEX_SEQUENCES}
+
+# 4 Looping Consumable & Action Facial Activities (NPC Scenes + Local Player AnimVars)
+ACTIVITY_SEQUENCES: tuple[dict[str, Any], ...] = (
+    {
+        "id": "eat",
+        "label": "Eat / Chew",
+        "loop": True,
+        "triggers": ["survival.eat.inventory", "PerformingAction=eat"],
+        "preview_clip": "Bob_Idle",
+        "beats": [
+            {"dur_ms": 240, "upper": None, "blink": None, "mouth": "talk_half"},
+            {"dur_ms": 280, "upper": None, "blink": None, "mouth": "chew"},
+            {"dur_ms": 220, "upper": None, "blink": None, "mouth": "vis_m"},
+            {"dur_ms": 260, "upper": None, "blink": None, "mouth": "chew"},
+        ],
+    },
+    {
+        "id": "drink",
+        "label": "Drink / Sip",
+        "loop": True,
+        "triggers": ["survival.drink.inventory", "survival.drink.world", "PerformingAction=drink"],
+        "preview_clip": "Bob_DrinkFromBottle",
+        "beats": [
+            {"dur_ms": 340, "upper": None, "blink": None, "mouth": "kiss"},
+            {"dur_ms": 420, "upper": None, "blink": None, "mouth": "vis_o"},
+            {"dur_ms": 260, "upper": None, "blink": "blink", "mouth": "vis_m"},
+            {"dur_ms": 240, "upper": None, "blink": None, "mouth": "neutral"},
+        ],
+    },
+    {
+        "id": "smoke",
+        "label": "Smoke",
+        "loop": True,
+        "triggers": ["FoodType=cigarettes", "FoodType=pipe", "action.smoke"],
+        "preview_clip": "Bob_IdleSmoke",
+        "beats": [
+            {"dur_ms": 520, "upper": "drowsy", "blink": None, "mouth": "kiss"},
+            {"dur_ms": 480, "upper": "drowsy", "blink": "blink", "mouth": "vis_m"},
+            {"dur_ms": 720, "upper": None, "blink": None, "mouth": "vis_o"},
+            {"dur_ms": 480, "upper": None, "blink": None, "mouth": "neutral"},
+        ],
+    },
+    {
+        "id": "pills",
+        "label": "Take Pills",
+        "loop": False,
+        "triggers": ["PerformingAction=takepills"],
+        "preview_clip": "Bob_Idle",
+        "beats": [
+            {"dur_ms": 280, "upper": None, "blink": None, "mouth": "talk_wide"},
+            {"dur_ms": 300, "upper": None, "blink": "blink", "mouth": "vis_m"},
+            {"dur_ms": 240, "upper": None, "blink": None, "mouth": "neutral"},
+        ],
+    },
+)
+
+STAGE_REFLEX_HINTS: tuple[tuple[str, str], ...] = (
+    ("sneez", "sneeze"),
+    ("achoo", "sneeze"),
+    ("cough", "cough"),
+    ("yawn", "yawn"),
+    ("laugh", "laugh"),
+    ("chuckl", "laugh"),
+    ("giggl", "laugh"),
+    ("sob", "cry"),
+    ("weep", "cry"),
+    ("cries", "cry"),
+    ("crying", "cry"),
+    ("winc", "pain"),
+    ("groan", "pain"),
+    ("flinch", "gasp"),
+    ("gasp", "gasp"),
+    ("shiver", "shiver"),
+    ("trembl", "shiver"),
+    ("gag", "gag"),
+    ("retch", "gag"),
+    ("kiss", "kiss"),
+    ("shout", "shout"),
+    ("yell", "shout"),
+)
 
 # Fallback vanilla palettes (when Steam vanilla PNGs are unavailable)
 _FALLBACK_PALETTES: dict[tuple[str, int], dict[str, RGB]] = {
@@ -1522,6 +1608,68 @@ def paint_mouth_overlay(body: str, variant: str, pal: FacePalette) -> RgbaImage:
         for x in (126, 127, 128, 129):
             img.over_px(x, 50, pal.lower_lip, 220)
 
+    elif variant == "vis_o":
+        # Phoneme O / U / W + smoking exhale / drinking sip: compact rounded O
+        for x in (126, 127, 128, 129):
+            img.over_px(x, 45, pal.upper_lip, 235 if x in (127, 128) else 185)
+            img.over_px(x, 49, pal.lower_lip, 240 if x in (127, 128) else 185)
+        img.over_px(125, 46, pal.upper_lip, 185)
+        img.over_px(130, 46, pal.upper_lip, 185)
+        img.over_px(125, 47, pal.lip_line, 210)
+        img.over_px(130, 47, pal.lip_line, 210)
+        img.over_px(125, 48, pal.lower_lip, 185)
+        img.over_px(130, 48, pal.lower_lip, 185)
+        for x in (126, 127, 128, 129):
+            edge = x in (126, 129)
+            img.set_px(x, 46, pal.mouth_dark if edge else pal.mouth_deep, 245 if edge else 255)
+            img.set_px(x, 47, pal.mouth_deep, 255)
+            img.set_px(x, 48, pal.mouth_dark if edge else pal.tongue, 240 if edge else 255)
+
+    elif variant == "vis_e":
+        # Phoneme E / I / Y: stretched horizontal grin showing crisp upper teeth slit
+        img.over_px(123, 47, pal.crease, 130)
+        img.over_px(132, 47, pal.crease, 130)
+        for x in range(124, 132):
+            img.over_px(x, 46, pal.upper_lip, 235 if 125 <= x <= 130 else 165)
+            img.over_px(x, 48, pal.lower_lip, 230 if 125 <= x <= 130 else 165)
+        img.set_px(124, 47, pal.mouth_dark, 225)
+        img.set_px(131, 47, pal.mouth_dark, 225)
+        for x in range(125, 131):
+            img.set_px(x, 47, pal.teeth if 126 <= x <= 129 else _lerp_rgb(pal.teeth, pal.mouth_dark, 0.35), 255)
+
+    elif variant == "vis_fv":
+        # Phoneme F / V: upper teeth tucked lightly over curled lower lip
+        for x in range(125, 131):
+            img.over_px(x, 45, pal.upper_lip, 225 if 126 <= x <= 129 else 165)
+        img.set_px(125, 46, pal.mouth_dark, 210)
+        img.set_px(130, 46, pal.mouth_dark, 210)
+        for x in (126, 127, 128, 129):
+            img.set_px(x, 46, pal.teeth, 255)
+            img.over_px(x, 47, pal.lip_line, 245)
+            img.over_px(x, 48, pal.lower_lip, 245)
+        img.over_px(125, 47, pal.lip_line, 215)
+        img.over_px(130, 47, pal.lip_line, 215)
+
+    elif variant == "vis_m":
+        # Phoneme M / B / P + chew close / swallow: firmly pressed bilabial lips
+        for x in range(124, 132):
+            img.over_px(x, 47, pal.lip_line, 255 if 125 <= x <= 130 else 185)
+        for x in range(125, 131):
+            img.over_px(x, 46, pal.upper_lip, 215 if 126 <= x <= 129 else 145)
+            img.over_px(x, 48, pal.lower_lip, 220 if 126 <= x <= 129 else 145)
+
+    elif variant == "chew":
+        # Eating chew contour: slightly shifted puffy closed mouth with jaw crease
+        for x in range(125, 132):
+            img.over_px(x, 46, pal.upper_lip, 220 if 126 <= x <= 130 else 155)
+            img.over_px(x, 47, pal.lip_line, 245 if 126 <= x <= 130 else 175)
+            img.over_px(x, 48, pal.lower_lip, 235 if 126 <= x <= 130 else 160)
+        # Subtle full cheek/jaw dimple on right side during munch
+        img.over_px(131, 46, pal.crease, 145)
+        img.over_px(132, 47, pal.crease, 155)
+        img.over_px(131, 48, pal.crease, 135)
+        img.over_px(124, 47, pal.crease, 110)
+
     return img
 
 
@@ -1760,10 +1908,11 @@ def list_face_assets_status(
 
 
 def get_face_catalog(cfg: StudioConfig | None = None) -> dict[str, Any]:
-    """Return full declarative catalog of feelings, reflexes, layers, and asset status."""
+    """Return full declarative catalog of feelings, reflexes, activities, layers, and asset status."""
     return {
         "feelings": list(CANONICAL_FEELINGS),
         "reflexes": list(REFLEX_SEQUENCES),
+        "activities": list(ACTIVITY_SEQUENCES),
         "intensities": ["mild", "moderate", "strong"],
         "layers": {
             "upper": list(UPPER_VARIANTS),
@@ -1874,8 +2023,93 @@ def render_face_qa_sheet(
 
 _STAGE_SPLIT_RE = re.compile(r"(\*[^*]+\*)")
 _TOKEN_RE = re.compile(r"\S+")
-_OPEN_VOWEL_RE = re.compile(r"[aouAOU]")
-_ANY_VOWEL_RE = re.compile(r"[aeiouyAEIOUY]+")
+_MIN_VISEME_DWELL_MS = 75.0
+_PRIMARY_VOWEL_SHAPES = {
+    "vis_o", "vis_e", "talk_wide", "smile_open", "frown_open", "shout", "gasp", "gag", "grit_open",
+}
+
+
+def _detect_stage_reflex(seg_text: str) -> str | None:
+    low = (seg_text or "").lower()
+    for needle, reflex_id in STAGE_REFLEX_HINTS:
+        if needle in low:
+            return reflex_id
+    return None
+
+
+def _extract_word_visemes(
+    core: str,
+    is_exclaim: bool,
+    f_spec: dict[str, Any],
+    inten: str,
+) -> list[str]:
+    """Extract 1..3 readable Preston-Blair / Source-style visemes with emotive vowel tinting."""
+    low = core.lower()
+    if not low:
+        return [f_spec["resting_mouth"]]
+    wide_mouth = f_spec["strong_wide"] if (inten == "strong" or is_exclaim) else f_spec["speak_wide"]
+    half_mouth = f_spec["speak_half"]
+    family = f_spec.get("family", "baseline")
+    feeling = f_spec.get("id", "calm")
+
+    # Emotive vowel tinting: happy/grateful smile on E/A, angry grits on E/consonants
+    e_shape = "grit_open" if feeling in ("angry", "annoyed", "disgust") else ("smile_open" if family == "positive" and inten == "strong" else "vis_e")
+    a_shape = wide_mouth
+    o_shape = "gasp" if (feeling == "afraid" and inten == "strong") else "vis_o"
+
+    raw: list[str] = []
+    i = 0
+    n = len(low)
+    while i < n:
+        ch = low[i]
+        dig = low[i : i + 2]
+        v: str | None = None
+        step = 1
+        if dig in ("ph",):
+            v = "vis_fv"
+            step = 2
+        elif dig in ("oo", "ou", "ow"):
+            v = o_shape
+            step = 2
+        elif dig in ("ee", "ea", "ie", "ei"):
+            v = e_shape
+            step = 2
+        elif dig in ("th", "sh", "ch"):
+            v = half_mouth
+            step = 2
+        elif ch in ("m", "b", "p"):
+            v = "vis_m"
+        elif ch in ("f", "v"):
+            v = "vis_fv"
+        elif ch in ("o", "u", "w"):
+            v = o_shape
+        elif ch in ("e", "i", "y"):
+            # Skip silent trailing 'e' on multi-letter words
+            if ch == "e" and i == n - 1 and n > 2:
+                v = None
+            else:
+                v = e_shape
+        elif ch == "a":
+            v = a_shape
+        else:
+            v = half_mouth
+        if v and (not raw or raw[-1] != v):
+            raw.append(v)
+        i += step
+
+    if not raw:
+        return [half_mouth]
+    if len(raw) <= 3:
+        return raw
+    # Pick visually distinct anchor shapes: onset + primary vowel peak + closing shape
+    vowels = {a_shape, o_shape, e_shape, "vis_o", "vis_e", "talk_wide", "smile_open", "frown_open", "shout", "gasp"}
+    mid = next((x for x in raw[1:-1] if x in vowels), raw[len(raw) // 2])
+    picked = [raw[0]]
+    if mid != picked[-1]:
+        picked.append(mid)
+    if raw[-1] != picked[-1]:
+        picked.append(raw[-1])
+    return picked[:3]
 
 
 def build_speech_cadence(
@@ -1884,11 +2118,12 @@ def build_speech_cadence(
     feeling: str = "calm",
     intensity: str = "moderate",
 ) -> dict[str, Any]:
-    """Build deterministic word-by-word reveal tokens + emotive lip-sync beats.
+    """Build deterministic word-by-word reveal tokens + 7-viseme emotive lip-sync beats.
 
-    - `*stage directions*` stream smoothly while holding the feeling's `resting_mouth`.
-    - Spoken words animate between the feeling's emotive `speak_half` and `speak_wide`
-      (or `strong_wide` when intensity == 'strong' or emphatic '!').
+    - `*stage directions*` stream smoothly while holding the feeling's `resting_mouth`
+      and emit an optional `reflex` cue (`*coughs*` -> `"cough"`, `*yawns*` -> `"yawn"`).
+    - Spoken words map English graphemes to O/E/FV/M/A visemes with emotive vowel tinting
+      and a 100ms minimum dwell so textures never flicker.
     - Trailing punctuation settles briefly on the feeling's `resting_mouth`.
     """
     wps = max(4.0, min(40.0, float(words_per_sec or 15.0)))
@@ -1896,8 +2131,6 @@ def build_speech_cadence(
     f_spec = FEELING_MAP.get((feeling or "calm").strip().lower(), FEELING_MAP["calm"])
     inten = (intensity or "moderate").strip().lower()
     rest_mouth = f_spec["resting_mouth"]
-    half_mouth = f_spec["speak_half"]
-    wide_mouth = f_spec["strong_wide"] if inten == "strong" else f_spec["speak_wide"]
 
     tokens: list[dict[str, Any]] = []
     t_ms = 0.0
@@ -1906,6 +2139,8 @@ def build_speech_cadence(
         if not seg:
             continue
         is_stage = len(seg) >= 2 and seg.startswith("*") and seg.endswith("*") and not seg.startswith("**")
+        seg_reflex = _detect_stage_reflex(seg) if is_stage else None
+        seg_first_token = True
         for m in _TOKEN_RE.finditer(seg):
             word = m.group(0)
             core = re.sub(r"[^A-Za-z0-9']", "", word)
@@ -1924,24 +2159,33 @@ def build_speech_cadence(
             if is_stage or not core:
                 beats.append({"t_ms": round(t_ms, 1), "mouth": rest_mouth})
             else:
-                syllables = max(1, min(3, len(_ANY_VOWEL_RE.findall(core))))
-                wide_primary = bool(_OPEN_VOWEL_RE.search(core)) or word.endswith("!")
-                em_wide = f_spec["strong_wide"] if word.endswith("!") else wide_mouth
-                slot_ms = word_ms / max(1, syllables)
-                for s in range(syllables):
-                    if s == 0:
-                        m_shape = em_wide if wide_primary else half_mouth
-                    elif s == 1:
-                        m_shape = half_mouth if wide_primary else em_wide
-                    else:
-                        m_shape = half_mouth
+                visemes = _extract_word_visemes(core, word.endswith("!"), f_spec, inten)
+                if len(core) <= 2 or word_ms < _MIN_VISEME_DWELL_MS:
+                    max_slots = 1
+                else:
+                    max_slots = max(2, min(len(visemes), int(round(word_ms / 55.0))))
+                max_slots = max(1, min(len(visemes), max_slots))
+                if max_slots >= len(visemes):
+                    chosen = visemes
+                elif max_slots == 1:
+                    # On very short 1-slot words, pick the primary vowel peak (e.g. "We" -> vis_e, "Oh" -> vis_o)
+                    vowel_hit = next((v for v in visemes if v in _PRIMARY_VOWEL_SHAPES and (v != "vis_o" or not core.lower().startswith("w"))), None)
+                    chosen = [vowel_hit or visemes[0]]
+                else:
+                    chosen = visemes[:max_slots]
+                slot_ms = word_ms / max(1, len(chosen))
+                for s, m_shape in enumerate(chosen):
                     beats.append({"t_ms": round(t_ms + s * slot_ms, 1), "mouth": m_shape})
                 if pause_ms > 0.0:
                     beats.append({"t_ms": round(t_ms + word_ms, 1), "mouth": rest_mouth})
 
+            tok_reflex = seg_reflex if (is_stage and seg_first_token and seg_reflex) else None
+            seg_first_token = False
+
             tokens.append({
                 "text": word,
                 "stage": is_stage,
+                "reflex": tok_reflex,
                 "start_ms": round(t_ms, 1),
                 "end_ms": round(t_ms + word_ms + pause_ms, 1),
                 "speak_end_ms": round(t_ms + word_ms, 1),

@@ -908,15 +908,15 @@ Frame Time: 0.0333333
         self.assertEqual(get_base_texture_index("upper", "calm", 5), 4)
         self.assertEqual(get_base_texture_index("blink", "squeeze", 3), 7)
 
-        # 1. Verify all 350 generated overlays in a temp root
+        # 1. Verify all 400 generated overlays in a temp root
         with tempfile.TemporaryDirectory() as td:
             tmp_root = Path(td) / "PC_Faces"
             gen = generate_all_face_overlays(cfg=self.cfg, output_root=tmp_root)
             self.assertTrue(gen["ok"])
-            self.assertEqual(gen["count"], 350)
+            self.assertEqual(gen["count"], 400)
             st = list_face_assets_status(cfg=self.cfg, output_root=tmp_root)
             self.assertTrue(st["ok"])
-            self.assertEqual(st["present"], 350)
+            self.assertEqual(st["present"], 400)
             self.assertEqual(st["missing_count"], 0)
 
             # Verify PNG dimensions (256x256) and bounded face UV boxes across all 3 layers
@@ -961,17 +961,25 @@ Frame Time: 0.0333333
             self.assertTrue(qa_png.is_file())
             self.assertTrue(qa_png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
 
-        # 2. Verify emotive speech cadence:
-        #    - *stage directions* hold resting_mouth ("smile" for happy, "scowl" for angry)
-        #    - spoken words animate emotive shapes ("smile_open" for happy, "shout" for angry strong)
-        cad_happy = build_speech_cadence("*grins warmly* Hey, we made it!", words_per_sec=16.0, feeling="happy", intensity="moderate")
+        # 2. Verify viseme + emotive speech cadence + stage-direction reflex cues:
+        #    - *stage directions* hold resting_mouth and detect *coughs* -> "cough"
+        #    - "Oh! We have five boxes of food, Mom!" emits vis_o, vis_e, vis_fv, vis_m
+        cad_vis = build_speech_cadence("*coughs softly* Oh! We have five boxes of food, Mom!", words_per_sec=12.0, feeling="calm", intensity="moderate")
+        self.assertEqual(cad_vis["tokens"][0]["reflex"], "cough")
+        vis_mouths = {b["mouth"] for tok in cad_vis["tokens"][2:] for b in tok["beats"]}
+        self.assertIn("vis_o", vis_mouths)
+        self.assertIn("vis_e", vis_mouths)
+        self.assertIn("vis_fv", vis_mouths)
+        self.assertIn("vis_m", vis_mouths)
+
+        cad_happy = build_speech_cadence("*grins warmly* Hey, we made it!", words_per_sec=12.0, feeling="happy", intensity="strong")
         self.assertEqual(cad_happy["resting_mouth"], "smile")
         self.assertTrue(cad_happy["tokens"][0]["stage"])
         self.assertTrue(all(b["mouth"] == "smile" for b in cad_happy["tokens"][0]["beats"]))
         spoken_mouths = {b["mouth"] for tok in cad_happy["tokens"][2:] for b in tok["beats"]}
         self.assertIn("smile_open", spoken_mouths)
 
-        cad_angry = build_speech_cadence("*glares* Get back right now!", words_per_sec=16.0, feeling="angry", intensity="strong")
+        cad_angry = build_speech_cadence("*glares* Get back right now!", words_per_sec=12.0, feeling="angry", intensity="strong")
         self.assertEqual(cad_angry["resting_mouth"], "scowl")
         self.assertEqual(cad_angry["tokens"][0]["beats"][0]["mouth"], "scowl")
         angry_mouths = {b["mouth"] for tok in cad_angry["tokens"][1:] for b in tok["beats"]}
@@ -981,7 +989,8 @@ Frame Time: 0.0333333
         # 3. Verify live Workbench HTTP endpoints (face_catalog, 3-layer face_overlay, legacy kind compat, tones, cadence)
         cat_local = get_face_catalog(cfg=self.cfg)
         self.assertTrue(cat_local["status"]["ok"])
-        self.assertEqual(cat_local["status"]["present"], 350)
+        self.assertEqual(cat_local["status"]["present"], 400)
+        self.assertEqual(len(cat_local["activities"]), 4)
 
         mgr = WorkbenchManager(cfg=self.cfg)
         info = mgr.start(host="127.0.0.1", port=0)
@@ -991,7 +1000,8 @@ Frame Time: 0.0333333
                 cat_http = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(len(cat_http["feelings"]), 12)
                 self.assertEqual(len(cat_http["reflexes"]), 12)
-                self.assertEqual(cat_http["status"]["present"], 350)
+                self.assertEqual(len(cat_http["activities"]), 4)
+                self.assertEqual(cat_http["status"]["present"], 400)
 
             for qs in (
                 "body=male&tone=2&layer=upper&variant=angry",

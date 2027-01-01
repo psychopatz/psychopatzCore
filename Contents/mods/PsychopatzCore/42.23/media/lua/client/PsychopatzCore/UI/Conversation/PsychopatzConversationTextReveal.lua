@@ -107,6 +107,7 @@ function TextReveal.Start(message, opts)
         hasTicked = false,
         lastMouth = nil,
         lastIsStage = false,
+        lastReflexTok = 0,
         portrait = opts.portrait,
         body = opts.body,
         speakerID = opts.speakerID or (type(message) == "table" and message.speakerID) or nil,
@@ -172,8 +173,17 @@ function TextReveal.Sample(state, explicitNow)
         state.maxHoldAt = now + math.min(TextReveal.MAX_HOLD_MS, (state.schedule.totalDurationMs or 0) + 900)
     end
     local elapsed = math.max(0, now - (state.startedAt or now))
-    local mouth, visibleWords, isSpeaking, isStage, isDone = FacialCadence.SampleSpeech(state.schedule, elapsed)
+    local mouth, visibleWords, isSpeaking, isStage, isDone, stageReflex, tokIdx = FacialCadence.SampleSpeech(state.schedule, elapsed)
     state.visibleWords = visibleWords
+    if stageReflex and tokIdx ~= state.lastReflexTok then
+        state.lastReflexTok = tokIdx
+        if state.portrait and type(state.portrait.triggerFacialReflex) == "function" then
+            pcall(state.portrait.triggerFacialReflex, state.portrait, stageReflex, { now = now })
+        end
+        if state.body and Facial and type(Facial.TriggerBodyReflex) == "function" then
+            pcall(Facial.TriggerBodyReflex, state.body, stageReflex, { now = now })
+        end
+    end
     if isDone then
         state.complete = true
         state.lastMouth = nil

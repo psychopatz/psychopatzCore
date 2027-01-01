@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type {
+  ActivityBeat,
+  ActivitySpec,
   BodyType,
   FaceOverlayState,
   FeelingFaceSpec,
@@ -14,8 +16,133 @@ import type {
 
 const STAGE_SPLIT_RE = /(\*[^*]+\*)/g;
 const TOKEN_RE = /\S+/g;
-const OPEN_VOWEL_RE = /[aouAOU]/;
-const ANY_VOWEL_RE = /[aeiouyAEIOUY]+/g;
+const MIN_VISEME_DWELL_MS = 75;
+const PRIMARY_VOWEL_SHAPES = new Set([
+  'vis_o',
+  'vis_e',
+  'talk_wide',
+  'smile_open',
+  'frown_open',
+  'shout',
+  'gasp',
+  'gag',
+  'grit_open',
+]);
+
+const STAGE_REFLEX_HINTS: [string, string][] = [
+  ['sneez', 'sneeze'],
+  ['achoo', 'sneeze'],
+  ['cough', 'cough'],
+  ['yawn', 'yawn'],
+  ['laugh', 'laugh'],
+  ['chuckl', 'laugh'],
+  ['giggl', 'laugh'],
+  ['sob', 'cry'],
+  ['weep', 'cry'],
+  ['cries', 'cry'],
+  ['crying', 'cry'],
+  ['winc', 'pain'],
+  ['groan', 'pain'],
+  ['flinch', 'gasp'],
+  ['gasp', 'gasp'],
+  ['shiver', 'shiver'],
+  ['trembl', 'shiver'],
+  ['gag', 'gag'],
+  ['retch', 'gag'],
+  ['kiss', 'kiss'],
+  ['shout', 'shout'],
+  ['yell', 'shout'],
+];
+
+function detectStageReflex(segText: string): string | null {
+  const low = (segText || '').toLowerCase();
+  for (const [needle, rx] of STAGE_REFLEX_HINTS) {
+    if (low.includes(needle)) return rx;
+  }
+  return null;
+}
+
+function extractWordVisemes(
+  core: string,
+  isExclaim: boolean,
+  feelingSpec: FeelingFaceSpec,
+  intensity: FeelingIntensity
+): string[] {
+  const low = core.toLowerCase();
+  if (!low) return [feelingSpec.resting_mouth || 'neutral'];
+  const wideMouth = intensity === 'strong' || isExclaim ? feelingSpec.strong_wide : feelingSpec.speak_wide;
+  const halfMouth = feelingSpec.speak_half || 'talk_half';
+  const eShape =
+    feelingSpec.id === 'angry' || feelingSpec.id === 'annoyed' || feelingSpec.id === 'disgust'
+      ? 'grit_open'
+      : feelingSpec.family === 'positive' && intensity === 'strong'
+        ? 'smile_open'
+        : 'vis_e';
+  const aShape = wideMouth || 'talk_wide';
+  const oShape = feelingSpec.id === 'afraid' && intensity === 'strong' ? 'gasp' : 'vis_o';
+
+  const raw: string[] = [];
+  for (let i = 0; i < low.length; ) {
+    const ch = low[i];
+    const dig = low.slice(i, i + 2);
+    let v: string | null = null;
+    let step = 1;
+    if (dig === 'ph') {
+      v = 'vis_fv';
+      step = 2;
+    } else if (dig === 'oo' || dig === 'ou' || dig === 'ow') {
+      v = oShape;
+      step = 2;
+    } else if (dig === 'ee' || dig === 'ea' || dig === 'ie' || dig === 'ei') {
+      v = eShape;
+      step = 2;
+    } else if (dig === 'th' || dig === 'sh' || dig === 'ch') {
+      v = halfMouth;
+      step = 2;
+    } else if (ch === 'm' || ch === 'b' || ch === 'p') {
+      v = 'vis_m';
+    } else if (ch === 'f' || ch === 'v') {
+      v = 'vis_fv';
+    } else if (ch === 'o' || ch === 'u' || ch === 'w') {
+      v = oShape;
+    } else if (ch === 'e' || ch === 'i' || ch === 'y') {
+      if (ch === 'e' && i === low.length - 1 && low.length > 2) {
+        v = null;
+      } else {
+        v = eShape;
+      }
+    } else if (ch === 'a') {
+      v = aShape;
+    } else {
+      v = halfMouth;
+    }
+    if (v && (!raw.length || raw[raw.length - 1] !== v)) {
+      raw.push(v);
+    }
+    i += step;
+  }
+
+  if (!raw.length) return [halfMouth];
+  if (raw.length <= 3) return raw;
+  const vowelSet = new Set([
+    aShape,
+    oShape,
+    eShape,
+    'vis_o',
+    'vis_e',
+    'talk_wide',
+    'smile_open',
+    'frown_open',
+    'shout',
+    'gasp',
+  ]);
+  const inner = raw.slice(1, -1);
+  const mid = inner.find((x) => vowelSet.has(x)) || raw[Math.floor(raw.length / 2)];
+  const picked = [raw[0]];
+  if (mid !== picked[picked.length - 1]) picked.push(mid);
+  if (raw[raw.length - 1] !== picked[picked.length - 1]) picked.push(raw[raw.length - 1]);
+  return picked.slice(0, 3);
+}
 
 export const DEFAULT_CALM_FEELING: FeelingFaceSpec = {
   id: 'calm',
@@ -46,8 +173,6 @@ export function buildSpeechCadenceLocal(
   const wps = Math.max(4, Math.min(40, Number(wordsPerSec) || 15));
   const baseWordMs = 1000 / wps;
   const restMouth = feelingSpec.resting_mouth || 'neutral';
-  const halfMouth = feelingSpec.speak_half || 'talk_half';
-  const wideMouth = intensity === 'strong' ? feelingSpec.strong_wide : feelingSpec.speak_wide;
 
   const tokens: SpeechToken[] = [];
   let tMs = 0;
@@ -56,6 +181,8 @@ export function buildSpeechCadenceLocal(
   for (const seg of segments) {
     if (!seg) continue;
     const isStage = seg.length >= 2 && seg.startsWith('*') && seg.endsWith('*') && !seg.startsWith('**');
+    const segReflex = isStage ? detectStageReflex(seg) : null;
+    let firstInStage = true;
     TOKEN_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = TOKEN_RE.exec(seg)) !== null) {
@@ -77,26 +204,38 @@ export function buildSpeechCadenceLocal(
       if (isStage || !core) {
         beats.push({ t_ms: Math.round(tMs * 10) / 10, mouth: restMouth });
       } else {
-        const vowelMatches = core.match(ANY_VOWEL_RE);
-        const syllables = Math.max(1, Math.min(3, vowelMatches ? vowelMatches.length : 1));
-        const widePrimary = OPEN_VOWEL_RE.test(core) || word.endsWith('!');
-        const emWide = word.endsWith('!') ? feelingSpec.strong_wide : wideMouth;
-        const slotMs = wordMs / syllables;
-        for (let s = 0; s < syllables; s++) {
-          let mouth: string;
-          if (s === 0) mouth = widePrimary ? emWide : halfMouth;
-          else if (s === 1) mouth = widePrimary ? halfMouth : emWide;
-          else mouth = halfMouth;
-          beats.push({ t_ms: Math.round((tMs + s * slotMs) * 10) / 10, mouth });
+        const visemes = extractWordVisemes(core, word.endsWith('!'), feelingSpec, intensity);
+        let maxSlots =
+          core.length <= 2 || wordMs < MIN_VISEME_DWELL_MS
+            ? 1
+            : Math.max(2, Math.min(visemes.length, Math.round(wordMs / 55)));
+        maxSlots = Math.max(1, Math.min(visemes.length, maxSlots));
+        let chosen: string[];
+        if (maxSlots >= visemes.length) {
+          chosen = visemes;
+        } else if (maxSlots === 1) {
+          const startsW = core.toLowerCase().startsWith('w');
+          const vowelHit = visemes.find((v) => PRIMARY_VOWEL_SHAPES.has(v) && (v !== 'vis_o' || !startsW));
+          chosen = [vowelHit || visemes[0]];
+        } else {
+          chosen = visemes.slice(0, maxSlots);
+        }
+        const slotMs = wordMs / Math.max(1, chosen.length);
+        for (let s = 0; s < chosen.length; s++) {
+          beats.push({ t_ms: Math.round((tMs + s * slotMs) * 10) / 10, mouth: chosen[s] });
         }
         if (pauseMs > 0) {
           beats.push({ t_ms: Math.round((tMs + wordMs) * 10) / 10, mouth: restMouth });
         }
       }
 
+      const tokReflex = isStage && firstInStage && segReflex ? segReflex : null;
+      firstInStage = false;
+
       tokens.push({
         text: word,
         stage: isStage,
+        reflex: tokReflex,
         start_ms: Math.round(tMs * 10) / 10,
         end_ms: Math.round((tMs + wordMs + pauseMs) * 10) / 10,
         speak_end_ms: Math.round((tMs + wordMs) * 10) / 10,
@@ -206,6 +345,33 @@ export function sampleReflexSequence(reflex: ReflexSpec, elapsedMs: number): Sam
     }
   }
   return { beat: reflex.beats[reflex.beats.length - 1], done: true, totalDurationMs: total };
+}
+
+export interface SampledActivityFrame {
+  beat: ActivityBeat;
+  done: boolean;
+}
+
+export function sampleActivitySequence(activity: ActivitySpec, elapsedMs: number): SampledActivityFrame {
+  let total = 0;
+  for (const b of activity.beats) total += b.dur_ms;
+  if (!activity.beats.length || total <= 0) {
+    return { beat: { dur_ms: 0, upper: null, blink: null, mouth: 'neutral' }, done: true };
+  }
+  let t = Math.max(0, elapsedMs);
+  if (activity.loop) {
+    t = t % total;
+  } else if (t >= total) {
+    return { beat: activity.beats[activity.beats.length - 1], done: true };
+  }
+  let acc = 0;
+  for (const b of activity.beats) {
+    acc += b.dur_ms;
+    if (t < acc) {
+      return { beat: b, done: false };
+    }
+  }
+  return { beat: activity.beats[activity.beats.length - 1], done: !activity.loop };
 }
 
 // ---------------------------------------------------------------------------

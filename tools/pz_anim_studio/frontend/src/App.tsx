@@ -5,12 +5,14 @@ import {
   buildSpeechCadenceLocal,
   clearFaceImageCache,
   DEFAULT_CALM_FEELING,
+  sampleActivitySequence,
   sampleReflexSequence,
   sampleSpeechCadence,
 } from './faceSpeech';
 import { ImportDrawer } from './ImportDrawer';
 import { Timeline } from './Timeline';
 import type {
+  ActivitySpec,
   ActorKey,
   BlinkVariant,
   BodyMeshPayload,
@@ -197,6 +199,8 @@ export default function App() {
   const [autoBlinkNow, setAutoBlinkNow] = useState(false);
   const [activeReflexId, setActiveReflexId] = useState<string | null>(null);
   const [reflexElapsedMs, setReflexElapsedMs] = useState(0);
+  const [activeActivityId, setActiveActivityId] = useState<string | null>(null);
+  const [activityElapsedMs, setActivityElapsedMs] = useState(0);
   const [faceAssetNonce, setFaceAssetNonce] = useState(0);
   const [faceAssetsStatus, setFaceAssetsStatus] = useState<FaceAssetsStatus | null>(null);
   const [speechText, setSpeechText] = useState(SPEECH_TEST_PRESETS[0].text);
@@ -265,6 +269,11 @@ export default function App() {
     return (faceCatalog?.reflexes || []).find((r) => r.id === activeReflexId) || null;
   }, [faceCatalog, activeReflexId]);
 
+  const activeActivity = useMemo<ActivitySpec | null>(() => {
+    if (!activeActivityId) return null;
+    return (faceCatalog?.activities || []).find((a) => a.id === activeActivityId) || null;
+  }, [faceCatalog, activeActivityId]);
+
   // Feeling-modulated natural blinking loop (afraid blinks fast, sad blinks slow, sleep holds closed)
   useEffect(() => {
     if (!autoBlinkOn || !showSkinTexture || skinVariant !== 'human' || activeReflex?.sustained) {
@@ -321,6 +330,26 @@ export default function App() {
     return () => cancelAnimationFrame(rafId);
   }, [activeReflex]);
 
+  // Looping consumable activity runner (Eat / Drink / Smoke / Pills)
+  useEffect(() => {
+    if (!activeActivity) return;
+    let rafId = 0;
+    const startedAt = performance.now();
+    const step = (now: number) => {
+      const elapsed = now - startedAt;
+      const sampled = sampleActivitySequence(activeActivity, elapsed);
+      if (sampled.done) {
+        setActiveActivityId(null);
+        setActivityElapsedMs(0);
+        return;
+      }
+      setActivityElapsedMs(elapsed);
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeActivity]);
+
   // Word-by-word streaming speech reveal + 1:1 emotive lip-sync timer
   useEffect(() => {
     if (!speechRunning || !activeCadence) return;
@@ -350,6 +379,11 @@ export default function App() {
     [activeReflex, reflexElapsedMs]
   );
 
+  const sampledActivity = useMemo(
+    () => (activeActivity ? sampleActivitySequence(activeActivity, activityElapsedMs) : null),
+    [activeActivity, activityElapsedMs]
+  );
+
   const faceStateA = useMemo<FaceOverlayState>(() => {
     if (sampledReflex && !sampledReflex.done) {
       return {
@@ -358,15 +392,23 @@ export default function App() {
         mouth: sampledReflex.beat.mouth,
       };
     }
-    const upper = manualUpperOverride || currentFeeling.upper || 'calm';
+    const baseUpper = manualUpperOverride || currentFeeling.upper || 'calm';
+    if (sampledActivity && !sampledActivity.done) {
+      return {
+        upper: sampledActivity.beat.upper || baseUpper,
+        blink: sampledActivity.beat.blink ?? (manualBlinkOverride ?? (autoBlinkNow ? 'blink' : null)),
+        mouth: sampledActivity.beat.mouth,
+      };
+    }
     const mouth =
       speechRunning && activeCadence
         ? sampledSpeech.mouth
         : manualMouthOverride || currentFeeling.resting_mouth || 'neutral';
     const blink: BlinkVariant = manualBlinkOverride ?? (autoBlinkNow ? 'blink' : null);
-    return { upper, blink, mouth };
+    return { upper: baseUpper, blink, mouth };
   }, [
     sampledReflex,
+    sampledActivity,
     manualUpperOverride,
     manualMouthOverride,
     manualBlinkOverride,
@@ -393,6 +435,7 @@ export default function App() {
       setShowSkinTexture(true);
       setSkinVariant('human');
       setActiveReflexId(null);
+      setActiveActivityId(null);
       setManualMouthOverride('');
       setActiveCadence(cadence);
       setSpeechElapsedMs(0);
@@ -418,7 +461,7 @@ export default function App() {
 
   const speechCaption = useMemo<SpeechCaptionOverlay | null>(() => {
     const hasWords = Boolean(activeCadence && activeCadence.tokens.length > 0 && sampledSpeech.visibleCount > 0);
-    if (!hasWords && !activeReflex) return null;
+    if (!hasWords && !activeReflex && !activeActivity) return null;
     return {
       tokens: activeCadence?.tokens || [],
       visibleCount: hasWords ? sampledSpeech.visibleCount : 0,
@@ -427,7 +470,7 @@ export default function App() {
       showCursor: showSpeechCursor,
       feelingLabel: currentFeeling.label,
       intensity: feelingIntensity,
-      activeReflexLabel: activeReflex?.label || null,
+      activeReflexLabel: activeReflex?.label || activeActivity?.label || null,
       upper: faceStateA.upper,
       mouth: faceStateA.mouth,
       blink: faceStateA.blink,
@@ -441,6 +484,7 @@ export default function App() {
     currentFeeling.label,
     feelingIntensity,
     activeReflex,
+    activeActivity,
     faceStateA,
     skipSpeechPreview,
   ]);
@@ -1347,11 +1391,60 @@ export default function App() {
 
                 <div className="card">
                   <h3>
-                    Word-by-Word Emotive Lip-Sync
+                    Consumable Activities (Looping)
+                    <span style={{ color: activeActivity ? '#5be09d' : '#8a9bb8' }}>
+                      {activeActivity ? activeActivity.label.toUpperCase() : 'IDLE'}
+                    </span>
+                  </h3>
+                  <div className="row" style={{ flexWrap: 'wrap' }}>
+                    {(faceCatalog?.activities || []).map((act) => (
+                      <button
+                        key={act.id}
+                        className={activeActivityId === act.id ? 'active' : ''}
+                        onClick={() => {
+                          setShowMesh(true);
+                          setShowSkinTexture(true);
+                          setSkinVariant('human');
+                          if (activeActivityId === act.id) {
+                            setActiveActivityId(null);
+                            setStatusNote('Stopped activity');
+                            return;
+                          }
+                          setSpeechRunning(false);
+                          setActiveReflexId(null);
+                          setActivityElapsedMs(0);
+                          setActiveActivityId(act.id);
+                          setStatusNote(`Activity: ${act.label} (${act.triggers.join(', ')})`);
+                          if (autoLoadEmotionClip && act.preview_clip) {
+                            void loadDiskClips(act.preview_clip, clipInputB);
+                          }
+                        }}
+                        title={`Triggers: ${act.triggers.join(', ')}`}
+                      >
+                        {act.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="card">
+                  <h3>
+                    Word-by-Word Viseme Lip-Sync
                     <span style={{ color: speechRunning ? '#5be09d' : '#8a9bb8' }}>
                       {speechRunning ? 'SPEAKING' : 'IDLE'}
                     </span>
                   </h3>
+                  <div className="row" style={{ marginBottom: 4 }}>
+                    <button
+                      onClick={() => {
+                        const line = '*coughs softly* Oh! We have five boxes of food, Mom!';
+                        setSpeechText(line);
+                        startSpeechPreview(line);
+                      }}
+                    >
+                      Viseme Test (O/E/F/M/A)
+                    </button>
+                  </div>
                   <label className="field-label">
                     Line (*stage directions* stay silent on {currentFeeling.resting_mouth})
                   </label>
@@ -1460,7 +1553,7 @@ export default function App() {
                   <button
                     style={{ width: '100%', marginTop: 7 }}
                     onClick={async () => {
-                      setStatusNote('Regenerating 350 PC_Faces PNGs...');
+                      setStatusNote('Regenerating 400 PC_Faces PNGs...');
                       try {
                         const res = await api.regenerateFaceAssets();
                         clearFaceImageCache();
@@ -1474,7 +1567,7 @@ export default function App() {
                       }
                     }}
                   >
-                    Regenerate 350 PC_Faces PNGs
+                    Regenerate 400 PC_Faces PNGs
                   </button>
                 </div>
               </>

@@ -47,6 +47,22 @@ export interface ReflexSpec {
   beats: ReflexBeat[];
 }
 
+export interface ActivityBeat {
+  dur_ms: number;
+  upper: string | null;
+  blink: BlinkVariant;
+  mouth: string;
+}
+
+export interface ActivitySpec {
+  id: string;
+  label: string;
+  loop: boolean;
+  triggers: string[];
+  preview_clip: string;
+  beats: ActivityBeat[];
+}
+
 export interface SpeechBeat {
   t_ms: number;
   mouth: string;
@@ -55,6 +71,7 @@ export interface SpeechBeat {
 export interface SpeechToken {
   text: string;
   stage: boolean;
+  reflex?: string | null;
   start_ms: number;
   end_ms: number;
   speak_end_ms: number;
@@ -90,6 +107,7 @@ export interface FaceAssetsStatus {
 export interface FaceCatalogResponse {
   feelings: FeelingFaceSpec[];
   reflexes: ReflexSpec[];
+  activities?: ActivitySpec[];
   intensities: FeelingIntensity[];
   layers: {
     upper: string[];

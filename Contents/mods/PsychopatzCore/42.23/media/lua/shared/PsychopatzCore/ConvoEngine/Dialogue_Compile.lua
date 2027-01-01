@@ -119,6 +119,7 @@ local function normalizePerformance(rawPerf)
         "voiceEvent", "voice", "feeling", "feelingIntensity",
         "choreographyEvent", "choreographyContext",
         "durationMs", "allowInCombat", "requiresPhysicalContact",
+        "reflex", "facial",
     }
     for i = 1, #fields do
         local k = fields[i]

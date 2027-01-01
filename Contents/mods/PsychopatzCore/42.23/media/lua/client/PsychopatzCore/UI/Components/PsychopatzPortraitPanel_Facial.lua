@@ -123,6 +123,21 @@ local function cloneToWorkingDescriptor(panel, srcDesc)
     return working
 end
 
+local PREWARMED_TONES = {}
+
+local function prewarmVisemeTextures(isFemale, toneIndex)
+    if not Texture or type(Texture.getSharedTexture) ~= "function" then return end
+    local gdir = isFemale == true and "F" or "M"
+    local toneNum = Catalog.NormalizeToneIndex(toneIndex) + 1
+    local key = gdir .. ":" .. tostring(toneNum)
+    if PREWARMED_TONES[key] then return end
+    PREWARMED_TONES[key] = true
+    local list = Catalog.PREWARM_VISEMES or {}
+    for i = 1, #list do
+        pcall(Texture.getSharedTexture, "media/textures/Body/PC_Faces/" .. gdir .. "/Mouth/" .. list[i] .. "_" .. tostring(toneNum) .. ".png")
+    end
+end
+
 local function ensureFacialState(panel)
     if panel._facialState then return panel._facialState end
     local fSpec = Catalog.GetFeeling("calm")
@@ -132,25 +147,31 @@ local function ensureFacialState(panel)
         intensity = "moderate",
         speech = nil,
         speechStartedAt = 0,
+        lastSpeechReflexTok = 0,
         mouthOverride = nil,
         reflex = nil,
         reflexStartedAt = 0,
+        activity = nil,
+        activityId = nil,
+        activityStartedAt = 0,
         manual = nil,
         autoBlink = true,
         nextBlinkAt = now + nextBlinkDelayMs(fSpec),
         blinkUntil = 0,
         lastStepAt = 0,
-        lastSig = nil,
+        disabledApplied = false,
         dirty = true,
         activeSlots = {},
         occlusion = {},
-        kind = nil,       -- "detached_body" | "working_desc" | "equipment_body" | "direct_visual"
-        targetObj = nil,  -- panel-owned body or descriptor
+        kind = nil,
+        targetObj = nil,
         isFemale = false,
         toneIndex = 0,
-        lastUpper = "calm",
+        lastAppliedFemale = nil,
+        lastAppliedTone = -1,
+        lastUpper = nil,
         lastBlink = nil,
-        lastMouth = "neutral",
+        lastMouth = nil,
     }
     panel._facialState = st
     Facial.RegisterPortrait(panel)
@@ -199,9 +220,13 @@ end
 function Window:bindFacialTarget(character, spec, sourceDescriptor)
     local st = ensureFacialState(self)
     st.speech = nil
+    st.lastSpeechReflexTok = 0
     st.mouthOverride = nil
     st.reflex = nil
-    st.lastSig = nil
+    st.activity = nil
+    st.activityId = nil
+    st.disabledApplied = false
+    st.lastAppliedTone = -1
     st.dirty = true
     st.activeSlots = {}
     st.kind = nil
@@ -233,6 +258,7 @@ function Window:bindFacialTarget(character, spec, sourceDescriptor)
 
     st.isFemale, st.toneIndex = resolveToneAndGender(st.targetObj or character or sourceDescriptor, spec)
     Packs.InspectOcclusion(character or sourceDescriptor or spec, st.occlusion)
+    prewarmVisemeTextures(st.isFemale, st.toneIndex)
     return st.targetObj ~= nil
 end
 
@@ -263,9 +289,36 @@ function Window:startFacialSpeech(text, opts)
         wordsPerSec = opts.wordsPerSec,
     })
     st.speechStartedAt = nowMs(opts.now)
+    st.lastSpeechReflexTok = 0
     st.mouthOverride = nil
     st.dirty = true
     return st.speech
+end
+
+function Window:setFacialActivity(activityID, opts)
+    local st = ensureFacialState(self)
+    if not activityID or activityID == "" then
+        st.activity = nil
+        st.activityId = nil
+        st.dirty = true
+        return true
+    end
+    local act = Packs.GetActivity(activityID)
+    if not act then return false end
+    opts = type(opts) == "table" and opts or {}
+    st.activity = act
+    st.activityId = act.id
+    st.activityStartedAt = nowMs(opts.now)
+    st.dirty = true
+    return true
+end
+
+function Window:clearFacialActivity()
+    local st = ensureFacialState(self)
+    st.activity = nil
+    st.activityId = nil
+    st.dirty = true
+    return true
 end
 
 function Window:setFacialMouthOverride(mouthVariant, isStage)
@@ -318,6 +371,8 @@ function Window:clearFacialManualOverride()
     local st = ensureFacialState(self)
     st.manual = nil
     st.reflex = nil
+    st.activity = nil
+    st.activityId = nil
     st.dirty = true
     return true
 end
@@ -333,6 +388,7 @@ function Window:getFacialDebugState()
         mouth = st.lastMouth,
         speaking = st.speech ~= nil or st.mouthOverride ~= nil,
         reflex = st.reflex and st.reflex.id or nil,
+        activity = st.activityId,
         targetKind = st.kind,
         toneIndex = st.toneIndex,
         isFemale = st.isFemale,
@@ -367,23 +423,23 @@ function Window:stepFacial(explicitNow)
     local st = self._facialState
     if not st or not st.targetObj then return false end
     if not Facial.IsPortraitFacesEnabled() then
-        if st.lastSig ~= "__disabled__" then
+        if not st.disabledApplied then
             local okHV, hv = safeCall(st.targetObj, "getHumanVisual")
             if okHV and hv then
                 local stripped = Facial.StripAllFromHumanVisual(hv, st.activeSlots)
-                if stripped then
-                    pushTargetToModel(self, st)
-                end
+                if stripped then pushTargetToModel(self, st) end
             end
-            st.lastSig = "__disabled__"
+            st.disabledApplied = true
             st.dirty = false
             st.lastUpper = nil
             st.lastBlink = nil
             st.lastMouth = nil
+            st.lastAppliedTone = -1
             return true
         end
         return false
     end
+    st.disabledApplied = false
     local now = nowMs(explicitNow)
     local minStep = tonumber(self._facialStepIntervalMs) or FACIAL_STEP_MIN_MS
     if explicitNow == nil and not st.dirty and (now - (st.lastStepAt or 0)) < minStep then
@@ -414,18 +470,40 @@ function Window:stepFacial(explicitNow)
             mouth = rMth or mouth
         end
     else
+        local speakingActive = false
         if st.mouthOverride then
             mouth = st.mouthOverride
+            speakingActive = true
         elseif st.speech then
-            local mShape, _, _, _, sDone = Cadence.SampleSpeech(st.speech, now - st.speechStartedAt)
+            local mShape, _, _, _, sDone, stageReflex, tokIdx = Cadence.SampleSpeech(st.speech, now - st.speechStartedAt)
+            if stageReflex and tokIdx ~= st.lastSpeechReflexTok then
+                st.lastSpeechReflexTok = tokIdx
+                local rx = Packs.GetReflex(stageReflex)
+                if rx then
+                    st.reflex = rx
+                    st.reflexStartedAt = now
+                end
+            end
             if sDone then
                 st.speech = nil
                 mouth = fSpec.restingMouth
             else
                 mouth = mShape
+                speakingActive = true
             end
         end
-        if st.autoBlink ~= false then
+        if not speakingActive and st.activity then
+            local aUp, aBlk, aMth, aDone = Cadence.SampleActivity(st.activity, now - st.activityStartedAt)
+            if aDone then
+                st.activity = nil
+                st.activityId = nil
+            else
+                if aUp then upper = aUp end
+                if aBlk then blink = aBlk end
+                if aMth then mouth = aMth end
+            end
+        end
+        if st.autoBlink ~= false and blink == nil then
             if st.blinkUntil > 0 and now < st.blinkUntil then
                 blink = "blink"
             elseif st.blinkUntil > 0 and now >= st.blinkUntil then
@@ -438,16 +516,13 @@ function Window:stepFacial(explicitNow)
         end
     end
 
-    st.lastUpper = upper
-    st.lastBlink = blink
-    st.lastMouth = mouth
-
-    local sig = tostring(st.isFemale) .. "|" .. tostring(st.toneIndex) .. "|"
-        .. tostring(upper or "") .. "|" .. tostring(blink or "") .. "|" .. tostring(mouth or "")
-        .. "|" .. tostring(st.occlusion.mouthOccluded) .. "|" .. tostring(st.occlusion.eyesOccluded)
-        .. "|" .. tostring(st.occlusion.hasCustomFace)
-
-    if st.lastSig == sig and not st.dirty then
+    if not st.dirty
+        and st.lastAppliedFemale == st.isFemale
+        and st.lastAppliedTone == st.toneIndex
+        and st.lastUpper == upper
+        and st.lastBlink == blink
+        and st.lastMouth == mouth
+    then
         return false
     end
 
@@ -461,7 +536,11 @@ function Window:stepFacial(explicitNow)
     })
 
     local changed = Facial.ApplyResolvedToHumanVisual(hv, st.activeSlots, resolved)
-    st.lastSig = sig
+    st.lastAppliedFemale = st.isFemale
+    st.lastAppliedTone = st.toneIndex
+    st.lastUpper = upper
+    st.lastBlink = blink
+    st.lastMouth = mouth
     st.dirty = false
     if changed then
         pushTargetToModel(self, st)

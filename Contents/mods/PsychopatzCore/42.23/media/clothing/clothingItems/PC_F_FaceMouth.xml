@@ -107,4 +107,29 @@
 	<m_BaseTextures>Body/PC_Faces/F/Mouth/gag_3</m_BaseTextures>
 	<m_BaseTextures>Body/PC_Faces/F/Mouth/gag_4</m_BaseTextures>
 	<m_BaseTextures>Body/PC_Faces/F/Mouth/gag_5</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_o_1</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_o_2</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_o_3</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_o_4</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_o_5</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_e_1</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_e_2</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_e_3</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_e_4</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_e_5</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_fv_1</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_fv_2</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_fv_3</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_fv_4</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_fv_5</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_m_1</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_m_2</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_m_3</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_m_4</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/vis_m_5</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/chew_1</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/chew_2</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/chew_3</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/chew_4</m_BaseTextures>
+	<m_BaseTextures>Body/PC_Faces/F/Mouth/chew_5</m_BaseTextures>
 </clothingItem>
