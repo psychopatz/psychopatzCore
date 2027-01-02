@@ -3672,9 +3672,104 @@ local function auditAllPools(ownerFilter)
             flagged[#flagged + 1] = { poolID = "surface.lexicon.audit", owner = normOwner or "all", findingCount = #sa.issues, findings = sFindings }
         end
     end
+
+    -- Phase 5 AmbientCircleRunner & DialogueStories audit:
+    -- closed-end leaves, score >= 85, EN+TL overlay parity, valid registered animations.
+    local ambientStoryCount, ambientProviderCount = 0, 0
+    local okAC, AmbientCircle = pcall(require, "PsychopatzCore/ConvoEngine/AmbientCircleRunner")
+    if okAC and type(AmbientCircle) == "table" and type(AmbientCircle.ListStoryProviders) == "function" then
+        ambientProviderCount = #(AmbientCircle.ListStoryProviders() or {})
+    end
+    local okPerf, PerfAnim = pcall(require, "PsychopatzCore/Performance/PsychopatzPerformanceAnimations")
+    local tlOverlay = (Dialogue and type(Dialogue._overlays) == "table" and type(Dialogue._overlays.TL) == "table")
+        and Dialogue._overlays.TL or {}
+    if Stories and type(Stories._stories) == "table" then
+        local storyFindings = {}
+        local function checkAnim(perf, loc)
+            if type(perf) ~= "table" or not (okPerf and type(PerfAnim) == "table" and type(PerfAnim.ResolvePortrait) == "function") then return end
+            local animID = perf.bodyAnim or perf.gesture or perf.portraitAnim
+            if type(animID) == "string" and animID ~= "" and not PerfAnim.ResolvePortrait(animID) then
+                storyFindings[#storyFindings + 1] = { kind = "ambient_unknown_anim", variant = loc, detail = animID }
+            end
+        end
+        local function walkRepliesForTLAndAnim(choices, sid)
+            for ci = 1, #(choices or {}) do
+                local ch = choices[ci]
+                checkAnim(ch.playerPerformance, sid .. ":" .. tostring(ch.id))
+                for ri = 1, #(ch.replies or {}) do
+                    local r = ch.replies[ri]
+                    checkAnim(r.performance, sid .. ":" .. tostring(r.id))
+                    local rid = tostring(r.id or "")
+                    if rid ~= "" and not string.find(rid, "^sub_") and not string.find(rid, "core%.sub%.") then
+                        -- Only enforce TL overlay on story-owned replies (fragments have their own overlays)
+                        if (string.find(sid, "^core%.ambient%.") or string.find(sid, "^dt%.caravan%."))
+                            and not string.find(rid, "^amb_.*_sub_") and not string.find(rid, "^dt_cb_.*_sub_")
+                            and tlOverlay[rid] == nil
+                        then
+                            storyFindings[#storyFindings + 1] = { kind = "ambient_missing_tl", variant = rid, detail = sid }
+                        end
+                    end
+                    if type(r.choices) == "table" and #r.choices > 0 then
+                        -- Nested fragment choices checked for closed-end leaves by QualityAudit
+                        for ni = 1, #r.choices do
+                            checkAnim(r.choices[ni].playerPerformance, sid .. ":" .. tostring(r.choices[ni].id))
+                        end
+                    end
+                end
+            end
+        end
+        for sid, s in pairs(Stories._stories) do
+            local isAmbientStory = (string.find(sid, "^core%.ambient%.") ~= nil)
+                or (string.find(sid, "^dt%.caravan%.") ~= nil)
+                or (type(s.trigger) == "table" and s.trigger.intent == "AMBIENT_BANTER")
+            if isAmbientStory and (not normOwner or s.owner == normOwner) then
+                ambientStoryCount = ambientStoryCount + 1
+                if QualityAudit and type(QualityAudit.ScoreStory) == "function" then
+                    local rep = QualityAudit.ScoreStory(sid)
+                    if type(rep) == "table" then
+                        if (tonumber(rep.score) or 0) < 85 then
+                            storyFindings[#storyFindings + 1] = { kind = "ambient_story_below_floor", variant = sid, detail = tostring(rep.score) }
+                        end
+                        for ii = 1, #(rep.issues or {}) do
+                            if rep.issues[ii].severity == "error" then
+                                storyFindings[#storyFindings + 1] = { kind = "ambient_story_error", variant = sid, detail = tostring(rep.issues[ii].kind) }
+                            end
+                        end
+                    end
+                end
+                local openPool = s.openingPoolID and Dialogue and Dialogue._pools and Dialogue._pools[s.openingPoolID] or nil
+                for oi = 1, #(openPool and openPool.variants or {}) do
+                    local ov = openPool.variants[oi]
+                    checkAnim(ov.performance, sid .. ":" .. tostring(ov.id))
+                    if (string.find(sid, "^core%.ambient%.") or string.find(sid, "^dt%.caravan%."))
+                        and ov.id and tlOverlay[ov.id] == nil
+                    then
+                        storyFindings[#storyFindings + 1] = { kind = "ambient_missing_tl", variant = ov.id, detail = sid }
+                    end
+                end
+                walkRepliesForTLAndAnim(s.choices, sid)
+            end
+        end
+        if #storyFindings > 0 then
+            totalFindings = totalFindings + #storyFindings
+            for fi = 1, #storyFindings do
+                local fk = storyFindings[fi].kind
+                byKind[fk] = (byKind[fk] or 0) + 1
+            end
+            flagged[#flagged + 1] = {
+                poolID = "ambient.circle.stories",
+                owner = normOwner or "all",
+                findingCount = #storyFindings,
+                findings = storyFindings,
+            }
+        end
+    end
+
     return {
         ownerFilter = normOwner,
         poolCount = #ids,
+        ambientStoryCount = ambientStoryCount,
+        ambientProviderCount = ambientProviderCount,
         flaggedPools = #flagged,
         totalFindings = totalFindings,
         totalInfo = totalInfo,

@@ -367,7 +367,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                 for f in rep["findings"][:20]:
                     print(f"  [{f['owner']}] {f['source']} ({f['code']}): {f['text']!r}")
         ui_audit_failed = bool(args.strict and rep["findingCount"] > 0)
-        if not args.audit_affordances:
+        if not args.audit_affordances and not args.audit_all and not args.audit_pool:
             return 1 if ui_audit_failed else 0
 
     if args.run_scenarios:
@@ -1046,12 +1046,17 @@ def main(argv: Optional[list[str]] = None) -> int:
                 for f in audit.get("findings") or []:
                     print(f"  - {f.get('kind')} var={f.get('variant', '-')} { {k: v for k, v in f.items() if k not in ('kind', 'variant')} or '' }")
             else:
-                print(f"Audit ALL (repo={args.repo}, {audit.get('poolCount', 0)} pools): flagged={audit.get('flaggedPools', 0)}, findings={audit.get('totalFindings', 0)}, info={audit.get('totalInfo', 0)}")
+                print(
+                    f"Audit ALL (repo={args.repo}, {audit.get('poolCount', 0)} pools, "
+                    f"ambientStories={audit.get('ambientStoryCount', 0)}, "
+                    f"ambientProviders={audit.get('ambientProviderCount', 0)}): "
+                    f"flagged={audit.get('flaggedPools', 0)}, findings={audit.get('totalFindings', 0)}, info={audit.get('totalInfo', 0)}"
+                )
                 for k, cnt in sorted((audit.get("byKind") or {}).items()):
                     print(f"  {k:24s} {cnt}")
                 for item in (audit.get("topFlagged") or [])[:10]:
                     print(f"  top: {item['poolID']} ({item['findingCount']})")
-            return 1 if (args.strict and (audit.get("findingCount", 0) or audit.get("totalFindings", 0)) > 0) else 0
+            return 1 if (ui_audit_failed or (args.strict and (audit.get("findingCount", 0) or audit.get("totalFindings", 0)) > 0)) else 0
         if args.sweep:
             res = client.send({"cmd": "SWEEP_POOL", "npcId": active_npc["id"], "poolID": args.sweep})
             sw = res.get("sweep") or {}

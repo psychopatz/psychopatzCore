@@ -1,13 +1,15 @@
 # Progress: Unified NPC Daily Lifecycle, Idle System & Animation/Banter Parity
 
 ## Current Status
-- **Active State:** `PHASE 4B IN PROGRESS — DynamicTrading (DTCommon / DTAbstract / DTLive) Parity & Headless /`
+- **Active State:** `READY FOR USER LIVE TEST — All Phases 0–5 Complete & Verified Across All 3 Repos`
 - **Completed Phases:**
-  - **Phase 0 (Deep Read-Only Discovery & Plan Polish — Approved by User)**
-  - **Phase 1 (Core Unified Lifecycle, Idle & Ambient Circle Kernel — Verified & Committed on `psychopatzCore` `main`)**
-  - **Phase 2 (Unified Weapon-Aware Portrait AnimSets, Prop Swapping & Exporter Parity — Verified & Committed on `psychopatzCore` `main`)**
-  - **Phase 3 (ProjectHoomans Live Lifecycle Adoption, Headless `/` Seam, Debug Lab & 68 XML Cleanup — Verified & Committed on `ProjectHoomans` `main`)**
-  - **Phase 4A (Core SquadStage Choreography, DangerGuard OutQuick, Speaker Glow & Bounded Ambient Banter — Verified & Committed on `psychopatzCore` `main`)**
+  - **Phase 0:** Deep Read-Only Discovery & Plan Polish (Approved by User)
+  - **Phase 1:** Core Unified Lifecycle, Idle & Ambient Circle Kernel (`psychopatzCore` `fceadbe9`)
+  - **Phase 2:** Unified Weapon-Aware Portrait AnimSets, Prop Swapping & Exporter Parity (`psychopatzCore` `ecfa2b70`)
+  - **Phase 3:** ProjectHoomans Live Lifecycle Adoption, Headless `/` Seam, Debug Lab & 68 XML Cleanup (`ProjectHoomans` `8c5b770b9`)
+  - **Phase 4A:** Core SquadStage Choreography, DangerGuard OutQuick, Speaker Glow & Bounded Ambient Banter (`psychopatzCore` `796ca80f`)
+  - **Phase 4B:** DynamicTrading (`DTCommon`/`DTAbstract`/`DTLive`) Shared Caravan Banter, MP-Safe Hydration, LifecycleLab & Headless `/` (`DynamicTrading` `3b29158a`)
+  - **Phase 5:** Cross-Repo Verification, `convo_sandbox` Ambient-Story Audit & Doc Closure (`psychopatzCore` HEAD)
 - **Owner Repository for Job Docs:** `psychopatzCore` (`Docs/Jobs/UnifiedNPCLifecycleAndAnimationParity/`)
 
 ## Verified Workspace Baselines (`2027-01-02`)
@@ -71,5 +73,22 @@
 - **Speaker Glow Split:** Extracted `PsychopatzConversationSquadStage_Overlay_Tags.lua` (108 LOC) from `_Overlay_Callout.lua` (371 -> 295 LOC) with 2.5 s decaying `slot.lastSpokenAt` speaker highlight.
 - **Gates:** `37/37` Core Lua suites (including new `squad_stage_lifecycle_choreography_test.lua`) + `18/18` Tier 0 PASS; `pz_verify.py --kahlua --severity WARNING` (73 files in `UI/Conversation`, 0 Errors, 0 Warnings).
 
+## Phase 4B Completion Summary (`DynamicTrading`, commit `3b29158a`)
+- **Shared Caravan Banter (`EN` + `TL`, `DT_STANDALONE` safe):** Added `DTCommon/common/.../Dialogue/Stories/caravan_banter.lua` + `Text/TL/caravan_banter_tl.lua` with 3 depth-2 bond-aware closed-end stories (`dt.caravan.watch_shift`, `dt.caravan.meal_break`, `dt.caravan.road_packing`), registered via `AmbientCircleRunner.RegisterStoryProvider("dt.caravan_banter", ...)`, plus trader/guard interrupted-activity lines.
+- **MP-Safe 0-Packet Hydration & Continuity:** Added `DTCommon_TraderConvoSquad_Lifecycle.lua` (167 LOC) hydrating `travelState`, `departureStage`, `quirk`, cached `StockSummaries`/`Snapshots` consumables -> trail-ration fallback (**0 extra network packets**), wired into `DTCommon_TraderConvoSquad.lua` & `DTCommon_TraderConversation_Squad.lua` (including `savedSlotPostures` snapshot/restore across `Talk -> Return to Squad` and `interruptedActivity`/`lastAmbientTopic` forwarding).
+- **Synchronous `DTLive` Headless `/` (Zero `SquadStage`):** Added `Conversation.BuildHeadlessSpecForNPC` in `DTCommon_TraderConversation_Open.lua` (213 LOC) registered as `buildHeadlessSpec` on `PNC.Conversation.Openers`, plus minimal `_allowLiveEntryFallback` & `headless == true` portrait bypass in `DTCommon_TraderConversation.lua`, preserving live `entry.zombie` and strictly forbidding `SquadStage`.
+- **Debug Lab:** Added zero-cost-when-closed `DTCommon_TraderManager_LifecycleLab.lua` (82 LOC) mounted in `DTCommon_TraderManager.lua`.
+- **Gates:** `38/38` DynamicTrading Lua suites + `18/18` Tier 0 PASS; `pz_verify.py --kahlua --severity WARNING` = 0 Errors/0 Warnings across all 9 touched files.
+
+## Phase 5 Cross-Repo Closure & Final Gates
+- **Tooling Audit Extended:** Updated `psychopatzCore/tools/convo_sandbox/{convo_sandbox.py,sandbox_worker.lua}` to run both `--audit-ui` and `--audit-all` when combined, and audit all registered `AmbientCircleRunner` / `DialogueStories` ambient stories (`core.ambient.*` + `dt.caravan.*`, 7 stories, 1 domain provider) for closed-end leaves (`score >= 85`), `EN`+`TL` overlay parity, and valid registered animations.
+- **Final Cross-Repo Gates (All Green):**
+  - `convo_sandbox.py --audit-all --audit-ui --strict`: `UI Perspective (47 files): 0 findings`; `Audit ALL (1134 pools, ambientStories=7, ambientProviders=1): 0 findings`.
+  - `pz_anim_verify.py`: `psychopatzCore` (156 XMLs, 40 `.x` clips, 0 Errors, 0 Warnings); `ProjectHoomans` (1893 XMLs, 60 `.x` clips, 88 blueprint tracks, 0 Errors).
+  - `psychopatzCore`: `38/38` affected Lua suites + `18/18` Tier 0 + `19/19` `pz_anim_studio` Python tests PASS.
+  - `ProjectHoomans`: `11/11` affected Lua suites + `18/18` Tier 0 PASS.
+  - `DynamicTrading`: `38/38` full Lua suites + `18/18` Tier 0 PASS.
+  - `git diff --check`: clean across all 3 repos.
+
 ## Immediate Next Chunk
-- Execute **Phase 4B (`DynamicTrading`)**: shared `caravan_banter.lua` (`EN` + `TL`) + interrupted-meal greetings, MP-safe `DTCommon_TraderConvoSquad_Lifecycle.lua` (0 extra packets), `savedSlotPostures` continuity in `DTCommon_TraderConversation_Squad.lua`, compact `DTCommon_TraderManager_LifecycleLab.lua`, and synchronous `DTLive` headless `/` `BuildHeadlessSpecForNPC` (strictly zero `SquadStage`).
+- **Ready for User SP & MP Live Playtest** (staying strictly on `main`, local commits only, nothing pushed or published).
