@@ -652,7 +652,7 @@ if okDG and type(DangerGuard) == "table" and type(DangerGuard.RegisterGuardedSur
             local v = Conversation and Conversation.instance or nil
             if not v or v.closing == true then return end
             if v.squadStage and type(v.squadStage.applyAlertStance) == "function" then
-                pcall(v.squadStage.applyAlertStance, v.squadStage, true)
+                pcall(v.squadStage.applyAlertStance, v.squadStage, true, info)
             end
             if not v.suspended and v.session and info and info.text then
                 local meta = {

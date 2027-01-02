@@ -50,6 +50,8 @@ Stage.Internal = {
 }
 
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage_Environment"
+require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage_Lifecycle"
+require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage_Banter"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage_Layout"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage_Interaction"
 
@@ -190,6 +192,10 @@ function Stage:new(x, y, width, height, options)
     o.onSelectMember = options.onSelectMember
     o.onTalkMember = options.onTalkMember
     o.onViewCharacter = options.onViewCharacter
+    o.travelState = options.travelState or "parked"
+    o.departureStage = options.departureStage or "settled"
+    o.returningFromMember = options.returningFromMember == true
+    o.savedSlotPostures = type(options.savedSlotPostures) == "table" and options.savedSlotPostures or nil
     o.slots = {}
     o.actionMenuOpen = false
     o._menuOpenAt = 0

@@ -191,6 +191,7 @@ Overlay.Internal = {
     computeTagHeight = computeTagHeight,
 }
 
+require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage_Overlay_Tags"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage_Overlay_Callout"
 require "PsychopatzCore/UI/Conversation/Parts/PsychopatzConversationSquadStage_Overlay_Input"
 

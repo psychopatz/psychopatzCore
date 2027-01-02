@@ -86,6 +86,7 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/social_promises_and_bluff_test.lua",
       "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
+      "tests/domains/social_conversation/squad_stage_lifecycle_choreography_test.lua",
       "tests/domains/social_conversation/trade_window_msginput_and_kahlua_safety_test.lua",
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
@@ -270,7 +271,8 @@
     ],
     "AmbientCircleRunner": [
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
-      "tests/domains/social_conversation/ambient_banter_and_hearsay_test.lua"
+      "tests/domains/social_conversation/ambient_banter_and_hearsay_test.lua",
+      "tests/domains/social_conversation/squad_stage_lifecycle_choreography_test.lua"
     ],
     "BASELINE_DELTA": [
       "tests/domains/inventory/inventory_framework_test.lua"
@@ -594,7 +596,8 @@
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
     "PC_WorldClock": [
-      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua"
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
+      "tests/domains/social_conversation/squad_stage_lifecycle_choreography_test.lua"
     ],
     "PC_WorldReadiness": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
@@ -887,6 +890,12 @@
     ],
     "PsychopatzConversationSettings": [
       "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
+    ],
+    "PsychopatzConversationSquadStage_Banter": [
+      "tests/domains/social_conversation/squad_stage_lifecycle_choreography_test.lua"
+    ],
+    "PsychopatzConversationSquadStage_Lifecycle": [
+      "tests/domains/social_conversation/squad_stage_lifecycle_choreography_test.lua"
     ],
     "PsychopatzConversationText": [
       "tests/domains/social_conversation/trade_window_msginput_and_kahlua_safety_test.lua"
@@ -1930,6 +1939,7 @@
       "tests/domains/social_conversation/social_memory_continuity_test.lua",
       "tests/domains/social_conversation/social_promises_and_bluff_test.lua",
       "tests/domains/social_conversation/social_remedy_and_item_matcher_test.lua",
+      "tests/domains/social_conversation/squad_stage_lifecycle_choreography_test.lua",
       "tests/domains/social_conversation/trade_window_msginput_and_kahlua_safety_test.lua",
       "tests/domains/social_conversation/unified_conversation_host_and_channel_test.lua",
       "tests/domains/social_conversation/unified_convo_foundation_test.lua",
@@ -3944,7 +3954,7 @@
       {
         "file": "tests/domains/ui_preview_map/map_and_preview_test.lua",
         "start": 1002,
-        "end": 1645
+        "end": 1685
       }
     ],
     "portrait_panel_dynamic_lookup_and_mp_remote_sink": [
@@ -3966,6 +3976,13 @@
         "file": "tests/domains/social_conversation/core_voice_performance_pipeline_test.lua",
         "start": 91,
         "end": 259
+      }
+    ],
+    "posture_state_machine_outquick_scramble_en_route_rain_continuity_and_banter": [
+      {
+        "file": "tests/domains/social_conversation/squad_stage_lifecycle_choreography_test.lua",
+        "start": 33,
+        "end": 194
       }
     ],
     "pragmatic_7_context_router_and_slur_invariant": [

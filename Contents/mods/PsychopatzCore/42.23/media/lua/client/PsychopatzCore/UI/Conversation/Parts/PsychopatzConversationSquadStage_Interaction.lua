@@ -130,6 +130,7 @@ end
 function Stage:onAvatarClicked(index)
     local slot = self.slots and self.slots[index] or nil
     if not slot then return false end
+    if type(self.yieldAmbientBanter) == "function" then self:yieldAmbientBanter() end
     local alreadyActive = tostring(self.activeActorID or "") == slot.actorID
     if alreadyActive then
         if self.actionMenuOpen then
@@ -154,9 +155,10 @@ function Stage:selectMemberIndex(index)
     local slot = self.slots and self.slots[index] or nil
     if not slot then return false end
     if tostring(self.activeActorID or "") == slot.actorID then return true end
+    if type(self.yieldAmbientBanter) == "function" then self:yieldAmbientBanter() end
     self.activeActorID = slot.actorID
     self:layoutSlots(true)
-    if not slot.walkingUntil then
+    if not slot.walkingUntil and not slot.standUpUntil then
         applyMemberStance(slot, self._alertActive == true, true)
     end
     if type(self.onSelectMember) == "function" then
@@ -271,10 +273,17 @@ function Stage:prerender()
     local alpha = self:getContentOpacity()
     if alpha <= 0.001 then return end
     if not shouldPause then
+        local now = nowMillis()
+        if type(self.stepSlotPostureTransitions) == "function" then
+            self:stepSlotPostureTransitions(now)
+        end
         self:stepGlide()
         self:refreshEnvironment(false)
         self:refreshThreatState(false)
         self:stepIdleBehaviors()
+        if type(self.stepAmbientBanter) == "function" then
+            self:stepAmbientBanter(now)
+        end
     end
     local headerH = self.headerHeight or 24
     local bgX, bgY = 3, headerH + 1
@@ -329,7 +338,8 @@ function Stage:drawGroundShadows(_, alpha)
                 or (b.y + math.floor(b.h * 0.75))
             local footY = math.max(seamY + (isFront and 14 or 6), b.y + math.floor(b.h * (isFront and 0.94 or 0.82)))
             footY = math.min(b.y + b.h - 2, footY)
-            local baseW = math.floor(b.w * (isFront and 0.34 or 0.27) * walkPulse)
+            local seatedScale = (slot.postureState == "seated" or slot.postureState == "sitting_down") and 1.24 or 1.0
+            local baseW = math.floor(b.w * (isFront and 0.34 or 0.27) * walkPulse * seatedScale)
             local baseA = alpha * (isFront and 0.38 or 0.28)
             self:drawRect(cx - math.floor(baseW * 0.5), footY - 2, baseW, 4, baseA * 0.42, 0.01, 0.01, 0.02)
             local midW = math.floor(baseW * 0.72)

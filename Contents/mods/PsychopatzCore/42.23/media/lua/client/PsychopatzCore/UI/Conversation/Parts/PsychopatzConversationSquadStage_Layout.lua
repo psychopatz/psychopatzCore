@@ -140,12 +140,16 @@ function Stage:computeSlotTargets()
             -- Active front speaker runs full 50ms facial cadence; background members throttle cleanly.
             slot.panel._facialStepIntervalMs = isActive and 50 or 140
             local zoom, yOffset = computeSlotCamera(w, h, isActive)
-            applySlotCamera(slot.panel, zoom, yOffset, "S", self._animateNextLayout == true)
-            if self._animateNextLayout == true and wasFront ~= isActive
-                and type(slot.panel.setWalking) == "function"
-            then
-                slot.walkingUntil = now + Stage.GLIDE_MS
-                pcall(slot.panel.setWalking, slot.panel, true, Stage.GLIDE_MS + 60)
+            local dirName = Internal.campfireDirForIndex
+                and Internal.campfireDirForIndex(i, count, isActive) or "S"
+            applySlotCamera(slot.panel, zoom, yOffset, dirName, self._animateNextLayout == true)
+            if self._animateNextLayout == true and wasFront ~= isActive then
+                if type(self.beginSlotTransition) == "function" then
+                    self:beginSlotTransition(slot, isActive, now)
+                elseif type(slot.panel.setWalking) == "function" then
+                    slot.walkingUntil = now + Stage.GLIDE_MS
+                    pcall(slot.panel.setWalking, slot.panel, true, Stage.GLIDE_MS + 60)
+                end
             end
         end
     end
@@ -206,7 +210,9 @@ function Stage:stepGlide()
         local slot = self.slots[i]
         if slot and slot.targetBounds then
             local bx, by, bw, bh
-            if slot.glideStartAt and slot.fromBounds then
+            if slot.glideHoldUntil and now < slot.glideHoldUntil then
+                bx, by, bw, bh = slot.bounds.x, slot.bounds.y, slot.bounds.w, slot.bounds.h
+            elseif slot.glideStartAt and slot.fromBounds then
                 local p = easeOutCubic((now - slot.glideStartAt) / Stage.GLIDE_MS)
                 bx = math.floor(slot.fromBounds.x + (slot.targetBounds.x - slot.fromBounds.x) * p)
                 by = math.floor(slot.fromBounds.y + (slot.targetBounds.y - slot.fromBounds.y) * p)
@@ -232,7 +238,11 @@ function Stage:stepGlide()
                     if type(slot.panel.setWalking) == "function" then
                         pcall(slot.panel.setWalking, slot.panel, false)
                     end
-                    applyMemberStance(slot, self._alertActive == true, slot.isFront == true)
+                    if type(self.onSlotWalkCompleted) == "function" then
+                        self:onSlotWalkCompleted(slot, now)
+                    else
+                        applyMemberStance(slot, self._alertActive == true, slot.isFront == true)
+                    end
                 end
             end
         end
@@ -324,14 +334,23 @@ function Stage:buildSlots()
         self.slots[i] = self:createAvatarSlot(visible[i], i)
     end
     self:ensureNameplateLayer()
-    self._entranceStartAt = nowMillis()
+    local returning = self.returningFromMember == true
+    self._entranceStartAt = returning and nil or nowMillis()
     self:layoutSlots(false)
+    if type(self.initializeSlotPostures) == "function" then
+        self:initializeSlotPostures(self.savedSlotPostures)
+    end
     self:stepGlide()
     local activeSlot = self:getActiveSlot()
-    if activeSlot and activeSlot.panel and type(activeSlot.panel.setWalking) == "function" then
+    if not returning and activeSlot and activeSlot.panel and type(activeSlot.panel.setWalking) == "function" then
+        activeSlot.postureState = "walking_forward"
         activeSlot.walkingUntil = nowMillis() + Stage.ENTRANCE_MS
         pcall(activeSlot.panel.setWalking, activeSlot.panel, true, Stage.ENTRANCE_MS + 60)
+        if type(self.triggerArrivalReactions) == "function" then
+            self:triggerArrivalReactions(nowMillis())
+        end
     elseif activeSlot then
-        applyMemberStance(activeSlot, self._alertActive == true, true)
+        activeSlot.postureState = "front_ready"
+        applyMemberStance(activeSlot, self._alertActive == true, not returning)
     end
 end

@@ -1,11 +1,13 @@
 # Progress: Unified NPC Daily Lifecycle, Idle System & Animation/Banter Parity
 
 ## Current Status
-- **Active State:** `PHASE 3 IN PROGRESS — ProjectHoomans Live Lifecycle Adoption, Headless / Seam, Debug Lab & XML Cleanup`
+- **Active State:** `PHASE 4B IN PROGRESS — DynamicTrading (DTCommon / DTAbstract / DTLive) Parity & Headless /`
 - **Completed Phases:**
   - **Phase 0 (Deep Read-Only Discovery & Plan Polish — Approved by User)**
   - **Phase 1 (Core Unified Lifecycle, Idle & Ambient Circle Kernel — Verified & Committed on `psychopatzCore` `main`)**
   - **Phase 2 (Unified Weapon-Aware Portrait AnimSets, Prop Swapping & Exporter Parity — Verified & Committed on `psychopatzCore` `main`)**
+  - **Phase 3 (ProjectHoomans Live Lifecycle Adoption, Headless `/` Seam, Debug Lab & 68 XML Cleanup — Verified & Committed on `ProjectHoomans` `main`)**
+  - **Phase 4A (Core SquadStage Choreography, DangerGuard OutQuick, Speaker Glow & Bounded Ambient Banter — Verified & Committed on `psychopatzCore` `main`)**
 - **Owner Repository for Job Docs:** `psychopatzCore` (`Docs/Jobs/UnifiedNPCLifecycleAndAnimationParity/`)
 
 ## Verified Workspace Baselines (`2027-01-02`)
@@ -57,5 +59,17 @@
 - **Exporter Parity:** Added `tools/pz_anim_studio/pz_anim_studio/exporters/core_idles.py` wired into `exporters/project_hoomans.py` (`mode="core_idle"`) + unit test in `test_pz_anim_studio.py`.
 - **Gates:** `pz_anim_verify.py` (156 XMLs, 0 Errors, 0 Warnings), `36/36` Core Lua suites + `18/18` Tier 0 PASS, `19/19` `pz_anim_studio` Python tests PASS, `pz_verify.py --kahlua --severity WARNING` (33 files, 0 Errors, 0 Warnings).
 
+## Phase 3 Completion Summary (`ProjectHoomans`, commit `8c5b770b9`)
+- **Core Delegation:** Delegated `PNC_WorldClock.lua`, `PNC_DeterministicStat.lua`, `PNC_WorldHourNeeds.lua` (pseudo-needs), and `PNC_AutonomyExecutor_RoamAmbient_Schedule.lua` directly to Core.
+- **Live Idle, Props & Parked Caravans:** Routed `PNC_AnimationScenes_Idle.lua` through Core `Performance.Idle.PickNext`, attached `secondary` (`Bip01_Prop2`) food/drink props on `EAT_STEPS`/`DRINK_STEPS` (keeping `wipe_brow`/`wipe_head` prop-free), added 3 verified live idle XMLs (`PNC_Anim_TiredStretch`, `PNC_Anim_Yawn`, `PNC_Anim_Shiver`), admitted parked settlement visits & rendezvous `WAITING` holds into `RoamAmbient_Policy` + `AutonomyTaskProvider`, and enforced Core watch discipline in `RoamingSeat_Policy.CanAttemptGuard`.
+- **CoPresence, Headless `/` & Lab:** Fixed `PNC_CoPresenceService_Topics.lua:146` nearby-player `audience` collection + wired Core `AmbientCircleRunner` domain story providers; added `buildHeadlessSpec` / `Openers.BuildHeadlessSpec` in `PNC_ConversationOpeners.lua` + `PNC_InlineChatHosts.lua`; mounted compact `PNC_AnimationStudio_LifecycleBar.lua` in `PortraitTab`.
+- **68 Broken XML Cleanup:** Deleted all 68 missing-clip XMLs across `player/actions` (34), `zombie/bumped` (29), `zombie/staggerback` (2), `zombie/thump` (3); retired dead `PNC_FrontKick`/`PNC_HighKick` from `PNC_Combat.lua` & `PNC_Animation_BumpState.lua`; synced pruned counts in both debug catalogs.
+- **Gates:** `pz_anim_verify.py` (0 Errors), `11/11` affected PH suites + `18/18` Tier 0 PASS, `pz_verify.py --kahlua --severity WARNING` = 0 Errors/0 Warnings across all 16 touched files.
+
+## Phase 4A Completion Summary (`psychopatzCore`)
+- **Lively SquadStage Choreography (`<= 315 LOC` per module):** Added `PsychopatzConversationSquadStage_Lifecycle.lua` (314 LOC) + `PsychopatzConversationSquadStage_Banter.lua` (237 LOC) owning the per-slot posture state machine (`standing_idle`, `seated`, `standing_up`, `walking_forward`, `front_ready`, `walking_back`, `sitting_down`, `alert_scramble`, `alert`), natural campfire facing (`SE`/`S`/`SW`), wider seated contact shadows, `en_route`/rain standing-only guard, `getSlotPostures()` / `returningFromMember` continuity, `lastAmbientTopic` (60 s TTL), DangerGuard `OutQuick` threat scramble + on-watch guard warning (`PsychopatzConversationView.lua:654`), cooldown-gated isolated-`surfaceID` voice reflexes, arrival reactions, and bounded `AmbientCircleRunner` chatter (`maxTurns = 3`, immediate yield on click/alert).
+- **Speaker Glow Split:** Extracted `PsychopatzConversationSquadStage_Overlay_Tags.lua` (108 LOC) from `_Overlay_Callout.lua` (371 -> 295 LOC) with 2.5 s decaying `slot.lastSpokenAt` speaker highlight.
+- **Gates:** `37/37` Core Lua suites (including new `squad_stage_lifecycle_choreography_test.lua`) + `18/18` Tier 0 PASS; `pz_verify.py --kahlua --severity WARNING` (73 files in `UI/Conversation`, 0 Errors, 0 Warnings).
+
 ## Immediate Next Chunk
-- Execute **Phase 3 (`ProjectHoomans`)**: Core delegation, live idle & `ambient.roam.{eat,drink}` `secondary` props, parked-caravan admission + guard watch discipline, `CoPresenceService_Topics` audience fix + `AmbientCircleRunner` story providers, `PNC_ConversationOpeners.BuildHeadlessSpec` + `PNC_InlineChatHosts`, `PNC_AnimationStudio_LifecycleBar.lua`, and 68 missing-clip XML cleanup.
+- Execute **Phase 4B (`DynamicTrading`)**: shared `caravan_banter.lua` (`EN` + `TL`) + interrupted-meal greetings, MP-safe `DTCommon_TraderConvoSquad_Lifecycle.lua` (0 extra packets), `savedSlotPostures` continuity in `DTCommon_TraderConversation_Squad.lua`, compact `DTCommon_TraderManager_LifecycleLab.lua`, and synchronous `DTLive` headless `/` `BuildHeadlessSpecForNPC` (strictly zero `SquadStage`).

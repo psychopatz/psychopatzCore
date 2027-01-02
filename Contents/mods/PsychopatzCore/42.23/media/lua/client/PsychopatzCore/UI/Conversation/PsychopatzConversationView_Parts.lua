@@ -62,6 +62,10 @@ function Internal.buildParts(view)
                 onSelectMember = spec.onSelectSquadMember,
                 onTalkMember = spec.onTalkSquadMember,
                 onViewCharacter = spec.onViewSquadCharacter,
+                travelState = spec.travelState,
+                departureStage = spec.departureStage,
+                returningFromMember = spec.returningFromMember,
+                savedSlotPostures = spec.savedSlotPostures,
             }
         ))
         if view.squadStage then view.squadStage.layoutKey = "squad_portrait" end

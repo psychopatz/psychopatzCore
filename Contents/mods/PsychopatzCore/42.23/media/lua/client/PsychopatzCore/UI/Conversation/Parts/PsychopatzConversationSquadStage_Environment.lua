@@ -77,31 +77,13 @@ local function applyMemberStance(slot, alertActive, triggerGreeting)
     local mood = slot.mood or classifyRelationshipMood(slot.member)
     slot.mood = mood
     applySlotFacialFeeling(slot, alertActive == true)
-    if p.weaponPoseActive then
+    local hasWeapon = type(p.hasArmedPreviewWeapon) == "function" and p:hasArmedPreviewWeapon() == true
+    if hasWeapon and type(p.setWeaponStance) == "function" then
         if alertActive or mood == "hostile" then
-            if type(p.setWeaponStance) == "function" then
-                pcall(p.setWeaponStance, p, "aim")
-            elseif type(p.setWeaponPreviewAttacking) == "function" then
-                pcall(p.setWeaponPreviewAttacking, p, alertActive)
-            end
-            if triggerGreeting and mood == "hostile" and type(p.playWeaponEmote) == "function" then
-                pcall(p.playWeaponEmote, p, "thumbsdown", 1700)
-            end
+            pcall(p.setWeaponStance, p, "aim")
         else
-            if type(p.setWeaponStance) == "function" then
-                pcall(p.setWeaponStance, p, "idle")
-            end
-            if triggerGreeting and type(p.playWeaponEmote) == "function" then
-                if mood == "friendly" then
-                    pcall(p.playWeaponEmote, p, "wavehi", 1900)
-                elseif mood == "cautious" then
-                    pcall(p.playWeaponEmote, p, "shrug", 1800)
-                else
-                    pcall(p.playWeaponEmote, p, "yes", 1600)
-                end
-            end
+            pcall(p.setWeaponStance, p, "idle")
         end
-        return
     end
     if triggerGreeting and type(p.playAnimation) == "function" then
         if mood == "friendly" then
@@ -111,7 +93,7 @@ local function applyMemberStance(slot, alertActive, triggerGreeting)
         elseif mood == "cautious" then
             p:playAnimation("reaction.shrug", 1800)
         else
-            p:playAnimation("greeting.wavehi", 1700)
+            p:playAnimation("reaction.yes", 1700)
         end
     end
 end
@@ -148,71 +130,19 @@ function Stage:refreshEnvironment(force)
     return self._env
 end
 
-function Stage:applyAlertStance(alertActive)
-    for i = 1, #(self.slots or {}) do
-        applyMemberStance(self.slots[i], alertActive == true, false)
-    end
-end
-
-local IDLE_ROTATION = {
-    friendly = { "greeting.wavehi", "reaction.thumbsup", "reaction.yes" },
-    neutral = { "idle.yawn", "reaction.shrug", "reaction.thumbsup", "reaction.yes" },
-    cautious = { "reaction.shrug", "reaction.no", "idle.yawn" },
-    hostile = { "reaction.thumbsdown", "reaction.no" },
-}
-
 function Stage:playFarewell()
     local active = self:getActiveSlot()
     local p = active and active.panel or nil
     if not p then return false end
-    if p.weaponPoseActive and type(p.playWeaponEmote) == "function" then
-        return pcall(p.playWeaponEmote, p, "wavebye", 1600)
-    elseif type(p.playAnimation) == "function" then
+    if type(p.playAnimation) == "function" then
         return p:playAnimation("greeting.wavebye", 1600)
     end
     return false
 end
 
 function Stage:stepIdleBehaviors()
-    local now = nowMillis()
-    if self._lastIdleStepAt and (now - self._lastIdleStepAt) < 400 then return end
-    self._lastIdleStepAt = now
-    local alertActive = self._alertActive == true
-    for i = 1, #(self.slots or {}) do
-        local slot = self.slots[i]
-        local p = slot and slot.panel or nil
-        if p and not alertActive and not slot.walkingUntil then
-            if not slot.nextIdleAt then
-                slot.nextIdleAt = now + 2600 + (i * 1900)
-            elseif now >= slot.nextIdleAt then
-                local mood = slot.mood or classifyRelationshipMood(slot.member)
-                slot.mood = mood
-                slot.idleTick = (tonumber(slot.idleTick) or 0) + 1
-                slot.nextIdleAt = now + 5200 + ((i + slot.idleTick) % 4) * 1400
-                local pool = IDLE_ROTATION[mood] or IDLE_ROTATION.neutral
-                local gesture = pool[((slot.idleTick - 1) % #pool) + 1]
-                if p.weaponPoseActive then
-                    if mood == "hostile" then
-                        if type(p.setWeaponStance) == "function" then
-                            pcall(p.setWeaponStance, p, "aim")
-                        end
-                    elseif mood == "cautious" and (slot.idleTick % 3 == 0) then
-                        if type(p.setWeaponStance) == "function" then
-                            pcall(p.setWeaponStance, p, "aim")
-                        end
-                    elseif gesture == "idle.yawn" and type(p.playWeaponExt) == "function" then
-                        pcall(p.playWeaponExt, p, "Yawn")
-                        if type(p.triggerFacialReflex) == "function" then
-                            pcall(p.triggerFacialReflex, p, "yawn")
-                        end
-                    elseif type(p.playWeaponEmote) == "function" then
-                        pcall(p.playWeaponEmote, p, gesture, 1800)
-                    end
-                elseif type(p.playAnimation) == "function" then
-                    p:playAnimation(gesture, 2100)
-                end
-            end
-        end
+    if type(self.stepUnifiedIdleBehaviors) == "function" then
+        return self:stepUnifiedIdleBehaviors(nowMillis())
     end
 end
 

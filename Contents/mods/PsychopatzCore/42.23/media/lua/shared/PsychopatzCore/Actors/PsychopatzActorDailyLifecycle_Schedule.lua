@@ -114,6 +114,14 @@ function M.Attach(Daily)
         local day = math.floor(hours / 24)
         local lastKey = opts.lastAttemptKey
         local winHours = tonumber(opts.windowHours) or Daily.SCHEDULE_WINDOW_HOURS
+        local rangeFn = type(opts.rangeFn) == "function" and opts.rangeFn or nil
+        local function pickRange(salt, low, high)
+            if rangeFn then
+                local v = tonumber(rangeFn(actorOrSeed, salt, low, high))
+                if v ~= nil then return v end
+            end
+            return Daily.SeededRange(actorOrSeed, salt, low, high)
+        end
 
         if opts.allowSleep ~= false and Clock.IsNightCampHour(tod) then
             local remaining = Clock.NightRemainingHours(tod)
@@ -121,11 +129,11 @@ function M.Attach(Daily)
                 local cycleKey, nightEnd = Clock.NightCycleKey(hours, tod)
                 local sleepKey = "sleep:" .. tostring(cycleKey)
                 if lastKey ~= sleepKey then
-                    local wakeOff = Daily.SeededRange(
-                        actorOrSeed,
+                    local wakeMins = math.abs(tonumber(opts.sleepWakeOffsetMinutes) or Daily.SLEEP_WAKE_OFFSET_MINUTES)
+                    local wakeOff = pickRange(
                         "roam_ambient:sleep_wake:" .. tostring(cycleKey),
-                        -Daily.SLEEP_WAKE_OFFSET_MINUTES,
-                        Daily.SLEEP_WAKE_OFFSET_MINUTES
+                        -wakeMins,
+                        wakeMins
                     ) / 60
                     return {
                         action = "sleep", slotId = "night", key = sleepKey,
@@ -135,10 +143,11 @@ function M.Attach(Daily)
             end
         end
 
-        for i = 1, #Daily.EAT_SLOTS do
-            local slot = Daily.EAT_SLOTS[i]
+        local eatSlots = type(opts.eatSlots) == "table" and opts.eatSlots or Daily.EAT_SLOTS
+        for i = 1, #eatSlots do
+            local slot = eatSlots[i]
             local mins = math.abs(tonumber(slot.offsetMinutes) or 0)
-            local off = Daily.SeededRange(actorOrSeed, "roam_ambient:eat:" .. slot.id, -mins, mins) / 60
+            local off = pickRange("roam_ambient:eat:" .. slot.id, -mins, mins) / 60
             local scheduledAt = day * 24 + slot.hour + off
             local key = tostring(day) .. ":eat:" .. slot.id
             if hours >= scheduledAt and hours < (scheduledAt + winHours) and lastKey ~= key then
@@ -149,10 +158,11 @@ function M.Attach(Daily)
             end
         end
 
-        for i = 1, #Daily.DRINK_SLOTS do
-            local slot = Daily.DRINK_SLOTS[i]
+        local drinkSlots = type(opts.drinkSlots) == "table" and opts.drinkSlots or Daily.DRINK_SLOTS
+        for i = 1, #drinkSlots do
+            local slot = drinkSlots[i]
             local mins = math.abs(tonumber(slot.offsetMinutes) or 0)
-            local off = Daily.SeededRange(actorOrSeed, "roam_ambient:drink:" .. slot.id, -mins, mins) / 60
+            local off = pickRange("roam_ambient:drink:" .. slot.id, -mins, mins) / 60
             local scheduledAt = day * 24 + slot.hour + off
             local key = tostring(day) .. ":drink:" .. slot.id
             if hours >= scheduledAt and hours < (scheduledAt + winHours) and lastKey ~= key then
