@@ -2,6 +2,7 @@
 local SurfaceLexicon = require "PsychopatzCore/ConvoEngine/SurfaceLexicon"
 
 require "PsychopatzCore/Definitions/SurfaceLexicons/SurfaceCombatEn"
+require "PsychopatzCore/Definitions/SurfaceLexicons/SurfaceDepartureEn"
 require "PsychopatzCore/Definitions/SurfaceLexicons/SurfaceEn"
 require "PsychopatzCore/Definitions/SurfaceLexicons/SurfaceSurvivalEn"
 require "PsychopatzCore/Definitions/SurfaceLexicons/SurfaceTradeEn"

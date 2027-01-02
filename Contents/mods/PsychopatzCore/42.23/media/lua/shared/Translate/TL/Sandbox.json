@@ -17,5 +17,9 @@
     "Sandbox_PsychopatzCore.WorldEventVisibility_tooltip": "Itinatakda kung aling mga aktibong pangyayari ang lalabas sa World Events window.",
     "Sandbox_PsychopatzCore.WorldEventVisibility_option1": "Kilala at Panrehiyon",
     "Sandbox_PsychopatzCore.WorldEventVisibility_option2": "Nadiskubre Lamang",
-    "Sandbox_PsychopatzCore.WorldEventVisibility_option3": "Lahat ng Aktibong Pangyayari"
+    "Sandbox_PsychopatzCore.WorldEventVisibility_option3": "Lahat ng Aktibong Pangyayari",
+    "Sandbox_PsychopatzCore.RendezvousWaitHours": "Tagal ng Paghihintay sa Rendezvous (Oras)",
+    "Sandbox_PsychopatzCore.RendezvousWaitHours_tooltip": "Ilang in-game na oras maghihintay ang mga tinawag na caravan at contact sa iyong lokasyon bago mag-impake at umalis (0.5 hanggang 24.0 oras).",
+    "Sandbox_PsychopatzCore.ActorStopDurationHours": "Tagal ng Paghinto at Bisita ng Actor (Oras)",
+    "Sandbox_PsychopatzCore.ActorStopDurationHours_tooltip": "Pangunahing in-game na oras ng pananatili ng mga trader sa settlement at mga imbitadong bisita bago lumipat ng ruta (1.0 hanggang 48.0 oras)."
 }

@@ -1,0 +1,27 @@
+{
+  "pack": "surface_departure_en",
+  "lang": "EN",
+  "description": "Tone-locked 1993 Knox Country departure & schedule surface variations (<= 3 {lex.*} slots per line).",
+  "keys": {
+    "departure.pack_verb": [
+      { "when": { "voiceRegister": "tactical" }, "priority": 8, "words": ["breaking camp", "securing kit", "policing gear"] },
+      { "when": { "voiceRegister": "mercantile" }, "priority": 8, "words": ["strapping the packs down", "cinching the cargo", "closing up the ledger"] },
+      { "when": { "voiceRegister": "folksy" }, "priority": 7, "words": ["gathering up my things", "getting my boots laced", "tying up the bundles"] },
+      { "priority": 6, "words": ["packing up", "getting my gear together", "loading up"] }
+    ],
+    "departure.move_verb": [
+      { "when": { "voiceRegister": "tactical" }, "priority": 8, "words": ["moving out", "stepping off", "rolling out"] },
+      { "when": { "voiceRegister": "mercantile" }, "priority": 8, "words": ["rolling down the highway", "pushing on to the next stop", "hitting the blacktop"] },
+      { "priority": 6, "words": ["hitting the road", "heading out", "moving on"] }
+    ],
+    "departure.polite_tail": [
+      { "when": { "feelingFamily": "positive" }, "priority": 8, "words": ["Stay safe out there.", "Watch those roads, alright?", "Take good care of yourself."] },
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Stay out of trouble.", "Keep your distance."] },
+      { "priority": 6, "words": ["Stay sharp out there.", "Watch the tree line.", "Catch you down the road."] }
+    ],
+    "departure.evict_tail": [
+      { "when": { "feelingFamily": "aversive" }, "priority": 8, "words": ["Don't come knocking later.", "Word gets around Knox fast.", "Won't forget that."] },
+      { "priority": 6, "words": ["Message received.", "I'll remember this.", "Fine by me."] }
+    ]
+  }
+}

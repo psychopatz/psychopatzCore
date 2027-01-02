@@ -73,6 +73,12 @@ function Reset.Run()
     if type(ce.MicroPlanner) == "table" and type(ce.MicroPlanner.ResetHistory) == "function" then
         ce.MicroPlanner.ResetHistory()
     end
+    if type(pc.ActorDeparture) == "table" and type(pc.ActorDeparture.ResetRuntime) == "function" then
+        pc.ActorDeparture.ResetRuntime()
+    end
+    if type(pc.ActorDepartureClient) == "table" and type(pc.ActorDepartureClient.Reset) == "function" then
+        pc.ActorDepartureClient.Reset()
+    end
     for i = 1, #Reset.CallbackOrder do
         local fn = Reset.Callbacks[Reset.CallbackOrder[i]]
         if type(fn) == "function" then pcall(fn) end

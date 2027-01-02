@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "domain": "time_and_schedule",
+  "lang": "EN",
+  "owner": "PsychopatzCore",
+  "source": "core_departure_schedule_1993_knox",
+  "whenKeys": [
+    "time_and_scheduleConcept"
+  ],
+  "enums": {
+    "forms": [
+      "noun",
+      "verb",
+      "phrase"
+    ],
+    "kinds": [
+      "temporal_anchor",
+      "departure_verb",
+      "politeness_marker",
+      "eviction_marker"
+    ],
+    "severities": [
+      "mild",
+      "moderate",
+      "severe"
+    ]
+  },
+  "forbidMirrorKinds": [],
+  "entries": [
+    {
+      "canonical": "before_dark",
+      "aliases": [
+        "before dark",
+        "before dusk",
+        "before sundown",
+        "by sundown",
+        "before nightfall"
+      ],
+      "form": "phrase",
+      "kind": "temporal_anchor",
+      "severity": "mild"
+    },
+    {
+      "canonical": "till_morning",
+      "aliases": [
+        "till morning",
+        "until morning",
+        "till first light",
+        "until dawn",
+        "till sunrise"
+      ],
+      "form": "phrase",
+      "kind": "temporal_anchor",
+      "severity": "mild"
+    },
+    {
+      "canonical": "short_window",
+      "aliases": [
+        "half an hour",
+        "fifteen minutes",
+        "any minute now",
+        "extra hour",
+        "a little longer",
+        "a bit longer"
+      ],
+      "form": "phrase",
+      "kind": "temporal_anchor",
+      "severity": "mild"
+    },
+    {
+      "canonical": "pack_up",
+      "aliases": [
+        "packing up",
+        "pack up",
+        "breaking camp",
+        "break camp",
+        "saddling up",
+        "rolling out"
+      ],
+      "form": "phrase",
+      "kind": "departure_verb",
+      "severity": "mild"
+    },
+    {
+      "canonical": "head_out_schedule",
+      "aliases": [
+        "heading out soon",
+        "moving on",
+        "hitting the road",
+        "pulling out"
+      ],
+      "form": "phrase",
+      "kind": "departure_verb",
+      "severity": "mild"
+    },
+    {
+      "canonical": "polite_release",
+      "aliases": [
+        "all set",
+        "free to go",
+        "safe travels",
+        "call off the meet",
+        "cancel the rendezvous"
+      ],
+      "form": "phrase",
+      "kind": "politeness_marker",
+      "severity": "mild"
+    },
+    {
+      "canonical": "eviction_imperative",
+      "aliases": [
+        "get off my property",
+        "get out of my base",
+        "get out of my house",
+        "clear out of here",
+        "you need to leave"
+      ],
+      "form": "phrase",
+      "kind": "eviction_marker",
+      "severity": "moderate"
+    }
+  ]
+}

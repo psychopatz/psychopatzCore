@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "packID": "core.schedule_and_departure.en",
+  "owner": "PsychopatzCore",
+  "moduleName": "ScheduleAndDeparture_EN",
+  "lang": "EN",
+  "description": "Actor-agnostic 1993 Knox Country departure schedule Q&A, one-time stay extension, polite early dismissal, and force-leave intents.",
+  "intents": [
+    {
+      "id": "core_ask_departure",
+      "intent": "QUESTION",
+      "speechAct": "QUESTION",
+      "action": "WHEN_LEAVING",
+      "topic": "departure_schedule",
+      "subject": "DEPARTURE_SCHEDULE",
+      "examples": [
+        "when are you leaving",
+        "when do you head out",
+        "when are you heading out",
+        "how long are you staying here",
+        "how much longer are you staying",
+        "when are you packing up",
+        "when do you roll out",
+        "when does your caravan pack up and leave",
+        "how long is your caravan staying camped here",
+        "what time are you moving on",
+        "how long until you pack up and go",
+        "are you heading out soon",
+        "how much time do you have left here",
+        "when are you breaking camp",
+        "still sticking around for a while",
+        "how much longer are you sticking around",
+        "leaving soon",
+        "heading out soon"
+      ]
+    },
+    {
+      "id": "core_extend_stay",
+      "intent": "REQUEST",
+      "speechAct": "REQUEST",
+      "action": "EXTEND_STAY",
+      "topic": "extend_stay",
+      "subject": "DEPARTURE_SCHEDULE",
+      "examples": [
+        "can you wait a little longer",
+        "stick around a bit longer",
+        "hold off leaving for a bit",
+        "stay a little longer",
+        "dont leave just yet",
+        "give me an extra hour",
+        "can you give me a bit more time",
+        "push the meet back",
+        "hold on i got delayed",
+        "i am running late for the meet",
+        "can we meet later instead",
+        "can you wait another hour before leaving",
+        "hang tight a little longer",
+        "hold off leaving a little longer",
+        "dont pack up yet"
+      ]
+    },
+    {
+      "id": "core_dismiss_polite",
+      "intent": "REQUEST",
+      "speechAct": "REQUEST",
+      "action": "DISMISS_POLITE",
+      "topic": "dismiss_polite",
+      "subject": "DEPARTURE_SCHEDULE",
+      "examples": [
+        "we are all set you can head out",
+        "you can head out now safe travels",
+        "you are free to go whenever",
+        "go ahead and head out we are done",
+        "all done here safe travels",
+        "thanks for stopping by you can head on out",
+        "call off the meet",
+        "cancel the rendezvous",
+        "forget the meetup",
+        "never mind meeting up",
+        "scrub the trade meet",
+        "we have to call it off",
+        "you dont need to wait anymore",
+        "no need to wait anymore"
+      ]
+    },
+    {
+      "id": "core_force_leave",
+      "intent": "REQUEST",
+      "speechAct": "REQUEST",
+      "action": "FORCE_LEAVE",
+      "topic": "force_leave",
+      "subject": "DEPARTURE_SCHEDULE",
+      "examples": [
+        "get out of here",
+        "leave now",
+        "leave right now",
+        "you need to leave",
+        "you need to leave right now",
+        "get off my property",
+        "get out of my base",
+        "get out of my house",
+        "pack up and leave",
+        "clear out of here",
+        "time for you to leave",
+        "i want you out of here",
+        "take your gear and leave",
+        "get the hell out of here",
+        "pack your things and leave",
+        "clear out of my camp"
+      ]
+    }
+  ]
+}

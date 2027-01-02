@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "owner": "PsychopatzCore",
+  "description": "Contrastive held-out NLU evaluation suite for UnifiedActorDepartureAndSchedule (WHEN_LEAVING, EXTEND_STAY, DISMISS_POLITE, FORCE_LEAVE vs HOSTILE_REMARK, DEESCALATE, FAREWELL, STAY, FOLLOW, BOARD_VEHICLE, destination, survival duration, and 1993 OOD controls).",
+  "cases": [
+    { "name": "dep_ask_when_leaving", "category": "departure_ask", "text": "when are you leaving?", "expectIntent": "QUESTION", "expectAction": "WHEN_LEAVING" },
+    { "name": "dep_ask_how_long_staying", "category": "departure_ask", "text": "how long are you staying here?", "expectIntent": "QUESTION", "expectAction": "WHEN_LEAVING" },
+    { "name": "dep_ask_packing_up", "category": "departure_ask", "text": "when are you packing up?", "expectIntent": "QUESTION", "expectAction": "WHEN_LEAVING" },
+    { "name": "dep_ask_roll_out", "category": "departure_ask", "text": "when do you roll out?", "expectIntent": "QUESTION", "expectAction": "WHEN_LEAVING" },
+    { "name": "dep_ask_sticking_around", "category": "departure_ask", "text": "how much longer are you sticking around?", "expectIntent": "QUESTION", "expectAction": "WHEN_LEAVING" },
+    { "name": "dep_ask_leaving_soon", "category": "departure_ask", "text": "leaving soon?", "expectIntent": "QUESTION", "expectAction": "WHEN_LEAVING" },
+    { "name": "dep_ask_heading_out_soon", "category": "departure_ask", "text": "heading out soon?", "expectIntent": "QUESTION", "expectAction": "WHEN_LEAVING" },
+
+    { "name": "dep_ext_wait_longer", "category": "departure_extend", "text": "can you wait a little longer?", "expectIntent": "REQUEST", "expectAction": "EXTEND_STAY" },
+    { "name": "dep_ext_stick_around", "category": "departure_extend", "text": "stick around a bit longer", "expectIntent": "REQUEST", "expectAction": "EXTEND_STAY" },
+    { "name": "dep_ext_extra_hour", "category": "departure_extend", "text": "give me an extra hour", "expectIntent": "REQUEST", "expectAction": "EXTEND_STAY" },
+    { "name": "dep_ext_push_meet_back", "category": "departure_extend", "text": "push the meet back", "expectIntent": "REQUEST", "expectAction": "EXTEND_STAY" },
+    { "name": "dep_ext_hold_off_leaving", "category": "departure_extend", "text": "hold off leaving a little longer", "expectIntent": "REQUEST", "expectAction": "EXTEND_STAY" },
+    { "name": "dep_ext_dont_pack_yet", "category": "departure_extend", "text": "don't pack up yet", "expectIntent": "REQUEST", "expectAction": "EXTEND_STAY" },
+
+    { "name": "dep_dismiss_all_set", "category": "departure_dismiss", "text": "we're all set, you can head out", "expectIntent": "REQUEST", "expectAction": "DISMISS_POLITE" },
+    { "name": "dep_dismiss_safe_travels", "category": "departure_dismiss", "text": "you can head out now, safe travels", "expectIntent": "REQUEST", "expectAction": "DISMISS_POLITE" },
+    { "name": "dep_dismiss_call_off_meet", "category": "departure_dismiss", "text": "call off the meet", "expectIntent": "REQUEST", "expectAction": "DISMISS_POLITE" },
+    { "name": "dep_dismiss_cancel_rv", "category": "departure_dismiss", "text": "cancel the rendezvous", "expectIntent": "REQUEST", "expectAction": "DISMISS_POLITE" },
+    { "name": "dep_dismiss_no_need_wait", "category": "departure_dismiss", "text": "no need to wait anymore", "expectIntent": "REQUEST", "expectAction": "DISMISS_POLITE" },
+
+    { "name": "dep_force_get_out", "category": "departure_force", "text": "get out of here", "expectIntent": "REQUEST", "expectAction": "FORCE_LEAVE" },
+    { "name": "dep_force_leave_now", "category": "departure_force", "text": "leave now", "expectIntent": "REQUEST", "expectAction": "FORCE_LEAVE" },
+    { "name": "dep_force_need_to_leave", "category": "departure_force", "text": "you need to leave", "expectIntent": "REQUEST", "expectAction": "FORCE_LEAVE" },
+    { "name": "dep_force_off_property", "category": "departure_force", "text": "get off my property", "expectIntent": "REQUEST", "expectAction": "FORCE_LEAVE" },
+    { "name": "dep_force_pack_and_leave", "category": "departure_force", "text": "pack your things and leave", "expectIntent": "REQUEST", "expectAction": "FORCE_LEAVE" },
+    { "name": "dep_force_clear_out_camp", "category": "departure_force", "text": "clear out of my camp", "expectIntent": "REQUEST", "expectAction": "FORCE_LEAVE" },
+
+    { "name": "contrast_hostile_fuck_off", "category": "contrastive", "text": "fuck off", "expectIntent": "HOSTILE_REMARK", "forbidAction": "FORCE_LEAVE" },
+    { "name": "contrast_deescalate_walk_away", "category": "contrastive", "text": "just let me walk away", "expectBranch": "DEESCALATE_REQUESTED", "forbidAction": "FORCE_LEAVE" },
+    { "name": "contrast_farewell_see_you", "category": "contrastive", "text": "see you around, stay safe", "expectIntent": "FAREWELL", "forbidAction": "DISMISS_POLITE" },
+    { "name": "contrast_stay_by_truck", "category": "contrastive", "text": "stay by the truck", "expectAction": "STAY", "forbidAction": "EXTEND_STAY" },
+    { "name": "contrast_wait_parking_lot", "category": "contrastive", "text": "wait out in the parking lot", "expectAction": "STAY", "forbidAction": "EXTEND_STAY" },
+    { "name": "contrast_survival_duration", "category": "contrastive", "text": "how long have you survived out here?", "expectIntent": "QUESTION", "forbidAction": "WHEN_LEAVING" },
+    { "name": "contrast_follow_upstairs", "category": "contrastive", "text": "head upstairs with me", "expectAction": "FOLLOW", "forbidAction": "FORCE_LEAVE" },
+    { "name": "contrast_board_vehicle", "category": "contrastive", "text": "fall back to the truck now", "expectAction": "BOARD_VEHICLE", "forbidAction": "FORCE_LEAVE" },
+    { "name": "contrast_destination_query", "category": "contrastive", "sets": { "npc.isTrader": true, "npc.role": "trader" }, "text": "where are you heading next?", "expectIntent": "QUESTION", "forbidAction": "WHEN_LEAVING" },
+
+    { "name": "ood_cancel_uber", "category": "ood", "text": "cancel my uber ride", "expectNoMatch": true },
+    { "name": "ood_amazon_delivery", "category": "ood", "text": "when does my amazon delivery arrive?", "expectNoMatch": true },
+    { "name": "ood_extend_netflix", "category": "ood", "text": "extend my netflix trial", "expectNoMatch": true }
+  ]
+}

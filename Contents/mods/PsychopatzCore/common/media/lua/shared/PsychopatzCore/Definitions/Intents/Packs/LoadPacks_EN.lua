@@ -14,6 +14,7 @@ end
 
 loadPack("PsychopatzCore/Definitions/Intents/Packs/ConflictAndDeescalation_EN")
 loadPack("PsychopatzCore/Definitions/Intents/Packs/Knox1993Lore_EN")
+loadPack("PsychopatzCore/Definitions/Intents/Packs/ScheduleAndDeparture_EN")
 loadPack("PsychopatzCore/Definitions/Intents/Packs/SocialBanterAndBonds_EN")
 loadPack("PsychopatzCore/Definitions/Intents/Packs/SpatialAndNavigation_EN")
 

@@ -87,3 +87,23 @@ option PsychopatzCore.WorldEventVisibility
     translation = PsychopatzCore.WorldEventVisibility,
     valueTranslation = PsychopatzCore.WorldEventVisibility,
 }
+
+option PsychopatzCore.RendezvousWaitHours
+{
+    type = double,
+    default = 3.0,
+    min = 0.5,
+    max = 24.0,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.RendezvousWaitHours,
+}
+
+option PsychopatzCore.ActorStopDurationHours
+{
+    type = double,
+    default = 4.0,
+    min = 1.0,
+    max = 48.0,
+    page = PsychopatzCore,
+    translation = PsychopatzCore.ActorStopDurationHours,
+}

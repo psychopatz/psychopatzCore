@@ -42,7 +42,39 @@ Rendezvous._contracts = Rendezvous._contracts or {}
 Rendezvous._reputation = Rendezvous._reputation or {}
 Rendezvous._listeners = Rendezvous._listeners or {}
 Rendezvous._lastBidAtSec = Rendezvous._lastBidAtSec or {}
+Rendezvous._holdChecks = Rendezvous._holdChecks or {}
 Rendezvous._serial = tonumber(Rendezvous._serial) or 0
+
+function Rendezvous.GetDefaultWaitHours()
+    local dep = PsychopatzCore and rawget(PsychopatzCore, "ActorDeparture") or nil
+    if type(dep) == "table" and type(dep.GetRendezvousWaitHours) == "function" then
+        return dep.GetRendezvousWaitHours()
+    end
+    local sv = rawget(_G, "SandboxVars")
+    local raw = type(sv) == "table" and type(sv.PsychopatzCore) == "table"
+        and tonumber(sv.PsychopatzCore.RendezvousWaitHours) or nil
+    if raw ~= nil and raw == raw then
+        return clamp(raw, 0.5, 24.0)
+    end
+    return Rendezvous.DEFAULT_WAIT_HOURS
+end
+
+function Rendezvous.RegisterHoldCheck(id, fn)
+    local key = tostring(id or "")
+    if key == "" or type(fn) ~= "function" then return false end
+    Rendezvous._holdChecks[key] = fn
+    return true
+end
+
+function Rendezvous.IsConversationOrTradeHeld(actorOrTargetID, nowHours)
+    for _, fn in pairs(Rendezvous._holdChecks) do
+        if type(fn) == "function" then
+            local ok, held = pcall(fn, actorOrTargetID, nowHours)
+            if ok and held == true then return true end
+        end
+    end
+    return false
+end
 
 local clamp = PCUtil.clamp
 
@@ -162,7 +194,7 @@ function Rendezvous.StartContract(spec)
         } or nil,
         detourDistance = dist,
         startedAtHours = nowHours,
-        waitDurationHours = math.max(0.25, finite(spec.waitDurationHours, Rendezvous.DEFAULT_WAIT_HOURS)),
+        waitDurationHours = math.max(0.25, finite(spec.waitDurationHours, Rendezvous.GetDefaultWaitHours())),
         waitUntilHours = nil,
         state = "en_route",
         fulfilledValue = 0,
@@ -502,11 +534,37 @@ function Rendezvous.FinalizeAfterMeeting(actorOrTargetID, nowHours)
     return contract, "still_waiting"
 end
 
-function Rendezvous.EvaluateExpiry(actorOrTargetID, nowHours)
+function Rendezvous.ExtendWait(actorOrTargetID, addHours, nowHours)
+    local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
+    if not contract then return nil, "contract_not_found" end
+    if contract.state ~= "waiting" and contract.state ~= "en_route" then
+        return nil, "contract_not_active"
+    end
+    if (tonumber(contract.extendedCount) or 0) >= 1 then
+        return nil, "already_extended"
+    end
+    local delta = clamp(finite(addHours, 1.0), 0.25, 6.0)
+    contract.extendedCount = 1
+    if contract.state == "waiting" then
+        local base = finite(contract.waitUntilHours, finite(nowHours, 0))
+        contract.waitUntilHours = math.max(finite(nowHours, 0), base) + delta
+        contract.waitDurationHours = finite(contract.waitDurationHours, Rendezvous.GetDefaultWaitHours()) + delta
+    else
+        contract.waitDurationHours = math.min(24.0, finite(contract.waitDurationHours, Rendezvous.GetDefaultWaitHours()) + delta)
+    end
+    emitOutcome("extended", contract, { addHours = delta, waitUntilHours = contract.waitUntilHours })
+    return contract, "extended"
+end
+
+function Rendezvous.EvaluateExpiry(actorOrTargetID, nowHours, opts)
     local contract = Rendezvous.FindContractByTarget(actorOrTargetID)
     if not contract or contract.state ~= "waiting" then return nil, "not_waiting" end
     nowHours = finite(nowHours, 0)
     if contract.waitUntilHours and nowHours >= contract.waitUntilHours then
+        local ignoreHold = type(opts) == "table" and opts.ignoreHold == true
+        if not ignoreHold and Rendezvous.IsConversationOrTradeHeld(contract.actorID, nowHours) then
+            return contract, "held_grace"
+        end
         local needsFee = ((tonumber(contract.promisedFee) or 0) > 0 or contract.promisedItemSelector ~= nil)
             and contract.feePaid ~= true
         if needsFee then
@@ -569,6 +627,7 @@ function Rendezvous.ResetForTests()
     Rendezvous._contracts = {}
     Rendezvous._reputation = {}
     Rendezvous._listeners = {}
+    Rendezvous._holdChecks = {}
     Rendezvous._lastBidAtSec = {}
     Rendezvous._serial = 0
     return true

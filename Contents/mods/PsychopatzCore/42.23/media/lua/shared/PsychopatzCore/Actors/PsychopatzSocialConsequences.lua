@@ -44,6 +44,8 @@ Consequences.EVENTS = {
     ripoff = { approval = -12, respect = -10, familiarity = 1, ripple = true },
     vouch = { approval = 6, respect = 4, familiarity = 6, ripple = false },
     lie_caught = { approval = -10, respect = -12, familiarity = 1, ripple = true },
+    forced_out = { approval = -8, respect = -5, familiarity = 1, ripple = false },
+    forced_out_weather = { approval = -14, respect = -8, familiarity = 1, ripple = true },
 }
 
 local _personalityMod, _socialBondsMod, _socialInquiryMod, _socialMod

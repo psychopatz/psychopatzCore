@@ -17,5 +17,9 @@
     "Sandbox_PsychopatzCore.WorldEventVisibility_tooltip": "Controls which active events appear in the player World Events window (Known & Regional shows active public/regional events; Discovered Only requires radio/gossip/visits; All reveals every active event).",
     "Sandbox_PsychopatzCore.WorldEventVisibility_option1": "Known & Regional",
     "Sandbox_PsychopatzCore.WorldEventVisibility_option2": "Discovered Only",
-    "Sandbox_PsychopatzCore.WorldEventVisibility_option3": "All Active Events"
+    "Sandbox_PsychopatzCore.WorldEventVisibility_option3": "All Active Events",
+    "Sandbox_PsychopatzCore.RendezvousWaitHours": "Rendezvous Wait Window (Hours)",
+    "Sandbox_PsychopatzCore.RendezvousWaitHours_tooltip": "How many in-game hours summoned caravans and rendezvous contacts wait at your coordinates before packing up and rolling out (0.5 to 24.0 hours).",
+    "Sandbox_PsychopatzCore.ActorStopDurationHours": "Actor Stop & Visit Duration (Hours)",
+    "Sandbox_PsychopatzCore.ActorStopDurationHours_tooltip": "Base in-game hours roaming traders stay parked at settlements and invited visitors stay on site before moving on (1.0 to 48.0 hours). Mobile settlement visits scale proportionally."
 }
