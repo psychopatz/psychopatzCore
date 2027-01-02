@@ -160,6 +160,8 @@ local function extractUtilityInputs(ctx)
         hungry = (ctx.hungry == true or ctx.thirsty == true),
         busy = (ctx.busy == true or ctx.inCombat == true),
         exhausted = (pat == "exhausted" or pat == "low" or ctx.tired == true),
+        activity = string.lower(tostring(ctx.activity or "")),
+        interruptedActivity = string.lower(tostring(ctx.interruptedActivity or "")),
     }
 end
 
@@ -225,6 +227,14 @@ function Flow.ResolveUtilityOutcome(outcomes, ctx, seed)
                 if inp.hungry and o.urgency.hungry ~= nil then s = s + (tonumber(o.urgency.hungry) or 0) end
                 if inp.busy and o.urgency.busy ~= nil then s = s + (tonumber(o.urgency.busy) or 0) end
                 if inp.exhausted and o.urgency.exhausted ~= nil then s = s + (tonumber(o.urgency.exhausted) or 0) end
+            end
+            if type(o.activity) == "table" and inp.activity ~= "" and o.activity[inp.activity] ~= nil then
+                s = s + (tonumber(o.activity[inp.activity]) or 0)
+            end
+            if type(o.interruptedActivity) == "table" and inp.interruptedActivity ~= ""
+                and o.interruptedActivity[inp.interruptedActivity] ~= nil
+            then
+                s = s + (tonumber(o.interruptedActivity[inp.interruptedActivity]) or 0)
             end
             if tonumber(o.bonus) ~= nil then s = s + tonumber(o.bonus) end
 

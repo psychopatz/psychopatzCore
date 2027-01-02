@@ -8,6 +8,7 @@
 PsychopatzCore = PsychopatzCore or {}
 
 local Util = require "PsychopatzCore/Collections/PC_Util"
+local WorldClock = require "PsychopatzCore/Runtime/PC_WorldClock"
 local AudioSlice = require "PsychopatzCore/Events/PC_EngineSignals_Audio"
 local WeatherSlice = require "PsychopatzCore/Events/PC_EngineSignals_Weather"
 
@@ -45,12 +46,10 @@ local function isFinite(v)
 end
 
 function EngineSignals.GetWorldAgeHours()
-    if type(getGameTime) == "function" then
-        local gt = getGameTime()
-        if gt and Util.hasMethod(gt, "getWorldAgeHours") then
-            local hrs = tonumber(gt:getWorldAgeHours())
-            if isFinite(hrs) then return math.max(0, hrs) end
-        end
+    if WorldClock and type(WorldClock.GetWorldAgeHours) == "function" then
+        local raw = WorldClock.GetWorldAgeHours()
+        local hrs = tonumber(raw)
+        if isFinite(hrs) then return math.max(0, hrs) end
     end
     return 0
 end

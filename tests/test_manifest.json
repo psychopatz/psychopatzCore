@@ -5,6 +5,7 @@
   "contracts": [],
   "domains": {
     "actors": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
       "tests/domains/actors/actor_departure_schedule_test.lua",
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
@@ -267,6 +268,10 @@
     "Affordance": [
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua"
     ],
+    "AmbientCircleRunner": [
+      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
+      "tests/domains/social_conversation/ambient_banter_and_hearsay_test.lua"
+    ],
     "BASELINE_DELTA": [
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
@@ -296,6 +301,7 @@
       "tests/domains/convo_engine_semantics/topic_shortcuts_lifecycle_test.lua"
     ],
     "ConvoRuntimeReset": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
       "tests/domains/actors/actor_departure_schedule_test.lua",
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/social_conversation/core_performance_facial_test.lua"
@@ -340,6 +346,7 @@
       "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+      "tests/domains/social_conversation/core_performance_facial_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
@@ -349,6 +356,7 @@
       "tests/domains/social_conversation/unified_social_pipeline_test.lua"
     ],
     "DialogueFlow": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/convo_engine_semantics/trait_personality_coherence_utility_conflict_test.lua"
@@ -357,6 +365,7 @@
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
       "tests/domains/convo_engine_semantics/surface_lexicon_select_test.lua",
       "tests/domains/social_conversation/convo_perspective_and_nlu_regression_test.lua",
+      "tests/domains/social_conversation/core_performance_facial_test.lua",
       "tests/domains/social_conversation/dialogue_quality_audit_test.lua",
       "tests/domains/social_conversation/lexicon_framework_and_profanity_test.lua",
       "tests/domains/social_conversation/social_interaction_cadence_and_love_test.lua"
@@ -515,6 +524,7 @@
       "tests/domains/actors/actor_services_providers_core_test.lua"
     ],
     "PC_EngineSignals": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/social_conversation/engine_signals_and_flavor_continuity_test.lua"
@@ -583,6 +593,9 @@
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
     ],
+    "PC_WorldClock": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua"
+    ],
     "PC_WorldReadiness": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_extended_test.lua",
       "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
@@ -627,6 +640,9 @@
       "tests/domains/convo_engine_semantics/semantic_foundation_test.lua",
       "tests/domains/convo_engine_semantics/semantic_runtime_test.lua",
       "tests/domains/social_conversation/social_memory_continuity_test.lua"
+    ],
+    "PsychopatzActorDailyLifecycle": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua"
     ],
     "PsychopatzActorDebugClient": [
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
@@ -784,10 +800,6 @@
       "tests/domains/world_survivors/world_knowledge_travel_core_test.lua",
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
-    "PsychopatzAmbientBanter": [
-      "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
-      "tests/domains/social_conversation/ambient_banter_and_hearsay_test.lua"
-    ],
     "PsychopatzAutocompleteChip": [
       "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua"
     ],
@@ -874,8 +886,7 @@
       "tests/domains/social_conversation/conversation_surface_stack_and_lander_test.lua"
     ],
     "PsychopatzConversationSettings": [
-      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua",
-      "tests/domains/social_conversation/conversation_text_reveal_and_lipsync_test.lua"
+      "tests/domains/social_conversation/conversation_backdrop_environment_test.lua"
     ],
     "PsychopatzConversationText": [
       "tests/domains/social_conversation/trade_window_msginput_and_kahlua_safety_test.lua"
@@ -884,6 +895,7 @@
       "tests/domains/social_conversation/conversation_text_reveal_and_lipsync_test.lua"
     ],
     "PsychopatzConvoAtmosphere": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
       "tests/domains/social_conversation/convo_atmosphere_and_patience_test.lua",
       "tests/domains/social_conversation/convo_hooks_and_perf_test.lua",
       "tests/domains/social_conversation/unified_convo_foundation_test.lua"
@@ -957,6 +969,9 @@
     "PsychopatzDeterministicContent": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua"
     ],
+    "PsychopatzDeterministicStat": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua"
+    ],
     "PsychopatzDisclosureTraits": [
       "tests/domains/convo_engine_semantics/ring_cache_kin_bystander_utility_test.lua",
       "tests/domains/social_conversation/social_inquiry_and_disclosure_test.lua"
@@ -1000,6 +1015,9 @@
       "tests/domains/social_conversation/core_performance_facial_test.lua"
     ],
     "PsychopatzFacialPacks": [
+      "tests/domains/social_conversation/core_performance_facial_test.lua"
+    ],
+    "PsychopatzFacialSettings": [
       "tests/domains/social_conversation/core_performance_facial_test.lua"
     ],
     "PsychopatzFactionBannerRenderer": [
@@ -1179,6 +1197,9 @@
     "PsychopatzPerformanceFacial": [
       "tests/domains/social_conversation/conversation_text_reveal_and_lipsync_test.lua",
       "tests/domains/social_conversation/core_performance_facial_test.lua"
+    ],
+    "PsychopatzPerformanceIdle": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua"
     ],
     "PsychopatzPerformancePipeline": [
       "tests/domains/convo_engine_semantics/emotive_performance_pipeline_test.lua",
@@ -1438,6 +1459,7 @@
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
     ],
     "PsychopatzStoreManager": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
       "tests/domains/actors/actor_services_providers_core_test.lua",
       "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -1841,6 +1863,7 @@
       "tests/domains/actors/actor_services_providers_extended_test.lua"
     ],
     "kernel": [
+      "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
       "tests/domains/actors/actor_departure_schedule_test.lua",
       "tests/domains/actors/actor_knowledge_pipeline_test.lua",
       "tests/domains/actors/actor_lifecycle_gc_test.lua",
@@ -2818,11 +2841,11 @@
         "end": 196
       }
     ],
-    "cooldown_gated_banter_records_overheard_quirk_into_knowledge_summary": [
+    "cooldown_gated_circle_records_overheard_quirk_and_supports_dual_sinks": [
       {
         "file": "tests/domains/social_conversation/ambient_banter_and_hearsay_test.lua",
         "start": 5,
-        "end": 62
+        "end": 116
       }
     ],
     "core": [
@@ -2970,6 +2993,13 @@
         "file": "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
         "start": 1752,
         "end": 1904
+      }
+    ],
+    "daily_lifecycle_watch_rotation_weather_quirks_and_atmosphere": [
+      {
+        "file": "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
+        "start": 29,
+        "end": 94
       }
     ],
     "debug_access": [
@@ -3222,6 +3252,13 @@
         "file": "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua",
         "start": 312,
         "end": 434
+      }
+    ],
+    "facial_settings_defaults_native_modoptions_and_portrait_disable_strip": [
+      {
+        "file": "tests/domains/social_conversation/core_performance_facial_test.lua",
+        "start": 420,
+        "end": 478
       }
     ],
     "fallback_moddata_persistence_and_referral_ascii_labels": [
@@ -3633,8 +3670,8 @@
     "mood_sync_preserves_exact_12_feelings_to_portrait_panel": [
       {
         "file": "tests/domains/social_conversation/core_performance_facial_test.lua",
-        "start": 299,
-        "end": 320
+        "start": 347,
+        "end": 368
       }
     ],
     "multi-stage escalation, RecordDelivery resolution, follow-up relief, and rootEventID loop guard": [
@@ -3812,6 +3849,13 @@
         "end": 48
       }
     ],
+    "performance_idle_selector_and_unmount_reset": [
+      {
+        "file": "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
+        "start": 96,
+        "end": 117
+      }
+    ],
     "personality_1000_lookups_within_performance_budget": [
       {
         "file": "tests/domains/social_conversation/actor_personality_and_footprint_test.lua",
@@ -3913,8 +3957,8 @@
     "portrait_panel_facial_controller_steps_feeling_speech_reflex_and_manual": [
       {
         "file": "tests/domains/social_conversation/core_performance_facial_test.lua",
-        "start": 322,
-        "end": 370
+        "start": 370,
+        "end": 418
       }
     ],
     "portrait_vs_body_sink_priority_and_tts_arbitration": [
@@ -4390,7 +4434,7 @@
       {
         "file": "tests/domains/social_conversation/conversation_text_reveal_and_lipsync_test.lua",
         "start": 123,
-        "end": 137
+        "end": 146
       }
     ],
     "settlement_and_group_spawns_are_armed_diverse_and_nested_in_bag": [
@@ -5139,7 +5183,7 @@
       {
         "file": "tests/domains/convo_engine_semantics/broadcast_digest_unmount_and_primitives_test.lua",
         "start": 127,
-        "end": 223
+        "end": 225
       }
     ],
     "utility_selector_forgiveness_curve_threat_response_and_listener_appraisal": [
@@ -5189,6 +5233,13 @@
         "file": "tests/domains/convo_engine_semantics/e3_offense_grievance_apology_and_mood_sync_test.lua",
         "start": 25,
         "end": 45
+      }
+    ],
+    "viseme_lip_sync_stage_reflexes_activities_player_observer_occlusion_cache_and_audit": [
+      {
+        "file": "tests/domains/social_conversation/core_performance_facial_test.lua",
+        "start": 480,
+        "end": 605
       }
     ],
     "walkie_hotbar_guard": [
@@ -5279,7 +5330,14 @@
       {
         "file": "tests/domains/social_conversation/core_performance_facial_test.lua",
         "start": 227,
-        "end": 297
+        "end": 345
+      }
+    ],
+    "world_clock_and_deterministic_stat_parity": [
+      {
+        "file": "tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua",
+        "start": 6,
+        "end": 27
       }
     ],
     "world_era_classification_and_session_patience_lifecycle": [

@@ -6,6 +6,7 @@
 
 local PC_Registry = require "PsychopatzCore/Collections/PC_Registry"
 local PC_Util = require "PsychopatzCore/Collections/PC_Util"
+local WorldClock = require "PsychopatzCore/Runtime/PC_WorldClock"
 local RingCache = require "PsychopatzCore/Collections/PC_RingCache"
 local Format = require "PsychopatzCore/Actors/PsychopatzActorDeparture_Format"
 local Actions = require "PsychopatzCore/Actors/PsychopatzActorDeparture_Actions"
@@ -54,13 +55,14 @@ end
 
 local function worldAge(override)
     if override ~= nil then return math.max(0, finite(override, 0)) end
+    if WorldClock and type(WorldClock.GetWorldAgeHours) == "function" then
+        local raw = WorldClock.GetWorldAgeHours()
+        return math.max(0, finite(raw, 0))
+    end
     local sig = PsychopatzCore and PsychopatzCore.EngineSignals or nil
     if sig and type(sig.GetWorldAgeHours) == "function" then
-        return math.max(0, finite(sig.GetWorldAgeHours(), 0))
-    end
-    local gt = type(getGameTime) == "function" and getGameTime() or nil
-    if gt and type(gt.getWorldAgeHours) == "function" then
-        return math.max(0, finite(gt:getWorldAgeHours(), 0))
+        local raw = sig.GetWorldAgeHours()
+        return math.max(0, finite(raw, 0))
     end
     return 0
 end

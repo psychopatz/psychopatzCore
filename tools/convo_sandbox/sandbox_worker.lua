@@ -387,7 +387,7 @@ local function loadAllPacks(isReload)
     pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoHooks")
     pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzConvoAtmosphere")
     pcall(require, "PsychopatzCore/ConvoEngine/MixedInitiative")
-    pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzAmbientBanter")
+    pcall(require, "PsychopatzCore/ConvoEngine/AmbientCircleRunner")
     pcall(require, "PsychopatzCore/Actors/PsychopatzSocialPromises")
     pcall(require, "PsychopatzCore/WorldKnowledge/PsychopatzWorldKnowledge")
     pcall(require, "PsychopatzCore/WorldKnowledge/PsychopatzBroadcastDigest")
@@ -4266,7 +4266,7 @@ for line in io.stdin:lines() do
                     or string.find(modName, "ConvoEngine/PsychopatzConvoHooks", 1, true)
                     or string.find(modName, "ConvoEngine/MixedInitiative", 1, true)
                     or string.find(modName, "Actors/PsychopatzSocialPromises", 1, true)
-                    or string.find(modName, "ConvoEngine/PsychopatzAmbientBanter", 1, true)
+                    or string.find(modName, "ConvoEngine/AmbientCircleRunner", 1, true)
                 ) then
                     toEvict[#toEvict + 1] = modName
                 end
@@ -5581,7 +5581,7 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
             local okFl, FeelingMod = pcall(require, "PsychopatzCore/Actors/PsychopatzFeeling")
             local okSM, SessMem = pcall(require, "PsychopatzCore/ConvoEngine/ConvoSessionMemory")
             local okCF, Floor = pcall(require, "PsychopatzCore/ConvoEngine/ConversationFloor")
-            local okAB, Banter = pcall(require, "PsychopatzCore/ConvoEngine/PsychopatzAmbientBanter")
+            local okAB, Circle = pcall(require, "PsychopatzCore/ConvoEngine/AmbientCircleRunner")
             local okAP, Pers = pcall(require, "PsychopatzCore/Actors/PsychopatzActorPersonality")
             local okBD, Digest = pcall(require, "PsychopatzCore/WorldKnowledge/PsychopatzBroadcastDigest")
             local okSt, StoreMgr = pcall(require, "PsychopatzCore/Storage/PsychopatzStoreManager")
@@ -5675,14 +5675,14 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
 
             -- 5. StoreManager unmount reset proof (all 6 runtime caches cleared).
             Floor.RecordTurn("e7a_grp", { speakerID = "e7a_peer_a", speakerName = "Dale", intent = "GREET" })
-            Banter.TryGenerate(peerA, peerB, { worldFacts = { { subjectLabel = "Louisville bridge", provenance = "radio" } } }, 100)
+            Circle.OpenCircle({ participants = { peerA, peerB }, context = { worldFacts = { { subjectLabel = "Louisville bridge", provenance = "radio" } } }, nowSec = 100 })
             Pers.Resolve(favorActor)
             Digest.Ingest(nil, "", 0, 0, 0, "Reports indicate roadblocks near Rosewood.", nil, { channelName = "Triple-N", worldAgeHours = nowH, immediate = false })
             local hadBeforeUnmount = {
                 padCount = #(FeelingMod._padOrder or {}),
                 gistCount = SessMem.CountGists(),
                 floorCount = Floor.Count and Floor.Count() or 0,
-                banterCooldowns = Banter._cooldownCache and Banter._cooldownCache:Count() or 0,
+                banterCooldowns = Circle._pairCooldowns and Circle._pairCooldowns:Count() or 0,
                 persCache = Pers._cacheRing and Pers._cacheRing:Count() or 0,
                 digestBuffers = Digest._channelBuffers and Digest._channelBuffers:Count() or 0,
             }
@@ -5691,7 +5691,7 @@ pcall(require, "PsychopatzCore/ConvoEngine/NLU/Social/HumanLexiconAnnotator")
                 padCount = #(FeelingMod._padOrder or {}),
                 gistCount = SessMem.CountGists(),
                 floorCount = Floor.Count and Floor.Count() or 0,
-                banterCooldowns = Banter._cooldownCache and Banter._cooldownCache:Count() or 0,
+                banterCooldowns = Circle._pairCooldowns and Circle._pairCooldowns:Count() or 0,
                 persCache = Pers._cacheRing and Pers._cacheRing:Count() or 0,
                 digestBuffers = Digest._channelBuffers and Digest._channelBuffers:Count() or 0,
                 digestReacted = Digest._reactedActors and Digest._reactedActors:Count() or 0,

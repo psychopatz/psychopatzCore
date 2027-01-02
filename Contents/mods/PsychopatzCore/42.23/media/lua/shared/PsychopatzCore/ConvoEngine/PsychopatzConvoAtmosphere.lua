@@ -97,6 +97,19 @@ function Atmosphere.NewPatience(actor, context)
     if context.raining == true or context.snowing == true then base = base - 1 end
     if context.indoors == true then base = base + 1 end
 
+    local activity = normLower(tostring(context.activity or ""))
+    if activity == "packing_up" or activity == "rolling_out" or activity == "alert" then
+        base = base - 2
+    elseif activity == "watch_standing" or activity == "traveling" then
+        base = base - 1
+    elseif activity == "sitting_rest" or activity == "warming_hands" then
+        base = base + 1
+    end
+    local interrupted = normLower(tostring(context.interruptedActivity or ""))
+    if interrupted == "eating" or interrupted == "drinking" or interrupted == "reading" or interrupted == "smoking" then
+        base = base - 1
+    end
+
     local maxP = math.max(3, math.min(14, base))
     return {
         current = maxP,
@@ -263,6 +276,14 @@ function Atmosphere.ApplyToDialogueContext(ctx, worldState, patience, actor)
     local infInfo = Atmosphere.ResolveInfectionTension(actor, ctx)
     if infInfo and infInfo.kind and ctx.infectionTension == nil then
         ctx.infectionTension = infInfo.kind
+    end
+    if type(ctx.lifecycle) == "table" then
+        if ctx.activity == nil and type(ctx.lifecycle.activity) == "string" then
+            ctx.activity = ctx.lifecycle.activity
+        end
+        if ctx.interruptedActivity == nil and type(ctx.lifecycle.interruptedActivity) == "string" then
+            ctx.interruptedActivity = ctx.lifecycle.interruptedActivity
+        end
     end
     return era
 end

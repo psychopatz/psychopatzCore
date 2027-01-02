@@ -1,7 +1,7 @@
 -- Non-mocked unit tests for Core BroadcastDigest, ScoreBroadcast, Ledger.Peek,
 -- PackRegistry.Peek*, PC_RingCache:Delete slot guard, StoreManager unmount reset,
 -- TurnPipeline spoken-action bridge registry, DialogueStories PAD/Gist sync,
--- ConvoHooks (social.hook.*), MixedInitiative, SocialPromises, and AmbientBanter.
+-- ConvoHooks (social.hook.*), MixedInitiative, SocialPromises, and AmbientCircleRunner.
 local T = require("tools.test_kernel.lua.kernel").forMod("PsychopatzCore")
 
 T.suite("convo_engine_semantics.broadcast_digest_unmount_and_primitives", function()
@@ -130,7 +130,7 @@ T.suite("convo_engine_semantics.broadcast_digest_unmount_and_primitives", functi
         local Feeling = require("PsychopatzCore/Actors/PsychopatzFeeling")
         local SessMem = require("PsychopatzCore/ConvoEngine/ConvoSessionMemory")
         local Floor = require("PsychopatzCore/ConvoEngine/ConversationFloor")
-        local Banter = require("PsychopatzCore/ConvoEngine/PsychopatzAmbientBanter")
+        local Circle = require("PsychopatzCore/ConvoEngine/AmbientCircleRunner")
         local Pers = require("PsychopatzCore/Actors/PsychopatzActorPersonality")
         local Digest = require("PsychopatzCore/WorldKnowledge/PsychopatzBroadcastDigest")
         local TP = require("PsychopatzCore/ConvoEngine/TurnPipeline")
@@ -168,15 +168,17 @@ T.suite("convo_engine_semantics.broadcast_digest_unmount_and_primitives", functi
         local qRain = MI.MaybeFollowUp(wm, { topic = "chat" }, { raining = true })
         T.truthy(type(qRain) == "string" and string.find(string.lower(qRain), "rain", 1, true) ~= nil, "surfaces rain shelter prompt")
 
-        -- AmbientBanter Dialogue + provenance + belief appraisal.
-        Banter.ResetCooldowns()
-        local bRes = Banter.TryGenerate(
-            { id = "ba_1", name = "Dale" },
-            { id = "ba_2", name = "Nora", personality = { sociability = 75, compassion = 70 } },
-            { worldFacts = { { subjectLabel = "Louisville bridge", locationLabel = "Louisville", provenance = "witnessed" } } },
-            200
-        )
-        T.truthy(type(bRes) == "table" and bRes.provenance == "witnessed" and bRes.appraisal ~= nil, "AmbientBanter resolves provenance & appraisal")
+        -- AmbientCircleRunner Dialogue + provenance + belief appraisal.
+        Circle.Reset()
+        local bRes = Circle.OpenCircle({
+            participants = {
+                { id = "ba_1", name = "Dale" },
+                { id = "ba_2", name = "Nora", personality = { sociability = 75, compassion = 70 } },
+            },
+            context = { worldFacts = { { subjectLabel = "Louisville bridge", locationLabel = "Louisville", provenance = "witnessed" } } },
+            nowSec = 200,
+        })
+        T.truthy(type(bRes) == "table" and bRes.provenance == "witnessed" and bRes.appraisal ~= nil, "AmbientCircleRunner resolves provenance & appraisal")
 
         -- ConvoHooks voice-conditioned social.hook.* + RepeatHistory retirement.
         local hkActor = {
@@ -217,7 +219,7 @@ T.suite("convo_engine_semantics.broadcast_digest_unmount_and_primitives", functi
         T.equal(#(Feeling._padOrder or {}), 0, "Feeling cleared on unmount")
         T.equal(SessMem.CountGists(), 0, "ConvoSessionMemory cleared on unmount")
         T.equal(Floor.Count(), 0, "ConversationFloor cleared on unmount")
-        T.equal(Banter._cooldownCache:Count(), 0, "AmbientBanter cleared on unmount")
+        T.equal(Circle._pairCooldowns:Count(), 0, "AmbientCircleRunner cleared on unmount")
         T.equal(Pers._cacheRing:Count(), 0, "ActorPersonality cache cleared on unmount")
         T.equal(Digest._channelBuffers:Count(), 0, "BroadcastDigest buffers cleared on unmount")
     end)

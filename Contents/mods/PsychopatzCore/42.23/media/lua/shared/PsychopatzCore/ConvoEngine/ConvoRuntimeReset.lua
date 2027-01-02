@@ -1,8 +1,8 @@
 -- Unified Save-Switch Unmount Reset for Core Convo & Affect Runtime Caches (E7A).
 -- Registers ONE StoreManager unmount callback ("core.convo_runtime_reset") so
 -- switching Save A -> Save B leaves zero stale RAM bleed across Feeling,
--- ConvoSessionMemory, ConversationFloor, AmbientBanter, ActorPersonality,
--- BroadcastDigest, and TurnPipeline_Social. Kahlua2-safe Lua 5.1 (<= 75 LOC).
+-- ConvoSessionMemory, ConversationFloor, AmbientCircleRunner, WorldClock,
+-- Performance.Idle, ActorPersonality, BroadcastDigest, and TurnPipeline_Social.
 
 local StoreManager = require "PsychopatzCore/Storage/PsychopatzStoreManager"
 
@@ -54,8 +54,15 @@ function Reset.Run()
     if type(ce.ConversationFloor) == "table" and type(ce.ConversationFloor.Reset) == "function" then
         ce.ConversationFloor.Reset()
     end
-    if type(ce.AmbientBanter) == "table" and type(ce.AmbientBanter.ResetCooldowns) == "function" then
-        ce.AmbientBanter.ResetCooldowns()
+    if type(ce.AmbientCircleRunner) == "table" and type(ce.AmbientCircleRunner.Reset) == "function" then
+        ce.AmbientCircleRunner.Reset()
+    end
+    if type(pc.WorldClock) == "table" and type(pc.WorldClock.Reset) == "function" then
+        pc.WorldClock.Reset()
+    end
+    local perf = type(pc.Performance) == "table" and pc.Performance or nil
+    if perf and type(perf.Idle) == "table" and type(perf.Idle.Reset) == "function" then
+        perf.Idle.Reset()
     end
     if type(pc.ActorPersonality) == "table" and type(pc.ActorPersonality.ClearCache) == "function" then
         pc.ActorPersonality.ClearCache()
