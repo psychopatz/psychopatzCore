@@ -1036,6 +1036,30 @@ Frame Time: 0.0333333
         finally:
             mgr.stop()
 
+    def test_core_idle_exporter_dry_run_bundle(self) -> None:
+        from pz_anim_studio.exporters.project_hoomans import export_to_project_hoomans
+        res = export_to_project_hoomans(
+            mod_root=ROOT.parent.parent,
+            mode="core_idle",
+            clip_a="Bob_Idle",
+            clip_a_name="Bob_EmoteShiftWeight",
+            style="idle_shift_test",
+            portrait_state="idle_shift_test",
+            looped=False,
+            dry_run=True,
+            cfg=self.cfg,
+        )
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["dry_run"])
+        self.assertEqual(res["mode"], "core_idle")
+        kinds = {f["kind"] for f in res["files"]}
+        self.assertIn("core_portrait_xml", kinds)
+        self.assertIn("ph_live_xml", kinds)
+        self.assertIn("core_idle_lua", kinds)
+        portrait_entry = next(f for f in res["files"] if f["kind"] == "core_portrait_xml")
+        self.assertIn("PNCPortraitState", portrait_entry["diff_preview"])
+        self.assertNotIn("m_TrackTimeToVariable", portrait_entry["diff_preview"])
+
 
 if __name__ == "__main__":
     unittest.main()

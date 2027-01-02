@@ -1,12 +1,13 @@
+-- Camera, target binding, and layout management for PsychopatzPortraitPanel.
+-- Animation, weapon stances, and dynamic prop swapping live in
+-- PsychopatzPortraitPanel_Animation.lua & PsychopatzPortraitPanel_Equipment.lua.
+-- Kahlua2-safe Lua 5.1.
+
 local UI = PsychopatzCore.UI
 local Layout = UI.Layout
-local Descriptor = require
-    "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Descriptor"
+local Descriptor = require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Descriptor"
 local Equipment = require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Equipment"
-local Animations = require "PsychopatzCore/Performance/PsychopatzPerformanceAnimations"
-local FacialCatalog = require "PsychopatzCore/Performance/PsychopatzFacialCatalog"
-require "PsychopatzCore/Definitions/Animations/CoreGestures"
-require "PsychopatzCore/Definitions/Animations/CoreEmotions"
+require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Animation"
 local Window = PsychopatzPortraitPanel
 
 local function normalizeScreenVariant(value)
@@ -41,84 +42,25 @@ function Window:applyViewState()
     local model = self.modelView
     if not model or not model.javaObject or self.targetMode == nil then return end
     model.animateEnabled = self.animate ~= false
-    local weaponPose = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
-    if weaponPose then
-        model:setVariable("Weapon", weaponPose)
+    local hasWeapon = self.targetMode == "equipment_preview"
+        and type(self.targetSpec) == "table"
+        and self.targetSpec.previewWeaponPose ~= nil
+        and self.targetSpec.previewHandItems ~= nil
+    if hasWeapon then
         local stance = self.weaponStance or self.targetSpec.previewWeaponStance or "aim"
-        model:setState(stance)
+        self:setWeaponStance(stance)
+    elseif self.portraitAnimationEnabled then
+        self:applyAnimationVariables(self.postureOverrideState or self.restingIdleState or "idle")
     else
         model:setState(self.stateName or "idle")
-    end
-    self:applyCameraState()
-    model:setDoRandomExtAnimations(false)
-    if self.portraitAnimationEnabled and not weaponPose then
-        self:applyAnimationVariables()
-    else
         model:setVariable("bMoving", "false")
         model:setVariable("isMoving", "false")
         model:setVariable("Speed", "0.0")
         model:setVariable("MovementSpeed", "0.0")
     end
+    self:applyCameraState()
+    model:setDoRandomExtAnimations(false)
     model.javaObject:setAnimate(self.animate ~= false)
-end
-
-function Window:setWeaponStance(stance)
-    local model = self.modelView
-    local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
-    if not model or not weapon then return false end
-    stance = tostring(stance or "idle")
-    self.weaponStance = stance
-    model:setVariable("Weapon", weapon)
-    if stance == "ranged" or stance == "melee" then
-        model:setVariable("AimFloorAnim", "false")
-        model:setVariable("RangedWeaponEmpty", "false")
-        model:setVariable("bDoShove", "false")
-        model:setVariable("attackType", "")
-    elseif stance == "idle" then
-        model:setVariable("Ext", "")
-    end
-    model:setState(stance)
-    return true
-end
-
-function Window:playWeaponExt(extName)
-    local model = self.modelView
-    local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
-    if not model or not weapon then return false end
-    if self.weaponStance == "aim" or self.weaponStance == "ranged" or self.weaponStance == "melee" then
-        return false
-    end
-    model:setVariable("Weapon", weapon)
-    model:setVariable("Ext", tostring(extName or "Yawn"))
-    model:setState("ext")
-    return true
-end
-
-function Window:setWeaponPreviewAttacking(attacking)
-    local model = self.modelView
-    local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
-    if not model or not weapon then return false end
-    if attacking then
-        local ranged = weapon == "handgun" or weapon == "firearm"
-        return self:setWeaponStance(ranged and "ranged" or "melee")
-    else
-        return self:setWeaponStance(self.targetSpec.previewWeaponStance or "aim")
-    end
-end
-
-function Window:applyAnimationVariables(state)
-    local model = self.modelView
-    if not model or not model.javaObject then return end
-    state = tostring(state or self.portraitAnimationState or "idle")
-    model:setVariable("PNCPortrait", "true")
-    model:setVariable("PNCPortraitState", state)
-    model:setVariable("bMoving", "false")
-    model:setVariable("isMoving", "false")
-    model:setVariable("Speed", "0.0")
-    model:setVariable("MovementSpeed", "0.0")
-    model:setVariable("WalkSpeed", "0.0")
-    model:setVariable("RunSpeed", "0.0")
-    model:setState("idle")
 end
 
 function Window:setScreenVariant(variant)
@@ -127,199 +69,6 @@ end
 
 function Window:getScreenVariant()
     return self.screenVariant or "subtle"
-end
-
-local RESTING_MOOD_STATE_BY_FAMILY = {
-    positive = "idle_positive",
-    vulnerable = "idle_vulnerable",
-    aversive = "idle_aversive",
-    baseline = "idle_calm",
-}
-
-function Window:setRestingMood(family, feeling, intensity)
-    local key = string.lower(tostring(family or "baseline"))
-    local desired = RESTING_MOOD_STATE_BY_FAMILY[key] or "idle_calm"
-    local resolved = Animations and Animations.ResolvePortrait
-        and Animations.ResolvePortrait(desired) or nil
-    local nextIdle = (resolved and resolved.state) or "idle"
-    self.restingIdleState = nextIdle
-    if self.setFacialFeeling then
-        self:setFacialFeeling(feeling or family, intensity)
-    end
-    if self.portraitAnimationEnabled == true and not self.weaponPoseActive then
-        self:refreshAnimationState()
-    end
-    return nextIdle
-end
-
-function Window:refreshAnimationState(current)
-    local now = tonumber(current)
-        or (getTimeInMillis and getTimeInMillis() or 0)
-    local resting = self.restingIdleState or "idle"
-    local state = resting
-    if self.portraitAnimationEnabled ~= true or self.weaponPoseActive then return end
-    if self.portraitAnimationUntil
-        and now < self.portraitAnimationUntil
-    then
-        state = self.portraitAnimationState or resting
-    elseif self.speechAnimationUntil and now < self.speechAnimationUntil then
-        state = "speech"
-    end
-    if self.portraitAnimationUntil and now >= self.portraitAnimationUntil then
-        self.portraitAnimationUntil = nil
-        self.portraitAnimationState = nil
-    end
-    if self.weaponEmoteUntil and now >= self.weaponEmoteUntil then
-        self.weaponEmoteUntil = nil
-        if self.weaponPoseActive and self.modelView and not self.walkingActive then
-            self.modelView:setState(self.weaponStance or self.targetSpec.previewWeaponStance or "idle")
-        end
-    end
-    if self.modelView and self.animationAppliedState ~= state then
-        self.animationAppliedState = state
-        self:applyAnimationVariables(state)
-    end
-end
-
--- Conversation views can use this lightweight pulse without owning or
--- replacing the portrait renderer. It keeps the reusable model component
--- suitable for map cards and other static consumers.
-local WEAPON_EMOTE_MAP = {
-    wavehi = { firearm = "wavehi_Rifle", ["2handed"] = "wavehi_2h", handgun = "wavehi", default = "wavehi" },
-    wavebye = { firearm = "ByeRifle", ["2handed"] = "Bye2H", handgun = "bye", default = "bye" },
-    thumbsup = { firearm = "thumbsupRifle", ["2handed"] = "thumbsup2H", handgun = "thumbsup", default = "thumbsup" },
-    thumbsdown = { firearm = "thumbsdownRifle", ["2handed"] = "thumbsdown2H", handgun = "thumbsdown", default = "thumbsdown" },
-    shrug = { firearm = "ShrugRifle", ["2handed"] = "Shrug2H", handgun = "shrug", default = "shrug" },
-    yes = { firearm = "yesRifle", ["2handed"] = "yes2h", handgun = "yes", default = "yes" },
-    no = { firearm = "noRifle", ["2handed"] = "no2h", handgun = "no", default = "no" },
-}
-
-function Window:playWeaponEmote(emoteName, durationMs)
-    local model = self.modelView
-    local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
-    if not model or not weapon or self.walkingActive then return false end
-    if self.weaponStance == "aim" or self.weaponStance == "ranged" or self.weaponStance == "melee" then
-        return false
-    end
-    local resolved = Animations and Animations.ResolvePortrait
-        and Animations.ResolvePortrait(emoteName) or nil
-    local map = resolved and resolved.weaponEmote or nil
-    if not map then
-        local key = string.lower(tostring(emoteName or ""))
-        key = string.gsub(key, "^[%w_]+%.", "")
-        map = WEAPON_EMOTE_MAP[key]
-    end
-    if not map then return false end
-    local clip = map[weapon] or map.default
-    local current = getTimeInMillis and getTimeInMillis() or 0
-    self.weaponEmoteUntil = current + math.max(500, tonumber(durationMs) or 1900)
-    model:setVariable("Weapon", weapon)
-    model:setVariable("Emote", clip)
-    model:setState("emote")
-    return true
-end
-
-function Window:pulseSpeech(text, explicitGesture, opts)
-    local duration = math.max(280, math.min(1200, #tostring(text or "") * 18))
-    local current = getTimeInMillis and getTimeInMillis() or 0
-    self.speechPulseStartedAt = current
-    self.speechPulseUntil = current + duration
-    local gesture = type(explicitGesture) == "string" and explicitGesture ~= "" and explicitGesture or nil
-    if not gesture then
-        -- Semantic fallback: pick a non-repeating conversational beat from emotion.calm
-        -- rather than scanning English keywords.
-        local picked = Animations and Animations.PickVariant
-            and Animations.PickVariant("emotion.calm", {
-                actorID = tostring(self.targetKey or "portrait"),
-                intensity = "mild",
-                requirePortrait = true,
-            }) or nil
-        if picked and picked.id then
-            gesture = picked.id
-        else
-            gesture = "yes"
-        end
-    end
-    if self.startFacialSpeech and type(text) == "string" and text ~= "" then
-        local speechOpts = type(opts) == "table" and opts or nil
-        if not (speechOpts and speechOpts.skipFacialSpeech == true) then
-            self:startFacialSpeech(text, speechOpts)
-        end
-    end
-    if self.weaponPoseActive then
-        self:playWeaponEmote(gesture, math.max(1200, duration + 400))
-    elseif self.portraitAnimationEnabled then
-        self.speechAnimationUntil = current + duration
-        self:playAnimation(gesture, math.max(1200, duration + 400))
-    end
-    self:refreshAnimationState(current)
-end
-
-function Window:setWalking(walking, durationMs)
-    local model = self.modelView
-    if not model or not model.javaObject then return false end
-    walking = walking == true
-    local weapon = self.targetMode == "equipment_preview" and self.targetSpec.previewWeaponPose
-    if weapon then
-        self.walkingActive = walking
-        if walking then
-            model:setVariable("Weapon", weapon)
-            model:setVariable("bMoving", "true")
-            model:setVariable("isMoving", "true")
-            model:setVariable("WalkSpeed", "1.0")
-            model:setVariable("Speed", "1.0")
-            model:setVariable("MovementSpeed", "1.0")
-            model:setState("movement")
-        else
-            model:setVariable("bMoving", "false")
-            model:setVariable("isMoving", "false")
-            model:setVariable("WalkSpeed", "0.0")
-            model:setVariable("Speed", "0.0")
-            model:setVariable("MovementSpeed", "0.0")
-            model:setState(self.weaponStance or self.targetSpec.previewWeaponStance or "idle")
-        end
-        return true
-    end
-    if self.portraitAnimationEnabled ~= true then return false end
-    local current = getTimeInMillis and getTimeInMillis() or 0
-    if walking then
-        self.walkingActive = true
-        self.portraitAnimationState = "walk"
-        self.portraitAnimationUntil = current + math.max(250, tonumber(durationMs) or 600)
-        self.animationAppliedState = "walk"
-        self:applyAnimationVariables("walk")
-    else
-        self.walkingActive = false
-        if self.portraitAnimationState == "walk" then
-            local resting = self.restingIdleState or "idle"
-            self.portraitAnimationState = nil
-            self.portraitAnimationUntil = nil
-            self.animationAppliedState = resting
-            self:applyAnimationVariables(resting)
-        end
-    end
-    return true
-end
-
-function Window:playAnimation(animationID, durationMs)
-    if self.portraitAnimationEnabled ~= true then return false end
-    local resolved = Animations and Animations.ResolvePortrait
-        and Animations.ResolvePortrait(animationID) or nil
-    local state = resolved and resolved.state or nil
-    if not state then return false end
-    local current = getTimeInMillis and getTimeInMillis() or 0
-    self.portraitAnimationState = state
-    self.portraitAnimationUntil = current
-        + math.max(400, tonumber(durationMs) or (resolved and resolved.durationMs) or 2200)
-    if self.triggerFacialReflex then
-        local reflexID = (type(resolved.facial) == "table" and resolved.facial.reflex)
-            or FacialCatalog.ResolveReflexForAnimation(resolved.id or animationID)
-        if reflexID then
-            self:triggerFacialReflex(reflexID, { now = current })
-        end
-    end
-    self:refreshAnimationState(current)
-    return true
 end
 
 function Window:setTarget(character, spec, force)
@@ -343,20 +92,32 @@ function Window:setTarget(character, spec, force)
     self.portraitAnimationUntil = nil
     self.portraitAnimationState = nil
     self.restingIdleState = nil
+    self.postureOverrideState = nil
+    self.weaponStance = nil
+    self.weaponStanceState = nil
+    self.walkingActive = false
     self.animationAppliedState = nil
+    self.animationAppliedWeapon = nil
+    self._tempPropState = nil
+    self._tempPropFacialOwned = nil
+    self.weaponPoseActive = false
+
     local model = self:ensureModelView()
     if not model then return false end
     if model.javaObject and model.javaObject.clearVariables then
         model.javaObject:clearVariables()
     end
-    -- AnimatedModel selects its animation set while binding model data.
-    local weaponPose = spec.previewWeaponPose and spec.previewHandItems
-    if weaponPose then
-        model:setAnimSetName("player")
-    elseif self.weaponPoseActive then
-        model:setAnimSetName(self.animSetName or "player-avatar")
+
+    -- Unified single AnimSet ("zombie" / "idle"): armed and unarmed portraits
+    -- both run on zombie/idle driven by PNCPortraitWeapon + PNCPortraitState.
+    local wantsUnifiedZombie = (spec.previewWeaponPose ~= nil and spec.previewHandItems ~= nil)
+        or self.portraitAnimationEnabled == true
+    if wantsUnifiedZombie then
+        model:setAnimSetName(self.animSetName or "zombie")
+    elseif self.animSetName then
+        model:setAnimSetName(self.animSetName)
     end
-    self.weaponPoseActive = weaponPose ~= nil
+
     if not descriptorFirst and Descriptor.IsRenderableCharacter(character) then
         model:setCharacter(character)
         self.targetMode = "character"

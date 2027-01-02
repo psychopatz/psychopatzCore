@@ -1,10 +1,11 @@
 # Progress: Unified NPC Daily Lifecycle, Idle System & Animation/Banter Parity
 
 ## Current Status
-- **Active State:** `PHASE 2 IN PROGRESS — Unified Weapon-Aware Portrait AnimSets, Prop Swapping & Exporter Parity`
+- **Active State:** `PHASE 3 IN PROGRESS — ProjectHoomans Live Lifecycle Adoption, Headless / Seam, Debug Lab & XML Cleanup`
 - **Completed Phases:**
   - **Phase 0 (Deep Read-Only Discovery & Plan Polish — Approved by User)**
   - **Phase 1 (Core Unified Lifecycle, Idle & Ambient Circle Kernel — Verified & Committed on `psychopatzCore` `main`)**
+  - **Phase 2 (Unified Weapon-Aware Portrait AnimSets, Prop Swapping & Exporter Parity — Verified & Committed on `psychopatzCore` `main`)**
 - **Owner Repository for Job Docs:** `psychopatzCore` (`Docs/Jobs/UnifiedNPCLifecycleAndAnimationParity/`)
 
 ## Verified Workspace Baselines (`2027-01-02`)
@@ -50,5 +51,11 @@
 - **Retired:** Deleted `PsychopatzAmbientBanter.lua` (0 code refs across all 3 repos), updated `ConvoRuntimeReset.lua`, `tools/convo_sandbox/sandbox_worker.lua`, and migrated affected Core tests + added `tests/domains/actors/actor_daily_lifecycle_and_idle_test.lua`.
 - **Gates:** `12/12` affected Core Lua suites + `18/18` Tier 0 + `19/19` Python tests PASS; `pz_verify.py --kahlua --severity WARNING` = 0 errors/warnings on all Phase 1 files. (Note: 3 unrelated pre-existing Core test failures in `radio_os_core::walkie_hotbar_guard`, `map_and_preview::portrait`, and `world_knowledge_travel_extended::vanilla_live_meta_events` confirmed outside Phase 1 scope.)
 
+## Phase 2 Completion Summary (`psychopatzCore`)
+- **Portrait AnimSet XMLs (`common/media/AnimSets/zombie/idle/`):** Added 80 verified Build 42 weapon-aware portrait XMLs (`PNCPortraitWeapon = firearm|handgun|2handed` + unarmed defaults for `idle`, `speech`, `walk`, `weapon_aim`, `weapon_attack`, `sit_in`, `sit_ground`, `sit_action`, `sit_warm_hands`, `sit_rub_hands`, `sit_shiver`, `sit_out`, `sit_out_quick`, `eat_*`, `drink_*`, `smoke`, `read_book`, `idle_shift_weight`, `idle_stretch`, `idle_pull_collar`, `yawn`, `idle_ext_01..03`, `shrug`, `shiver`, `salute`), repaired `PNC_PortraitSpeech.xml` (`Bob_Idle` -> `PC_CalmExplain`), verified bone hand-proximity (`Bob_IdleSmoke` uses `secondary` `Bip01_Prop2` -> fixed `CoreIdles.lua`; armed `salute` maps to `Bob_IdleRifleExt01`/`Bob_IdleBatExt01` to avoid rifle-to-forehead clipping) and rendered 3-view previews via `pz_anim_studio`.
+- **Modular PortraitPanel Refactor (`<= 350 LOC`):** Extracted `PsychopatzPortraitPanel_Animation.lua` (312 LOC) from `PsychopatzPortraitPanel_View.lua` (420 -> 181 LOC), retired `"player"` AnimSet switch & `weaponPoseActive` lockout while keeping `setWeaponStance`/`setWeaponPreviewAttacking` compatible on unified `zombie/idle`, upgraded `PsychopatzPortraitPanel_Equipment.lua` (223 LOC) to always build shared `equipmentPreviewBody` for animated/dynamic-prop portraits and support flicker-free in-place `setTemporaryProp`/`clearTemporaryProp` with weapon stowing onto `Back` and synchronized `setFacialActivity`. Fixed singleton-mock descriptor overwrite in `PsychopatzPortraitPanel_Facial.lua`.
+- **Exporter Parity:** Added `tools/pz_anim_studio/pz_anim_studio/exporters/core_idles.py` wired into `exporters/project_hoomans.py` (`mode="core_idle"`) + unit test in `test_pz_anim_studio.py`.
+- **Gates:** `pz_anim_verify.py` (156 XMLs, 0 Errors, 0 Warnings), `36/36` Core Lua suites + `18/18` Tier 0 PASS, `19/19` `pz_anim_studio` Python tests PASS, `pz_verify.py --kahlua --severity WARNING` (33 files, 0 Errors, 0 Warnings).
+
 ## Immediate Next Chunk
-- Begin **Phase 2 (Unified Weapon-Aware Portrait AnimSets, Prop Swapping & Exporter Parity)** in `psychopatzCore`.
+- Execute **Phase 3 (`ProjectHoomans`)**: Core delegation, live idle & `ambient.roam.{eat,drink}` `secondary` props, parked-caravan admission + guard watch discipline, `CoPresenceService_Topics` audience fix + `AmbientCircleRunner` story providers, `PNC_ConversationOpeners.BuildHeadlessSpec` + `PNC_InlineChatHosts`, `PNC_AnimationStudio_LifecycleBar.lua`, and 68 missing-clip XML cleanup.

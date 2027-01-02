@@ -25,6 +25,7 @@ UI.PortraitPanel = PsychopatzPortraitPanel
 
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Setup"
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Facial"
+require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Animation"
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_View"
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Framing"
 require "PsychopatzCore/UI/Components/PsychopatzPortraitPanel_Renderer"

@@ -22,6 +22,7 @@ from ..drafts import compute_puppet_opera_coupling
 from ..scaffolder import UPPER_BODY_MASK_PRESETS, build_animset_xml
 from ..session import record_active_clip
 from ..xformat import XClip, parse_x_file, write_x_clip
+from .core_idles import plan_core_idle_bundle, resolve_core_and_ph_common
 
 
 def _resolve_hoomans_layers(mod_root: str | Path) -> tuple[Path, Path, Path]:
@@ -391,6 +392,8 @@ def export_to_project_hoomans(
 
     core_common = common_media
     ph_common = common_media
+    if mode_l in ("unified_expression", "core_idle"):
+        core_common, ph_common = resolve_core_and_ph_common(mod_root, common_media)
     if mode_l == "unified_expression":
         # Resolve Core & PH roots cleanly before planning clips, whether mod_root is
         # PsychopatzCore or ProjectHoomans, so shared solo .x clips always land in PC_Social.
@@ -671,8 +674,26 @@ def export_to_project_hoomans(
             stem = lua_filename or f"{pascal}.lua"
             _plan_text(core_common / "lua" / "shared" / "PsychopatzCore" / "Definitions" / "Animations" / stem, lua_reg, "lua_expression")
 
+    elif mode_l == "core_idle":
+        plan_core_idle_bundle(
+            loaded_a,
+            core_common=core_common,
+            ph_common=ph_common,
+            plan_text=_plan_text,
+            portrait_state=portrait_state,
+            style=style,
+            xml_prefix=xml_prefix,
+            blueprint_id=blueprint_id,
+            label=label,
+            description=description,
+            looped=looped,
+            priority=priority,
+            write_lua=write_lua,
+            lua_filename=lua_filename,
+        )
+
     else:
-        raise ValueError(f"Unsupported export mode '{mode}'. Expected puppet_opera, animation_scene, upper_action, animation_pack, portrait, or unified_expression.")
+        raise ValueError(f"Unsupported export mode '{mode}'. Expected puppet_opera, animation_scene, upper_action, animation_pack, portrait, unified_expression, or core_idle.")
 
     if not dry_run and written_clips:
         record_active_clip(

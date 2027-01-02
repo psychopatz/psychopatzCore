@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animNode>
+	<m_Name>PNC_PortraitDrinkBottle</m_Name>
+	<m_AnimName>Bob_DrinkFromBottle</m_AnimName>
+	<m_Priority>6</m_Priority>
+	<m_deferredBoneAxis>Y</m_deferredBoneAxis>
+	<m_Looped>true</m_Looped>
+	<m_SpeedScale>0.95</m_SpeedScale>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_Conditions>
+		<m_Name>PNCPortrait</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_BoolValue>true</m_BoolValue>
+	</m_Conditions>
+	<m_Conditions>
+		<m_Name>bMoving</m_Name>
+		<m_Type>BOOL</m_Type>
+		<m_BoolValue>false</m_BoolValue>
+	</m_Conditions>
+	<m_Conditions>
+		<m_Name>PNCPortraitState</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_StringValue>drink_bottle</m_StringValue>
+	</m_Conditions>
+</animNode>

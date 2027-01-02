@@ -106,7 +106,7 @@ local CORE_IDLES = {
         weight = 1.0,
         voiceEvent = "action.smoke",
         tags = { "standing", "smoker", "break" },
-        portrait = { state = "smoke", looped = true, stowWeapon = true, propHand = "primary" },
+        portrait = { state = "smoke", looped = true, stowWeapon = true, propHand = "secondary" },
         facial = { activity = "smoke" },
     },
     {

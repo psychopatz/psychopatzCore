@@ -112,6 +112,7 @@ local function cloneToWorkingDescriptor(panel, srcDesc)
         working = created
         panel._facialWorkingDesc = working
     end
+    if working == srcDesc then return working end
     safeCall(working, "setFemale", female)
     local okSHV, srcHV = safeCall(srcDesc, "getHumanVisual")
     local okDHV, dstHV = safeCall(working, "getHumanVisual")

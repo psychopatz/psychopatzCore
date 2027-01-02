@@ -1015,7 +1015,7 @@ T.suite("ui_preview_map.map_and_preview", function()
             },
             {
                 path = "Contents/mods/PsychopatzCore/common/media/AnimSets/zombie/idle/PNC_PortraitSpeech.xml",
-                animation = "Bob_Idle",
+                animation = "PC_CalmExplain",
                 state = "speech",
             },
             {
@@ -1616,15 +1616,17 @@ T.suite("ui_preview_map.map_and_preview", function()
         assert(uprightPanel:setTarget(nil, {
             key = "weapon_pose", previewHandItems = { secondary = testWeapon }, previewWeaponPose = "handgun",
         }))
-        assertEqual(uprightPanel.modelView.animSet, "player", "weapon stance uses native player animations")
-        assertEqual(uprightPanel.modelView.state, "aim", "held weapon renders in an aiming pose")
+        assertEqual(uprightPanel.modelView.animSet, "zombie", "weapon stance runs on unified zombie/idle AnimSet")
+        assertEqual(uprightPanel.modelView.state, "idle", "unified portrait stays in zombie idle state")
+        assertEqual(uprightPanel.modelView.variables.PNCPortraitWeapon, "handgun", "weapon pose variable set")
+        assertEqual(uprightPanel.modelView.variables.PNCPortraitState, "weapon_aim", "held weapon renders in aiming state")
         assertEqual(fixtureBody.attachments.primary, testWeapon, "weapon follows the aiming hand")
         assert(uprightPanel:setWeaponPreviewAttacking(true))
-        assertEqual(uprightPanel.modelView.state, "ranged", "handgun uses the native ranged attack")
+        assertEqual(uprightPanel.modelView.variables.PNCPortraitState, "weapon_attack", "handgun triggers weapon_attack")
         uprightPanel:refreshAnimationState(5000)
-        assertEqual(uprightPanel.modelView.state, "ranged", "generic portrait idle cannot interrupt an attack")
+        assertEqual(uprightPanel.modelView.variables.PNCPortraitState, "weapon_attack", "generic portrait idle cannot interrupt an attack")
         assert(uprightPanel:setWeaponPreviewAttacking(false))
-        assertEqual(uprightPanel.modelView.state, "aim", "the attack returns to ready stance")
+        assertEqual(uprightPanel.modelView.variables.PNCPortraitState, "weapon_aim", "the attack returns to ready stance")
         local stowedItem = { type = "Base.Hammer" }
         assert(uprightPanel:setTarget(nil, {
             key = "melee_pose", previewHandItems = { primary = testWeapon },
@@ -1633,13 +1635,51 @@ T.suite("ui_preview_map.map_and_preview", function()
         assertEqual(fixtureBody.attachments["stowed:Back"], stowedItem, "stowed gear remains visible while holding the weapon")
         assertEqual(fixtureBody.attachments.group["stowed:Back"], "back", "stowed gear keeps its native bone")
         assert(uprightPanel:setWeaponPreviewAttacking(true))
-        assertEqual(uprightPanel.modelView.state, "melee", "axe uses the native melee attack")
+        assertEqual(uprightPanel.modelView.variables.PNCPortraitWeapon, "2handed")
+        assertEqual(uprightPanel.modelView.variables.PNCPortraitState, "weapon_attack", "axe triggers 2handed weapon_attack")
         assert(uprightPanel:setTarget(nil, { key = "stowed", previewStowedItems = { Back = testWeapon } }))
         assertEqual(fixtureBody.attachments.primary, nil, "stowed preview clears the hand")
         assertEqual(fixtureBody.attachments.Back, testWeapon)
         assertEqual(actors, 1, "switching equipment views reuses the detached actor")
         assert(uprightPanel:setTarget(nil, { key = "regular" }))
-        assertEqual(uprightPanel.modelView.character, nil, "ordinary portrait returns to descriptor rendering")
+        assertEqual(uprightPanel.modelView.character, nil, "ordinary static portrait returns to descriptor rendering")
+
+        -- Unified dynamic-prop & shared-body contract for animated portraits (unarmed + armed)
+        local animPanel = PsychopatzCore.UI.PortraitPanel:new(0, 0, 140, 280, { portraitAnimation = true })
+        animPanel:initialise()
+        animPanel:createChildren()
+        local beansItem = { fullType = "Base.TinnedBeans" }
+        local origInstance = instanceItem
+        instanceItem = function(ft)
+            if ft == "Base.TinnedBeans" then return beansItem end
+            return origInstance(ft)
+        end
+        -- Unarmed animated portrait still builds shared equipmentPreviewBody
+        assert(animPanel:setTarget(nil, { key = "unarmed_anim", isFemale = false }))
+        assertEqual(animPanel.targetMode, "equipment_preview", "animated unarmed portrait shares equipmentPreviewBody")
+        assertEqual(animPanel.modelView.character, fixtureBody, "unarmed animated portrait binds detached body")
+        assert(animPanel:setTemporaryProp("Base.TinnedBeans", { hand = "secondary", stowWeapon = true, facialActivity = "eat" }))
+        assertEqual(fixtureBody.attachments.secondary, beansItem, "food prop attaches to secondary Bip01_Prop2")
+        assertEqual(animPanel.modelView.animSet, "zombie", "temp prop keeps zombie AnimSet without switching")
+        assert(animPanel:clearTemporaryProp())
+        assertEqual(fixtureBody.attachments.secondary, nil, "clearTemporaryProp removes temporary prop")
+
+        -- Armed guard stows weapon on Back during meal prop, then restores weapon cleanly
+        assert(animPanel:setTarget(nil, {
+            key = "armed_guard_meal", previewHandItems = { primary = testWeapon },
+            previewWeaponPose = "firearm", previewWeaponStance = "idle",
+        }))
+        assertEqual(animPanel.modelView.variables.PNCPortraitWeapon, "firearm")
+        assertEqual(fixtureBody.attachments.primary, testWeapon)
+        assert(animPanel:setTemporaryProp("Base.TinnedBeans", { hand = "secondary", stowWeapon = true, facialActivity = "eat" }))
+        assertEqual(animPanel.modelView.variables.PNCPortraitWeapon, "unarmed", "stowed weapon flips PNCPortraitWeapon to unarmed")
+        assertEqual(fixtureBody.attachments.primary, nil, "primary weapon cleared from hand while eating")
+        assertEqual(fixtureBody.attachments["stowed:Back"], testWeapon, "held weapon stows onto Back while eating")
+        assertEqual(fixtureBody.attachments.secondary, beansItem, "food attaches to secondary hand while weapon stowed")
+        assert(animPanel:clearTemporaryProp())
+        assertEqual(animPanel.modelView.variables.PNCPortraitWeapon, "firearm", "weapon pose restores on clearTemporaryProp")
+        assertEqual(fixtureBody.attachments.primary, testWeapon, "held weapon restores to primary hand")
+        instanceItem = origInstance
 
         print("psychopatz_portrait_smoke: ok")
     end)
