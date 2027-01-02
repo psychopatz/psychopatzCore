@@ -3,6 +3,14 @@ local Debug = Core.Debug
 local UI = Core.UI
 local Translation = Core.Translation
 
+local okItemAC, ItemAC = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzItemAutocomplete")
+if not okItemAC or type(ItemAC) ~= "table" then
+    ItemAC = Core.ConvoEngine and Core.ConvoEngine.NLU
+        and Core.ConvoEngine.NLU.ItemAutocomplete or nil
+end
+
+pcall(require, "PsychopatzCore/UI/Components/PsychopatzItemAutocompleteInput")
+
 local function tr(key, fallback)
     return Translation and Translation.GetKey
         and Translation.GetKey(key, fallback)
@@ -19,6 +27,9 @@ function PsychopatzDebugWindow:initialise()
 end
 
 function PsychopatzDebugWindow:close()
+    if self.itemAutocomplete and type(self.itemAutocomplete.clear) == "function" then
+        self.itemAutocomplete:clear()
+    end
     self:setVisible(false)
     self:removeFromUIManager()
     if PsychopatzDebugWindow.instance == self then
@@ -73,6 +84,69 @@ local function applyDebugAccess(enabled, player)
     end
 end
 
+local function resolveItemIconTexture(fullType)
+    if type(fullType) ~= "string" or fullType == "" then return nil end
+    local resolver = UI and UI.ImageResolver
+    if resolver and type(resolver.ResolveItemTexture) == "function" then
+        local ok, tex = pcall(resolver.ResolveItemTexture, fullType)
+        if ok and tex then return tex end
+    end
+    return nil
+end
+
+function PsychopatzDebugWindow:syncResolvedItemPreview(rawOverride)
+    local raw = rawOverride
+    if raw == nil and self.itemEntry then
+        raw = (type(self.itemEntry.getInternalText) == "function" and self.itemEntry:getInternalText())
+            or (type(self.itemEntry.getText) == "function" and self.itemEntry:getText())
+            or ""
+    end
+    local trimmed = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    self._resolvedRaw = trimmed
+    local ft, item = nil, nil
+    if self.itemAutocomplete and type(self.itemAutocomplete.resolveCurrent) == "function" then
+        ft, item = self.itemAutocomplete:resolveCurrent(trimmed)
+    elseif ItemAC and type(ItemAC.ResolveItemID) == "function" and trimmed ~= "" then
+        local ok, resolvedFT, resolvedItem = pcall(ItemAC.ResolveItemID, trimmed, { includeAllScripts = true })
+        if ok then ft, item = resolvedFT, resolvedItem end
+    end
+    if ft ~= self._resolvedItemFullType then
+        self._resolvedItemFullType = ft
+        self._resolvedItemTex = ft and resolveItemIconTexture(ft) or nil
+    end
+    self._resolvedItem = item
+end
+
+function PsychopatzDebugWindow:reflowBottomControls(suggestionHeight)
+    local extra = tonumber(suggestionHeight) or 0
+    local gap = extra > 0 and 6 or 0
+    local baseY = self._executeBaseY or 0
+    local execY = baseY + extra + gap
+    if self.executeBtn then
+        if self.executeBtn.setY then self.executeBtn:setY(execY) else self.executeBtn.y = execY end
+    end
+    local hubY = execY + 30
+    if self.debugHubBtn then
+        if self.debugHubBtn.setY then self.debugHubBtn:setY(hubY) else self.debugHubBtn.y = hubY end
+    end
+    if self.setHeight then
+        self:setHeight(hubY + 35)
+    end
+end
+
+function PsychopatzDebugWindow:resolveSpawnItemID(rawText)
+    local trimmed = tostring(rawText or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if trimmed == "" then return "" end
+    local ft = nil
+    if self.itemAutocomplete and type(self.itemAutocomplete.resolveCurrent) == "function" then
+        ft = self.itemAutocomplete:resolveCurrent(trimmed)
+    elseif ItemAC and type(ItemAC.ResolveItemID) == "function" then
+        local ok, resolvedFT = pcall(ItemAC.ResolveItemID, trimmed, { includeAllScripts = true })
+        if ok then ft = resolvedFT end
+    end
+    return ft or trimmed
+end
+
 function PsychopatzDebugWindow:createChildren()
     PsychopatzWindow.createChildren(self)
 
@@ -115,26 +189,31 @@ function PsychopatzDebugWindow:createChildren()
     self.chkDebugAccess = self.debugAccessButton
     y = y + 25
 
+    self._itemLabelY = y
     self:addChild(ISLabel:new(10, y, 20,
         tr("UI_PsychopatzDebug_ItemID", "Item ID"), 1, 1, 1, 1, UIFont.Small, true))
     self:addChild(ISLabel:new(200, y, 20,
         tr("UI_PsychopatzDebug_Quantity", "Qty"), 1, 1, 1, 1, UIFont.Small, true))
     y = y + 18
 
-    self.itemEntry = ISTextEntryBox:new("Base.Katana", 10, y, 180, 20)
+    local itemEntryY = y
+    self.itemEntry = ISTextEntryBox:new("Base.Katana", 10, itemEntryY, 180, 20)
     self.itemEntry:initialise()
     self.itemEntry:instantiate()
     self.itemEntry:setClearButton(true)
-    function self.itemEntry:clear() self:setText("Base.") end
+    self.itemEntry.tooltip = tr("UI_PsychopatzDebug_ItemID_Tooltip",
+        "Type an item name (e.g. Katana, Walkie) or script ID (e.g. Base.Katana, Brita.). Tab/Enter to pick.")
+    function self.itemEntry:clear() self:setText("") end
     self:addChild(self.itemEntry)
 
-    self.qtyEntry = ISTextEntryBox:new("1", 200, y, 40, 20)
+    self.qtyEntry = ISTextEntryBox:new("1", 200, itemEntryY, 40, 20)
     self.qtyEntry:initialise()
     self.qtyEntry:instantiate()
     self.qtyEntry:setOnlyNumbers(true)
     self:addChild(self.qtyEntry)
-    y = y + 30
+    y = itemEntryY + 30
 
+    self._executeBaseY = y
     self.executeBtn = ISButton:new(10, y, 230, 25,
         tr("UI_PsychopatzDebug_Execute", "EXECUTE"), self,
         PsychopatzDebugWindow.onExecute)
@@ -149,6 +228,71 @@ function PsychopatzDebugWindow:createChildren()
     self.debugHubBtn.backgroundColor = { r = 0.28, g = 0.18, b = 0.46, a = 1 }
     self:addChild(self.debugHubBtn)
     self:setHeight(y + 35)
+
+    if UI and type(UI.AttachItemAutocomplete) == "function" then
+        self.itemAutocomplete = UI.AttachItemAutocomplete(self, self.itemEntry, {
+            x = 10,
+            y = itemEntryY + 24,
+            width = 230,
+            maxRows = 6,
+            rowHeight = 20,
+            rowGap = 2,
+            includeAllScripts = true,
+            matchFullType = true,
+            includeSlots = false,
+            showFullType = true,
+            fillMode = "fullType",
+            clearToEmpty = true,
+            onSelect = function()
+                if self.chkSpawn then
+                    if type(self.chkSpawn.setChecked) == "function" then
+                        self.chkSpawn:setChecked(true)
+                    elseif type(self.chkSpawn.setSelected) == "function" then
+                        self.chkSpawn:setSelected(1, true)
+                    end
+                end
+                self:syncResolvedItemPreview()
+            end,
+            onTextChange = function(raw)
+                self:syncResolvedItemPreview(raw)
+            end,
+            onSuggestionsChanged = function(_, totalHeight)
+                self:reflowBottomControls(totalHeight)
+            end,
+            onCommandEntered = function()
+                self:onExecute()
+            end,
+        })
+    end
+    self:syncResolvedItemPreview()
+end
+
+function PsychopatzDebugWindow:render()
+    PsychopatzWindow.render(self)
+    if self.isCollapsed or not self._itemLabelY then return end
+    local previewX = 62
+    local maxW = 132
+    local labelY = self._itemLabelY
+    local font = UIFont and UIFont.Small or nil
+    local item = self._resolvedItem
+    if item and self._resolvedItemFullType then
+        local textX = previewX
+        if self._resolvedItemTex and type(self.drawTextureScaledAspect) == "function" then
+            self:drawTextureScaledAspect(self._resolvedItemTex, previewX, labelY + 2, 14, 14, 1, 1, 1, 1)
+            textX = previewX + 18
+        end
+        local name = tostring(item.label or self._resolvedItemFullType)
+        local Layout = UI and UI.Layout
+        local clipped = (Layout and type(Layout.Ellipsize) == "function")
+            and Layout.Ellipsize(name, font, math.max(16, previewX + maxW - textX))
+            or name
+        if type(self.drawText) == "function" then
+            self:drawText(clipped, textX, labelY + 2, 0.52, 0.90, 0.62, 1, font)
+        end
+    elseif self._resolvedRaw and self._resolvedRaw ~= "" and type(self.drawText) == "function" then
+        self:drawText(tr("UI_PsychopatzDebug_ItemNotFound", "No match"),
+            previewX, labelY + 2, 0.94, 0.68, 0.30, 0.9, font)
+    end
 end
 
 function PsychopatzDebugWindow:onExecute()
@@ -156,10 +300,24 @@ function PsychopatzDebugWindow:onExecute()
     if player then
         local debugAccess = debugAccessState(self)
         applyDebugAccess(debugAccess, player)
+        local rawItem = self.itemEntry and self.itemEntry:getText() or ""
+        local resolvedItemID = self:resolveSpawnItemID(rawItem)
+        if resolvedItemID ~= "" and resolvedItemID ~= rawItem
+            and self.itemEntry and type(self.itemEntry.setText) == "function"
+        then
+            if self.itemAutocomplete then
+                self.itemAutocomplete._suppressText = resolvedItemID
+            end
+            self.itemEntry:setText(resolvedItemID)
+            self:syncResolvedItemPreview(resolvedItemID)
+        end
+        if self.itemAutocomplete and type(self.itemAutocomplete.clear) == "function" then
+            self.itemAutocomplete:clear()
+        end
         local transport = (PsychopatzCore and PsychopatzCore.Transport)
             or require "PsychopatzCore/Runtime/PC_Transport"
         transport.SendToAuthority(Core.COMMAND_MODULE, "GrantPowers", {
-            itemID = self.itemEntry:getText(),
+            itemID = resolvedItemID,
             quantity = tonumber(self.qtyEntry:getText()) or 1,
             doSpawn = self.chkSpawn:isSelected(1),
             doHeal = self.chkHeal:isSelected(1),

@@ -1,12 +1,18 @@
 -- Indexer & display-name / representative-icon resolver for PsychopatzItemAutocomplete.
 -- Watches MarketSense catalog revisions (auto-refreshing whenever MarketSense
--- auto-registers vanilla or third-party modded items) with ScriptManager fallback.
--- Zero OnTick polling, O(bucket) per keystroke, Kahlua2-safe Lua 5.1; <= 255 LOC.
+-- auto-registers vanilla or third-party modded items) with ScriptManager fallback,
+-- plus a lazy full-script index (EnsureAllScripts) for admin/debug item pickers.
+-- Zero OnTick polling, O(bucket) per keystroke, Kahlua2-safe Lua 5.1.
+
+local PC_Util = require "PsychopatzCore/Collections/PC_Util"
 
 local Index = {}
 
 Index.MAX_TOKEN_BUCKET = 96
 Index.MAX_LEN_BUCKET = 96
+Index.MAX_ALL_TOKEN_BUCKET = 512
+Index.MAX_ALL_LEN_BUCKET = 256
+Index.MAX_SCRIPT_ITEMS = 32000
 
 local CATEGORY_ICON_DEFAULTS = {
     Food = "Base.Apple",
@@ -65,17 +71,27 @@ function Index.GetCommerceSlots()
     return _slotsMod or nil
 end
 
-local _state = {
-    sig = nil,
-    count = 0,
-    byFullType = {},
-    byP2 = {},
-    byTokenP2 = {},
-    byTokenLen = {},
-    catFirstIcon = {},
-    tagFirstIcon = {},
-    slotByP1 = nil,
-}
+local function newEmptyState()
+    return {
+        sig = nil,
+        count = 0,
+        byFullType = {},
+        byFullTypeLow = {},
+        byShortLow = {},
+        byModule = {},
+        moduleOrder = {},
+        byP2 = {},
+        byShortP2 = {},
+        byTokenP2 = {},
+        byTokenLen = {},
+        catFirstIcon = {},
+        tagFirstIcon = {},
+        slotByP1 = nil,
+    }
+end
+
+local _state = newEmptyState()
+local _allState = newEmptyState()
 
 function Index.NormalizeTerm(s)
     local t = tostring(s or "")
@@ -137,97 +153,227 @@ local function catalogSignature()
     return string.format("ms:%d:%d:%d:%d:%s:%s", apiRev, cfgRev, catRev, total, hash, gen), catalog.items
 end
 
-local function indexItemRow(rec, byP2, byTokenP2, byTokenLen)
-    local norm = rec.norm
-    if #norm < 2 or #norm > 44 then return end
-    local p2 = string.sub(norm, 1, 2)
-    local b2 = byP2[p2]
-    if not b2 then b2 = {}; byP2[p2] = b2 end
-    b2[#b2 + 1] = rec
+local function fetchAllScriptItems()
+    local sm = type(getScriptManager) == "function" and getScriptManager() or nil
+    if sm and type(sm.getAllItems) == "function" then
+        local okAll, list = pcall(sm.getAllItems, sm)
+        if okAll and list and type(list.size) == "function" then
+            return list, sm
+        end
+    end
+    if type(getAllItems) == "function" then
+        local okAll, list = pcall(getAllItems)
+        if okAll and list and type(list.size) == "function" then
+            return list, sm
+        end
+    end
+    return nil, sm
+end
 
-    local seenTok = {}
-    for tok in string.gmatch(norm, "[%w]+") do
-        if #tok >= 3 and not seenTok[tok] then
+local function enrichRecordIdentifiers(rec)
+    local ft = tostring(rec.fullType or "")
+    local modName = string.match(ft, "^([^%.]+)%.") or "Base"
+    local shortName = string.gsub(ft, "^[^%.]+%.", "")
+    rec.fullLow = string.lower(ft)
+    rec.modName = modName
+    rec.modLow = string.lower(modName)
+    rec.shortName = shortName
+    rec.shortLow = string.lower(shortName)
+    rec.shortNorm = Index.NormalizeTerm(shortName)
+    rec.searchText = rec.norm .. " " .. rec.shortNorm .. " " .. rec.shortLow
+        .. " " .. rec.fullLow .. " " .. string.lower(tostring(rec.sourceModId or ""))
+    return rec
+end
+
+local function pushBucket(map, key, val, cap)
+    if type(key) ~= "string" or #key < 1 then return end
+    local bucket = map[key]
+    if not bucket then
+        bucket = {}
+        map[key] = bucket
+    end
+    if not cap or #bucket < cap then
+        bucket[#bucket + 1] = val
+    end
+end
+
+local function indexTokens(text, rec, byTokenP2, byTokenLen, tokCap, lenCap, seenTok)
+    for tok in string.gmatch(text, "[%w]+") do
+        if #tok >= 2 and not seenTok[tok] then
             seenTok[tok] = true
             local tp2 = string.sub(tok, 1, 2)
             local bt = byTokenP2[tp2]
             if not bt then bt = {}; byTokenP2[tp2] = bt end
-            if #bt < Index.MAX_TOKEN_BUCKET or tok == norm then bt[#bt + 1] = rec end
-            local lk = string.sub(tok, 1, 1) .. ":" .. tostring(#tok)
-            local bl = byTokenLen[lk]
-            if not bl then bl = {}; byTokenLen[lk] = bl end
-            if #bl < Index.MAX_LEN_BUCKET then bl[#bl + 1] = { tok = tok, rec = rec } end
+            if #bt < tokCap or tok == rec.norm or tok == rec.shortLow then
+                bt[#bt + 1] = rec
+            end
+            if #tok >= 3 then
+                local lk = string.sub(tok, 1, 1) .. ":" .. tostring(#tok)
+                local bl = byTokenLen[lk]
+                if not bl then bl = {}; byTokenLen[lk] = bl end
+                if #bl < lenCap then bl[#bl + 1] = { tok = tok, rec = rec } end
+            end
         end
     end
+end
+
+local function indexItemRow(rec, target, isAllScripts)
+    enrichRecordIdentifiers(rec)
+    local norm = rec.norm
+    local maxNorm = isAllScripts and 80 or 44
+    if (#norm < 2 or #norm > maxNorm) and not isAllScripts then return end
+    if #norm < 2 and #rec.shortLow < 2 then return end
+
+    target.byFullType[rec.fullType] = rec
+    target.byFullTypeLow[rec.fullLow] = rec
+    pushBucket(target.byShortLow, rec.shortLow, rec, nil)
+    if not target.byModule[rec.modLow] then
+        target.moduleOrder[#target.moduleOrder + 1] = rec.modLow
+    end
+    pushBucket(target.byModule, rec.modLow, rec, nil)
+
+    if #norm >= 2 then
+        pushBucket(target.byP2, string.sub(norm, 1, 2), rec, nil)
+    end
+    if #rec.shortLow >= 2 then
+        pushBucket(target.byShortP2, string.sub(rec.shortLow, 1, 2), rec, nil)
+    end
+    if isAllScripts and #rec.shortNorm >= 2 and string.sub(rec.shortNorm, 1, 2) ~= string.sub(norm, 1, 2) then
+        pushBucket(target.byP2, string.sub(rec.shortNorm, 1, 2), rec, nil)
+    end
+
+    local tokCap = isAllScripts and Index.MAX_ALL_TOKEN_BUCKET or Index.MAX_TOKEN_BUCKET
+    local lenCap = isAllScripts and Index.MAX_ALL_LEN_BUCKET or Index.MAX_LEN_BUCKET
+    local seenTok = {}
+    if #norm >= 2 then
+        indexTokens(norm, rec, target.byTokenP2, target.byTokenLen, tokCap, lenCap, seenTok)
+    end
+    if isAllScripts then
+        if #rec.shortNorm >= 2 and rec.shortNorm ~= norm then
+            indexTokens(rec.shortNorm, rec, target.byTokenP2, target.byTokenLen, tokCap, lenCap, seenTok)
+        end
+        if #rec.shortLow >= 2 and not seenTok[rec.shortLow] then
+            seenTok[rec.shortLow] = true
+            pushBucket(target.byTokenP2, string.sub(rec.shortLow, 1, 2), rec, tokCap)
+        end
+    end
+end
+
+local function compareModuleName(a, b)
+    if a == "base" and b ~= "base" then return true end
+    if b == "base" and a ~= "base" then return false end
+    return tostring(a) < tostring(b)
+end
+
+local function resetStateFields(st)
+    st.sig = nil
+    st.count = 0
+    st.byFullType = {}
+    st.byFullTypeLow = {}
+    st.byShortLow = {}
+    st.byModule = {}
+    st.moduleOrder = {}
+    st.byP2 = {}
+    st.byShortP2 = {}
+    st.byTokenP2 = {}
+    st.byTokenLen = {}
+    st.catFirstIcon = {}
+    st.tagFirstIcon = {}
 end
 
 function Index.Invalidate()
-    _state.sig = nil
-    _state.count = 0
-    _state.byFullType = {}
-    _state.byP2 = {}
-    _state.byTokenP2 = {}
-    _state.byTokenLen = {}
-    _state.catFirstIcon = {}
-    _state.tagFirstIcon = {}
+    resetStateFields(_state)
+    resetStateFields(_allState)
     return true
 end
 
-function Index.Ensure()
-    local sig, itemsMap = catalogSignature()
-    if not sig then
-        local sm = type(getScriptManager) == "function" and getScriptManager() or nil
-        if not sm or type(sm.getAllItems) ~= "function" then return _state end
-        local okAll, list = pcall(sm.getAllItems, sm)
-        if not okAll or not list or type(list.size) ~= "function" then return _state end
-        local sz = tonumber(list:size()) or 0
-        local smSig = "sm:" .. tostring(sz)
-        if _state.sig == smSig and _state.count > 0 then return _state end
-        local byFT, byP2, byTokP2, byTokLen, catIcon, tagIcon = {}, {}, {}, {}, {}, {}
-        local count = 0
-        for i = 0, math.min(sz, 8000) - 1 do
-            local si = list:get(i)
-            if si and type(si.getFullName) == "function" then
+local function scriptItemModID(si, fullType, modName, msEntry)
+    if type(msEntry) == "table" then
+        local msMod = msEntry.sourceModId or msEntry.origin
+        if type(msMod) == "string" and msMod ~= "" then return msMod end
+    end
+    if si and type(si.getModID) == "function" then
+        local okM, mid = pcall(si.getModID, si)
+        if okM and type(mid) == "string" and mid ~= "" then
+            return (mid == "pz-vanilla" or mid == "Base") and "Vanilla" or mid
+        end
+    end
+    if WorldDictionary and type(WorldDictionary.getItemModID) == "function" then
+        local okW, wid = pcall(WorldDictionary.getItemModID, fullType)
+        if okW and type(wid) == "string" and wid ~= "" then
+            return (wid == "pz-vanilla" or wid == "Base") and "Vanilla" or wid
+        end
+    end
+    return (modName == "Base") and "Vanilla" or modName
+end
+
+local function buildFromScriptList(list, itemsMap, isAllScripts)
+    local sz = tonumber(list:size()) or 0
+    local target = newEmptyState()
+    local count = 0
+    for i = 0, math.min(sz, Index.MAX_SCRIPT_ITEMS) - 1 do
+        local si = list:get(i)
+        if si and type(si.getFullName) == "function" then
+            local obsolete = false
+            if type(si.getObsolete) == "function" then
+                local okO, ob = pcall(si.getObsolete, si)
+                obsolete = okO and ob == true
+            end
+            if not obsolete then
                 local ft = tostring(si:getFullName() or "")
-                local dn = type(si.getDisplayName) == "function" and tostring(si:getDisplayName() or "") or humanizeTypeName(ft)
-                local norm = Index.NormalizeTerm(dn)
-                if ft ~= "" and #norm >= 2 and not byFT[ft] then
-                    local modName = string.match(ft, "^([^%.]+)%.") or "Base"
-                    local rec = {
-                        fullType = ft, label = dn, norm = norm,
-                        category = type(si.getDisplayCategory) == "function" and tostring(si:getDisplayCategory() or "") or "",
-                        sourceModId = (modName == "Base") and "Vanilla" or modName,
-                        isModded = (modName ~= "Base"),
-                    }
-                    byFT[ft] = rec
-                    indexItemRow(rec, byP2, byTokP2, byTokLen)
-                    count = count + 1
+                if ft ~= "" and not target.byFullType[ft] then
+                    local msEntry = type(itemsMap) == "table" and itemsMap[ft] or nil
+                    local rawDn = type(si.getDisplayName) == "function" and tostring(si:getDisplayName() or "") or ""
+                    local dn = (rawDn ~= "" and rawDn ~= ft) and cleanLabel(rawDn)
+                        or resolveDisplayName(ft, msEntry, nil)
+                    local norm = Index.NormalizeTerm(dn)
+                    if #norm >= 2 or isAllScripts then
+                        local modName = string.match(ft, "^([^%.]+)%.") or "Base"
+                        local sourceMod = scriptItemModID(si, ft, modName, msEntry)
+                        local cat = (type(msEntry) == "table" and msEntry.category)
+                            or (type(si.getDisplayCategory) == "function" and tostring(si:getDisplayCategory() or ""))
+                            or ""
+                        local rec = {
+                            fullType = ft,
+                            label = dn ~= "" and dn or humanizeTypeName(ft),
+                            norm = norm,
+                            category = tostring(cat or ""),
+                            subcategory = type(msEntry) == "table" and tostring(msEntry.subcategory or "") or "",
+                            sourceModId = sourceMod,
+                            sourceModName = type(msEntry) == "table" and msEntry.sourceModName and tostring(msEntry.sourceModName) or nil,
+                            isModded = (sourceMod ~= "Vanilla" and sourceMod ~= "Base" and sourceMod ~= ""),
+                            price = type(msEntry) == "table" and tonumber(msEntry.price) or nil,
+                        }
+                        indexItemRow(rec, target, isAllScripts)
+                        count = count + 1
+                    end
                 end
             end
         end
-        _state.sig, _state.count = smSig, count
-        _state.byFullType, _state.byP2, _state.byTokenP2, _state.byTokenLen = byFT, byP2, byTokP2, byTokLen
-        _state.catFirstIcon, _state.tagFirstIcon = catIcon, tagIcon
-        return _state
     end
+    PC_Util.sort(target.moduleOrder, compareModuleName)
+    target.count = count
+    return target, sz
+end
 
-    if _state.sig == sig and _state.count > 0 then return _state end
-
-    local scriptMgr = type(getScriptManager) == "function" and getScriptManager() or nil
-    local byFT, byP2, byTokP2, byTokLen, catIcon, tagIcon = {}, {}, {}, {}, {}, {}
+local function buildFromMarketSense(itemsMap, scriptMgr, isAllScripts)
+    local target = newEmptyState()
     local count = 0
-
     for fullType, entry in pairs(itemsMap) do
         if type(fullType) == "string" and fullType ~= "" and type(entry) == "table" then
-            local blocked = entry.blacklisted == true or entry.policyBlocked == true
+            local blocked = (not isAllScripts) and (
+                entry.blacklisted == true or entry.policyBlocked == true
                 or (type(entry.availability) == "table" and entry.availability.obtainable == false)
+            )
             if not blocked then
                 local label = resolveDisplayName(fullType, entry, scriptMgr)
                 local norm = Index.NormalizeTerm(label)
-                if #norm >= 2 then
+                if #norm >= 2 or isAllScripts then
                     local modId = tostring(entry.sourceModId or entry.origin or entry.moduleName or "Vanilla")
                     local rec = {
-                        fullType = fullType, label = label, norm = norm,
+                        fullType = fullType,
+                        label = label,
+                        norm = norm,
                         category = tostring(entry.category or ""),
                         subcategory = tostring(entry.subcategory or ""),
                         sourceModId = modId,
@@ -235,14 +381,17 @@ function Index.Ensure()
                         isModded = (modId ~= "Vanilla" and modId ~= "Base" and modId ~= ""),
                         price = tonumber(entry.price),
                     }
-                    byFT[fullType] = rec
-                    indexItemRow(rec, byP2, byTokP2, byTokLen)
-                    if rec.category ~= "" and not catIcon[rec.category] then catIcon[rec.category] = fullType end
+                    indexItemRow(rec, target, isAllScripts)
+                    if rec.category ~= "" and not target.catFirstIcon[rec.category] then
+                        target.catFirstIcon[rec.category] = fullType
+                    end
                     local tList = entry.expandedTags or entry.tags
                     if type(tList) == "table" then
                         for ti = 1, #tList do
                             local tk = tostring(tList[ti] or "")
-                            if tk ~= "" and not tagIcon[tk] then tagIcon[tk] = fullType end
+                            if tk ~= "" and not target.tagFirstIcon[tk] then
+                                target.tagFirstIcon[tk] = fullType
+                            end
                         end
                     end
                     count = count + 1
@@ -250,11 +399,64 @@ function Index.Ensure()
             end
         end
     end
+    PC_Util.sort(target.moduleOrder, compareModuleName)
+    target.count = count
+    return target
+end
 
-    _state.sig, _state.count = sig, count
-    _state.byFullType, _state.byP2, _state.byTokenP2, _state.byTokenLen = byFT, byP2, byTokP2, byTokLen
-    _state.catFirstIcon, _state.tagFirstIcon = catIcon, tagIcon
-    return _state
+local function assignState(dst, src, sig)
+    dst.sig = sig
+    dst.count = src.count
+    dst.byFullType = src.byFullType
+    dst.byFullTypeLow = src.byFullTypeLow
+    dst.byShortLow = src.byShortLow
+    dst.byModule = src.byModule
+    dst.moduleOrder = src.moduleOrder
+    dst.byP2 = src.byP2
+    dst.byShortP2 = src.byShortP2
+    dst.byTokenP2 = src.byTokenP2
+    dst.byTokenLen = src.byTokenLen
+    dst.catFirstIcon = src.catFirstIcon
+    dst.tagFirstIcon = src.tagFirstIcon
+    return dst
+end
+
+function Index.Ensure()
+    local sig, itemsMap = catalogSignature()
+    if not sig then
+        local list = fetchAllScriptItems()
+        if not list then return _state end
+        local smSig = "sm:" .. tostring(tonumber(list:size()) or 0)
+        if _state.sig == smSig and _state.count > 0 then return _state end
+        local built = buildFromScriptList(list, nil, false)
+        return assignState(_state, built, smSig)
+    end
+    if _state.sig == sig and _state.count > 0 then return _state end
+    local scriptMgr = type(getScriptManager) == "function" and getScriptManager() or nil
+    local built = buildFromMarketSense(itemsMap, scriptMgr, false)
+    return assignState(_state, built, sig)
+end
+
+-- Full-script index for admin spawners & debug pickers: includes every non-obsolete
+-- ScriptManager item (vanilla + all loaded mods + unobtainable/blacklisted items),
+-- enriched with MarketSense metadata when available.
+function Index.EnsureAllScripts()
+    local msSig, itemsMap = catalogSignature()
+    local list, scriptMgr = fetchAllScriptItems()
+    if list then
+        local sz = tonumber(list:size()) or 0
+        local allSig = "all:sm:" .. tostring(sz) .. ":" .. tostring(msSig or "none")
+        if _allState.sig == allSig and _allState.count > 0 then return _allState end
+        local built = buildFromScriptList(list, itemsMap, true)
+        return assignState(_allState, built, allSig)
+    end
+    if msSig and type(itemsMap) == "table" then
+        local allSig = "all:" .. msSig
+        if _allState.sig == allSig and _allState.count > 0 then return _allState end
+        local built = buildFromMarketSense(itemsMap, scriptMgr, true)
+        return assignState(_allState, built, allSig)
+    end
+    return _allState
 end
 
 function Index.ResolveSlotIcon(slot)

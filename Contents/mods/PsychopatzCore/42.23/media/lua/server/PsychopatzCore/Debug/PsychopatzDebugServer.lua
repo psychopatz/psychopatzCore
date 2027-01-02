@@ -21,14 +21,44 @@ local function sendToPlayer(player, command, payload)
     }) == true
 end
 
+local function resolveServerSpawnItemType(rawType)
+    local trimmed = tostring(rawType or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if trimmed == "" then return nil end
+    local sm = type(getScriptManager) == "function" and getScriptManager() or nil
+    if sm then
+        if type(sm.getItem) == "function" and sm:getItem(trimmed) then
+            return trimmed
+        end
+        if type(sm.FindItem) == "function" then
+            local found = sm:FindItem(trimmed)
+            if found then
+                return type(found.getFullName) == "function" and found:getFullName() or trimmed
+            end
+        end
+    end
+    local okAC, ItemAC = pcall(require, "PsychopatzCore/ConvoEngine/NLU/PsychopatzItemAutocomplete")
+    if okAC and type(ItemAC) == "table" and type(ItemAC.ResolveItemID) == "function" then
+        local okR, resolvedFT = pcall(ItemAC.ResolveItemID, trimmed, { includeAllScripts = true })
+        if okR and type(resolvedFT) == "string" and resolvedFT ~= "" then
+            if not sm or (type(sm.getItem) == "function" and sm:getItem(resolvedFT))
+                or (type(sm.FindItem) == "function" and sm:FindItem(resolvedFT))
+            then
+                return resolvedFT
+            end
+        end
+    end
+    return nil
+end
+
 local function addItems(player, itemType, quantity)
     local count = math.max(1, math.floor(tonumber(quantity) or 1))
-    if not player or not getScriptManager():getItem(itemType) then
+    local resolvedType = resolveServerSpawnItemType(itemType)
+    if not player or not resolvedType then
         return false
     end
     return PsychopatzCore.ItemTransfer.GiveToPlayer(
         player,
-        itemType,
+        resolvedType,
         count
     ) ~= nil
 end

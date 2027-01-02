@@ -804,7 +804,8 @@
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
     ],
     "PsychopatzAutocompleteChip": [
-      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua"
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
     ],
     "PsychopatzBinaryPrimitives": [
       "tests/domains/storage_persistence/storage_codecs_authority_test.lua"
@@ -958,6 +959,9 @@
       "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
       "tests/domains/social_conversation/unified_actor_debug_and_character_window_test.lua"
     ],
+    "PsychopatzDebugClient_Window": [
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
+    ],
     "PsychopatzDebugContextMenu": [
       "tests/domains/debug_profiler_kernel/debug_hub_tools_test.lua"
     ],
@@ -967,7 +971,8 @@
     ],
     "PsychopatzDebugServer": [
       "tests/domains/debug_profiler_kernel/world_event_debug_triggers_test.lua",
-      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua"
+      "tests/domains/mp_cluster/mp_cluster_transport_readiness_test.lua",
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
     ],
     "PsychopatzDebugSettings": [
       "tests/domains/world_survivors/world_knowledge_travel_extended_test.lua"
@@ -1070,7 +1075,8 @@
       "tests/domains/social_conversation/social_bonds_and_immersive_convo_test.lua"
     ],
     "PsychopatzImageResolver": [
-      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua"
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
     ],
     "PsychopatzInventory": [
       "tests/domains/debug_profiler_kernel/kernel_runtime_transport_core_test.lua",
@@ -1101,7 +1107,11 @@
       "tests/domains/inventory/inventory_framework_test.lua"
     ],
     "PsychopatzItemAutocomplete": [
-      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua"
+      "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
+    ],
+    "PsychopatzItemAutocompleteInput": [
+      "tests/domains/ui_preview_map/ui_widgets_theme_test.lua"
     ],
     "PsychopatzItemCodecSupport": [
       "tests/domains/inventory/inventory_framework_test.lua"
@@ -2375,6 +2385,13 @@
         "end": 227
       }
     ],
+    "admin_debug_window_item_autocomplete_and_spawn_resolution": [
+      {
+        "file": "tests/domains/ui_preview_map/ui_widgets_theme_test.lua",
+        "start": 1088,
+        "end": 1352
+      }
+    ],
     "affective_scorer_handles_unseen_emotion_negation_and_modifiers": [
       {
         "file": "tests/domains/convo_engine_semantics/affective_fallback_and_affordances_test.lua",
@@ -2387,6 +2404,13 @@
         "file": "tests/domains/actors/feeling_primitive_test.lua",
         "start": 4,
         "end": 68
+      }
+    ],
+    "all_scripts_item_autocomplete_and_resolver_supports_names_short_ids_and_full_types": [
+      {
+        "file": "tests/domains/convo_engine_semantics/commerce_primitives_and_autocomplete_test.lua",
+        "start": 469,
+        "end": 568
       }
     ],
     "all_ten_input_lexicons_register_with_zero_collisions": [

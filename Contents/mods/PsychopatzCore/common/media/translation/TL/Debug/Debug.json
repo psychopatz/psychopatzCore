@@ -14,6 +14,8 @@
     "UI_PsychopatzDebug_Access_Off": "Debug Access: NAKA-OFF",
     "UI_PsychopatzDebug_Access_On": "Debug Access: NAKA-ON",
     "UI_PsychopatzDebug_ItemID": "ID ng Item",
+    "UI_PsychopatzDebug_ItemID_Tooltip": "Mag-type ng pangalan ng item (hal. Katana, Walkie) o script ID (hal. Base.Katana, Brita.). Tab/Enter para pumili.",
+    "UI_PsychopatzDebug_ItemNotFound": "Walang tugma",
     "UI_PsychopatzDebug_Quantity": "Dami",
     "UI_PsychopatzDebug_Execute": "ISAGAWA",
     "UI_PsychopatzDebug_OpenHub": "BUKSAN ANG DEBUG HUB",

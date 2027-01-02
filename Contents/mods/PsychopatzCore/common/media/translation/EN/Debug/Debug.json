@@ -14,6 +14,8 @@
     "UI_PsychopatzDebug_Access_Off": "Debug Access: OFF",
     "UI_PsychopatzDebug_Access_On": "Debug Access: ON",
     "UI_PsychopatzDebug_ItemID": "Item ID",
+    "UI_PsychopatzDebug_ItemID_Tooltip": "Type an item name (e.g. Katana, Walkie) or script ID (e.g. Base.Katana, Brita.). Tab/Enter to pick.",
+    "UI_PsychopatzDebug_ItemNotFound": "No match",
     "UI_PsychopatzDebug_Quantity": "Qty",
     "UI_PsychopatzDebug_Execute": "EXECUTE",
     "UI_PsychopatzDebug_OpenHub": "OPEN DEBUG HUB",

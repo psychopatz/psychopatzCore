@@ -465,6 +465,107 @@ T.suite("convo_engine_semantics.commerce_primitives_and_autocomplete", function(
         T.truthy(decRes and decRes.kind == "recommend_decline" and decRes.declineRecommend == true and decRes.item == "apple",
             "graceful decline fires on recommend list with original requestedQuery")
     end)
+
+    T.test("all_scripts_item_autocomplete_and_resolver_supports_names_short_ids_and_full_types", function()
+        T.addPackagePaths({ { "PsychopatzCore", "common" }, { "PsychopatzCore", "shared" } })
+        local ItemAC = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzItemAutocomplete"
+
+        local prevMS = _G.MarketSense
+        local prevSM = _G.getScriptManager
+
+        local function makeScriptItem(ft, dn, cat, modId, obsolete)
+            return {
+                getFullName = function() return ft end,
+                getDisplayName = function() return dn end,
+                getDisplayCategory = function() return cat or "Item" end,
+                getModID = function() return modId or "pz-vanilla" end,
+                getObsolete = function() return obsolete == true end,
+            }
+        end
+
+        local scriptList = {
+            makeScriptItem("Base.Katana", "Katana", "Weapon", "pz-vanilla", false),
+            makeScriptItem("MyMod.Katana", "Katana", "Weapon", "MyMod", false),
+            makeScriptItem("Base.WalkieTalkie5", "Military Walkie Talkie", "Communications", "pz-vanilla", false),
+            makeScriptItem("Base.MoneyBundle", "Bundle of Money", "Junk", "pz-vanilla", false),
+            makeScriptItem("Brita.M4A1_Sopmod", "M4A1 SOPMOD Carbine", "Weapon", "Brita", false),
+            makeScriptItem("Base.ObsoleteThing", "Obsolete Debug Relic", "Hidden", "pz-vanilla", true),
+        }
+        local byFT = {}
+        for i = 1, #scriptList do byFT[scriptList[i]:getFullName()] = scriptList[i] end
+
+        _G.getScriptManager = function()
+            return {
+                getAllItems = function()
+                    return {
+                        size = function() return #scriptList end,
+                        get = function(_, idx) return scriptList[idx + 1] end,
+                    }
+                end,
+                getItem = function(_, id) return byFT[id] end,
+                FindItem = function(_, id) return byFT[id] end,
+            }
+        end
+        _G.MarketSense = {
+            Config = { ItemRegistryRevision = 10 },
+            GetCatalogRevision = function() return 10 end,
+            ItemsRegistry = {
+                state = {
+                    catalog = {
+                        revision = 10,
+                        total = 2,
+                        items = {
+                            ["Base.Katana"] = { displayName = "Katana", category = "Weapon", sourceModId = "Vanilla", price = 150 },
+                            ["Base.MoneyBundle"] = { displayName = "Bundle of Money", category = "Junk", sourceModId = "Vanilla", blacklisted = true },
+                        },
+                    },
+                },
+            },
+        }
+        ItemAC.Invalidate()
+
+        -- 1. ConvoEngine default mode still excludes blacklisted items
+        local convoMoney = ItemAC.Query("bundle of money", { limit = 6, includeSlots = false })
+        T.equal(#convoMoney, 0, "default ConvoEngine mode still excludes blacklisted items")
+
+        -- 2. Admin all-scripts mode finds blacklisted & modded items and skips obsolete items
+        local allMoney = ItemAC.Query("money", { includeAllScripts = true, includeSlots = false, limit = 6 })
+        T.truthy(#allMoney >= 1 and allMoney[1].fullType == "Base.MoneyBundle",
+            "includeAllScripts discovers blacklisted Base.MoneyBundle by plain word")
+        local obsoleteHits = ItemAC.Query("Obsolete Debug", { includeAllScripts = true, includeSlots = false, limit = 6 })
+        T.equal(#obsoleteHits, 0, "includeAllScripts skips obsolete script items")
+
+        -- 3. Works with display name, multi-word, short script ID, typo, and Module.Prefix
+        local byShort = ItemAC.Query("WalkieTalkie5", { includeAllScripts = true, includeSlots = false, limit = 6 })
+        T.truthy(#byShort >= 1 and byShort[1].fullType == "Base.WalkieTalkie5",
+            "short script ID without Base. matches Base.WalkieTalkie5")
+        local byMulti = ItemAC.Query("military walkie", { includeAllScripts = true, includeSlots = false, limit = 6 })
+        T.truthy(#byMulti >= 1 and byMulti[1].fullType == "Base.WalkieTalkie5",
+            "multi-word display name matches Military Walkie Talkie")
+        local byModPrefix = ItemAC.Query("Brita.", { includeAllScripts = true, includeSlots = false, limit = 6 })
+        T.truthy(#byModPrefix == 1 and byModPrefix[1].fullType == "Brita.M4A1_Sopmod",
+            "module prefix 'Brita.' lists Brita mod items")
+        local byFullLower = ItemAC.Query("base.katana", { includeAllScripts = true, includeSlots = false, limit = 6 })
+        T.truthy(#byFullLower >= 1 and byFullLower[1].fullType == "Base.Katana",
+            "case-insensitive fullType 'base.katana' matches Base.Katana")
+        local byTypo = ItemAC.Query("katna", { includeAllScripts = true, includeSlots = false, limit = 6 })
+        T.truthy(#byTypo >= 1 and byTypo[1].fullType == "Base.Katana",
+            "typo 'katna' autocorrects to Base.Katana")
+
+        -- 4. Deterministic ResolveItemID prefers vanilla on tie and resolves all input formats
+        local ftKatana = ItemAC.ResolveItemID("katana")
+        T.equal(ftKatana, "Base.Katana", "ResolveItemID('katana') prefers vanilla Base.Katana over modded duplicate")
+        T.equal(ItemAC.ResolveItemID("military walkie"), "Base.WalkieTalkie5", "ResolveItemID resolves multi-word display name")
+        T.equal(ItemAC.ResolveItemID("WalkieTalkie5"), "Base.WalkieTalkie5", "ResolveItemID resolves bare short script ID")
+        T.equal(ItemAC.ResolveItemID("base.moneybundle"), "Base.MoneyBundle", "ResolveItemID resolves case-insensitive fullType")
+        T.equal(ItemAC.ResolveItemID("Brita.M4A1_Sopmod"), "Brita.M4A1_Sopmod", "ResolveItemID resolves exact modded fullType")
+        T.equal(ItemAC.ResolveItemID("katna"), "Base.Katana", "ResolveItemID resolves typo fallback")
+        T.equal(ItemAC.ResolveItemID("nonexistent_xyz_item"), nil, "ResolveItemID returns nil for unknown item")
+
+        _G.MarketSense = prevMS
+        _G.getScriptManager = prevSM
+        ItemAC.Invalidate()
+    end)
 end)
 
 T.finish()

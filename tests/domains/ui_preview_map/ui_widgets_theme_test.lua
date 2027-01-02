@@ -1084,6 +1084,273 @@ T.suite("ui_preview_map.ui_widgets_theme", function()
 
         print("psychopatz_widget_window_smoke: ok")
     end)
+
+    T.test("admin_debug_window_item_autocomplete_and_spawn_resolution", function()
+        T.addPackagePaths({
+            { "PsychopatzCore", "common" },
+            { "PsychopatzCore", "shared" },
+            { "PsychopatzCore", "client" },
+            { "PsychopatzCore", "server" },
+        })
+
+        local function equal(actual, expected, message)
+            assert(actual == expected,
+                string.format("%s (expected %s, got %s)", message, tostring(expected), tostring(actual)))
+        end
+
+        UIFont = { Small = "Small", Medium = "Medium", Large = "Large" }
+        Keyboard = { KEY_ESCAPE = 1, KEY_TAB = 15, KEY_UP = 200, KEY_DOWN = 208 }
+
+        local function makeWidget(x, y, w, h)
+            return {
+                x = x or 0, y = y or 0, width = w or 1, height = h or 1,
+                visible = true, enable = true, children = {},
+                initialise = function() end,
+                instantiate = function() end,
+                addChild = function(self, child) self.children[#self.children + 1] = child end,
+                setX = function(self, v) self.x = v end,
+                setY = function(self, v) self.y = v end,
+                setWidth = function(self, v) self.width = v end,
+                setHeight = function(self, v) self.height = v end,
+                getX = function(self) return self.x end,
+                getY = function(self) return self.y end,
+                getWidth = function(self) return self.width end,
+                getHeight = function(self) return self.height end,
+                setVisible = function(self, v) self.visible = v == true end,
+                getIsVisible = function(self) return self.visible == true end,
+                setEnable = function(self, v) self.enable = v == true end,
+                setResizable = function() end,
+                titleBarHeight = function() return 18 end,
+                removeFromUIManager = function(self) self.removed = true end,
+            }
+        end
+
+        ISButton = {
+            new = function(_, x, y, w, h, title, target, onclick)
+                local b = makeWidget(x, y, w, h)
+                b.title = title or ""
+                b.target = target
+                b.onclick = onclick
+                b.textColor = { r = 0.9, g = 0.9, b = 0.9, a = 1 }
+                b.setTitle = function(self, t) self.title = t end
+                b.getTitle = function(self) return self.title end
+                b.render = function() end
+                b.drawTextureScaledAspect = function() end
+                b.drawText = function() end
+                return b
+            end,
+        }
+        package.preload["ISUI/ISButton"] = function() return ISButton end
+
+        ISLabel = {
+            new = function(_, x, y, h, name)
+                local l = makeWidget(x, y, 80, h)
+                l.name = name
+                return l
+            end,
+        }
+
+        ISTextEntryBox = {
+            new = function(_, text, x, y, w, h)
+                local e = makeWidget(x, y, w, h)
+                e.text = tostring(text or "")
+                e.getText = function(self) return self.text end
+                e.getInternalText = function(self) return self.text end
+                e.setText = function(self, v) self.text = tostring(v or "") end
+                e.setOnlyNumbers = function(self, v) self.onlyNumbers = v == true end
+                e.setClearButton = function(self, v) self.hasClear = v == true end
+                e.setCursorPos = function(self, p) self.cursorPos = p end
+                return e
+            end,
+        }
+
+        local function makeScriptItem(ft, dn, cat, modId)
+            return {
+                getFullName = function() return ft end,
+                getDisplayName = function() return dn end,
+                getDisplayCategory = function() return cat or "Item" end,
+                getModID = function() return modId or "pz-vanilla" end,
+                getObsolete = function() return false end,
+            }
+        end
+        local scriptList = {
+            makeScriptItem("Base.Katana", "Katana", "Weapon", "pz-vanilla"),
+            makeScriptItem("Base.WalkieTalkie5", "Military Walkie Talkie", "Communications", "pz-vanilla"),
+            makeScriptItem("Base.WalkieTalkie2", "ValuTech Walkie Talkie", "Communications", "pz-vanilla"),
+            makeScriptItem("Brita.M4A1_Sopmod", "M4A1 SOPMOD Carbine", "Weapon", "Brita"),
+        }
+        local byFT = {}
+        for i = 1, #scriptList do byFT[scriptList[i]:getFullName()] = scriptList[i] end
+
+        getScriptManager = function()
+            return {
+                getAllItems = function()
+                    return {
+                        size = function() return #scriptList end,
+                        get = function(_, idx) return scriptList[idx + 1] end,
+                    }
+                end,
+                getItem = function(_, id) return byFT[id] end,
+                FindItem = function(_, id) return byFT[id] end,
+            }
+        end
+        local fakeTex = { getWidth = function() return 32 end, getHeight = function() return 32 end }
+        getItemTex = function(ft) return byFT[ft] and fakeTex or nil end
+        getPlayer = function() return { steamID = "owner" } end
+        HaloTextHelper = nil
+
+        local sentCommands = {}
+        PsychopatzCore = {
+            COMMAND_MODULE = "PsychopatzCore",
+            IsOwner = function() return true end,
+            Debug = {
+                COMMAND = "SetDebugAccess",
+                IsLocalOverrideEnabled = function() return false end,
+                SetLocalOverride = function() end,
+            },
+            DebugHub = { Open = function() end },
+            Transport = {
+                SendToAuthority = function(mod, cmd, args)
+                    sentCommands[#sentCommands + 1] = { module = mod, command = cmd, args = args }
+                end,
+            },
+            UI = {
+                StyleButton = function(btn, variant)
+                    btn.psychopatzVariant = variant
+                    return btn
+                end,
+                CreateButton = function(parent, def)
+                    local b = ISButton:new(0, 0, def.width or 80, 20, def.title, def.target or parent, def.onclick)
+                    b.internal = def.id
+                    b.psychopatzVariant = def.variant or "default"
+                    if parent and parent.addChild then parent:addChild(b) end
+                    return b
+                end,
+                CreateCheckbox = function(parent, def)
+                    local c = makeWidget(def.x or 0, def.y or 0, def.width or 200, 20)
+                    c.checked = def.value == true
+                    c.isSelected = function(self) return self.checked == true end
+                    c.setSelected = function(self, _, v) self.checked = v == true end
+                    c.setChecked = function(self, v) self.checked = v == true end
+                    if parent and parent.addChild then parent:addChild(c) end
+                    return c
+                end,
+                CreateToggleButton = function(parent, def)
+                    local b = ISButton:new(0, 0, 230, 20, def.offTitle, def.target or parent, nil)
+                    b.state = def.value == true
+                    b.getToggleState = function(self) return self.state == true end
+                    if parent and parent.addChild then parent:addChild(b) end
+                    return b
+                end,
+            },
+        }
+        require "PsychopatzCore/UI/Components/PsychopatzImageResolver"
+        require "PsychopatzCore/UI/Components/PsychopatzAutocompleteChip"
+        require "PsychopatzCore/UI/Components/PsychopatzItemAutocompleteInput"
+
+        PsychopatzWindow = {
+            derive = function(self, name)
+                local child = { Type = name }
+                child.__index = child
+                setmetatable(child, { __index = self })
+                return child
+            end,
+            initialise = function() end,
+            createChildren = function() end,
+            render = function() end,
+        }
+
+        local ItemAC = require "PsychopatzCore/ConvoEngine/NLU/PsychopatzItemAutocomplete"
+        ItemAC.Invalidate()
+        package.loaded["PsychopatzCore/Debug/PsychopatzDebugClient_Window"] = nil
+        require "PsychopatzCore/Debug/PsychopatzDebugClient_Window"
+
+        local win = setmetatable(makeWidget(0, 0, 250, 100), PsychopatzDebugWindow)
+        win:initialise()
+        win:createChildren()
+
+        local baseHeight = win:getHeight()
+        local baseExecY = win.executeBtn:getY()
+        equal(win.chkSpawn:isSelected(1), false, "Spawn Item starts unchecked")
+
+        -- 1. Clear button resets to empty string (no forced "Base.")
+        win.itemEntry:clear()
+        equal(win.itemEntry:getText(), "", "clear() resets Item ID to empty string")
+
+        -- 2. Typing "walkie" opens inline icon-bearing suggestions and shifts bottom controls down
+        win.itemEntry:setText("walkie")
+        win.itemEntry:onTextChange()
+        equal(win.itemAutocomplete.visibleCount, 2, "typing 'walkie' surfaces both walkie-talkie items")
+        assert(win.executeBtn:getY() > baseExecY, "EXECUTE button shifts below visible suggestions")
+        assert(win:getHeight() > baseHeight, "window expands while suggestions are visible")
+        assert(win.itemAutocomplete.buttons[1]._autocompleteIconTex == fakeTex,
+            "suggestion chip attaches resolved item icon texture")
+
+        -- 3. Down arrow moves highlight, Tab selects canonical fullType, auto-checks Spawn Item, and restores height
+        win.itemEntry:onOtherKey(Keyboard.KEY_DOWN)
+        equal(win.itemAutocomplete.selectedIndex, 2, "Down key highlights second suggestion")
+        local pickedFT = win.itemAutocomplete.items[2].fullType
+        win.itemEntry:onOtherKey(Keyboard.KEY_TAB)
+        equal(win.itemEntry:getText(), pickedFT, "Tab fills selected canonical fullType")
+        equal(win.chkSpawn:isSelected(1), true, "picking a suggestion auto-checks Spawn Item")
+        equal(win.itemAutocomplete.visibleCount, 0, "suggestions collapse after pick")
+        equal(win.executeBtn:getY(), baseExecY, "EXECUTE button restores original Y")
+        equal(win:getHeight(), baseHeight, "window height restores after pick")
+
+        -- 4. Typing a plain name ("military walkie") and clicking EXECUTE directly resolves to Base.WalkieTalkie5
+        win.itemEntry:setText("military walkie")
+        win.itemEntry:onTextChange()
+        win:onExecute()
+        local lastCmd = sentCommands[#sentCommands]
+        equal(lastCmd.command, "GrantPowers", "onExecute sends GrantPowers")
+        equal(lastCmd.args.itemID, "Base.WalkieTalkie5", "bare display name resolves to Base.WalkieTalkie5 on EXECUTE")
+        equal(win.itemEntry:getText(), "Base.WalkieTalkie5", "Item ID box normalizes to resolved fullType")
+        equal(win.itemAutocomplete.visibleCount, 0, "suggestions close on EXECUTE")
+
+        -- 5. Typing fullType directly ("Brita.M4A1_Sopmod") still works seamlessly + Enter executes immediately
+        local beforeCount = #sentCommands
+        win.itemEntry:setText("Brita.M4A1_Sopmod")
+        win.itemEntry:onTextChange()
+        equal(win.itemAutocomplete.visibleCount, 0, "exact sole fullType keeps dropdown closed")
+        win.itemEntry:onCommandEntered()
+        assert(#sentCommands > beforeCount, "Enter on exact fullType executes immediately")
+        equal(sentCommands[#sentCommands].args.itemID, "Brita.M4A1_Sopmod", "exact modded fullType spawns cleanly")
+
+        -- 6. Server-side PsychopatzDebugServer fallback also resolves bare name -> canonical script ID
+        local given = {}
+        PsychopatzCore._specialCommandHandlerInstalled = nil
+        PsychopatzCore.RuntimeRole = { AllowsServerCode = function() return true end }
+        PsychopatzCore.ItemTransfer = {
+            GiveToPlayer = function(_, itemType, count)
+                given[#given + 1] = { itemType = itemType, count = count }
+                return true
+            end,
+        }
+        PsychopatzCore.DebugSettings = { COMMAND = "DS", APPLY_COMMAND = "DSA" }
+        local serverCmdHandler = nil
+        Events = { OnClientCommand = { Add = function(fn) serverCmdHandler = fn end } }
+        package.preload["PsychopatzCore/00_PsychopatzCore_Init"] = function() return PsychopatzCore end
+        package.preload["PsychopatzCore/Runtime/PC_RuntimeRole"] = function() return PsychopatzCore.RuntimeRole end
+        package.preload["PsychopatzCore/Inventory/PsychopatzItemTransfer"] = function() return PsychopatzCore.ItemTransfer end
+        package.preload["PsychopatzCore/World/SurvivorWorld/PsychopatzSurvivorWorldPresence"] = function() return { COMMAND = "SWP" } end
+        package.preload["PsychopatzCore/Storage/PsychopatzStorage"] = function() return { WorldAnchor = { COMMAND_REQUEST = "WA" } } end
+        package.preload["PsychopatzCore/Runtime/PC_Transport"] = function() return PsychopatzCore.Transport end
+        package.preload["PsychopatzCore/Debug/PsychopatzWorldEventDebugTriggers"] = function()
+            return { COMMAND = "WEC", SNAPSHOT_COMMAND = "WESC", CAPTURE_COMMAND = "WECC" }
+        end
+        package.loaded["PsychopatzCore/Debug/PsychopatzDebugServer"] = nil
+        require "PsychopatzCore/Debug/PsychopatzDebugServer"
+        assert(type(serverCmdHandler) == "function", "PsychopatzDebugServer registered OnClientCommand handler")
+        serverCmdHandler("PsychopatzCore", "GrantPowers", { steamID = "owner" }, {
+            doSpawn = true, itemID = "katana", quantity = 2,
+        })
+        equal(#given, 1, "server GrantPowers spawned resolved item")
+        equal(given[1].itemType, "Base.Katana", "server fallback resolved 'katana' to Base.Katana")
+        equal(given[1].count, 2, "server preserved requested spawn quantity")
+
+        win:close()
+        ItemAC.Invalidate()
+    end)
 end)
 
 return T.finish("ui_preview_map.ui_widgets_theme")
